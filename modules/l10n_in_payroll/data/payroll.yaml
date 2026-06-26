@@ -1,0 +1,133 @@
+# Illustrative India payroll — New Regime FY2024-25 slabs (annual, INR). Verify and
+# extend (exemptions, cess, ESI, professional tax) before production use.
+- data_type: TaxBracketTable
+  identifier: l10n_in_tax_new_regime
+  name: India Income Tax (New Regime 2024)
+  code: in_new_regime_2024
+- data_type: TaxBracket
+  identifier: l10n_in_tax_b1
+  table: l10n_in_tax_new_regime
+  from_amount: 0
+  to_amount: 300000
+  rate: 0
+  sequence: 10
+- data_type: TaxBracket
+  identifier: l10n_in_tax_b2
+  table: l10n_in_tax_new_regime
+  from_amount: 300000
+  to_amount: 600000
+  rate: 5
+  sequence: 20
+- data_type: TaxBracket
+  identifier: l10n_in_tax_b3
+  table: l10n_in_tax_new_regime
+  from_amount: 600000
+  to_amount: 900000
+  rate: 10
+  sequence: 30
+- data_type: TaxBracket
+  identifier: l10n_in_tax_b4
+  table: l10n_in_tax_new_regime
+  from_amount: 900000
+  to_amount: 1200000
+  rate: 15
+  sequence: 40
+- data_type: TaxBracket
+  identifier: l10n_in_tax_b5
+  table: l10n_in_tax_new_regime
+  from_amount: 1200000
+  to_amount: 1500000
+  rate: 20
+  sequence: 50
+- data_type: TaxBracket
+  identifier: l10n_in_tax_b6
+  table: l10n_in_tax_new_regime
+  from_amount: 1500000
+  to_amount: 0
+  rate: 30
+  sequence: 60
+
+- data_type: SalaryStructure
+  identifier: l10n_in_payroll_structure
+  name: India Standard
+- data_type: SalaryComponent
+  identifier: l10n_in_basic
+  structure: l10n_in_payroll_structure
+  name: Basic Salary
+  code: basic
+  component_type: Base
+  amount_type: Code
+  formula: "wage * 0.5 * paid_days / working_days"
+  sequence: 10
+- data_type: SalaryComponent
+  identifier: l10n_in_hra
+  structure: l10n_in_payroll_structure
+  name: House Rent Allowance
+  code: hra
+  component_type: Allowance
+  amount_type: Code
+  formula: "wage * 0.3 * paid_days / working_days"
+  sequence: 20
+- data_type: SalaryComponent
+  identifier: l10n_in_special
+  structure: l10n_in_payroll_structure
+  name: Special Allowance
+  code: special
+  component_type: Allowance
+  amount_type: Code
+  formula: "wage * 0.2 * paid_days / working_days"
+  sequence: 30
+- data_type: SalaryComponent
+  identifier: l10n_in_pf
+  structure: l10n_in_payroll_structure
+  name: Provident Fund
+  code: pf
+  component_type: Deduction
+  amount_type: Code
+  formula: "min(basic, 15000) * 0.12"
+  sequence: 40
+- data_type: SalaryComponent
+  identifier: l10n_in_tds
+  structure: l10n_in_payroll_structure
+  name: Income Tax (TDS)
+  code: tds
+  component_type: Deduction
+  amount_type: Code
+  formula: "in_new_regime_2024(wage * 12) / 12"
+  sequence: 50
+
+# Gratuity (Payment of Gratuity Act): 15 days' last wage per completed year, payable
+# only after 5 years of continuous service (a hard cliff). The sandbox can't express a
+# cliff with arithmetic, so a Piecewise table on years_of_service does it: 0 below 5
+# years, 15 × years thereafter (days). Daily wage = (basic + DA)/26; capped at ₹20 lakh.
+- data_type: TaxBracketTable
+  identifier: l10n_in_gratuity_days
+  name: India Gratuity Days
+  code: india_eosb_days
+  mode: Piecewise
+- data_type: TaxBracket
+  identifier: l10n_in_gratuity_d1
+  table: l10n_in_gratuity_days
+  from_amount: 0
+  to_amount: 5
+  formula: "0"
+  sequence: 10
+- data_type: TaxBracket
+  identifier: l10n_in_gratuity_d2
+  table: l10n_in_gratuity_days
+  from_amount: 5
+  to_amount: 0
+  formula: "15 * base"
+  sequence: 20
+- data_type: SalaryStructure
+  identifier: l10n_in_gratuity_structure
+  name: India Gratuity
+- data_type: SalaryComponent
+  identifier: l10n_in_gratuity_component
+  structure: l10n_in_gratuity_structure
+  name: Gratuity
+  code: gratuity
+  component_type: Allowance
+  amount_type: Code
+  formula: "min(india_eosb_days(years_of_service) * (wage * 0.5) / 26, 2000000)"
+  sequence: 10

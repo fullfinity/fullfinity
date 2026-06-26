@@ -1,0 +1,485 @@
+- data_type: UiView
+  name: contact_list_view
+  identifier: contact_list_view
+  type: List
+  model: Contact
+  arch:
+  - editable: true
+    content:
+    - type: field
+      name: image
+      properties:
+        widget: Image
+    - type: field
+      name: name
+      properties:
+        widget: TextInput
+    - type: field
+      name: email
+      properties:
+        widget: TextInput
+    - type: field
+      name: categories
+      properties:
+        widget: MultiCombo
+        color_field: color
+    - type: activities
+    - type: field
+      name: tax_number
+      properties:
+        widget: TextInput
+        optional: hide
+- data_type: UiView
+  name: contact_kanban_view
+  identifier: contact_kanban_view
+  type: Kanban
+  model: Contact
+  arch:
+  - drag_fields:
+    - type
+    - parent
+    type: row
+    content:
+    - type: field
+      name: image
+      span: 3
+      properties:
+        widget: Image
+        h: auto
+        fit: contain
+    - type: column
+      span: 9
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: Text
+          size: sm
+          fw: '600'
+          style: {}
+      - type: field
+        name: state_country
+        properties:
+          widget: Text
+          size: sm
+          c: dimmed
+          style: {}
+      - type: field
+        name: email
+        properties:
+          widget: Text
+          c: dimmed
+          size: sm
+          style: {}
+      - type: field
+        name: categories
+        properties:
+          widget: Tags
+          colorField: color
+          style: {}
+      - type: activities
+- data_type: UiView
+  name: contact_search_view
+  identifier: contact_search_view
+  type: Search
+  model: Contact
+  arch:
+  - description: Customers
+    type: filter
+    identifier: customer_filter
+    filter: (Q(is_customer=True))
+  - description: Vendors
+    type: filter
+    identifier: vendor_filter
+    filter: (Q(is_vendor=True))
+  - type: browsepanel
+    name: entity_type
+    description: Type
+  - type: browsepanel
+    name: categories
+    description: Categories
+  - type: browsepanel
+    name: country
+    description: Country
+- data_type: UiView
+  name: addresses_form_view
+  identifier: addresses_form_view
+  priority: 0
+  type: Form
+  model: Contact
+  arch:
+  - type: statusbar
+    name: active
+    properties:
+      widget: Badge
+      variant: dot
+      colors:
+        'true': green
+        'false': red
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: type
+        properties:
+          widget: Radio
+  - type: row
+    content:
+    - type: column
+      span: 10
+      properties:
+        style:
+          width: 75%
+          maxWidth: 600px
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          size: lg
+          placeholder: Name
+          required: true
+    - type: column
+      span: 2
+      properties:
+        style:
+          marginLeft: auto
+          justifyItems: end
+        mobileStyle:
+          order: -1
+      content:
+      - type: field
+        name: image
+        properties:
+          widget: ImageInput
+          width: 140
+          height: 140
+          nolabel: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Address
+      content:
+      - type: field
+        name: street
+        properties:
+          widget: TextInput
+          nolabel: true
+          placeholder: Street
+      - type: field
+        name: street2
+        properties:
+          widget: TextInput
+          nolabel: true
+          placeholder: Street 2
+      - type: row
+        properties:
+          gutter: 16
+        content:
+        - type: column
+          span: 4
+          content:
+          - type: field
+            name: city
+            properties:
+              widget: TextInput
+              nolabel: true
+              placeholder: City
+        - type: column
+          span: 4
+          content:
+          - type: field
+            name: state
+            properties:
+              widget: DataCombo
+              nolabel: true
+              placeholder: State
+        - type: column
+          span: 4
+          content:
+          - type: field
+            name: zip
+            properties:
+              widget: TextInput
+              nolabel: true
+              placeholder: Zip
+      - type: field
+        name: country
+        properties:
+          widget: DataCombo
+          nolabel: true
+          placeholder: Country
+    - type: column
+      span: 6
+      title: Contact Info
+      content:
+      - type: field
+        name: phone
+        properties:
+          widget: TextInput
+      - type: field
+        name: email
+        properties:
+          widget: TextInput
+- depends:
+  - ../security/security.yaml
+  data_type: UiView
+  name: contact_form_view
+  identifier: contact_form_view
+  type: Form
+  model: Contact
+  arch:
+  - type: statusbar
+    name: active
+    properties:
+      widget: Badge
+      variant: dot
+      colors:
+        'true': green
+        'false': red
+  - type: row
+    properties:
+      gutter: 16
+    content:
+    - type: column
+      span: 2
+      properties:
+        style:
+          justifyContent: center
+      content:
+      - type: field
+        name: image
+        properties:
+          widget: ImageInput
+          width: 200
+          height: 200
+          nolabel: true
+    - type: column
+      span: 5
+      properties:
+        style:
+          justifyContent: center
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          size: lg
+          placeholder: Contact Name
+          required: true
+      - type: field
+        name: email
+        properties:
+          widget: TextInput
+          nolabel: true
+          placeholder: Email
+          leftSection:
+            type: icon
+            value: Mail
+      - type: field
+        name: phone
+        properties:
+          widget: TextInput
+          nolabel: true
+          placeholder: Phone
+          leftSection:
+            type: icon
+            value: Phone
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Contact Details
+      content:
+      - type: field
+        name: entity_type
+        properties:
+          widget: Radio
+          required: true
+      - type: field
+        name: is_customer
+        properties:
+          widget: Switch
+          size: xs
+          nolabelspacer: true
+      - type: field
+        name: is_vendor
+        properties:
+          widget: Switch
+          nolabelspacer: true
+          size: xs
+      - type: field
+        name: parent
+        properties:
+          widget: DataCombo
+          visible: Q(entity_type='Person')
+      - type: field
+        name: job_position
+        properties:
+          widget: TextInput
+          visible: Q(entity_type='Person')
+      - type: field
+        name: industry
+        properties:
+          widget: DataCombo
+          visible: Q(entity_type='Company')
+      - type: field
+        name: website
+        properties:
+          widget: TextInput
+          visible: Q(entity_type='Company')
+      - type: field
+        name: language
+        properties:
+          widget: DataCombo
+      - type: field
+        name: company
+        properties:
+          widget: DataCombo
+          groups:
+          - core_multi_company
+    - type: column
+      span: 6
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          title: Address
+          content:
+          - type: field
+            name: type
+            properties:
+              visible: false
+          - type: field
+            name: formatted_address
+            properties:
+              nolabel: true
+              widget: Text
+              html: true
+              visible: Q(parent__isnull=False) & Q(type='Contact')
+          - type: button
+            properties:
+              label: Manage company address
+              icon: MapPin
+              variant: subtle
+              size: compact-sm
+              method: action_manage_company_address
+              visible: Q(parent__isnull=False) & Q(type='Contact')
+              style:
+                marginTop: -16
+          - type: field
+            name: street
+            properties:
+              nolabel: true
+              widget: TextInput
+              placeholder: Street
+              visible: Q(parent__isnull=True) | Q(type__neq='Contact')
+          - type: field
+            name: street2
+            properties:
+              nolabel: true
+              widget: TextInput
+              placeholder: Street 2
+              visible: Q(parent__isnull=True) | Q(type__neq='Contact')
+          - type: row
+            properties:
+              gutter: 16
+              visible: Q(parent__isnull=True) | Q(type__neq='Contact')
+            content:
+            - type: column
+              span: 4
+              content:
+              - type: field
+                name: city
+                properties:
+                  nolabel: true
+                  widget: TextInput
+                  placeholder: City
+            - type: column
+              span: 4
+              content:
+              - type: field
+                name: state
+                properties:
+                  nolabel: true
+                  widget: DataCombo
+                  placeholder: State
+            - type: column
+              span: 4
+              content:
+              - type: field
+                name: zip
+                properties:
+                  nolabel: true
+                  widget: TextInput
+                  placeholder: Zip
+          - type: field
+            name: country
+            properties:
+              nolabel: true
+              widget: DataCombo
+              placeholder: Country
+              visible: Q(parent__isnull=True) | Q(type__neq='Contact')
+      - type: row
+        content:
+        - type: column
+          span: 6
+          title: Classification
+          content:
+          - type: field
+            name: reference
+            properties:
+              widget: TextInput
+              label: Code
+          - type: field
+            name: tax_number
+            properties:
+              widget: TextInput
+        - type: column
+          span: 6
+          title: Categories
+          content:
+          - type: field
+            name: categories
+            properties:
+              widget: MultiCombo
+              color_field: color
+  - type: tabs
+    content:
+    - type: tab
+      title: Contacts & Addresses
+      anchor: contacts_addresses
+      properties:
+        visible: Q(entity_type='Company')
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: contacts
+            properties:
+              widget: Kanban
+              view: contact_kanban_view
+              create: true
+              ctx:
+                form_identifier: addresses_form_view
+    - type: tab
+      title: Internal Notes
+      anchor: internal_notes
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: comment
+            properties:
+              widget: RichTextEditor
+              nolabel: true

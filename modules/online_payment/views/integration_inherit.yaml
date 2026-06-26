@@ -1,0 +1,44 @@
+# Extend Integration form with payment-specific fields
+- data_type: UiView
+  name: Payment Integration Form Extension
+  identifier: payment_integration_form_view
+  type: Form
+  model: Integration
+  inherited_view: integration_form_view
+  arch:
+    operations:
+    # Add hidden integration_category field for Q expression evaluation
+    - action: add
+      target:
+        field: description
+      position: after
+      value:
+        type: field
+        name: integration_category
+        properties:
+          visible: false
+    # Payment Mode (Test/Live)
+    - action: add
+      target:
+        field: integration_category
+      position: after
+      value:
+        type: field
+        name: payment_state
+        properties:
+          widget: Radio
+          label: Payment Mode
+          visible: Q(integration_category='Online Payment') & Q(state__neq='Not Installed')
+    # Integration Type (how payment UI is presented)
+    - action: add
+      target:
+        field: payment_state
+      position: after
+      value:
+        type: field
+        name: payment_integration_type
+        properties:
+          widget: SelectCombo
+          label: Integration Type
+          hint: How the payment UI is presented to customers
+          visible: Q(integration_category='Online Payment') & Q(state__neq='Not Installed')

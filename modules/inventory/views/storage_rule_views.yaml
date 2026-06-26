@@ -1,0 +1,138 @@
+- data_type: UiView
+  name: storage_rule_list_view
+  identifier: storage_rule_list_view
+  type: List
+  model: StorageRule
+  arch:
+  - reorderable: sequence
+    content:
+    - type: field
+      name: name
+    - type: field
+      name: trigger_location
+      properties:
+        visible_setting: Q(inventory_use_multi_locations=True)
+    - type: field
+      name: storage_location
+      properties:
+        visible_setting: Q(inventory_use_multi_locations=True)
+    - type: field
+      name: product
+    - type: field
+      name: product_category
+    - type: field
+      name: storage_method
+      properties:
+        widget: Badge
+        colors:
+          Fixed: blue
+          Closest: green
+          Empty: violet
+    - type: field
+      name: active
+      properties:
+        widget: Checkbox
+- data_type: UiView
+  name: storage_rule_form_view
+  identifier: storage_rule_form_view
+  type: Form
+  model: StorageRule
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          placeholder: Rule Name
+          size: lg
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Locations
+      content:
+      - type: field
+        name: sequence
+        properties:
+          widget: NumberInput
+      - type: field
+        name: trigger_location
+        properties:
+          widget: DataCombo
+          label: When goods arrive at
+          filter: Q(location_type='Storage')
+      - type: field
+        name: storage_location
+        properties:
+          widget: DataCombo
+          label: Store them in
+          filter: Q(location_type='Storage')
+    - type: column
+      span: 6
+      title: Matching Criteria
+      content:
+      - type: field
+        name: product
+        properties:
+          widget: DataCombo
+          hint: Leave empty to match all products
+      - type: field
+        name: product_category
+        properties:
+          widget: DataCombo
+          hint: Leave empty to match all categories
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Storage Options
+      content:
+      - type: field
+        name: storage_method
+        properties:
+          widget: SelectCombo
+      - type: field
+        name: check_capacity
+        properties:
+          widget: Switch
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: company
+        properties:
+          widget: DataCombo
+- data_type: UiView
+  name: storage_rule_search_view
+  identifier: storage_rule_search_view
+  type: Search
+  model: StorageRule
+  arch:
+  - type: filter
+    identifier: active_rules
+    description: Active
+    filter: (Q(active=True))
+  - type: filter
+    identifier: inactive_rules
+    description: Archived
+    filter: (Q(active=False))
+  - type: group
+    identifier: group_trigger_location
+    name: trigger_location
+    description: Trigger Location
+    visible_setting: Q(inventory_use_multi_locations=True)
+  - type: group
+    identifier: group_storage_location
+    name: storage_location
+    description: Storage Location
+    visible_setting: Q(inventory_use_multi_locations=True)
+  - type: group
+    identifier: group_storage_method
+    name: storage_method
+    description: Storage Method

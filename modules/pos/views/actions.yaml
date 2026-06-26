@@ -1,0 +1,132 @@
+- data_type: WindowAction
+  name: Register
+  identifier: pos_register_client_action
+  model: PosRegister
+  type: Client
+  client_action: PosRegister
+  action_ctx:
+    title: Point of Sale
+- data_type: WindowAction
+  name: Point of Sale Setup
+  identifier: configuration_pos_setup_action
+  model: Configuration
+  default_view: configuration_form_view
+  modes: Form
+  action_ctx:
+    default_tab: pos
+  views:
+  - - R
+    - - configuration_form_view
+- depends: pos_views
+  data_type: WindowAction
+  name: Registers
+  identifier: pos_register_action
+  model: PosRegister
+  default_view: pos_register_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: pos_register_form_view
+  views:
+  - - R
+    - - pos_register_list_view
+      - pos_register_form_view
+- depends: pos_views
+  data_type: WindowAction
+  name: Tender Types
+  identifier: pos_tender_type_action
+  model: PosTenderType
+  default_view: pos_tender_type_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: pos_tender_type_form_view
+  views:
+  - - R
+    - - pos_tender_type_list_view
+      - pos_tender_type_form_view
+- depends: pos_views
+  data_type: WindowAction
+  name: Cash Rounding
+  identifier: pos_cash_rounding_action
+  model: PosCashRounding
+  default_view: pos_cash_rounding_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: pos_cash_rounding_form_view
+  views:
+  - - R
+    - - pos_cash_rounding_list_view
+      - pos_cash_rounding_form_view
+- depends: pos_views
+  data_type: WindowAction
+  name: Sessions
+  identifier: pos_session_action
+  model: RegisterSession
+  default_view: pos_session_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: pos_session_form_view
+  views:
+  - - R
+    - - pos_session_list_view
+      - pos_session_form_view
+- depends: pos_views
+  data_type: WindowAction
+  name: Sales
+  identifier: pos_sale_action
+  model: PosSale
+  default_view: pos_sale_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: pos_sale_form_view
+  views:
+  - - R
+    - - pos_sale_list_view
+      - pos_sale_form_view
+- depends: pos_views
+  data_type: WindowAction
+  name: Payment Providers
+  identifier: pos_payment_providers_action
+  model: Integration
+  default_view: integration_kanban_view
+  modes: Kanban, Form, List
+  global_filter: Q(integration_category='Online Payment')
+  action_ctx:
+    form_identifier: integration_form_view
+  views:
+  - - R
+    - - integration_kanban_view
+      - integration_form_view
+- depends: pos_views
+  data_type: WindowAction
+  name: Offline Card Payments
+  identifier: pos_offline_tender_action
+  model: PosTender
+  default_view: pos_offline_tender_list_view
+  modes: List, Form
+  global_filter: Q(offline_captured=True)
+  search_view: pos_offline_tender_search_view
+  action_ctx:
+    form_identifier: pos_offline_tender_form_view
+    default_filters:
+    - unreconciled_offline
+  views:
+  - - R
+    - - pos_offline_tender_list_view
+      - pos_offline_tender_form_view
+- depends: reports_views
+  data_type: WindowAction
+  name: Sales Analysis
+  identifier: pos_reports_action
+  model: PosSaleLine
+  default_view: pos_reports_pivot_view
+  modes: Pivot, Chart
+  search_view: pos_reports_search_view
+  action_ctx:
+    default_groups:
+    - pos_reports_product
+    default_filters:
+    - pos_reports_sales_only
+  views:
+  - - R
+    - - pos_reports_pivot_view
+      - pos_reports_chart_view

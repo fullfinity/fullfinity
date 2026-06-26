@@ -1,0 +1,220 @@
+# Payment Transaction Views
+- data_type: UiView
+  name: Payment Transaction List View
+  identifier: payment_transaction_list_view
+  type: List
+  model: PaymentTransaction
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: reference
+      properties:
+        label: Reference
+        fw: 600
+    - type: field
+      name: integration
+      properties:
+        label: Payment Method
+    - type: field
+      name: amount
+      properties:
+        widget: Monetary
+        label: Amount
+        currency_field: currency
+        fw: 600
+    - type: field
+      name: currency
+      properties:
+        visible: false
+    - type: field
+      name: contact
+      properties:
+        label: Customer
+    - type: field
+      name: initiated_at
+      properties:
+        label: Initiated
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        label: Status
+        colors:
+          Draft: gray
+          Pending: orange
+          Authorized: blue
+          Captured: green
+          Failed: red
+          Cancelled: gray
+          Refunded: purple
+        variant: outline
+
+- data_type: UiView
+  name: Payment Transaction Form View
+  identifier: payment_transaction_form_view
+  type: Form
+  model: PaymentTransaction
+  arch:
+  - type: actionButton
+    properties:
+      label: Cancel
+      icon: X
+      variant: secondary
+      color: red
+      method: action_cancel
+      visible: Q(state__in=['Draft', 'Pending'])
+  - type: actionButton
+    properties:
+      label: Refund
+      icon: RotateCcw
+      variant: secondary
+      method: action_refund
+      visible: Q(state='Captured')
+  - type: statusbar
+    name: state
+    properties:
+      colors:
+        Draft: gray
+        Pending: orange
+        Authorized: blue
+        Captured: green
+        Failed: red
+        Cancelled: gray
+        Refunded: purple
+      widget: Badge
+      variant: dot
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: reference
+        properties:
+          widget: Text
+          nolabel: true
+          size: xl
+          fw: 600
+          readonly: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Transaction Details
+      content:
+      - type: field
+        name: integration
+        properties:
+          widget: DataCombo
+          label: Payment Method
+          readonly: true
+      - type: field
+        name: amount
+        properties:
+          widget: Monetary
+          label: Amount
+          currency_field: currency
+          readonly: true
+      - type: field
+        name: fees
+        properties:
+          widget: Monetary
+          label: Fees
+          currency_field: currency
+          readonly: true
+      - type: field
+        name: currency
+        properties:
+          widget: DataCombo
+          label: Currency
+          readonly: true
+    - type: column
+      span: 6
+      title: Related Records
+      content:
+      - type: field
+        name: contact
+        properties:
+          widget: DataCombo
+          label: Customer
+          readonly: true
+      - type: field
+        name: financial_document
+        properties:
+          widget: DataCombo
+          label: Invoice/Bill
+          readonly: true
+      - type: field
+        name: payment_link
+        properties:
+          widget: DataCombo
+          label: Payment Link
+          readonly: true
+      - type: field
+        name: payment
+        properties:
+          widget: DataCombo
+          label: Payment Record
+          readonly: true
+  - type: pageTabs
+    content:
+    - type: tab
+      title: Gateway Info
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: gateway_reference
+            properties:
+              widget: TextInput
+              label: Gateway Reference
+              readonly: true
+          - type: field
+            name: gateway_status
+            properties:
+              widget: TextInput
+              label: Gateway Status
+              readonly: true
+          - type: field
+            name: payment_method_type
+            properties:
+              widget: TextInput
+              label: Payment Method
+              readonly: true
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: initiated_at
+            properties:
+              widget: DateTimePicker
+              label: Initiated At
+              readonly: true
+          - type: field
+            name: completed_at
+            properties:
+              widget: DateTimePicker
+              label: Completed At
+              readonly: true
+    - type: tab
+      title: Error Log
+      content:
+      - type: field
+        name: error_message
+        properties:
+          widget: TextArea
+          label: Error Message
+          readonly: true
+    - type: tab
+      title: Webhook Log
+      content:
+      - type: field
+        name: webhook_log
+        properties:
+          widget: JSONInput
+          label: Webhook Log
+          readonly: true

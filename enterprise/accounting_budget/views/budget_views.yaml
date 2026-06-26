@@ -1,0 +1,125 @@
+- data_type: UiView
+  name: budget_list_view
+  identifier: budget_list_view
+  type: List
+  model: Budget
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties: {widget: Text, fw: 600, label: Budget}
+    - type: field
+      name: date_from
+      properties: {widget: DatePickerInput, label: From}
+    - type: field
+      name: date_to
+      properties: {widget: DatePickerInput, label: To}
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        label: Status
+        colors:
+          Draft: gray
+          Confirmed: blue
+          Done: green
+
+- data_type: UiView
+  name: budget_line_list_view
+  identifier: budget_line_list_view
+  type: List
+  model: BudgetLine
+  arch:
+  - content:
+    - type: field
+      name: cost_center
+      properties: {widget: DataCombo, label: Cost Center}
+    - type: field
+      name: planned_amount
+      properties: {widget: Monetary, label: Planned}
+    - type: field
+      name: practical_amount
+      properties: {widget: Monetary, label: Practical, readonly: true}
+    - type: field
+      name: achievement
+      properties: {widget: Text, label: "Achievement %", readonly: true}
+
+- data_type: UiView
+  name: budget_form_view
+  identifier: budget_form_view
+  type: Form
+  model: Budget
+  arch:
+  - type: actionButton
+    properties:
+      label: Confirm
+      icon: Check
+      variant: primary
+      method: action_confirm
+      visible: Q(state='Draft')
+  - type: actionButton
+    properties:
+      label: Mark Done
+      icon: CheckCircle
+      variant: secondary
+      method: action_done
+      visible: Q(state='Confirmed')
+  - type: actionButton
+    properties:
+      label: Reset to Draft
+      icon: RotateCcw
+      variant: secondary
+      method: action_draft
+      visible: Q(state__in=['Confirmed','Done'])
+  - type: stepflow
+    name: state
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties: {widget: TextInput, size: lg, placeholder: Budget Name}
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: date_from
+        properties: {widget: DatePickerInput, label: From}
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: date_to
+        properties: {widget: DatePickerInput, label: To}
+  - type: field
+    name: lines
+    properties:
+      widget: List
+      view: budget_line_list_view
+      editable: true
+      create: true
+
+- data_type: WindowAction
+  name: Budgets
+  identifier: budget_action
+  model: Budget
+  default_view: budget_list_view
+  modes: List, Form
+  depends: budget_views
+  action_ctx:
+    form_identifier: budget_form_view
+  views:
+  - - R
+    - - budget_list_view
+      - budget_form_view
+
+- data_type: UiMenu
+  name: Budgets
+  identifier: accounting_budgets_menu
+  parent: invoicing_accounting_menu
+  action: budget_action
+  sequence: 72

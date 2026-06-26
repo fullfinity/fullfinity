@@ -1,0 +1,44 @@
+{# Stats - Business Theme #}
+{%- set tv = theme_variables or {} -%}
+{%- set primary = tv.primary or '#4f46e5' -%}
+{%- set secondary = tv.secondary or '#7c3aed' -%}
+<section class="section-stats py-5 py-lg-6 position-relative overflow-hidden" style="background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);">
+    {# Decorative grid pattern #}
+    <div class="position-absolute w-100 h-100" style="top: 0; left: 0; background-image: radial-gradient(rgba(255,255,255,0.05) 1px, transparent 1px); background-size: 40px 40px; pointer-events: none;"></div>
+
+    <div class="container py-4 position-relative">
+        {% if settings.heading or settings.subheading %}
+        <div class="text-center mb-5 pb-3">
+            {% if settings.heading %}
+            <h2 class="display-5 fw-bold text-white mb-3">{{ settings.heading }}</h2>
+            {% endif %}
+            {% if settings.subheading %}
+            <p class="lead mx-auto mb-0" style="max-width: 600px; color: rgba(255,255,255,0.6);">{{ settings.subheading }}</p>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        <div class="row g-4 text-center">
+            {% for stat in settings.stats or [] %}
+            <div class="col-6 col-md-3">
+                <div class="p-4" style="background: rgba(255,255,255,0.05); border-radius: 20px; border: 1px solid rgba(255,255,255,0.1);">
+                    {% if stat.icon %}
+                    <div class="mb-3" style="width: 56px; height: 56px; background: linear-gradient(135deg, {{ primary }} 0%, {{ secondary }} 100%); border-radius: 14px; display: flex; align-items: center; justify-content: center; margin: 0 auto;">
+                        <i class="bi bi-{{ stat.icon }}" style="color: #fff; font-size: 1.5rem;"></i>
+                    </div>
+                    {% endif %}
+                    <div class="display-4 fw-bold mb-2" style="color: #a5b4fc; background: linear-gradient(135deg, #a5b4fc 0%, #c4b5fd 50%, #f9a8d4 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; text-fill-color: transparent;">{{ stat.value }}</div>
+                    <div class="text-uppercase small fw-semibold" style="color: rgba(255,255,255,0.5); letter-spacing: 0.1em;">{{ stat.label }}</div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+
+        {# Optional bottom text #}
+        {% if settings.bottom_text %}
+        <div class="text-center mt-5 pt-3">
+            <p class="mb-0" style="color: rgba(255,255,255,0.5);">{{ settings.bottom_text }}</p>
+        </div>
+        {% endif %}
+    </div>
+</section>

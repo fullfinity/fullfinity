@@ -1,0 +1,84 @@
+# Surface the manufacturing binding on the control point, and the WO/MO links on the check.
+- data_type: UiView
+  name: quality_control_point_form_view_mrp
+  identifier: quality_control_point_form_view_mrp
+  inherited_view: quality_control_point_form_view
+  type: Form
+  model: QualityControlPoint
+  arch:
+    operations:
+    - action: add
+      target:
+        type: field
+        name: control_location
+      position: after
+      value:
+        type: field
+        name: operation
+        properties: {widget: DataCombo, label: Operation}
+    - action: add
+      target:
+        type: field
+        name: operation
+      position: after
+      value:
+        type: field
+        name: work_center
+        properties: {widget: DataCombo, label: Work Center}
+
+- data_type: UiView
+  name: quality_check_form_view_mrp
+  identifier: quality_check_form_view_mrp
+  inherited_view: quality_check_form_view
+  type: Form
+  model: QualityCheck
+  arch:
+    operations:
+    - action: add
+      target:
+        type: field
+        name: control_point
+      position: after
+      value:
+        type: field
+        name: work_order
+        properties: {widget: DataCombo, label: Work Order, readonly: true}
+    - action: add
+      target:
+        type: field
+        name: work_order
+      position: after
+      value:
+        type: field
+        name: manufacturing_order
+        properties: {widget: DataCombo, label: Manufacturing Order, readonly: true}
+
+# Config toggle for manufacturing quality (under the existing Manufacturing settings tab).
+- data_type: UiView
+  name: configuration_form_view_mrp_quality
+  identifier: configuration_form_view_mrp_quality
+  inherited_view: configuration_form_view
+  type: Form
+  model: Configuration
+  arch:
+    operations:
+    - action: add
+      target:
+        type: tab
+        name: manufacturing
+      position: inside
+      value:
+        type: settingsPanel
+        properties:
+          title: Quality
+        content:
+        - type: settingsRow
+          properties:
+            label: Manufacturing Quality
+            description: Generate quality checks on work orders and gate completion on inspection
+          content:
+          - type: field
+            name: mrp_use_quality
+            properties:
+              widget: Switch
+              nolabel: true

@@ -1,0 +1,91 @@
+- data_type: UiView
+  name: landed_cost_list_view
+  identifier: landed_cost_list_view
+  type: List
+  model: LandedCost
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties: {widget: Text, fw: 600, label: Reference}
+    - type: field
+      name: transfer
+      properties: {widget: DataCombo, label: Receipt}
+    - type: field
+      name: date
+      properties: {widget: DatePickerInput, label: Date}
+    - type: field
+      name: amount_total
+      properties: {widget: Monetary, label: Total}
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        label: Status
+        colors:
+          Draft: gray
+          Done: green
+
+- data_type: UiView
+  name: landed_cost_line_list_view
+  identifier: landed_cost_line_list_view
+  type: List
+  model: LandedCostLine
+  arch:
+  - content:
+    - type: field
+      name: description
+      properties: {widget: TextInput, label: Description}
+    - type: field
+      name: amount
+      properties: {widget: Monetary, label: Amount}
+
+- data_type: UiView
+  name: landed_cost_form_view
+  identifier: landed_cost_form_view
+  type: Form
+  model: LandedCost
+  arch:
+  - type: actionButton
+    properties:
+      label: Validate
+      icon: Check
+      variant: primary
+      method: action_validate
+      visible: Q(state='Draft')
+  - type: stepflow
+    name: state
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: transfer
+        properties:
+          widget: DataCombo
+          label: Receipt
+          required: true
+          readonly: Q(state__neq='Draft')
+      - type: field
+        name: split_method
+        properties:
+          widget: SelectCombo
+          label: Split Method
+          readonly: Q(state__neq='Draft')
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: date
+        properties: {widget: DatePickerInput, label: Date}
+      - type: field
+        name: amount_total
+        properties: {widget: Monetary, label: Total, readonly: true}
+  - type: field
+    name: cost_lines
+    properties:
+      widget: List
+      editable: true
+      create: true
+      view: landed_cost_line_list_view

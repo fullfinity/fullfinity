@@ -1,0 +1,102 @@
+- depends:
+  - ../security/security.yaml
+  data_type: UiView
+  name: Home Dashboard - Projects
+  identifier: home_dashboard_projects
+  type: Dashboard
+  model: DashboardPreference
+  inherited_view: home_dashboard_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: dashboard_core_kpis
+      position: after
+      value:
+        type: row
+        anchor: dashboard_projects_kpis
+        content:
+        - type: column
+          span: 3
+          content:
+          - type: widget
+            widget: KPICard
+            groups:
+            - projects_user_group
+            properties:
+              title: Active Projects
+              model: Project
+              mode: count
+              filter: (Q(state='In Progress'))
+              label: Active Projects
+              icon: FolderOpen
+              color: blue
+              action: project_action
+        - type: column
+          span: 3
+          content:
+          - type: widget
+            widget: KPICard
+            groups:
+            - projects_user_group
+            properties:
+              title: My Tasks
+              model: ProjectTask
+              mode: count
+              label: Open Tasks
+              icon: CheckSquare
+              color: teal
+              action: project_task_action
+        - type: column
+          span: 3
+          content:
+          - type: widget
+            widget: KPICard
+            groups:
+            - projects_user_group
+            properties:
+              title: High Priority
+              model: ProjectTask
+              mode: count
+              filter: (Q(priority__in=['High','Urgent']))
+              label: Urgent Tasks
+              icon: AlertTriangle
+              color: red
+              action: project_task_action
+    - action: add
+      target:
+        anchor: dashboard_projects_kpis
+      position: after
+      value:
+        type: row
+        anchor: dashboard_projects_charts
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: widget
+            widget: Chart
+            groups:
+            - projects_user_group
+            properties:
+              title: Tasks by Stage
+              model: ProjectTask
+              chartType: bar
+              groupBy:
+                field: stage
+              mode: count
+        - type: column
+          span: 6
+          content:
+          - type: widget
+            widget: Chart
+            groups:
+            - projects_user_group
+            properties:
+              title: Workload by Assignee
+              model: ProjectTask
+              chartType: bar
+              groupBy:
+                field: assigned_user
+              mode: sum
+              measure: estimated_hours

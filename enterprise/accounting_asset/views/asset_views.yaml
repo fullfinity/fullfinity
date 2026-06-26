@@ -1,0 +1,190 @@
+- data_type: UiView
+  name: asset_list_view
+  identifier: asset_list_view
+  type: List
+  model: Asset
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties: {widget: Text, fw: 600, label: Asset}
+    - type: field
+      name: acquisition_date
+      properties: {widget: DatePickerInput, label: Acquisition}
+    - type: field
+      name: original_value
+      properties: {widget: Monetary, label: Original Value}
+    - type: field
+      name: depreciated_value
+      properties: {widget: Monetary, label: Depreciated}
+    - type: field
+      name: book_value
+      properties: {widget: Monetary, label: Book Value}
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        label: Status
+        colors:
+          Draft: gray
+          Running: blue
+          Closed: green
+
+- data_type: UiView
+  name: asset_depreciation_line_list_view
+  identifier: asset_depreciation_line_list_view
+  type: List
+  model: AssetDepreciationLine
+  arch:
+  - content:
+    - type: field
+      name: depreciation_date
+      properties: {widget: DatePickerInput, label: Date}
+    - type: field
+      name: amount
+      properties: {widget: Monetary, label: Depreciation}
+    - type: field
+      name: cumulative_depreciation
+      properties: {widget: Monetary, label: Cumulative}
+    - type: field
+      name: remaining_value
+      properties: {widget: Monetary, label: Book Value}
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        label: Status
+        colors:
+          Draft: gray
+          Posted: green
+
+- data_type: UiView
+  name: asset_form_view
+  identifier: asset_form_view
+  type: Form
+  model: Asset
+  arch:
+  - type: actionButton
+    properties:
+      label: Confirm
+      icon: Check
+      variant: primary
+      method: action_confirm
+      visible: Q(state='Draft')
+  - type: actionButton
+    properties:
+      label: Compute Depreciation
+      icon: Calculator
+      variant: secondary
+      method: action_compute_depreciation
+      visible: Q(state='Draft')
+  - type: actionButton
+    properties:
+      label: Post Depreciation
+      icon: BookCheck
+      variant: primary
+      method: action_post_depreciation
+      visible: Q(state='Running')
+  - type: actionButton
+    properties:
+      label: Close
+      icon: Archive
+      variant: secondary
+      method: action_close
+      visible: Q(state__in=['Running'])
+  - type: stepflow
+    name: state
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties: {widget: TextInput, size: lg, placeholder: Asset Name, readonly: "Q(state__neq='Draft')"}
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: acquisition_date
+        properties: {widget: DatePickerInput, readonly: "Q(state__neq='Draft')"}
+      - type: field
+        name: original_value
+        properties: {widget: Monetary, readonly: "Q(state__neq='Draft')"}
+      - type: field
+        name: salvage_value
+        properties: {widget: Monetary, readonly: "Q(state__neq='Draft')"}
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: method
+        properties: {widget: SelectCombo, readonly: "Q(state__neq='Draft')"}
+      - type: field
+        name: method_number
+        properties: {widget: NumberInput, label: Number of Depreciations, readonly: "Q(state__neq='Draft')"}
+      - type: field
+        name: method_period
+        properties: {widget: SelectCombo, readonly: "Q(state__neq='Draft')"}
+      - type: field
+        name: declining_factor
+        properties: {widget: NumberInput, visible: "Q(method__eq='Declining')", readonly: "Q(state__neq='Draft')"}
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Accounting
+      content:
+      - type: field
+        name: journal
+        properties: {widget: DataCombo, label: Depreciation Journal, filter: "Q(type__eq='Miscellaneous')"}
+      - type: field
+        name: asset_account
+        properties: {widget: DataCombo, label: Fixed Asset Account}
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: expense_account
+        properties: {widget: DataCombo, label: Depreciation Expense}
+      - type: field
+        name: depreciation_account
+        properties: {widget: DataCombo, label: Accumulated Depreciation}
+    - type: column
+      variant: summary
+      content:
+      - type: field
+        name: depreciated_value
+        properties: {widget: Monetary, label: Depreciated, readonly: true}
+      - type: field
+        name: book_value
+        properties: {widget: Monetary, label: Book Value, readonly: true}
+  - type: field
+    name: lines
+    properties:
+      widget: List
+      view: asset_depreciation_line_list_view
+      editable: false
+
+- data_type: WindowAction
+  name: Assets
+  identifier: asset_action
+  model: Asset
+  default_view: asset_list_view
+  modes: List, Form
+  depends: asset_views
+  action_ctx:
+    form_identifier: asset_form_view
+  views:
+  - - R
+    - - asset_list_view
+      - asset_form_view
+
+- data_type: UiMenu
+  name: Assets
+  identifier: accounting_assets_menu
+  parent: invoicing_menu
+  action: asset_action
+  sequence: 60

@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{{ title or "Report" }}</title>
+    <style>
+      /* ========================================
+         MINIMAL LAYOUT
+         Clean, text-focused, no logo
+         Optimized for WeasyPrint PDF generation
+         ======================================== */
+
+      /* === Page Setup === */
+      @page {
+        size: {{ paper_format.paper_size if paper_format else 'A4' }}{% if paper_format and paper_format.orientation == 'Landscape' %} landscape{% endif %};
+        margin-top: {{ paper_format.margin_top if paper_format else 15 }}mm;
+        margin-bottom: {{ paper_format.margin_bottom if paper_format else 20 }}mm;
+        margin-left: {{ paper_format.margin_left if paper_format else 15 }}mm;
+        margin-right: {{ paper_format.margin_right if paper_format else 15 }}mm;
+      }
+
+      /* === Fixed Footer (appears on every page) === */
+      .page-footer {
+        position: fixed;
+        bottom: -{{ ((paper_format.margin_bottom + (paper_format.footer_height or 12)) / 2) | round | int if paper_format else 16 }}mm;
+        left: 0;
+        right: 0;
+        height: {{ paper_format.footer_height if paper_format else 12 }}mm;
+        font-size: 8pt;
+        color: #adb5bd;
+        border-top: 1px solid #e9ecef;
+        padding-top: 2mm;
+      }
+
+      .page-footer table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+
+      .page-footer td {
+        padding: 0;
+        vertical-align: top;
+      }
+
+      .page-footer-left {
+        text-align: left;
+      }
+
+      .page-footer-right {
+        text-align: right;
+      }
+
+      .page-footer .page-number::after {
+        content: counter(page) " of " counter(pages);
+      }
+
+      /* === Base === */
+      *, *::before, *::after { box-sizing: border-box; }
+      html, body { height: 100%; margin: 0; padding: 0; }
+
+      body {
+        font-family: {{ company.font_family or "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" }};
+        font-size: 9pt;
+        line-height: 1.5;
+        color: #495057;
+      }
+
+      /* === Typography === */
+      h6, .h6 { color: #adb5bd; text-transform: uppercase; letter-spacing: 0.5px; font-size: 7pt; }
+
+      /* === Table Styling - Minimal === */
+      .table thead th {
+        background: #f8f9fa;
+        color: #495057;
+        font-size: 7pt;
+        font-weight: 500;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        border-bottom: 1px solid #dee2e6;
+      }
+
+      /* === Header (Layout-specific) === */
+      .report-header {
+        padding-bottom: 8px;
+        margin-bottom: 12px;
+        border-bottom: 1px solid #dee2e6;
+      }
+      .header-row { display: flex; justify-content: space-between; align-items: center; }
+      .header-company-name { font-size: 12pt; font-weight: 500; color: #495057; margin: 0; }
+      .header-company-details { font-size: 8pt; color: #adb5bd; text-align: right; }
+      .header-company-details span { margin-left: 12px; }
+
+      /* === Main Content === */
+      main { flex: 1; }
+
+      /* === Print / PDF Page Break Handling === */
+      tr { page-break-inside: avoid; break-inside: avoid; }
+      thead { display: table-header-group; }
+      tfoot { display: table-footer-group; }
+      table { page-break-inside: auto; break-inside: auto; }
+    </style>
+  </head>
+  <body>
+    <header class="report-header">
+      <div class="header-row">
+        <span class="header-company-name">{{ company.name }}</span>
+        <div class="header-company-details">
+          {% if company.phone %}<span>{{ company.phone }}</span>{% endif %}
+          {% if company.email %}<span>{{ company.email }}</span>{% endif %}
+        </div>
+      </div>
+    </header>
+
+    <main>
+      {% block content %}{% endblock %}
+    </main>
+
+    <div class="page-footer">
+      <table>
+        <tr>
+          <td class="page-footer-left">
+            {{ company.name }}{% if company.tax_number %} &bull; Tax ID: {{ company.tax_number }}{% endif %}
+          </td>
+          <td class="page-footer-right">
+            {% if company.website %}{{ company.website }} &bull; {% endif %}
+            <span class="page-number"></span>
+          </td>
+        </tr>
+      </table>
+    </div>
+  </body>
+</html>

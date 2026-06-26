@@ -1,0 +1,32 @@
+# Generic settlement structures (country-agnostic). A settlement payslip picks one of
+# these as its salary_structure. Leave encashment and leave-salary advance are both
+# "days × daily rate" everywhere — only the daily-rate basis varies, and that lives in
+# daily_rate (monthly wage / 30; a pack can override the formula for /26 or basic/30).
+# Termination gratuity is country-specific (years_of_service formula) and ships in the
+# l10n_*_payroll packs, not here.
+
+- data_type: SalaryStructure
+  identifier: hr_payroll_encashment_structure
+  name: Leave Encashment
+- data_type: SalaryComponent
+  identifier: hr_payroll_encashment_component
+  structure: hr_payroll_encashment_structure
+  name: Leave Encashment
+  code: encashment
+  component_type: Allowance
+  amount_type: Code
+  formula: leave_days * daily_rate
+  sequence: 10
+
+- data_type: SalaryStructure
+  identifier: hr_payroll_leave_advance_structure
+  name: Leave Salary (Advance)
+- data_type: SalaryComponent
+  identifier: hr_payroll_leave_advance_component
+  structure: hr_payroll_leave_advance_structure
+  name: Leave Salary
+  code: leave_salary
+  component_type: Allowance
+  amount_type: Code
+  formula: leave_days * daily_rate
+  sequence: 10

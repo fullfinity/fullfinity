@@ -1,0 +1,632 @@
+- data_type: UiView
+  name: picking_batch_list_view
+  identifier: picking_batch_list_view
+  type: List
+  model: PickingBatch
+  arch:
+  - content:
+    - type: field
+      name: name
+    - type: field
+      name: batch_type
+      properties:
+        widget: Badge
+        colors:
+          Manual: blue
+          Wave: violet
+    - type: field
+      name: warehouse
+      properties:
+        visible_setting: Q(inventory_use_multi_warehouses=True)
+    - type: field
+      name: picker
+    - type: field
+      name: scheduled_date
+    - type: field
+      name: transfer_count
+    - type: field
+      name: progress
+      properties:
+        widget: ProgressBar
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        colors:
+          Draft: gray
+          Waiting: blue
+          In Progress: orange
+          Done: green
+          Cancelled: red
+- data_type: UiView
+  name: picking_batch_kanban_view
+  identifier: picking_batch_kanban_view
+  type: Kanban
+  model: PickingBatch
+  arch:
+  - group_by: state
+    type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: Text
+          size: sm
+          fw: '600'
+      - type: field
+        name: warehouse
+        properties:
+          widget: Text
+          size: xs
+          c: dimmed
+          visible_setting: Q(inventory_use_multi_warehouses=True)
+      - type: field
+        name: picker
+        properties:
+          widget: Text
+          size: xs
+      - type: field
+        name: transfer_count
+        properties:
+          widget: Text
+          size: xs
+          label: Transfers
+      - type: field
+        name: progress
+        properties:
+          widget: ProgressBar
+- data_type: UiView
+  name: picking_batch_form_view
+  identifier: picking_batch_form_view
+  type: Form
+  model: PickingBatch
+  arch:
+  - type: actionButton
+    properties:
+      label: Add Ready Transfers
+      icon: Plus
+      variant: default
+      method: action_add_ready_transfers
+      visible: Q(state='Draft')
+  - type: actionButton
+    properties:
+      label: Confirm
+      icon: Check
+      variant: primary
+      method: action_confirm
+      visible: Q(state='Draft')
+  - type: actionButton
+    properties:
+      label: Start Picking
+      icon: Play
+      variant: primary
+      method: action_start
+      visible: Q(state='Waiting')
+  - type: actionButton
+    properties:
+      label: Complete Batch
+      icon: CheckCheck
+      variant: primary
+      method: action_done
+      visible: Q(state='In Progress')
+  - type: actionButton
+    properties:
+      label: Cancel
+      icon: X
+      variant: default
+      method: action_cancel
+      visible: Q(state__nin=['Done','Cancelled'])
+  - type: statusbar
+    name: state
+    properties:
+      widget: Badge
+      variant: dot
+      colors:
+        Draft: gray
+        Waiting: blue
+        In Progress: orange
+        Done: green
+        Cancelled: red
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          size: lg
+          readonly: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: batch_type
+        properties:
+          widget: SelectCombo
+          readonly: Q(state__neq='Draft')
+      - type: field
+        name: warehouse
+        properties:
+          visible_setting: Q(inventory_use_multi_warehouses=True)
+          widget: DataCombo
+          readonly: Q(state__neq='Draft')
+      - type: field
+        name: transfer_type
+        properties:
+          widget: DataCombo
+          readonly: Q(state__neq='Draft')
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: scheduled_date
+        properties:
+          widget: DateTimePicker
+      - type: field
+        name: picker
+        properties:
+          widget: DataCombo
+      - type: field
+        name: zone
+        properties:
+          widget: DataCombo
+          readonly: Q(state__neq='Draft')
+  - type: tabs
+    content:
+    - type: tab
+      title: Pick Lines
+      properties:
+        icon: List
+      content:
+      - type: field
+        name: pick_lines
+        properties:
+          widget: List
+          editable: false
+          view: batch_pick_line_inline_view
+    - type: tab
+      title: Transfers
+      properties:
+        icon: Truck
+      content:
+      - type: field
+        name: transfers
+        properties:
+          widget: MultiCombo
+    - type: tab
+      title: Timing
+      properties:
+        icon: Clock
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 4
+          content:
+          - type: field
+            name: start_date
+            properties:
+              widget: DateTimePicker
+              readonly: true
+        - type: column
+          span: 4
+          content:
+          - type: field
+            name: done_date
+            properties:
+              widget: DateTimePicker
+              readonly: true
+      - type: field
+        name: note
+        properties:
+          widget: TextArea
+- data_type: UiView
+  name: picking_batch_search_view
+  identifier: picking_batch_search_view
+  type: Search
+  model: PickingBatch
+  arch:
+  - type: filter
+    identifier: my_batches
+    description: My Batches
+    filter: (Q(picker__id=uid))
+  - type: filter
+    identifier: draft_batches
+    description: Draft
+    filter: (Q(state='Draft'))
+  - type: filter
+    identifier: waiting_batches
+    description: Waiting
+    filter: (Q(state='Waiting'))
+  - type: filter
+    identifier: in_progress_batches
+    description: In Progress
+    filter: (Q(state='In Progress'))
+  - type: filter
+    identifier: done_batches
+    description: Done
+    filter: (Q(state='Done'))
+  - type: filter
+    identifier: wave_batches
+    description: Wave Batches
+    filter: (Q(batch_type='Wave'))
+  - type: group
+    identifier: group_state
+    name: state
+    description: Status
+  - type: group
+    identifier: group_warehouse
+    name: warehouse
+    description: Warehouse
+    visible_setting: Q(inventory_use_multi_warehouses=True)
+  - type: group
+    identifier: group_picker
+    name: picker
+    description: Picker
+  - type: group
+    identifier: group_type
+    name: batch_type
+    description: Batch Type
+- data_type: UiView
+  name: batch_pick_line_inline_view
+  identifier: batch_pick_line_inline_view
+  type: List
+  model: BatchPickLine
+  arch:
+  - reorderable: pick_sequence
+    content:
+    - type: field
+      name: transfer
+    - type: field
+      name: product_variant
+    - type: field
+      name: lot
+      properties:
+        visible_setting: Q(inventory_use_lots=True)
+    - type: field
+      name: source_location
+      properties:
+        visible_setting: Q(inventory_use_multi_locations=True)
+    - type: field
+      name: planned_qty
+    - type: field
+      name: done_qty
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+    - type: field
+      name: shortage_reason
+      properties:
+        visible: Q(shortage_reason__neq='None')
+- data_type: UiView
+  name: batch_pick_line_list_view
+  identifier: batch_pick_line_list_view
+  type: List
+  model: BatchPickLine
+  arch:
+  - content:
+    - type: field
+      name: batch
+    - type: field
+      name: pick_sequence
+    - type: field
+      name: transfer
+    - type: field
+      name: product_variant
+    - type: field
+      name: lot
+      properties:
+        visible_setting: Q(inventory_use_lots=True)
+    - type: field
+      name: source_location
+      properties:
+        visible_setting: Q(inventory_use_multi_locations=True)
+    - type: field
+      name: planned_qty
+    - type: field
+      name: done_qty
+    - type: field
+      name: picked_by
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+- data_type: UiView
+  name: batch_pick_line_form_view
+  identifier: batch_pick_line_form_view
+  type: Form
+  model: BatchPickLine
+  arch:
+  - type: statusbar
+    name: state
+    properties:
+      widget: Badge
+      variant: dot
+      colors:
+        Pending: blue
+        In Progress: orange
+        Done: green
+        Cancelled: red
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: batch
+        properties:
+          widget: DataCombo
+          readonly: true
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: transfer
+        properties:
+          widget: DataCombo
+          readonly: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: product_variant
+        properties:
+          widget: DataCombo
+          readonly: true
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: lot
+        properties:
+          visible_setting: Q(inventory_use_lots=True)
+          widget: DataCombo
+          readonly: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: source_location
+        properties:
+          visible_setting: Q(inventory_use_multi_locations=True)
+          widget: DataCombo
+          readonly: true
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: pick_sequence
+        properties:
+          widget: NumberInput
+          readonly: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Quantities
+      content:
+      - type: field
+        name: planned_qty
+        properties:
+          widget: NumberInput
+          readonly: true
+      - type: field
+        name: done_qty
+        properties:
+          widget: NumberInput
+    - type: column
+      span: 6
+      title: Tracking
+      content:
+      - type: field
+        name: picked_by
+        properties:
+          widget: DataCombo
+          readonly: true
+      - type: field
+        name: picked_at
+        properties:
+          widget: DateTimePicker
+          readonly: true
+  - type: row
+    properties:
+      visible: Q(shortage_reason__neq='None')
+    content:
+    - type: column
+      span: 12
+      title: Shortage
+      content:
+      - type: field
+        name: shortage_reason
+        properties:
+          widget: SelectCombo
+      - type: field
+        name: shortage_note
+        properties:
+          widget: TextArea
+- data_type: UiView
+  name: batch_pick_line_search_view
+  identifier: batch_pick_line_search_view
+  type: Search
+  model: BatchPickLine
+  arch:
+  - type: filter
+    identifier: pending_lines
+    description: Pending
+    filter: (Q(state='Pending'))
+  - type: filter
+    identifier: done_lines
+    description: Done
+    filter: (Q(state='Done'))
+  - type: filter
+    identifier: shortage_lines
+    description: With Shortage
+    filter: (Q(shortage_reason__neq='None'))
+  - type: group
+    identifier: group_batch
+    name: batch
+    description: Batch
+  - type: group
+    identifier: group_state
+    name: state
+    description: Status
+  - type: group
+    identifier: group_product
+    name: product_variant
+    description: Product
+- data_type: UiView
+  name: wave_schedule_list_view
+  identifier: wave_schedule_list_view
+  type: List
+  model: WaveSchedule
+  arch:
+  - reorderable: sequence
+    content:
+    - type: field
+      name: name
+    - type: field
+      name: warehouse
+      properties:
+        visible_setting: Q(inventory_use_multi_warehouses=True)
+    - type: field
+      name: cutoff_hour
+    - type: field
+      name: cutoff_minute
+    - type: field
+      name: next_run
+    - type: field
+      name: last_run
+    - type: field
+      name: active
+      properties:
+        widget: Checkbox
+- data_type: UiView
+  name: wave_schedule_form_view
+  identifier: wave_schedule_form_view
+  type: Form
+  model: WaveSchedule
+  arch:
+  - type: actionButton
+    properties:
+      label: Run Now
+      icon: Play
+      variant: primary
+      method: action_run_now
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          size: lg
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Timing
+      content:
+      - type: field
+        name: sequence
+        properties:
+          widget: NumberInput
+      - type: field
+        name: cutoff_hour
+        properties:
+          widget: NumberInput
+      - type: field
+        name: cutoff_minute
+        properties:
+          widget: NumberInput
+      - type: field
+        name: process_delay_minutes
+        properties:
+          widget: NumberInput
+      - type: field
+        name: weekdays
+        properties:
+          widget: JSONInput
+          hint: '[0,1,2,3,4] = Mon-Fri'
+    - type: column
+      span: 6
+      title: Scope
+      content:
+      - type: field
+        name: warehouse
+        properties:
+          visible_setting: Q(inventory_use_multi_warehouses=True)
+          widget: DataCombo
+      - type: field
+        name: transfer_type
+        properties:
+          widget: DataCombo
+      - type: field
+        name: zone
+        properties:
+          widget: DataCombo
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Batch Settings
+      content:
+      - type: field
+        name: max_transfers_per_batch
+        properties:
+          widget: NumberInput
+      - type: field
+        name: auto_confirm
+        properties:
+          widget: Switch
+      - type: field
+        name: auto_assign_picker
+        properties:
+          widget: Switch
+      - type: field
+        name: default_picker
+        properties:
+          widget: DataCombo
+          visible: Q(auto_assign_picker=True)
+    - type: column
+      span: 6
+      title: Schedule Status
+      content:
+      - type: field
+        name: last_run
+        properties:
+          widget: DateTimePicker
+          readonly: true
+      - type: field
+        name: next_run
+        properties:
+          widget: DateTimePicker
+          readonly: true
+- data_type: UiView
+  name: wave_schedule_search_view
+  identifier: wave_schedule_search_view
+  type: Search
+  model: WaveSchedule
+  arch:
+  - type: filter
+    identifier: active_schedules
+    description: Active
+    filter: (Q(active=True))
+  - type: group
+    identifier: group_warehouse
+    name: warehouse
+    description: Warehouse
+    visible_setting: Q(inventory_use_multi_warehouses=True)

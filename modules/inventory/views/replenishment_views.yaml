@@ -1,0 +1,167 @@
+- data_type: UiView
+  name: replenishment_rule_list_view
+  identifier: replenishment_rule_list_view
+  type: List
+  model: ReplenishmentRule
+  arch:
+  - content:
+    - type: field
+      name: product_variant
+    - type: field
+      name: location
+      properties:
+        visible_setting: Q(inventory_use_multi_locations=True)
+    - type: field
+      name: minimum_qty
+    - type: field
+      name: maximum_qty
+    - type: field
+      name: current_qty
+    - type: field
+      name: forecasted_qty
+    - type: field
+      name: source_location
+      properties:
+        visible_setting: Q(inventory_use_multi_locations=True) | Q(inventory_use_multi_warehouses=True)
+    - type: field
+      name: needs_replenishment
+      properties:
+        widget: Checkbox
+    - type: field
+      name: active
+      properties:
+        visible: false
+- data_type: UiView
+  name: replenishment_rule_form_view
+  identifier: replenishment_rule_form_view
+  type: Form
+  model: ReplenishmentRule
+  arch:
+  - type: actionButton
+    properties:
+      label: Run Replenishment
+      icon: RefreshCw
+      variant: primary
+      method: action_run_replenishment
+      visible: Q(needs_replenishment=True) & Q(replenish_method__isnull=False)
+  - type: linkButton
+    name: current_qty
+    properties:
+      label: On Hand
+      icon: Package
+  - type: linkButton
+    name: forecasted_qty
+    properties:
+      label: Forecasted
+      icon: TrendingUp
+  - type: linkButton
+    name: suggested_qty
+    properties:
+      label: To Order
+      icon: ShoppingCart
+      visible: Q(needs_replenishment=True)
+  - type: statusbar
+    name: active
+    properties:
+      widget: Badge
+      variant: dot
+      colors:
+        'true': green
+        'false': red
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: product_variant
+        properties:
+          widget: DataCombo
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: source_location
+        properties:
+          widget: DataCombo
+          visible_setting: Q(inventory_use_multi_locations=True) | Q(inventory_use_multi_warehouses=True)
+          filter: Q(location_type='Storage')
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: lead_days
+        properties:
+          widget: NumberInput
+  - type: row
+    properties:
+      visible_setting: Q(inventory_use_multi_locations=True)
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: location
+        properties:
+          widget: DataCombo
+          filter: Q(location_type='Storage')
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: warehouse
+        properties:
+          widget: DataCombo
+          readonly: true
+          visible_setting: Q(inventory_use_multi_warehouses=True)
+  - type: field
+    name: needs_replenishment
+    properties:
+      visible: false
+  - type: field
+    name: replenish_method
+    properties:
+      visible: false
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Reorder Thresholds
+      content:
+      - type: field
+        name: minimum_qty
+        properties:
+          widget: NumberInput
+      - type: field
+        name: maximum_qty
+        properties:
+          widget: NumberInput
+    - type: column
+      span: 6
+      title: Order Multiple
+      content:
+      - type: field
+        name: quantity_multiple
+        properties:
+          widget: NumberInput
+- data_type: UiView
+  name: replenishment_rule_search_view
+  identifier: replenishment_rule_search_view
+  type: Search
+  model: ReplenishmentRule
+  arch:
+  - type: filter
+    identifier: needs_replenishment
+    description: Needs Replenishment
+    filter: (Q(needs_replenishment=True))
+  - type: group
+    identifier: group_product
+    name: product_variant
+    description: Product
+  - type: group
+    identifier: group_location
+    name: location
+    description: Location
+    visible_setting: Q(inventory_use_multi_locations=True)

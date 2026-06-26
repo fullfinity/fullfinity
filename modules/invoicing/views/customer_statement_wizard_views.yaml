@@ -1,0 +1,114 @@
+- data_type: UiView
+  name: customer_statement_wizard_form_view
+  identifier: customer_statement_wizard_form_view
+  type: Form
+  model: CustomerStatementWizard
+  arch:
+  - type: actionButton
+    properties:
+      label: Send Statement
+      icon: Send
+      variant: primary
+      method: action_send_statement
+      refetch: false
+  - type: actionButton
+    properties:
+      label: Print
+      icon: Printer
+      variant: default
+      method: action_print
+      refetch: false
+  - type: field
+    name: active_currency
+    properties:
+      widget: DataCombo
+      visible: false
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: contact
+        properties:
+          widget: DataCombo
+          label: Customer
+          filter: Q(is_customer=True) & Q(journal_entry_lines__reconciled=False) & Q(journal_entry_lines__account__type='Receivable') & Q(journal_entry_lines__entry_state='Posted')
+          required: true
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: statement_date
+        properties:
+          widget: DatePickerInput
+          label: Statement Date
+          required: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: company
+        properties:
+          widget: DataCombo
+          label: Company
+          groups:
+          - core_multi_company
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: total_due
+        properties:
+          widget: Monetary
+          label: Total Outstanding
+          readonly: true
+          size: lg
+          visible: Q(contact__isnotnull=True)
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: overdue_amount
+        properties:
+          widget: Monetary
+          label: Overdue Amount
+          readonly: true
+          size: lg
+          visible: Q(contact__isnotnull=True)
+  - type: field
+    name: statement_lines
+    properties:
+      widget: CompactList
+      label: Statement Lines
+      currencyField: active_currency
+      columns:
+      - field: date
+        label: Date
+        flex: 1
+      - field: reference
+        label: Reference
+        flex: 2
+      - field: due_date
+        label: Due Date
+        flex: 1
+      - field: debit
+        label: Debit
+        format: currency
+        align: right
+        flex: 1
+      - field: credit
+        label: Credit
+        format: currency
+        align: right
+        flex: 1
+      - field: balance
+        label: Balance
+        format: currency
+        align: right
+        bold: true
+        flex: 1

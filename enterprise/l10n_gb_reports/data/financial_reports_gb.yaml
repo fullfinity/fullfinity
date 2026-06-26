@@ -1,0 +1,182 @@
+# =============================================================================
+# UK STATUTORY PROFIT & LOSS — Companies Act 2006, Schedule 1, Format 1 (FRS 102)
+# -----------------------------------------------------------------------------
+# DRAFT / SCAFFOLD — review with an accountant before relying on this layout.
+#
+# This is a worked example of shipping a country-specific statutory report as DATA
+# for the configurable reporting engine. It reuses the type-backed AccountGroups
+# defined in the `accounting` module (acc_group_*), so the figures tie exactly to the
+# standard Profit & Loss — only the line LABELS and ORDER follow the Companies Act
+# Format 1 statutory presentation.
+#
+# KNOWN CAVEAT — Distribution costs vs Administrative expenses:
+#   Format 1 splits operating costs into "Distribution costs" and "Administrative
+#   expenses". That split is an ACCOUNT-LEVEL classification, not derivable from the
+#   generic "Expense" account TYPE, so this draft presents the combined figure as
+#   "Administrative expenses". To split it properly, create two account-level
+#   AccountGroups (assigning the relevant accounts to each) and switch the two lines'
+#   engine from `group` to `accounts`. Until then this single line is correct in total.
+#
+# Tax is not yet modelled (matches the standard P&L), so "Profit for the financial
+# year" equals "Profit before taxation".
+# =============================================================================
+
+- data_type: FinancialReport
+  identifier: gb_report_profit_loss
+  name: Profit & Loss (UK Statutory)
+  code: gb_profit_loss
+  report_kind: Profit & Loss
+  date_mode: Date Range
+  report_format: Tree
+  is_system: true
+  # The fiscal localization this statutory layout belongs to. The curated Profit & Loss
+  # menu resolves to this report for a company whose fiscal_localization is l10n_gb.
+  localization: l10n_gb
+  # Surfaced via the single curated Reports → Profit & Loss menu (the dispatch resolves it
+  # to this statutory variant when the GB pack is installed), so it must NOT auto-generate
+  # its own menu — that produced the confusing duplicate "Profit & Loss (UK Statutory)".
+  show_in_menu: false
+  sequence: 40
+  apply_once: true
+
+# 1. Turnover
+- data_type: FinancialReportLine
+  identifier: gb_pl_turnover
+  report: gb_report_profit_loss
+  code: turnover
+  label: Turnover
+  engine: Group
+  group: acc_group_revenue
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 10
+  is_system: true
+  apply_once: true
+
+# 2. Cost of sales
+- data_type: FinancialReportLine
+  identifier: gb_pl_cost_of_sales
+  report: gb_report_profit_loss
+  code: cost_of_sales
+  label: Cost of sales
+  engine: Group
+  group: acc_group_cost_of_sales
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 20
+  is_system: true
+  apply_once: true
+
+# 3. Gross profit or loss
+- data_type: FinancialReportLine
+  identifier: gb_pl_gross_profit
+  report: gb_report_profit_loss
+  code: gross_profit
+  label: Gross profit or loss
+  engine: Formula
+  formula: turnover - cost_of_sales
+  style: Subtotal
+  sequence: 30
+  is_system: true
+  apply_once: true
+
+# 4. Administrative expenses (see CAVEAT — combined distribution + admin)
+- data_type: FinancialReportLine
+  identifier: gb_pl_admin_expenses
+  report: gb_report_profit_loss
+  code: administrative_expenses
+  label: Administrative expenses
+  engine: Group
+  group: acc_group_operating_expenses
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 40
+  is_system: true
+  apply_once: true
+
+# 4b. Depreciation (kept separate, as in the standard P&L)
+- data_type: FinancialReportLine
+  identifier: gb_pl_depreciation
+  report: gb_report_profit_loss
+  code: depreciation
+  label: Depreciation
+  engine: Group
+  group: acc_group_depreciation
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 50
+  is_system: true
+  apply_once: true
+
+# 5. Other operating income
+- data_type: FinancialReportLine
+  identifier: gb_pl_other_operating_income
+  report: gb_report_profit_loss
+  code: other_operating_income
+  label: Other operating income
+  engine: Group
+  group: acc_group_other_income
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 60
+  is_system: true
+  apply_once: true
+
+# 6. Operating profit or loss
+- data_type: FinancialReportLine
+  identifier: gb_pl_operating_profit
+  report: gb_report_profit_loss
+  code: operating_profit
+  label: Operating profit or loss
+  engine: Formula
+  formula: gross_profit - administrative_expenses - depreciation + other_operating_income
+  style: Subtotal
+  sequence: 70
+  is_system: true
+  apply_once: true
+
+# 7. Interest payable and similar charges
+- data_type: FinancialReportLine
+  identifier: gb_pl_interest_payable
+  report: gb_report_profit_loss
+  code: interest_payable
+  label: Interest payable and similar charges
+  engine: Group
+  group: acc_group_finance_costs
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 80
+  is_system: true
+  apply_once: true
+
+# 8. Profit or loss before taxation
+- data_type: FinancialReportLine
+  identifier: gb_pl_profit_before_tax
+  report: gb_report_profit_loss
+  code: profit_before_taxation
+  label: Profit or loss before taxation
+  engine: Formula
+  formula: operating_profit - interest_payable
+  style: Subtotal
+  sequence: 90
+  is_system: true
+  apply_once: true
+
+# 9. Profit or loss for the financial year (tax not yet modelled)
+- data_type: FinancialReportLine
+  identifier: gb_pl_profit_for_year
+  report: gb_report_profit_loss
+  code: profit_for_year
+  label: Profit or loss for the financial year
+  engine: Formula
+  formula: profit_before_taxation
+  style: Total
+  sequence: 100
+  is_system: true
+  apply_once: true

@@ -1,0 +1,54 @@
+# Adds billing config (billable / service product / rate) and a Create Invoice
+# button to the Project form, active only when project_invoicing is installed.
+- data_type: UiView
+  name: Project Form (Invoicing)
+  identifier: project_form_view_invoicing_ext
+  type: Form
+  model: Project
+  inherited_view: project_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        field: contact
+      position: after
+      value:
+        type: field
+        name: billable
+        properties:
+          widget: Switch
+          label: Billable
+    - action: add
+      target:
+        field: billable
+      position: after
+      value:
+        type: field
+        name: service_product
+        properties:
+          widget: DataCombo
+          label: Service Product
+          visible: Q(billable=True)
+    - action: add
+      target:
+        field: service_product
+      position: after
+      value:
+        type: field
+        name: timesheet_rate
+        properties:
+          widget: Monetary
+          label: Rate / Hour
+          visible: Q(billable=True)
+    - action: add
+      target:
+        field: timesheet_rate
+      position: after
+      value:
+        type: actionButton
+        properties:
+          label: Create Invoice
+          icon: ReceiptText
+          variant: primary
+          method: action_create_invoice
+          visible: Q(billable=True)

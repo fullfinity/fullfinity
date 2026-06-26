@@ -1,0 +1,185 @@
+# =============================================================================
+# US STATUTORY PROFIT & LOSS — US GAAP multi-step income statement (ASC 205 / 220)
+# -----------------------------------------------------------------------------
+# DRAFT / SCAFFOLD — review with an accountant before relying on this layout.
+#
+# This is a worked example of shipping a country-specific statutory report as DATA
+# for the configurable reporting engine. It reuses the type-backed AccountGroups
+# defined in the `accounting` module (acc_group_*), so the figures tie exactly to the
+# standard Profit & Loss — only the line LABELS and ORDER follow the US GAAP
+# multi-step income statement presentation (Net Sales → COGS → Gross Profit →
+# Operating Expenses → Operating Income → Other Income/(Expense) → Income Before
+# Income Taxes → Net Income).
+#
+# KNOWN CAVEAT — Selling, general & administrative breakdown:
+#   A US GAAP multi-step statement often breaks operating expenses into "Selling
+#   expenses" and "General and administrative expenses". That split is an
+#   ACCOUNT-LEVEL classification, not derivable from the generic "Expense" account
+#   TYPE, so this draft presents the combined figure as "Selling, general and
+#   administrative expenses". To split it properly, create two account-level
+#   AccountGroups (assigning the relevant accounts to each) and switch the two lines'
+#   engine from `group` to `accounts`. Until then this single line is correct in total.
+#
+# Income taxes are not yet modelled (matches the standard P&L), so "Net income"
+# equals "Income before income taxes".
+# =============================================================================
+
+- data_type: FinancialReport
+  identifier: us_report_profit_loss
+  name: Profit & Loss (US Statutory)
+  code: us_profit_loss
+  report_kind: Profit & Loss
+  date_mode: Date Range
+  report_format: Tree
+  is_system: true
+  # The fiscal localization this statutory layout belongs to. The curated Profit & Loss
+  # menu resolves to this report for a company whose fiscal_localization is l10n_us.
+  localization: l10n_us
+  # Surfaced via the single curated Reports → Profit & Loss menu (the dispatch resolves it
+  # to this statutory variant when the US pack is installed), so it must NOT auto-generate
+  # its own menu — that produced the confusing duplicate "Profit & Loss (US Statutory)".
+  show_in_menu: false
+  sequence: 40
+  apply_once: true
+
+# 1. Net sales
+- data_type: FinancialReportLine
+  identifier: us_pl_net_sales
+  report: us_report_profit_loss
+  code: net_sales
+  label: Net sales
+  engine: Group
+  group: acc_group_revenue
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 10
+  is_system: true
+  apply_once: true
+
+# 2. Cost of goods sold
+- data_type: FinancialReportLine
+  identifier: us_pl_cost_of_goods_sold
+  report: us_report_profit_loss
+  code: cost_of_goods_sold
+  label: Cost of goods sold
+  engine: Group
+  group: acc_group_cost_of_sales
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 20
+  is_system: true
+  apply_once: true
+
+# 3. Gross profit
+- data_type: FinancialReportLine
+  identifier: us_pl_gross_profit
+  report: us_report_profit_loss
+  code: gross_profit
+  label: Gross profit
+  engine: Formula
+  formula: net_sales - cost_of_goods_sold
+  style: Subtotal
+  sequence: 30
+  is_system: true
+  apply_once: true
+
+# 4. Selling, general and administrative expenses (see CAVEAT — combined selling + G&A)
+- data_type: FinancialReportLine
+  identifier: us_pl_sga_expenses
+  report: us_report_profit_loss
+  code: sga_expenses
+  label: Selling, general and administrative expenses
+  engine: Group
+  group: acc_group_operating_expenses
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 40
+  is_system: true
+  apply_once: true
+
+# 4b. Depreciation and amortization (kept separate, as in the standard P&L)
+- data_type: FinancialReportLine
+  identifier: us_pl_depreciation
+  report: us_report_profit_loss
+  code: depreciation_amortization
+  label: Depreciation and amortization
+  engine: Group
+  group: acc_group_depreciation
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 50
+  is_system: true
+  apply_once: true
+
+# 5. Operating income or loss
+- data_type: FinancialReportLine
+  identifier: us_pl_operating_income
+  report: us_report_profit_loss
+  code: operating_income
+  label: Operating income or loss
+  engine: Formula
+  formula: gross_profit - sga_expenses - depreciation_amortization
+  style: Subtotal
+  sequence: 60
+  is_system: true
+  apply_once: true
+
+# 6. Other income
+- data_type: FinancialReportLine
+  identifier: us_pl_other_income
+  report: us_report_profit_loss
+  code: other_income
+  label: Other income
+  engine: Group
+  group: acc_group_other_income
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 70
+  is_system: true
+  apply_once: true
+
+# 7. Interest expense
+- data_type: FinancialReportLine
+  identifier: us_pl_interest_expense
+  report: us_report_profit_loss
+  code: interest_expense
+  label: Interest expense
+  engine: Group
+  group: acc_group_finance_costs
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 80
+  is_system: true
+  apply_once: true
+
+# 8. Income before income taxes
+- data_type: FinancialReportLine
+  identifier: us_pl_income_before_taxes
+  report: us_report_profit_loss
+  code: income_before_income_taxes
+  label: Income before income taxes
+  engine: Formula
+  formula: operating_income + other_income - interest_expense
+  style: Subtotal
+  sequence: 90
+  is_system: true
+  apply_once: true
+
+# 9. Net income or loss (income taxes not yet modelled)
+- data_type: FinancialReportLine
+  identifier: us_pl_net_income
+  report: us_report_profit_loss
+  code: net_income
+  label: Net income or loss
+  engine: Formula
+  formula: income_before_income_taxes
+  style: Total
+  sequence: 100
+  is_system: true
+  apply_once: true

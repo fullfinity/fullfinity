@@ -1,0 +1,78 @@
+{# Blog Grid Section - Auto-fetches from BlogPost model #}
+{# Uses semantic CSS classes for theme styling #}
+<section class="section-blog py-5">
+  <div class="container">
+    {% if settings.heading or settings.subheading %}
+    <div class="section-blog-header {% if settings.show_view_all %}d-flex justify-content-between align-items-end{% else %}text-center{% endif %} mb-5">
+      <div>
+        {% if settings.heading %}
+        <h2 class="section-blog-title display-5 fw-bold mb-3">{{ settings.heading }}</h2>
+        {% endif %}
+        {% if settings.subheading %}
+        <p class="section-blog-subtitle lead text-muted mb-0">{{ settings.subheading }}</p>
+        {% endif %}
+      </div>
+      {% if settings.show_view_all and settings.view_all_link %}
+      <a href="{{ settings.view_all_link }}" class="section-blog-view-all btn btn-outline-primary">
+        {{ settings.view_all_text or 'View All' }}
+        <i class="bi bi-arrow-right ms-1"></i>
+      </a>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    <div class="section-blog-grid row g-4">
+      {% for post in posts %}
+      <div class="col-md-6 col-lg-{{ 12 // (settings.columns|int or 3) }}">
+        <article class="blog-card card h-100 border-0 shadow-sm overflow-hidden">
+          {% if post.featured_image %}
+          <a href="/blog/{{ post.slug }}" class="blog-card-image-link d-block overflow-hidden" style="height: 200px;">
+            <img src="{{ post.featured_image }}"
+                 alt="{{ post.title }}"
+                 class="blog-card-image w-100 h-100 object-fit-cover">
+          </a>
+          {% endif %}
+
+          <div class="blog-card-body card-body p-4">
+            {% if settings.show_category and post.category_name %}
+            <span class="blog-card-category badge bg-primary-subtle text-primary mb-2">{{ post.category_name }}</span>
+            {% endif %}
+
+            <h5 class="blog-card-title card-title fw-semibold mb-2">
+              <a href="/blog/{{ post.slug }}" class="text-decoration-none text-dark">
+                {{ post.title }}
+              </a>
+            </h5>
+
+            {% if settings.show_excerpt and post.excerpt %}
+            <p class="blog-card-excerpt card-text text-muted mb-3">{{ post.excerpt }}</p>
+            {% endif %}
+
+            <div class="blog-card-meta d-flex align-items-center text-muted small">
+              {% if settings.show_author and post.author_image %}
+              <img src="{{ post.author_image }}"
+                   alt="{{ post.author_name }}"
+                   class="blog-card-author-image rounded-circle me-2"
+                   style="width: 32px; height: 32px; object-fit: cover;">
+              {% endif %}
+              {% if settings.show_author and post.author_name %}
+              <span class="blog-card-author me-3">{{ post.author_name }}</span>
+              {% endif %}
+              {% if settings.show_date and post.published_date %}
+              <span class="blog-card-date">
+                <i class="bi bi-calendar3 me-1"></i>
+                {{ post.published_date }}
+              </span>
+              {% endif %}
+            </div>
+          </div>
+        </article>
+      </div>
+      {% else %}
+      <div class="col-12 text-center py-5">
+        <p class="text-muted">No blog posts found.</p>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>

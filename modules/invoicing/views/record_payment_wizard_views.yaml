@@ -1,0 +1,78 @@
+- data_type: UiView
+  name: Record Payment
+  identifier: record_payment_wizard_view
+  type: Wizard
+  model: RecordPaymentWizard
+  arch:
+  - type: field
+    name: amount
+    properties:
+      widget: Monetary
+      label: Amount
+      currency_field: currency
+  - type: field
+    name: date
+    properties:
+      widget: DatePickerInput
+      label: Date
+  - type: field
+    name: exchange_rate
+    properties:
+      widget: NumberInput
+      label: Exchange Rate
+      visible: Q(exchange_rate__neq=1.0)
+      readonly: true
+  - type: field
+    name: journal
+    properties:
+      widget: DataCombo
+      label: Payment Method
+      filter: Q(type__in=['Bank', 'Cash'])
+  - type: field
+    name: memo
+    properties:
+      widget: TextInput
+      label: Memo
+  - type: field
+    name: payment_difference
+    properties:
+      widget: Monetary
+      label: Payment Difference
+      currency_field: currency
+      readonly: true
+      visible: Q(payment_difference__neq=0)
+  - type: field
+    name: write_off_difference
+    properties:
+      widget: Checkbox
+      label: Write Off Difference
+      visible: Q(payment_difference__gt=0)
+  - type: field
+    name: write_off_account
+    properties:
+      widget: DataCombo
+      label: Write-off Account
+      visible: Q(write_off_difference=True)
+  - type: field
+    name: write_off_label
+    properties:
+      widget: TextInput
+      label: Write-off Label
+      visible: Q(write_off_difference=True)
+  - type: field
+    name: financial_document
+    properties:
+      visible: false
+  - type: field
+    name: currency
+    properties:
+      visible: false
+  - type: field
+    name: amount_due
+    properties:
+      visible: false
+  - type: footer
+    buttons:
+    - label: Record Payment
+      method: action_confirm
+      variant: filled

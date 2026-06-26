@@ -1,0 +1,129 @@
+- depends:
+  - ../security/security.yaml
+  data_type: UiView
+  name: Home Dashboard - CRM
+  identifier: home_dashboard_crm
+  type: Dashboard
+  model: DashboardPreference
+  inherited_view: home_dashboard_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: dashboard_core_kpis
+      position: after
+      value:
+        type: row
+        anchor: dashboard_crm_kpis
+        content:
+        - type: column
+          span: 3
+          content:
+          - type: widget
+            widget: KPICard
+            groups:
+            - sales_user_group
+            properties:
+              title: My Leads
+              model: CrmLead
+              mode: count
+              filter: (Q(type='Lead'))
+              label: Leads
+              icon: UserPlus
+              color: blue
+              action: crm_leads_action
+        - type: column
+          span: 3
+          content:
+          - type: widget
+            widget: KPICard
+            groups:
+            - sales_user_group
+            properties:
+              title: My Pipeline
+              model: CrmLead
+              mode: count
+              filter: (Q(type='Opportunity') & Q(active=True))
+              label: Opportunities
+              icon: Target
+              color: teal
+              action: pipeline_action
+        - type: column
+          span: 3
+          content:
+          - type: widget
+            widget: KPICard
+            groups:
+            - sales_user_group
+            properties:
+              title: Pipeline Value
+              model: CrmLead
+              mode: sum
+              measure: opportunity_amount
+              filter: (Q(type='Opportunity') & Q(active=True))
+              label: Pipeline Value
+              icon: DollarSign
+              color: green
+              format: currency
+              action: pipeline_action
+        - type: column
+          span: 3
+          content:
+          - type: widget
+            widget: KPICard
+            groups:
+            - sales_user_group
+            properties:
+              title: Expected Revenue
+              model: CrmLead
+              mode: sum
+              measure: expected_revenue
+              filter: (Q(type='Opportunity') & Q(active=True))
+              label: Expected Revenue
+              icon: TrendingUp
+              color: orange
+              format: currency
+              action: pipeline_action
+    - action: add
+      target:
+        anchor: dashboard_crm_kpis
+      position: after
+      value:
+        type: row
+        anchor: dashboard_crm_charts
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: widget
+            widget: Chart
+            groups:
+            - sales_user_group
+            properties:
+              title: Pipeline by Stage
+              model: CrmLead
+              chartType: bar
+              groupBy:
+                field: stage
+              mode: sum
+              measure: opportunity_amount
+              format: currency
+              filter: (Q(type='Opportunity') & Q(active=True))
+        - type: column
+          span: 6
+          content:
+          - type: widget
+            widget: Chart
+            groups:
+            - sales_user_group
+            properties:
+              title: Monthly New Opportunities
+              model: CrmLead
+              chartType: area
+              groupBy:
+                field: created_date
+                interval: month
+              mode: sum
+              measure: opportunity_amount
+              format: currency
+              filter: (Q(type='Opportunity'))

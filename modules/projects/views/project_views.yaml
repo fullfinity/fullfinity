@@ -1,0 +1,194 @@
+- data_type: UiView
+  name: project_list_view
+  identifier: project_list_view
+  type: List
+  model: Project
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+    - type: field
+      name: manager
+      properties:
+        widget: Text
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+    - type: field
+      name: planned_start
+      properties:
+        widget: Text
+    - type: field
+      name: planned_end
+      properties:
+        widget: Text
+    - type: field
+      name: task_count
+      properties:
+        widget: Text
+        label: Tasks
+    - type: field
+      name: progress
+      properties:
+        widget: Text
+- data_type: UiView
+  name: project_form_view
+  identifier: project_form_view
+  type: Form
+  model: Project
+  arch:
+  - type: statusbar
+    name: state
+    properties:
+      widget: Badge
+      variant: dot
+      colors:
+        Planning: gray
+        In Progress: orange
+        On Hold: yellow
+        Completed: green
+        Cancelled: red
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          size: lg
+          placeholder: Project Name
+          nolabel: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Project Details
+      content:
+      - type: field
+        name: identifier
+        properties:
+          widget: TextInput
+          placeholder: REF-001
+      - type: field
+        name: manager
+        properties:
+          widget: DataCombo
+      - type: field
+        name: contact
+        properties:
+          widget: DataCombo
+          label: Customer
+      - type: field
+        name: company
+        properties:
+          widget: DataCombo
+          groups:
+          - core_multi_company
+    - type: column
+      span: 6
+      title: Schedule
+      content:
+      - type: field
+        name: planned_start
+        properties:
+          widget: DatePickerInput
+      - type: field
+        name: planned_end
+        properties:
+          widget: DatePickerInput
+      - type: field
+        name: color
+        properties:
+          widget: ColorInput
+  - type: tabs
+    content:
+    - type: tab
+      title: Tasks
+      properties:
+        icon: ListChecks
+      content:
+      - type: field
+        name: tasks
+        properties:
+          widget: List
+          editable: drawer
+    - type: tab
+      title: Team
+      properties:
+        icon: Users
+      content:
+      - type: field
+        name: members
+        properties:
+          widget: MultiCombo
+    - type: tab
+      title: Description
+      properties:
+        icon: FileText
+      content:
+      - type: field
+        name: description
+        properties:
+          widget: RichTextEditor
+          nolabel: true
+- data_type: UiView
+  name: project_kanban_view
+  identifier: project_kanban_view
+  type: Kanban
+  model: Project
+  arch:
+  - group_by: state
+    type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: Text
+          size: sm
+          fw: '600'
+      - type: field
+        name: manager
+        properties:
+          widget: Text
+          size: xs
+          c: dimmed
+      - type: field
+        name: task_count
+        properties:
+          widget: Text
+          size: xs
+          label: tasks
+- data_type: UiView
+  name: project_search_view
+  identifier: project_search_view
+  type: Search
+  model: Project
+  arch:
+  - type: filter
+    identifier: my_projects
+    description: My Projects
+    filter: (Q(manager__id=uid))
+  - type: filter
+    identifier: in_progress
+    description: In Progress
+    filter: (Q(state='In Progress'))
+  - type: filter
+    identifier: planning
+    description: Planning
+    filter: (Q(state='Planning'))
+  - type: group
+    identifier: group_state
+    name: state
+    description: Status
+  - type: group
+    identifier: group_manager
+    name: manager
+    description: Manager

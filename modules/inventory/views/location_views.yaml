@@ -1,0 +1,162 @@
+- data_type: UiView
+  name: location_list_view
+  identifier: location_list_view
+  type: List
+  model: Location
+  arch:
+  - content:
+    - type: field
+      name: complete_name
+    - type: field
+      name: warehouse
+      properties:
+        visible_setting: Q(inventory_use_multi_warehouses=True)
+    - type: field
+      name: location_type
+      properties:
+        widget: Badge
+        colors:
+          Storage: blue
+          Supplier: green
+          Customer: violet
+          Adjustment: orange
+          Production: cyan
+          Transit: yellow
+          Disposal: red
+          Group: gray
+    - type: field
+      name: removal_strategy
+      properties:
+        widget: Badge
+        colors:
+          FIFO: blue
+          LIFO: violet
+          FEFO: green
+    - type: field
+      name: barcode
+- data_type: UiView
+  name: location_form_view
+  identifier: location_form_view
+  type: Form
+  model: Location
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 10
+      properties:
+        style:
+          width: 75%
+          maxWidth: 600px
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          size: lg
+          placeholder: Location Name
+          required: true
+    - type: column
+      span: 2
+      properties:
+        style:
+          marginLeft: auto
+          justifyItems: end
+        mobileStyle:
+          order: -1
+      content: []
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Location Details
+      content:
+      - type: field
+        name: warehouse
+        properties:
+          visible_setting: Q(inventory_use_multi_warehouses=True)
+          widget: DataCombo
+      - type: field
+        name: parent
+        properties:
+          widget: DataCombo
+      - type: field
+        name: barcode
+        properties:
+          widget: TextInput
+    - type: column
+      span: 6
+      title: Settings
+      content:
+      - type: field
+        name: location_type
+        properties:
+          widget: SelectCombo
+      - type: field
+        name: removal_strategy
+        properties:
+          widget: SelectCombo
+      - type: field
+        name: is_scrap
+        properties:
+          widget: Switch
+  - type: tabs
+    content:
+    - type: tab
+      title: Position
+      content:
+      - type: row
+        properties:
+          gutter: 16
+        content:
+        - type: column
+          span: 4
+          content:
+          - type: field
+            name: posx
+            properties:
+              widget: NumberInput
+              label: Corridor (X)
+        - type: column
+          span: 4
+          content:
+          - type: field
+            name: posy
+            properties:
+              widget: NumberInput
+              label: Shelves (Y)
+        - type: column
+          span: 4
+          content:
+          - type: field
+            name: posz
+            properties:
+              widget: NumberInput
+              label: Height (Z)
+- data_type: UiView
+  name: location_search_view
+  identifier: location_search_view
+  type: Search
+  model: Location
+  arch:
+  - type: filter
+    identifier: storage_locations
+    description: Storage
+    filter: (Q(location_type='Storage'))
+  - type: filter
+    identifier: supplier_locations
+    description: Suppliers
+    filter: (Q(location_type='Supplier'))
+  - type: filter
+    identifier: customer_locations
+    description: Customers
+    filter: (Q(location_type='Customer'))
+  - type: group
+    identifier: group_warehouse
+    name: warehouse
+    description: Warehouse
+    visible_setting: Q(inventory_use_multi_warehouses=True)
+  - type: group
+    identifier: group_location_type
+    name: location_type
+    description: Location Type

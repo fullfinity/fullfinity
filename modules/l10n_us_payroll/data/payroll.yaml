@@ -1,0 +1,49 @@
+# Illustrative US 2024 federal (single) — add state tax / filing status before production.
+- {data_type: TaxBracketTable, identifier: l10n_us_fed, name: US Federal 2024 (Single), code: us_fed_2024}
+- {data_type: TaxBracket, identifier: l10n_us_fed_1, table: l10n_us_fed, from_amount: 0, to_amount: 11600, rate: 10, sequence: 10}
+- {data_type: TaxBracket, identifier: l10n_us_fed_2, table: l10n_us_fed, from_amount: 11600, to_amount: 47150, rate: 12, sequence: 20}
+- {data_type: TaxBracket, identifier: l10n_us_fed_3, table: l10n_us_fed, from_amount: 47150, to_amount: 100525, rate: 22, sequence: 30}
+- {data_type: TaxBracket, identifier: l10n_us_fed_4, table: l10n_us_fed, from_amount: 100525, to_amount: 191950, rate: 24, sequence: 40}
+- {data_type: TaxBracket, identifier: l10n_us_fed_5, table: l10n_us_fed, from_amount: 191950, to_amount: 0, rate: 32, sequence: 50}
+- {data_type: TaxBracketTable, identifier: l10n_us_ss, name: US Social Security 2024, code: us_ss_2024}
+- {data_type: TaxBracket, identifier: l10n_us_ss_1, table: l10n_us_ss, from_amount: 0, to_amount: 168600, rate: 6.2, sequence: 10}
+- {data_type: TaxBracket, identifier: l10n_us_ss_2, table: l10n_us_ss, from_amount: 168600, to_amount: 0, rate: 0, sequence: 20}
+- {data_type: TaxBracketTable, identifier: l10n_us_medicare, name: US Medicare 2024, code: us_medicare_2024}
+- {data_type: TaxBracket, identifier: l10n_us_med_1, table: l10n_us_medicare, from_amount: 0, to_amount: 0, rate: 1.45, sequence: 10}
+- {data_type: SalaryStructure, identifier: l10n_us_structure, name: United States Standard}
+- data_type: SalaryComponent
+  identifier: l10n_us_basic
+  structure: l10n_us_structure
+  name: Salary
+  code: basic
+  component_type: Base
+  amount_type: Code
+  formula: "wage * paid_days / working_days"
+  sequence: 10
+- data_type: SalaryComponent
+  identifier: l10n_us_fed_comp
+  structure: l10n_us_structure
+  name: Federal Income Tax
+  code: fed
+  component_type: Deduction
+  amount_type: Code
+  formula: "us_fed_2024(wage * 12) / 12"
+  sequence: 20
+- data_type: SalaryComponent
+  identifier: l10n_us_ss_comp
+  structure: l10n_us_structure
+  name: Social Security
+  code: ss
+  component_type: Deduction
+  amount_type: Code
+  formula: "us_ss_2024(wage * 12) / 12"
+  sequence: 30
+- data_type: SalaryComponent
+  identifier: l10n_us_med_comp
+  structure: l10n_us_structure
+  name: Medicare
+  code: medicare
+  component_type: Deduction
+  amount_type: Code
+  formula: "us_medicare_2024(wage * 12) / 12"
+  sequence: 40

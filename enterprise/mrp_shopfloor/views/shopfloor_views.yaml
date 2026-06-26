@@ -1,0 +1,49 @@
+# --- Client action: the fullscreen operator kiosk ---
+- data_type: WindowAction
+  name: Shop Floor
+  identifier: mrp_shopfloor_client_action
+  model: Shopfloor
+  type: Client
+  client_action: Shopfloor
+  action_ctx:
+    title: Shop Floor
+
+# --- Menu entry under Manufacturing, gated by the feature toggle ---
+- data_type: UiMenu
+  name: Shop Floor
+  identifier: mrp_shopfloor_menu
+  action: mrp_shopfloor_client_action
+  icon: MonitorSmartphone
+  sequence: 25
+  parent: mrp_menu
+  visible_setting: Q(mrp_use_shopfloor=True)
+
+# --- Feature toggle under the existing Manufacturing settings tab ---
+- data_type: UiView
+  name: configuration_form_view_mrp_shopfloor
+  identifier: configuration_form_view_mrp_shopfloor
+  inherited_view: configuration_form_view
+  type: Form
+  model: Configuration
+  arch:
+    operations:
+    - action: add
+      target:
+        type: tab
+        name: manufacturing
+      position: inside
+      value:
+        type: settingsPanel
+        properties:
+          title: Shop Floor
+        content:
+        - type: settingsRow
+          properties:
+            label: Shop Floor
+            description: Show the fullscreen operator kiosk for driving work orders at a work center
+          content:
+          - type: field
+            name: mrp_use_shopfloor
+            properties:
+              widget: Switch
+              nolabel: true

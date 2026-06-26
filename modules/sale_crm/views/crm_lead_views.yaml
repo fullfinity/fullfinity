@@ -1,0 +1,49 @@
+# Surface the lead→quotation flow on the CRM opportunity form.
+# CrmLeadSales adds action_create_quotation / action_view_sale_orders and the
+# sale_order_count / sale_order_total fields; this exposes them in the UI.
+- data_type: UiView
+  name: Opportunity Form (Sales)
+  identifier: pipeline_form_view_sales_ext
+  type: Form
+  model: CrmLead
+  inherited_view: pipeline_form_view
+  arch:
+    operations:
+    # Smart button: count of related quotations/orders.
+    - action: add
+      target:
+        linkButton: meetings_count
+      position: after
+      value:
+        type: linkButton
+        name: sale_order_count
+        properties:
+          label: Quotations
+          icon: FileText
+          method: action_view_sale_orders
+          visible: Q(sale_order_count__gt=0)
+    # Action button: create a quotation from this opportunity.
+    - action: add
+      target:
+        button: action_mark_won
+      position: before
+      value:
+        type: actionButton
+        properties:
+          label: New Quotation
+          icon: FilePlus
+          variant: light
+          method: action_create_quotation
+          visible: (Q(type='Opportunity'))
+    # Show the total value of confirmed orders next to expected revenue.
+    - action: add
+      target:
+        field: opportunity_amount
+      position: after
+      value:
+        type: field
+        name: sale_order_total
+        properties:
+          widget: NumberInput
+          label: Total Sales
+          readonly: true

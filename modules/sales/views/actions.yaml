@@ -1,0 +1,225 @@
+- data_type: WindowAction
+  name: Sales Setup
+  identifier: configuration_sales_setup_action
+  model: Configuration
+  default_view: configuration_form_view
+  modes: Form
+  action_ctx:
+    default_tab: sales
+  views:
+  - - R
+    - - configuration_form_view
+- depends: sale_order_views
+  data_type: WindowAction
+  name: Quotes
+  identifier: sale_quote_action
+  model: SaleOrder
+  default_view: quotation_list_view
+  modes: List, Form, Kanban
+  action_ctx:
+    form_identifier: sale_order_form_view
+    stats:
+    - type: stat
+      name: total
+      properties:
+        widget: trend
+        label: Pipeline Value
+        aggregate: sum
+        format: currency
+        date_field: date
+        filter: Q(state__in=['Quote','Sent'])
+    - type: stat
+      properties:
+        widget: progress
+        label: Win Rate
+        scope: Q(state__in=['Confirmed','Done','Cancelled'])
+        filter: Q(state__in=['Confirmed','Done'])
+        color: green
+    - type: stat
+      name: total
+      properties:
+        widget: trend
+        label: Avg Quote Value
+        aggregate: avg
+        format: currency
+        date_field: date
+    - type: stat
+      properties:
+        widget: aging
+        label: Pipeline Age
+        date_field: validity_date
+        filter: Q(state__in=['Quote','Sent'])
+  views:
+  - - R
+    - - quotation_list_view
+      - sale_order_form_view
+      - sale_order_kanban_view
+  search_view: quotation_search_view
+- depends: sale_order_views
+  data_type: WindowAction
+  name: Orders
+  identifier: sale_order_action
+  model: SaleOrder
+  default_view: sale_order_list_view
+  modes: List, Form, Kanban
+  global_filter: Q(state__in=['Confirmed','Done'])
+  action_ctx:
+    form_identifier: sale_order_form_view
+    stats:
+    - type: stat
+      name: total
+      properties:
+        widget: trend
+        label: Revenue
+        aggregate: sum
+        format: currency
+        date_field: date
+        filter: Q(state__in=['Confirmed','Done'])
+    - type: stat
+      properties:
+        widget: progress
+        label: To Invoice
+        scope: Q(state='Confirmed')
+        filter: Q(invoice_status='To Invoice')
+        color: orange
+    - type: stat
+      properties:
+        widget: progress
+        label: To Deliver
+        scope: Q(state='Confirmed')
+        filter: Q(delivery_status__in=['To Deliver','Partially Delivered'])
+        color: blue
+    - type: stat
+      name: total
+      properties:
+        widget: trend
+        label: Avg Order Value
+        aggregate: avg
+        format: currency
+        date_field: date
+        filter: Q(state__in=['Confirmed','Done'])
+  views:
+  - - R
+    - - sale_order_list_view
+      - sale_order_form_view
+      - sale_order_kanban_view
+  search_view: sale_order_search_view
+- depends: pricelist_views
+  data_type: WindowAction
+  name: Pricelists
+  identifier: pricelist_action
+  model: Pricelist
+  default_view: pricelist_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: pricelist_form_view
+  views:
+  - - R
+    - - pricelist_list_view
+      - pricelist_form_view
+- depends: quote_template_views
+  data_type: WindowAction
+  name: Quote Templates
+  identifier: quote_template_action
+  model: SaleQuoteTemplate
+  default_view: quote_template_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: quote_template_form_view
+  views:
+  - - R
+    - - quote_template_list_view
+      - quote_template_form_view
+- depends: shipping_method_views
+  data_type: WindowAction
+  name: Shipping Methods
+  identifier: shipping_method_action
+  model: ShippingMethod
+  default_view: shipping_method_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: shipping_method_form_view
+  views:
+  - - R
+    - - shipping_method_list_view
+      - shipping_method_form_view
+- depends:
+  - coupon_views
+  data_type: WindowAction
+  name: Coupons & Gift Cards
+  identifier: coupon_action
+  model: Coupon
+  default_view: coupon_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: coupon_form_view
+  views:
+  - - R
+    - - coupon_list_view
+      - coupon_form_view
+  search_view: coupon_search_view
+- depends:
+  - coupon_views
+  data_type: WindowAction
+  name: Discount Coupons
+  identifier: discount_coupon_action
+  model: Coupon
+  default_view: coupon_list_view
+  modes: List, Form
+  global_filter: Q(coupon_type__eq='Discount')
+  action_ctx:
+    form_identifier: coupon_form_view
+    default_coupon_type: Discount
+  views:
+  - - R
+    - - coupon_list_view
+      - coupon_form_view
+  search_view: coupon_search_view
+- depends:
+  - coupon_views
+  data_type: WindowAction
+  name: Gift Cards
+  identifier: gift_card_action
+  model: Coupon
+  default_view: coupon_list_view
+  modes: List, Form
+  global_filter: Q(coupon_type__eq='Gift Card')
+  action_ctx:
+    form_identifier: coupon_form_view
+    default_coupon_type: Gift Card
+  views:
+  - - R
+    - - coupon_list_view
+      - coupon_form_view
+  search_view: coupon_search_view
+- depends: reports_views
+  data_type: WindowAction
+  name: Sales Analysis
+  identifier: sales_reports_action
+  model: SaleOrderLine
+  default_view: sales_reports_pivot_view
+  modes: Pivot, Chart
+  action_ctx:
+    default_groups:
+    - sales_reports_product
+    default_filters:
+    - sales_reports_confirmed
+  views:
+  - - R
+    - - sales_reports_pivot_view
+      - sales_reports_chart_view
+  search_view: sales_reports_search_view
+  global_filter: (Q(display_type__eq='Product'))
+- depends: sale_return_views
+  data_type: WindowAction
+  name: Returns
+  identifier: sale_return_action
+  model: SaleReturn
+  default_view: sale_return_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: sale_return_form_view
+  views:
+  - - R
+    - - sale_return_list_view
+      - sale_return_form_view

@@ -1,0 +1,149 @@
+- data_type: UiView
+  name: lot_list_view
+  identifier: lot_list_view
+  type: List
+  model: Lot
+  arch:
+  - content:
+    - type: field
+      name: name
+    - type: field
+      name: product
+    - type: field
+      name: lot_type
+      properties:
+        widget: Badge
+        colors:
+          Lot: blue
+          Serial: violet
+    - type: field
+      name: qty_on_hand
+    - type: field
+      name: expiration_date
+      properties:
+        visible_setting: Q(inventory_use_expiration_dates=True)
+- data_type: UiView
+  name: lot_form_view
+  identifier: lot_form_view
+  type: Form
+  model: Lot
+  arch:
+  - type: actionButton
+    properties:
+      label: Traceability
+      icon: Route
+      variant: default
+      method: action_open_traceability
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: product
+        properties:
+          widget: DataCombo
+          label: Product
+          required: true
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: lot_type
+        properties:
+          widget: Radio
+          label: Type
+          orientation: horizontal
+          readonly: true
+      - type: field
+        name: qty_on_hand
+        properties:
+          widget: NumberInput
+          label: On Hand
+          readonly: true
+      - type: field
+        name: company
+        properties:
+          widget: DataCombo
+          label: Company
+          groups:
+          - core_multi_company
+  - type: tabs
+    content:
+    - type: tab
+      title: Dates
+      properties:
+        visible_setting: Q(inventory_use_expiration_dates=True)
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: manufacturing_date
+            properties:
+              widget: DatePickerInput
+              label: Manufacturing Date
+          - type: field
+            name: expiration_date
+            properties:
+              widget: DatePickerInput
+              label: Expiration Date
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: alert_date
+            properties:
+              widget: DatePickerInput
+              label: Alert Date
+          - type: field
+            name: removal_date
+            properties:
+              widget: DatePickerInput
+              label: Removal Date
+    - type: tab
+      title: Notes
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: note
+            properties:
+              widget: TextArea
+              label: Description
+              nolabel: true
+- data_type: UiView
+  name: lot_search_view
+  identifier: lot_search_view
+  type: Search
+  model: Lot
+  arch:
+  - type: filter
+    identifier: lot_type_lot
+    description: Lots
+    filter: (Q(lot_type='Lot'))
+  - type: filter
+    identifier: lot_type_serial
+    description: Serial Numbers
+    filter: (Q(lot_type='Serial'))
+  - type: filter
+    identifier: expiring_soon
+    description: Expiring Soon
+    filter: (Q(expiration_date__lte=D('today', days=30)) & Q(expiration_date__gte=D('today')))
+  - type: filter
+    identifier: expired
+    description: Expired
+    filter: (Q(expiration_date__lt=D('today')))
+  - type: group
+    identifier: group_product
+    name: product
+    description: Product
+  - type: group
+    identifier: group_lot_type
+    name: lot_type
+    description: Type

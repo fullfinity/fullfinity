@@ -1,0 +1,28 @@
+name: Close PRs (read-only mirror)
+
+# This repo is a generated, read-only mirror — code is developed upstream and synced on
+# release, so PRs can't be merged. Auto-close any PR with a friendly pointer to Issues.
+on:
+  pull_request_target:
+    types: [opened, reopened]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  close:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const n = context.payload.pull_request.number;
+            await github.rest.issues.createComment({
+              owner: context.repo.owner, repo: context.repo.repo, issue_number: n,
+              body: "Thanks! This repository is a **read-only mirror** — code is developed " +
+                    "upstream and synced here on release, so pull requests can't be merged. " +
+                    "Please open an **Issue** describing the change and we'll port it upstream. 🙏"
+            });
+            await github.rest.pulls.update({
+              owner: context.repo.owner, repo: context.repo.repo, pull_number: n, state: "closed"
+            });

@@ -1,0 +1,137 @@
+- depends:
+  - ../security/security.yaml
+  data_type: UiView
+  name: Home Dashboard - Invoicing
+  identifier: home_dashboard_invoicing
+  type: Dashboard
+  model: DashboardPreference
+  inherited_view: home_dashboard_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: dashboard_core_kpis
+      position: after
+      value:
+        type: row
+        anchor: dashboard_invoicing_kpis
+        content:
+        - type: column
+          span: 3
+          content:
+          - type: widget
+            widget: KPICard
+            groups:
+            - invoicing_user
+            properties:
+              title: Draft Invoices
+              model: FinancialDocument
+              mode: count
+              filter: (Q(state='Draft') & Q(type='Customer Invoice'))
+              label: Draft Invoices
+              icon: FileEdit
+              color: yellow
+              action: financial_document_customer_invoice_action
+        - type: column
+          span: 3
+          content:
+          - type: widget
+            widget: KPICard
+            groups:
+            - invoicing_user
+            properties:
+              title: Unpaid Receivables
+              model: FinancialDocument
+              mode: sum
+              measure: total_due
+              filter: (Q(state='Posted') & Q(type='Customer Invoice') & Q(payment_status__in=['Unpaid','Partially Paid']))
+              label: Unpaid Receivables
+              icon: AlertCircle
+              color: red
+              format: currency
+              action: financial_document_customer_invoice_action
+        - type: column
+          span: 3
+          content:
+          - type: widget
+            widget: KPICard
+            groups:
+            - invoicing_user
+            properties:
+              title: Draft Bills
+              model: FinancialDocument
+              mode: count
+              filter: (Q(state='Draft') & Q(type='Vendor Bill'))
+              label: Draft Bills
+              icon: FileText
+              color: orange
+              action: financial_document_vendor_bill_action
+        - type: column
+          span: 3
+          content:
+          - type: widget
+            widget: KPICard
+            groups:
+            - invoicing_user
+            properties:
+              title: Unpaid Payables
+              model: FinancialDocument
+              mode: sum
+              measure: total_due
+              filter: (Q(state='Posted') & Q(type='Vendor Bill') & Q(payment_status__in=['Unpaid','Partially Paid']))
+              label: Unpaid Payables
+              icon: Receipt
+              color: grape
+              format: currency
+              action: financial_document_vendor_bill_action
+    - action: add
+      target:
+        anchor: dashboard_invoicing_kpis
+      position: after
+      value:
+        type: row
+        anchor: dashboard_invoicing_charts
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: widget
+            widget: Chart
+            groups:
+            - invoicing_user
+            properties:
+              title: Monthly Invoiced Amount
+              model: FinancialDocument
+              chartType: bar
+              groupBy:
+                field: date
+                interval: month
+              mode: sum
+              measure: total_amount
+              format: currency
+              filter: (Q(state='Posted') & Q(type='Customer Invoice'))
+        - type: column
+          span: 6
+          content:
+          - type: widget
+            widget: List
+            groups:
+            - invoicing_user
+            properties:
+              title: Top Unpaid Invoices
+              model: FinancialDocument
+              limit: 7
+              filter: (Q(state='Posted') & Q(type='Customer Invoice') & Q(payment_status__in=['Unpaid','Partially Paid']))
+              order_by: total_due DESC
+              columns:
+              - field: number
+                label: Invoice
+                bold: true
+              - field: contact
+                label: Customer
+              - field: total_due
+                label: Amount Due
+                format: currency
+                prefix: currency
+                color: red
+                bold: true

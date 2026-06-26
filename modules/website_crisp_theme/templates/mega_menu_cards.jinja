@@ -1,0 +1,58 @@
+{#- Crisp Theme: Mega Menu - Cards Layout - Stripe-Inspired Minimal Design -#}
+{%- set tv = theme_variables or {} -%}
+{%- set primary = tv.primary or '#0a2540' -%}
+{%- set secondary = tv.secondary or '#635bff' -%}
+{%- set accent = tv.accent or '#00d4ff' -%}
+{%- set heading_color = tv.heading_color or primary -%}
+{%- set text_color = tv.text_color or '#425466' -%}
+{%- set border_color = tv.border or '#e6e6e6' -%}
+{%- set cards = settings.cards or [] -%}
+
+{# Crisp theme color map #}
+{%- set color_map = {
+    'primary': secondary,
+    'secondary': primary,
+    'success': '#00d924',
+    'danger': '#ef4444',
+    'warning': '#f59e0b',
+    'info': accent
+} -%}
+
+<div class="mega-menu-cards p-4" style="background: white; border-radius: 12px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.12); border: 1px solid {{ border_color }};">
+    <div class="container-fluid">
+        {% if settings.heading %}
+        <h5 class="fw-semibold mb-4" style="font-size: 1rem; color: {{ heading_color }}; letter-spacing: -0.01em;">{{ settings.heading }}</h5>
+        {% endif %}
+
+        <div class="row g-3">
+            {% for card in cards %}
+            {%- set card_color = color_map[card.color] or secondary -%}
+            <div class="col-lg-3 col-md-6">
+                <a href="{{ card.url }}" class="mega-menu-card d-block p-4 text-decoration-none h-100" style="background: #f8fafc; border: 1px solid {{ border_color }}; border-radius: 10px; transition: all 0.2s ease;">
+                    {% if card.icon %}
+                    <div class="mega-menu-card-icon mb-3" style="width: 44px; height: 44px; background: color-mix(in srgb, {{ card_color }} 10%, transparent); border-radius: 10px; display: flex; align-items: center; justify-content: center;">
+                        <i class="{{ card.icon }}" style="font-size: 1.125rem; color: {{ card_color }};"></i>
+                    </div>
+                    {% endif %}
+                    <h6 class="fw-semibold mb-1" style="font-size: 0.9375rem; color: {{ heading_color }};">{{ card.title }}</h6>
+                    {% if card.description %}
+                    <p class="small mb-0" style="color: {{ text_color }}; font-size: 0.8125rem; line-height: 1.5;">{{ card.description }}</p>
+                    {% endif %}
+                </a>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+
+<style>
+.mega-menu-cards .mega-menu-card:hover {
+    background: white !important;
+    border-color: {{ secondary }} !important;
+    transform: translateY(-2px);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.06);
+}
+.mega-menu-cards .mega-menu-card:hover h6 {
+    color: {{ secondary }} !important;
+}
+</style>

@@ -1,0 +1,239 @@
+- data_type: UiView
+  name: inventory_overview_form_view
+  identifier: inventory_overview_form_view
+  type: Form
+  model: InventoryOverview
+  arch:
+  - type: field
+    name: currency
+    properties:
+      widget: DataCombo
+      visible: false
+  - type: row
+    properties:
+      gutter: 16
+    content:
+    - type: column
+      span: 4
+      content:
+      - type: field
+        name: warehouse
+        properties:
+          widget: DataCombo
+          label: Filter by Warehouse
+          placeholder: All Warehouses
+          hint: Select a warehouse to filter all metrics
+  - type: actionButton
+    properties:
+      label: New Receipt
+      icon: PackagePlus
+      variant: primary
+      method: action_new_receipt
+  - type: actionButton
+    properties:
+      label: New Delivery
+      icon: Truck
+      variant: light
+      method: action_new_delivery
+  - type: actionButton
+    properties:
+      label: New Transfer
+      icon: ArrowLeftRight
+      variant: light
+      method: action_new_internal_transfer
+  - type: row
+    properties:
+      gutter: 16
+    content:
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: total_stock_value
+        properties:
+          widget: Card
+          label: Total Stock Value
+          icon: Warehouse
+          color: blue
+          format: currency
+          currencyField: currency
+          method: action_view_stock
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: products_in_stock
+        properties:
+          widget: Card
+          label: Products in Stock
+          icon: Package
+          color: teal
+          format: integer
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: low_stock_count
+        properties:
+          widget: Card
+          label: Low Stock Items
+          icon: AlertTriangle
+          color: orange
+          format: integer
+          method: action_view_low_stock
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: expiring_soon_count
+        properties:
+          widget: Card
+          label: Expiring Soon
+          icon: Clock
+          color: red
+          format: integer
+          method: action_view_expiring
+  - type: row
+    properties:
+      gutter: 16
+    content:
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: pending_receipts
+        properties:
+          widget: Card
+          label: Pending Receipts
+          icon: PackageCheck
+          color: green
+          format: integer
+          method: action_view_receipts
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: pending_deliveries
+        properties:
+          widget: Card
+          label: Pending Deliveries
+          icon: Truck
+          color: violet
+          format: integer
+          method: action_view_deliveries
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: backorders_count
+        properties:
+          widget: Card
+          label: Backorders
+          icon: RotateCcw
+          color: yellow
+          format: integer
+          method: action_view_backorders
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: pending_counts
+        properties:
+          widget: Card
+          label: Pending Counts
+          icon: ClipboardList
+          color: gray
+          format: integer
+          method: action_view_counts
+  - type: row
+    properties:
+      gutter: 16
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: paper
+        title: Stock Movement Trends (30 Days)
+        content:
+        - type: field
+          name: movement_trends
+          properties:
+            widget: AreaChart
+            dataKey: day
+            h: 250
+            nolabel: true
+    - type: column
+      span: 4
+      content:
+      - type: paper
+        title: Transfers by State
+        content:
+        - type: field
+          name: transfers_by_state
+          properties:
+            widget: BarChart
+            dataKey: state
+            h: 250
+            nolabel: true
+  - type: row
+    properties:
+      gutter: 16
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: paper
+        title: Top Products by Stock Value
+        content:
+        - type: field
+          name: top_products
+          properties:
+            widget: CompactList
+            nolabel: true
+            currencyField: currency
+            columns:
+            - field: name
+              label: Product
+              flex: 2
+              bold: true
+            - field: qty
+              label: Qty
+              align: right
+              format: number
+              precision: 2
+              suffix: uom
+            - field: value
+              label: Value
+              format: currency
+              color: blue
+              bold: true
+    - type: column
+      span: 6
+      content:
+      - type: paper
+        title: Items Needing Replenishment
+        content:
+        - type: field
+          name: replenishment_needed
+          properties:
+            widget: CompactList
+            nolabel: true
+            columns:
+            - field: product
+              label: Product
+              flex: 2
+              bold: true
+            - field: current
+              label: Current
+              align: right
+              format: number
+            - field: min
+              label: Min
+              align: right
+              format: number
+            - field: suggested
+              label: Order
+              align: right
+              format: number
+              color: orange
+              bold: true

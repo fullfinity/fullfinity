@@ -1,0 +1,41 @@
+{#
+  Category Grid Section Template
+
+  Settings:
+    heading      - Section heading
+    subheading   - Section subheading
+    columns      - Grid columns (default 3)
+    featured_only - Only show categories marked as featured (default false)
+#}
+
+<section class="py-5">
+  <div class="container py-4">
+    {% if settings.heading or settings.subheading %}
+    <div class="text-center mb-5">
+      {% if settings.heading %}
+      <h2 class="fw-bold mb-3">{{ settings.heading }}</h2>
+      {% endif %}
+      {% if settings.subheading %}
+      <p class="lead text-secondary">{{ settings.subheading }}</p>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    <div data-component="CategoryGrid"
+         data-props='{{ {"columns": (settings.columns | int) or 3, "featuredOnly": settings.featured_only or false} | tojson }}'>
+      <!-- Placeholder grid while loading -->
+      <div class="row g-4">
+        {% for i in range((settings.columns | int) or 3) %}
+        <div class="col-md-6 col-lg-{{ 12 // ((settings.columns | int) or 3) }}">
+          <div class="card h-100 border-0 shadow-sm placeholder-glow">
+            <div class="card-img-top bg-light" style="height: 200px;"></div>
+            <div class="card-body text-center">
+              <h6 class="card-title placeholder col-8 mx-auto"></h6>
+            </div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</section>

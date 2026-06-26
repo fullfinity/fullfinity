@@ -1,0 +1,52 @@
+{% block content %}
+<div class="report-content">
+  <h2 class="text-center mb-4">Trial Balance</h2>
+
+  <div class="row mb-4">
+    <div class="col-6">
+      <p><strong>Company:</strong> {{ report_data.company_name }}</p>
+    </div>
+    <div class="col-6 text-end">
+      <p><strong>As of Date:</strong> {{ report_data.as_of_date | date }}</p>
+    </div>
+  </div>
+
+  <table class="table table-sm">
+    <thead>
+      <tr>
+        <th></th>
+        <th class="text-end">Debit</th>
+        <th class="text-end">Credit</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for account in report_data.accounts %}
+      <tr>
+        <td>{{ account.account_code }} - {{ account.account_name }}</td>
+        <td class="text-end">{{ account.debit | money(show_symbol=False) if account.debit else "-" }}</td>
+        <td class="text-end">{{ account.credit | money(show_symbol=False) if account.credit else "-" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+    <tfoot class="fw-bold">
+      <tr class="border-top">
+        <td><strong>Total</strong></td>
+        <td class="text-end"><strong>{{ report_data.total_debit | money(show_symbol=False) }}</strong></td>
+        <td class="text-end"><strong>{{ report_data.total_credit | money(show_symbol=False) }}</strong></td>
+      </tr>
+    </tfoot>
+  </table>
+
+  <div class="mt-4 text-center">
+    {% if report_data.is_balanced %}
+    <p class="text-success"><strong>&#10003; Trial Balance is balanced</strong></p>
+    {% else %}
+    <p class="text-danger"><strong>&#10007; Trial Balance is NOT balanced (Difference: {{ (report_data.total_debit - report_data.total_credit)|abs | money(show_symbol=False) }})</strong></p>
+    {% endif %}
+  </div>
+
+  {% if not report_data.accounts %}
+  <p class="text-center text-muted mt-4">No journal entries found for the selected period.</p>
+  {% endif %}
+</div>
+{% endblock %}

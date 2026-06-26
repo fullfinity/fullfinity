@@ -1,0 +1,237 @@
+- data_type: UiView
+  name: pricelist_list_view
+  identifier: pricelist_list_view
+  type: List
+  model: Pricelist
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+        fw: 600
+    - type: field
+      name: currency
+      properties:
+        widget: DataCombo
+    - type: field
+      name: company
+      properties:
+        widget: DataCombo
+        groups:
+        - core_multi_company
+- data_type: UiView
+  name: pricelist_form_view
+  identifier: pricelist_form_view
+  type: Form
+  model: Pricelist
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          size: lg
+          placeholder: Pricelist Name
+          required: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: currency
+        properties:
+          widget: DataCombo
+          required: true
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: company
+        properties:
+          widget: DataCombo
+          groups:
+          - core_multi_company
+  - type: tabs
+    content:
+    - type: tab
+      title: Price Rules
+      content:
+      - type: field
+        name: items
+        properties:
+          widget: List
+          editable: modal
+          create: true
+          view: pricelist_item_list_view
+          ctx:
+            form_identifier: pricelist_item_form_view
+    - type: tab
+      title: Configuration
+      content:
+      - type: field
+        name: country_groups
+        properties:
+          widget: MultiCombo
+          label: Country Groups
+          hint: Limit pricelist to customers in these country groups
+- data_type: UiView
+  name: pricelist_item_list_view
+  identifier: pricelist_item_list_view
+  type: List
+  model: PricelistItem
+  arch:
+  - content:
+    - type: field
+      name: applied_on
+      properties:
+        widget: Text
+    - type: field
+      name: description
+      properties:
+        widget: Text
+    - type: field
+      name: min_quantity
+      properties:
+        widget: Text
+    - type: field
+      name: date_start
+      properties:
+        widget: DatePickerInput
+    - type: field
+      name: date_end
+      properties:
+        widget: DatePickerInput
+- data_type: UiView
+  name: pricelist_item_form_view
+  identifier: pricelist_item_form_view
+  type: Form
+  model: PricelistItem
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Applies To
+      content:
+      - type: field
+        name: applied_on
+        properties:
+          widget: Radio
+          label: Apply On
+      - type: field
+        name: product
+        properties:
+          widget: DataCombo
+          label: Product
+          visible: Q(applied_on='Product')
+      - type: field
+        name: product_variant
+        properties:
+          widget: DataCombo
+          label: Product Variant
+          visible: Q(applied_on='Variant')
+      - type: field
+        name: category
+        properties:
+          widget: DataCombo
+          label: Product Category
+          visible: Q(applied_on='Product Category')
+      - type: field
+        name: min_quantity
+        properties:
+          widget: NumberInput
+          label: Min. Quantity
+      - type: field
+        name: product_uom
+        properties:
+          widget: DataCombo
+          label: Unit of Measure
+    - type: column
+      span: 6
+      title: Validity
+      content:
+      - type: field
+        name: date_start
+        properties:
+          widget: DatePickerInput
+          label: Start Date
+      - type: field
+        name: date_end
+        properties:
+          widget: DatePickerInput
+          label: End Date
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Pricing
+      content:
+      - type: field
+        name: rule_type
+        properties:
+          widget: Radio
+          label: Rule Type
+      - type: field
+        name: fixed_price
+        properties:
+          widget: NumberInput
+          label: Fixed Price
+          visible: Q(rule_type='Fixed Price')
+      - type: field
+        name: discount_pct
+        properties:
+          widget: NumberInput
+          label: Discount %
+          visible: Q(rule_type='Discount')
+    - type: column
+      span: 6
+      title: Formula Settings
+      properties:
+        visible: Q(rule_type='Formula')
+      content:
+      - type: field
+        name: base
+        properties:
+          widget: Radio
+          label: Based on
+      - type: field
+        name: base_pricelist
+        properties:
+          widget: DataCombo
+          label: Other Pricelist
+          visible: Q(base='Other Pricelist')
+      - type: field
+        name: formula_discount_pct
+        properties:
+          widget: NumberInput
+          label: Discount %
+      - type: field
+        name: surcharge
+        properties:
+          widget: NumberInput
+          label: Surcharge
+      - type: field
+        name: rounding
+        properties:
+          widget: NumberInput
+          label: Rounding
+      - type: field
+        name: min_margin
+        properties:
+          widget: NumberInput
+          label: Min. Margin
+      - type: field
+        name: max_margin
+        properties:
+          widget: NumberInput
+          label: Max. Margin
+  - type: field
+    name: description
+    properties:
+      visible: false

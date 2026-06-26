@@ -1,0 +1,280 @@
+# =============================================================================
+# US STATUTORY BALANCE SHEET — US GAAP classified balance sheet (ASC 210 / 210-10)
+# -----------------------------------------------------------------------------
+# DRAFT / SCAFFOLD — review with an accountant before relying on this layout.
+#
+# This is a worked example of shipping a country-specific statutory report as DATA
+# for the configurable reporting engine. It reuses the type-backed AccountGroups
+# defined in the `accounting` module (acc_group_*), so the figures tie exactly to the
+# standard Balance Sheet — only the line LABELS, ORDER and SUBTOTALS follow the US
+# GAAP classified balance sheet presentation:
+#   Current assets → Property, plant and equipment / non-current assets →
+#   Total assets || Current liabilities → Long-term liabilities → Total liabilities →
+#   Stockholders' equity → Total liabilities and stockholders' equity.
+#
+# US CONVENTION — current items FIRST (order of liquidity), and liabilities are
+# presented before equity. The accounting identity holds:
+#   Total assets == Total liabilities and stockholders' equity.
+#
+# KNOWN CAVEAT — Property, plant and equipment vs. other non-current assets:
+#   A US GAAP classified balance sheet typically breaks non-current assets into
+#   "Property, plant and equipment, net", "Long-term investments", "Intangible assets"
+#   and "Other non-current assets". Those are finer than the generic "Fixed Assets" /
+#   "Non-Current Assets" account TYPES backing acc_group_non_current_assets, so this
+#   draft presents the combined figure as "Property, plant and equipment, net". To split
+#   it properly, create account-level AccountGroups (assigning the relevant accounts to
+#   each) and switch the lines' engine from `group` to `accounts`. Until then this single
+#   line is correct in total.
+#
+# KNOWN CAVEAT — Stockholders' equity breakdown:
+#   A US GAAP statement breaks equity into "Common stock", "Additional paid-in capital"
+#   and "Retained earnings". The "Equity" line below combines common stock and paid-in
+#   capital (type "Equity"), while "Retained earnings" reuses the current-year-earnings
+#   group (net of the not-yet-closed P&L accounts). A finer common-stock / APIC split is
+#   an ACCOUNT-LEVEL classification — use account-level AccountGroups + engine `accounts`
+#   when that granularity is required.
+# =============================================================================
+
+- data_type: FinancialReport
+  identifier: us_report_balance_sheet
+  name: Balance Sheet (US Statutory)
+  code: us_balance_sheet
+  report_kind: Balance Sheet
+  date_mode: As of Date
+  report_format: Tree
+  is_system: true
+  # The fiscal localization this statutory layout belongs to. The curated Balance Sheet
+  # menu resolves to this report for a company whose fiscal_localization is l10n_us.
+  localization: l10n_us
+  # Surfaced via the single curated Reports → Balance Sheet menu (the dispatch resolves it
+  # to this statutory variant when the US pack is installed), so it must NOT auto-generate
+  # its own menu — that would produce a confusing duplicate "Balance Sheet (US Statutory)".
+  show_in_menu: false
+  sequence: 45
+  apply_once: true
+
+# =============================================================================
+# ASSETS — current items first (order of liquidity), then non-current.
+# =============================================================================
+- data_type: FinancialReportLine
+  identifier: us_bs_assets
+  report: us_report_balance_sheet
+  code: assets
+  label: Assets
+  engine: Header
+  style: Header
+  show_total: true
+  sequence: 10
+  is_system: true
+  apply_once: true
+
+# 1. Current assets
+- data_type: FinancialReportLine
+  identifier: us_bs_current_assets
+  report: us_report_balance_sheet
+  parent: us_bs_assets
+  code: current_assets
+  label: Current assets
+  engine: Group
+  group: acc_group_current_assets
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 10
+  is_system: true
+  apply_once: true
+
+# 2. Total current assets
+- data_type: FinancialReportLine
+  identifier: us_bs_total_current_assets
+  report: us_report_balance_sheet
+  parent: us_bs_assets
+  code: total_current_assets
+  label: Total current assets
+  engine: Formula
+  formula: current_assets
+  style: Subtotal
+  sequence: 20
+  is_system: true
+  apply_once: true
+
+# 3. Property, plant and equipment / non-current assets
+#    (see CAVEAT — combined PP&E + long-term investments + intangibles + other)
+- data_type: FinancialReportLine
+  identifier: us_bs_non_current_assets
+  report: us_report_balance_sheet
+  parent: us_bs_assets
+  code: non_current_assets
+  label: Property, plant and equipment, net
+  engine: Group
+  group: acc_group_non_current_assets
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 30
+  is_system: true
+  apply_once: true
+
+# 4. Total assets
+- data_type: FinancialReportLine
+  identifier: us_bs_total_assets
+  report: us_report_balance_sheet
+  parent: us_bs_assets
+  code: total_assets
+  label: Total assets
+  engine: Formula
+  formula: current_assets + non_current_assets
+  style: Total
+  sequence: 40
+  is_system: true
+  apply_once: true
+
+# =============================================================================
+# LIABILITIES — presented before equity (US convention); current items first.
+# =============================================================================
+- data_type: FinancialReportLine
+  identifier: us_bs_liabilities
+  report: us_report_balance_sheet
+  code: liabilities
+  label: Liabilities
+  engine: Header
+  style: Header
+  show_total: true
+  sequence: 50
+  is_system: true
+  apply_once: true
+
+# 5. Current liabilities
+- data_type: FinancialReportLine
+  identifier: us_bs_current_liabilities
+  report: us_report_balance_sheet
+  parent: us_bs_liabilities
+  code: current_liabilities
+  label: Current liabilities
+  engine: Group
+  group: acc_group_current_liabilities
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 10
+  is_system: true
+  apply_once: true
+
+# 6. Total current liabilities
+- data_type: FinancialReportLine
+  identifier: us_bs_total_current_liabilities
+  report: us_report_balance_sheet
+  parent: us_bs_liabilities
+  code: total_current_liabilities
+  label: Total current liabilities
+  engine: Formula
+  formula: current_liabilities
+  style: Subtotal
+  sequence: 20
+  is_system: true
+  apply_once: true
+
+# 7. Long-term liabilities
+- data_type: FinancialReportLine
+  identifier: us_bs_non_current_liabilities
+  report: us_report_balance_sheet
+  parent: us_bs_liabilities
+  code: long_term_liabilities
+  label: Long-term liabilities
+  engine: Group
+  group: acc_group_non_current_liabilities
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 30
+  is_system: true
+  apply_once: true
+
+# 8. Total liabilities
+- data_type: FinancialReportLine
+  identifier: us_bs_total_liabilities
+  report: us_report_balance_sheet
+  parent: us_bs_liabilities
+  code: total_liabilities
+  label: Total liabilities
+  engine: Formula
+  formula: current_liabilities + long_term_liabilities
+  style: Total
+  sequence: 40
+  is_system: true
+  apply_once: true
+
+# =============================================================================
+# STOCKHOLDERS' EQUITY — common stock / paid-in capital + retained earnings.
+# =============================================================================
+- data_type: FinancialReportLine
+  identifier: us_bs_equity
+  report: us_report_balance_sheet
+  code: stockholders_equity
+  label: Stockholders' equity
+  engine: Header
+  style: Header
+  show_total: true
+  sequence: 60
+  is_system: true
+  apply_once: true
+
+# 9. Common stock and additional paid-in capital
+#    (see CAVEAT — combined; finer common-stock / APIC split is account-level)
+- data_type: FinancialReportLine
+  identifier: us_bs_equity_accounts
+  report: us_report_balance_sheet
+  parent: us_bs_equity
+  code: equity_accounts
+  label: Common stock and additional paid-in capital
+  engine: Group
+  group: acc_group_equity_accounts
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 10
+  is_system: true
+  apply_once: true
+
+# 10. Retained earnings (current-year earnings, net of not-yet-closed P&L accounts)
+- data_type: FinancialReportLine
+  identifier: us_bs_retained_earnings
+  report: us_report_balance_sheet
+  parent: us_bs_equity
+  code: retained_earnings
+  label: Retained earnings
+  engine: Group
+  group: acc_group_retained_earnings
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 20
+  is_system: true
+  apply_once: true
+
+# 11. Total stockholders' equity
+- data_type: FinancialReportLine
+  identifier: us_bs_total_equity
+  report: us_report_balance_sheet
+  parent: us_bs_equity
+  code: total_stockholders_equity
+  label: Total stockholders' equity
+  engine: Formula
+  formula: equity_accounts + retained_earnings
+  style: Subtotal
+  sequence: 30
+  is_system: true
+  apply_once: true
+
+# 12. Total liabilities and stockholders' equity — must equal Total assets.
+- data_type: FinancialReportLine
+  identifier: us_bs_total_liab_equity
+  report: us_report_balance_sheet
+  code: total_liabilities_equity
+  label: Total liabilities and stockholders' equity
+  engine: Formula
+  formula: total_liabilities + total_stockholders_equity
+  style: Total
+  sequence: 70
+  is_system: true
+  apply_once: true

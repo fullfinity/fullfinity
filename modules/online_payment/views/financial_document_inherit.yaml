@@ -1,0 +1,83 @@
+# Financial Document View Inheritance
+# Adds online payment buttons to the invoice form
+
+- data_type: UiView
+  name: financial_document_online_payment_extension
+  identifier: financial_document_online_payment_extension
+  type: Form
+  model: FinancialDocument
+  inherited_view: financial_document_form_view
+  arch:
+    operations:
+    # Add "Collect Payment" button after "Record Payment"
+    - action: add
+      target:
+        button: action_record_payment
+      position: after
+      value:
+        type: actionButton
+        properties:
+          label: Collect Online
+          icon: CreditCard
+          variant: secondary
+          method: action_collect_payment
+          visible: Q(state='Posted') & Q(payment_status__neq='Paid') & Q(type__in=['Customer Invoice', 'Debit Note'])
+    # Add "Create Payment Link" button
+    - action: add
+      target:
+        button: action_collect_payment
+      position: after
+      value:
+        type: actionButton
+        properties:
+          label: Payment Link
+          icon: Link
+          variant: secondary
+          method: action_create_payment_link
+          visible: Q(state='Posted') & Q(payment_status__neq='Paid') & Q(type__in=['Customer Invoice', 'Debit Note'])
+    # Add "View Online Transactions" link button
+    - action: add
+      target:
+        button: action_create_payment_link
+      position: after
+      value:
+        type: linkButton
+        name: online_transaction_count
+        properties:
+          label: Online Payments
+          icon: Globe
+          method: action_view_online_transactions
+          visible: Q(online_transaction_count__gt=0)
+
+# Portal View Inheritance - Add "Pay Now" button to invoice portal detail
+- data_type: UiView
+  name: invoice_portal_detail_payment_extension
+  identifier: invoice_portal_detail_payment_extension
+  type: PortalDetail
+  model: FinancialDocument
+  inherited_view: invoice_portal_detail
+  arch:
+    operations:
+    # Add hidden field for can_pay_online (needed for visibility condition)
+    - action: add
+      target:
+        type: field
+      position: before
+      value:
+        type: field
+        name: can_pay_online
+        properties:
+          visible: false
+    # Add "Pay Now" button after the first actionButton (Download PDF)
+    - action: add
+      target:
+        type: actionButton
+      position: after
+      value:
+        type: actionButton
+        properties:
+          label: Pay Now
+          icon: bi-credit-card
+          variant: primary
+          method: action_pay_online
+          visible: Q(can_pay_online=True)

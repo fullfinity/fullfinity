@@ -1,0 +1,187 @@
+# =============================================================================
+# UAE STATUTORY PROFIT OR LOSS — IFRS (IAS 1 function-of-expense presentation)
+# -----------------------------------------------------------------------------
+# DRAFT / SCAFFOLD — review with an accountant before relying on this layout.
+#
+# The UAE mandates IFRS (full IFRS / IFRS for SMEs) for financial reporting, and
+# IFRS-based financial statements underpin UAE Corporate Tax. This is a worked
+# example of shipping a country-specific statutory report as DATA for the
+# configurable reporting engine. It reuses the type-backed AccountGroups defined in
+# the `accounting` module (acc_group_*), so the figures tie exactly to the standard
+# Profit & Loss — only the line LABELS and ORDER follow the IFRS / IAS 1 Statement
+# of Profit or Loss (function-of-expense) presentation.
+#
+# KNOWN CAVEAT — Selling/Distribution vs General/Administrative expenses:
+#   The IAS 1 function-of-expense presentation splits operating costs into
+#   "Selling and distribution expenses" and "General and administrative expenses".
+#   That split is an ACCOUNT-LEVEL classification, not derivable from the generic
+#   "Expense" account TYPE, so this draft presents the combined figure as
+#   "General and administrative expenses". To split it properly, create account-level
+#   AccountGroups (assigning the relevant accounts to each) and switch those lines'
+#   engine from `group` to `accounts`. Until then this single line is correct in total.
+#
+# Tax expense is not yet modelled (matches the standard P&L), so "Tax expense" is
+# presented as a zero formula placeholder and "Profit for the year" equals "Profit
+# before tax". Wire the tax line to a tax AccountGroup once UAE Corporate Tax is modelled.
+# =============================================================================
+
+- data_type: FinancialReport
+  identifier: ae_report_profit_loss
+  name: Profit & Loss (UAE Statutory)
+  code: ae_profit_loss
+  report_kind: Profit & Loss
+  date_mode: Date Range
+  report_format: Tree
+  is_system: true
+  # The fiscal localization this statutory layout belongs to. The curated Profit & Loss
+  # menu resolves to this report for a company whose fiscal_localization is l10n_ae.
+  localization: l10n_ae
+  # Surfaced via the single curated Reports → Profit & Loss menu (the dispatch resolves it
+  # to this statutory variant when the AE pack is installed), so it must NOT auto-generate
+  # its own menu — that would produce a confusing duplicate "Profit & Loss (UAE Statutory)".
+  show_in_menu: false
+  sequence: 40
+  apply_once: true
+
+# 1. Revenue
+- data_type: FinancialReportLine
+  identifier: ae_pl_revenue
+  report: ae_report_profit_loss
+  code: revenue
+  label: Revenue
+  engine: Group
+  group: acc_group_revenue
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 10
+  is_system: true
+  apply_once: true
+
+# 2. Cost of revenue
+- data_type: FinancialReportLine
+  identifier: ae_pl_cost_of_sales
+  report: ae_report_profit_loss
+  code: cost_of_sales
+  label: Cost of revenue
+  engine: Group
+  group: acc_group_cost_of_sales
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 20
+  is_system: true
+  apply_once: true
+
+# 3. Gross profit
+- data_type: FinancialReportLine
+  identifier: ae_pl_gross_profit
+  report: ae_report_profit_loss
+  code: gross_profit
+  label: Gross profit
+  engine: Formula
+  formula: revenue - cost_of_sales
+  style: Subtotal
+  sequence: 30
+  is_system: true
+  apply_once: true
+
+# 4. Other income
+- data_type: FinancialReportLine
+  identifier: ae_pl_other_income
+  report: ae_report_profit_loss
+  code: other_income
+  label: Other income
+  engine: Group
+  group: acc_group_other_income
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 40
+  is_system: true
+  apply_once: true
+
+# 5. General and administrative expenses (see CAVEAT — combined selling/distribution + admin)
+- data_type: FinancialReportLine
+  identifier: ae_pl_admin_expenses
+  report: ae_report_profit_loss
+  code: general_administrative_expenses
+  label: General and administrative expenses
+  engine: Group
+  group: acc_group_operating_expenses
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 50
+  is_system: true
+  apply_once: true
+
+# 5b. Depreciation and amortisation (kept separate, as in the standard P&L)
+- data_type: FinancialReportLine
+  identifier: ae_pl_depreciation
+  report: ae_report_profit_loss
+  code: depreciation
+  label: Depreciation and amortisation
+  engine: Group
+  group: acc_group_depreciation
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 60
+  is_system: true
+  apply_once: true
+
+# 6. Finance costs
+- data_type: FinancialReportLine
+  identifier: ae_pl_finance_costs
+  report: ae_report_profit_loss
+  code: finance_costs
+  label: Finance costs
+  engine: Group
+  group: acc_group_finance_costs
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 70
+  is_system: true
+  apply_once: true
+
+# 7. Profit before tax
+- data_type: FinancialReportLine
+  identifier: ae_pl_profit_before_tax
+  report: ae_report_profit_loss
+  code: profit_before_tax
+  label: Profit before tax
+  engine: Formula
+  formula: gross_profit + other_income - general_administrative_expenses - depreciation - finance_costs
+  style: Subtotal
+  sequence: 80
+  is_system: true
+  apply_once: true
+
+# 8. Tax expense (not yet modelled — zero placeholder; wire to a tax group once UAE Corporate Tax is modelled)
+- data_type: FinancialReportLine
+  identifier: ae_pl_tax_expense
+  report: ae_report_profit_loss
+  code: tax_expense
+  label: Tax expense
+  engine: Formula
+  formula: profit_before_tax - profit_before_tax
+  style: Line
+  show_total: true
+  sequence: 90
+  is_system: true
+  apply_once: true
+
+# 9. Profit for the year (tax not yet modelled, so equals profit before tax)
+- data_type: FinancialReportLine
+  identifier: ae_pl_profit_for_year
+  report: ae_report_profit_loss
+  code: profit_for_year
+  label: Profit for the year
+  engine: Formula
+  formula: profit_before_tax - tax_expense
+  style: Total
+  sequence: 100
+  is_system: true
+  apply_once: true

@@ -1,0 +1,251 @@
+# --- Groups (three tiers) ---
+# Employee: self-service + read the directory.
+# HR Assistant: operate — manage employee/directory records (no config, no
+#   sensitive data, no delete).
+# HR Manager: govern — configure policies, see sensitive data, delete; full HR.
+# Each tier implies the one below, so accesses accumulate (no redundant rows).
+- data_type: Group
+  name: Employee
+  identifier: hr_user
+  category: Human Resources
+  implied_groups:
+  - - L
+    - core_internal
+- data_type: Group
+  name: HR Assistant
+  identifier: hr_assistant
+  category: Human Resources
+  implied_groups:
+  - - L
+    - hr_user
+- data_type: Group
+  name: HR Manager
+  identifier: hr_manager
+  category: Human Resources
+  implied_groups:
+  - - L
+    - hr_assistant
+- data_type: Group
+  identifier: core_admin
+  implied_groups:
+  - - L
+    - hr_manager
+
+# --- Directory records: Employee read everyone, Assistant operates, Manager governs ---
+- data_type: ModelAccess
+  name: Employee Access (Employee)
+  identifier: hr_employee_user_access
+  model: Employee
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: hr_user
+- data_type: ModelAccess
+  name: Employee Access (HR Assistant)
+  identifier: hr_employee_assistant_access
+  model: Employee
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: hr_assistant
+- data_type: ModelAccess
+  name: Employee Access (HR Manager)
+  identifier: hr_employee_manager_access
+  model: Employee
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: hr_manager
+
+- data_type: ModelAccess
+  name: Department Access (Employee)
+  identifier: hr_department_user_access
+  model: Department
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: hr_user
+- data_type: ModelAccess
+  name: Department Access (HR Assistant)
+  identifier: hr_department_assistant_access
+  model: Department
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: hr_assistant
+- data_type: ModelAccess
+  name: Department Access (HR Manager)
+  identifier: hr_department_manager_access
+  model: Department
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: hr_manager
+
+- data_type: ModelAccess
+  name: Job Position Access (Employee)
+  identifier: hr_job_position_user_access
+  model: JobPosition
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: hr_user
+- data_type: ModelAccess
+  name: Job Position Access (HR Assistant)
+  identifier: hr_job_position_assistant_access
+  model: JobPosition
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: hr_assistant
+- data_type: ModelAccess
+  name: Job Position Access (HR Manager)
+  identifier: hr_job_position_manager_access
+  model: JobPosition
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: hr_manager
+
+- data_type: ModelAccess
+  name: Employee Skill Access (Employee)
+  identifier: hr_employee_skill_user_access
+  model: EmployeeSkill
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: hr_user
+- data_type: ModelAccess
+  name: Employee Skill Access (HR Assistant)
+  identifier: hr_employee_skill_assistant_access
+  model: EmployeeSkill
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: hr_assistant
+
+- data_type: ModelAccess
+  name: Employee Tag Access (Employee)
+  identifier: hr_employee_tag_user_access
+  model: EmployeeTag
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: hr_user
+- data_type: ModelAccess
+  name: Employee Tag Access (HR Assistant)
+  identifier: hr_employee_tag_assistant_access
+  model: EmployeeTag
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: hr_assistant
+
+- data_type: ModelAccess
+  name: Employee Tag Relation Access (Employee)
+  identifier: hr_fk_employee_tag_user_access
+  model: FkEmployeeTag
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: hr_user
+- data_type: ModelAccess
+  name: Employee Tag Relation Access (HR Assistant)
+  identifier: hr_fk_employee_tag_assistant_access
+  model: FkEmployeeTag
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: hr_assistant
+
+# --- Skills taxonomy: configuration → HR Manager only (Assistant inherits read) ---
+- data_type: ModelAccess
+  name: Skill Type Access (Employee)
+  identifier: hr_skill_type_user_access
+  model: SkillType
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: hr_user
+- data_type: ModelAccess
+  name: Skill Type Access (HR Manager)
+  identifier: hr_skill_type_manager_access
+  model: SkillType
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: hr_manager
+
+- data_type: ModelAccess
+  name: Skill Level Access (Employee)
+  identifier: hr_skill_level_user_access
+  model: SkillLevel
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: hr_user
+- data_type: ModelAccess
+  name: Skill Level Access (HR Manager)
+  identifier: hr_skill_level_manager_access
+  model: SkillLevel
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: hr_manager
+
+# --- Evaluation templates (shared primitive): config → HR Manager; read → all ---
+- data_type: ModelAccess
+  name: Evaluation Template Access (Employee)
+  identifier: hr_evaluation_template_user_access
+  model: EvaluationTemplate
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: hr_user
+- data_type: ModelAccess
+  name: Evaluation Template Access (HR Manager)
+  identifier: hr_evaluation_template_manager_access
+  model: EvaluationTemplate
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: hr_manager
+- data_type: ModelAccess
+  name: Evaluation Item Access (Employee)
+  identifier: hr_evaluation_item_user_access
+  model: EvaluationTemplateItem
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: hr_user
+- data_type: ModelAccess
+  name: Evaluation Item Access (HR Manager)
+  identifier: hr_evaluation_item_manager_access
+  model: EvaluationTemplateItem
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: hr_manager

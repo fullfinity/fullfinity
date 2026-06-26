@@ -1,0 +1,114 @@
+{% macro render_statement(data, is_first) %}
+{% if not is_first %}
+<div style="page-break-before: always;"></div>
+{% endif %}
+<div class="report-content">
+  <!-- Header -->
+  <div class="d-flex justify-content-between align-items-start mb-4">
+    <div>
+      <h1 class="h1 mb-1">Statement of Account</h1>
+      <p class="h5 mb-0">{{ data.company_name }}</p>
+    </div>
+    <div class="text-end">
+      <table style="margin-left: auto;">
+        <tr>
+          <td class="text-muted pe-3">Statement Date:</td>
+          <td class="fw-semibold text-end">{{ data.statement_date | date }}</td>
+        </tr>
+      </table>
+    </div>
+  </div>
+
+  <!-- Customer Details -->
+  <div class="mb-4">
+    <h6 class="text-uppercase border-bottom pb-1 mb-2">Customer</h6>
+    {% if data.contact %}
+    <p class="fw-semibold mb-1">{{ data.contact.name }}</p>
+    {% if data.contact.street %}<p class="small mb-0">{{ data.contact.street }}</p>{% endif %}
+    {% if data.contact.city or data.contact.zip %}<p class="small mb-0">{{ data.contact.city }}{% if data.contact.city and data.contact.zip %}, {% endif %}{{ data.contact.zip }}</p>{% endif %}
+    {% if data.contact.country %}<p class="small mb-0">{{ data.contact.country }}</p>{% endif %}
+    {% if data.contact.vat %}<p class="small mb-0 mt-1">VAT: {{ data.contact.vat }}</p>{% endif %}
+    {% if data.contact.email %}<p class="small text-muted mb-0">{{ data.contact.email }}</p>{% endif %}
+    {% endif %}
+  </div>
+
+  <!-- Open Items -->
+  <table class="table table-bordered table-sm">
+    <thead class="table-light">
+      <tr>
+        <th style="width: 12%;">Date</th>
+        <th style="width: 30%;">Reference</th>
+        <th style="width: 14%;">Due Date</th>
+        <th class="text-end" style="width: 18%;">Original Amount</th>
+        <th class="text-end" style="width: 18%;">Amount Due</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for line in data.lines %}
+      <tr>
+        <td>{{ line.date | date }}</td>
+        <td>{{ line.reference }}</td>
+        <td>{{ line.due_date | date }}</td>
+        <td class="text-end">{{ line.original_amount | money }}</td>
+        <td class="text-end fw-semibold">{{ line.amount_due | money }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  {% if not data.lines %}
+  <p class="text-center text-muted mt-4">No outstanding transactions found.</p>
+  {% endif %}
+
+  <!-- Totals -->
+  {% if data.lines %}
+  <div class="d-flex justify-content-end mt-3">
+    <div style="width: 280px;">
+      <div class="d-flex justify-content-between py-2 border-top border-2" style="background: #f8f9fa; margin: 0 -8px; padding-left: 8px; padding-right: 8px;">
+        <span class="h5 mb-0">Total Outstanding</span>
+        <span class="h5 mb-0">{{ data.total_due | money }}</span>
+      </div>
+      {% if data.overdue_amount and data.overdue_amount > 0 %}
+      <div class="d-flex justify-content-between py-1 mt-1">
+        <span class="text-danger fw-semibold">Overdue</span>
+        <span class="text-danger fw-semibold">{{ data.overdue_amount | money }}</span>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Aging Summary -->
+  {% if data.aging_buckets %}
+  <div class="mt-4 pt-3 border-top">
+    <h6 class="text-uppercase mb-2">Aging Summary</h6>
+    <table class="table table-bordered table-sm" style="width: 60%;">
+      <thead class="table-light">
+        <tr>
+          {% for bucket_name, bucket_amount in data.aging_buckets.items() %}
+          <th class="text-end">{{ bucket_name }}</th>
+          {% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          {% for bucket_name, bucket_amount in data.aging_buckets.items() %}
+          <td class="text-end">{{ bucket_amount | money }}</td>
+          {% endfor %}
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+  {% endif %}
+</div>
+{% endmacro %}
+
+{% block content %}
+{% if report_data.statements %}
+  {% for stmt in report_data.statements %}
+    {{ render_statement(stmt, loop.first) }}
+  {% endfor %}
+{% else %}
+  {{ render_statement(report_data, true) }}
+{% endif %}
+{% endblock %}

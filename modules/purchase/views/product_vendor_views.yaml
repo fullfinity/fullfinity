@@ -1,0 +1,177 @@
+# === ProductVendor inline list view (used inside Product form O2M) ===
+- data_type: UiView
+  name: product_vendor_inline_list_view
+  identifier: product_vendor_inline_list_view
+  type: List
+  model: ProductVendor
+  arch:
+  - editable: true
+    reorderable: sequence
+    content:
+    - type: field
+      name: sequence
+      properties:
+        visible: false
+    - type: field
+      name: vendor
+      properties:
+        widget: DataCombo
+        label: Vendor
+        filter: Q(is_vendor=True)
+    - type: field
+      name: vendor_product_code
+      properties:
+        widget: TextInput
+        label: Vendor Code
+    - type: field
+      name: min_qty
+      properties:
+        widget: NumberInput
+        label: Min. Qty
+    - type: field
+      name: vendor_uom
+      properties:
+        widget: DataCombo
+        label: Vendor UoM
+    - type: field
+      name: price
+      properties:
+        widget: Monetary
+        label: Price
+    - type: field
+      name: currency
+      properties:
+        widget: DataCombo
+        label: Currency
+    - type: field
+      name: lead_time
+      properties:
+        widget: NumberInput
+        label: Lead Time
+
+# === ProductVendor form view (for modal editing from inline list) ===
+- data_type: UiView
+  name: product_vendor_form_view
+  identifier: product_vendor_form_view
+  type: Form
+  model: ProductVendor
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Vendor
+      content:
+      - type: field
+        name: vendor
+        properties:
+          widget: DataCombo
+          label: Vendor
+          filter: Q(is_vendor=True)
+          required: true
+      - type: field
+        name: vendor_product_name
+        properties:
+          widget: TextInput
+          label: Vendor Product Name
+      - type: field
+        name: vendor_product_code
+        properties:
+          widget: TextInput
+          label: Vendor Code
+      - type: field
+        name: vendor_uom
+        properties:
+          widget: DataCombo
+          label: Vendor UoM
+    - type: column
+      span: 6
+      title: Pricing
+      content:
+      - type: field
+        name: price
+        properties:
+          widget: Monetary
+          label: Price
+          required: true
+      - type: field
+        name: currency
+        properties:
+          widget: DataCombo
+          label: Currency
+      - type: field
+        name: min_qty
+        properties:
+          widget: NumberInput
+          label: Min. Quantity
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Delivery
+      content:
+      - type: field
+        name: lead_time
+        properties:
+          widget: NumberInput
+          label: Lead Time (Days)
+    - type: column
+      span: 6
+      title: Validity
+      content:
+      - type: field
+        name: date_start
+        properties:
+          widget: DatePickerInput
+          label: Start Date
+      - type: field
+        name: date_end
+        properties:
+          widget: DatePickerInput
+          label: End Date
+
+# === Add "Purchase" tab to Product form ===
+- data_type: UiView
+  name: Product Form (Purchase)
+  identifier: product_form_view_purchase_ext
+  type: Form
+  model: Product
+  inherited_view: product_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        tab: Details
+      position: after
+      value:
+        type: tab
+        title: Purchase
+        anchor: purchase
+        properties:
+          visible: Q(purchase_allowed=True)
+        content:
+        - type: row
+          content:
+          - type: column
+            span: 12
+            title: Vendor Pricelists
+            content:
+            - type: field
+              name: vendor_pricelists
+              properties:
+                widget: List
+                editable: true
+                create: true
+                view: product_vendor_inline_list_view
+        - type: row
+          content:
+          - type: column
+            span: 12
+            title: Purchase Description
+            content:
+            - type: field
+              name: purchase_description
+              properties:
+                widget: TextArea
+                nolabel: true
+                minRows: 3

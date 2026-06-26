@@ -1,0 +1,45 @@
+- data_type: SalaryStructure
+  identifier: l10n_bh_payroll_structure
+  name: Bahrain Standard
+- data_type: SalaryComponent
+  identifier: l10n_bh_payroll_basic
+  structure: l10n_bh_payroll_structure
+  name: Basic Salary
+  code: basic
+  component_type: Base
+  amount_type: Code
+  formula: wage * 0.6 * paid_days / working_days
+  sequence: 10
+- data_type: SalaryComponent
+  identifier: l10n_bh_payroll_housing
+  structure: l10n_bh_payroll_structure
+  name: Housing Allowance
+  code: housing
+  component_type: Allowance
+  amount_type: Code
+  formula: wage * 0.25 * paid_days / working_days
+  sequence: 20
+- data_type: SalaryComponent
+  identifier: l10n_bh_payroll_transport
+  structure: l10n_bh_payroll_structure
+  name: Transport Allowance
+  code: transport
+  component_type: Allowance
+  amount_type: Code
+  formula: wage * 0.15 * paid_days / working_days
+  sequence: 30
+
+# Leaving indemnity: 15 days' wage per year for the first 3 years, one month (30 days)
+# per year thereafter, on the last wage (daily = wage/30). years_of_service is tenure.
+- data_type: SalaryStructure
+  identifier: l10n_bh_eosb_structure
+  name: Bahrain End-of-Service (Leaving Indemnity)
+- data_type: SalaryComponent
+  identifier: l10n_bh_eosb_component
+  structure: l10n_bh_eosb_structure
+  name: Leaving Indemnity
+  code: eosb
+  component_type: Allowance
+  amount_type: Code
+  formula: (min(years_of_service, 3) * 15 + max(years_of_service - 3, 0) * 30) * (wage / 30)
+  sequence: 10

@@ -1,0 +1,207 @@
+- data_type: UiView
+  name: configuration_form_view_inventory
+  identifier: configuration_form_view_inventory
+  inherited_view: configuration_form_view
+  type: Form
+  model: Configuration
+  arch:
+    operations:
+    - action: add
+      target:
+        type: pageTabs
+      position: inside
+      value:
+        type: tab
+        name: inventory
+        title: Inventory
+        properties:
+          icon: Package
+          groups: [inventory_manager_group]
+        content:
+        - type: settingsPanel
+          properties:
+            title: Traceability
+          content:
+          - type: settingsRow
+            properties:
+              label: Lots & Serial Numbers
+              description: Track products by lot or serial number
+            content:
+            - type: field
+              name: inventory_use_lots
+              properties:
+                widget: Switch
+                nolabel: true
+          - type: settingsRow
+            properties:
+              label: Expiry Dates
+              description: Track expiration dates on lots and serial numbers
+              visible: Q(inventory_use_lots=True)
+            content:
+            - type: field
+              name: inventory_use_expiration_dates
+              properties:
+                widget: Switch
+                nolabel: true
+          - type: settingsRow
+            properties:
+              label: Packages
+              description: Group products into packages for shipping
+            content:
+            - type: field
+              name: inventory_use_packages
+              properties:
+                widget: Switch
+                nolabel: true
+          - type: settingsRow
+            properties:
+              label: Packaging
+              description: Define standard packaging sizes for products
+            content:
+            - type: field
+              name: inventory_use_packaging
+              properties:
+                widget: Switch
+                nolabel: true
+        - type: settingsPanel
+          properties:
+            title: Warehouses & Locations
+          content:
+          - type: settingsRow
+            properties:
+              label: Multi-Warehouses
+              description: Manage inventory across multiple warehouses
+            content:
+            - type: field
+              name: inventory_use_multi_warehouses
+              properties:
+                widget: Switch
+                nolabel: true
+          - type: settingsRow
+            properties:
+              label: Storage Locations
+              description: Track inventory at specific locations within warehouses
+            content:
+            - type: field
+              name: inventory_use_multi_locations
+              properties:
+                widget: Switch
+                nolabel: true
+        - type: settingsPanel
+          properties:
+            title: Fulfillment
+          content:
+          - type: settingsRow
+            properties:
+              label: Routes
+              description: Define custom fulfillment routes for products
+            content:
+            - type: field
+              name: inventory_use_routes
+              properties:
+                widget: Switch
+                nolabel: true
+          - type: settingsRow
+            properties:
+              label: Batch Picking
+              description: Pick multiple orders together for efficiency
+            content:
+            - type: field
+              name: inventory_use_batch_picking
+              properties:
+                widget: Switch
+                nolabel: true
+        - type: settingsPanel
+          properties:
+            title: Operations
+          content:
+          - type: settingsRow
+            properties:
+              label: Partial Reservation
+              description: Allow reserving partial quantities when stock is insufficient
+            content:
+            - type: field
+              name: inventory_allow_partial_reservation
+              properties:
+                widget: Switch
+                nolabel: true
+          - type: settingsRow
+            properties:
+              label: Auto-Reserve on Confirmation
+              description: Immediately attempt stock reservation when a sale order is confirmed
+            content:
+            - type: field
+              name: inventory_auto_reserve_on_confirm
+              properties:
+                widget: Switch
+                nolabel: true
+          - type: settingsRow
+            properties:
+              label: Allow Backorders
+              description: Create a backorder for undelivered quantities when partially validating a transfer
+            content:
+            - type: field
+              name: inventory_allow_backorders
+              properties:
+                widget: Switch
+                nolabel: true
+          - type: settingsRow
+            properties:
+              label: Auto-Reserve Waiting Transfers (Scheduled)
+              description: Daily job that attempts to reserve stock for Waiting and partially-reserved transfers
+            content:
+            - type: field
+              name: inventory_auto_reserve_cron
+              properties:
+                widget: Switch
+                nolabel: true
+        - type: settingsPanel
+          anchor: inventory_setup
+          properties:
+            title: Setup
+          content:
+          - type: settingsLink
+            properties:
+              label: Transfer Types
+              description: Configure transfer types for inventory operations
+              action: transfer_type_action
+          - type: settingsLink
+            properties:
+              label: Routes
+              description: Define custom fulfillment routes for products
+              action: route_action
+              visible: Q(inventory_use_routes=True)
+          - type: settingsLink
+            properties:
+              label: Storage Rules
+              description: Rules for automatic putaway of received goods
+              action: storage_rule_action
+              visible: Q(inventory_use_routes=True)
+          - type: settingsLink
+            properties:
+              label: Units of Measure
+              description: Manage units of measure for products
+              action: uom_action
+          - type: settingsLink
+            properties:
+              label: UoM Categories
+              description: Group related units of measure
+              action: uom_category_action
+          - type: settingsLink
+            properties:
+              label: Warehouses
+              description: Manage inventory warehouses
+              action: warehouse_action
+              visible: Q(inventory_use_multi_warehouses=True)
+          - type: settingsLink
+            properties:
+              label: Locations
+              description: Manage storage locations within warehouses
+              action: location_action
+              visible: Q(inventory_use_multi_locations=True)
+          - type: settingsLink
+            properties:
+              label: Package Types
+              description: Define standard package types for shipping
+              action: package_type_action
+              visible: Q(inventory_use_packages=True)

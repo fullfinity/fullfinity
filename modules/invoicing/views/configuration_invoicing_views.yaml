@@ -1,0 +1,202 @@
+- data_type: UiView
+  name: configuration_form_view_invoicing
+  identifier: configuration_form_view_invoicing
+  inherited_view: configuration_form_view
+  type: Form
+  model: Configuration
+  arch:
+    operations:
+    - action: add
+      target:
+        type: pageTabs
+      position: inside
+      value:
+        type: tab
+        name: invoicing
+        title: Invoicing
+        properties:
+          icon: Receipt
+          groups: [invoicing_admin]
+        content:
+        - type: settingsPanel
+          properties:
+            title: Fiscal Localization
+          content:
+          - type: settingsRow
+            properties:
+              label: Fiscal Localization
+              description: Chart of accounts and tax package for this company
+            content:
+            - type: field
+              name: fiscal_localization
+              properties:
+                widget: DataCombo
+                filter: Q(category__identifier='module_category_localization')
+                nolabel: true
+        - type: settingsPanel
+          properties:
+            title: Default Accounts
+          content:
+          - type: settingsRow
+            properties:
+              label: Income Account
+              description: Default revenue account for sales
+            content:
+            - type: field
+              name: default_income_account
+              properties:
+                widget: DataCombo
+                filter: Q(type='Income')
+                nolabel: true
+          - type: settingsRow
+            properties:
+              label: Expense Account
+              description: Default expense account for purchases
+            content:
+            - type: field
+              name: default_expense_account
+              properties:
+                widget: DataCombo
+                filter: Q(type__in=['Expense', 'Cost of Revenue'])
+                nolabel: true
+          - type: settingsRow
+            properties:
+              label: Down Payment Account
+              description: Liability account holding customer down payments until the final invoice nets them off
+            content:
+            - type: field
+              name: default_downpayment_account
+              properties:
+                widget: DataCombo
+                filter: Q(type__in=['Current Liability', 'Non-Current Liability'])
+                nolabel: true
+        - type: settingsPanel
+          properties:
+            title: Default Payment Terms
+          content:
+          - type: settingsRow
+            properties:
+              label: Customer Payment Terms
+              description: Default payment terms for customer invoices
+            content:
+            - type: field
+              name: default_customer_payment_terms
+              properties:
+                widget: DataCombo
+                nolabel: true
+          - type: settingsRow
+            properties:
+              label: Vendor Payment Terms
+              description: Default payment terms for vendor bills
+            content:
+            - type: field
+              name: default_vendor_payment_terms
+              properties:
+                widget: DataCombo
+                nolabel: true
+        - type: settingsPanel
+          properties:
+            title: Default Taxes
+          content:
+          - type: settingsRow
+            properties:
+              label: Sales Tax
+              description: Default tax applied to sales
+            content:
+            - type: field
+              name: default_sale_tax
+              properties:
+                widget: DataCombo
+                filter: Q(applies_on__in=['Sale', 'Both'])
+                nolabel: true
+          - type: settingsRow
+            properties:
+              label: Purchase Tax
+              description: Default tax applied to purchases
+            content:
+            - type: field
+              name: default_purchase_tax
+              properties:
+                widget: DataCombo
+                filter: Q(applies_on__in=['Purchase', 'Both'])
+                nolabel: true
+        - type: settingsPanel
+          properties:
+            title: Multi-Currency
+          content:
+          - type: settingsRow
+            properties:
+              label: Exchange Gain Account
+              description: Account for currency exchange gains
+            content:
+            - type: field
+              name: exchange_gain_account
+              properties:
+                widget: DataCombo
+                filter: Q(type='Income')
+                nolabel: true
+          - type: settingsRow
+            properties:
+              label: Exchange Loss Account
+              description: Account for currency exchange losses
+            content:
+            - type: field
+              name: exchange_loss_account
+              properties:
+                widget: DataCombo
+                filter: Q(type='Expenses')
+                nolabel: true
+        - type: settingsPanel
+          properties:
+            title: Invoice Content
+          content:
+          - type: settingsRow
+            properties:
+              label: Terms & Conditions
+              description: Default terms displayed on printed invoices
+            content:
+            - type: field
+              name: default_terms_conditions
+              properties:
+                widget: TextArea
+                nolabel: true
+        - type: settingsPanel
+          anchor: invoicing_setup_links
+          properties:
+            title: Setup
+          content:
+          - type: settingsLink
+            properties:
+              label: Taxes
+              description: Configure tax rates and tax groups
+              action: tax_action
+          - type: settingsLink
+            properties:
+              label: Journals
+              description: Manage accounting journals
+              action: journal_action
+          - type: settingsLink
+            properties:
+              label: Payment Terms
+              description: Define payment terms for invoices
+              action: payment_terms_action
+          - type: settingsLink
+            properties:
+              label: Currencies
+              description: Manage currencies and exchange rates
+              action: currency_action
+          - type: settingsLink
+            properties:
+              label: Tax Rules
+              description: Map taxes and accounts for different regions
+              action: tax_rule_action
+          - type: settingsLink
+            properties:
+              label: Incoterms
+              description: International commercial terms for trade
+              action: incoterm_action
+          - type: settingsLink
+            properties:
+              label: Tax Report Boxes
+              description: Statutory tax return boxes for the fiscal localization
+              action: tax_report_box_action

@@ -1,0 +1,32 @@
+{#- Obsidian Theme: Timeline -#}
+<section style="padding: 5rem 0; background: var(--theme-background);">
+  <div class="container">
+    {% if settings.heading or settings.subheading %}
+    <div class="text-center mb-5" data-animate>
+      {% if settings.heading %}
+      <h2 style="font-size: 2.25rem; font-weight: 500; letter-spacing: -0.02em; color: var(--theme-heading_color); margin-bottom: 0.75rem;">{{ settings.heading }}</h2>
+      {% endif %}
+      {% if settings.subheading %}
+      <p style="font-size: 1rem; color: var(--theme-text_muted); max-width: 480px; margin: 0 auto;">{{ settings.subheading }}</p>
+      {% endif %}
+    </div>
+    {% endif %}
+    <div class="row justify-content-center"><div class="col-lg-8">
+      {% for item in settings.get('items') or [] %}
+      <div class="d-flex {% if not loop.last %}mb-4 pb-2{% endif %}" data-animate>
+        <div class="flex-shrink-0 me-4 text-center">
+          <div class="d-flex align-items-center justify-content-center" style="width: 40px; height: 40px; border-radius: 50%; background: var(--theme-surface); border: 1px solid var(--theme-border); color: var(--theme-primary);">
+            {% if item.icon %}<i class="bi bi-{{ item.icon }}"></i>{% else %}<i class="bi bi-circle-fill" style="font-size: 0.5rem;"></i>{% endif %}
+          </div>
+          {% if not loop.last %}<div class="mx-auto" style="width: 1px; height: calc(100% - 40px); background: var(--theme-border); margin-top: 0.25rem;"></div>{% endif %}
+        </div>
+        <div class="flex-grow-1" style="padding: 1rem 1.25rem; background: var(--theme-surface); border: 1px solid var(--theme-border); border-radius: var(--theme-radius, 8px);">
+          {% if item.date %}<span style="display: inline-block; font-size: 0.75rem; font-weight: 500; color: var(--theme-primary); margin-bottom: 0.35rem;">{{ item.date }}</span>{% endif %}
+          <h5 style="font-size: 1rem; font-weight: 500; color: var(--theme-heading_color); margin-bottom: 0.35rem;">{{ item.title }}</h5>
+          <p style="color: var(--theme-text_muted); margin: 0; line-height: 1.6;">{{ item.description }}</p>
+        </div>
+      </div>
+      {% endfor %}
+    </div></div>
+  </div>
+</section>

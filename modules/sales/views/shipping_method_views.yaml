@@ -1,0 +1,198 @@
+- data_type: UiView
+  name: shipping_method_list_view
+  identifier: shipping_method_list_view
+  type: List
+  model: ShippingMethod
+  arch:
+  - reorderable: sequence
+    content:
+    - type: field
+      name: sequence
+      properties:
+        visible: false
+    - type: field
+      name: name
+      properties:
+        widget: Text
+        label: Name
+        fw: 600
+    - type: field
+      name: delivery_type
+      properties:
+        widget: Badge
+        label: Type
+        colors:
+          Fixed: blue
+          Based on Weight: teal
+          Based on Price: violet
+          Based on Quantity: orange
+          Free: green
+    - type: field
+      name: product
+      properties:
+        widget: DataCombo
+        label: Product
+    - type: field
+      name: fixed_price
+      properties:
+        widget: Monetary
+        label: Price
+    - type: field
+      name: free_over
+      properties:
+        widget: Monetary
+        label: Free Over
+- data_type: UiView
+  name: shipping_method_form_view
+  identifier: shipping_method_form_view
+  type: Form
+  model: ShippingMethod
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          nolabel: true
+          size: xl
+          placeholder: Shipping Method Name
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Pricing
+      content:
+      - type: field
+        name: delivery_type
+        properties:
+          widget: Radio
+          label: Delivery Type
+      - type: field
+        name: fixed_price
+        properties:
+          widget: Monetary
+          label: Fixed Price
+          visible: Q(delivery_type__in=['Fixed Price', 'Based on Weight', 'Based on Order Total', 'Based on Quantity'])
+      - type: field
+        name: free_over
+        properties:
+          widget: Monetary
+          label: Free Shipping Over
+          hint: Orders above this amount get free shipping (0 = disabled)
+    - type: column
+      span: 6
+      title: Settings
+      content:
+      - type: field
+        name: product
+        properties:
+          widget: DataCombo
+          label: Shipping Product
+          required: true
+      - type: field
+        name: sequence
+        properties:
+          widget: NumberInput
+          label: Sequence
+      - type: field
+        name: company
+        properties:
+          widget: DataCombo
+          label: Company
+          groups:
+          - core_multi_company
+  - type: tabs
+    content:
+    - type: tab
+      title: Price Rules
+      properties:
+        visible: Q(delivery_type__in=['Based on Weight', 'Based on Order Total', 'Based on Quantity'])
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: price_rules
+            properties:
+              widget: List
+              editable: true
+              create: true
+              view: shipping_price_rule_list_view
+    - type: tab
+      title: Availability
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: countries
+            properties:
+              widget: MultiCombo
+              label: Available Countries
+              hint: Leave empty for all countries
+    - type: tab
+      title: Integration
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          title: Carrier Settings
+          content:
+          - type: field
+            name: carrier_code
+            properties:
+              widget: TextInput
+              label: Carrier Code
+              hint: External carrier identifier
+        - type: column
+          span: 6
+          title: Tracking
+          content:
+          - type: field
+            name: tracking_url_template
+            properties:
+              widget: TextInput
+              label: Tracking URL Template
+              hint: Use {tracking_number} as placeholder
+- data_type: UiView
+  name: shipping_price_rule_list_view
+  identifier: shipping_price_rule_list_view
+  type: List
+  model: ShippingPriceRule
+  arch:
+  - editable: true
+    reorderable: sequence
+    content:
+    - type: field
+      name: sequence
+      properties:
+        visible: false
+    - type: field
+      name: min_value
+      properties:
+        widget: NumberInput
+        label: Min Value
+    - type: field
+      name: max_value
+      properties:
+        widget: NumberInput
+        label: Max Value
+    - type: field
+      name: price_type
+      properties:
+        widget: SelectCombo
+        label: Type
+    - type: field
+      name: price
+      properties:
+        widget: NumberInput
+        label: Price

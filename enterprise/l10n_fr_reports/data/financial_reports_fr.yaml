@@ -1,0 +1,185 @@
+# =============================================================================
+# FRENCH STATUTORY PROFIT & LOSS — Plan Comptable Général (PCG), Compte de résultat
+# -----------------------------------------------------------------------------
+# DRAFT / SCAFFOLD — review with an accountant before relying on this layout.
+#
+# This is a worked example of shipping a country-specific statutory report as DATA
+# for the configurable reporting engine. It reuses the type-backed AccountGroups
+# defined in the `accounting` module (acc_group_*), so the figures tie exactly to the
+# standard Profit & Loss — only the line LABELS and ORDER follow the PCG "Compte de
+# résultat" statutory presentation (soldes intermédiaires de gestion). Labels carry
+# the French wording with an English gloss in parentheses.
+#
+# KNOWN CAVEAT — Charges d'exploitation breakdown:
+#   The PCG "charges d'exploitation" splits into finer lines (achats / variation de
+#   stocks, autres achats et charges externes, impôts et taxes, charges de personnel,
+#   autres charges). That split is an ACCOUNT-LEVEL classification, not derivable from
+#   the generic "Expense" account TYPE, so this draft presents the combined figure as
+#   "Charges d'exploitation (Operating expenses)". To split it properly, create
+#   account-level AccountGroups (assigning the relevant accounts to each) and switch
+#   those lines' engine from `group` to `accounts`. Until then this single line is
+#   correct in total.
+#
+# Income tax (impôt sur les bénéfices) is not yet modelled (matches the standard P&L),
+# so "Résultat net (Net result)" equals "Résultat avant impôt (Profit before tax)".
+# =============================================================================
+
+- data_type: FinancialReport
+  identifier: fr_report_profit_loss
+  name: Profit & Loss (France Statutory)
+  code: fr_profit_loss
+  report_kind: Profit & Loss
+  date_mode: Date Range
+  report_format: Tree
+  is_system: true
+  # The fiscal localization this statutory layout belongs to. The curated Profit & Loss
+  # menu resolves to this report for a company whose fiscal_localization is l10n_fr.
+  localization: l10n_fr
+  # Surfaced via the single curated Reports → Profit & Loss menu (the dispatch resolves it
+  # to this statutory variant when the FR pack is installed), so it must NOT auto-generate
+  # its own menu — that would produce a confusing duplicate "Profit & Loss (France Statutory)".
+  show_in_menu: false
+  sequence: 40
+  apply_once: true
+
+# 1. Chiffre d'affaires (Revenue)
+- data_type: FinancialReportLine
+  identifier: fr_pl_chiffre_affaires
+  report: fr_report_profit_loss
+  code: chiffre_affaires
+  label: Chiffre d'affaires (Revenue)
+  engine: Group
+  group: acc_group_revenue
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 10
+  is_system: true
+  apply_once: true
+
+# 2. Coût des ventes (Cost of sales)
+- data_type: FinancialReportLine
+  identifier: fr_pl_cout_des_ventes
+  report: fr_report_profit_loss
+  code: cout_des_ventes
+  label: Coût des ventes (Cost of sales)
+  engine: Group
+  group: acc_group_cost_of_sales
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 20
+  is_system: true
+  apply_once: true
+
+# 3. Marge brute (Gross margin)
+- data_type: FinancialReportLine
+  identifier: fr_pl_marge_brute
+  report: fr_report_profit_loss
+  code: marge_brute
+  label: Marge brute (Gross margin)
+  engine: Formula
+  formula: chiffre_affaires - cout_des_ventes
+  style: Subtotal
+  sequence: 30
+  is_system: true
+  apply_once: true
+
+# 4. Charges d'exploitation (Operating expenses) — see CAVEAT (combined PCG breakdown)
+- data_type: FinancialReportLine
+  identifier: fr_pl_charges_exploitation
+  report: fr_report_profit_loss
+  code: charges_exploitation
+  label: Charges d'exploitation (Operating expenses)
+  engine: Group
+  group: acc_group_operating_expenses
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 40
+  is_system: true
+  apply_once: true
+
+# 4b. Dotations aux amortissements (Depreciation/amortisation) — kept separate, as in the standard P&L
+- data_type: FinancialReportLine
+  identifier: fr_pl_dotations_amortissements
+  report: fr_report_profit_loss
+  code: dotations_amortissements
+  label: Dotations aux amortissements (Depreciation/amortisation)
+  engine: Group
+  group: acc_group_depreciation
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 50
+  is_system: true
+  apply_once: true
+
+# 5. Autres produits d'exploitation (Other operating income)
+- data_type: FinancialReportLine
+  identifier: fr_pl_autres_produits
+  report: fr_report_profit_loss
+  code: autres_produits
+  label: Autres produits d'exploitation (Other operating income)
+  engine: Group
+  group: acc_group_other_income
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 60
+  is_system: true
+  apply_once: true
+
+# 6. Résultat d'exploitation (Operating result)
+- data_type: FinancialReportLine
+  identifier: fr_pl_resultat_exploitation
+  report: fr_report_profit_loss
+  code: resultat_exploitation
+  label: Résultat d'exploitation (Operating result)
+  engine: Formula
+  formula: marge_brute - charges_exploitation - dotations_amortissements + autres_produits
+  style: Subtotal
+  sequence: 70
+  is_system: true
+  apply_once: true
+
+# 7. Charges financières (Finance costs)
+- data_type: FinancialReportLine
+  identifier: fr_pl_charges_financieres
+  report: fr_report_profit_loss
+  code: charges_financieres
+  label: Charges financières (Finance costs)
+  engine: Group
+  group: acc_group_finance_costs
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 80
+  is_system: true
+  apply_once: true
+
+# 8. Résultat avant impôt (Profit before tax)
+- data_type: FinancialReportLine
+  identifier: fr_pl_resultat_avant_impot
+  report: fr_report_profit_loss
+  code: resultat_avant_impot
+  label: Résultat avant impôt (Profit before tax)
+  engine: Formula
+  formula: resultat_exploitation - charges_financieres
+  style: Subtotal
+  sequence: 90
+  is_system: true
+  apply_once: true
+
+# 9. Résultat net (Net result) — income tax not yet modelled
+- data_type: FinancialReportLine
+  identifier: fr_pl_resultat_net
+  report: fr_report_profit_loss
+  code: resultat_net
+  label: Résultat net (Net result)
+  engine: Formula
+  formula: resultat_avant_impot
+  style: Total
+  sequence: 100
+  is_system: true
+  apply_once: true

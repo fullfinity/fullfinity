@@ -1,0 +1,118 @@
+- data_type: UiView
+  name: product_attribute_list_view
+  identifier: product_attribute_list_view
+  type: List
+  model: ProductAttribute
+  arch:
+  - reorderable: sequence
+    content:
+    - type: field
+      name: name
+    - type: field
+      name: display_type
+      properties:
+        widget: Badge
+    - type: field
+      name: create_variant
+      properties:
+        widget: Badge
+- data_type: UiView
+  name: product_attribute_form_view
+  identifier: product_attribute_form_view
+  type: Form
+  model: ProductAttribute
+  arch:
+  - type: statusbar
+    name: active
+    properties:
+      widget: Badge
+      variant: dot
+      colors:
+        'true': green
+        'false': red
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          size: lg
+          placeholder: Attribute Name (e.g., Color, Size)
+          required: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Display Settings
+      content:
+      - type: field
+        name: display_type
+        properties:
+          widget: SelectCombo
+    - type: column
+      span: 6
+      title: Variant Settings
+      content:
+      - type: field
+        name: create_variant
+        properties:
+          widget: SelectCombo
+  - type: tabs
+    content:
+    - type: tab
+      title: Values
+      content:
+      - type: field
+        name: values
+        properties:
+          widget: List
+          editable: true
+          view: product_attribute_value_list_view
+          ctx:
+            default_sequence: 10
+- data_type: UiView
+  name: product_attribute_value_list_view
+  identifier: product_attribute_value_list_view
+  type: List
+  model: ProductAttributeValue
+  arch:
+  - editable: true
+    reorderable: sequence
+    content:
+    - type: field
+      name: name
+      properties:
+        widget: TextInput
+    - type: field
+      name: html_color
+      properties:
+        widget: ColorInput
+    - type: field
+      name: is_custom
+      properties:
+        widget: Checkbox
+- data_type: UiView
+  name: product_attribute_search_view
+  identifier: product_attribute_search_view
+  type: Search
+  model: ProductAttribute
+  arch:
+  - type: filter
+    identifier: active_attributes
+    description: Active
+    filter: (Q(active=True))
+  - type: filter
+    identifier: archived_attributes
+    description: Archived
+    filter: (Q(active=False))
+  - type: group
+    identifier: group_display_type
+    name: display_type
+    description: Display Type
+  - type: group
+    identifier: group_create_variant
+    name: create_variant
+    description: Variant Creation

@@ -1,0 +1,114 @@
+- data_type: UiView
+  name: contact_form_view_invoicing
+  identifier: contact_form_view_invoicing
+  inherited_view: contact_form_view
+  model: Contact
+  arch:
+    operations:
+    - action: add
+      target:
+        type: statusbar
+      position: before
+      value:
+        type: linkButton
+        name: total_invoiced
+        properties:
+          label: Invoices
+          icon: FileText
+          method: action_view_invoices
+          visible: Q(is_customer=True)
+    - action: add
+      target:
+        type: statusbar
+      position: before
+      value:
+        type: linkButton
+        name: total_billed
+        properties:
+          label: Bills
+          icon: Receipt
+          method: action_view_bills
+          visible: Q(is_vendor=True)
+    - action: add
+      target:
+        type: statusbar
+      position: before
+      value:
+        type: linkButton
+        name: receivable_balance
+        properties:
+          label: Receivables
+          icon: ArrowDownRight
+          method: action_view_open_invoices
+          visible: Q(is_customer=True)
+    - action: add
+      target:
+        type: statusbar
+      position: before
+      value:
+        type: linkButton
+        name: payable_balance
+        properties:
+          label: Payables
+          icon: ArrowUpRight
+          method: action_view_open_bills
+          visible: Q(is_vendor=True)
+    - action: add
+      target:
+        type: statusbar
+      position: before
+      value:
+        type: linkButton
+        name: credit_available
+        properties:
+          label: Credit Available
+          icon: CreditCard
+          visible: Q(is_customer=True)
+    - action: add
+      target:
+        tab: Contacts & Addresses
+      position: after
+      value:
+        type: tab
+        title: Invoicing
+        anchor: invoicing
+        content:
+        - type: row
+          content:
+          - type: column
+            span: 6
+            content:
+            - type: field
+              name: customer_payment_terms
+              properties:
+                widget: DataCombo
+                visible: Q(is_customer=True)
+                hint: Default payment terms for invoices. Parent company's terms are used if set.
+            - type: field
+              name: credit_limit
+              properties:
+                widget: Monetary
+                visible: Q(is_customer=True)
+            - type: field
+              name: credit_limit_on_hold
+              properties:
+                widget: Switch
+                visible: Q(is_customer=True)
+          - type: column
+            span: 6
+            content:
+            - type: field
+              name: vendor_payment_terms
+              properties:
+                widget: DataCombo
+                visible: Q(is_vendor=True)
+                hint: Default payment terms for bills. Parent company's terms are used if set.
+            - type: field
+              name: tax_rule
+              properties:
+                widget: DataCombo
+            - type: field
+              name: active_currency
+              properties:
+                widget: DataCombo
+                visible: false

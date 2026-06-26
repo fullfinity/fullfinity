@@ -1,0 +1,163 @@
+- data_type: WindowAction
+  name: CRM Setup
+  identifier: configuration_crm_setup_action
+  model: Configuration
+  default_view: configuration_form_view
+  modes: Form
+  action_ctx:
+    default_tab: crm
+  views:
+  - - R
+    - - configuration_form_view
+- depends: pipeline_views
+  data_type: WindowAction
+  name: Pipeline
+  identifier: pipeline_action
+  model: CrmLead
+  default_view: pipeline_kanban_view
+  modes: Kanban, Form, List, Chart, Pivot, Calendar
+  action_ctx:
+    form_identifier: pipeline_form_view
+    default_groups:
+    - pipeline_stage
+    default_type: Opportunity
+    stats:
+    - type: stat
+      name: opportunity_amount
+      properties:
+        widget: trend
+        label: Pipeline
+        aggregate: sum
+        format: currency
+        date_field: created_date
+    - type: stat
+      properties:
+        widget: trend
+        label: Opportunities
+        aggregate: count
+        filter: Q(type='Opportunity')
+        date_field: created_date
+    - type: stat
+      properties:
+        widget: progress
+        label: Won
+        filter: Q(stage__is_won=True)
+        color: green
+    - type: stat
+      name: opportunity_amount
+      properties:
+        widget: heatmap
+        label: Expected Closings
+        aggregate: sum
+        format: currency
+        date_field: date_closed
+        months: 6
+  views:
+  - - R
+    - - pipeline_kanban_view
+      - pipeline_form_view
+      - pipeline_list_view
+      - pipeline_chart_view
+      - pipeline_pivot_view
+      - pipeline_calendar_view
+  search_view: pipeline_search_view
+  global_filter: (Q(type='Opportunity'))
+- depends: pipeline_views
+  data_type: WindowAction
+  name: Leads
+  identifier: crm_leads_action
+  model: CrmLead
+  default_view: leads_list_view
+  modes: List, Form, Pivot, Chart, Calendar
+  action_ctx:
+    form_identifier: pipeline_form_view
+    default_type: Lead
+  views:
+  - - R
+    - - leads_list_view
+      - pipeline_form_view
+      - pipeline_pivot_view
+      - pipeline_chart_view
+      - pipeline_calendar_view
+  search_view: pipeline_search_view
+  global_filter: (Q(type='Lead'))
+- depends: reports_views
+  data_type: WindowAction
+  name: CRM Reports
+  identifier: crm_reports_action
+  model: CrmLead
+  default_view: crm_reports_pivot_view
+  modes: Pivot, Chart
+  action_ctx:
+    default_groups:
+    - reports_stage
+  views:
+  - - R
+    - - crm_reports_pivot_view
+      - crm_reports_chart_view
+  search_view: crm_reports_search_view
+- depends: crm_stage_views
+  data_type: WindowAction
+  name: Stages
+  identifier: crm_stage_action
+  model: CrmStage
+  default_view: crm_stage_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: crm_stage_form_view
+  views:
+  - - R
+    - - crm_stage_list_view
+      - crm_stage_form_view
+- depends: crm_config_views
+  data_type: WindowAction
+  name: Sources
+  identifier: crm_source_action
+  model: CrmSource
+  default_view: crm_source_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: crm_source_form_view
+  views:
+  - - R
+    - - crm_source_list_view
+      - crm_source_form_view
+- depends: crm_config_views
+  data_type: WindowAction
+  name: Campaigns
+  identifier: crm_campaign_action
+  model: CrmCampaign
+  default_view: crm_campaign_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: crm_campaign_form_view
+  views:
+  - - R
+    - - crm_campaign_list_view
+      - crm_campaign_form_view
+- depends: crm_config_views
+  data_type: WindowAction
+  name: Lost Reasons
+  identifier: lost_reason_action
+  model: LostReason
+  default_view: lost_reason_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: lost_reason_form_view
+  views:
+  - - R
+    - - lost_reason_list_view
+      - lost_reason_form_view
+- depends: crm_config_views
+  data_type: WindowAction
+  name: Sales Teams
+  identifier: sales_team_action
+  model: SalesTeam
+  default_view: sales_team_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: sales_team_form_view
+  views:
+  - - R
+    - - sales_team_list_view
+      - sales_team_form_view

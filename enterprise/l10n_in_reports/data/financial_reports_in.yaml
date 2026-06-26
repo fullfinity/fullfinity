@@ -1,0 +1,193 @@
+# =============================================================================
+# INDIA STATUTORY STATEMENT OF PROFIT AND LOSS — Schedule III, Companies Act 2013
+# -----------------------------------------------------------------------------
+# DRAFT / SCAFFOLD — review with an accountant before relying on this layout.
+#
+# This is a worked example of shipping a country-specific statutory report as DATA
+# for the configurable reporting engine. It reuses the type-backed AccountGroups
+# defined in the `accounting` module (acc_group_*), so the figures tie exactly to the
+# standard Profit & Loss — only the line LABELS and ORDER follow the Schedule III
+# (Division I) Statement of Profit and Loss presentation.
+#
+# KNOWN CAVEAT — Cost of materials consumed / Purchases / Changes in inventories:
+#   Schedule III splits cost of goods into "Cost of materials consumed", "Purchases of
+#   stock-in-trade" and "Changes in inventories of finished goods, WIP and stock-in-trade".
+#   That split is an ACCOUNT-LEVEL classification, not derivable from the generic
+#   "Cost of Revenue" account TYPE, so this draft presents the combined figure under
+#   "Cost of materials consumed". To split it properly, create account-level
+#   AccountGroups (assigning the relevant accounts to each) and switch those lines'
+#   engine from `group` to `accounts`. Until then this single line is correct in total.
+#
+# KNOWN CAVEAT — Employee benefits expense vs Other expenses:
+#   Schedule III splits operating costs into "Employee benefits expense" and
+#   "Other expenses". That split is also an ACCOUNT-LEVEL classification, not derivable
+#   from the generic "Expense" account TYPE, so this draft presents the combined figure
+#   under "Other expenses". To split it properly, create two account-level AccountGroups
+#   (assigning payroll accounts to one, the rest to the other) and switch the two lines'
+#   engine from `group` to `accounts`. Until then this single line is correct in total.
+#
+# Tax expense and exceptional/extraordinary items are not yet modelled (matches the
+# standard P&L), so "Profit for the period" equals "Profit before tax".
+# =============================================================================
+
+- data_type: FinancialReport
+  identifier: in_report_profit_loss
+  name: Profit & Loss (India Statutory)
+  code: in_profit_loss
+  report_kind: Profit & Loss
+  date_mode: Date Range
+  report_format: Tree
+  is_system: true
+  # The fiscal localization this statutory layout belongs to. The curated Profit & Loss
+  # menu resolves to this report for a company whose fiscal_localization is l10n_in.
+  localization: l10n_in
+  # Surfaced via the single curated Reports → Profit & Loss menu (the dispatch resolves it
+  # to this statutory variant when the IN pack is installed), so it must NOT auto-generate
+  # its own menu — that would produce a confusing duplicate "Profit & Loss (India Statutory)".
+  show_in_menu: false
+  sequence: 40
+  apply_once: true
+
+# I. Revenue from operations
+- data_type: FinancialReportLine
+  identifier: in_pl_revenue_from_operations
+  report: in_report_profit_loss
+  code: revenue_from_operations
+  label: Revenue from operations
+  engine: Group
+  group: acc_group_revenue
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 10
+  is_system: true
+  apply_once: true
+
+# II. Other income
+- data_type: FinancialReportLine
+  identifier: in_pl_other_income
+  report: in_report_profit_loss
+  code: other_income
+  label: Other income
+  engine: Group
+  group: acc_group_other_income
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 20
+  is_system: true
+  apply_once: true
+
+# III. Total income (I + II)
+- data_type: FinancialReportLine
+  identifier: in_pl_total_income
+  report: in_report_profit_loss
+  code: total_income
+  label: Total income
+  engine: Formula
+  formula: revenue_from_operations + other_income
+  style: Subtotal
+  sequence: 30
+  is_system: true
+  apply_once: true
+
+# IV. Expenses
+# IV.a Cost of materials consumed (see CAVEAT — combined materials + purchases + changes in inventories)
+- data_type: FinancialReportLine
+  identifier: in_pl_cost_of_materials
+  report: in_report_profit_loss
+  code: cost_of_materials_consumed
+  label: Cost of materials consumed
+  engine: Group
+  group: acc_group_cost_of_sales
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 40
+  is_system: true
+  apply_once: true
+
+# IV.b Finance costs
+- data_type: FinancialReportLine
+  identifier: in_pl_finance_costs
+  report: in_report_profit_loss
+  code: finance_costs
+  label: Finance costs
+  engine: Group
+  group: acc_group_finance_costs
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 50
+  is_system: true
+  apply_once: true
+
+# IV.c Depreciation and amortisation expense
+- data_type: FinancialReportLine
+  identifier: in_pl_depreciation
+  report: in_report_profit_loss
+  code: depreciation_amortisation
+  label: Depreciation and amortisation expense
+  engine: Group
+  group: acc_group_depreciation
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 60
+  is_system: true
+  apply_once: true
+
+# IV.d Other expenses (see CAVEAT — combined employee benefits + other expenses)
+- data_type: FinancialReportLine
+  identifier: in_pl_other_expenses
+  report: in_report_profit_loss
+  code: other_expenses
+  label: Other expenses
+  engine: Group
+  group: acc_group_operating_expenses
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 70
+  is_system: true
+  apply_once: true
+
+# IV. Total expenses
+- data_type: FinancialReportLine
+  identifier: in_pl_total_expenses
+  report: in_report_profit_loss
+  code: total_expenses
+  label: Total expenses
+  engine: Formula
+  formula: cost_of_materials_consumed + finance_costs + depreciation_amortisation + other_expenses
+  style: Subtotal
+  sequence: 80
+  is_system: true
+  apply_once: true
+
+# V. Profit before tax (III - IV)
+# Exceptional and extraordinary items are not modelled, so this equals profit before tax.
+- data_type: FinancialReportLine
+  identifier: in_pl_profit_before_tax
+  report: in_report_profit_loss
+  code: profit_before_tax
+  label: Profit before tax
+  engine: Formula
+  formula: total_income - total_expenses
+  style: Subtotal
+  sequence: 90
+  is_system: true
+  apply_once: true
+
+# VI. Profit for the period (tax expense not yet modelled)
+- data_type: FinancialReportLine
+  identifier: in_pl_profit_for_period
+  report: in_report_profit_loss
+  code: profit_for_period
+  label: Profit for the period
+  engine: Formula
+  formula: profit_before_tax
+  style: Total
+  sequence: 100
+  is_system: true
+  apply_once: true

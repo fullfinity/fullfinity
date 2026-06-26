@@ -1,0 +1,449 @@
+- data_type: UiView
+  name: transfer_list_view
+  identifier: transfer_list_view
+  type: List
+  model: Transfer
+  arch:
+  - content:
+    - type: field
+      name: name
+    - type: field
+      name: transfer_type
+    - type: field
+      name: contact
+    - type: field
+      name: scheduled_date
+    - type: field
+      name: source_location
+      properties:
+        visible_setting: Q(inventory_use_multi_locations=True)
+        visible: Q(transfer_type__move_type__neq='Receipt')
+    - type: field
+      name: dest_location
+      properties:
+        visible_setting: Q(inventory_use_multi_locations=True)
+        visible: Q(transfer_type__move_type__neq='Delivery')
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        colors:
+          Draft: gray
+          Waiting: blue
+          Ready: cyan
+          In Progress: orange
+          Done: green
+          Cancelled: red
+- data_type: UiView
+  name: transfer_form_view
+  identifier: transfer_form_view
+  type: Form
+  model: Transfer
+  arch:
+  - type: actionButton
+    properties:
+      label: Confirm
+      icon: Check
+      variant: primary
+      method: action_confirm
+      visible: Q(state='Draft')
+  - type: actionButton
+    properties:
+      label: Reserve Stock
+      icon: Lock
+      variant: default
+      method: action_reserve_stock
+      visible: Q(state='Waiting')
+  - type: actionButton
+    properties:
+      label: Unreserve
+      icon: Unlock
+      variant: default
+      method: action_unreserve_stock
+      visible: Q(state__in=['Waiting','Ready'])
+  - type: actionButton
+    properties:
+      label: Start
+      icon: Play
+      variant: default
+      method: action_start
+      visible: Q(state__in=['Waiting','Ready'])
+  - type: actionButton
+    properties:
+      label: Generate Lot/Serial
+      icon: Hash
+      variant: default
+      method: action_generate_lot_names
+      visible: Q(state__in=['Ready','In Progress'])
+      visible_setting: Q(inventory_use_lots=True)
+  - type: actionButton
+    properties:
+      label: Mark Done
+      icon: CheckCircle
+      variant: primary
+      method: action_validate
+      visible: Q(state__in=['Ready','In Progress'])
+  - type: actionButton
+    properties:
+      label: Cancel
+      icon: X
+      variant: default
+      method: action_cancel
+      visible: Q(state__nin=['Done','Cancelled'])
+  - type: actionButton
+    properties:
+      label: Reset to Draft
+      icon: RotateCcw
+      variant: default
+      method: action_draft
+      visible: Q(state='Cancelled')
+  - type: actionButton
+    properties:
+      label: Create Return
+      icon: Undo2
+      variant: default
+      method: action_create_return
+      visible: Q(state='Done')
+  - type: stepflow
+    name: state
+    properties:
+      hideInactive:
+      - Cancelled
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: contact
+        properties:
+          widget: DataCombo
+          label: Ship To
+          visible: Q(transfer_type__move_type='Delivery')
+      - type: field
+        name: contact
+        properties:
+          widget: DataCombo
+          label: Receive From
+          visible: Q(transfer_type__move_type='Receipt')
+      - type: field
+        name: contact
+        properties:
+          widget: DataCombo
+          label: Contact
+          visible: Q(transfer_type__move_type__in=['Internal', 'Dropship'])
+      - type: field
+        name: contact
+        properties:
+          widget: DataCombo
+          visible: Q(transfer_type__isnull=True)
+      - type: field
+        name: transfer_type
+        properties:
+          widget: DataCombo
+          readonly: Q(state__neq='Draft')
+      - type: field
+        name: warehouse
+        properties:
+          widget: DataCombo
+          readonly: true
+          visible_setting: Q(inventory_use_multi_warehouses=True)
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: scheduled_date
+        properties:
+          widget: DateTimePicker
+      - type: field
+        name: origin
+        properties:
+          widget: TextInput
+      - type: field
+        name: source_location
+        properties:
+          widget: DataCombo
+          visible_setting: Q(inventory_use_multi_locations=True)
+          visible: Q(transfer_type__move_type__neq='Receipt')
+      - type: field
+        name: dest_location
+        properties:
+          widget: DataCombo
+          visible_setting: Q(inventory_use_multi_locations=True)
+          visible: Q(transfer_type__move_type__neq='Delivery')
+  - type: tabs
+    content:
+    - type: tab
+      title: Reservations
+      properties:
+        visible: Q(state__nin=['Draft','Cancelled'])
+      content:
+      - type: field
+        name: lines
+        properties:
+          widget: List
+          editable: true
+          view: transfer_line_list_view
+    - type: tab
+      title: Demand
+      content:
+      - type: field
+        name: plans
+        properties:
+          widget: List
+          editable: true
+          readonly: Q(state__nin=['Draft','Cancelled'])
+          view: transfer_plan_list_view
+    - type: tab
+      title: Additional Info
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: effective_date
+            properties:
+              widget: DateTimePicker
+              readonly: true
+              visible: Q(state='Done')
+          - type: field
+            name: backorder_of
+            properties:
+              widget: DataCombo
+              readonly: true
+              visible: Q(backorder_of__isnotnull=True)
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: is_return
+            properties:
+              widget: Switch
+              readonly: true
+          - type: field
+            name: return_transfer
+            properties:
+              widget: DataCombo
+              readonly: true
+              visible: Q(is_return=True)
+      - type: field
+        name: note
+        properties:
+          widget: TextArea
+      - type: field
+        name: procurement_trace
+        properties:
+          widget: JSONInput
+          readonly: true
+          visible: Q(procurement_trace__isnotnull=True)
+- data_type: UiView
+  name: transfer_kanban_view
+  identifier: transfer_kanban_view
+  type: Kanban
+  model: Transfer
+  arch:
+  - group_by: state
+    type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: Text
+          size: sm
+          fw: '600'
+      - type: field
+        name: transfer_type
+        properties:
+          widget: Text
+          size: xs
+          c: dimmed
+      - type: field
+        name: contact
+        properties:
+          widget: Text
+          size: xs
+      - type: field
+        name: scheduled_date
+        properties:
+          widget: Text
+          size: xs
+          c: dimmed
+      - type: field
+        name: state
+        properties:
+          widget: Badge
+          colors:
+            Draft: gray
+            Waiting: blue
+            Ready: cyan
+            In Progress: orange
+            Done: green
+            Cancelled: red
+- data_type: UiView
+  name: transfer_search_view
+  identifier: transfer_search_view
+  type: Search
+  model: Transfer
+  arch:
+  - type: filter
+    identifier: draft_transfers
+    description: Draft
+    filter: (Q(state='Draft'))
+  - type: filter
+    identifier: ready_transfers
+    description: Ready
+    filter: (Q(state='Ready'))
+  - type: filter
+    identifier: in_progress_transfers
+    description: In Progress
+    filter: (Q(state='In Progress'))
+  - type: filter
+    identifier: done_transfers
+    description: Done
+    filter: (Q(state='Done'))
+  - type: filter
+    identifier: today_transfers
+    description: Today
+    filter: (Q(scheduled_date__gte=D('today')) & Q(scheduled_date__lt=D('today', days=1)))
+  - type: filter
+    identifier: late_transfers
+    description: Late
+    filter: (Q(scheduled_date__lt=D('today')) & Q(state__nin=['Done','Cancelled']))
+  - type: group
+    identifier: group_state
+    name: state
+    description: Status
+  - type: group
+    identifier: group_transfer_type
+    name: transfer_type
+    description: Transfer Type
+  - type: group
+    identifier: group_warehouse
+    name: warehouse
+    description: Warehouse
+    visible_setting: Q(inventory_use_multi_warehouses=True)
+  - type: browsepanel
+    name: warehouse
+    description: Warehouse
+    visible_setting: Q(inventory_use_multi_warehouses=True)
+- data_type: UiView
+  name: transfer_line_list_view
+  identifier: transfer_line_list_view
+  type: List
+  model: TransferLine
+  arch:
+  - editable: true
+    content:
+    - type: field
+      name: product_variant
+      properties:
+        widget: DataCombo
+        readonly: true
+    - type: field
+      name: product
+      properties:
+        visible: false
+    - type: field
+      name: company
+      properties:
+        visible: false
+    - type: field
+      name: lot
+      properties:
+        widget: DataCombo
+        readonly: Q(_parent.state__eq='Done')
+        visible_setting: Q(inventory_use_lots=True)
+        visible: Q(_parent.transfer_type__move_type__neq='Receipt')
+        filter: Q(product=product_variant__product)
+        create: true
+        ctx:
+          default_product: product
+          default_company: company
+    - type: field
+      name: lot_name
+      properties:
+        widget: TextInput
+        readonly: Q(_parent.state__eq='Done')
+        visible_setting: Q(inventory_use_lots=True)
+        visible: Q(_parent.transfer_type__move_type__eq='Receipt')
+    - type: field
+      name: planned_qty
+      properties:
+        widget: NumberInput
+        readonly: true
+        visible: Q(_parent.state__neq='Done')
+    - type: field
+      name: done_qty
+      properties:
+        widget: NumberInput
+        readonly: Q(_parent.state__eq='Done')
+    - type: field
+      name: source_location
+      properties:
+        widget: DataCombo
+        readonly: true
+        visible_setting: Q(inventory_use_multi_locations=True)
+        visible: Q(_parent.transfer_type__move_type__neq='Receipt')
+    - type: field
+      name: dest_location
+      properties:
+        widget: DataCombo
+        readonly: true
+        visible_setting: Q(inventory_use_multi_locations=True)
+        visible: Q(_parent.transfer_type__move_type__neq='Delivery')
+- data_type: UiView
+  name: transfer_plan_list_view
+  identifier: transfer_plan_list_view
+  type: List
+  model: TransferPlan
+  arch:
+  - editable: true
+    content:
+    - type: field
+      name: product_variant
+      properties:
+        widget: DataCombo
+    - type: field
+      name: lot
+      properties:
+        widget: DataCombo
+        filter: Q(product=product_variant__product)
+        visible_setting: Q(inventory_use_lots=True)
+    - type: field
+      name: packaging
+      properties:
+        widget: DataCombo
+        filter: Q(product=product_variant__product)
+        visible_setting: Q(inventory_use_packaging=True)
+    - type: field
+      name: packaging_qty
+      properties:
+        widget: NumberInput
+        visible_setting: Q(inventory_use_packaging=True)
+    - type: field
+      name: quantity
+      properties:
+        widget: NumberInput
+    - type: field
+      name: done_qty
+      properties:
+        widget: NumberInput
+        readonly: true
+        visible: Q(_parent.state__nin=['Draft','Cancelled'])
+    - type: field
+      name: source_location
+      properties:
+        widget: DataCombo
+        visible_setting: Q(inventory_use_multi_locations=True)
+        visible: Q(_parent.transfer_type__move_type__neq='Receipt')
+    - type: field
+      name: dest_location
+      properties:
+        widget: DataCombo
+        visible_setting: Q(inventory_use_multi_locations=True)
+        visible: Q(_parent.transfer_type__move_type__neq='Delivery')

@@ -1,0 +1,75 @@
+{#- Crisp Theme: Hero Centered - Stripe-Inspired Minimal Design -#}
+{%- set tv = theme_variables or {} -%}
+{%- set primary = tv.primary or '#0a2540' -%}
+{%- set secondary = tv.secondary or '#635bff' -%}
+{%- set accent = tv.accent or '#00d4ff' -%}
+{%- set heading_color = settings.heading_color or tv.heading_color or primary -%}
+{%- set subheading_color = settings.subheading_color or tv.text_color or '#425466' -%}
+
+{%- set has_bg = settings.background_image -%}
+{%- set overlay_opacity = settings.overlay_opacity if settings.overlay_opacity is defined else 0.7 -%}
+{%- set overlay_opacity = overlay_opacity|float -%}
+
+<section class="section-hero hero-centered{% if has_bg %} hero-with-bg{% endif %}"{% if has_bg %} style="background-image: url('{{ settings.background_image }}');"{% endif %}>
+    {# Gradient overlay for background images #}
+    {% if has_bg and overlay_opacity != 0 %}
+    <div class="hero-overlay" style="position: absolute; inset: 0; background: linear-gradient(135deg, color-mix(in srgb, {{ primary }} {{ (overlay_opacity * 100) | int }}%, transparent) 0%, color-mix(in srgb, {{ primary }} {{ (overlay_opacity * 70) | int }}%, transparent) 100%); z-index: 1;"></div>
+    {% endif %}
+
+    {# Decorative gradient orbs (Stripe-style) - only when no background image #}
+    {% if not has_bg %}
+    <div class="hero-decoration" aria-hidden="true">
+        <div class="hero-orb hero-orb-1" style="position: absolute; top: -20%; right: -10%; width: 600px; height: 600px; background: radial-gradient(circle, color-mix(in srgb, {{ secondary }} 12%, transparent) 0%, transparent 70%); border-radius: 50%; pointer-events: none;"></div>
+        <div class="hero-orb hero-orb-2" style="position: absolute; bottom: -30%; left: -15%; width: 500px; height: 500px; background: radial-gradient(circle, color-mix(in srgb, {{ accent }} 8%, transparent) 0%, transparent 70%); border-radius: 50%; pointer-events: none;"></div>
+    </div>
+    {% endif %}
+
+    <div class="container position-relative" style="z-index: 2;">
+        <div class="row justify-content-center">
+            <div class="col-lg-10 col-xl-8">
+                <div class="hero-content text-center" data-animate>
+                    {# Eyebrow / Announcement badge #}
+                    {% if settings.eyebrow %}
+                    <div class="hero-eyebrow d-inline-flex align-items-center gap-2 mb-4" style="background: color-mix(in srgb, {{ secondary }} 8%, transparent); border: 1px solid color-mix(in srgb, {{ secondary }} 15%, transparent); border-radius: 100px; padding: 0.375rem 1rem; font-size: 0.875rem; font-weight: 500; {% if has_bg %}color: rgba(255,255,255,0.9); background: rgba(255,255,255,0.1); border-color: rgba(255,255,255,0.2);{% else %}color: {{ secondary }};{% endif %}">
+                        <span style="display: inline-flex; align-items: center; justify-content: center; width: 6px; height: 6px; background: {{ secondary }}; border-radius: 50%; {% if has_bg %}background: white;{% endif %}"></span>
+                        {{ settings.eyebrow }}
+                    </div>
+                    {% endif %}
+
+                    {# Main heading - large, bold, tight letter-spacing #}
+                    {% if settings.heading %}
+                    <h1 class="hero-title display-2 fw-bold mb-4" style="letter-spacing: -0.03em; line-height: 1.1; {% if has_bg %}color: white;{% else %}color: {{ heading_color }};{% endif %}">
+                        {{ settings.heading }}
+                    </h1>
+                    {% endif %}
+
+                    {# Subheading - generous line height, max-width for readability #}
+                    {% if settings.subheading %}
+                    <p class="hero-description lead mb-5 mx-auto" style="max-width: 580px; font-size: 1.25rem; line-height: 1.7; {% if has_bg %}color: rgba(255,255,255,0.85);{% else %}color: {{ subheading_color }};{% endif %}">
+                        {{ settings.subheading }}
+                    </p>
+                    {% endif %}
+
+                    {# CTA buttons - minimal, clean styling #}
+                    {% if settings.show_buttons %}
+                    <div class="hero-actions d-flex gap-3 justify-content-center flex-wrap">
+                        {% if settings.primary_button_text %}
+                        <a href="{{ settings.primary_button_link or '#' }}" class="btn btn-lg {% if has_bg %}btn-white{% else %}btn-primary{% endif %} px-4 py-2">
+                            {{ settings.primary_button_text }}
+                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" class="ms-2" style="vertical-align: -0.125em;">
+                                <path fill-rule="evenodd" d="M1 8a.5.5 0 0 1 .5-.5h11.793l-3.147-3.146a.5.5 0 0 1 .708-.708l4 4a.5.5 0 0 1 0 .708l-4 4a.5.5 0 0 1-.708-.708L13.293 8.5H1.5A.5.5 0 0 1 1 8z"/>
+                            </svg>
+                        </a>
+                        {% endif %}
+                        {% if settings.secondary_button_text %}
+                        <a href="{{ settings.secondary_button_link or '#' }}" class="btn btn-lg {% if has_bg %}btn-outline-light{% else %}btn-light{% endif %} px-4 py-2">
+                            {{ settings.secondary_button_text }}
+                        </a>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</section>

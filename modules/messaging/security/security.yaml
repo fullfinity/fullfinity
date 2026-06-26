@@ -1,0 +1,48 @@
+# Messaging Security Configuration
+
+- data_type: Group
+  name: Messaging User
+  identifier: messaging_user
+  category: Messaging
+  implied_groups:
+  - - L
+    - core_internal
+
+- data_type: Group
+  name: Messaging Admin
+  identifier: messaging_admin
+  category: Messaging
+  implied_groups:
+  - - L
+    - messaging_user
+
+# Core admin implies messaging admin
+- data_type: Group
+  identifier: core_admin
+  implied_groups:
+  - - L
+    - messaging_admin
+
+# SMS / WhatsApp messages live on the core `Message` table (the chatter timeline), which
+# already carries its own access rules — no separate per-channel model to grant here.
+
+# Model Access - WhatsApp Template
+- data_type: ModelAccess
+  name: WhatsApp Template Admin Access
+  identifier: whatsapp_template_admin_access
+  model: WhatsAppTemplate
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: messaging_admin
+
+- data_type: ModelAccess
+  name: WhatsApp Template User Access
+  identifier: whatsapp_template_user_access
+  model: WhatsAppTemplate
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: messaging_user

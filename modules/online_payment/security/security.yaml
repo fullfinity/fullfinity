@@ -1,0 +1,135 @@
+# Online Payment Security Configuration
+
+# Groups - define base groups first, then groups that depend on them
+- data_type: Group
+  name: Online Payment User
+  identifier: online_payment_user
+  category: Online Payments
+  implied_groups:
+  - - L
+    - core_internal
+
+- data_type: Group
+  name: Online Payment Admin
+  identifier: online_payment_admin
+  category: Online Payments
+  implied_groups:
+  - - L
+    - online_payment_user
+
+# Invoicing admin implies online payment admin
+- data_type: Group
+  identifier: invoicing_admin
+  implied_groups:
+  - - L
+    - online_payment_admin
+
+# Core admin implies online payment admin
+- data_type: Group
+  identifier: core_admin
+  implied_groups:
+  - - L
+    - online_payment_admin
+
+# Model Access - Payment Transaction
+- data_type: ModelAccess
+  name: Payment Transaction Admin Access
+  identifier: payment_transaction_admin_access
+  model: PaymentTransaction
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: online_payment_admin
+
+- data_type: ModelAccess
+  name: Payment Transaction User Access
+  identifier: payment_transaction_user_access
+  model: PaymentTransaction
+  read_perm: true
+  write_perm: false
+  create_perm: true
+  delete_perm: false
+  group: online_payment_user
+
+# Model Access - Payment Link
+- data_type: ModelAccess
+  name: Payment Link Admin Access
+  identifier: payment_link_admin_access
+  model: PaymentLink
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: online_payment_admin
+
+- data_type: ModelAccess
+  name: Payment Link User Access
+  identifier: payment_link_user_access
+  model: PaymentLink
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: online_payment_user
+
+# Model Access - Wizards
+- data_type: ModelAccess
+  name: Collect Payment Wizard Access
+  identifier: collect_payment_wizard_access
+  model: CollectPaymentWizard
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: online_payment_user
+
+- data_type: ModelAccess
+  name: Embedded Payment Wizard Access
+  identifier: embedded_payment_wizard_access
+  model: EmbeddedPaymentWizard
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: online_payment_user
+
+- data_type: ModelAccess
+  name: QR Payment Wizard Access
+  identifier: qr_payment_wizard_access
+  model: QRPaymentWizard
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: online_payment_user
+
+- data_type: ModelAccess
+  name: Send Payment Link Wizard Access
+  identifier: send_payment_link_wizard_access
+  model: SendPaymentLinkWizard
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: online_payment_user
+
+- data_type: ModelAccess
+  name: Payment Token Admin Access
+  identifier: payment_token_admin_access
+  model: PaymentToken
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: online_payment_admin
+
+- data_type: ModelAccess
+  name: Payment Token User Access
+  identifier: payment_token_user_access
+  model: PaymentToken
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: online_payment_user

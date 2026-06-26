@@ -1,0 +1,65 @@
+{#- Business Theme: Video Embed - Bold Corporate Premium Design -#}
+{%- set tv = theme_variables or {} -%}
+{%- set primary = tv.primary or '#4f46e5' -%}
+{%- set secondary = tv.secondary or '#7c3aed' -%}
+{%- set heading_color = tv.heading_color or '#1f2937' -%}
+{%- set text_color = tv.text_color or '#4b5563' -%}
+
+<section class="section-video py-5 py-lg-6">
+    <div class="container py-4">
+        {% if settings.heading or settings.subheading %}
+        <div class="text-center mb-5 pb-3" data-animate>
+            {% if settings.heading %}
+            <h2 class="display-5 fw-bold mb-3" style="letter-spacing: -0.02em; background: linear-gradient(135deg, {{ heading_color }} 0%, {{ primary }} 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;">
+                {{ settings.heading }}
+            </h2>
+            {% endif %}
+            {% if settings.subheading %}
+            <p class="lead mx-auto mb-0" style="max-width: 600px; color: {{ text_color }}; line-height: 1.7;">
+                {{ settings.subheading }}
+            </p>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        <div class="mx-auto" style="max-width: {{ settings.max_width or '960px' }};" data-animate>
+            {# Video container with Business theme styling #}
+            <div class="position-relative" style="border-radius: 20px; overflow: hidden; box-shadow: 0 25px 50px rgba(0, 0, 0, 0.15), 0 0 0 1px rgba(0,0,0,0.05);">
+                {# Decorative gradient border effect #}
+                <div style="position: absolute; inset: -2px; background: linear-gradient(135deg, {{ primary }}, {{ secondary }}); border-radius: 22px; z-index: -1;"></div>
+
+                <div class="ratio ratio-16x9" style="border-radius: 18px; overflow: hidden;">
+                    {% if settings.video_type == 'youtube' %}
+                    <iframe
+                        src="https://www.youtube.com/embed/{{ settings.video_id }}{% if settings.autoplay %}?autoplay=1&mute=1{% endif %}"
+                        title="{{ settings.heading or 'Video' }}"
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                        allowfullscreen>
+                    </iframe>
+                    {% elif settings.video_type == 'vimeo' %}
+                    <iframe
+                        src="https://player.vimeo.com/video/{{ settings.video_id }}{% if settings.autoplay %}?autoplay=1&muted=1{% endif %}"
+                        title="{{ settings.heading or 'Video' }}"
+                        allow="autoplay; fullscreen; picture-in-picture"
+                        allowfullscreen>
+                    </iframe>
+                    {% else %}
+                    <video
+                        {% if settings.autoplay %}autoplay muted{% endif %}
+                        {% if settings.loop %}loop{% endif %}
+                        {% if settings.controls %}controls{% endif %}
+                        playsinline
+                        style="background: #000;">
+                        <source src="{{ settings.video_url }}" type="video/mp4">
+                        Your browser does not support the video tag.
+                    </video>
+                    {% endif %}
+                </div>
+            </div>
+
+            {% if settings.caption %}
+            <p class="text-center mt-4" style="color: {{ text_color }}; font-size: 0.9375rem;">{{ settings.caption }}</p>
+            {% endif %}
+        </div>
+    </div>
+</section>

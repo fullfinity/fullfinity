@@ -1,0 +1,201 @@
+# Invoicing Portal Views
+# PortalList and PortalDetail views for customer portal
+
+# Portal List View for Financial Documents (Invoices)
+- data_type: UiView
+  name: invoice_portal_list
+  identifier: invoice_portal_list
+  type: PortalList
+  model: FinancialDocument
+  arch:
+  - content:
+    - type: field
+      name: number
+      properties:
+        widget: Text
+        label: Number
+        fw: 600
+    - type: field
+      name: date
+      properties:
+        widget: Date
+        label: Date
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        label: Status
+        colors:
+          Draft: gray
+          Posted: green
+          Cancelled: red
+    - type: field
+      name: total_amount
+      properties:
+        widget: Monetary
+        label: Total
+        fw: 600
+
+# Portal Detail View for Financial Documents (Invoices)
+- data_type: UiView
+  name: invoice_portal_detail
+  identifier: invoice_portal_detail
+  type: PortalDetail
+  model: FinancialDocument
+  arch:
+  # Info panel fields (displayed in left sidebar)
+  - type: field
+    name: total_amount
+    properties:
+      display_mode: info_panel
+      label: Total Amount
+      widget: Monetary
+  - type: field
+    name: total_due
+    properties:
+      display_mode: info_panel
+      label: Amount Due
+      widget: Monetary
+      visible: Q(state='Posted')
+
+  # Actions (displayed in left sidebar)
+  - type: actionButton
+    properties:
+      label: Download PDF
+      icon: bi-download
+      report: financial_document_print
+      variant: secondary
+
+  # Document Header
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: number
+        properties:
+          widget: Text
+          size: xl
+          fw: 700
+          noLabel: true
+    - type: column
+      span: 4
+      properties:
+        style: "text-align: right;"
+      content:
+      - type: field
+        name: state
+        properties:
+          widget: Badge
+          noLabel: true
+          colors:
+            Draft: gray
+            Posted: green
+            Cancelled: red
+
+  # Meta Information
+  - type: card
+    title: Invoice Details
+    icon: bi-info-circle
+    content:
+    - type: row
+      content:
+      - type: column
+        span: 3
+        content:
+        - type: field
+          name: date
+          properties:
+            widget: Date
+            label: Invoice Date
+      - type: column
+        span: 3
+        content:
+        - type: field
+          name: due_date
+          properties:
+            widget: Date
+            label: Due Date
+      - type: column
+        span: 3
+        content:
+        - type: field
+          name: payment_terms
+          properties:
+            widget: Text
+            label: Payment Terms
+      - type: column
+        span: 3
+        content:
+        - type: field
+          name: reference
+          properties:
+            widget: Text
+            label: Reference
+            visible: Q(reference__isnull=False) & Q(reference__neq='')
+
+  # Invoice Lines with Totals
+  - type: field
+    name: lines
+    properties:
+      widget: List
+      view: invoice_line_portal_list
+      title: Invoice Lines
+      icon: bi-receipt
+      totals:
+        - name: subtotal
+          label: Subtotal
+          widget: Monetary
+        - name: total_tax
+          label: Tax
+          widget: Monetary
+        - name: total_amount
+          label: Total
+          widget: Monetary
+          fw: 600
+
+  # Terms & Conditions
+  - type: card
+    title: Terms & Conditions
+    icon: bi-file-text
+    properties:
+      visible: Q(terms_conditions__isnull=False) & Q(terms_conditions__neq='')
+    content:
+    - type: field
+      name: terms_conditions
+      properties:
+        widget: Html
+        noLabel: true
+
+  # Messages
+  - type: messages
+
+# Portal List View for Invoice Lines
+- data_type: UiView
+  name: invoice_line_portal_list
+  identifier: invoice_line_portal_list
+  type: PortalList
+  model: FinancialDocumentLine
+  arch:
+  - content:
+    - type: field
+      name: description
+      properties:
+        widget: Text
+        label: Description
+    - type: field
+      name: quantity
+      properties:
+        widget: NumberInput
+        label: Qty
+    - type: field
+      name: unit_price
+      properties:
+        widget: Monetary
+        label: Unit Price
+    - type: field
+      name: subtotal
+      properties:
+        widget: Monetary
+        label: Amount

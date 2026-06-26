@@ -1,0 +1,72 @@
+- data_type: UiView
+  name: create_invoice_wizard_form_view
+  identifier: create_invoice_wizard_form_view
+  type: Wizard
+  model: CreateInvoiceWizard
+  arch:
+  - type: field
+    name: order
+    properties:
+      visible: false
+  - type: field
+    name: invoice_type
+    properties:
+      widget: Radio
+      label: Invoice Type
+  - type: field
+    name: down_payment_percentage
+    properties:
+      widget: NumberInput
+      label: Down Payment %
+      visible: Q(invoice_type='Down Payment (Percentage)')
+  - type: field
+    name: down_payment_amount
+    properties:
+      widget: Monetary
+      label: Down Payment Amount
+      visible: Q(invoice_type='Down Payment (Fixed)')
+  - type: field
+    name: invoice_date
+    properties:
+      widget: DatePickerInput
+      label: Invoice Date
+  - type: footer
+    buttons:
+    - label: Create Invoice
+      method: action_create_invoice
+      variant: filled
+      icon: FileText
+
+- data_type: UiView
+  name: Add Shipping
+  identifier: add_shipping_wizard_form_view
+  type: Wizard
+  model: AddShippingWizard
+  arch:
+  - type: field
+    name: order
+    properties:
+      visible: false
+  - type: field
+    name: shipping_method
+    properties:
+      widget: Radio
+      orientation: vertical
+      label: Shipping Method
+      filter: Q(active=True)
+  - type: field
+    name: shipping_price
+    properties:
+      widget: Monetary
+      label: Shipping Cost
+      readonly: true
+      currency_field: currency
+  - type: field
+    name: currency
+    properties:
+      visible: false
+  - type: footer
+    buttons:
+    - label: Apply
+      method: action_confirm
+      variant: filled

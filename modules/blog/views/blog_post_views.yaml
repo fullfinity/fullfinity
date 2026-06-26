@@ -1,0 +1,224 @@
+- data_type: UiView
+  identifier: blog_post_list_view
+  name: Blog Post List
+  type: List
+  model: BlogPost
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: title
+    - type: field
+      name: website
+    - type: field
+      name: category
+    - type: field
+      name: author
+    - type: field
+      name: status
+      properties:
+        widget: Badge
+        colors:
+          Draft: orange
+          Published: green
+          Archived: gray
+    - type: field
+      name: published_date
+    - type: field
+      name: view_count
+- data_type: UiView
+  identifier: blog_post_form_view
+  name: Blog Post Form
+  type: Form
+  model: BlogPost
+  arch:
+  - type: statusbar
+    name: status
+    properties:
+      editable: true
+      colors:
+        Draft: orange
+        Published: green
+        Archived: gray
+      variant: dot
+  - type: actionButton
+    properties:
+      label: Publish
+      icon: Send
+      variant: primary
+      method: action_publish
+      visible: Q(status='Draft')
+  - type: actionButton
+    properties:
+      label: Unpublish
+      icon: ArrowBack
+      variant: default
+      method: action_unpublish
+      visible: Q(status='Published')
+  - type: actionButton
+    properties:
+      label: Edit Content
+      icon: Layout
+      variant: default
+      method: action_open_page_builder
+  - type: row
+    content:
+    - type: column
+      span: 10
+      properties:
+        style:
+          maxWidth: 800px
+      content:
+      - type: field
+        name: title
+        properties:
+          widget: TextInput
+          size: lg
+          placeholder: Post Title
+      - type: field
+        name: slug
+        properties:
+          widget: TextInput
+    - type: column
+      span: 2
+      properties:
+        style:
+          marginLeft: auto
+          justifyItems: end
+      content:
+      - type: field
+        name: featured_image
+        properties:
+          widget: ImageInput
+          width: 140
+          height: 140
+          nolabel: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Classification
+      content:
+      - type: field
+        name: website
+        properties:
+          widget: DataCombo
+      - type: field
+        name: category
+        properties:
+          widget: DataCombo
+      - type: field
+        name: tags
+        properties:
+          widget: MultiCombo
+    - type: column
+      span: 6
+      title: Publishing
+      content:
+      - type: field
+        name: author
+        properties:
+          widget: DataCombo
+      - type: field
+        name: published_date
+        properties:
+          widget: DateTimePicker
+      - type: field
+        name: excerpt
+        properties:
+          widget: TextArea
+          rows: 2
+  - type: tabs
+    content:
+    - type: tab
+      title: SEO
+      icon: Search
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          title: Meta Tags
+          content:
+          - type: field
+            name: meta_title
+            properties:
+              widget: TextInput
+          - type: field
+            name: meta_description
+            properties:
+              widget: TextArea
+              rows: 3
+        - type: column
+          span: 6
+          title: Statistics
+          content:
+          - type: field
+            name: view_count
+            properties:
+              readonly: true
+- data_type: UiView
+  identifier: blog_post_kanban_view
+  name: Blog Post Kanban
+  type: Kanban
+  model: BlogPost
+  arch:
+  - group_by: status
+    type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: title
+        properties:
+          widget: Text
+          size: sm
+          fw: '600'
+      - type: field
+        name: category
+        properties:
+          widget: Text
+          size: xs
+          c: dimmed
+      - type: field
+        name: author
+        properties:
+          widget: Text
+          size: xs
+      - type: field
+        name: published_date
+        properties:
+          widget: Text
+          size: xs
+          c: dimmed
+- data_type: UiView
+  identifier: blog_post_search_view
+  name: Blog Post Search
+  type: Search
+  model: BlogPost
+  arch:
+  - type: filter
+    identifier: blog_published
+    description: Published
+    filter: (Q(status='Published'))
+  - type: filter
+    identifier: blog_draft
+    description: Draft
+    filter: (Q(status='Draft'))
+  - type: filter
+    identifier: blog_my_posts
+    description: My Posts
+    filter: (Q(author__id=uid))
+  - type: group
+    identifier: group_category
+    name: category
+    description: Category
+  - type: group
+    identifier: group_status
+    name: status
+    description: Status
+  - type: group
+    identifier: group_author
+    name: author
+    description: Author

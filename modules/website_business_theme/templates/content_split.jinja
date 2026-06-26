@@ -1,0 +1,62 @@
+{# Content Split - Business Theme #}
+{%- set tv = theme_variables or {} -%}
+{%- set primary = tv.primary or '#4f46e5' -%}
+{%- set secondary = tv.secondary or '#7c3aed' -%}
+{%- set heading_color = tv.heading_color or '#1f2937' -%}
+{%- set text_muted = tv.text_muted or '#6b7280' -%}
+<section class="section-content py-5 py-lg-6" style="background: #fff;">
+    <div class="container py-4">
+        <div class="row align-items-center g-5 {% if settings.image_position == 'left' %}flex-row-reverse{% endif %}">
+            <div class="col-lg-6">
+                {% if settings.eyebrow %}
+                <p class="text-uppercase fw-semibold small mb-3" style="color: {{ primary }}; letter-spacing: 0.1em;">{{ settings.eyebrow }}</p>
+                {% endif %}
+                {% if settings.heading %}
+                <h2 class="display-5 fw-bold mb-4" style="color: {{ heading_color }};">{{ settings.heading }}</h2>
+                {% endif %}
+                {% if settings.content %}
+                <div class="mb-4" style="color: {{ text_muted }}; line-height: 1.8; font-size: 1.1rem;">{{ settings.content | safe }}</div>
+                {% endif %}
+
+                {# Optional highlights #}
+                {% if settings.highlights %}
+                <div class="row g-3 mb-4">
+                    {% for highlight in settings.highlights %}
+                    <div class="col-sm-6">
+                        <div class="d-flex align-items-start">
+                            <div class="me-3" style="width: 40px; height: 40px; background: linear-gradient(135deg, {{ primary }} 0%, {{ secondary }} 100%); border-radius: 10px; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                                <i class="bi bi-{{ highlight.icon or 'check' }}" style="color: #fff;"></i>
+                            </div>
+                            <div>
+                                <strong class="d-block" style="color: {{ heading_color }};">{{ highlight.title }}</strong>
+                                {% if highlight.description %}
+                                <small style="color: {{ text_muted }};">{{ highlight.description }}</small>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% endif %}
+
+                {% if settings.button_text %}
+                <div class="mt-4">
+                    <a href="{{ settings.button_link or '#' }}" class="btn btn-lg px-4 py-2" style="background: linear-gradient(135deg, {{ primary }} 0%, {{ secondary }} 100%); color: #fff; border: none; border-radius: 8px; font-weight: 600;">
+                        {{ settings.button_text }}
+                        <i class="bi bi-arrow-right ms-2"></i>
+                    </a>
+                </div>
+                {% endif %}
+            </div>
+            <div class="col-lg-6">
+                {% if settings.image %}
+                <div class="position-relative">
+                    <img src="{{ settings.image }}" alt="{{ settings.image_alt or '' }}" class="img-fluid" style="border-radius: 24px; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.15);">
+                    {# Decorative frame #}
+                    <div class="position-absolute" style="top: 20px; left: 20px; right: 20px; bottom: 20px; border: 3px solid {{ primary }}33; border-radius: 24px; pointer-events: none;"></div>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</section>

@@ -1,0 +1,153 @@
+- data_type: UiView
+  name: product_review_list_view
+  identifier: product_review_list_view
+  type: List
+  model: ProductReview
+  arch:
+  - content:
+    - type: field
+      name: product
+      properties:
+        widget: DataCombo
+        label: Product
+    - type: field
+      name: author_name
+      properties:
+        widget: Text
+        label: Author
+    - type: field
+      name: rating
+      properties:
+        widget: NumberInput
+        label: Rating
+    - type: field
+      name: title
+      properties:
+        widget: Text
+        label: Title
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        label: Status
+        colors:
+          Pending: orange
+          Published: green
+          Rejected: red
+    - type: field
+      name: verified_purchase
+      properties:
+        widget: Switch
+        label: Verified
+    - type: field
+      name: created_date
+      properties:
+        widget: DateTimePicker
+        label: Submitted
+
+- data_type: UiView
+  name: product_review_form_view
+  identifier: product_review_form_view
+  type: Form
+  model: ProductReview
+  arch:
+  - type: statusbar
+    name: state
+    properties:
+      colors:
+        Pending: orange
+        Published: green
+        Rejected: red
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: title
+        properties:
+          widget: Text
+          nolabel: true
+          size: xl
+          fw: 600
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Review Details
+      content:
+      - type: field
+        name: product
+        properties:
+          widget: DataCombo
+          label: Product
+      - type: field
+        name: author_name
+        properties:
+          widget: Text
+          label: Author Name
+          readonly: true
+      - type: field
+        name: author_email
+        properties:
+          widget: Text
+          label: Author Email
+          readonly: true
+      - type: field
+        name: rating
+        properties:
+          widget: NumberInput
+          label: Rating
+      - type: field
+        name: body
+        properties:
+          widget: TextArea
+          label: Review Text
+      - type: field
+        name: verified_purchase
+        properties:
+          widget: Switch
+          label: Verified Purchase
+    - type: column
+      span: 6
+      title: Admin Response
+      content:
+      - type: field
+        name: contact
+        properties:
+          widget: DataCombo
+          label: Contact
+      - type: field
+        name: website
+        properties:
+          widget: DataCombo
+          label: Website
+      - type: field
+        name: helpful_count
+        properties:
+          widget: NumberInput
+          label: Helpful Votes
+      - type: field
+        name: admin_reply
+        properties:
+          widget: TextArea
+          label: Admin Reply
+      - type: field
+        name: admin_reply_date
+        properties:
+          widget: DateTimePicker
+          label: Reply Date
+  - type: actions
+    content:
+    - type: action
+      name: action_publish
+      properties:
+        label: Publish
+        color: green
+        visible: Q(state='Pending')
+    - type: action
+      name: action_reject
+      properties:
+        label: Reject
+        color: red
+        visible: Q(state='Pending')

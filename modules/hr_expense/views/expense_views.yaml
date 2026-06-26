@@ -1,0 +1,273 @@
+- data_type: UiView
+  name: expense_line_list_view
+  identifier: expense_line_list_view
+  type: List
+  model: Expense
+  arch:
+  - editable: true
+    content:
+    - type: field
+      name: description
+      properties:
+        widget: TextInput
+        required: true
+    - type: field
+      name: category
+      properties:
+        widget: DataCombo
+        required: true
+    - type: field
+      name: date
+      properties:
+        widget: DatePickerInput
+    - type: field
+      name: payment_mode
+      properties:
+        widget: SelectCombo
+        label: Paid By
+    - type: field
+      name: amount
+      properties:
+        widget: Monetary
+    - type: field
+      name: tax
+      properties:
+        widget: DataCombo
+    - type: field
+      name: tax_amount
+      properties:
+        widget: Monetary
+    - type: field
+      name: total
+      properties:
+        widget: Monetary
+
+- data_type: UiView
+  name: expense_report_list_view
+  identifier: expense_report_list_view
+  type: List
+  model: ExpenseReport
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: report_ref
+      properties:
+        label: Reference
+    - type: field
+      name: name
+      properties:
+        label: Title
+    - type: field
+      name: employee
+      properties:
+        label: Employee
+    - type: field
+      name: date
+      properties:
+        label: Date
+    - type: field
+      name: total
+      properties:
+        widget: Monetary
+        label: Total
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        label: Status
+
+- data_type: UiView
+  name: expense_report_search_view
+  identifier: expense_report_search_view
+  type: Search
+  model: ExpenseReport
+  arch:
+  - description: To Approve
+    type: filter
+    identifier: expense_to_approve_filter
+    filter: (Q(state='Submitted'))
+  - description: To Reimburse
+    type: filter
+    identifier: expense_to_reimburse_filter
+    filter: (Q(state='Posted'))
+  - type: browsepanel
+    name: employee
+    description: Employee
+  - type: browsepanel
+    name: state
+    description: Status
+
+- data_type: UiView
+  name: expense_report_form_view
+  identifier: expense_report_form_view
+  type: Form
+  model: ExpenseReport
+  arch:
+  - type: actionButton
+    properties:
+      label: Submit
+      icon: Send
+      variant: primary
+      method: action_submit
+      visible: Q(state='Draft')
+  - type: actionButton
+    properties:
+      label: Approve
+      icon: Check
+      variant: primary
+      method: action_approve
+      visible: Q(can_approve=True)
+  - type: actionButton
+    properties:
+      label: Post to GL
+      icon: BookText
+      variant: primary
+      method: action_post
+      visible: Q(state='Approved')
+      groups: [invoicing_admin]
+  - type: actionButton
+    properties:
+      label: Reimburse
+      icon: Banknote
+      variant: primary
+      method: action_reimburse
+      visible: Q(state='Posted')
+      groups: [invoicing_admin]
+  - type: actionButton
+    properties:
+      label: Reset to Draft
+      icon: RotateCcw
+      variant: subtle
+      method: action_reset_to_draft
+      visible: Q(state__in=['Submitted', 'Approved'])
+      groups: [hr_manager]
+  - type: statusbar
+    name: state
+    properties:
+      widget: Badge
+      variant: dot
+      colors:
+        Draft: gray
+        Submitted: orange
+        Approved: blue
+        Posted: teal
+        Reimbursed: green
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          size: lg
+          placeholder: Expense Report Title
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Report
+      content:
+      - type: field
+        name: employee
+        properties:
+          widget: DataCombo
+          label: Employee
+          required: true
+      - type: field
+        name: report_ref
+        properties:
+          widget: TextInput
+          label: Reference
+          readonly: true
+      - type: field
+        name: manager
+        properties:
+          widget: DataCombo
+          label: Approver
+          readonly: true
+      - type: field
+        name: can_approve
+        properties:
+          visible: false
+    - type: column
+      span: 6
+      title: Details
+      content:
+      - type: field
+        name: date
+        properties:
+          widget: DatePickerInput
+          label: Date
+      - type: field
+        name: company
+        properties:
+          widget: DataCombo
+          label: Company
+          groups:
+          - core_multi_company
+  - type: tabs
+    content:
+    - type: tab
+      title: Expenses
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: expense_lines
+            properties:
+              widget: List
+              view: expense_line_list_view
+              create: true
+      - type: row
+        content:
+        - type: column
+          span: 6
+          content: []
+        - type: column
+          span: 6
+          title: Totals
+          content:
+          - type: field
+            name: untaxed_total
+            properties:
+              widget: Monetary
+              label: Untaxed
+              readonly: true
+          - type: field
+            name: tax_total
+            properties:
+              widget: Monetary
+              label: Tax
+              readonly: true
+          - type: field
+            name: total
+            properties:
+              widget: Monetary
+              label: Total
+              readonly: true
+    - type: tab
+      title: Accounting
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: journal_entry
+            properties:
+              widget: DataCombo
+              label: Posted Entry
+              readonly: true
+          - type: field
+            name: reimburse_entry
+            properties:
+              widget: DataCombo
+              label: Reimbursement Entry
+              readonly: true

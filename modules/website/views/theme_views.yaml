@@ -1,0 +1,233 @@
+- data_type: UiView
+  name: theme_kanban_view
+  identifier: theme_kanban_view
+  type: Kanban
+  model: WebsiteTheme
+  arch:
+  - type: column
+    cardAlign: top
+    content:
+    - type: row
+      content:
+      - type: field
+        name: theme_icon
+        span: 12
+        properties:
+          widget: BoxedIcon
+          h: 80
+          w: 80
+          size: 36
+          borderRadius: 12px
+          background_field: theme_color
+          style:
+            margin: 0 auto 12px auto
+      - type: field
+        name: theme_color
+        properties:
+          visible: false
+    - type: row
+      content:
+      - type: field
+        name: name
+        span: 12
+        properties:
+          widget: Text
+          size: sm
+          fw: '600'
+          ta: center
+    - type: row
+      content:
+      - type: field
+        name: theme_description
+        span: 12
+        properties:
+          widget: Text
+          size: xs
+          c: dimmed
+          ta: center
+          lineClamp: 2
+    - type: row
+      content:
+      - type: group
+        span: 12
+        properties:
+          widget: Group
+          justify: center
+          gap: xs
+          style:
+            marginBottom: 12px
+        content:
+        - type: field
+          name: state
+          properties:
+            widget: Badge
+            variant: light
+            size: xs
+            colors:
+              Installed: green
+              Not Installed: gray
+        - type: field
+          name: is_current_theme
+          properties:
+            widget: Badge
+            variant: light
+            size: xs
+            color: blue
+            label: Current Theme
+            visible: Q(is_current_theme='Current Theme')
+    - type: row
+      content:
+      - type: column
+        span: 6
+        content:
+        - type: button
+          properties:
+            widget: Button
+            label: Preview
+            size: compact-sm
+            variant: default
+            fullWidth: true
+            leftSection:
+              icon: Eye
+              size: '14'
+            method: action_open_showcase
+      - type: column
+        span: 6
+        content:
+        - type: button
+          properties:
+            widget: Button
+            label: Activate
+            size: compact-sm
+            variant: light
+            fullWidth: true
+            leftSection:
+              icon: Check
+              size: '14'
+            method: action_activate
+            groups:
+            - core_admin
+- data_type: UiView
+  name: theme_form_view
+  identifier: theme_form_view
+  type: Form
+  model: WebsiteTheme
+  arch:
+  - type: statusbar
+    name: state
+    properties:
+      widget: Badge
+      variant: dot
+      colors:
+        Installed: green
+        Not Installed: gray
+  - type: actionButton
+    properties:
+      label: Install
+      icon: Download
+      variant: primary
+      method: install_module
+      visible: Q(state='Not Installed')
+      groups:
+      - core_admin
+  - type: actionButton
+    properties:
+      label: Preview
+      icon: Eye
+      variant: default
+      method: action_open_showcase
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          nolabel: true
+          size: lg
+          placeholder: Theme Name
+      - type: field
+        name: description
+        properties:
+          widget: Text
+          size: sm
+          nolabel: true
+          c: dimmed
+  - type: tabs
+    content:
+    - type: tab
+      title: Settings
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: identifier
+            properties:
+              widget: TextInput
+              readonly: true
+          - type: field
+            name: theme_module
+            properties:
+              widget: DataCombo
+              readonly: true
+    - type: tab
+      title: Assets
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: css_files
+            properties:
+              widget: JSONInput
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: js_files
+            properties:
+              widget: JSONInput
+    - type: tab
+      title: Styling
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: css_variables
+            properties:
+              widget: JSONInput
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: settings_schema
+            properties:
+              widget: JSONInput
+          - type: field
+            name: settings_data
+            properties:
+              widget: JSONInput
+      - type: field
+        name: presets
+        properties:
+          widget: JSONInput
+- data_type: UiView
+  name: theme_search_view
+  identifier: theme_search_view
+  type: Search
+  model: WebsiteTheme
+  arch:
+  - type: filter
+    identifier: installed_themes
+    description: Installed
+    filter: (Q(theme_module__state='Installed'))

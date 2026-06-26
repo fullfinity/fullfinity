@@ -1,0 +1,245 @@
+- data_type: Group
+  name: Purchase User
+  identifier: purchase_user_group
+  category: Purchase
+  implied_groups:
+  - - L
+    - core_internal
+- data_type: Group
+  name: Purchase Manager
+  identifier: purchase_manager_group
+  category: Purchase
+  implied_groups:
+  - - L
+    - purchase_user_group
+- data_type: Group
+  identifier: core_admin
+  implied_groups:
+  - - L
+    - purchase_manager_group
+# === Model Access ===
+- data_type: ModelAccess
+  identifier: purchase_order_access_user
+  name: Purchase Order Access (User)
+  model: PurchaseOrder
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: purchase_user_group
+- data_type: ModelAccess
+  identifier: purchase_order_access_manager
+  name: Purchase Order Access (Manager)
+  model: PurchaseOrder
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: purchase_manager_group
+- data_type: ModelAccess
+  identifier: purchase_agreement_access_user
+  name: Purchase Agreement Access (User)
+  model: PurchaseAgreement
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: purchase_user_group
+- data_type: ModelAccess
+  identifier: purchase_agreement_access_manager
+  name: Purchase Agreement Access (Manager)
+  model: PurchaseAgreement
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: purchase_manager_group
+- data_type: ModelAccess
+  identifier: purchase_agreement_line_access_user
+  name: Purchase Agreement Line Access (User)
+  model: PurchaseAgreementLine
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: purchase_user_group
+- data_type: ModelAccess
+  identifier: purchase_agreement_line_access_manager
+  name: Purchase Agreement Line Access (Manager)
+  model: PurchaseAgreementLine
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: purchase_manager_group
+- data_type: ModelAccess
+  identifier: purchase_requisition_access_user
+  name: Purchase Requisition Access (User)
+  model: PurchaseRequisition
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: purchase_user_group
+- data_type: ModelAccess
+  identifier: purchase_requisition_access_manager
+  name: Purchase Requisition Access (Manager)
+  model: PurchaseRequisition
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: purchase_manager_group
+- data_type: ModelAccess
+  identifier: purchase_requisition_line_access_user
+  name: Purchase Requisition Line Access (User)
+  model: PurchaseRequisitionLine
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: purchase_user_group
+- data_type: ModelAccess
+  identifier: purchase_requisition_line_access_manager
+  name: Purchase Requisition Line Access (Manager)
+  model: PurchaseRequisitionLine
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: purchase_manager_group
+- data_type: ModelAccess
+  identifier: purchase_order_line_access_user
+  name: Purchase Order Line Access (User)
+  model: PurchaseOrderLine
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: purchase_user_group
+- data_type: ModelAccess
+  identifier: purchase_line_tax_access_user
+  name: Purchase Line Tax Access (User)
+  model: FkPurchaseLineTax
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: purchase_user_group
+- data_type: ModelAccess
+  identifier: purchase_line_bill_line_access_user
+  name: Purchase Line Bill Line Access (User)
+  model: FkPurchaseLineBillLine
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: purchase_user_group
+- data_type: ModelAccess
+  identifier: create_bill_wizard_access_user
+  name: Create Bill Wizard Access (User)
+  model: CreateBillWizard
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: purchase_user_group
+# === Portal Access ===
+- data_type: ModelAccess
+  identifier: purchase_order_access_portal
+  name: Purchase Order Access (Portal)
+  model: PurchaseOrder
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: core_portal
+- data_type: ModelAccess
+  identifier: purchase_order_line_access_portal
+  name: Purchase Order Line Access (Portal)
+  model: PurchaseOrderLine
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: core_portal
+# === Product Vendor Access ===
+- data_type: ModelAccess
+  identifier: product_vendor_access_user
+  name: Product Vendor Access (User)
+  model: ProductVendor
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: purchase_user_group
+- data_type: ModelAccess
+  identifier: product_vendor_access_portal
+  name: Product Vendor Access (Portal)
+  model: ProductVendor
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: core_portal
+# === Record Rules ===
+- data_type: RecordRule
+  identifier: purchase_order_own_orders_rule
+  name: 'Purchase Order: Own Orders'
+  model: PurchaseOrder
+  groups:
+  - purchase_user_group
+  rule: Q(user__id__eq=uid)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+- data_type: RecordRule
+  identifier: purchase_order_all_company_orders_rule
+  name: 'Purchase Order: All Company Orders'
+  model: PurchaseOrder
+  groups:
+  - purchase_manager_group
+  rule: Q(company__id__in=cids)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+- data_type: RecordRule
+  identifier: purchase_order_portal_rule
+  name: 'Purchase Order: Vendor Portal'
+  model: PurchaseOrder
+  groups:
+  - core_portal
+  rule: Q(vendor__user__id__eq=uid) | Q(vendor__contacts__user__id__eq=uid)
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+- data_type: ModelAccess
+  identifier: purchase_return_access_user
+  name: Purchase Return Access (User)
+  model: PurchaseReturn
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: purchase_user_group
+- data_type: ModelAccess
+  identifier: purchase_return_access_manager
+  name: Purchase Return Access (Manager)
+  model: PurchaseReturn
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: purchase_manager_group
+- data_type: ModelAccess
+  identifier: purchase_return_line_access_user
+  name: Purchase Return Line Access (User)
+  model: PurchaseReturnLine
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: purchase_user_group

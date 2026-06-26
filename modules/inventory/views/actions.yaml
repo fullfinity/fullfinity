@@ -1,0 +1,455 @@
+- data_type: WindowAction
+  name: Inventory Setup
+  identifier: configuration_inventory_setup_action
+  model: Configuration
+  default_view: configuration_form_view
+  modes: Form
+  action_ctx:
+    default_tab: inventory
+  views:
+  - - R
+    - - configuration_form_view
+- depends: stock_level_views
+  data_type: WindowAction
+  name: Stock Levels
+  identifier: stock_level_action
+  model: StockLevel
+  default_view: stock_level_list_view
+  modes: List
+  views:
+  - - R
+    - - stock_level_list_view
+- depends: transfer_move_views
+  data_type: WindowAction
+  name: Transfer Moves
+  identifier: transfer_move_action
+  model: TransferMove
+  default_view: transfer_move_list_view
+  modes: List
+  views:
+  - - R
+    - - transfer_move_list_view
+- depends: warehouse_views
+  data_type: WindowAction
+  name: Warehouses
+  identifier: warehouse_action
+  model: Warehouse
+  default_view: warehouse_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: warehouse_form_view
+  views:
+  - - R
+    - - warehouse_list_view
+      - warehouse_form_view
+- data_type: WindowAction
+  name: Units of Measure
+  identifier: uom_action
+  model: UoM
+  default_view: uom_list_view
+  modes: List
+  views:
+  - - R
+    - - uom_list_view
+- data_type: WindowAction
+  name: UoM Categories
+  identifier: uom_category_action
+  model: UoMCategory
+  default_view: uom_category_list_view
+  modes: List
+  views:
+  - - R
+    - - uom_category_list_view
+- depends: location_views
+  data_type: WindowAction
+  name: Locations
+  identifier: location_action
+  model: Location
+  default_view: location_list_view
+  modes: List, Form
+  search_view: location_search_view
+  action_ctx:
+    form_identifier: location_form_view
+    default_filters:
+    - storage_locations
+  views:
+  - - R
+    - - location_list_view
+      - location_form_view
+- depends: transfer_views
+  data_type: WindowAction
+  name: Transfers
+  identifier: transfer_action
+  model: Transfer
+  default_view: transfer_kanban_view
+  modes: Kanban, List, Form
+  search_view: transfer_search_view
+  action_ctx:
+    form_identifier: transfer_form_view
+  views:
+  - - R
+    - - transfer_kanban_view
+      - transfer_list_view
+      - transfer_form_view
+- depends: transfer_views
+  data_type: WindowAction
+  name: Receipts
+  identifier: receipt_transfer_action
+  model: Transfer
+  default_view: transfer_list_view
+  modes: List, Kanban, Form
+  global_filter: (Q(transfer_type__direction='Inbound'))
+  search_view: transfer_search_view
+  action_ctx:
+    form_identifier: transfer_form_view
+    direction: Inbound
+  views:
+  - - R
+    - - transfer_list_view
+      - transfer_kanban_view
+      - transfer_form_view
+- depends: transfer_views
+  data_type: WindowAction
+  name: Deliveries
+  identifier: delivery_transfer_action
+  model: Transfer
+  default_view: transfer_list_view
+  modes: List, Kanban, Form
+  global_filter: (Q(transfer_type__direction='Outbound'))
+  search_view: transfer_search_view
+  action_ctx:
+    form_identifier: transfer_form_view
+    direction: Outbound
+  views:
+  - - R
+    - - transfer_list_view
+      - transfer_kanban_view
+      - transfer_form_view
+- depends: transfer_views
+  data_type: WindowAction
+  name: Internal Transfers
+  identifier: internal_transfer_action
+  model: Transfer
+  default_view: transfer_list_view
+  modes: List, Kanban, Form
+  global_filter: (Q(transfer_type__direction='Internal'))
+  search_view: transfer_search_view
+  action_ctx:
+    form_identifier: transfer_form_view
+    direction: Internal
+  views:
+  - - R
+    - - transfer_list_view
+      - transfer_kanban_view
+      - transfer_form_view
+- depends: transfer_type_views
+  data_type: WindowAction
+  name: Transfer Types
+  identifier: transfer_type_action
+  model: TransferType
+  default_view: transfer_type_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: transfer_type_form_view
+  views:
+  - - R
+    - - transfer_type_list_view
+      - transfer_type_form_view
+- depends: lot_views
+  data_type: WindowAction
+  name: Lots/Serial Numbers
+  identifier: lot_action
+  model: Lot
+  default_view: lot_list_view
+  modes: List, Form
+  search_view: lot_search_view
+  action_ctx:
+    form_identifier: lot_form_view
+  views:
+  - - R
+    - - lot_list_view
+      - lot_form_view
+- depends: inventory_count_views
+  data_type: WindowAction
+  name: Inventory Counts
+  identifier: inventory_count_action
+  model: InventoryCount
+  default_view: inventory_count_list_view
+  modes: List, Form
+  search_view: inventory_count_search_view
+  action_ctx:
+    form_identifier: inventory_count_form_view
+  views:
+  - - R
+    - - inventory_count_list_view
+      - inventory_count_form_view
+- depends: scrap_order_views
+  data_type: WindowAction
+  name: Scrap Orders
+  identifier: scrap_order_action
+  model: ScrapOrder
+  default_view: scrap_order_list_view
+  modes: List, Form
+  search_view: scrap_order_search_view
+  action_ctx:
+    form_identifier: scrap_order_form_view
+  views:
+  - - R
+    - - scrap_order_list_view
+      - scrap_order_form_view
+- depends: replenishment_views
+  data_type: WindowAction
+  name: Replenishment Rules
+  identifier: replenishment_rule_action
+  model: ReplenishmentRule
+  default_view: replenishment_rule_list_view
+  modes: List, Form
+  search_view: replenishment_rule_search_view
+  action_ctx:
+    form_identifier: replenishment_rule_form_view
+  views:
+  - - R
+    - - replenishment_rule_list_view
+      - replenishment_rule_form_view
+- depends: stock_ledger_views
+  data_type: WindowAction
+  name: Stock Ledger
+  identifier: stock_ledger_action
+  model: StockLedger
+  default_view: stock_ledger_list_view
+  modes: List, Form
+  search_view: stock_ledger_search_view
+  action_ctx:
+    form_identifier: stock_ledger_form_view
+  views:
+  - - R
+    - - stock_ledger_list_view
+      - stock_ledger_form_view
+- depends: inventory_overview_views
+  data_type: WindowAction
+  name: Overview
+  identifier: inventory_overview_action
+  model: InventoryOverview
+  default_view: inventory_overview_form_view
+  modes: Form
+  action_ctx:
+    form_identifier: inventory_overview_form_view
+    editable: false
+    pagination: false
+  views:
+  - - R
+    - - inventory_overview_form_view
+- depends: route_views
+  data_type: WindowAction
+  name: Routes
+  identifier: route_action
+  model: Route
+  default_view: route_list_view
+  modes: List, Form
+  search_view: route_search_view
+  action_ctx:
+    form_identifier: route_form_view
+    default_filters:
+    - active_routes
+  views:
+  - - R
+    - - route_list_view
+      - route_form_view
+- depends: transfer_group_views
+  data_type: WindowAction
+  name: Transfer Groups
+  identifier: transfer_group_action
+  model: TransferGroup
+  default_view: transfer_group_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: transfer_group_form_view
+  views:
+  - - R
+    - - transfer_group_list_view
+      - transfer_group_form_view
+- depends: traceability_views
+  data_type: WindowAction
+  name: Lot Traceability
+  identifier: lot_traceability_action
+  model: LotTraceability
+  default_view: lot_traceability_list_view
+  modes: List
+  views:
+  - - R
+    - - lot_traceability_list_view
+- depends: inventory_reports_views
+  data_type: WindowAction
+  name: Inventory Aging
+  identifier: inventory_aging_action
+  model: InventoryAgingReport
+  default_view: inventory_aging_list_view
+  modes: List
+  views:
+  - - R
+    - - inventory_aging_list_view
+- depends: inventory_reports_views
+  data_type: WindowAction
+  name: Inventory Turnover
+  identifier: inventory_turnover_action
+  model: InventoryTurnoverReport
+  default_view: inventory_turnover_list_view
+  modes: List
+  views:
+  - - R
+    - - inventory_turnover_list_view
+- depends: inventory_reports_views
+  data_type: WindowAction
+  name: Dead Stock
+  identifier: inventory_dead_stock_action
+  model: InventoryDeadStockReport
+  default_view: inventory_dead_stock_list_view
+  modes: List
+  views:
+  - - R
+    - - inventory_dead_stock_list_view
+- depends: storage_rule_views
+  data_type: WindowAction
+  name: Storage Rules
+  identifier: storage_rule_action
+  model: StorageRule
+  default_view: storage_rule_list_view
+  modes: List, Form
+  search_view: storage_rule_search_view
+  action_ctx:
+    form_identifier: storage_rule_form_view
+    default_filters:
+    - active_rules
+  views:
+  - - R
+    - - storage_rule_list_view
+      - storage_rule_form_view
+- depends: stock_reservation_views
+  data_type: WindowAction
+  name: Stock Reservations
+  identifier: stock_reservation_action
+  model: StockReservation
+  default_view: stock_reservation_list_view
+  modes: List, Form
+  search_view: stock_reservation_search_view
+  action_ctx:
+    form_identifier: stock_reservation_form_view
+    editable: false
+    default_filters:
+    - reserved
+  views:
+  - - R
+    - - stock_reservation_list_view
+      - stock_reservation_form_view
+- depends: picking_batch_views
+  data_type: WindowAction
+  name: Batch Picking
+  identifier: picking_batch_action
+  model: PickingBatch
+  default_view: picking_batch_kanban_view
+  modes: Kanban, List, Form
+  search_view: picking_batch_search_view
+  action_ctx:
+    form_identifier: picking_batch_form_view
+  views:
+  - - R
+    - - picking_batch_kanban_view
+      - picking_batch_list_view
+      - picking_batch_form_view
+- depends: picking_batch_views
+  data_type: WindowAction
+  name: Pick Lines
+  identifier: batch_pick_line_action
+  model: BatchPickLine
+  default_view: batch_pick_line_list_view
+  modes: List, Form
+  search_view: batch_pick_line_search_view
+  action_ctx:
+    form_identifier: batch_pick_line_form_view
+  views:
+  - - R
+    - - batch_pick_line_list_view
+      - batch_pick_line_form_view
+- depends: picking_batch_views
+  data_type: WindowAction
+  name: Wave Schedules
+  identifier: wave_schedule_action
+  model: WaveSchedule
+  default_view: wave_schedule_list_view
+  modes: List, Form
+  search_view: wave_schedule_search_view
+  action_ctx:
+    form_identifier: wave_schedule_form_view
+  views:
+  - - R
+    - - wave_schedule_list_view
+      - wave_schedule_form_view
+- depends: package_views
+  data_type: WindowAction
+  name: Package Types
+  identifier: package_type_action
+  model: PackageType
+  default_view: package_type_list_view
+  modes: List, Form
+  search_view: package_type_search_view
+  action_ctx:
+    form_identifier: package_type_form_view
+  views:
+  - - R
+    - - package_type_list_view
+      - package_type_form_view
+- depends: package_views
+  data_type: WindowAction
+  name: Packages
+  identifier: package_action
+  model: Package
+  default_view: package_list_view
+  modes: List, Form
+  search_view: package_search_view
+  action_ctx:
+    form_identifier: package_form_view
+  views:
+  - - R
+    - - package_list_view
+      - package_form_view
+- depends: bom_views
+  data_type: WindowAction
+  name: Kits
+  identifier: bom_action
+  model: Bom
+  default_view: bom_list_view
+  modes: List, Form
+  global_filter: (Q(type='Kit'))
+  action_ctx:
+    form_identifier: bom_form_view
+  views:
+  - - R
+    - - bom_list_view
+      - bom_form_view
+- depends: product_packaging_views
+  data_type: WindowAction
+  name: Product Packaging
+  identifier: product_packaging_action
+  model: ProductPackaging
+  default_view: product_packaging_list_view
+  modes: List, Form
+  search_view: product_packaging_search_view
+  action_ctx:
+    form_identifier: product_packaging_form_view
+  views:
+  - - R
+    - - product_packaging_list_view
+      - product_packaging_form_view
+- depends: landed_cost_views
+  data_type: WindowAction
+  name: Landed Costs
+  identifier: landed_cost_action
+  model: LandedCost
+  default_view: landed_cost_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: landed_cost_form_view
+  views:
+  - - R
+    - - landed_cost_list_view
+      - landed_cost_form_view

@@ -1,0 +1,276 @@
+- data_type: UiView
+  name: stock_ledger_list_view
+  identifier: stock_ledger_list_view
+  type: List
+  model: StockLedger
+  arch:
+  - content:
+    - type: field
+      name: transaction_date
+    - type: field
+      name: reference
+    - type: field
+      name: transaction_type
+      properties:
+        widget: Badge
+        colors:
+          Receipt: green
+          Delivery: blue
+          Internal: violet
+          Adjustment: orange
+          Scrap: red
+          Count: cyan
+    - type: field
+      name: product
+    - type: field
+      name: lot
+      properties:
+        visible_setting: Q(inventory_use_lots=True)
+    - type: field
+      name: location
+      properties:
+        visible_setting: Q(inventory_use_multi_locations=True)
+    - type: field
+      name: quantity_in
+    - type: field
+      name: quantity_out
+    - type: field
+      name: quantity_change
+    - type: field
+      name: running_balance
+- data_type: UiView
+  name: stock_ledger_form_view
+  identifier: stock_ledger_form_view
+  type: Form
+  model: StockLedger
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 8
+      properties:
+        style:
+          maxWidth: 600px
+      content:
+      - type: field
+        name: product
+        properties:
+          widget: DataCombo
+          size: lg
+          nolabel: true
+          readonly: true
+          fw: 600
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Transaction Details
+      content:
+      - type: field
+        name: transaction_date
+        properties:
+          widget: DateTimePicker
+          readonly: true
+      - type: field
+        name: reference
+        properties:
+          widget: TextInput
+          readonly: true
+      - type: field
+        name: lot
+        properties:
+          widget: DataCombo
+          readonly: true
+          visible_setting: Q(inventory_use_lots=True)
+    - type: column
+      span: 6
+      title: Transaction Type
+      content:
+      - type: field
+        name: transaction_type
+        properties:
+          widget: SelectCombo
+          readonly: true
+      - type: field
+        name: user
+        properties:
+          widget: DataCombo
+          readonly: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Location
+      content:
+      - type: field
+        name: location
+        properties:
+          widget: DataCombo
+          readonly: true
+          visible_setting: Q(inventory_use_multi_locations=True)
+      - type: field
+        name: warehouse
+        properties:
+          widget: DataCombo
+          readonly: true
+          visible_setting: Q(inventory_use_multi_warehouses=True)
+    - type: column
+      span: 6
+      title: Cost
+      content:
+      - type: field
+        name: unit_cost
+        properties:
+          widget: NumberInput
+          readonly: true
+      - type: field
+        name: total_cost
+        properties:
+          widget: NumberInput
+          readonly: true
+  - type: row
+    content:
+    - type: column
+      span: 12
+      title: Quantities
+      content:
+      - type: row
+        properties:
+          gutter: 16
+        content:
+        - type: column
+          span: 3
+          content:
+          - type: field
+            name: quantity_in
+            properties:
+              widget: NumberInput
+              readonly: true
+        - type: column
+          span: 3
+          content:
+          - type: field
+            name: quantity_out
+            properties:
+              widget: NumberInput
+              readonly: true
+        - type: column
+          span: 3
+          content:
+          - type: field
+            name: quantity_change
+            properties:
+              widget: NumberInput
+              readonly: true
+        - type: column
+          span: 3
+          content:
+          - type: field
+            name: running_balance
+            properties:
+              widget: NumberInput
+              readonly: true
+  - type: tabs
+    content:
+    - type: tab
+      title: Related Documents
+      anchor: related
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: transfer_move
+            properties:
+              widget: DataCombo
+              readonly: true
+          - type: field
+            name: inventory_count
+            properties:
+              widget: DataCombo
+              readonly: true
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: transfer
+            properties:
+              widget: DataCombo
+              readonly: true
+          - type: field
+            name: scrap_order
+            properties:
+              widget: DataCombo
+              readonly: true
+    - type: tab
+      title: Notes
+      anchor: notes
+      content:
+      - type: field
+        name: note
+        properties:
+          widget: TextArea
+          nolabel: true
+          readonly: true
+- data_type: UiView
+  name: stock_ledger_search_view
+  identifier: stock_ledger_search_view
+  type: Search
+  model: StockLedger
+  arch:
+  - type: filter
+    identifier: receipts
+    description: Receipts
+    filter: (Q(transaction_type='Receipt'))
+  - type: filter
+    identifier: deliveries
+    description: Deliveries
+    filter: (Q(transaction_type='Delivery'))
+  - type: filter
+    identifier: internal
+    description: Internal
+    filter: (Q(transaction_type='Internal'))
+  - type: filter
+    identifier: adjustments
+    description: Adjustments
+    filter: (Q(transaction_type='Adjustment'))
+  - type: filter
+    identifier: scraps
+    description: Scraps
+    filter: (Q(transaction_type='Scrap'))
+  - type: filter
+    identifier: counts
+    description: Counts
+    filter: (Q(transaction_type='Count'))
+  - type: filter
+    identifier: today
+    description: Today
+    filter: (Q(transaction_date__gte=D('today')) & Q(transaction_date__lt=D('today', days=1)))
+  - type: filter
+    identifier: this_week
+    description: This Week
+    filter: (Q(transaction_date__gte=D('start_of_week', 0)) & Q(transaction_date__lte=D('end_of_week', 0)))
+  - type: filter
+    identifier: this_month
+    description: This Month
+    filter: (Q(transaction_date__gte=D('start_of_month', 0)) & Q(transaction_date__lte=D('end_of_month', 0)))
+  - type: group
+    identifier: group_type
+    name: transaction_type
+    description: Type
+  - type: group
+    identifier: group_product
+    name: product
+    description: Product
+  - type: group
+    identifier: group_location
+    name: location
+    description: Location
+    visible_setting: Q(inventory_use_multi_locations=True)
+  - type: group
+    identifier: group_warehouse
+    name: warehouse
+    description: Warehouse
+    visible_setting: Q(inventory_use_multi_warehouses=True)

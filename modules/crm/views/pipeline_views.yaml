@@ -1,0 +1,616 @@
+- data_type: UiView
+  name: pipeline_list_view
+  identifier: pipeline_list_view
+  type: List
+  model: CrmLead
+  arch:
+  - group_aggregates:
+    - field: opportunity_amount
+      type: sum
+    content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+    - type: field
+      name: email_from
+      properties:
+        widget: Text
+    - type: field
+      name: opportunity_amount
+      properties:
+        widget: NumberInput
+    - type: field
+      name: stage
+      properties:
+        widget: DataCombo
+        bulk_edit: true
+    - type: field
+      name: tags
+      properties:
+        widget: MultiCombo
+        bulk_edit: true
+    - type: field
+      name: user
+      properties:
+        widget: AvatarCombo
+        avatarField: image
+        bulk_edit: true
+    - type: activities
+    - type: field
+      name: lead_score
+      properties:
+        widget: Text
+        optional: hide
+    - type: field
+      name: lead_score_category
+      properties:
+        widget: Badge
+        optional: hide
+        colors:
+          Hot: red
+          Warm: orange
+          Cold: blue
+          Fresh: gray
+- data_type: UiView
+  name: leads_list_view
+  identifier: leads_list_view
+  type: List
+  model: CrmLead
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+    - type: field
+      name: email_from
+      properties:
+        widget: Text
+    - type: field
+      name: tags
+      properties:
+        widget: MultiCombo
+        bulk_edit: true
+    - type: field
+      name: user
+      properties:
+        widget: AvatarCombo
+        avatarField: image
+        bulk_edit: true
+    - type: activities
+    - type: field
+      name: lead_score
+      properties:
+        widget: Text
+        optional: hide
+    - type: field
+      name: lead_score_category
+      properties:
+        widget: Badge
+        optional: hide
+        colors:
+          Hot: red
+          Warm: orange
+          Cold: blue
+          Fresh: gray
+- data_type: UiView
+  name: pipeline_kanban_view
+  identifier: pipeline_kanban_view
+  type: Kanban
+  model: CrmLead
+  arch:
+  - drag_fields:
+    - stage
+    - contact_type
+    header_aggregate:
+      field: opportunity_amount
+      type: sum
+    type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: Text
+          label: Name
+          size: sm
+          fw: '600'
+      - type: field
+        name: contact
+        properties:
+          widget: Text
+          label: Customer
+          size: xs
+          c: dimmed
+      - type: field
+        name: opportunity_amount
+        properties:
+          widget: Text
+          size: xs
+      - type: field
+        name: currency
+        properties:
+          visible: false
+      - type: row
+        content:
+        - type: column
+          span: 3
+          content:
+          - type: field
+            name: lead_score_category
+            properties:
+              widget: Badge
+              size: xs
+              colors:
+                Hot: red
+                Warm: orange
+                Cold: blue
+                Fresh: gray
+        - type: column
+          span: 3
+          content:
+          - type: field
+            name: priority
+            properties:
+              widget: Rating
+              size: sm
+        - type: column
+          span: 4
+          content: []
+        - type: column
+          span: 2
+          properties:
+            style:
+              justifyItems: right
+          content:
+          - type: field
+            name: user
+            properties:
+              widget: Avatar
+              size: 1.25rem
+              radius: xl
+              src: image
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: activities
+- data_type: UiView
+  name: pipeline_form_view
+  identifier: pipeline_form_view
+  type: Form
+  model: CrmLead
+  arch:
+  - type: linkButton
+    name: meetings_count
+    properties:
+      label: Meetings
+      icon: CalendarClock
+      method: action_lead_meetings
+  - type: actionButton
+    properties:
+      label: Convert to Opportunity
+      icon: ArrowRightCircle
+      variant: light
+      method: action_convert_to_opportunity
+      visible: (Q(type='Lead'))
+  - type: actionButton
+    properties:
+      label: Mark Won
+      icon: Trophy
+      variant: light
+      color: green
+      method: action_mark_won
+      visible: (Q(type='Opportunity'))
+  - type: actionButton
+    properties:
+      label: Mark Lost
+      icon: X
+      variant: light
+      color: red
+      method: action_mark_lost
+      visible: (Q(type='Opportunity'))
+  - type: statusbar
+    name: stage
+    properties:
+      widget: Badge
+      variant: dot
+      editable: true
+      visible: (Q(type='Opportunity'))
+  - type: statusbar
+    name: lead_score_category
+    properties:
+      widget: Badge
+      variant: dot
+      colors:
+        Hot: red
+        Warm: orange
+        Cold: blue
+        Fresh: gray
+  - type: field
+    name: type
+    properties:
+      visible: false
+  - type: row
+    content:
+    - type: column
+      span: 8
+      title: Opportunity Details
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          size: lg
+          label: Opportunity Name
+          nolabel: true
+          placeholder: Opportunity Name
+          required: true
+      - type: row
+        properties:
+          gutter: 16
+        content:
+        - type: column
+          span: 3
+          content:
+          - type: field
+            name: opportunity_amount
+            properties:
+              widget: NumberInput
+              label: Expected Revenue
+        - type: column
+          span: 3
+          content:
+          - type: field
+            name: probability
+            properties:
+              widget: NumberInput
+              suffix: '%'
+              label: Probability
+        - type: column
+          span: 3
+          content:
+          - type: field
+            name: date_closed
+            properties:
+              widget: DatePickerInput
+              label: Expected Closing
+        - type: column
+          span: 3
+          content:
+          - type: field
+            name: date_deadline
+            properties:
+              widget: DatePickerInput
+              label: Deadline
+      - type: row
+        properties:
+          gutter: 16
+        content:
+        - type: column
+          span: 3
+          content:
+          - type: field
+            name: contact_type
+            properties:
+              widget: Radio
+              label: Customer Type
+              orientation: vertical
+        - type: column
+          span: 3
+          content:
+          - type: field
+            name: priority
+            properties:
+              widget: Rating
+              label: Priority
+        - type: column
+          span: 3
+          content:
+          - type: field
+            name: lead_score
+            properties:
+              widget: Text
+              label: Lead Score
+              readonly: true
+        - type: column
+          span: 3
+          content: []
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Contact Information
+      content:
+      - type: field
+        name: contact_name
+        properties:
+          widget: TextInput
+          label: Contact Name
+      - type: field
+        name: job_position
+        properties:
+          widget: TextInput
+          label: Job Position
+      - type: field
+        name: email_from
+        properties:
+          widget: TextInput
+          label: Email
+      - type: field
+        name: phone
+        properties:
+          widget: TextInput
+          label: Phone
+    - type: column
+      span: 6
+      title: Customer & Address
+      content:
+      - type: field
+        name: contact
+        properties:
+          widget: DataCombo
+          label: Customer
+          visible: Q(contact_type='Existing Customer')
+      - type: field
+        name: company_name
+        properties:
+          widget: TextInput
+          label: Company Name
+          visible: Q(contact_type='New Customer')
+      - type: field
+        name: website
+        properties:
+          widget: TextInput
+          label: Website
+      - type: field
+        name: street
+        properties:
+          widget: TextInput
+          placeholder: Street
+          label: Address
+      - type: field
+        name: street2
+        properties:
+          nolabel: true
+          widget: TextInput
+          placeholder: Street 2
+      - type: row
+        properties:
+          gutter: 16
+        content:
+        - type: column
+          span: 4
+          content:
+          - type: field
+            name: city
+            properties:
+              nolabel: true
+              widget: TextInput
+              placeholder: City
+        - type: column
+          span: 4
+          content:
+          - type: field
+            name: state
+            properties:
+              nolabel: true
+              widget: DataCombo
+              placeholder: State
+        - type: column
+          span: 4
+          content:
+          - type: field
+            name: zip
+            properties:
+              nolabel: true
+              widget: TextInput
+              placeholder: Zip
+      - type: field
+        name: country
+        properties:
+          nolabel: true
+          widget: DataCombo
+          placeholder: Country
+  - type: tabs
+    content:
+    - type: tab
+      title: Marketing
+      properties:
+        icon: Megaphone
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: source
+            properties:
+              widget: DataCombo
+              label: Source
+          - type: field
+            name: referred
+            properties:
+              widget: TextInput
+              label: Referred By
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: campaign
+            properties:
+              widget: DataCombo
+              label: Campaign
+    - type: tab
+      title: Assignment
+      properties:
+        icon: Users
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: user
+            properties:
+              widget: AvatarCombo
+              avatarField: image
+              label: Salesperson
+          - type: field
+            name: tags
+            properties:
+              widget: MultiCombo
+              color_field: color
+              label: Tags
+          - type: field
+            name: currency
+            properties:
+              widget: DataCombo
+              label: Currency
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: team
+            properties:
+              widget: DataCombo
+              label: Sales Team
+          - type: field
+            name: company
+            properties:
+              widget: DataCombo
+              label: Company
+              groups:
+              - core_multi_company
+          - type: field
+            name: email_cc
+            properties:
+              widget: TextInput
+              label: CC Email
+    - type: tab
+      title: Notes
+      properties:
+        icon: FileText
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: description
+            properties:
+              widget: RichTextEditor
+              nolabel: true
+- data_type: UiView
+  name: pipeline_chart_view
+  identifier: pipeline_chart_view
+  type: Chart
+  model: CrmLead
+  arch: []
+- data_type: UiView
+  name: pipeline_pivot_view
+  identifier: pipeline_pivot_view
+  type: Pivot
+  model: CrmLead
+  arch:
+  - row_fields:
+    - field: stage
+    column_fields:
+    - field: created_date
+      interval: month
+    measures:
+    - Sum_of_opportunity_amount
+    - Count
+    heatmap: false
+- data_type: UiView
+  name: pipeline_search_view
+  identifier: pipeline_search_view
+  type: Search
+  model: CrmLead
+  arch:
+  - type: filter
+    identifier: my_opportunities
+    description: My Opportunities
+    filter: (Q(user__id=uid))
+  - type: filter
+    identifier: unassigned_filter
+    description: Unassigned
+    filter: (Q(user__isnull=True))
+  - type: filter
+    identifier: won_filter
+    description: Won
+    filter: (Q(stage__is_won=True))
+  - type: filter
+    identifier: lost_filter
+    description: Lost
+    filter: (Q(stage__is_lost=True))
+  - type: filter
+    identifier: hot_leads_filter
+    description: Hot Leads
+    filter: (Q(lead_score_category='Hot'))
+  - type: filter
+    identifier: warm_leads_filter
+    description: Warm Leads
+    filter: (Q(lead_score_category='Warm'))
+  - type: filter
+    identifier: cold_leads_filter
+    description: Cold Leads
+    filter: (Q(lead_score_category='Cold'))
+  - type: filter
+    identifier: overdue_activities_filter
+    description: Overdue Activities
+    filter: (Q(activity_status='Overdue'))
+  - type: filter
+    identifier: today_activities_filter
+    description: Activities Today
+    filter: (Q(activity_status='Today'))
+  - type: filter
+    identifier: planned_activities_filter
+    description: Planned Activities
+    filter: (Q(activity_status='Planned'))
+  - name: stage
+    description: Stage
+    identifier: pipeline_stage
+    type: group
+  - name: user
+    description: Salesperson
+    identifier: pipeline_salesperson
+    type: group
+  - name: source
+    description: Source
+    identifier: pipeline_source
+    type: group
+  - name: lead_score_category
+    description: Score Category
+    identifier: pipeline_score_category
+    type: group
+- data_type: UiView
+  name: pipeline_calendar_view
+  identifier: pipeline_calendar_view
+  type: Calendar
+  model: CrmLead
+  arch:
+  - content:
+    - type: field
+      name: name
+      display_mode: title
+    - type: field
+      name: created_date
+      display_mode: start
+    - type: PopOver
+      content:
+      - type: field
+        name: opportunity_amount
+        properties:
+          widget: NumberInput
+      - type: field
+        name: date_deadline
+        properties:
+          widget: DatePickerInput

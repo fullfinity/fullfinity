@@ -1,0 +1,33 @@
+{#- Crisp Theme: Stats -#}
+{%- set tv = theme_variables or {} -%}
+{%- set primary = tv.primary or '#0a2540' -%}
+{%- set secondary = tv.secondary or '#635bff' -%}
+{%- set accent = tv.accent or '#00d4ff' -%}
+
+<section class="section-stats section-dark">
+    <div class="container">
+        {% if settings.heading or settings.subheading %}
+        <div class="text-center mb-5" data-animate>
+            {% if settings.heading %}
+            <h2 class="display-5 fw-bold mb-3">{{ settings.heading }}</h2>
+            {% endif %}
+            {% if settings.subheading %}
+            <p class="lead text-muted mb-0">{{ settings.subheading }}</p>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        <div class="row g-4">
+            {% for stat in settings.stats or [] %}
+            <div class="col-6 col-lg-3" data-animate data-animate-delay="{{ loop.index0 * 100 }}">
+                <div class="stat-item">
+                    <div class="stat-value" data-count-to="{{ stat.value | replace('+', '') | replace('%', '') | replace('K', '000') | replace('M', '000000') | replace(',', '') }}" data-count-suffix="{{ '+' if '+' in stat.value else ('%' if '%' in stat.value else '') }}">
+                        {{ stat.value }}
+                    </div>
+                    <div class="stat-label">{{ stat.label }}</div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</section>

@@ -1,0 +1,101 @@
+# Employees clock their own attendance (rwc); HR Manager governs (delete/correct
+# anyone). HR Assistant inherits the employee rwc — record scoping (own vs others)
+# is a record-level concern, not a model permission.
+- data_type: ModelAccess
+  name: Attendance Access (Employee)
+  identifier: hr_attendance_user_access
+  model: Attendance
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: hr_user
+- data_type: ModelAccess
+  name: Attendance Access (HR Manager)
+  identifier: hr_attendance_manager_access
+  model: Attendance
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: hr_manager
+
+# --- Record rules: employees see/clock their own + their reports'; HR sees all ---
+- data_type: RecordRule
+  identifier: hr_attendance_own_rule
+  name: 'Attendance: own and direct reports'
+  model: Attendance
+  groups: [hr_user]
+  rule: Q(employee__user__id__eq=uid) | Q(employee__manager__user__id__eq=uid)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+- data_type: RecordRule
+  identifier: hr_attendance_all_rule
+  name: 'Attendance: HR sees all'
+  model: Attendance
+  groups: [hr_assistant]
+  rule: Q(id__gte=0)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+
+# --- OvertimeCategory (company policy = config) ---
+- data_type: ModelAccess
+  name: Overtime Category Access (Employee)
+  identifier: hr_overtime_category_user_access
+  model: OvertimeCategory
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: hr_user
+- data_type: ModelAccess
+  name: Overtime Category Access (HR Manager)
+  identifier: hr_overtime_category_manager_access
+  model: OvertimeCategory
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: hr_manager
+
+# --- Overtime (employees file/auto-draft their own; Manager governs) ---
+- data_type: ModelAccess
+  name: Overtime Access (Employee)
+  identifier: hr_overtime_user_access
+  model: Overtime
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: hr_user
+- data_type: ModelAccess
+  name: Overtime Access (HR Manager)
+  identifier: hr_overtime_manager_access
+  model: Overtime
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: hr_manager
+
+# --- Record rules: employees see/file their own + their reports'; HR sees all ---
+- data_type: RecordRule
+  identifier: hr_overtime_own_rule
+  name: 'Overtime: own and direct reports'
+  model: Overtime
+  groups: [hr_user]
+  rule: Q(employee__user__id__eq=uid) | Q(employee__manager__user__id__eq=uid)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+- data_type: RecordRule
+  identifier: hr_overtime_all_rule
+  name: 'Overtime: HR sees all'
+  model: Overtime
+  groups: [hr_assistant]
+  rule: Q(id__gte=0)
+  read_perm: true
+  write_perm: true
+  create_perm: true

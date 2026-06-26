@@ -1,0 +1,47 @@
+# === Add "Purchase" tab to ProductVariant form ===
+# Loads after product_vendor_views so the embedded product_vendor_inline_list_view exists.
+- depends: product_vendor_views
+  data_type: UiView
+  name: ProductVariant Form (Purchase)
+  identifier: product_variant_form_view_purchase_ext
+  type: Form
+  model: ProductVariant
+  inherited_view: product_variant_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        tab: Details
+      position: after
+      value:
+        type: tab
+        title: Purchase
+        anchor: purchase
+        properties:
+          visible: Q(purchase_allowed=True)
+        content:
+        - type: row
+          content:
+          - type: column
+            span: 12
+            title: Vendor Pricelists
+            content:
+            - type: field
+              name: vendor_pricelists
+              properties:
+                widget: List
+                editable: true
+                create: true
+                view: product_vendor_inline_list_view
+        - type: row
+          content:
+          - type: column
+            span: 12
+            title: Purchase Description
+            content:
+            - type: field
+              name: purchase_description
+              properties:
+                widget: TextArea
+                nolabel: true
+                minRows: 3

@@ -1,0 +1,544 @@
+{#
+  Shop Catalog Template - Sidebar Filter Layout
+
+  Context:
+    products           - list of Product records
+    categories         - list of EcommerceCategory (top-level, with children prefetched)
+    current_category   - current EcommerceCategory or None
+    search_term        - search query string
+    current_sort       - sort key
+    website            - Website record
+    pagination         - dict with page, total_pages, total_products, etc.
+    currency_symbol    - currency symbol string (e.g. "$")
+    base_url           - base URL for current page
+    build_qs           - callable: build_qs(**overrides) -> query string
+    facets             - {attr_id: {id, name, display_type, values: [{id, name, html_color, count}]}}
+    active_attr_filters - {attr_id: [value_ids]}
+    min_rating         - active rating filter (string) or None
+    price_range        - {min, max, current_min, current_max}
+#}
+
+{# Count active filters for mobile badge #}
+{% set active_filter_count = namespace(n=0) %}
+{% if search_term %}{% set active_filter_count.n = active_filter_count.n + 1 %}{% endif %}
+{% if current_category %}{% set active_filter_count.n = active_filter_count.n + 1 %}{% endif %}
+{% if price_range.current_min is not none or price_range.current_max is not none %}{% set active_filter_count.n = active_filter_count.n + 1 %}{% endif %}
+{% if min_rating %}{% set active_filter_count.n = active_filter_count.n + 1 %}{% endif %}
+{% for _aid, _vids in active_attr_filters.items() %}{% set active_filter_count.n = active_filter_count.n + 1 %}{% endfor %}
+
+<!-- Shop Header -->
+<div class="shop-header">
+  <div class="container">
+    <ul class="shop-breadcrumb">
+      <li><a href="/">Home</a></li>
+      <li><a href="/shop">Shop</a></li>
+      {% if current_category and current_category.parent %}
+      <li><a href="/shop/category/{{ current_category.parent.slug }}">{{ current_category.parent.name }}</a></li>
+      {% endif %}
+      {% if current_category %}
+      <li class="active">{{ current_category.name }}</li>
+      {% endif %}
+    </ul>
+    <h1>
+      {% if search_term %}
+        Results for "{{ search_term }}"
+      {% elif current_category %}
+        {{ current_category.name }}
+      {% else %}
+        Shop
+      {% endif %}
+    </h1>
+    {% if current_category and current_category.description %}
+    <p class="shop-subtitle">{{ current_category.description }}</p>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Catalog Layout: Sidebar + Main -->
+<div class="container">
+  <div class="shop-catalog-layout">
+
+    <!-- ============================================================
+         Sidebar (desktop)
+         ============================================================ -->
+    <aside class="shop-sidebar">
+
+      <!-- Categories -->
+      {% if categories %}
+      <div class="shop-sidebar-section">
+        <div class="shop-sidebar-title">Categories</div>
+        <ul class="shop-category-tree">
+          <li>
+            <a href="/shop" class="{% if not current_category %}active{% endif %}">
+              <span>All Products</span>
+              {% if total_product_count %}<span class="shop-category-count">{{ total_product_count }}</span>{% endif %}
+            </a>
+          </li>
+          {% for cat in categories %}
+          <li>
+            <a href="/shop/category/{{ cat.slug }}"
+               class="{% if current_category and current_category.id == cat.id %}active{% endif %}">
+              <span>{{ cat.name }}</span>
+              {% if cat.product_count %}<span class="shop-category-count">{{ cat.product_count }}</span>{% endif %}
+            </a>
+            {% if cat.children %}
+            <ul class="shop-category-children">
+              {% for child in cat.children %}
+              <li>
+                <a href="/shop/category/{{ child.slug }}"
+                   class="{% if current_category and current_category.id == child.id %}active{% endif %}">
+                  <span>{{ child.name }}</span>
+                  {% if child.product_count %}<span class="shop-category-count">{{ child.product_count }}</span>{% endif %}
+                </a>
+              </li>
+              {% endfor %}
+            </ul>
+            {% endif %}
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endif %}
+
+      <!-- Price Range -->
+      {% if price_range.min < price_range.max %}
+      <div class="shop-sidebar-section">
+        <div class="shop-sidebar-title">Price</div>
+        <div data-component="PriceRangeSlider"
+             data-props='{"min": {{ price_range.min }}, "max": {{ price_range.max }}, "currentMin": {{ price_range.current_min if price_range.current_min is not none else 'null' }}, "currentMax": {{ price_range.current_max if price_range.current_max is not none else 'null' }}, "currencySymbol": "{{ currency_symbol }}", "baseUrl": "{{ base_url }}", "queryString": "{{ build_qs(min_price='', max_price='', page='') }}"}'>
+        </div>
+      </div>
+      {% endif %}
+
+      <!-- Attribute Filters -->
+      {% for attr_id, attr in facets.items() %}
+      <div class="shop-sidebar-section">
+        <div class="shop-sidebar-title">{{ attr.name }}</div>
+        {% if attr.display_type == 'Color' %}
+        {# Color swatches #}
+        <div class="shop-color-swatches">
+          {% for val in attr["values"] %}
+          {% set is_active = attr_id in active_attr_filters and val.id in active_attr_filters[attr_id] %}
+          {% if is_active %}
+            {# Remove this value from filter #}
+            {% set remaining = active_attr_filters[attr_id] | reject("equalto", val.id) | list %}
+            {% if remaining %}
+              {% set new_val = remaining | join(",") %}
+            {% else %}
+              {% set new_val = "" %}
+            {% endif %}
+          {% else %}
+            {# Add this value to filter #}
+            {% if attr_id in active_attr_filters %}
+              {% set new_val = (active_attr_filters[attr_id] + [val.id]) | join(",") %}
+            {% else %}
+              {% set new_val = val.id | string %}
+            {% endif %}
+          {% endif %}
+          <a href="{{ base_url }}{{ build_qs(page='', **{'attr_' ~ attr_id: new_val}) }}"
+             class="shop-color-swatch{% if is_active %} active{% endif %}"
+             style="background-color: {{ val.html_color or '#ccc' }}"
+             title="{{ val.name }}">
+          </a>
+          {% endfor %}
+        </div>
+        {% else %}
+        {# Checkbox list #}
+        <div class="shop-checkbox-list">
+          {% for val in attr["values"] %}
+          {% set is_active = attr_id in active_attr_filters and val.id in active_attr_filters[attr_id] %}
+          {% if is_active %}
+            {% set remaining = active_attr_filters[attr_id] | reject("equalto", val.id) | list %}
+            {% if remaining %}
+              {% set new_val = remaining | join(",") %}
+            {% else %}
+              {% set new_val = "" %}
+            {% endif %}
+          {% else %}
+            {% if attr_id in active_attr_filters %}
+              {% set new_val = (active_attr_filters[attr_id] + [val.id]) | join(",") %}
+            {% else %}
+              {% set new_val = val.id | string %}
+            {% endif %}
+          {% endif %}
+          <a href="{{ base_url }}{{ build_qs(page='', **{'attr_' ~ attr_id: new_val}) }}"
+             class="shop-checkbox{% if is_active %} checked{% endif %}">
+            <span class="shop-checkbox-box">
+              {% if is_active %}
+              <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+              {% endif %}
+            </span>
+            <span class="shop-checkbox-label">{{ val.name }}</span>
+            <span class="shop-checkbox-count">{{ val.count }}</span>
+          </a>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </div>
+      {% endfor %}
+
+      <!-- Rating Filter -->
+      {% if website.show_product_ratings %}
+      <div class="shop-sidebar-section">
+        <div class="shop-sidebar-title">Rating</div>
+        <div class="shop-rating-filter">
+          {% for stars in [4, 3, 2, 1] %}
+          <a href="{{ base_url }}{{ build_qs(page='', rating=stars if min_rating != stars|string else '') }}"
+             class="shop-rating-row{% if min_rating == stars|string %} active{% endif %}">
+            <span class="shop-rating-stars">
+              {% for i in range(5) %}
+                {% if i < stars %}&#9733;{% else %}&#9734;{% endif %}
+              {% endfor %}
+            </span>
+            <span class="shop-rating-label">& up</span>
+          </a>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+
+    </aside>
+
+    <!-- ============================================================
+         Main Content
+         ============================================================ -->
+    <div class="shop-main">
+
+      <!-- Topbar: chips + count + sort + mobile filter btn -->
+      <div class="shop-topbar">
+        <div class="shop-topbar-left">
+          <!-- Mobile filter button -->
+          <button class="shop-mobile-filter-btn" onclick="document.getElementById('shopMobileOverlay').classList.add('open')">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" x2="4" y1="21" y2="14"/><line x1="4" x2="4" y1="10" y2="3"/><line x1="12" x2="12" y1="21" y2="12"/><line x1="12" x2="12" y1="8" y2="3"/><line x1="20" x2="20" y1="21" y2="16"/><line x1="20" x2="20" y1="12" y2="3"/><line x1="2" x2="6" y1="14" y2="14"/><line x1="10" x2="14" y1="8" y2="8"/><line x1="18" x2="22" y1="16" y2="16"/></svg>
+            Filters
+            {% if active_filter_count.n > 0 %}
+            <span class="shop-filter-badge">{{ active_filter_count.n }}</span>
+            {% endif %}
+          </button>
+
+          <span class="shop-result-count">{{ pagination.total_products }} product{{ 's' if pagination.total_products != 1 }}</span>
+
+          <!-- Active filter chips -->
+          {% if active_filter_count.n > 0 %}
+          <div class="shop-active-filters">
+            {% if search_term %}
+            <a href="{{ base_url }}{{ build_qs(search='', page='') }}" class="shop-filter-chip">
+              "{{ search_term }}"
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+            </a>
+            {% endif %}
+            {% if current_category %}
+            <a href="/shop{{ build_qs(page='') }}" class="shop-filter-chip">
+              {{ current_category.name }}
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+            </a>
+            {% endif %}
+            {% if price_range.current_min is not none or price_range.current_max is not none %}
+            <a href="{{ base_url }}{{ build_qs(min_price='', max_price='', page='') }}" class="shop-filter-chip">
+              {{ currency_symbol }}{{ price_range.current_min|default(price_range.min, true)|int }} - {{ currency_symbol }}{{ price_range.current_max|default(price_range.max, true)|int }}
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+            </a>
+            {% endif %}
+            {% for attr_id, val_ids in active_attr_filters.items() %}
+              {% if attr_id in facets %}
+                {% for val in facets[attr_id]["values"] %}
+                  {% if val.id in val_ids %}
+                    {% set remaining = val_ids | reject("equalto", val.id) | list %}
+                    <a href="{{ base_url }}{{ build_qs(page='', **{'attr_' ~ attr_id: remaining | join(',') if remaining else ''}) }}" class="shop-filter-chip">
+                      {{ val.name }}
+                      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                    </a>
+                  {% endif %}
+                {% endfor %}
+              {% endif %}
+            {% endfor %}
+            {% if min_rating %}
+            <a href="{{ base_url }}{{ build_qs(rating='', page='') }}" class="shop-filter-chip">
+              {{ min_rating }}+ Stars
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+            </a>
+            {% endif %}
+            <a href="/shop" class="shop-clear-all">Clear all</a>
+          </div>
+          {% endif %}
+        </div>
+
+        <div class="shop-topbar-right">
+          <form method="GET" action="/shop" class="shop-topbar-search">
+            {% if current_sort and current_sort != 'sequence' %}
+            <input type="hidden" name="sort" value="{{ current_sort }}">
+            {% endif %}
+            <div class="shop-search">
+              <svg class="shop-search-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              <input type="text" class="shop-control" name="search" placeholder="Search products..." value="{{ search_term or '' }}">
+            </div>
+          </form>
+          <select class="shop-control" onchange="window.location.href=this.value">
+            <option value="{{ base_url }}{{ build_qs(sort='', page='') }}" {% if current_sort == 'sequence' %}selected{% endif %}>Featured</option>
+            <option value="{{ base_url }}{{ build_qs(sort='newest', page='') }}" {% if current_sort == 'newest' %}selected{% endif %}>Newest</option>
+            <option value="{{ base_url }}{{ build_qs(sort='price_asc', page='') }}" {% if current_sort == 'price_asc' %}selected{% endif %}>Price: Low to High</option>
+            <option value="{{ base_url }}{{ build_qs(sort='price_desc', page='') }}" {% if current_sort == 'price_desc' %}selected{% endif %}>Price: High to Low</option>
+            <option value="{{ base_url }}{{ build_qs(sort='name', page='') }}" {% if current_sort == 'name' %}selected{% endif %}>Name</option>
+            <option value="{{ base_url }}{{ build_qs(sort='rating', page='') }}" {% if current_sort == 'rating' %}selected{% endif %}>Top Rated</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Product Grid -->
+      {% if products %}
+      <div class="shop-grid">
+        {% for product in products %}
+        <a href="/shop/product/{{ product.website_slug or product.id }}" class="product-card">
+          <div class="product-card-image">
+            {% if product.image %}
+            <img src="/filestore/view/{{ product.image }}"
+                 alt="{{ product.name }}"
+                 loading="lazy">
+            {% else %}
+            <div class="product-card-placeholder">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+            </div>
+            {% endif %}
+            {% if is_internal_user and not product.website_published %}
+            <div class="product-badges">
+              <span class="product-badge product-badge-unpublished">Not Published</span>
+            </div>
+            {% elif product.is_new or product.is_bestseller %}
+            <div class="product-badges">
+              {% if product.is_new %}
+              <span class="product-badge product-badge-new">New</span>
+              {% endif %}
+              {% if product.is_bestseller %}
+              <span class="product-badge product-badge-bestseller">Best Seller</span>
+              {% endif %}
+            </div>
+            {% endif %}
+            {% if is_authenticated %}
+            <div class="product-card-actions">
+              <div data-component="WishlistButton"
+                   data-props='{"productId": {{ product.id }}}'>
+              </div>
+            </div>
+            {% endif %}
+          </div>
+          <div class="product-card-body">
+            <h3 class="product-card-name">{{ product.name }}</h3>
+            {% if product.website_short_description %}
+            <p class="product-card-desc">
+              {{ product.website_short_description[:80] }}{% if product.website_short_description|length > 80 %}...{% endif %}
+            </p>
+            {% endif %}
+            {% if website.show_product_ratings and product.avg_rating %}
+            <div class="product-card-rating">
+              <div data-component="StarRating"
+                   data-props='{"rating": {{ product.avg_rating or 0 }}, "count": {{ product.review_count or 0 }}, "readonly": true, "size": "sm"}'>
+              </div>
+            </div>
+            {% endif %}
+            <div class="product-card-price-row">
+              <span class="product-price">{{ currency_symbol }}{{ "%.2f"|format(product.sale_price or product.price or 0) }}</span>
+            </div>
+          </div>
+        </a>
+        {% endfor %}
+      </div>
+
+      <!-- Pagination -->
+      {% if pagination.total_pages > 1 %}
+      <nav class="shop-pagination" aria-label="Shop pagination">
+        {% if pagination.has_prev %}
+        <a href="{{ pagination.prev_url }}" aria-label="Previous page">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg>
+        </a>
+        {% else %}
+        <span class="disabled">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg>
+        </span>
+        {% endif %}
+
+        {% for p in range(1, pagination.total_pages + 1) %}
+          {% if p == pagination.page %}
+          <span class="active">{{ p }}</span>
+          {% elif p == 1 or p == pagination.total_pages or (p >= pagination.page - 2 and p <= pagination.page + 2) %}
+          <a href="{{ base_url }}{{ build_qs(page=p) }}">{{ p }}</a>
+          {% elif p == pagination.page - 3 or p == pagination.page + 3 %}
+          <span class="ellipsis">...</span>
+          {% endif %}
+        {% endfor %}
+
+        {% if pagination.has_next %}
+        <a href="{{ pagination.next_url }}" aria-label="Next page">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
+        </a>
+        {% else %}
+        <span class="disabled">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
+        </span>
+        {% endif %}
+      </nav>
+      {% endif %}
+
+      {% else %}
+      <!-- Empty State -->
+      <div class="shop-empty">
+        <div class="shop-empty-icon">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+        </div>
+        <h3>No products found</h3>
+        {% if search_term %}
+        <p>Try a different search term or browse our categories.</p>
+        <a href="/shop" class="btn btn-primary">Browse All Products</a>
+        {% elif current_category %}
+        <p>No products in this category yet.</p>
+        <a href="/shop" class="btn btn-primary">Browse All Products</a>
+        {% elif active_filter_count.n > 0 %}
+        <p>No products match your filters.</p>
+        <a href="/shop" class="btn btn-primary">Clear Filters</a>
+        {% else %}
+        <p>Check back soon for new products.</p>
+        {% endif %}
+      </div>
+      {% endif %}
+
+    </div>
+  </div>
+</div>
+
+<!-- Mobile Filter Overlay (offcanvas) -->
+<div id="shopMobileOverlay" class="shop-mobile-overlay" onclick="if(event.target===this)this.classList.remove('open')">
+  <div class="shop-mobile-sidebar">
+    <div class="shop-mobile-sidebar-header">
+      <h3>Filters</h3>
+      <button class="shop-mobile-close" onclick="document.getElementById('shopMobileOverlay').classList.remove('open')">
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+    </div>
+
+    <!-- Search -->
+    <div class="shop-sidebar-section">
+      <form method="GET" action="/shop">
+        {% if current_sort and current_sort != 'sequence' %}
+        <input type="hidden" name="sort" value="{{ current_sort }}">
+        {% endif %}
+        <div class="shop-search">
+          <svg class="shop-search-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input type="text" name="search" placeholder="Search products..." value="{{ search_term or '' }}">
+        </div>
+      </form>
+    </div>
+
+    <!-- Categories -->
+    {% if categories %}
+    <div class="shop-sidebar-section">
+      <div class="shop-sidebar-title">Categories</div>
+      <ul class="shop-category-tree">
+        <li>
+          <a href="/shop" class="{% if not current_category %}active{% endif %}">
+            <span>All Products</span>
+            {% if total_product_count %}<span class="shop-category-count">{{ total_product_count }}</span>{% endif %}
+          </a>
+        </li>
+        {% for cat in categories %}
+        <li>
+          <a href="/shop/category/{{ cat.slug }}"
+             class="{% if current_category and current_category.id == cat.id %}active{% endif %}">
+            <span>{{ cat.name }}</span>
+            {% if cat.product_count %}<span class="shop-category-count">{{ cat.product_count }}</span>{% endif %}
+          </a>
+          {% if cat.children %}
+          <ul class="shop-category-children">
+            {% for child in cat.children %}
+            <li>
+              <a href="/shop/category/{{ child.slug }}"
+                 class="{% if current_category and current_category.id == child.id %}active{% endif %}">
+                <span>{{ child.name }}</span>
+              </a>
+            </li>
+            {% endfor %}
+          </ul>
+          {% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+
+    <!-- Price Range -->
+    {% if price_range.min < price_range.max %}
+    <div class="shop-sidebar-section">
+      <div class="shop-sidebar-title">Price</div>
+      <div data-component="PriceRangeSlider"
+           data-props='{"min": {{ price_range.min }}, "max": {{ price_range.max }}, "currentMin": {{ price_range.current_min if price_range.current_min is not none else 'null' }}, "currentMax": {{ price_range.current_max if price_range.current_max is not none else 'null' }}, "currencySymbol": "{{ currency_symbol }}", "baseUrl": "{{ base_url }}", "queryString": "{{ build_qs(min_price='', max_price='', page='') }}"}'>
+      </div>
+    </div>
+    {% endif %}
+
+    <!-- Attribute Filters -->
+    {% for attr_id, attr in facets.items() %}
+    <div class="shop-sidebar-section">
+      <div class="shop-sidebar-title">{{ attr.name }}</div>
+      {% if attr.display_type == 'Color' %}
+      <div class="shop-color-swatches">
+        {% for val in attr["values"] %}
+        {% set is_active = attr_id in active_attr_filters and val.id in active_attr_filters[attr_id] %}
+        {% if is_active %}
+          {% set remaining = active_attr_filters[attr_id] | reject("equalto", val.id) | list %}
+          {% if remaining %}{% set new_val = remaining | join(",") %}{% else %}{% set new_val = "" %}{% endif %}
+        {% else %}
+          {% if attr_id in active_attr_filters %}{% set new_val = (active_attr_filters[attr_id] + [val.id]) | join(",") %}{% else %}{% set new_val = val.id | string %}{% endif %}
+        {% endif %}
+        <a href="{{ base_url }}{{ build_qs(page='', **{'attr_' ~ attr_id: new_val}) }}"
+           class="shop-color-swatch{% if is_active %} active{% endif %}"
+           style="background-color: {{ val.html_color or '#ccc' }}"
+           title="{{ val.name }}">
+        </a>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="shop-checkbox-list">
+        {% for val in attr["values"] %}
+        {% set is_active = attr_id in active_attr_filters and val.id in active_attr_filters[attr_id] %}
+        {% if is_active %}
+          {% set remaining = active_attr_filters[attr_id] | reject("equalto", val.id) | list %}
+          {% if remaining %}{% set new_val = remaining | join(",") %}{% else %}{% set new_val = "" %}{% endif %}
+        {% else %}
+          {% if attr_id in active_attr_filters %}{% set new_val = (active_attr_filters[attr_id] + [val.id]) | join(",") %}{% else %}{% set new_val = val.id | string %}{% endif %}
+        {% endif %}
+        <a href="{{ base_url }}{{ build_qs(page='', **{'attr_' ~ attr_id: new_val}) }}"
+           class="shop-checkbox{% if is_active %} checked{% endif %}">
+          <span class="shop-checkbox-box">
+            {% if is_active %}
+            <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+            {% endif %}
+          </span>
+          <span class="shop-checkbox-label">{{ val.name }}</span>
+          <span class="shop-checkbox-count">{{ val.count }}</span>
+        </a>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+    {% endfor %}
+
+    <!-- Rating Filter -->
+    {% if website.show_product_ratings %}
+    <div class="shop-sidebar-section">
+      <div class="shop-sidebar-title">Rating</div>
+      <div class="shop-rating-filter">
+        {% for stars in [4, 3, 2, 1] %}
+        <a href="{{ base_url }}{{ build_qs(page='', rating=stars if min_rating != stars|string else '') }}"
+           class="shop-rating-row{% if min_rating == stars|string %} active{% endif %}">
+          <span class="shop-rating-stars">
+            {% for i in range(5) %}
+              {% if i < stars %}&#9733;{% else %}&#9734;{% endif %}
+            {% endfor %}
+          </span>
+          <span class="shop-rating-label">& up</span>
+        </a>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+
+  </div>
+</div>

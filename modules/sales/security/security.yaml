@@ -1,0 +1,518 @@
+- data_type: Group
+  name: Sales User
+  identifier: sales_user_group
+  category: Sales
+  implied_groups:
+  - - L
+    - core_internal
+- data_type: Group
+  name: Sales Manager
+  identifier: sales_manager_group
+  category: Sales
+  implied_groups:
+  - - L
+    - sales_user_group
+- data_type: ModelAccess
+  identifier: sale_order_access_user
+  name: Sale Order Access (User)
+  model: SaleOrder
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: sales_user_group
+- data_type: ModelAccess
+  identifier: sale_order_access_manager
+  name: Sale Order Access (Manager)
+  model: SaleOrder
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: sales_manager_group
+- data_type: ModelAccess
+  identifier: sale_order_line_access_user
+  name: Sale Order Line Access (User)
+  model: SaleOrderLine
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: sales_user_group
+- data_type: ModelAccess
+  identifier: sale_order_down_payment_access_user
+  name: Sale Order Down Payment Access (User)
+  model: SaleOrderDownPayment
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: sales_user_group
+- data_type: ModelAccess
+  identifier: sale_order_down_payment_access_manager
+  name: Sale Order Down Payment Access (Manager)
+  model: SaleOrderDownPayment
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: sales_manager_group
+- data_type: ModelAccess
+  identifier: pricelist_access_user
+  name: Pricelist Access (User)
+  model: Pricelist
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: sales_user_group
+- data_type: ModelAccess
+  identifier: pricelist_access_manager
+  name: Pricelist Access (Manager)
+  model: Pricelist
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: sales_manager_group
+- data_type: ModelAccess
+  identifier: pricelist_item_access_user
+  name: Pricelist Item Access (User)
+  model: PricelistItem
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: sales_user_group
+- data_type: ModelAccess
+  identifier: pricelist_item_access_manager
+  name: Pricelist Item Access (Manager)
+  model: PricelistItem
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: sales_manager_group
+- data_type: ModelAccess
+  identifier: sale_line_tax_access_user
+  name: Sale Line Tax Access (User)
+  model: FkSaleLineTax
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: sales_user_group
+- data_type: ModelAccess
+  identifier: sale_line_invoice_line_access_user
+  name: Sale Line Invoice Line Access (User)
+  model: FkSaleLineInvoiceLine
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: sales_user_group
+- data_type: ModelAccess
+  identifier: pricelist_country_group_access_user
+  name: Pricelist Country Group Access (User)
+  model: FkPricelistCountryGroup
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: sales_user_group
+- data_type: ModelAccess
+  identifier: pricelist_country_group_access_manager
+  name: Pricelist Country Group Access (Manager)
+  model: FkPricelistCountryGroup
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: sales_manager_group
+- data_type: RecordRule
+  identifier: sale_order_own_orders_rule
+  name: 'Sale Order: Own Orders'
+  model: SaleOrder
+  groups:
+  - sales_user_group
+  # `team` is added by the optional sale_crm bridge; the base rule must only
+  # reference base-sales fields or it errors when sales is installed standalone.
+  # sale_crm adds a team-based rule that ORs with this one (see its security.yaml).
+  rule: Q(user__id__eq=uid)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+- data_type: RecordRule
+  identifier: sale_order_all_company_orders_rule
+  name: 'Sale Order: All Company Orders'
+  model: SaleOrder
+  groups:
+  - sales_manager_group
+  rule: Q(company__id__in=cids)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+- data_type: ModelAccess
+  identifier: quote_template_access_user
+  name: Quote Template Access (User)
+  model: SaleQuoteTemplate
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: sales_user_group
+- data_type: ModelAccess
+  identifier: quote_template_access_manager
+  name: Quote Template Access (Manager)
+  model: SaleQuoteTemplate
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: sales_manager_group
+- data_type: ModelAccess
+  identifier: quote_template_line_access_user
+  name: Quote Template Line Access (User)
+  model: SaleQuoteTemplateLine
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: sales_user_group
+- data_type: ModelAccess
+  identifier: quote_template_line_access_manager
+  name: Quote Template Line Access (Manager)
+  model: SaleQuoteTemplateLine
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: sales_manager_group
+- data_type: ModelAccess
+  identifier: template_optional_product_access_user
+  name: Template Optional Product Access (User)
+  model: FkTemplateOptionalProduct
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: sales_user_group
+- data_type: ModelAccess
+  identifier: template_optional_product_access_manager
+  name: Template Optional Product Access (Manager)
+  model: FkTemplateOptionalProduct
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: sales_manager_group
+- data_type: ModelAccess
+  identifier: template_line_tax_access_user
+  name: Template Line Tax Access (User)
+  model: FkTemplateLineTax
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: sales_user_group
+- data_type: ModelAccess
+  identifier: template_line_tax_access_manager
+  name: Template Line Tax Access (Manager)
+  model: FkTemplateLineTax
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: sales_manager_group
+- data_type: ModelAccess
+  identifier: product_optional_access_user
+  name: Product Optional Link Access (User)
+  model: FkProductOptional
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: sales_user_group
+- data_type: ModelAccess
+  identifier: product_optional_access_manager
+  name: Product Optional Link Access (Manager)
+  model: FkProductOptional
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: sales_manager_group
+- data_type: ModelAccess
+  identifier: create_invoice_wizard_access_user
+  name: Create Invoice Wizard Access (User)
+  model: CreateInvoiceWizard
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: sales_user_group
+- data_type: ModelAccess
+  identifier: shipping_method_access_user
+  name: Shipping Method Access (User)
+  model: ShippingMethod
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: sales_user_group
+- data_type: ModelAccess
+  identifier: shipping_method_access_manager
+  name: Shipping Method Access (Manager)
+  model: ShippingMethod
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: sales_manager_group
+- data_type: ModelAccess
+  identifier: shipping_price_rule_access_user
+  name: Shipping Price Rule Access (User)
+  model: ShippingPriceRule
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: sales_user_group
+- data_type: ModelAccess
+  identifier: shipping_price_rule_access_manager
+  name: Shipping Price Rule Access (Manager)
+  model: ShippingPriceRule
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: sales_manager_group
+- data_type: ModelAccess
+  identifier: shipping_method_country_access_user
+  name: Shipping Method Country Access (User)
+  model: FkShippingMethodCountry
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: sales_user_group
+- data_type: ModelAccess
+  identifier: shipping_method_country_access_manager
+  name: Shipping Method Country Access (Manager)
+  model: FkShippingMethodCountry
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: sales_manager_group
+- data_type: ModelAccess
+  identifier: coupon_access_user
+  name: Coupon Access (User)
+  model: Coupon
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: sales_user_group
+- data_type: ModelAccess
+  identifier: coupon_access_manager
+  name: Coupon Access (Manager)
+  model: Coupon
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: sales_manager_group
+- data_type: ModelAccess
+  identifier: coupon_usage_access_user
+  name: Coupon Usage Access (User)
+  model: CouponUsage
+  read_perm: true
+  write_perm: false
+  create_perm: true
+  delete_perm: false
+  group: sales_user_group
+- data_type: ModelAccess
+  identifier: coupon_usage_access_manager
+  name: Coupon Usage Access (Manager)
+  model: CouponUsage
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: sales_manager_group
+- data_type: ModelAccess
+  identifier: coupon_transaction_access_user
+  name: Coupon Transaction Access (User)
+  model: CouponTransaction
+  read_perm: true
+  write_perm: false
+  create_perm: true
+  delete_perm: false
+  group: sales_user_group
+- data_type: ModelAccess
+  identifier: coupon_transaction_access_manager
+  name: Coupon Transaction Access (Manager)
+  model: CouponTransaction
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: sales_manager_group
+- data_type: ModelAccess
+  identifier: coupon_product_access_user
+  name: Coupon Product Link Access (User)
+  model: FkCouponProduct
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: sales_user_group
+- data_type: ModelAccess
+  identifier: coupon_product_access_manager
+  name: Coupon Product Link Access (Manager)
+  model: FkCouponProduct
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: sales_manager_group
+- data_type: ModelAccess
+  identifier: coupon_category_access_user
+  name: Coupon Category Link Access (User)
+  model: FkCouponCategory
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: sales_user_group
+- data_type: ModelAccess
+  identifier: coupon_category_access_manager
+  name: Coupon Category Link Access (Manager)
+  model: FkCouponCategory
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: sales_manager_group
+- data_type: ModelAccess
+  identifier: sale_order_coupon_access_user
+  name: Sale Order Coupon Access (User)
+  model: SaleOrderCoupon
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: sales_user_group
+# Portal access rules for sale orders
+- data_type: ModelAccess
+  name: Sale Order (Portal)
+  identifier: sale_order_portal_access
+  model: SaleOrder
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: core_portal
+- data_type: ModelAccess
+  name: Sale Order Line (Portal)
+  identifier: sale_order_line_portal_access
+  model: SaleOrderLine
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: core_portal
+- data_type: RecordRule
+  name: 'Sale Order: Portal Access'
+  identifier: sale_order_portal_rule
+  model: SaleOrder
+  groups:
+  - core_portal
+  rule: Q(contact__user__id__eq=uid) | Q(contact__contacts__user__id__eq=uid)
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+- data_type: ModelAccess
+  identifier: sale_return_access_user
+  name: Sale Return Access (User)
+  model: SaleReturn
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: sales_user_group
+- data_type: ModelAccess
+  identifier: sale_return_access_manager
+  name: Sale Return Access (Manager)
+  model: SaleReturn
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: sales_manager_group
+- data_type: ModelAccess
+  identifier: sale_return_line_access_user
+  name: Sale Return Line Access (User)
+  model: SaleReturnLine
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: sales_user_group
+
+# --- Loyalty ---
+- data_type: ModelAccess
+  identifier: loyalty_program_access_user
+  name: Loyalty Program Access (User)
+  model: LoyaltyProgram
+  read_perm: true
+  group: sales_user_group
+- data_type: ModelAccess
+  identifier: loyalty_program_access_manager
+  name: Loyalty Program Access (Manager)
+  model: LoyaltyProgram
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: sales_manager_group
+- data_type: ModelAccess
+  identifier: loyalty_card_access_user
+  name: Loyalty Card Access (User)
+  model: LoyaltyCard
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: sales_user_group
+- data_type: ModelAccess
+  identifier: loyalty_card_access_manager
+  name: Loyalty Card Access (Manager)
+  model: LoyaltyCard
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: sales_manager_group
+- data_type: ModelAccess
+  identifier: loyalty_transaction_access_user
+  name: Loyalty Transaction Access (User)
+  model: LoyaltyTransaction
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: sales_user_group
+- data_type: ModelAccess
+  identifier: loyalty_transaction_access_manager
+  name: Loyalty Transaction Access (Manager)
+  model: LoyaltyTransaction
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: sales_manager_group

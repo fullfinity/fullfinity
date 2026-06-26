@@ -1,0 +1,769 @@
+{# Portal Detail Template - Renders PortalDetail view arch #}
+{% set vd = view_data or {} %}
+
+{# ===== Macros for rendering arch nodes ===== #}
+
+{# Render a field value based on widget type #}
+{% macro render_field_value(field) %}
+  {% set value = field.value %}
+  {% set widget = field.widget %}
+  {% set props = field.properties or {} %}
+
+  {% if widget == 'List' %}
+    {# List widget renders the lines table - handled by render_list_field #}
+    {{ render_list_field(field) }}
+  {% elif value is none %}
+    <span class="portal-field-empty">-</span>
+  {% elif widget == 'Monetary' %}
+    {{ currency_value(value, doc.currency) }}
+  {% elif widget == 'Number' %}
+    {{ format_number(value, field.precision) }}
+  {% elif widget == 'Date' %}
+    {{ value.strftime('%B %d, %Y') if value else '-' }}
+  {% elif widget == 'DateTime' %}
+    {{ value.strftime('%B %d, %Y at %H:%M') if value else '-' }}
+  {% elif widget == 'Badge' %}
+    {% set colors = props.get('colors', {}) %}
+    {% set color = colors.get(value, 'gray') %}
+    <span class="portal-badge portal-badge-{{ color }}">{{ value }}</span>
+  {% elif widget == 'Html' or widget == 'RichText' %}
+    <div class="portal-html-content">{{ value|safe }}</div>
+  {% elif field.field_type == 'ManyToOne' %}
+    {{ value.name if value else '-' }}
+  {% else %}
+    {# Text, Number, etc. #}
+    {% set size = props.get('size', 'md') %}
+    {% set fw = props.get('fw', 400) %}
+    <span class="portal-text portal-text-{{ size }}" style="font-weight: {{ fw }};">{{ value }}</span>
+  {% endif %}
+{% endmacro %}
+
+{# Render a List widget field (lines table) #}
+{% macro render_list_field(field) %}
+  {% set ld = field.lines_data if field.lines_data is not none else (lines_data or {}) %}
+  {% set title = field.title or 'Items' %}
+  {% set icon = field.icon or 'bi-box-seam' %}
+  {% set props = field.properties or {} %}
+  {% set totals = field.totals or [] %}
+
+  {% if ld.rows %}
+  <div class="portal-card">
+    <div class="portal-card-header">
+      <h5 class="portal-card-title"><i class="bi {{ icon }}"></i> {{ title }}</h5>
+    </div>
+    <div class="portal-items">
+      <table>
+        <thead>
+          <tr>
+            {% for col in ld.columns %}
+            <th class="{% if col.widget in ['Monetary', 'Number'] %}text-right{% endif %}" style="{% if loop.first %}width: 50%;{% endif %}">
+              {{ col.label }}
+            </th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in ld.rows %}
+          <tr>
+            {% for col in ld.columns %}
+            <td class="{% if col.widget in ['Monetary', 'Number'] %}text-right{% endif %}">
+              {% set value = row.cells[col.name] %}
+              {% if col.widget == 'Monetary' %}
+                {{ currency_value(value or 0, doc.currency) }}
+              {% elif col.widget == 'Number' %}
+                {% set precision = row.precisions[col.name] if row.precisions else none %}
+                {{ format_number(value or 0, precision) }}
+              {% elif value is not none %}
+                {% if loop.first %}<div class="item-name">{{ value }}</div>{% else %}{{ value }}{% endif %}
+              {% else %}-{% endif %}
+            </td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if totals %}
+    <div class="portal-list-totals">
+      <div class="portal-list-totals-inner">
+        {% for total in totals %}
+        <div class="portal-list-total-row{% if loop.last %} portal-list-total-final{% endif %}">
+          <span class="portal-list-total-label">{{ total.label }}</span>
+          <span class="portal-list-total-value" style="{% if total.fw %}font-weight: {{ total.fw }};{% endif %}">
+            {% if total.widget == 'Monetary' %}
+              {{ currency_value(total.value or 0, doc.currency) }}
+            {% else %}
+              {{ total.value or 0 }}
+            {% endif %}
+          </span>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+  </div>
+  {% endif %}
+{% endmacro %}
+
+{# Render a single field #}
+{% macro render_field(field) %}
+  {% set props = field.properties or {} %}
+  {% set no_label = props.get('noLabel', false) %}
+  {% set widget = field.widget %}
+
+  {# List widget renders its own container, so no wrapper needed #}
+  {% if widget == 'List' %}
+    {{ render_field_value(field) }}
+  {% else %}
+  <div class="portal-field{% if no_label %} no-label{% endif %}">
+    {% if not no_label and field.label %}
+    <label class="portal-field-label">{{ field.label }}</label>
+    {% endif %}
+    <div class="portal-field-value">{{ render_field_value(field) }}</div>
+  </div>
+  {% endif %}
+{% endmacro %}
+
+{# Render a divider #}
+{% macro render_divider(node) %}
+  {% set props = node.properties or {} %}
+  {% set my = props.get('my', '1rem') %}
+  <hr class="portal-divider" style="margin-top: {{ my }}; margin-bottom: {{ my }};" />
+{% endmacro %}
+
+{# Render a column #}
+{% macro render_column(col) %}
+  {% set span = col.span or 12 %}
+  {% set props = col.properties or {} %}
+  {% set style = props.get('style', '') %}
+  {% set css_class = props.get('class', '') %}
+  <div class="portal-col portal-col-{{ span }}{% if css_class %} {{ css_class }}{% endif %}"{% if style %} style="{{ style }}"{% endif %}>
+    {% if col.title %}
+    <h6 class="portal-section-title">{{ col.title }}</h6>
+    {% endif %}
+    {% for child in col.content or [] %}
+      {{ render_node(child) }}
+    {% endfor %}
+  </div>
+{% endmacro %}
+
+{# Render a row #}
+{% macro render_row(row) %}
+  {% set props = row.properties or {} %}
+  <div class="portal-row">
+    {% for child in row.content or [] %}
+      {{ render_node(child) }}
+    {% endfor %}
+  </div>
+{% endmacro %}
+
+{# Render a card container #}
+{% macro render_card(card) %}
+  {% set props = card.properties or {} %}
+  <div class="portal-card">
+    {% if card.title %}
+    <div class="portal-card-header">
+      <h5 class="portal-card-title">
+        {% if card.icon %}<i class="bi {{ card.icon }}"></i>{% endif %}
+        {{ card.title }}
+      </h5>
+    </div>
+    {% endif %}
+    <div class="portal-card-body">
+      {% for child in card.content or [] %}
+        {{ render_node(child) }}
+      {% endfor %}
+    </div>
+  </div>
+{% endmacro %}
+
+
+{# Render totals section #}
+{% macro render_totals(node) %}
+  {% set content = node.content or [] %}
+  {% if content %}
+  <div class="portal-totals">
+    <div class="portal-totals-grid">
+      {% for field in content %}
+      {% if field.value is not none %}
+      <div class="portal-totals-row{% if loop.last %} total{% endif %}">
+        <span class="portal-totals-label">{{ field.label }}</span>
+        <span class="portal-totals-value">
+          {% if field.widget == 'Monetary' %}
+            {{ currency_value(field.value, doc.currency) }}
+          {% else %}
+            {{ field.value }}
+          {% endif %}
+        </span>
+      </div>
+      {% endif %}
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+{% endmacro %}
+
+{# Render messages section #}
+{% macro render_messages(node) %}
+  <div class="portal-card" style="margin-top: 1.25rem;">
+    <div class="portal-card-header" style="display: flex; justify-content: space-between; align-items: center;">
+      <h5 class="portal-card-title"><i class="bi bi-chat-dots"></i> Messages</h5>
+      <span class="portal-badge portal-badge-sent">{{ messages|length if messages else 0 }} messages</span>
+    </div>
+    <div class="portal-card-body">
+      {# Message Compose Form #}
+      <form id="portal-message-form" class="portal-message-form" data-model="{{ current_template.model }}" data-document="{{ doc.id }}">
+        <div style="display: flex; gap: 0.75rem; align-items: flex-start;">
+          <div class="portal-avatar" style="flex-shrink: 0;">
+            <i class="bi bi-person-circle" style="font-size: 2rem; color: var(--portal-text-muted);"></i>
+          </div>
+          <div style="flex: 1;">
+            <textarea
+              name="message"
+              class="portal-message-input"
+              placeholder="Write a message..."
+              rows="2"
+              style="width: 100%; padding: 0.75rem; border: 1px solid var(--portal-border); border-radius: 6px; font-size: 0.875rem; resize: vertical; min-height: 60px; background: var(--portal-surface); color: var(--portal-text);"
+            ></textarea>
+            <div style="margin-top: 0.5rem; display: flex; justify-content: flex-end;">
+              <button type="submit" class="portal-btn portal-btn-primary" style="padding: 0.375rem 1rem;">
+                <i class="bi bi-send"></i> Send
+              </button>
+            </div>
+          </div>
+        </div>
+      </form>
+
+      {# Messages List #}
+      <div class="portal-messages" style="margin-top: 1.5rem;">
+        {% if messages %}
+          {% for msg in messages %}
+          <div class="portal-message" style="display: flex; gap: 0.75rem; padding: 1rem 0; border-top: 1px solid var(--portal-border);">
+            <div class="portal-avatar" style="flex-shrink: 0;">
+              <i class="bi bi-person-circle" style="font-size: 2rem; color: var(--portal-text-muted);"></i>
+            </div>
+            <div style="flex: 1; min-width: 0;">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.25rem;">
+                <span style="font-weight: 600; font-size: 0.875rem; color: var(--portal-heading);">
+                  {{ msg.author.name if msg.author else msg.from_email or 'System' }}
+                </span>
+                <span style="font-size: 0.75rem; color: var(--portal-text-muted);">
+                  {{ msg.created_date.strftime('%b %d, %Y at %H:%M') if msg.created_date else '' }}
+                </span>
+              </div>
+              <div style="font-size: 0.875rem; color: var(--portal-text); line-height: 1.5;">
+                {% if msg.message_type == 'Tracking' %}
+                  <span style="font-style: italic; color: var(--portal-text-muted);">{{ msg.content|safe }}</span>
+                {% else %}
+                  {{ msg.content|safe }}
+                {% endif %}
+              </div>
+              {% if msg.message_type == 'Note' %}
+              <span class="portal-badge portal-badge-draft" style="margin-top: 0.5rem;">Internal Note</span>
+              {% endif %}
+            </div>
+          </div>
+          {% endfor %}
+        {% else %}
+          <div style="text-align: center; padding: 2rem 1rem; color: var(--portal-text-muted);">
+            <i class="bi bi-chat" style="font-size: 2rem; opacity: 0.5;"></i>
+            <p style="margin: 0.5rem 0 0; font-size: 0.875rem;">No messages yet. Start the conversation!</p>
+          </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+{% endmacro %}
+
+{# Main node dispatcher #}
+{% macro render_node(node) %}
+  {% if node is mapping %}
+    {% set node_type = node.type %}
+    {% if node_type == 'field' %}
+      {{ render_field(node) }}
+    {% elif node_type == 'row' %}
+      {{ render_row(node) }}
+    {% elif node_type == 'column' %}
+      {{ render_column(node) }}
+    {% elif node_type == 'divider' %}
+      {{ render_divider(node) }}
+    {% elif node_type == 'card' %}
+      {{ render_card(node) }}
+    {% elif node_type == 'totals' %}
+      {{ render_totals(node) }}
+    {% elif node_type == 'messages' %}
+      {{ render_messages(node) }}
+    {% endif %}
+  {% elif node is iterable and node is not string %}
+    {% for child in node %}
+      {{ render_node(child) }}
+    {% endfor %}
+  {% endif %}
+{% endmacro %}
+
+{# ===== Main Content ===== #}
+
+{# Render the processed arch #}
+{% set arch = vd.arch or [] %}
+{% for node in arch %}
+  {{ render_node(node) }}
+{% endfor %}
+
+{# Signature Modal - rendered when document is in Draft/Quote state #}
+{% if doc.state in ('Draft', 'Quote') %}
+<div id="sign-modal" class="portal-modal" style="display: none;">
+  <div class="portal-modal-backdrop" onclick="closeSignModal()"></div>
+  <div class="portal-modal-content">
+    <div class="portal-modal-header">
+      <h3 class="portal-modal-title">Accept & Sign</h3>
+      <button type="button" class="portal-modal-close" onclick="closeSignModal()">&times;</button>
+    </div>
+    <div class="portal-modal-body">
+      <div class="portal-sign-document">
+        <div class="portal-sign-doc-name">{{ doc.name or doc.number or 'Document' }}</div>
+        {% if doc.total or doc.total_amount %}
+        <div class="portal-sign-doc-amount">{{ currency_value(doc.total or doc.total_amount, doc.currency) }}</div>
+        {% endif %}
+      </div>
+
+      <form id="signature-form">
+        <input type="hidden" id="sign-method" name="method" value="action_confirm">
+        <div class="portal-sign-field">
+          <label for="signed_by">Your Name</label>
+          <input type="text" id="signed_by" name="signed_by" value="{{ contact.name if contact else '' }}" required placeholder="Enter your full name" />
+        </div>
+
+        <div class="portal-sign-field">
+          <label>Signature</label>
+          <div class="portal-sign-canvas-container">
+            <canvas id="signature-canvas"></canvas>
+            <button type="button" id="clear-signature" class="portal-btn portal-btn-secondary">
+              <i class="bi bi-eraser"></i> Clear
+            </button>
+          </div>
+          <p class="portal-sign-hint">Draw your signature using your mouse or finger</p>
+        </div>
+
+        <div class="portal-sign-terms">
+          <label class="portal-sign-checkbox">
+            <input type="checkbox" id="accept-terms" required />
+            <span>I agree to the terms and confirm I am authorized to sign on behalf of <strong>{{ contact.name if contact else 'my company' }}</strong>.</span>
+          </label>
+        </div>
+
+        <div id="sign-error" class="portal-sign-error" style="display: none;"></div>
+      </form>
+    </div>
+    <div class="portal-modal-footer">
+      <button type="button" class="portal-btn portal-btn-secondary" onclick="closeSignModal()">Cancel</button>
+      <button type="button" class="portal-btn portal-btn-success" id="submit-signature" onclick="submitSignature()">
+        <i class="bi bi-check-lg"></i> Accept & Sign
+      </button>
+    </div>
+  </div>
+</div>
+
+<style>
+  .portal-modal { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; }
+  .portal-modal-backdrop { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); }
+  .portal-modal-content { position: relative; background: var(--portal-surface); border-radius: var(--portal-radius); max-width: 480px; width: 90%; max-height: 90vh; overflow-y: auto; box-shadow: 0 10px 40px rgba(0,0,0,0.2); }
+  .portal-modal-header { display: flex; justify-content: space-between; align-items: center; padding: 1rem 1.25rem; border-bottom: 1px solid var(--portal-border); }
+  .portal-modal-title { margin: 0; font-size: 1.125rem; font-weight: 600; color: var(--portal-heading); }
+  .portal-modal-close { background: none; border: none; font-size: 1.5rem; color: var(--portal-text-muted); cursor: pointer; padding: 0; line-height: 1; }
+  .portal-modal-close:hover { color: var(--portal-heading); }
+  .portal-modal-body { padding: 1.25rem; }
+  .portal-modal-footer { display: flex; justify-content: flex-end; gap: 0.75rem; padding: 1rem 1.25rem; border-top: 1px solid var(--portal-border); }
+  .portal-sign-document { background: var(--portal-background); border-radius: 6px; padding: 1rem; margin-bottom: 1.25rem; display: flex; justify-content: space-between; align-items: center; }
+  .portal-sign-doc-name { font-weight: 600; color: var(--portal-heading); }
+  .portal-sign-doc-amount { font-size: 1.125rem; font-weight: 600; color: var(--portal-heading); }
+  .portal-sign-field { margin-bottom: 1rem; }
+  .portal-sign-field label { display: block; font-size: 0.8125rem; font-weight: 500; color: var(--portal-text); margin-bottom: 0.375rem; }
+  .portal-sign-field input[type="text"] { width: 100%; padding: 0.625rem 0.75rem; font-size: 0.875rem; border: 1px solid var(--portal-border); border-radius: 6px; background: var(--portal-surface); color: var(--portal-text); }
+  .portal-sign-field input[type="text"]:focus { outline: none; border-color: var(--portal-accent); }
+  .portal-sign-canvas-container { position: relative; border: 1px solid var(--portal-border); border-radius: 6px; background: #fff; }
+  #signature-canvas { display: block; width: 100%; height: 120px; cursor: crosshair; touch-action: none; }
+  #clear-signature { position: absolute; top: 0.375rem; right: 0.375rem; padding: 0.25rem 0.5rem; font-size: 0.75rem; }
+  .portal-sign-hint { font-size: 0.75rem; color: var(--portal-text-muted); margin: 0.375rem 0 0; }
+  .portal-sign-terms { padding: 0.75rem; background: var(--portal-background); border-radius: 6px; }
+  .portal-sign-checkbox { display: flex; gap: 0.5rem; font-size: 0.8125rem; color: var(--portal-text); cursor: pointer; }
+  .portal-sign-checkbox input { flex-shrink: 0; margin-top: 0.125rem; accent-color: var(--portal-accent, #1a1a1a); }
+  .portal-sign-error { margin-top: 1rem; padding: 0.75rem; background: #fef2f2; border: 1px solid #fecaca; border-radius: 6px; color: #dc2626; font-size: 0.8125rem; display: flex; align-items: center; gap: 0.5rem; }
+  .portal-sign-error::before { content: '\F33A'; font-family: 'bootstrap-icons'; font-size: 1rem; }
+</style>
+{% endif %}
+
+{# Detail page styles #}
+<style>
+  /* Field styles */
+  .portal-field { margin-bottom: 0.75rem; }
+  .portal-field.no-label { margin-bottom: 0.75rem; margin-top: -0.5rem; }
+  .portal-field-label { display: block; font-size: 0.75rem; font-weight: 500; color: var(--portal-text-muted); margin-bottom: 0.25rem; text-transform: uppercase; letter-spacing: 0.025em; }
+  .portal-field-value { font-size: 0.875rem; color: var(--portal-text); }
+  .portal-field-empty { color: var(--portal-text-muted); }
+
+  /* Text sizes */
+  .portal-text-sm { font-size: 0.75rem; }
+  .portal-text-md { font-size: 0.875rem; }
+  .portal-text-lg { font-size: 1.125rem; }
+  .portal-text-xl { font-size: 1.5rem; }
+
+  /* Row/Column grid */
+  .portal-row { display: flex; flex-wrap: wrap; margin-bottom: 1rem; }
+  .portal-col { padding: 0 0.75rem; }
+  .portal-col:first-child { padding-left: 0; }
+  .portal-col:last-child { padding-right: 0; }
+  .portal-col-1 { width: 8.333%; }
+  .portal-col-2 { width: 16.667%; }
+  .portal-col-3 { width: 25%; }
+  .portal-col-4 { width: 33.333%; }
+  .portal-col-5 { width: 41.667%; }
+  .portal-col-6 { width: 50%; }
+  .portal-col-7 { width: 58.333%; }
+  .portal-col-8 { width: 66.667%; }
+  .portal-col-9 { width: 75%; }
+  .portal-col-10 { width: 83.333%; }
+  .portal-col-11 { width: 91.667%; }
+  .portal-col-12 { width: 100%; }
+
+  /* Section title */
+  .portal-section-title { font-size: 0.875rem; font-weight: 600; color: var(--portal-heading); margin: 0 0 0.75rem; padding-bottom: 0.5rem; border-bottom: 1px solid var(--portal-border); }
+
+  /* Divider */
+  .portal-divider { border: none; border-top: 1px solid var(--portal-border); margin: 1rem 0; }
+
+  /* HTML content */
+  .portal-html-content { line-height: 1.6; }
+  .portal-html-content p { margin: 0 0 0.5rem; }
+
+  /* Badge colors */
+  .portal-badge-gray { background: #f3f4f6; color: #374151; }
+  .portal-badge-green { background: #dcfce7; color: #166534; }
+  .portal-badge-teal { background: #ccfbf1; color: #0f766e; }
+  .portal-badge-blue { background: #dbeafe; color: #1e40af; }
+  .portal-badge-orange { background: #ffedd5; color: #c2410c; }
+  .portal-badge-red { background: #fee2e2; color: #dc2626; }
+
+  /* List totals (inside card) */
+  .portal-list-totals { padding: 1rem 1.25rem; border-top: 1px solid var(--portal-border); background: var(--portal-background); display: flex; justify-content: flex-end; }
+  .portal-list-totals-inner { min-width: 200px; }
+  .portal-list-total-row { display: flex; justify-content: space-between; padding: 0.375rem 0; font-size: 0.875rem; gap: 2rem; }
+  .portal-list-total-label { color: var(--portal-text-muted); }
+  .portal-list-total-value { color: var(--portal-text); text-align: right; }
+  .portal-list-total-final { border-top: 1px solid var(--portal-border); margin-top: 0.5rem; padding-top: 0.75rem; font-size: 1rem; }
+  .portal-list-total-final .portal-list-total-label { color: var(--portal-heading); }
+
+  /* Responsive */
+  @media (max-width: 768px) {
+    .portal-row { flex-direction: column; }
+    .portal-col { width: 100% !important; padding: 0; margin-bottom: 1rem; }
+  }
+</style>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  // Message form handling
+  const form = document.getElementById('portal-message-form');
+  if (form) {
+    form.addEventListener('submit', async function(e) {
+      e.preventDefault();
+      const textarea = form.querySelector('textarea[name="message"]');
+      const message = textarea.value.trim();
+      if (!message) return;
+
+      const model = form.dataset.model;
+      const document_id = form.dataset.document;
+      const submitBtn = form.querySelector('button[type="submit"]');
+
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = '<i class="bi bi-hourglass-split"></i> Sending...';
+
+      try {
+        const response = await fetch('/portal/message', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model, document: parseInt(document_id), message })
+        });
+
+        if (response.ok) {
+          window.fullfinity?.toast?.success('Message sent successfully');
+          window.location.reload();
+        } else {
+          const error = await response.json();
+          window.fullfinity?.toast?.error(error.details || error.detail || 'Failed to send message');
+        }
+      } catch (err) {
+        window.fullfinity?.toast?.error('Failed to send message. Please try again.');
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = '<i class="bi bi-send"></i> Send';
+      }
+    });
+  }
+
+  // Signature canvas setup
+  const canvas = document.getElementById('signature-canvas');
+  if (canvas) {
+    const ctx = canvas.getContext('2d');
+    let isDrawing = false;
+    let lastX = 0;
+    let lastY = 0;
+
+    function resizeCanvas() {
+      const rect = canvas.getBoundingClientRect();
+      canvas.width = rect.width * window.devicePixelRatio;
+      canvas.height = rect.height * window.devicePixelRatio;
+      ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+      ctx.strokeStyle = '#1a1a1a';
+      ctx.lineWidth = 2;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+    }
+    resizeCanvas();
+
+    function getPos(e) {
+      const rect = canvas.getBoundingClientRect();
+      const x = (e.touches ? e.touches[0].clientX : e.clientX) - rect.left;
+      const y = (e.touches ? e.touches[0].clientY : e.clientY) - rect.top;
+      return { x, y };
+    }
+
+    function startDrawing(e) {
+      isDrawing = true;
+      const pos = getPos(e);
+      lastX = pos.x;
+      lastY = pos.y;
+    }
+
+    function draw(e) {
+      if (!isDrawing) return;
+      e.preventDefault();
+      const pos = getPos(e);
+      ctx.beginPath();
+      ctx.moveTo(lastX, lastY);
+      ctx.lineTo(pos.x, pos.y);
+      ctx.stroke();
+      lastX = pos.x;
+      lastY = pos.y;
+    }
+
+    function stopDrawing() { isDrawing = false; }
+
+    canvas.addEventListener('mousedown', startDrawing);
+    canvas.addEventListener('mousemove', draw);
+    canvas.addEventListener('mouseup', stopDrawing);
+    canvas.addEventListener('mouseout', stopDrawing);
+    canvas.addEventListener('touchstart', startDrawing);
+    canvas.addEventListener('touchmove', draw);
+    canvas.addEventListener('touchend', stopDrawing);
+
+    document.getElementById('clear-signature').addEventListener('click', function() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    });
+  }
+});
+
+function openSignModal(method) {
+  const modal = document.getElementById('sign-modal');
+  const methodInput = document.getElementById('sign-method');
+  if (!modal || !methodInput) {
+    if (window.fullfinity?.toast?.error) {
+      window.fullfinity.toast.error('Signing is not available for this document');
+    } else {
+      alert('Signing is not available for this document. It may have already been signed or confirmed.');
+    }
+    return;
+  }
+  methodInput.value = method || 'action_confirm';
+  modal.style.display = 'flex';
+  // Resize canvas after modal is visible
+  setTimeout(function() {
+    const canvas = document.getElementById('signature-canvas');
+    if (canvas) {
+      const ctx = canvas.getContext('2d');
+      const rect = canvas.getBoundingClientRect();
+      canvas.width = rect.width * window.devicePixelRatio;
+      canvas.height = rect.height * window.devicePixelRatio;
+      ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+      ctx.strokeStyle = '#1a1a1a';
+      ctx.lineWidth = 2;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+    }
+  }, 10);
+}
+
+function closeSignModal() {
+  const modal = document.getElementById('sign-modal');
+  if (modal) modal.style.display = 'none';
+}
+
+function showSignError(message) {
+  const errorDiv = document.getElementById('sign-error');
+  if (errorDiv) {
+    errorDiv.textContent = message;
+    errorDiv.style.display = 'flex';
+  }
+}
+
+function hideSignError() {
+  const errorDiv = document.getElementById('sign-error');
+  if (errorDiv) errorDiv.style.display = 'none';
+}
+
+async function submitSignature() {
+  const signedBy = document.getElementById('signed_by').value.trim();
+  const acceptTerms = document.getElementById('accept-terms').checked;
+  const canvas = document.getElementById('signature-canvas');
+  const submitBtn = document.getElementById('submit-signature');
+  const method = document.getElementById('sign-method').value;
+
+  hideSignError();
+
+  if (!signedBy) { showSignError('Please enter your name'); return; }
+  if (!acceptTerms) { showSignError('Please accept the terms to continue'); return; }
+
+  // Convert canvas to base64 in expected format: filename;data:mime;base64,data
+  const dataUrl = canvas.toDataURL('image/png');
+  const signature = 'signature.png;' + dataUrl;
+
+  submitBtn.disabled = true;
+  submitBtn.innerHTML = '<i class="bi bi-hourglass-split"></i> Processing...';
+
+  try {
+    const signUrl = window.location.pathname + '/sign/confirm';
+    const response = await fetch(signUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ signed_by: signedBy, signature: signature, method: method })
+    });
+
+    const result = await response.json();
+    if (result.success) {
+      // Handle payment redirect (from action_accept_and_pay)
+      if (result.redirect_url) {
+        window.fullfinity?.toast?.success('Order accepted! Redirecting to payment...');
+        window.location.href = result.redirect_url;
+        return;
+      }
+
+      // Handle payment selection (multiple providers)
+      if (result.payment_selection) {
+        closeSignModal();
+        window.fullfinity?.toast?.success('Order accepted!');
+        // Store payment selection data and show payment modal
+        window._pendingPaymentSelection = result.payment_selection;
+        showPaymentSelectionModal(result.payment_selection);
+        return;
+      }
+
+      // Standard success - just reload
+      window.fullfinity?.toast?.success('Document signed successfully');
+      window.location.reload();
+    } else {
+      showSignError(result.details || result.detail || 'Failed to sign document');
+      submitBtn.disabled = false;
+      submitBtn.innerHTML = '<i class="bi bi-check-lg"></i> Accept & Sign';
+    }
+  } catch (err) {
+    showSignError('Unable to connect. Please check your connection and try again.');
+    submitBtn.disabled = false;
+    submitBtn.innerHTML = '<i class="bi bi-check-lg"></i> Accept & Sign';
+  }
+}
+
+function showPaymentSelectionModal(paymentData) {
+  // Create and show a simple payment selection modal
+  const integrations = paymentData.integrations || [];
+  const amount = paymentData.amount || 0;
+  const currency = paymentData.currency || '';
+  const documentId = paymentData.document_id;
+  const documentModel = paymentData.document_model;
+
+  let optionsHtml = integrations.map(p => `
+    <button class="portal-btn portal-btn-secondary portal-btn-block" style="margin-bottom: 0.5rem;"
+            onclick="selectPaymentProvider(${p.id}, ${documentId}, '${documentModel}', ${amount})">
+      <i class="bi bi-credit-card"></i> ${p.display_name || p.name}
+    </button>
+  `).join('');
+
+  const modalHtml = `
+    <div id="payment-select-modal" class="portal-modal" style="display: flex;">
+      <div class="portal-modal-backdrop" onclick="closePaymentSelectModal()"></div>
+      <div class="portal-modal-content" style="max-width: 400px;">
+        <div class="portal-modal-header">
+          <h3 class="portal-modal-title">Select Payment Method</h3>
+          <button type="button" class="portal-modal-close" onclick="closePaymentSelectModal()">&times;</button>
+        </div>
+        <div class="portal-modal-body">
+          <p style="margin-bottom: 1rem; color: var(--portal-text-muted);">
+            Amount: <strong>${currency} ${amount.toFixed(2)}</strong>
+          </p>
+          <div class="payment-providers">
+            ${optionsHtml}
+          </div>
+        </div>
+        <div class="portal-modal-footer">
+          <button type="button" class="portal-btn portal-btn-secondary" onclick="closePaymentSelectModal()">
+            Pay Later
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  document.body.insertAdjacentHTML('beforeend', modalHtml);
+}
+
+function closePaymentSelectModal() {
+  const modal = document.getElementById('payment-select-modal');
+  if (modal) modal.remove();
+  // Reload to show updated state
+  window.location.reload();
+}
+
+async function selectPaymentProvider(integrationId, documentId, documentModel, amount) {
+  const buttons = document.querySelectorAll('#payment-select-modal .portal-btn');
+  buttons.forEach(btn => btn.disabled = true);
+
+  try {
+    // Get signature data from pending payment selection (for Accept & Pay flow)
+    const pendingData = window._pendingPaymentSelection || {};
+    const signatureData = pendingData.signature_data;
+
+    const payload = {
+      integration_id: integrationId,
+      document_id: documentId,
+      model: documentModel,
+      amount: amount,
+    };
+
+    // Include signature data as pending_action_data for SaleOrder confirmation
+    if (signatureData) {
+      payload.pending_action_data = { signature_data: signatureData };
+    }
+
+    const response = await fetch('/api/online_payment/initiate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+
+    const result = await response.json();
+    if (!response.ok) {
+      throw new Error(result.detail || 'Failed to initiate payment');
+    }
+
+    const redirectUrl = result.redirect_url || result.checkout_url;
+    if (redirectUrl) {
+      window.location.href = redirectUrl;
+      return;
+    }
+
+    // For other types, close and reload
+    closePaymentSelectModal();
+  } catch (err) {
+    window.fullfinity?.toast?.error(err.message || 'Payment failed');
+    buttons.forEach(btn => btn.disabled = false);
+  }
+}
+</script>

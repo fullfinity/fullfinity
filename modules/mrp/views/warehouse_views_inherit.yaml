@@ -1,0 +1,74 @@
+# Extend Warehouse form to show manufacturing fields
+- data_type: UiView
+  name: Warehouse Form (Manufacturing)
+  identifier: warehouse_form_view_mrp_ext
+  type: Form
+  model: Warehouse
+  inherited_view: warehouse_form_view
+  arch:
+    operations:
+    # Add production location after contact field
+    - action: add
+      target:
+        field: contact
+      position: after
+      value:
+        type: field
+        name: location_production
+        properties:
+          widget: DataCombo
+          label: Production Location
+          readonly: true
+    # Add manufacturing steps to the Shipments tab
+    - action: add
+      target:
+        tab: Shipments
+      position: inside
+      value:
+        type: row
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: manufacturing_steps
+            properties:
+              widget: RadioCards
+              label: Manufacturing
+              columns: 1
+              choices:
+              - label: Direct
+                value: Direct
+                description: Pick components straight to production
+                icon: ArrowRight
+              - label: Two-Step
+                value: Two-Step
+                description: Pick to staging area, then to production
+                icon: ArrowRightCircle
+              - label: Three-Step
+                value: Three-Step
+                description: Pick, QC inspection, then to production
+                icon: GitBranch
+    # Add manufacturing locations to the Locations tab
+    - action: add
+      target:
+        tab: Locations
+      position: inside
+      value:
+        type: row
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: location_pre_production
+            properties:
+              widget: DataCombo
+              label: Pre-Production
+              visible: Q(manufacturing_steps__in=['Two-Step','Three-Step'])
+          - type: field
+            name: location_pick_qc
+            properties:
+              widget: DataCombo
+              label: Pick QC
+              visible: Q(manufacturing_steps='Three-Step')

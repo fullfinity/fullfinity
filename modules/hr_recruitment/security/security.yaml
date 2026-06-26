@@ -1,0 +1,131 @@
+# Recruitment is HR-operated: HR Assistant runs the pipeline, HR Manager configures
+# stages. Regular employees (hr_user) have no access to applicants.
+
+# --- RecruitmentStage (config) ---
+- data_type: ModelAccess
+  name: Recruitment Stage Access (HR Assistant)
+  identifier: hr_recruitment_stage_assistant_access
+  model: RecruitmentStage
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: hr_assistant
+- data_type: ModelAccess
+  name: Recruitment Stage Access (HR Manager)
+  identifier: hr_recruitment_stage_manager_access
+  model: RecruitmentStage
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: hr_manager
+
+# --- Applicant (operate) ---
+- data_type: ModelAccess
+  name: Applicant Access (HR Assistant)
+  identifier: hr_applicant_assistant_access
+  model: Applicant
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: hr_assistant
+- data_type: ModelAccess
+  name: Applicant Access (HR Manager)
+  identifier: hr_applicant_manager_access
+  model: Applicant
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: hr_manager
+
+# --- FkJobPositionInterviewer (join) ---
+- data_type: ModelAccess
+  name: Job Position Interviewer Access (HR Assistant)
+  identifier: hr_job_interviewer_assistant_access
+  model: FkJobPositionInterviewer
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: hr_assistant
+
+# --- Interview scorecards: the interviewer fills their own; HR manages all ---
+- data_type: ModelAccess
+  name: Interview Scorecard Access (Employee)
+  identifier: hr_scorecard_user_access
+  model: InterviewScorecard
+  read_perm: true
+  write_perm: true
+  group: hr_user
+- data_type: ModelAccess
+  name: Interview Scorecard Access (HR Assistant)
+  identifier: hr_scorecard_assistant_access
+  model: InterviewScorecard
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: hr_assistant
+- data_type: ModelAccess
+  name: Scorecard Answer Access (Employee)
+  identifier: hr_scorecard_answer_user_access
+  model: InterviewScorecardAnswer
+  read_perm: true
+  write_perm: true
+  group: hr_user
+- data_type: ModelAccess
+  name: Scorecard Answer Access (HR Assistant)
+  identifier: hr_scorecard_answer_assistant_access
+  model: InterviewScorecardAnswer
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: hr_assistant
+- data_type: ModelAccess
+  name: Interview Scorecard Wizard Access (Employee)
+  identifier: hr_scorecard_wizard_user_access
+  model: InterviewScorecardWizard
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  group: hr_user
+
+# --- Record rules: interviewers see/fill only their own scorecards; HR all ---
+- data_type: RecordRule
+  identifier: hr_scorecard_own_rule
+  name: 'Scorecard: own (interviewer)'
+  model: InterviewScorecard
+  groups: [hr_user]
+  rule: Q(interviewer__user__id__eq=uid)
+  read_perm: true
+  write_perm: true
+- data_type: RecordRule
+  identifier: hr_scorecard_all_rule
+  name: 'Scorecard: HR sees all'
+  model: InterviewScorecard
+  groups: [hr_assistant]
+  rule: Q(id__gte=0)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+- data_type: RecordRule
+  identifier: hr_scorecard_answer_own_rule
+  name: 'Scorecard Answer: own (interviewer)'
+  model: InterviewScorecardAnswer
+  groups: [hr_user]
+  rule: Q(scorecard__interviewer__user__id__eq=uid)
+  read_perm: true
+  write_perm: true
+- data_type: RecordRule
+  identifier: hr_scorecard_answer_all_rule
+  name: 'Scorecard Answer: HR sees all'
+  model: InterviewScorecardAnswer
+  groups: [hr_assistant]
+  rule: Q(id__gte=0)
+  read_perm: true
+  write_perm: true
+  create_perm: true

@@ -1,0 +1,94 @@
+# === POS Sales Analysis Pivot ===
+- data_type: UiView
+  name: pos_reports_pivot_view
+  identifier: pos_reports_pivot_view
+  type: Pivot
+  model: PosSaleLine
+  arch:
+  - row_fields:
+    - field: product_variant
+    measures:
+    - Sum_of_subtotal
+    - Sum_of_qty
+    - Count
+    heatmap: true
+
+# === POS Sales Analysis Chart ===
+- data_type: UiView
+  name: pos_reports_chart_view
+  identifier: pos_reports_chart_view
+  type: Chart
+  model: PosSaleLine
+  arch: []
+
+# === POS Sales Analysis Search ===
+- data_type: UiView
+  name: pos_reports_search_view
+  identifier: pos_reports_search_view
+  type: Search
+  model: PosSaleLine
+  arch:
+  # --- Filters ---
+  - type: filter
+    identifier: pos_reports_my_sales
+    description: My Sales
+    filter: (Q(cashier__id=uid))
+  - type: filter
+    identifier: pos_reports_sales_only
+    description: Sales (exclude refunds)
+    filter: (Q(sale_is_refund__neq=True))
+  - type: filter
+    identifier: pos_reports_this_month
+    description: This Month
+    filter: (Q(sale_date__gte=D('start_of_month', 0)))
+  - type: filter
+    identifier: pos_reports_this_quarter
+    description: This Quarter
+    filter: (Q(sale_date__gte=D('start_of_quarter', 0)))
+  - type: filter
+    identifier: pos_reports_this_year
+    description: This Year
+    filter: (Q(sale_date__gte=D('start_of_year', 0)))
+  # --- Browse Panels ---
+  - type: browsepanel
+    name: cashier
+    description: Cashier
+  - type: browsepanel
+    name: register
+    description: Register
+  - type: browsepanel
+    name: product_category
+    description: Product Category
+  # --- Group By ---
+  - type: group
+    name: product_variant
+    description: Product
+    identifier: pos_reports_product
+  - type: group
+    name: product_category
+    description: Product Category
+    identifier: pos_reports_category
+  - type: group
+    name: cashier
+    description: Cashier
+    identifier: pos_reports_cashier
+  - type: group
+    name: sale_contact
+    description: Customer
+    identifier: pos_reports_customer
+  - type: group
+    name: register
+    description: Register
+    identifier: pos_reports_register
+  - type: group
+    name: sale_date:month
+    description: Month
+    identifier: pos_reports_month
+  - type: group
+    name: sale_date:quarter
+    description: Quarter
+    identifier: pos_reports_quarter
+  - type: group
+    name: sale_date:year
+    description: Year
+    identifier: pos_reports_year

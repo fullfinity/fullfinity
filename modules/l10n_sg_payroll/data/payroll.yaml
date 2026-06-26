@@ -1,0 +1,45 @@
+# Illustrative Singapore resident tax + CPF (under 55) — verify before production.
+- {data_type: TaxBracketTable, identifier: l10n_sg_tax, name: Singapore Income Tax, code: sg_tax}
+- {data_type: TaxBracket, identifier: l10n_sg_tax_1, table: l10n_sg_tax, from_amount: 0, to_amount: 20000, rate: 0, sequence: 10}
+- {data_type: TaxBracket, identifier: l10n_sg_tax_2, table: l10n_sg_tax, from_amount: 20000, to_amount: 30000, rate: 2, sequence: 20}
+- {data_type: TaxBracket, identifier: l10n_sg_tax_3, table: l10n_sg_tax, from_amount: 30000, to_amount: 40000, rate: 3.5, sequence: 30}
+- {data_type: TaxBracket, identifier: l10n_sg_tax_4, table: l10n_sg_tax, from_amount: 40000, to_amount: 80000, rate: 7, sequence: 40}
+- {data_type: TaxBracket, identifier: l10n_sg_tax_5, table: l10n_sg_tax, from_amount: 80000, to_amount: 120000, rate: 11.5, sequence: 50}
+- {data_type: TaxBracket, identifier: l10n_sg_tax_6, table: l10n_sg_tax, from_amount: 120000, to_amount: 0, rate: 15, sequence: 60}
+- {data_type: SalaryStructure, identifier: l10n_sg_structure, name: Singapore Standard}
+- data_type: SalaryComponent
+  identifier: l10n_sg_basic
+  structure: l10n_sg_structure
+  name: Salary
+  code: basic
+  component_type: Base
+  amount_type: Code
+  formula: "wage * paid_days / working_days"
+  sequence: 10
+- data_type: SalaryComponent
+  identifier: l10n_sg_tax_comp
+  structure: l10n_sg_structure
+  name: Income Tax
+  code: tax
+  component_type: Deduction
+  amount_type: Code
+  formula: "sg_tax(wage * 12) / 12"
+  sequence: 20
+- data_type: SalaryComponent
+  identifier: l10n_sg_cpf_emp
+  structure: l10n_sg_structure
+  name: CPF (Employee)
+  code: cpf_emp
+  component_type: Deduction
+  amount_type: Code
+  formula: "min(basic, 6800) * 0.20"
+  sequence: 30
+- data_type: SalaryComponent
+  identifier: l10n_sg_cpf_er
+  structure: l10n_sg_structure
+  name: CPF (Employer)
+  code: cpf_er
+  component_type: Employer Contribution
+  amount_type: Code
+  formula: "min(basic, 6800) * 0.17"
+  sequence: 40

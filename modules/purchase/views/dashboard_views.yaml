@@ -1,0 +1,109 @@
+- depends:
+  - ../security/security.yaml
+  data_type: UiView
+  name: Home Dashboard - Purchase
+  identifier: home_dashboard_purchase
+  type: Dashboard
+  model: DashboardPreference
+  inherited_view: home_dashboard_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: dashboard_core_kpis
+      position: after
+      value:
+        type: row
+        anchor: dashboard_purchase_kpis
+        content:
+        - type: column
+          span: 3
+          content:
+          - type: widget
+            widget: KPICard
+            groups:
+            - purchase_user_group
+            properties:
+              title: RFQs
+              model: PurchaseOrder
+              mode: count
+              filter: (Q(state='RFQ') | Q(state='Sent'))
+              label: RFQs
+              icon: FileQuestion
+              color: blue
+              action: purchase_rfq_action
+        - type: column
+          span: 3
+          content:
+          - type: widget
+            widget: KPICard
+            groups:
+            - purchase_user_group
+            properties:
+              title: Purchase Orders
+              model: PurchaseOrder
+              mode: count
+              filter: (Q(state='Purchase Order'))
+              label: To Receive
+              icon: Truck
+              color: teal
+              action: purchase_order_action
+        - type: column
+          span: 3
+          content:
+          - type: widget
+            widget: KPICard
+            groups:
+            - purchase_user_group
+            properties:
+              title: To Bill
+              model: PurchaseOrder
+              mode: count
+              filter: (Q(bill_status='To Bill'))
+              label: To Bill
+              icon: Receipt
+              color: orange
+              action: purchase_order_action
+    - action: add
+      target:
+        anchor: dashboard_purchase_kpis
+      position: after
+      value:
+        type: row
+        anchor: dashboard_purchase_charts
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: widget
+            widget: Chart
+            groups:
+            - purchase_user_group
+            properties:
+              title: Monthly Purchase Spend
+              model: PurchaseOrder
+              chartType: bar
+              groupBy:
+                field: date
+                interval: month
+              mode: sum
+              measure: total
+              format: currency
+              filter: (Q(state__in=['Purchase Order','Done']))
+        - type: column
+          span: 6
+          content:
+          - type: widget
+            widget: Chart
+            groups:
+            - purchase_user_group
+            properties:
+              title: Spend by Vendor
+              model: PurchaseOrder
+              chartType: bar
+              groupBy:
+                field: vendor
+              mode: sum
+              measure: total
+              format: currency
+              filter: (Q(state__in=['Purchase Order','Done']))

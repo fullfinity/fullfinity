@@ -1,0 +1,257 @@
+# Work Order - List View
+- data_type: UiView
+  name: work_order_list_view
+  identifier: work_order_list_view
+  type: List
+  model: WorkOrder
+  arch:
+  - content:
+    - type: field
+      name: name
+    - type: field
+      name: mo_name
+    - type: field
+      name: product
+    - type: field
+      name: work_center
+    - type: field
+      name: quantity
+    - type: field
+      name: expected_duration
+    - type: field
+      name: actual_duration
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        colors:
+          Pending: gray
+          Ready: blue
+          In Progress: orange
+          Done: green
+          Cancelled: red
+
+# Work Order - Kanban View
+- data_type: UiView
+  name: work_order_kanban_view
+  identifier: work_order_kanban_view
+  type: Kanban
+  model: WorkOrder
+  arch:
+  - group_by: state
+    type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: Text
+          size: sm
+          fw: '600'
+      - type: field
+        name: work_center
+        properties:
+          widget: Text
+          size: xs
+          c: dimmed
+      - type: field
+        name: mo_name
+        properties:
+          widget: Text
+          size: xs
+      - type: field
+        name: expected_duration
+        properties:
+          widget: Text
+          size: xs
+          c: dimmed
+
+# Work Order - Form View
+- data_type: UiView
+  name: work_order_form_view
+  identifier: work_order_form_view
+  type: Form
+  model: WorkOrder
+  arch:
+  - type: actionButton
+    properties:
+      label: Start
+      icon: Play
+      variant: primary
+      method: action_start
+      visible: Q(state__in=['Pending','Ready'])
+  - type: actionButton
+    properties:
+      label: Pause
+      icon: Pause
+      variant: default
+      method: action_pause
+      visible: Q(state='In Progress')
+  - type: actionButton
+    properties:
+      label: Resume
+      icon: Play
+      variant: primary
+      method: action_resume
+      visible: Q(state='Paused')
+  - type: actionButton
+    properties:
+      label: Done
+      icon: CircleCheck
+      variant: primary
+      method: action_done
+      visible: Q(state__in=['In Progress','Paused'])
+  - type: actionButton
+    properties:
+      label: Cancel
+      icon: X
+      variant: default
+      method: action_cancel
+      visible: Q(state__nin=['Done','Cancelled'])
+  - type: stepflow
+    name: state
+    properties:
+      hideInactive:
+      - Cancelled
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          size: lg
+          placeholder: Work Order
+          readonly: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Operation Details
+      content:
+      - type: field
+        name: manufacturing_order
+        properties:
+          widget: DataCombo
+          readonly: true
+      - type: field
+        name: work_center
+        properties:
+          widget: DataCombo
+          readonly: Q(state__nin=['Pending','Ready'])
+      - type: field
+        name: quantity
+        properties:
+          widget: NumberInput
+          readonly: true
+    - type: column
+      span: 6
+      title: Timing
+      content:
+      - type: field
+        name: expected_duration
+        properties:
+          widget: NumberInput
+          readonly: true
+      - type: field
+        name: actual_duration
+        properties:
+          widget: NumberInput
+          readonly: true
+      - type: field
+        name: scheduled_start
+        properties:
+          widget: DateTimePicker
+      - type: field
+        name: scheduled_end
+        properties:
+          widget: DateTimePicker
+      - type: field
+        name: actual_start
+        properties:
+          widget: DateTimePicker
+          readonly: true
+      - type: field
+        name: actual_end
+        properties:
+          widget: DateTimePicker
+          readonly: true
+      - type: field
+        name: cost
+        properties:
+          widget: NumberInput
+          readonly: true
+  - type: field
+    name: note
+    properties:
+      widget: TextArea
+
+# Work Order - Inline List View (for MO form tab)
+- data_type: UiView
+  name: work_order_inline_list_view
+  identifier: work_order_inline_list_view
+  type: List
+  model: WorkOrder
+  arch:
+  - reorderable: sequence
+    content:
+    - type: field
+      name: name
+    - type: field
+      name: work_center
+    - type: field
+      name: expected_duration
+    - type: field
+      name: actual_duration
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        colors:
+          Pending: gray
+          Ready: blue
+          In Progress: orange
+          Done: green
+          Cancelled: red
+
+# Work Order - Search View
+- data_type: UiView
+  name: work_order_search_view
+  identifier: work_order_search_view
+  type: Search
+  model: WorkOrder
+  arch:
+  - type: filter
+    identifier: pending_wo
+    description: Pending
+    filter: (Q(state='Pending'))
+  - type: filter
+    identifier: ready_wo
+    description: Ready
+    filter: (Q(state='Ready'))
+  - type: filter
+    identifier: in_progress_wo
+    description: In Progress
+    filter: (Q(state='In Progress'))
+  - type: filter
+    identifier: done_wo
+    description: Done
+    filter: (Q(state='Done'))
+  - type: group
+    identifier: group_wo_state
+    name: state
+    description: Status
+  # Listed MO before Work Center so the default grouping (set on the action via
+  # default_groups, by identifier) nests Manufacturing Order -> Work Center.
+  - type: group
+    identifier: group_wo_mo
+    name: manufacturing_order
+    description: Manufacturing Order
+  - type: group
+    identifier: group_wo_work_center
+    name: work_center
+    description: Work Center

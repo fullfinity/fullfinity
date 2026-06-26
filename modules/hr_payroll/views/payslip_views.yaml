@@ -1,0 +1,274 @@
+- data_type: UiView
+  name: payslip_line_list_view
+  identifier: payslip_line_list_view
+  type: List
+  model: PayslipLine
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: code
+      properties: {label: Code}
+    - type: field
+      name: name
+      properties: {label: Component}
+    - type: field
+      name: component_type
+      properties: {widget: Badge, label: Type}
+    - type: field
+      name: amount
+      properties: {widget: Monetary, label: Amount}
+
+- data_type: UiView
+  name: payslip_overtime_list_view
+  identifier: payslip_overtime_list_view
+  type: List
+  model: Overtime
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: date
+      properties: {label: Date}
+    - type: field
+      name: category
+      properties: {label: Tier}
+    - type: field
+      name: hours
+      properties: {widget: NumberInput, label: Hours}
+    - type: field
+      name: source
+      properties: {widget: Badge, label: Source}
+    - type: field
+      name: state
+      properties: {widget: Badge, label: Status}
+
+- data_type: UiView
+  name: payslip_input_list_view
+  identifier: payslip_input_list_view
+  type: List
+  model: PayslipInput
+  arch:
+  - editable: true
+    content:
+    - type: field
+      name: name
+      properties: {widget: TextInput, label: Description}
+    - type: field
+      name: code
+      properties: {widget: TextInput, label: Code}
+    - type: field
+      name: amount
+      properties: {widget: NumberInput, label: Amount}
+
+- data_type: UiView
+  name: payslip_list_view
+  identifier: payslip_list_view
+  type: List
+  model: Payslip
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: employee
+      properties: {label: Employee}
+    - type: field
+      name: settlement_type
+      properties: {widget: Badge, label: Type}
+    - type: field
+      name: date_from
+      properties: {label: From}
+    - type: field
+      name: date_to
+      properties: {label: To}
+    - type: field
+      name: gross
+      properties: {widget: Monetary, label: Gross}
+    - type: field
+      name: net
+      properties: {widget: Monetary, label: Net}
+    - type: field
+      name: state
+      properties: {widget: Badge, label: Status}
+
+- data_type: UiView
+  name: payslip_form_view
+  identifier: payslip_form_view
+  type: Form
+  model: Payslip
+  arch:
+  - type: actionButton
+    properties: {label: Compute, icon: Calculator, variant: primary, method: action_compute, visible: "Q(state__in=['Draft', 'Computed'])"}
+  - type: actionButton
+    properties: {label: Lock, icon: Lock, variant: primary, method: action_lock, visible: Q(state__eq='Computed')}
+  - type: statusbar
+    name: state
+    properties: {widget: Badge}
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Payslip
+      content:
+      - type: field
+        name: employee
+        properties: {widget: DataCombo, label: Employee, required: true}
+      - type: field
+        name: contract
+        properties: {widget: DataCombo, label: Contract}
+      - type: field
+        name: date_from
+        properties: {widget: DatePickerInput, label: From, required: true}
+      - type: field
+        name: date_to
+        properties: {widget: DatePickerInput, label: To, required: true}
+      - type: field
+        name: settlement_type
+        properties: {widget: SelectCombo, label: Type}
+      - type: field
+        name: salary_structure
+        properties: {widget: DataCombo, label: Structure, visible: "Q(settlement_type__in=['Termination', 'Leave Encashment', 'Leave Advance'])"}
+      - type: field
+        name: leave_type
+        properties: {widget: DataCombo, label: Leave Type, visible: "Q(settlement_type__in=['Leave Encashment', 'Leave Advance'])"}
+      - type: field
+        name: leave_request
+        properties: {widget: DataCombo, label: Leave, visible: "Q(settlement_type__eq='Leave Advance')"}
+      - type: field
+        name: leave_days
+        properties: {widget: NumberInput, label: Leave Days, visible: "Q(settlement_type__in=['Leave Encashment', 'Leave Advance'])"}
+    - type: column
+      span: 6
+      title: Totals
+      content:
+      - type: field
+        name: gross
+        properties: {widget: Monetary, label: Gross, readonly: true}
+      - type: field
+        name: total_deductions
+        properties: {widget: Monetary, label: Deductions, readonly: true}
+      - type: field
+        name: net
+        properties: {widget: Monetary, label: Net Pay, readonly: true}
+      - type: field
+        name: employer_cost
+        properties: {widget: Monetary, label: Employer Contributions, readonly: true}
+  - type: row
+    content:
+    - type: column
+      span: 12
+      title: Computed Basis
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 3
+          content:
+          - type: field
+            name: working_days
+            properties: {widget: NumberInput, label: Working Days, readonly: true}
+        - type: column
+          span: 3
+          content:
+          - type: field
+            name: paid_days
+            properties: {widget: NumberInput, label: Paid Days, readonly: true}
+        - type: column
+          span: 3
+          content:
+          - type: field
+            name: worked_hours
+            properties: {widget: NumberInput, label: Worked Hours, readonly: true}
+        - type: column
+          span: 3
+          content:
+          - type: field
+            name: overtime_hours
+            properties: {widget: NumberInput, label: Overtime Hours, readonly: true}
+  - type: tabs
+    content:
+    - type: tab
+      title: Lines
+      content:
+      - type: field
+        name: lines
+        properties: {widget: List, view: payslip_line_list_view}
+    - type: tab
+      title: Other Inputs
+      content:
+      - type: field
+        name: inputs
+        properties: {widget: List, view: payslip_input_list_view, create: true}
+    - type: tab
+      title: Overtime
+      content:
+      - type: field
+        name: overtime_claims
+        properties: {widget: List, view: payslip_overtime_list_view}
+
+- data_type: UiView
+  name: payslip_run_list_view
+  identifier: payslip_run_list_view
+  type: List
+  model: PayslipRun
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: name
+      properties: {label: Batch}
+    - type: field
+      name: date_from
+      properties: {label: From}
+    - type: field
+      name: date_to
+      properties: {label: To}
+    - type: field
+      name: state
+      properties: {widget: Badge, label: Status}
+
+- depends:
+  - payslip_views
+  data_type: UiView
+  name: payslip_run_form_view
+  identifier: payslip_run_form_view
+  type: Form
+  model: PayslipRun
+  arch:
+  - type: actionButton
+    properties: {label: Generate Payslips, icon: Users, variant: secondary, method: action_generate, visible: Q(state__eq='Draft')}
+  - type: actionButton
+    properties: {label: Compute, icon: Calculator, variant: primary, method: action_compute, visible: "Q(state__in=['Draft', 'Computed'])"}
+  - type: actionButton
+    properties: {label: Lock, icon: Lock, variant: primary, method: action_lock, visible: Q(state__eq='Computed')}
+  - type: statusbar
+    name: state
+    properties: {widget: Badge}
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties: {widget: TextInput, size: lg, placeholder: e.g. January 2026, required: true}
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Period
+      content:
+      - type: field
+        name: date_from
+        properties: {widget: DatePickerInput, label: From, required: true}
+      - type: field
+        name: date_to
+        properties: {widget: DatePickerInput, label: To, required: true}
+  - type: tabs
+    content:
+    - type: tab
+      title: Payslips
+      content:
+      - type: field
+        name: payslips
+        properties: {widget: List, view: payslip_list_view}

@@ -1,0 +1,56 @@
+# Illustrative UK 2024/25 — verify bands before production.
+- {data_type: TaxBracketTable, identifier: l10n_gb_paye, name: UK PAYE 2024, code: uk_paye_2024}
+- {data_type: TaxBracket, identifier: l10n_gb_paye_1, table: l10n_gb_paye, from_amount: 0, to_amount: 12570, rate: 0, sequence: 10}
+- {data_type: TaxBracket, identifier: l10n_gb_paye_2, table: l10n_gb_paye, from_amount: 12570, to_amount: 50270, rate: 20, sequence: 20}
+- {data_type: TaxBracket, identifier: l10n_gb_paye_3, table: l10n_gb_paye, from_amount: 50270, to_amount: 125140, rate: 40, sequence: 30}
+- {data_type: TaxBracket, identifier: l10n_gb_paye_4, table: l10n_gb_paye, from_amount: 125140, to_amount: 0, rate: 45, sequence: 40}
+- {data_type: TaxBracketTable, identifier: l10n_gb_ni, name: UK NI 2024, code: uk_ni_2024}
+- {data_type: TaxBracket, identifier: l10n_gb_ni_1, table: l10n_gb_ni, from_amount: 0, to_amount: 12570, rate: 0, sequence: 10}
+- {data_type: TaxBracket, identifier: l10n_gb_ni_2, table: l10n_gb_ni, from_amount: 12570, to_amount: 50270, rate: 8, sequence: 20}
+- {data_type: TaxBracket, identifier: l10n_gb_ni_3, table: l10n_gb_ni, from_amount: 50270, to_amount: 0, rate: 2, sequence: 30}
+- {data_type: SalaryStructure, identifier: l10n_gb_structure, name: United Kingdom Standard}
+- data_type: SalaryComponent
+  identifier: l10n_gb_basic
+  structure: l10n_gb_structure
+  name: Salary
+  code: basic
+  component_type: Base
+  amount_type: Code
+  formula: "wage * paid_days / working_days"
+  sequence: 10
+- data_type: SalaryComponent
+  identifier: l10n_gb_paye_comp
+  structure: l10n_gb_structure
+  name: PAYE Income Tax
+  code: paye
+  component_type: Deduction
+  amount_type: Code
+  formula: "uk_paye_2024(wage * 12) / 12"
+  sequence: 20
+- data_type: SalaryComponent
+  identifier: l10n_gb_ni_comp
+  structure: l10n_gb_structure
+  name: National Insurance
+  code: ni
+  component_type: Deduction
+  amount_type: Code
+  formula: "uk_ni_2024(wage * 12) / 12"
+  sequence: 30
+
+# Statutory redundancy pay (simplified): the true entitlement is age-banded
+# (0.5 / 1 / 1.5 weeks per year by age, capped at 20 years and a weekly-pay cap of
+# £700), which a single formula can't express. This approximates at 1 week's capped
+# pay per year up to 20 years. years_of_service is the tenure input. Illustrative —
+# replace with the age-banded calculation for production.
+- data_type: SalaryStructure
+  identifier: l10n_gb_redundancy_structure
+  name: UK Statutory Redundancy (Simplified)
+- data_type: SalaryComponent
+  identifier: l10n_gb_redundancy_component
+  structure: l10n_gb_redundancy_structure
+  name: Redundancy Pay
+  code: redundancy
+  component_type: Allowance
+  amount_type: Code
+  formula: "min(years_of_service, 20) * min(wage * 12 / 52, 700)"
+  sequence: 10

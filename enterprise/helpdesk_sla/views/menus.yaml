@@ -1,0 +1,80 @@
+# Actions
+- depends: helpdesk_sla_reports
+  data_type: WindowAction
+  name: SLA Performance
+  identifier: helpdesk_sla_report_action
+  model: HelpdeskSLAStatus
+  default_view: helpdesk_sla_pivot_view
+  modes: Pivot
+  views:
+  - - R
+    - - helpdesk_sla_pivot_view
+
+- depends: helpdesk_sla_views
+  data_type: WindowAction
+  name: SLA Policies
+  identifier: helpdesk_sla_action
+  model: HelpdeskSLA
+  default_view: helpdesk_sla_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: helpdesk_sla_form_view
+  views:
+  - - R
+    - - helpdesk_sla_list_view
+      - helpdesk_sla_form_view
+
+# Menu — SLA Performance under the existing Helpdesk Reporting menu
+- data_type: UiMenu
+  name: SLA Performance
+  identifier: helpdesk_reports_sla_menu
+  action: helpdesk_sla_report_action
+  sequence: 20
+  parent: helpdesk_reports_menu
+
+# Ticket form: add the SLA tab back (only present when this enterprise module is installed)
+- data_type: UiView
+  name: helpdesk_ticket_form_sla
+  identifier: helpdesk_ticket_form_sla
+  type: Form
+  model: HelpdeskTicket
+  inherited_view: helpdesk_ticket_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        type: field
+        name: description
+      position: after
+      value:
+        type: row
+        content:
+        - type: column
+          span: 12
+          title: SLA
+          content:
+          - type: field
+            name: sla_statuses
+            properties:
+              widget: List
+              view: helpdesk_sla_status_inline_list
+
+# Team form: add the business-hours work_schedule back
+- data_type: UiView
+  name: helpdesk_team_form_sla
+  identifier: helpdesk_team_form_sla
+  type: Form
+  model: HelpdeskTeam
+  inherited_view: helpdesk_team_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        type: field
+        name: company
+      position: after
+      value:
+        type: field
+        name: work_schedule
+        properties:
+          widget: DataCombo

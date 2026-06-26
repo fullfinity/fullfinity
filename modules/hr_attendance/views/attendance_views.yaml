@@ -1,0 +1,112 @@
+- data_type: UiView
+  name: attendance_list_view
+  identifier: attendance_list_view
+  type: List
+  model: Attendance
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: employee
+      properties:
+        label: Employee
+    - type: field
+      name: check_in
+      properties:
+        label: Check In
+    - type: field
+      name: check_out
+      properties:
+        label: Check Out
+    - type: field
+      name: worked_hours
+      properties:
+        label: Worked Hours
+    - type: field
+      name: overtime_hours
+      properties:
+        label: Overtime
+    - type: field
+      name: company
+      properties:
+        label: Company
+        groups:
+        - core_multi_company
+
+- data_type: UiView
+  name: attendance_search_view
+  identifier: attendance_search_view
+  type: Search
+  model: Attendance
+  arch:
+  - description: Checked In
+    type: filter
+    identifier: attendance_open_filter
+    filter: (Q(check_out__isnull=True))
+  - description: Overtime
+    type: filter
+    identifier: attendance_overtime_filter
+    filter: (Q(overtime_hours__gt=0))
+  - type: browsepanel
+    name: employee
+    description: Employee
+
+- data_type: UiView
+  name: attendance_form_view
+  identifier: attendance_form_view
+  type: Form
+  model: Attendance
+  arch:
+  - type: actionButton
+    properties:
+      label: Check Out
+      icon: LogOut
+      variant: primary
+      method: action_check_out
+      visible: Q(check_out__isnull=True)
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Attendance
+      content:
+      - type: field
+        name: employee
+        properties:
+          widget: DataCombo
+          label: Employee
+          required: true
+      - type: field
+        name: check_in
+        properties:
+          widget: DateTimePicker
+          label: Check In
+          required: true
+      - type: field
+        name: check_out
+        properties:
+          widget: DateTimePicker
+          label: Check Out
+    - type: column
+      span: 6
+      title: Hours
+      content:
+      - type: field
+        name: worked_hours
+        properties:
+          widget: NumberInput
+          label: Worked Hours
+          readonly: true
+      - type: field
+        name: overtime_hours
+        properties:
+          widget: NumberInput
+          label: Overtime Hours
+          readonly: true
+      - type: field
+        name: company
+        properties:
+          widget: DataCombo
+          label: Company
+          groups:
+          - core_multi_company

@@ -1,0 +1,57 @@
+# Extend Integration form to show Square-specific fields
+- data_type: UiView
+  name: Square Integration Form Extension
+  identifier: square_integration_form_extension
+  type: Form
+  model: Integration
+  inherited_view: integration_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        field: description
+      position: after
+      value:
+        type: field
+        name: square_access_token
+        properties:
+          widget: PasswordInput
+          label: Access Token
+          hint: From Square Developer Dashboard
+          visible: Q(module__identifier='payment_square') & Q(state__neq='Not Installed')
+    - action: add
+      target:
+        field: square_access_token
+      position: after
+      value:
+        type: field
+        name: square_location_id
+        properties:
+          widget: TextInput
+          label: Location ID
+          hint: From Square Developer Dashboard → Locations
+          visible: Q(module__identifier='payment_square') & Q(state__neq='Not Installed')
+    - action: add
+      target:
+        field: square_location_id
+      position: after
+      value:
+        type: field
+        name: square_webhook_signature_key
+        properties:
+          widget: PasswordInput
+          label: Webhook Signature Key
+          hint: From Square Developer Dashboard → Webhooks
+          visible: Q(module__identifier='payment_square') & Q(state__neq='Not Installed')
+    - action: add
+      target:
+        field: square_webhook_signature_key
+      position: after
+      value:
+        type: field
+        name: square_webhook_url
+        properties:
+          widget: TextInput
+          label: Webhook URL
+          hint: Your webhook endpoint URL as configured in Square Dashboard
+          visible: Q(module__identifier='payment_square') & Q(state__neq='Not Installed')

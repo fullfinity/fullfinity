@@ -1,0 +1,104 @@
+- data_type: UiView
+  name: Purchase Order List (Receipt)
+  identifier: purchase_order_list_view_receipt_ext
+  type: List
+  model: PurchaseOrder
+  inherited_view: purchase_order_list_view
+  arch:
+    operations:
+    - action: add
+      target:
+        field: bill_status
+      position: after
+      value:
+        type: field
+        name: receipt_status
+        properties:
+          widget: Badge
+          variant: outline
+          label: Receipt
+          colors:
+            Nothing to Receive: gray
+            To Receive: orange
+            Partially Received: yellow
+            Fully Received: green
+          visible: Q(state='Purchase Order')
+- data_type: UiView
+  name: Purchase Order Form (Receipt)
+  identifier: purchase_order_form_view_receipt_ext
+  type: Form
+  model: PurchaseOrder
+  inherited_view: purchase_order_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        linkButton: bills_count
+      position: after
+      value:
+        type: linkButton
+        name: receipts_count
+        properties:
+          label: Receipts
+          icon: Truck
+          method: action_view_receipts
+          visible: Q(receipts_count__gt=0)
+    - action: add
+      target:
+        field: incoterm
+      position: before
+      value:
+        type: field
+        name: operation_type
+        properties:
+          widget: DataCombo
+          label: Operation Type
+          filter: Q(move_type__in=['Receipt', 'Dropship'])
+- data_type: UiView
+  name: Purchase Order Line List (Receipt)
+  identifier: purchase_order_line_list_view_receipt_ext
+  type: List
+  model: PurchaseOrderLine
+  inherited_view: purchase_order_line_list_view
+  arch:
+    operations:
+    - action: add
+      target:
+        field: qty_billed
+      position: before
+      value:
+        type: field
+        name: qty_received
+        properties:
+          widget: NumberInput
+          label: Received
+          readonly: true
+          visible: Q(_parent.state__eq='Purchase Order')
+- data_type: UiView
+  name: Purchase Order Search (Receipt)
+  identifier: purchase_order_search_view_receipt_ext
+  type: Search
+  model: PurchaseOrder
+  inherited_view: purchase_order_search_view
+  arch:
+    operations:
+    - action: add
+      target:
+        type: filter
+        identifier: to_bill
+      position: after
+      value:
+        type: filter
+        identifier: to_receive
+        description: To Receive
+        filter: Q(receipt_status__in=['To Receive', 'Partially Received'])
+    - action: add
+      target:
+        type: filter
+        identifier: to_receive
+      position: after
+      value:
+        type: filter
+        identifier: late
+        description: Late
+        filter: Q(expected_date__lt=D('today')) & Q(state='Purchase Order') & Q(receipt_status__neq='Fully Received')

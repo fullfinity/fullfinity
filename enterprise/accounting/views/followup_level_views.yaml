@@ -1,0 +1,129 @@
+# Follow-Up Level List View
+- data_type: UiView
+  name: followup_level_list_view
+  identifier: followup_level_list_view
+  type: List
+  model: FollowUpLevel
+  arch:
+  - reorderable: sequence
+    content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+        label: Name
+        fw: 600
+    - type: field
+      name: delay_days
+      properties:
+        widget: Text
+        label: Days After Due
+        width: 130
+    - type: field
+      name: send_email
+      properties:
+        widget: Switch
+        label: Auto Email
+        width: 100
+    - type: field
+      name: create_activity
+      properties:
+        widget: Switch
+        label: Create Activity
+        width: 120
+    - type: field
+      name: active
+      properties:
+        widget: Switch
+        label: Active
+        width: 80
+
+# Follow-Up Level Form View
+- data_type: UiView
+  name: followup_level_form_view
+  identifier: followup_level_form_view
+  type: Form
+  model: FollowUpLevel
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          nolabel: true
+          size: xl
+          fw: 600
+          placeholder: Level Name
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: delay_days
+        properties:
+          widget: NumberInput
+          hint: Number of days after the due date before this level triggers
+      - type: field
+        name: company
+        properties:
+          widget: DataCombo
+      - type: field
+        name: join_invoices
+        properties:
+          widget: Switch
+          hint: Include all overdue invoices when processing this level
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: description
+        properties:
+          widget: TextArea
+  - type: tabs
+    content:
+    - type: tab
+      title: Email
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: send_email
+            properties:
+              widget: Switch
+              hint: Automatically send email when this level is reached
+          - type: field
+            name: email_template
+            properties:
+              widget: DataCombo
+              visible: Q(send_email=True)
+    - type: tab
+      title: Activity
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: create_activity
+            properties:
+              widget: Switch
+              hint: Create a follow-up activity when this level is processed
+          - type: field
+            name: activity_type
+            properties:
+              widget: DataCombo
+              visible: Q(create_activity=True)
+          - type: field
+            name: activity_summary
+            properties:
+              widget: TextInput
+              visible: Q(create_activity=True)

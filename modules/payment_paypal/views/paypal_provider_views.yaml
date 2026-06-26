@@ -1,0 +1,45 @@
+# Extend Integration form to show PayPal-specific fields
+- data_type: UiView
+  name: PayPal Integration Form Extension
+  identifier: paypal_integration_form_extension
+  type: Form
+  model: Integration
+  inherited_view: integration_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        field: description
+      position: after
+      value:
+        type: field
+        name: paypal_client_id
+        properties:
+          widget: TextInput
+          label: Client ID
+          hint: From PayPal Developer Dashboard
+          visible: Q(module__identifier='payment_paypal') & Q(state__neq='Not Installed')
+    - action: add
+      target:
+        field: paypal_client_id
+      position: after
+      value:
+        type: field
+        name: paypal_client_secret
+        properties:
+          widget: PasswordInput
+          label: Client Secret
+          hint: From PayPal Developer Dashboard
+          visible: Q(module__identifier='payment_paypal') & Q(state__neq='Not Installed')
+    - action: add
+      target:
+        field: paypal_client_secret
+      position: after
+      value:
+        type: field
+        name: paypal_webhook_id
+        properties:
+          widget: TextInput
+          label: Webhook ID
+          hint: From PayPal Developer Dashboard → Webhooks
+          visible: Q(module__identifier='payment_paypal') & Q(state__neq='Not Installed')

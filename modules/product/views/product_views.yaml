@@ -1,0 +1,239 @@
+- data_type: UiView
+  name: product_kanban_view
+  identifier: product_kanban_view
+  type: Kanban
+  model: Product
+  arch:
+  - drag_fields:
+    - category
+    type: row
+    content:
+    - type: field
+      name: image
+      span: 3
+      properties:
+        widget: Image
+        h: 70
+        w: 70
+        fit: cover
+        radius: 5
+    - type: column
+      span: 9
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: Text
+          size: sm
+          fw: '600'
+      - type: field
+        name: default_code
+        properties:
+          widget: Text
+          size: xs
+          c: dimmed
+      - type: field
+        name: category
+        properties:
+          widget: DataCombo
+          size: xs
+          style: {}
+      - type: field
+        name: sale_price
+        rounding: currency
+        properties:
+          widget: Text
+          c: dimmed
+          size: xs
+- data_type: UiView
+  name: product_list_view
+  identifier: product_list_view
+  type: List
+  model: Product
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+    - type: field
+      name: default_code
+      properties:
+        widget: Text
+    - type: field
+      name: category
+      properties:
+        widget: DataCombo
+    - type: field
+      name: sale_price
+      properties:
+        widget: Text
+    - type: field
+      name: active
+      properties:
+        widget: Switch
+- depends:
+  - ../security/security.yaml
+  data_type: UiView
+  name: product_form_view
+  identifier: product_form_view
+  type: Form
+  model: Product
+  arch:
+  - type: row
+    properties:
+      gutter: 16
+    content:
+    - type: column
+      span: 2
+      properties:
+        style:
+          justifyContent: center
+      content:
+      - type: field
+        name: image
+        properties:
+          widget: ImageInput
+          nolabel: true
+          width: 200
+          height: 200
+    - type: column
+      span: 6
+      properties:
+        style:
+          justifyContent: center
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          size: xl
+          placeholder: Product Name
+          required: true
+      - type: field
+        name: default_code
+        properties:
+          widget: TextInput
+          label: SKU
+          placeholder: e.g. PROD-0001
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: track_inventory
+        properties:
+          widget: Checkbox
+      - type: field
+        name: allow_negative_stock
+        properties:
+          widget: Checkbox
+          nolabelspacer: true
+          visible: Q(track_inventory=True)
+      - type: field
+        name: sale_allowed
+        properties:
+          widget: Checkbox
+          nolabelspacer: true
+      - type: field
+        name: purchase_allowed
+        properties:
+          widget: Checkbox
+          nolabelspacer: true
+  - type: field
+    name: currency
+    properties:
+      widget: DataCombo
+      visible: false
+  - type: tabs
+    content:
+    - type: tab
+      title: Details
+      anchor: details
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: barcode
+            properties:
+              widget: TextInput
+          - type: field
+            name: category
+            properties:
+              widget: DataCombo
+          - type: field
+            name: uom
+            properties:
+              widget: DataCombo
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: tags
+            properties:
+              widget: MultiCombo
+          - type: field
+            name: company
+            properties:
+              widget: DataCombo
+              groups:
+              - core_multi_company
+      - type: row
+        content:
+        - type: column
+          span: 6
+          title: Pricing
+          content:
+          - type: field
+            name: sale_price
+            properties:
+              widget: Monetary
+          - type: field
+            name: cost_price
+            properties:
+              widget: Monetary
+        - type: column
+          span: 6
+          anchor: product_taxes_column
+          content: []
+      - type: row
+        content:
+        - type: column
+          span: 12
+          title: Description
+          anchor: description
+          content:
+          - type: field
+            name: description
+            properties:
+              widget: TextArea
+              nolabel: true
+              minRows: 5
+- data_type: UiView
+  name: product_search_view
+  identifier: product_search_view
+  type: Search
+  model: Product
+  arch:
+  - type: filter
+    identifier: sale_products
+    description: Can be Sold
+    filter: (Q(sale_allowed=True))
+  - type: filter
+    identifier: purchase_products
+    description: Can be Purchased
+    filter: (Q(purchase_allowed=True))
+  - type: browsepanel
+    name: category
+    description: Category
+  - type: browsepanel
+    name: tags
+    description: Tags
+  - type: group
+    identifier: group_category
+    name: category
+    description: Category

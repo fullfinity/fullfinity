@@ -1,0 +1,214 @@
+# =============================================================================
+# FRENCH STATUTORY BALANCE SHEET — Plan Comptable Général (PCG), Bilan
+# -----------------------------------------------------------------------------
+# DRAFT / SCAFFOLD — review with an accountant before relying on this layout.
+#
+# Country-specific statutory Bilan shipped as DATA for the configurable reporting
+# engine. It reuses the type-backed Balance Sheet AccountGroups defined in the
+# `accounting` module (acc_group_*), so the figures tie exactly to the standard
+# Balance Sheet — only the line LABELS and ORDER follow the PCG "Bilan" statutory
+# presentation. Labels carry the French wording with an English gloss in parentheses.
+#
+# PCG Bilan presentation:
+#   ACTIF (Assets) — presented in order of increasing liquidity:
+#     • Actif immobilisé (Non-current / fixed assets)
+#     • Actif circulant   (Current assets)
+#   PASSIF (Equity & liabilities):
+#     • Capitaux propres  (Equity)
+#     • Dettes            (Liabilities)
+#   Accounting identity: Total actif == Total passif.
+#
+# KNOWN CAVEAT — Actif immobilisé sub-classification:
+#   The PCG splits actif immobilisé into immobilisations incorporelles / corporelles /
+#   financières, and actif circulant into stocks / créances / disponibilités. Those are
+#   ACCOUNT-LEVEL classifications (PCG classes 2/3/4/5), not derivable from the generic
+#   account TYPE the AccountGroups key on. This draft therefore presents the combined
+#   figures "Actif immobilisé" and "Actif circulant" from the type-backed groups. To
+#   split them properly, create account-level AccountGroups (assigning the relevant
+#   accounts) and switch those lines' engine from `group` to `accounts`. Until then the
+#   single combined line is correct in total.
+#
+# KNOWN CAVEAT — Capitaux propres vs. Provisions & Dettes:
+#   The PCG passif separates Capitaux propres, Provisions pour risques et charges, and
+#   Dettes (dont dettes financières / fournisseurs / fiscales et sociales). Provisions
+#   and the fine Dettes split are likewise account-level. This draft presents:
+#     • Capitaux propres  = equity group + current-year result (retained earnings group)
+#     • Dettes            = current + non-current liability groups (combined)
+#   matching the standard Balance Sheet totals; the finer PCG breakdown needs
+#   account-level groups as above.
+# =============================================================================
+
+- data_type: FinancialReport
+  identifier: fr_report_balance_sheet
+  name: Balance Sheet (France Statutory)
+  code: fr_balance_sheet
+  report_kind: Balance Sheet
+  date_mode: As of Date
+  report_format: Tree
+  is_system: true
+  # The fiscal localization this statutory layout belongs to. The curated Balance Sheet
+  # menu resolves to this report for a company whose fiscal_localization is l10n_fr.
+  localization: l10n_fr
+  # Surfaced via the single curated Reports → Balance Sheet menu (the dispatch resolves it
+  # to this statutory variant when the FR pack is installed), so it must NOT auto-generate
+  # its own menu — that would produce a confusing duplicate "Balance Sheet (France Statutory)".
+  show_in_menu: false
+  sequence: 45
+  apply_once: true
+
+# =============================================================================
+# ACTIF (Assets)
+# =============================================================================
+- data_type: FinancialReportLine
+  identifier: fr_bs_actif
+  report: fr_report_balance_sheet
+  code: fr_bs_actif
+  label: Actif (Assets)
+  engine: Header
+  style: Header
+  show_total: true
+  sequence: 10
+  is_system: true
+  apply_once: true
+
+# Actif immobilisé (Non-current assets) — combined; PCG splits into incorporelles /
+# corporelles / financières (account-level, see CAVEAT).
+- data_type: FinancialReportLine
+  identifier: fr_bs_actif_immobilise
+  report: fr_report_balance_sheet
+  parent: fr_bs_actif
+  code: actif_immobilise
+  label: Actif immobilisé (Non-current assets)
+  engine: Group
+  group: acc_group_non_current_assets
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 10
+  is_system: true
+  apply_once: true
+
+# Actif circulant (Current assets) — combined; PCG splits into stocks / créances /
+# disponibilités (account-level, see CAVEAT).
+- data_type: FinancialReportLine
+  identifier: fr_bs_actif_circulant
+  report: fr_report_balance_sheet
+  parent: fr_bs_actif
+  code: actif_circulant
+  label: Actif circulant (Current assets)
+  engine: Group
+  group: acc_group_current_assets
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 20
+  is_system: true
+  apply_once: true
+
+# Total actif (Total assets)
+- data_type: FinancialReportLine
+  identifier: fr_bs_total_actif
+  report: fr_report_balance_sheet
+  code: total_actif
+  label: Total actif (Total assets)
+  engine: Formula
+  formula: actif_immobilise + actif_circulant
+  style: Subtotal
+  sequence: 30
+  is_system: true
+  apply_once: true
+
+# =============================================================================
+# PASSIF (Equity & liabilities)
+# =============================================================================
+- data_type: FinancialReportLine
+  identifier: fr_bs_passif
+  report: fr_report_balance_sheet
+  code: fr_bs_passif
+  label: Passif (Equity & liabilities)
+  engine: Header
+  style: Header
+  show_total: true
+  sequence: 40
+  is_system: true
+  apply_once: true
+
+# Capitaux propres (Equity) — share capital, reserves, carried-forward result.
+# Credit balance is a source of funds → Credit - Debit.
+- data_type: FinancialReportLine
+  identifier: fr_bs_capitaux_propres
+  report: fr_report_balance_sheet
+  parent: fr_bs_passif
+  code: capitaux_propres
+  label: Capitaux propres (Equity)
+  engine: Group
+  group: acc_group_equity_accounts
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 10
+  is_system: true
+  apply_once: true
+
+# Résultat de l'exercice (Result for the year) — current-year net result, not yet
+# closed to reserves. Sits within capitaux propres in the PCG; surfaced as its own
+# line (type-backed retained-earnings group = net of the P&L accounts).
+- data_type: FinancialReportLine
+  identifier: fr_bs_resultat_exercice
+  report: fr_report_balance_sheet
+  parent: fr_bs_passif
+  code: resultat_exercice
+  label: Résultat de l'exercice (Result for the year)
+  engine: Group
+  group: acc_group_retained_earnings
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 20
+  is_system: true
+  apply_once: true
+
+# Dettes (Liabilities) — combined current + non-current; PCG splits into provisions,
+# dettes financières / fournisseurs / fiscales et sociales (account-level, see CAVEAT).
+- data_type: FinancialReportLine
+  identifier: fr_bs_dettes_long_terme
+  report: fr_report_balance_sheet
+  parent: fr_bs_passif
+  code: dettes_long_terme
+  label: Dettes à long terme (Non-current liabilities)
+  engine: Group
+  group: acc_group_non_current_liabilities
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 30
+  is_system: true
+  apply_once: true
+
+- data_type: FinancialReportLine
+  identifier: fr_bs_dettes_court_terme
+  report: fr_report_balance_sheet
+  parent: fr_bs_passif
+  code: dettes_court_terme
+  label: Dettes à court terme (Current liabilities)
+  engine: Group
+  group: acc_group_current_liabilities
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 40
+  is_system: true
+  apply_once: true
+
+# Total passif (Total equity & liabilities) — must equal Total actif (accounting identity).
+- data_type: FinancialReportLine
+  identifier: fr_bs_total_passif
+  report: fr_report_balance_sheet
+  code: total_passif
+  label: Total passif (Total equity & liabilities)
+  engine: Formula
+  formula: capitaux_propres + resultat_exercice + dettes_long_terme + dettes_court_terme
+  style: Total
+  sequence: 50
+  is_system: true
+  apply_once: true

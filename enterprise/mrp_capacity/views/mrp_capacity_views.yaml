@@ -1,0 +1,167 @@
+# =============================================================================
+# Work-order schedule board — reuse the existing Gantt component
+# =============================================================================
+- data_type: UiView
+  name: wo_gantt_view
+  identifier: wo_gantt_view
+  type: Gantt
+  model: WorkOrder
+  arch:
+  - default_scale: day
+    # Heading for the left column's corner cell — clarifies what's scheduled.
+    row_label: Work Order
+    # Per-work-center non-working shading (work schedule + holidays), drawn behind
+    # each row keyed by its work center (the resource field).
+    nonworking_method: gantt_nonworking
+    content:
+    - type: field
+      name: name
+      display_mode: title
+    - type: field
+      name: scheduled_start
+      display_mode: start
+    - type: field
+      name: scheduled_end
+      display_mode: end
+    # Conflict resource: overlapping work orders on one work center are flagged.
+    # (Grouping — e.g. Manufacturing Order -> Work Center — comes from the shared
+    # "Organize By" system, defaulted in work_order_search_view, NOT the arch.)
+    - type: field
+      name: work_center
+      display_mode: resource
+    # Operation order within an MO — drives finish-to-start arrows linking
+    # consecutive operations (WorkOrder has no explicit dependency field; the
+    # routing is a strict sequential chain). Chained within manufacturing_order
+    # so it's independent of how the board is grouped.
+    - type: field
+      name: sequence
+      display_mode: sequence
+      within: manufacturing_order
+    # New / row-click open the work-order form in a modal (keeps the board's
+    # breadcrumbs + filters intact instead of a full-page navigation).
+    - type: QuickCreate
+      ctx:
+        form_identifier: work_order_form_view
+
+# =============================================================================
+# Actions
+# =============================================================================
+- depends: mrp_capacity_views
+  data_type: WindowAction
+  name: Schedule
+  identifier: mrp_wo_schedule_action
+  model: WorkOrder
+  default_view: wo_gantt_view
+  modes: Gantt, List, Form
+  search_view: work_order_search_view
+  action_ctx:
+    form_identifier: work_order_form_view
+    # Default grouping: Manufacturing Order only — work-center subgroups under an
+    # MO are mostly singletons (one operation per center). Work Center remains an
+    # optional "Organize By" (a resource view).
+    default_groups:
+      - group_wo_mo
+  views:
+  - - R
+    - - wo_gantt_view
+      - work_order_list_view
+      - work_order_form_view
+
+# Capacity Load — a TimelineHeatmap fed by a computed data_method (the standard
+# way a view sources non-record data; see docs/views/data-method.md). The arch
+# declares `data_method: ui_load` instead of field mappings, so the component calls
+# WorkCenterLoad.ui_load(bucket, anchor) — which lists EVERY active work center
+# (idle ones included) with true load % and an overload flag, the things a record
+# query cannot give. Day/Week/Month bucketing + navigation + the heat scale stay
+# standard in the component.
+- data_type: UiView
+  name: wc_load_heatmap_view
+  identifier: wc_load_heatmap_view
+  type: TimelineHeatmap
+  model: WorkCenterLoad
+  arch:
+  - data_method: ui_load
+
+# A single-mode action on the transient WorkCenterLoad read model. There are no
+# records to search/filter, so the action mirrors `data_method` into action_ctx —
+# the shell uses that flag to drop the search bar + Browse panel for this computed
+# board (the generic record TimelineHeatmap keeps both).
+- depends: mrp_capacity_views
+  data_type: WindowAction
+  name: Capacity Load
+  identifier: mrp_capacity_load_action
+  model: WorkCenterLoad
+  default_view: wc_load_heatmap_view
+  modes: TimelineHeatmap
+  action_ctx:
+    data_method: ui_load
+  views:
+  - - R
+    - - wc_load_heatmap_view
+
+# =============================================================================
+# Menus (under Manufacturing, gated by mrp_use_capacity_planning)
+# =============================================================================
+# Reporting submenu — the home for MRP analytical boards (Capacity Load is the
+# first). Gated on the same toggle as its only child so it never shows empty; when
+# base MRP grows its own reports, promote this container to base mrp (ungated).
+- data_type: UiMenu
+  name: Reporting
+  identifier: mrp_reporting_menu
+  icon: ChartColumn
+  sequence: 80
+  parent: mrp_menu
+  visible_setting: Q(mrp_use_capacity_planning=True)
+
+# Capacity Load is read-only analytics (load % across time) — a report, so it
+# lives under Reporting rather than loose beside the operational screens.
+- data_type: UiMenu
+  name: Capacity Load
+  identifier: mrp_capacity_load_menu
+  action: mrp_capacity_load_action
+  icon: Gauge
+  sequence: 10
+  parent: mrp_reporting_menu
+  visible_setting: Q(mrp_use_capacity_planning=True)
+
+# Schedule (the Gantt) is interactive planning, not a report — stays operational.
+- data_type: UiMenu
+  name: Schedule
+  identifier: mrp_wo_schedule_menu
+  action: mrp_wo_schedule_action
+  icon: CalendarRange
+  sequence: 22
+  parent: mrp_menu
+  visible_setting: Q(mrp_use_capacity_planning=True)
+
+# =============================================================================
+# Feature toggle (under the existing Manufacturing settings tab)
+# =============================================================================
+- data_type: UiView
+  name: configuration_form_view_mrp_capacity
+  identifier: configuration_form_view_mrp_capacity
+  inherited_view: configuration_form_view
+  type: Form
+  model: Configuration
+  arch:
+    operations:
+    - action: add
+      target:
+        type: tab
+        name: manufacturing
+      position: inside
+      value:
+        type: settingsPanel
+        properties:
+          title: Capacity Planning
+        content:
+        - type: settingsRow
+          properties:
+            label: Capacity Planning
+            description: Show the work-center load board and warn when planned orders would overload capacity
+          content:
+          - type: field
+            name: mrp_use_capacity_planning
+            properties:
+              widget: Switch
+              nolabel: true

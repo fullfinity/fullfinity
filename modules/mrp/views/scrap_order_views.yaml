@@ -1,0 +1,36 @@
+# Extend Scrap Order List to show Manufacturing Order column
+- data_type: UiView
+  name: Scrap Order List (Manufacturing)
+  identifier: scrap_order_list_view_mrp_ext
+  type: List
+  model: ScrapOrder
+  inherited_view: scrap_order_list_view
+  arch:
+    operations:
+    - action: add
+      target:
+        field: source_location
+      position: after
+      value:
+        type: field
+        name: manufacturing_order
+
+# Extend Scrap Order Form to show Manufacturing Order field
+- data_type: UiView
+  name: Scrap Order Form (Manufacturing)
+  identifier: scrap_order_form_view_mrp_ext
+  type: Form
+  model: ScrapOrder
+  inherited_view: scrap_order_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        field: product_variant
+      position: before
+      value:
+        type: field
+        name: manufacturing_order
+        properties:
+          widget: DataCombo
+          readonly: Q(state='Done')

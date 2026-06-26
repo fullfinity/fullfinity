@@ -1,0 +1,145 @@
+- data_type: UiView
+  name: stock_reservation_list_view
+  identifier: stock_reservation_list_view
+  type: List
+  model: StockReservation
+  arch:
+  - content:
+    - type: field
+      name: origin_reference
+    - type: field
+      name: product_variant
+    - type: field
+      name: location
+      properties:
+        visible_setting: Q(inventory_use_multi_locations=True)
+    - type: field
+      name: lot
+      properties:
+        visible_setting: Q(inventory_use_lots=True)
+    - type: field
+      name: quantity
+    - type: field
+      name: quantity_consumed
+    - type: field
+      name: quantity_remaining
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        colors:
+          Reserved: blue
+          Partially Consumed: orange
+          Consumed: green
+          Released: gray
+    - type: field
+      name: reserved_date
+- data_type: UiView
+  name: stock_reservation_form_view
+  identifier: stock_reservation_form_view
+  type: Form
+  model: StockReservation
+  arch:
+  - type: linkButton
+    name: origin_reference
+    properties:
+      label: Source Document
+      icon: FileText
+      method: action_view_origin
+  - type: statusbar
+    name: state
+    properties:
+      widget: Badge
+      variant: dot
+      colors:
+        Reserved: blue
+        Partially Consumed: orange
+        Consumed: green
+        Released: gray
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Product Information
+      content:
+      - type: field
+        name: product_variant
+        properties:
+          widget: DataCombo
+          readonly: true
+      - type: field
+        name: location
+        properties:
+          widget: DataCombo
+          readonly: true
+          visible_setting: Q(inventory_use_multi_locations=True)
+      - type: field
+        name: lot
+        properties:
+          widget: DataCombo
+          readonly: true
+          visible_setting: Q(inventory_use_lots=True)
+    - type: column
+      span: 6
+      title: Reservation Details
+      content:
+      - type: field
+        name: quantity
+        properties:
+          widget: NumberInput
+          readonly: true
+      - type: field
+        name: quantity_consumed
+        properties:
+          widget: NumberInput
+          readonly: true
+      - type: field
+        name: quantity_remaining
+        properties:
+          widget: NumberInput
+          readonly: true
+      - type: field
+        name: reserved_date
+        properties:
+          widget: DateTimePicker
+          readonly: true
+      - type: field
+        name: consumed_date
+        properties:
+          widget: DateTimePicker
+          readonly: true
+- data_type: UiView
+  name: stock_reservation_search_view
+  identifier: stock_reservation_search_view
+  type: Search
+  model: StockReservation
+  arch:
+  - type: filter
+    identifier: reserved
+    description: Reserved
+    filter: (Q(state='Reserved'))
+  - type: filter
+    identifier: partially_consumed
+    description: Partially Consumed
+    filter: (Q(state='Partially Consumed'))
+  - type: filter
+    identifier: consumed
+    description: Consumed
+    filter: (Q(state='Consumed'))
+  - type: filter
+    identifier: released
+    description: Released
+    filter: (Q(state='Released'))
+  - type: group
+    identifier: group_state
+    name: state
+    description: State
+  - type: group
+    identifier: group_location
+    name: location
+    description: Location
+    visible_setting: Q(inventory_use_multi_locations=True)
+  - type: group
+    identifier: group_product
+    name: product_variant
+    description: Product Variant

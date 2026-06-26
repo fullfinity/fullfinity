@@ -1,0 +1,470 @@
+# Manufacturing Order - List View
+- data_type: UiView
+  name: manufacturing_order_list_view
+  identifier: manufacturing_order_list_view
+  type: List
+  model: ManufacturingOrder
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties:
+        fw: 600
+    - type: field
+      name: product_variant
+      properties:
+        label: Product
+    - type: field
+      name: quantity
+    - type: field
+      name: qty_produced
+    - type: field
+      name: scheduled_start
+      properties:
+        widget: DateTimePicker
+    - type: field
+      name: origin
+    - type: activities
+    - type: field
+      name: availability
+      properties:
+        widget: Badge
+        colors:
+          Available: green
+          Partial: orange
+          Waiting: red
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        colors:
+          Draft: gray
+          Confirmed: blue
+          In Progress: orange
+          Done: green
+          Cancelled: red
+
+# Manufacturing Order - Kanban View
+- data_type: UiView
+  name: manufacturing_order_kanban_view
+  identifier: manufacturing_order_kanban_view
+  type: Kanban
+  model: ManufacturingOrder
+  arch:
+  - group_by: state
+    type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: Text
+          size: sm
+          fw: '600'
+      - type: field
+        name: product_variant
+        properties:
+          widget: Text
+          size: xs
+          c: dimmed
+      - type: field
+        name: quantity
+        properties:
+          widget: Text
+          size: xs
+      - type: field
+        name: scheduled_start
+        properties:
+          widget: Text
+          size: xs
+          c: dimmed
+      - type: field
+        name: availability
+        properties:
+          widget: Badge
+          size: xs
+          colors:
+            Available: green
+            Partial: orange
+            Waiting: red
+      - type: activities
+
+# Manufacturing Order - Form View
+- depends: work_order_views
+  data_type: UiView
+  name: manufacturing_order_form_view
+  identifier: manufacturing_order_form_view
+  type: Form
+  model: ManufacturingOrder
+  arch:
+  - type: actionButton
+    properties:
+      label: Confirm
+      icon: Check
+      variant: primary
+      method: action_confirm
+      visible: Q(state='Draft')
+  - type: actionButton
+    properties:
+      label: Start Production
+      icon: Play
+      variant: primary
+      method: action_start
+      visible: Q(state='Confirmed')
+  - type: actionButton
+    properties:
+      label: Produce
+      icon: CircleCheck
+      variant: primary
+      method: action_produce
+      visible: Q(state='In Progress') & Q(components_ready=True)
+  - type: actionButton
+    properties:
+      label: Cancel
+      icon: X
+      variant: default
+      method: action_cancel
+      visible: Q(state__nin=['Done','Cancelled'])
+  - type: actionButton
+    properties:
+      label: Set to Draft
+      icon: ArrowBack
+      variant: default
+      method: action_draft
+      visible: Q(state='Cancelled')
+  - type: actionButton
+    properties:
+      label: Scrap
+      icon: Trash
+      variant: default
+      method: action_scrap
+      visible: Q(state__in=['Confirmed','In Progress'])
+  - type: actionButton
+    properties:
+      label: Split
+      icon: Split
+      variant: default
+      method: action_split
+      visible: Q(state__in=['Confirmed','In Progress'])
+  - type: field
+    name: components_ready
+    properties:
+      visible: false
+  - type: field
+    name: picking_transfer
+    properties:
+      visible: false
+  - type: field
+    name: picking_count
+    properties:
+      visible: false
+  - type: linkButton
+    name: picking_count
+    properties:
+      label: Component Picking
+      icon: Package
+      method: action_view_picking
+      visible: Q(picking_transfer__isnotnull=True)
+  - type: field
+    name: child_mo_count
+    properties:
+      visible: false
+  - type: linkButton
+    name: child_mos_link
+    properties:
+      label: Child MOs
+      icon: GitBranch
+      method: action_view_child_mos
+      visible: Q(child_mo_count__gt=0)
+  - type: field
+    name: scrap_count
+    properties:
+      visible: false
+  - type: linkButton
+    name: scrap_link
+    properties:
+      label: Scraps
+      icon: Trash
+      method: action_view_scraps
+      visible: Q(scrap_count__gt=0)
+  - type: stepflow
+    name: state
+    properties:
+      hideInactive:
+      - Cancelled
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title:
+      content:
+      - type: field
+        name: product_variant
+        properties:
+          widget: DataCombo
+          label: Product
+          placeholder: Select Product
+          readonly: Q(state__neq='Draft')
+      - type: field
+        name: bom
+        properties:
+          widget: DataCombo
+          readonly: Q(state__neq='Draft')
+      - type: field
+        name: subcontractor
+        properties:
+          widget: DataCombo
+          label: Subcontractor
+          filter: Q(is_vendor=True)
+          visible: Q(subcontractor__isnull=False)
+          readonly: Q(state__neq='Draft')
+      - type: field
+        name: quantity
+        properties:
+          widget: NumberInput
+          readonly: Q(state__neq='Draft')
+      - type: field
+        name: uom
+        properties:
+          visible: false
+    - type: column
+      span: 6
+      title:
+      content:
+      - type: field
+        name: scheduled_start
+        properties:
+          widget: DateTimePicker
+          readonly: Q(state__neq='Draft')
+          visible: Q(state__neq='Done')
+      - type: field
+        name: scheduled_end
+        properties:
+          widget: DateTimePicker
+          readonly: true
+          visible: Q(state__neq='Done')
+      - type: field
+        name: actual_start
+        properties:
+          widget: DateTimePicker
+          readonly: true
+          visible: Q(actual_start__isnotnull=True)
+      - type: field
+        name: actual_end
+        properties:
+          widget: DateTimePicker
+          readonly: true
+          visible: Q(actual_end__isnotnull=True)
+      - type: field
+        name: lot
+        properties:
+          widget: DataCombo
+          readonly: true
+          visible: Q(lot__isnotnull=True)
+      - type: field
+        name: origin
+        properties:
+          widget: TextInput
+          readonly: Q(state__neq='Draft')
+  - type: tabs
+    content:
+    - type: tab
+      title: Components
+      content:
+      - type: field
+        name: lines
+        properties:
+          widget: List
+          editable: true
+          view: manufacturing_order_line_list_view
+          visible: Q(state='Draft')
+      - type: field
+        name: component_lines
+        properties:
+          widget: List
+          editable: Q(state__nin=['Done','Cancelled'])
+          view: mo_component_transfer_line_view
+          visible: Q(state__neq='Draft')
+    - type: tab
+      title: Work Orders
+      properties:
+        visible_setting: Q(mrp_use_work_orders=True)
+      content:
+      - type: field
+        name: work_orders
+        properties:
+          widget: List
+          editable: false
+          view: work_order_inline_list_view
+    - type: tab
+      title: Additional Info
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: warehouse
+            properties:
+              widget: DataCombo
+              readonly: Q(state__neq='Draft')
+          - type: field
+            name: production_location
+            properties:
+              widget: DataCombo
+              readonly: Q(state__neq='Draft')
+          - type: field
+            name: source_location
+            properties:
+              widget: DataCombo
+              readonly: Q(state__neq='Draft')
+          - type: field
+            name: dest_location
+            properties:
+              widget: DataCombo
+              readonly: Q(state__neq='Draft')
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: qty_produced
+            properties:
+              widget: NumberInput
+              readonly: true
+          - type: field
+            name: total_cost
+            properties:
+              widget: NumberInput
+              readonly: true
+              groups: [core_admin]
+          - type: field
+            name: backorder_of
+            properties:
+              widget: DataCombo
+              readonly: true
+              visible: Q(backorder_of__isnotnull=True)
+          - type: field
+            name: parent_manufacturing_order
+            properties:
+              widget: DataCombo
+              readonly: true
+              visible: Q(parent_manufacturing_order__isnotnull=True)
+      - type: field
+        name: note
+        properties:
+          widget: TextArea
+
+# Manufacturing Order Line - Draft Preview
+- data_type: UiView
+  name: manufacturing_order_line_list_view
+  identifier: manufacturing_order_line_list_view
+  type: List
+  model: ManufacturingOrderLine
+  arch:
+  - content:
+    - type: field
+      name: product_variant
+      properties:
+        widget: DataCombo
+    - type: field
+      name: quantity
+      properties:
+        widget: NumberInput
+        label: Required Qty
+    - type: field
+      name: available_qty
+      properties:
+        readonly: true
+        label: Available
+    - type: field
+      name: route
+      properties:
+        widget: DataCombo
+        label: Route
+        filter: Q(active=True)
+
+# Manufacturing Order - Component Transfer Lines (after confirm)
+- data_type: UiView
+  name: mo_component_transfer_line_view
+  identifier: mo_component_transfer_line_view
+  type: List
+  model: TransferLine
+  arch:
+  - content:
+    - type: field
+      name: product_variant
+      properties:
+        widget: DataCombo
+        readonly: Q(_parent.state__in=['Done','Cancelled'])
+    - type: field
+      name: product
+      properties:
+        visible: false
+    - type: field
+      name: lot
+      properties:
+        widget: DataCombo
+        visible_setting: Q(inventory_use_lots=True)
+        readonly: Q(_parent.state__in=['Done','Cancelled'])
+        filter: Q(product=product_variant__product)
+        create: true
+        ctx:
+          default_product: product
+    - type: field
+      name: reservation_status
+      properties:
+        widget: Badge
+        label: Availability
+        color: orange
+        colors:
+          Available: green
+          Waiting: red
+        visible: Q(_parent.state__nin=['Done','Cancelled'])
+    - type: field
+      name: done_qty
+      properties:
+        widget: NumberInput
+        label: Done
+        readonly: Q(_parent.state__in=['Done','Cancelled'])
+
+# Manufacturing Order - Search View
+- data_type: UiView
+  name: manufacturing_order_search_view
+  identifier: manufacturing_order_search_view
+  type: Search
+  model: ManufacturingOrder
+  arch:
+  - type: filter
+    identifier: draft_mo
+    description: Draft
+    filter: (Q(state='Draft'))
+  - type: filter
+    identifier: confirmed_mo
+    description: Confirmed
+    filter: (Q(state='Confirmed'))
+  - type: filter
+    identifier: in_progress_mo
+    description: In Progress
+    filter: (Q(state='In Progress'))
+  - type: filter
+    identifier: done_mo
+    description: Done
+    filter: (Q(state='Done'))
+  - type: filter
+    identifier: late_mo
+    description: Late
+    filter: (Q(scheduled_start__lt=D('today')) & Q(state__nin=['Done','Cancelled']))
+  - type: browsepanel
+    name: availability
+    description: Material Availability
+  - type: group
+    identifier: group_mo_state
+    name: state
+    description: Status
+  - type: group
+    identifier: group_mo_product
+    name: product_variant
+    description: Product

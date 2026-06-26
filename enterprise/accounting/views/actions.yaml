@@ -1,0 +1,291 @@
+# Rename the shared Setup screen to "Accounting Setup" when this module is installed.
+# Re-declaring the existing identifier updates only the name; ownership stays with invoicing.
+- data_type: WindowAction
+  name: Accounting Setup
+  identifier: configuration_invoicing_setup_action
+
+- depends:
+  - bank_statement_views
+  - search_views
+  data_type: WindowAction
+  name: Bank Statements
+  identifier: bank_statement_action
+  model: BankStatement
+  default_view: bank_statement_list_view
+  modes: "List, Form"
+  action_ctx:
+    form_identifier: bank_statement_form_view
+  views:
+  - - R
+    - - bank_statement_list_view
+      - bank_statement_form_view
+  search_view: bank_statement_search_view
+
+- depends:
+  - bank_statement_views
+  - search_views
+  data_type: WindowAction
+  name: Statement Lines
+  identifier: bank_statement_line_action
+  model: BankStatementLine
+  default_view: bank_statement_line_list_view
+  modes: "List, Form"
+  action_ctx:
+    form_identifier: bank_statement_line_form_view
+  views:
+  - - R
+    - - bank_statement_line_list_view
+      - bank_statement_line_form_view
+  search_view: bank_statement_line_search_view
+
+- depends:
+  - commission_views
+  data_type: WindowAction
+  name: Commission Plans
+  identifier: commission_plan_action
+  model: CommissionPlan
+  default_view: commission_plan_list_view
+  modes: "List, Form"
+  action_ctx:
+    form_identifier: commission_plan_form_view
+  views:
+  - - R
+    - - commission_plan_list_view
+      - commission_plan_form_view
+
+- depends:
+  - commission_views
+  data_type: WindowAction
+  name: Commissions
+  identifier: commission_action
+  model: Commission
+  default_view: commission_list_view
+  modes: "List, Form"
+  action_ctx:
+    form_identifier: commission_form_view
+  views:
+  - - R
+    - - commission_list_view
+      - commission_form_view
+  search_view: commission_search_view
+
+# Journal Items action (for drill-down from financial reports)
+- data_type: WindowAction
+  name: Journal Items
+  identifier: journal_items_action
+  model: JournalEntryLine
+  modes: List
+  views:
+  - - R
+    - - journal_item_list_view
+
+# Financial Report client actions
+- data_type: WindowAction
+  name: Balance Sheet
+  identifier: balance_sheet_financial_action
+  model: FinancialReportData
+  type: Client
+  client_action: FinancialReport
+  action_ctx:
+    report_type: "Balance Sheet"
+    date_mode: As of Date
+    title: Balance Sheet
+    show_comparison: true
+    pdf_wizard: BalanceSheetWizard
+
+- data_type: WindowAction
+  name: Profit & Loss
+  identifier: profit_loss_financial_action
+  model: FinancialReportData
+  type: Client
+  client_action: FinancialReport
+  action_ctx:
+    report_type: "Profit & Loss"
+    date_mode: Date Range
+    title: Profit & Loss
+    show_comparison: true
+    pdf_wizard: ProfitLossWizard
+
+- data_type: WindowAction
+  name: Trial Balance
+  identifier: trial_balance_financial_action
+  model: FinancialReportData
+  type: Client
+  client_action: FinancialReport
+  action_ctx:
+    report_type: "Trial Balance"
+    date_mode: As of Date
+    title: Trial Balance
+    pdf_wizard: TrialBalanceWizard
+
+- data_type: WindowAction
+  name: General Ledger
+  identifier: general_ledger_financial_action
+  model: FinancialReportData
+  type: Client
+  client_action: FinancialReport
+  action_ctx:
+    report_type: "General Ledger"
+    date_mode: Date Range
+    title: General Ledger
+    show_account_filter: true
+    pdf_wizard: GeneralLedgerWizard
+
+- data_type: WindowAction
+  name: Aged Receivables
+  identifier: aged_receivables_financial_action
+  model: FinancialReportData
+  type: Client
+  client_action: FinancialReport
+  action_ctx:
+    report_type: "Aged Receivables"
+    date_mode: As of Date
+    title: Aged Receivables
+    show_aging_periods: true
+    show_contact_filter: true
+    contact_filter_label: Customer
+    pdf_wizard: AgedReceivablesWizard
+
+- data_type: WindowAction
+  name: Aged Payables
+  identifier: aged_payables_financial_action
+  model: FinancialReportData
+  type: Client
+  client_action: FinancialReport
+  action_ctx:
+    report_type: "Aged Payables"
+    date_mode: As of Date
+    title: Aged Payables
+    show_aging_periods: true
+    show_contact_filter: true
+    contact_filter_label: Vendor
+    pdf_wizard: AgedPayablesWizard
+
+- data_type: WindowAction
+  name: Ledger
+  identifier: ledger_financial_action
+  model: FinancialReportData
+  type: Client
+  client_action: FinancialReport
+  action_ctx:
+    report_type: "Ledger"
+    date_mode: Date Range
+    title: Ledger
+    show_contact_filter: true
+    require_contact: true
+    contact_filter_label: Contact
+    pdf_wizard: LedgerReportWizard
+
+- data_type: WindowAction
+  name: Cash Flow Statement
+  identifier: cash_flow_financial_action
+  model: FinancialReportData
+  type: Client
+  client_action: FinancialReport
+  action_ctx:
+    report_type: "Cash Flow"
+    date_mode: Date Range
+    title: Cash Flow Statement
+    show_comparison: true
+    pdf_wizard: CashFlowStatementWizard
+
+- data_type: WindowAction
+  name: Tax Return
+  identifier: tax_return_financial_action
+  model: FinancialReportData
+  type: Client
+  client_action: FinancialReport
+  action_ctx:
+    report_type: "Tax Return"
+    date_mode: Date Range
+    title: Tax Return
+    pdf_wizard: TaxReturnWizard
+    pdf_report_identifier: tax_return_report
+
+# Customer Statements client action
+- depends:
+  - customer_statement_views
+  data_type: WindowAction
+  name: Customer Statements
+  identifier: customer_statements_action
+  model: CustomerStatementData
+  type: Client
+  client_action: CustomerStatements
+  action_ctx:
+    title: Customer Statements
+
+# Bank Reconciliation client action
+- data_type: WindowAction
+  name: Bank Reconciliation
+  identifier: bank_reconciliation_action
+  model: BankReconciliationData
+  type: Client
+  client_action: BankReconciliation
+  action_ctx:
+    title: Bank Reconciliation
+
+# Follow-Up Level actions
+- depends:
+  - followup_level_views
+  data_type: WindowAction
+  name: Follow-Up Levels
+  identifier: followup_level_action
+  model: FollowUpLevel
+  default_view: followup_level_list_view
+  modes: "List, Form"
+  action_ctx:
+    form_identifier: followup_level_form_view
+  views:
+  - - R
+    - - followup_level_list_view
+      - followup_level_form_view
+
+# Follow-Up Status actions
+- depends:
+  - followup_status_views
+  data_type: WindowAction
+  name: Payment Follow-Ups
+  identifier: followup_status_action
+  model: FollowUpStatus
+  default_view: followup_status_list_view
+  modes: "List, Form"
+  action_ctx:
+    form_identifier: followup_status_form_view
+    create: false
+  views:
+  - - R
+    - - followup_status_list_view
+      - followup_status_form_view
+  search_view: followup_status_search_view
+
+# Account Group (reporting groups for configurable financial reports)
+- depends:
+  - account_group_views
+  data_type: WindowAction
+  name: Account Groups
+  identifier: account_group_action
+  model: AccountGroup
+  default_view: account_group_list_view
+  modes: "List, Form"
+  action_ctx:
+    form_identifier: account_group_form_view
+  views:
+  - - R
+    - - account_group_list_view
+      - account_group_form_view
+
+# Financial Reports (configurable report definitions)
+- depends:
+  - financial_report_def_views
+  data_type: WindowAction
+  name: Financial Reports
+  identifier: financial_report_def_action
+  model: FinancialReport
+  default_view: financial_report_list_view
+  modes: "List, Form"
+  action_ctx:
+    form_identifier: financial_report_form_view
+  views:
+  - - R
+    - - financial_report_list_view
+      - financial_report_form_view

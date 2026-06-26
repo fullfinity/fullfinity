@@ -1,0 +1,114 @@
+- data_type: WindowAction
+  name: Manufacturing Setup
+  identifier: configuration_mrp_setup_action
+  model: Configuration
+  default_view: configuration_form_view
+  modes: Form
+  action_ctx:
+    default_tab: manufacturing
+  views:
+  - - R
+    - - configuration_form_view
+- depends: manufacturing_order_views
+  data_type: WindowAction
+  name: Manufacturing Orders
+  identifier: manufacturing_order_action
+  model: ManufacturingOrder
+  default_view: manufacturing_order_list_view
+  modes: List, Kanban, Form
+  search_view: manufacturing_order_search_view
+  action_ctx:
+    form_identifier: manufacturing_order_form_view
+    stats:
+    - type: stat
+      name: cycle_days
+      properties:
+        widget: trend
+        label: Avg Cycle Time
+        aggregate: avg
+        date_field: actual_end
+        filter: Q(state='Done')
+        suffix: days
+    - type: stat
+      properties:
+        widget: progress
+        label: On-Time Rate
+        scope: Q(state='Done')
+        filter: Q(state='Done') & Q(is_on_time=True)
+        color: green
+    - type: stat
+      name: lead_time_days
+      properties:
+        widget: trend
+        label: Avg Lead Time
+        aggregate: avg
+        date_field: actual_end
+        filter: Q(state='Done')
+        suffix: days
+    - type: stat
+      properties:
+        widget: progress
+        label: Scrap Rate
+        scope: Q(state='Done')
+        filter: Q(state='Done') & Q(scrap_count__gt=0)
+        color: red
+  views:
+  - - R
+    - - manufacturing_order_list_view
+      - manufacturing_order_kanban_view
+      - manufacturing_order_form_view
+- depends: work_order_views
+  data_type: WindowAction
+  name: Work Orders
+  identifier: work_order_action
+  model: WorkOrder
+  default_view: work_order_list_view
+  modes: List, Kanban, Form
+  search_view: work_order_search_view
+  action_ctx:
+    form_identifier: work_order_form_view
+  views:
+  - - R
+    - - work_order_list_view
+      - work_order_kanban_view
+      - work_order_form_view
+- depends: work_center_views
+  data_type: WindowAction
+  name: Work Centers
+  identifier: work_center_action
+  model: WorkCenter
+  default_view: work_center_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: work_center_form_view
+  views:
+  - - R
+    - - work_center_list_view
+      - work_center_form_view
+- depends: unbuild_order_views
+  data_type: WindowAction
+  name: Unbuild Orders
+  identifier: unbuild_order_action
+  model: UnbuildOrder
+  default_view: unbuild_order_list_view
+  modes: List, Form
+  search_view: unbuild_order_search_view
+  action_ctx:
+    form_identifier: unbuild_order_form_view
+  views:
+  - - R
+    - - unbuild_order_list_view
+      - unbuild_order_form_view
+- data_type: WindowAction
+  name: Bills of Materials
+  identifier: mrp_bom_action
+  model: Bom
+  default_view: bom_list_view
+  modes: List, Form
+  search_view: bom_search_view
+  action_ctx:
+    form_identifier: bom_form_view
+  views:
+  - - R
+    - - bom_list_view
+      - bom_form_view

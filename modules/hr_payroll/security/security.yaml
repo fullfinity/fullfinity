@@ -1,0 +1,137 @@
+# Payroll is the most sensitive HR data: HR Manager governs; employees read their
+# own payslip (record rule). HR Assistant has no special payroll access.
+- data_type: ModelAccess
+  name: Payslip Batch Access (HR Manager)
+  identifier: hr_payslip_run_manager_access
+  model: PayslipRun
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: hr_manager
+- data_type: ModelAccess
+  name: Payslip Access (Employee)
+  identifier: hr_payslip_user_access
+  model: Payslip
+  read_perm: true
+  group: hr_user
+- data_type: ModelAccess
+  name: Payslip Access (HR Manager)
+  identifier: hr_payslip_manager_access
+  model: Payslip
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: hr_manager
+- data_type: ModelAccess
+  name: Payslip Line Access (Employee)
+  identifier: hr_payslip_line_user_access
+  model: PayslipLine
+  read_perm: true
+  group: hr_user
+- data_type: ModelAccess
+  name: Payslip Line Access (HR Manager)
+  identifier: hr_payslip_line_manager_access
+  model: PayslipLine
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: hr_manager
+- data_type: RecordRule
+  identifier: hr_payslip_own_rule
+  name: 'Payslip: own'
+  model: Payslip
+  groups: [hr_user]
+  rule: Q(employee__user__id__eq=uid)
+  read_perm: true
+- data_type: RecordRule
+  identifier: hr_payslip_all_rule
+  name: 'Payslip: HR Manager sees all'
+  model: Payslip
+  groups: [hr_manager]
+  rule: Q(id__gte=0)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+- data_type: RecordRule
+  identifier: hr_payslip_line_own_rule
+  name: 'Payslip Line: own'
+  model: PayslipLine
+  groups: [hr_user]
+  rule: Q(payslip__employee__user__id__eq=uid)
+  read_perm: true
+- data_type: RecordRule
+  identifier: hr_payslip_line_all_rule
+  name: 'Payslip Line: HR Manager sees all'
+  model: PayslipLine
+  groups: [hr_manager]
+  rule: Q(id__gte=0)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+- data_type: ModelAccess
+  name: Payslip Input Access (Employee)
+  identifier: hr_payslip_input_user_access
+  model: PayslipInput
+  read_perm: true
+  group: hr_user
+- data_type: ModelAccess
+  name: Payslip Input Access (HR Manager)
+  identifier: hr_payslip_input_manager_access
+  model: PayslipInput
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: hr_manager
+- data_type: RecordRule
+  identifier: hr_payslip_input_own_rule
+  name: 'Payslip Input: own'
+  model: PayslipInput
+  groups: [hr_user]
+  rule: Q(payslip__employee__user__id__eq=uid)
+  read_perm: true
+- data_type: RecordRule
+  identifier: hr_payslip_input_all_rule
+  name: 'Payslip Input: HR Manager sees all'
+  model: PayslipInput
+  groups: [hr_manager]
+  rule: Q(id__gte=0)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+- data_type: ModelAccess
+  name: Tax Bracket Table Access (Employee)
+  identifier: hr_tax_bracket_table_user_access
+  model: TaxBracketTable
+  read_perm: true
+  group: hr_user
+- data_type: ModelAccess
+  name: Tax Bracket Table Access (HR Manager)
+  identifier: hr_tax_bracket_table_manager_access
+  model: TaxBracketTable
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: hr_manager
+- data_type: ModelAccess
+  name: Tax Bracket Access (Employee)
+  identifier: hr_tax_bracket_user_access
+  model: TaxBracket
+  read_perm: true
+  group: hr_user
+- data_type: ModelAccess
+  name: Tax Bracket Access (HR Manager)
+  identifier: hr_tax_bracket_manager_access
+  model: TaxBracket
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: hr_manager

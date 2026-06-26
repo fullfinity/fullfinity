@@ -1,0 +1,53 @@
+- data_type: UiView
+  name: product_invoicing_tax_fields
+  identifier: product_invoicing_tax_fields
+  type: Form
+  model: Product
+  inherited_view: product_form_view
+  arch:
+    operations:
+    - action: modify
+      target:
+        anchor: product_taxes_column
+      value:
+        title: Taxes
+        content:
+        - type: field
+          name: sale_taxes
+          properties:
+            widget: MultiCombo
+            filter: Q(applies_on__in=['Sale', 'Both'])
+        - type: field
+          name: purchase_taxes
+          properties:
+            widget: MultiCombo
+            filter: Q(applies_on__in=['Purchase', 'Both'])
+
+- data_type: UiView
+  name: product_variant_invoicing_tax_fields
+  identifier: product_variant_invoicing_tax_fields
+  type: Form
+  model: ProductVariant
+  inherited_view: product_variant_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        field: cost_price
+      position: after
+      value:
+        type: field
+        name: sale_taxes
+        properties:
+          widget: MultiCombo
+          filter: Q(applies_on__in=['Sale', 'Both'])
+    - action: add
+      target:
+        field: sale_taxes
+      position: after
+      value:
+        type: field
+        name: purchase_taxes
+        properties:
+          widget: MultiCombo
+          filter: Q(applies_on__in=['Purchase', 'Both'])

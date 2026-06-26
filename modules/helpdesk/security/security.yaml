@@ -1,0 +1,173 @@
+# Groups
+- data_type: Group
+  name: User
+  identifier: helpdesk_user_group
+  category: Helpdesk
+  implied_groups:
+  - - L
+    - core_internal
+- data_type: Group
+  name: Manager
+  identifier: helpdesk_manager_group
+  category: Helpdesk
+  implied_groups:
+  - - L
+    - helpdesk_user_group
+- data_type: Group
+  identifier: core_admin
+  implied_groups:
+  - - L
+    - helpdesk_manager_group
+
+# Tickets — users create/edit (no delete); managers full
+- data_type: ModelAccess
+  name: Helpdesk Ticket Access (User)
+  identifier: helpdesk_ticket_access_user
+  model: HelpdeskTicket
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: helpdesk_user_group
+- data_type: ModelAccess
+  name: Helpdesk Ticket Access (Manager)
+  identifier: helpdesk_ticket_access_manager
+  model: HelpdeskTicket
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: helpdesk_manager_group
+
+# Team-isolation record rules (sales pattern): users see their teams' tickets,
+# managers see all company tickets. OR-combined, so a manager (in both groups)
+# sees everything.
+- data_type: RecordRule
+  identifier: helpdesk_ticket_team_rule
+  name: 'Helpdesk Ticket: Team Tickets'
+  model: HelpdeskTicket
+  groups:
+  - helpdesk_user_group
+  rule: Q(team__members__id__eq=uid)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+- data_type: RecordRule
+  identifier: helpdesk_ticket_all_company_rule
+  name: 'Helpdesk Ticket: All Company Tickets'
+  model: HelpdeskTicket
+  groups:
+  - helpdesk_manager_group
+  rule: Q(company__id__in=cids)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+
+# Stages — read-only for users, managed by managers
+- data_type: ModelAccess
+  name: Helpdesk Stage Access (User)
+  identifier: helpdesk_stage_access_user
+  model: HelpdeskStage
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: helpdesk_user_group
+- data_type: ModelAccess
+  name: Helpdesk Stage Access (Manager)
+  identifier: helpdesk_stage_access_manager
+  model: HelpdeskStage
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: helpdesk_manager_group
+
+# Teams
+- data_type: ModelAccess
+  name: Helpdesk Team Access (User)
+  identifier: helpdesk_team_access_user
+  model: HelpdeskTeam
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: helpdesk_user_group
+- data_type: ModelAccess
+  name: Helpdesk Team Access (Manager)
+  identifier: helpdesk_team_access_manager
+  model: HelpdeskTeam
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: helpdesk_manager_group
+- data_type: ModelAccess
+  name: Helpdesk Team Member Access (User)
+  identifier: helpdesk_team_member_access_user
+  model: FkHelpdeskTeamMember
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: helpdesk_user_group
+- data_type: ModelAccess
+  name: Helpdesk Team Member Access (Manager)
+  identifier: helpdesk_team_member_access_manager
+  model: FkHelpdeskTeamMember
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: helpdesk_manager_group
+
+# Ticket types
+- data_type: ModelAccess
+  name: Helpdesk Ticket Type Access (User)
+  identifier: helpdesk_ticket_type_access_user
+  model: HelpdeskTicketType
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: helpdesk_user_group
+- data_type: ModelAccess
+  name: Helpdesk Ticket Type Access (Manager)
+  identifier: helpdesk_ticket_type_access_manager
+  model: HelpdeskTicketType
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: helpdesk_manager_group
+
+# Tags — users may create tags inline; managers full
+- data_type: ModelAccess
+  name: Helpdesk Tag Access (User)
+  identifier: helpdesk_tag_access_user
+  model: HelpdeskTag
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: helpdesk_user_group
+- data_type: ModelAccess
+  name: Helpdesk Tag Access (Manager)
+  identifier: helpdesk_tag_access_manager
+  model: HelpdeskTag
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: helpdesk_manager_group
+- data_type: ModelAccess
+  name: Helpdesk Ticket Tag Access
+  identifier: helpdesk_ticket_tag_access
+  model: FkHelpdeskTicketTag
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: helpdesk_user_group

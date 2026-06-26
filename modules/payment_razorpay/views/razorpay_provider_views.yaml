@@ -1,0 +1,45 @@
+# Extend Integration form to show Razorpay-specific fields
+- data_type: UiView
+  name: Razorpay Integration Form Extension
+  identifier: razorpay_integration_form_extension
+  type: Form
+  model: Integration
+  inherited_view: integration_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        field: description
+      position: after
+      value:
+        type: field
+        name: razorpay_key_id
+        properties:
+          widget: TextInput
+          label: Key ID
+          hint: Starts with rzp_test_ or rzp_live_
+          visible: Q(module__identifier='payment_razorpay') & Q(state__neq='Not Installed')
+    - action: add
+      target:
+        field: razorpay_key_id
+      position: after
+      value:
+        type: field
+        name: razorpay_key_secret
+        properties:
+          widget: PasswordInput
+          label: Key Secret
+          hint: Shown only once at creation
+          visible: Q(module__identifier='payment_razorpay') & Q(state__neq='Not Installed')
+    - action: add
+      target:
+        field: razorpay_key_secret
+      position: after
+      value:
+        type: field
+        name: razorpay_webhook_secret
+        properties:
+          widget: PasswordInput
+          label: Webhook Secret
+          hint: From Razorpay Dashboard → Webhooks
+          visible: Q(module__identifier='payment_razorpay') & Q(state__neq='Not Installed')

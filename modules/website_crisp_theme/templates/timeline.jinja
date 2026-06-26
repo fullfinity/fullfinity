@@ -1,0 +1,86 @@
+{#- Crisp Theme: Timeline - Stripe-Inspired Minimal Design -#}
+{%- set tv = theme_variables or {} -%}
+{%- set primary = tv.primary or '#0a2540' -%}
+{%- set secondary = tv.secondary or '#635bff' -%}
+{%- set accent = tv.accent or '#00d4ff' -%}
+{%- set heading_color = settings.heading_color or tv.heading_color or primary -%}
+{%- set text_color = settings.subheading_color or tv.text_color or '#425466' -%}
+{%- set border_color = tv.border or '#e6e6e6' -%}
+
+<section class="section-timeline py-5 py-lg-6" style="background: linear-gradient(180deg, #fafafa 0%, #ffffff 100%);">
+    <div class="container py-4">
+        {# Section header #}
+        {% if settings.heading or settings.subheading %}
+        <div class="text-center mb-5" data-animate>
+            {% if settings.heading %}
+            <h2 class="display-5 fw-bold mb-3" style="letter-spacing: -0.02em; color: {{ heading_color }};">
+                {{ settings.heading }}
+            </h2>
+            {% endif %}
+            {% if settings.subheading %}
+            <p class="lead mx-auto mb-0" style="max-width: 580px; color: {{ text_color }}; line-height: 1.7;">
+                {{ settings.subheading }}
+            </p>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        {# Timeline #}
+        <div class="row justify-content-center">
+            <div class="col-lg-8">
+                <div class="position-relative">
+                    {# Vertical line #}
+                    <div class="position-absolute d-none d-md-block" style="left: 50%; transform: translateX(-50%); top: 0; bottom: 0; width: 2px; background: {{ border_color }};"></div>
+                    <div class="position-absolute d-md-none" style="left: 20px; top: 0; bottom: 0; width: 2px; background: {{ border_color }};"></div>
+
+                    {% for item in settings['items'] or [] %}
+                    <div class="timeline-item position-relative {% if not loop.last %}mb-5{% endif %}" data-animate data-animate-delay="{{ loop.index0 * 100 }}">
+                        {# Timeline dot #}
+                        <div class="timeline-dot position-absolute d-none d-md-flex" style="left: 50%; transform: translateX(-50%); top: 0; width: 16px; height: 16px; background: {{ secondary }}; border: 3px solid white; border-radius: 50%; box-shadow: 0 0 0 4px color-mix(in srgb, {{ secondary }} 20%, transparent); z-index: 2;"></div>
+                        <div class="timeline-dot position-absolute d-md-none" style="left: 13px; top: 0; width: 16px; height: 16px; background: {{ secondary }}; border: 3px solid white; border-radius: 50%; box-shadow: 0 0 0 4px color-mix(in srgb, {{ secondary }} 20%, transparent); z-index: 2;"></div>
+
+                        {# Content card - alternating sides on desktop #}
+                        <div class="row">
+                            <div class="col-md-5 {% if loop.index is odd %}order-md-1 text-md-end{% else %}order-md-2 text-md-start offset-md-1{% endif %} ps-5 ps-md-3">
+                                {# Date badge #}
+                                {% if item.date %}
+                                <div class="d-inline-flex align-items-center gap-2 mb-2" style="background: color-mix(in srgb, {{ secondary }} 8%, transparent); border: 1px solid color-mix(in srgb, {{ secondary }} 15%, transparent); border-radius: 100px; padding: 0.25rem 0.75rem; font-size: 0.75rem; font-weight: 600; color: {{ secondary }};">
+                                    {{ item.date }}
+                                </div>
+                                {% endif %}
+
+                                {# Content card #}
+                                <div class="p-4" style="background: white; border: 1px solid {{ border_color }}; border-radius: 12px;">
+                                    {% if item.icon %}
+                                    <div class="mb-3" style="width: 40px; height: 40px; background: color-mix(in srgb, {{ secondary }} 8%, transparent); border-radius: 10px; display: flex; align-items: center; justify-content: center; {% if loop.index is even %}margin-left: 0;{% else %}margin-left: auto; margin-right: 0;{% endif %}">
+                                        <i class="bi bi-{{ item.icon }}" style="font-size: 1rem; color: {{ secondary }};"></i>
+                                    </div>
+                                    {% endif %}
+
+                                    <h5 class="fw-semibold mb-2" style="font-size: 1.125rem; color: {{ heading_color }}; letter-spacing: -0.01em;">
+                                        {{ item.title }}
+                                    </h5>
+
+                                    <p class="mb-0" style="font-size: 0.9375rem; color: {{ text_color }}; line-height: 1.65;">
+                                        {{ item.description }}
+                                    </p>
+                                </div>
+                            </div>
+                            <div class="col-md-6 {% if loop.index is odd %}order-md-2{% else %}order-md-1{% endif %} d-none d-md-block"></div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<style>
+.section-timeline .timeline-item:hover .timeline-dot {
+    transform: translateX(-50%) scale(1.2);
+}
+.section-timeline .timeline-item:hover .timeline-dot:last-of-type {
+    transform: scale(1.2);
+}
+</style>

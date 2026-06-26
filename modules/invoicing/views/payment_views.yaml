@@ -1,0 +1,218 @@
+- data_type: UiView
+  name: Payment Kanban View
+  identifier: payment_kanban_view
+  type: Kanban
+  model: Payment
+  arch:
+  - group_by: state
+    type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: number
+        properties:
+          widget: Text
+          size: sm
+          fw: '600'
+      - type: field
+        name: contact
+        properties:
+          widget: Text
+          size: xs
+          c: dimmed
+      - type: field
+        name: date
+        properties:
+          widget: Text
+          size: xs
+      - type: field
+        name: total_amount
+        properties:
+          widget: Text
+          size: xs
+          fw: '600'
+- data_type: UiView
+  name: Payment List View
+  identifier: payment_list_view
+  type: List
+  model: Payment
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: number
+      properties:
+        label: Reference
+        fw: 600
+    - type: field
+      name: type
+      properties:
+        widget: Badge
+        colors:
+          Receive: green
+          Send: blue
+        variant: light
+    - type: field
+      name: date
+      properties:
+        label: Payment Date
+    - type: field
+      name: contact
+      properties:
+        label: Customer/Vendor
+    - type: field
+      name: total_amount
+      properties:
+        label: Amount
+        widget: Monetary
+        currency_field: currency
+        fw: 600
+    - type: field
+      name: currency
+      properties:
+        visible: false
+    - type: field
+      name: journal
+      properties:
+        label: Journal
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        colors:
+          Draft: orange
+          Posted: green
+          Cancelled: red
+        variant: outline
+- data_type: UiView
+  name: Payment Form View
+  identifier: payment_form_view
+  type: Form
+  model: Payment
+  arch:
+  - type: actionButton
+    properties:
+      label: Post
+      icon: Check
+      variant: primary
+      method: post
+      visible: Q(state='Draft')
+  - type: actionButton
+    properties:
+      label: Cancel
+      icon: X
+      variant: secondary
+      color: red
+      method: cancel
+      visible: Q(state='Posted')
+  - type: actionButton
+    properties:
+      label: Reset to Draft
+      icon: RefreshCw
+      variant: secondary
+      method: reset
+      visible: Q(state='Cancelled')
+  - type: linkButton
+    name: entry
+    properties:
+      label: Journal Entry
+      icon: FileText
+      method: action_view_entry
+      visible: Q(entry__isnull=False)
+  - type: linkButton
+    name: invoices_count
+    properties:
+      label: Invoices
+      icon: Receipt
+      method: action_view_invoices
+  - type: statusbar
+    name: state
+    properties:
+      colors:
+        Draft: orange
+        Posted: green
+        Cancelled: red
+      widget: Badge
+      variant: dot
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: number
+        properties:
+          widget: Text
+          nolabel: true
+          size: xl
+          fw: 600
+          readonly: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: type
+        properties:
+          widget: Radio
+          label: Payment Type
+          required: true
+      - type: field
+        name: contact
+        properties:
+          widget: DataCombo
+          label: Customer/Vendor
+          required: true
+      - type: field
+        name: journal
+        properties:
+          widget: DataCombo
+          label: Journal
+          required: true
+          filter: Q(type__in=['Bank', 'Cash'])
+      - type: field
+        name: company
+        properties:
+          widget: DataCombo
+          label: Company
+          groups:
+          - core_multi_company
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: date
+        properties:
+          widget: DatePickerInput
+          label: Payment Date
+          required: true
+      - type: field
+        name: total_amount
+        properties:
+          widget: Monetary
+          label: Amount
+          required: true
+      - type: field
+        name: currency
+        properties:
+          widget: DataCombo
+          label: Currency
+      - type: field
+        name: exchange_rate
+        properties:
+          label: Exchange Rate
+          widget: NumberInput
+          readonly: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: memo
+        properties:
+          widget: TextInput
+          label: Memo

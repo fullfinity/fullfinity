@@ -1,0 +1,122 @@
+- data_type: UiView
+  name: Sale Order List (Delivery)
+  identifier: sale_order_list_view_delivery_ext
+  type: List
+  model: SaleOrder
+  inherited_view: sale_order_list_view
+  arch:
+    operations:
+    - action: add
+      target:
+        field: invoice_status
+      position: after
+      value:
+        type: field
+        name: delivery_status
+        properties:
+          widget: Badge
+          variant: outline
+          label: Delivery
+          colors:
+            Nothing to Deliver: gray
+            To Deliver: orange
+            Partially Delivered: yellow
+            Fully Delivered: green
+          visible: Q(state='Confirmed')
+- data_type: UiView
+  name: Sale Order Form (Delivery)
+  identifier: sale_order_form_view_delivery_ext
+  type: Form
+  model: SaleOrder
+  inherited_view: sale_order_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        linkButton: invoices_count
+      position: after
+      value:
+        type: linkButton
+        name: deliveries_count
+        properties:
+          label: Deliveries
+          icon: Truck
+          method: action_view_deliveries
+          visible: Q(deliveries_count__gt=0)
+    - action: add
+      target:
+        field: incoterm
+      position: before
+      value:
+        type: field
+        name: warehouse
+        properties:
+          widget: DataCombo
+          label: Warehouse
+- data_type: UiView
+  name: Sale Order Line List (Delivery)
+  identifier: sale_order_line_list_view_delivery_ext
+  type: List
+  model: SaleOrderLine
+  inherited_view: sale_order_line_list_view
+  arch:
+    operations:
+    - action: add
+      target:
+        field: qty_invoiced
+      position: before
+      value:
+        type: field
+        name: qty_delivered
+        properties:
+          widget: NumberInput
+          label: Delivered
+          readonly: true
+          visible: Q(_parent.state__eq='Confirmed')
+- data_type: UiView
+  name: Sale Order Line Form (Route Override)
+  identifier: sale_order_line_form_view_route_ext
+  type: Form
+  model: SaleOrderLine
+  inherited_view: sale_order_line_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        field: taxes
+      position: after
+      value:
+        type: field
+        name: route
+        properties:
+          label: Route Override
+          widget: DataCombo
+          filter: Q(active=True)
+- data_type: UiView
+  name: Sale Order Search (Delivery)
+  identifier: sale_order_search_view_delivery_ext
+  type: Search
+  model: SaleOrder
+  inherited_view: sale_order_search_view
+  arch:
+    operations:
+    - action: add
+      target:
+        type: filter
+        identifier: to_invoice
+      position: after
+      value:
+        type: filter
+        identifier: to_deliver
+        description: To Deliver
+        filter: Q(delivery_status__in=['To Deliver', 'Partially Delivered'])
+    - action: add
+      target:
+        type: filter
+        identifier: to_deliver
+      position: after
+      value:
+        type: filter
+        identifier: late
+        description: Late
+        filter: Q(commitment_date__lt=D('today')) & Q(state='Confirmed') & Q(delivery_status__neq='Fully Delivered')

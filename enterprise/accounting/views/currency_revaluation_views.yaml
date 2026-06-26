@@ -1,0 +1,81 @@
+- data_type: UiView
+  name: currency_revaluation_list_view
+  identifier: currency_revaluation_list_view
+  type: List
+  model: CurrencyRevaluation
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties: {widget: Text, fw: 600, label: Reference}
+    - type: field
+      name: date
+      properties: {widget: DatePickerInput, label: Date}
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        label: Status
+        colors:
+          Draft: gray
+          Posted: green
+
+- data_type: UiView
+  name: currency_revaluation_form_view
+  identifier: currency_revaluation_form_view
+  type: Form
+  model: CurrencyRevaluation
+  arch:
+  - type: actionButton
+    properties:
+      label: Revalue
+      icon: RefreshCw
+      variant: primary
+      method: action_revalue
+      visible: Q(state='Draft')
+  - type: stepflow
+    name: state
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: date
+        properties: {widget: DatePickerInput, label: Revaluation Date, readonly: "Q(state__neq='Draft')"}
+      - type: field
+        name: journal
+        properties: {widget: DataCombo, label: Journal, filter: "Q(type__eq='Miscellaneous')", readonly: "Q(state__neq='Draft')"}
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: revaluation_entry
+        properties: {widget: DataCombo, label: Revaluation Entry, readonly: true, visible: "Q(revaluation_entry__isnull=false)"}
+      - type: field
+        name: reversal_entry
+        properties: {widget: DataCombo, label: Reversal Entry, readonly: true, visible: "Q(reversal_entry__isnull=false)"}
+  - type: field
+    name: note
+    properties: {widget: TextArea, label: Result, readonly: true, visible: "Q(note__isnull=false)"}
+
+- data_type: WindowAction
+  name: Currency Revaluation
+  identifier: currency_revaluation_action
+  model: CurrencyRevaluation
+  default_view: currency_revaluation_list_view
+  modes: List, Form
+  depends: currency_revaluation_views
+  action_ctx:
+    form_identifier: currency_revaluation_form_view
+  views:
+  - - R
+    - - currency_revaluation_list_view
+      - currency_revaluation_form_view
+
+- data_type: UiMenu
+  name: Currency Revaluation
+  identifier: accounting_currency_revaluation_menu
+  parent: invoicing_banking_menu
+  action: currency_revaluation_action
+  sequence: 80

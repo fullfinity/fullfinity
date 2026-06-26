@@ -1,0 +1,801 @@
+# ---------------- Register ----------------
+- data_type: UiView
+  name: pos_register_list_view
+  identifier: pos_register_list_view
+  type: List
+  model: PosRegister
+  arch:
+  - content:
+    - type: field
+      name: name
+    - type: field
+      name: code
+    - type: field
+      name: warehouse
+      properties:
+        widget: DataCombo
+    - type: field
+      name: company
+      properties:
+        widget: DataCombo
+        groups:
+        - core_multi_company
+    - type: field
+      name: active
+      properties:
+        widget: Checkbox
+
+- data_type: UiView
+  name: pos_register_form_view
+  identifier: pos_register_form_view
+  type: Form
+  model: PosRegister
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          size: lg
+          placeholder: Register Name
+          required: true
+      - type: field
+        name: code
+        properties:
+          widget: TextInput
+          label: Code
+          placeholder: R1
+  - type: tabs
+    content:
+    - type: tab
+      title: Stock & Pricing
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          title: Stock
+          content:
+          - type: field
+            name: warehouse
+            properties:
+              widget: DataCombo
+              required: true
+          - type: field
+            name: stock_location
+            properties:
+              widget: DataCombo
+          - type: field
+            name: customer_location
+            properties:
+              widget: DataCombo
+        - type: column
+          span: 6
+          title: Pricing & Customer
+          content:
+          - type: field
+            name: pricelist
+            properties:
+              widget: DataCombo
+          - type: field
+            name: tax_rule
+            properties:
+              widget: DataCombo
+          - type: field
+            name: default_customer
+            properties:
+              widget: DataCombo
+          - type: field
+            name: loyalty_program
+            properties:
+              widget: DataCombo
+          - type: field
+            name: company
+            properties:
+              widget: DataCombo
+              groups:
+              - core_multi_company
+    - type: tab
+      title: Payments & Accounting
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 8
+          title: Accepted Tenders
+          content:
+          - type: field
+            name: tender_links
+            properties:
+              widget: List
+              create: true
+              view: pos_register_tender_link_list_view
+        - type: column
+          span: 4
+          title: Settings
+          content:
+          - type: field
+            name: cash_rounding
+            properties:
+              widget: DataCombo
+      - type: row
+        content:
+        - type: column
+          span: 6
+          title: Journals
+          content:
+          - type: field
+            name: sale_journal
+            properties:
+              widget: DataCombo
+              required: true
+          - type: field
+            name: invoice_journal
+            properties:
+              widget: DataCombo
+        - type: column
+          span: 6
+          title: Accounts
+          content:
+          - type: field
+            name: sales_account
+            properties:
+              widget: DataCombo
+              required: true
+          - type: field
+            name: cash_difference_account
+            properties:
+              widget: DataCombo
+          - type: field
+            name: gift_card_account
+            properties:
+              widget: DataCombo
+          - type: field
+            name: tip_account
+            properties:
+              widget: DataCombo
+    - type: tab
+      title: Hardware
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          title: Receipt Printer
+          content:
+          - type: field
+            name: receipt_printer
+            properties:
+              widget: SelectCombo
+          - type: field
+            name: receipt_printer_url
+            properties:
+              widget: TextInput
+              placeholder: http://192.168.1.50
+              visible: Q(receipt_printer__in=['Epson ePOS', 'Star WebPRNT'])
+          - type: field
+            name: auto_print_receipt
+            properties:
+              widget: Switch
+        - type: column
+          span: 6
+          title: Peripherals
+          content:
+          - type: field
+            name: cash_drawer
+            properties:
+              widget: Switch
+          - type: field
+            name: customer_display
+            properties:
+              widget: Switch
+          - type: field
+            name: weighing_scale
+            properties:
+              widget: Switch
+          - type: field
+            name: allow_offline_card
+            properties:
+              widget: Switch
+
+# ---------------- Register Tender link (per-till reader) ----------------
+- data_type: UiView
+  name: pos_register_tender_link_list_view
+  identifier: pos_register_tender_link_list_view
+  type: List
+  model: FkPosRegisterTenderType
+  arch:
+  - editable: true
+    content:
+    - type: field
+      name: pos_tender_type
+      properties:
+        widget: DataCombo
+    - type: field
+      name: terminal_reference
+      properties:
+        widget: TextInput
+        placeholder: e.g. tmr_… (card readers only)
+
+# ---------------- Tender Type ----------------
+- data_type: UiView
+  name: pos_tender_type_list_view
+  identifier: pos_tender_type_list_view
+  type: List
+  model: PosTenderType
+  arch:
+  - content:
+    - type: field
+      name: name
+    - type: field
+      name: kind
+      properties:
+        widget: Badge
+    - type: field
+      name: journal
+      properties:
+        widget: DataCombo
+    - type: field
+      name: is_cash
+      properties:
+        widget: Checkbox
+
+- data_type: UiView
+  name: pos_tender_type_form_view
+  identifier: pos_tender_type_form_view
+  type: Form
+  model: PosTenderType
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          size: lg
+          required: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Tender
+      content:
+      - type: field
+        name: kind
+        properties:
+          widget: SelectCombo
+      - type: field
+        name: is_cash
+        properties:
+          widget: Switch
+    - type: column
+      span: 6
+      title: Posting
+      content:
+      - type: field
+        name: journal
+        properties:
+          widget: DataCombo
+          required: true
+      - type: field
+        name: company
+        properties:
+          widget: DataCombo
+          groups:
+          - core_multi_company
+  - type: row
+    content:
+    - type: column
+      span: 8
+      title: Payment Provider
+      content:
+      - type: field
+        name: integration
+        properties:
+          widget: DataCombo
+          filter: Q(integration_category='Online Payment')
+          visible: Q(kind__in=['Card', 'QR'])
+          hint: >-
+            Card/QR tenders settle through a payment provider. Install & enable one
+            under Point of Sale → Configuration → Payment Providers. The card reader
+            is set per register, on the register's Accepted Tenders list.
+
+# ---------------- Cash Rounding ----------------
+- data_type: UiView
+  name: pos_cash_rounding_list_view
+  identifier: pos_cash_rounding_list_view
+  type: List
+  model: PosCashRounding
+  arch:
+  - content:
+    - type: field
+      name: name
+    - type: field
+      name: rounding
+    - type: field
+      name: strategy
+      properties:
+        widget: Badge
+    - type: field
+      name: applies_to
+      properties:
+        widget: Badge
+
+- data_type: UiView
+  name: pos_cash_rounding_form_view
+  identifier: pos_cash_rounding_form_view
+  type: Form
+  model: PosCashRounding
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          size: lg
+          required: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Rounding
+      content:
+      - type: field
+        name: rounding
+        properties:
+          widget: NumberInput
+      - type: field
+        name: strategy
+        properties:
+          widget: SelectCombo
+    - type: column
+      span: 6
+      title: Scope
+      content:
+      - type: field
+        name: applies_to
+        properties:
+          widget: SelectCombo
+
+# ---------------- Register Session ----------------
+- data_type: UiView
+  name: pos_session_list_view
+  identifier: pos_session_list_view
+  type: List
+  model: RegisterSession
+  arch:
+  - content:
+    - type: field
+      name: name
+    - type: field
+      name: register
+      properties:
+        widget: DataCombo
+    - type: field
+      name: cashier
+      properties:
+        widget: DataCombo
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+    - type: field
+      name: cash_difference
+
+- data_type: UiView
+  name: pos_session_form_view
+  identifier: pos_session_form_view
+  type: Form
+  model: RegisterSession
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          size: lg
+          readonly: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Cashier
+      content:
+      - type: field
+        name: register
+        properties:
+          widget: DataCombo
+          readonly: true
+      - type: field
+        name: state
+        properties:
+          widget: Badge
+          readonly: true
+      - type: field
+        name: cashier
+        properties:
+          widget: DataCombo
+      - type: field
+        name: opened_at
+        properties:
+          widget: DatePickerInput
+          readonly: true
+      - type: field
+        name: closed_at
+        properties:
+          widget: DatePickerInput
+          readonly: true
+    - type: column
+      span: 6
+      title: Cash Reconciliation
+      content:
+      - type: field
+        name: opening_float
+        properties:
+          widget: Monetary
+      - type: field
+        name: expected_cash
+        properties:
+          widget: Monetary
+          readonly: true
+      - type: field
+        name: closing_cash_counted
+        properties:
+          widget: Monetary
+      - type: field
+        name: cash_difference
+        properties:
+          widget: Monetary
+          readonly: true
+  - type: tabs
+    content:
+    - type: tab
+      title: Sales
+      content:
+      - type: field
+        name: sales
+        properties:
+          widget: List
+          view: pos_sale_list_view
+    - type: tab
+      title: Cash Moves
+      content:
+      - type: field
+        name: cash_moves
+        properties:
+          widget: List
+          view: pos_cash_move_list_view
+    - type: tab
+      title: Accounting
+      content:
+      - type: field
+        name: entry
+        properties:
+          widget: DataCombo
+          readonly: true
+
+# ---------------- Cash Move ----------------
+- data_type: UiView
+  name: pos_cash_move_list_view
+  identifier: pos_cash_move_list_view
+  type: List
+  model: PosCashMove
+  arch:
+  - content:
+    - type: field
+      name: kind
+      properties:
+        widget: Badge
+    - type: field
+      name: amount
+      properties:
+        widget: Monetary
+    - type: field
+      name: reason
+
+# ---------------- Sale ----------------
+- data_type: UiView
+  name: pos_sale_list_view
+  identifier: pos_sale_list_view
+  type: List
+  model: PosSale
+  arch:
+  - content:
+    - type: field
+      name: name
+    - type: field
+      name: customer
+      properties:
+        widget: DataCombo
+    - type: field
+      name: user
+      properties:
+        widget: DataCombo
+        label: Cashier
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+    - type: field
+      name: total
+      properties:
+        widget: Monetary
+    - type: field
+      name: paid
+      properties:
+        widget: Monetary
+
+- data_type: UiView
+  name: pos_sale_form_view
+  identifier: pos_sale_form_view
+  type: Form
+  model: PosSale
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          size: lg
+          readonly: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Sale
+      content:
+      - type: field
+        name: customer
+        properties:
+          widget: DataCombo
+      - type: field
+        name: user
+        properties:
+          widget: DataCombo
+          label: Cashier
+          readonly: true
+      - type: field
+        name: state
+        properties:
+          widget: Badge
+          readonly: true
+      - type: field
+        name: register
+        properties:
+          widget: DataCombo
+          readonly: true
+      - type: field
+        name: session
+        properties:
+          widget: DataCombo
+          readonly: true
+      - type: field
+        name: pricelist
+        properties:
+          widget: DataCombo
+          readonly: true
+      - type: field
+        name: tax_rule
+        properties:
+          widget: DataCombo
+          readonly: true
+    - type: column
+      span: 6
+      title: Totals
+      content:
+      - type: field
+        name: subtotal
+        properties:
+          widget: Monetary
+          readonly: true
+      - type: field
+        name: tax_total
+        properties:
+          widget: Monetary
+          readonly: true
+      - type: field
+        name: total
+        properties:
+          widget: Monetary
+          readonly: true
+      - type: field
+        name: rounded_total
+        properties:
+          widget: Monetary
+          readonly: true
+      - type: field
+        name: paid
+        properties:
+          widget: Monetary
+          readonly: true
+      - type: field
+        name: change_due
+        properties:
+          widget: Monetary
+          readonly: true
+  - type: tabs
+    content:
+    - type: tab
+      title: Lines
+      content:
+      - type: field
+        name: lines
+        properties:
+          widget: List
+          view: pos_sale_line_list_view
+    - type: tab
+      title: Payments
+      content:
+      - type: field
+        name: tenders
+        properties:
+          widget: List
+          view: pos_tender_list_view
+
+# ---------------- Sale Line ----------------
+- data_type: UiView
+  name: pos_sale_line_list_view
+  identifier: pos_sale_line_list_view
+  type: List
+  model: PosSaleLine
+  arch:
+  - content:
+    - type: field
+      name: description
+    - type: field
+      name: qty
+    - type: field
+      name: unit_price
+      properties:
+        widget: Monetary
+    - type: field
+      name: discount
+    - type: field
+      name: tax_amount
+      properties:
+        widget: Monetary
+    - type: field
+      name: total
+      properties:
+        widget: Monetary
+
+# ---------------- Tender ----------------
+- data_type: UiView
+  name: pos_tender_list_view
+  identifier: pos_tender_list_view
+  type: List
+  model: PosTender
+  arch:
+  - content:
+    - type: field
+      name: tender_type
+      properties:
+        widget: DataCombo
+    - type: field
+      name: amount
+      properties:
+        widget: Monetary
+    - type: field
+      name: tip
+      properties:
+        widget: Monetary
+    - type: field
+      name: transaction
+      properties:
+        widget: DataCombo
+
+# ---------------- Offline card/QR payments (reconciliation) ----------------
+- data_type: UiView
+  name: pos_offline_tender_list_view
+  identifier: pos_offline_tender_list_view
+  type: List
+  model: PosTender
+  arch:
+  - content:
+    - type: field
+      name: created_date
+      properties: {widget: DateTimePicker, label: Captured}
+    - type: field
+      name: sale
+      properties: {widget: DataCombo, label: Sale}
+    - type: field
+      name: tender_type
+      properties: {widget: DataCombo, label: Tender}
+    - type: field
+      name: amount
+      properties: {widget: Monetary, label: Amount}
+    - type: field
+      name: offline_reconciled
+      properties: {widget: Checkbox, label: Reconciled}
+
+- data_type: UiView
+  name: pos_offline_tender_search_view
+  identifier: pos_offline_tender_search_view
+  type: Search
+  model: PosTender
+  arch:
+  - type: filter
+    identifier: unreconciled_offline
+    description: Unreconciled
+    filter: Q(offline_reconciled=False)
+  - type: filter
+    identifier: reconciled_offline
+    description: Reconciled
+    filter: Q(offline_reconciled=True)
+  - type: group
+    identifier: group_offline_tender_type
+    name: tender_type
+    description: Tender Type
+
+- data_type: UiView
+  name: pos_offline_tender_form_view
+  identifier: pos_offline_tender_form_view
+  type: Form
+  model: PosTender
+  arch:
+  - type: actionButton
+    properties:
+      label: Mark Reconciled
+      icon: Check
+      variant: primary
+      method: action_reconcile
+      visible: Q(offline_reconciled__neq=True)
+  - type: actionButton
+    properties:
+      label: Reopen
+      icon: RotateCcw
+      variant: secondary
+      method: action_unreconcile
+      visible: Q(offline_reconciled=True)
+  - type: statusbar
+    name: offline_reconciled
+    properties:
+      widget: Badge
+      variant: dot
+      colors:
+        'true': green
+        'false': orange
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Tender
+      content:
+      - type: field
+        name: sale
+        properties: {widget: DataCombo, readonly: true}
+      - type: field
+        name: tender_type
+        properties: {widget: DataCombo, readonly: true}
+      - type: field
+        name: amount
+        properties: {widget: Monetary, readonly: true}
+    - type: column
+      span: 6
+      title: Capture
+      content:
+      - type: field
+        name: created_date
+        properties: {widget: DateTimePicker, label: Captured, readonly: true}
+      - type: field
+        name: transaction
+        properties: {widget: DataCombo, label: Gateway Transaction, readonly: true}

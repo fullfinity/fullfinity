@@ -1,0 +1,110 @@
+- depends:
+  - ../security/security.yaml
+  data_type: UiView
+  name: module_kanban_view
+  identifier: module_kanban_view
+  type: Kanban
+  model: Module
+  arch:
+  - type: actionButton
+    properties:
+      label: Refresh Modules
+      auto_refetch: true
+      instance: false
+      icon: RotateCw
+      method: update_module_list
+      groups:
+      - core_admin
+  - type: inlineButton
+    label: Install
+    auto_refresh: true
+    icon: Download
+    method: immediate_install
+    properties:
+      visible: Q(state='Not Installed')
+      groups:
+      - core_admin
+  - type: inlineButton
+    label: Update
+    auto_refresh: true
+    icon: Palette
+    method: immediate_update
+    properties:
+      visible: Q(state='Installed')
+      groups:
+      - core_admin
+  - type: inlineButton
+    label: Uninstall
+    icon: Trash2
+    color: red
+    auto_refresh: true
+    method: immediate_uninstall
+    properties:
+      visible: Q(state='Installed')
+      groups:
+      - core_admin
+  - type: row
+    content:
+    - type: field
+      name: icon
+      span: 2
+      properties:
+        widget: BoxedIcon
+        h: 60
+        w: 60
+        size: 25
+        background_field: color
+    - type: field
+      name: color
+      properties:
+        visible: false
+    - type: column
+      span: 10
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: Text
+          size: sm
+          fw: '600'
+          style: {}
+      - type: field
+        name: description
+        properties:
+          widget: Text
+          size: sm
+          c: dimmed
+          style: {}
+      - type: field
+        name: state
+        properties:
+          widget: Badge
+          variant: light
+          size: sm
+          style: {}
+          colors:
+            installed: green
+            not installed: grey
+- data_type: UiView
+  name: module_form_view
+  identifier: module_form_view
+  type: Form
+  model: Group
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          size: lg
+          placeholder: Name
+      - type: field
+        name: category
+        properties:
+          widget: DataCombo
+          size: md
+          placeholder: Category

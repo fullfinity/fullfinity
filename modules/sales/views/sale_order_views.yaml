@@ -1,0 +1,727 @@
+- data_type: UiView
+  name: sale_order_list_view
+  identifier: sale_order_list_view
+  type: List
+  model: SaleOrder
+  arch:
+  - group_aggregates:
+    - field: total
+      type: sum
+    content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+        label: Number
+        fw: 600
+    - type: field
+      name: contact
+      properties:
+        widget: DataCombo
+        label: Customer
+    - type: field
+      name: date
+      properties:
+        widget: DatePickerInput
+        label: Date
+    - type: field
+      name: commitment_date
+      properties:
+        widget: DatePickerInput
+        label: Commitment Date
+    - type: field
+      name: user
+      properties:
+        widget: AvatarCombo
+        avatarField: image
+        label: Salesperson
+    - type: activities
+    - type: field
+      name: total
+      properties:
+        widget: Monetary
+        label: Total
+        fw: 600
+    - type: field
+      name: currency
+      properties:
+        visible: false
+    - type: field
+      name: company
+      properties:
+        visible: false
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        label: Status
+        colors:
+          Draft: gray
+          Confirmed: green
+          Done: teal
+          Cancelled: red
+    - type: field
+      name: invoice_status
+      properties:
+        widget: Badge
+        variant: outline
+        label: Invoice
+        colors:
+          Nothing to Invoice: gray
+          To Invoice: orange
+          Fully Invoiced: green
+        visible: Q(state='Confirmed')
+- data_type: UiView
+  name: quotation_list_view
+  identifier: quotation_list_view
+  type: List
+  model: SaleOrder
+  arch:
+  - group_aggregates:
+    - field: total
+      type: sum
+    content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+        label: Number
+        fw: 600
+    - type: field
+      name: contact
+      properties:
+        widget: DataCombo
+        label: Customer
+    - type: field
+      name: date
+      properties:
+        widget: DatePickerInput
+        label: Date
+    - type: field
+      name: validity_date
+      properties:
+        widget: DatePickerInput
+        label: Expiration
+    - type: field
+      name: user
+      properties:
+        widget: AvatarCombo
+        avatarField: image
+        label: Salesperson
+    - type: activities
+    - type: field
+      name: total
+      properties:
+        widget: Monetary
+        label: Total
+        fw: 600
+    - type: field
+      name: currency
+      properties:
+        visible: false
+    - type: field
+      name: company
+      properties:
+        visible: false
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        label: Status
+        colors:
+          Quote: blue
+          Sent: cyan
+          Cancelled: red
+- data_type: UiView
+  name: sale_order_form_view
+  identifier: sale_order_form_view
+  type: Form
+  model: SaleOrder
+  arch:
+  - type: actionButton
+    properties:
+      label: Send
+      icon: Send
+      variant: primary
+      method: action_send
+      visible: Q(state__in=['Quote', 'Confirmed', 'Done'])
+  - type: actionButton
+    properties:
+      label: Add Optional Products
+      icon: Plus
+      variant: secondary
+      method: action_add_optional_products
+      visible: Q(state__in=['Quote', 'Sent'])
+  - type: actionButton
+    properties:
+      label: Confirm
+      icon: Check
+      variant: primary
+      method: action_confirm
+      visible: Q(state='Quote')
+  - type: actionButton
+    properties:
+      label: Create Invoice
+      icon: FileText
+      variant: secondary
+      method: action_create_invoice
+      visible: Q(state='Confirmed') & Q(invoice_status__neq='Fully Invoiced')
+  - type: actionButton
+    properties:
+      label: Mark as Done
+      icon: CheckCircle
+      variant: secondary
+      method: action_mark_done
+      visible: Q(state='Confirmed') & Q(invoice_status='Fully Invoiced')
+  - type: actionButton
+    properties:
+      label: Create Return
+      icon: Undo2
+      variant: secondary
+      method: action_create_return
+      visible: Q(state__in=['Confirmed', 'Done'])
+  - type: actionButton
+    properties:
+      label: Cancel
+      icon: X
+      variant: secondary
+      color: red
+      method: action_cancel
+      visible: Q(state__nin=['Done', 'Cancelled'])
+  - type: actionButton
+    properties:
+      label: Reset to Draft
+      icon: RotateCcw
+      variant: secondary
+      method: action_reset_draft
+      visible: Q(state='Cancelled')
+  - type: actionButton
+    properties:
+      label: Add Shipping
+      icon: Truck
+      variant: secondary
+      method: action_add_shipping
+      visible: Q(state='Quote')
+  - type: linkButton
+    name: invoices_count
+    properties:
+      label: Invoices
+      icon: FileText
+      method: action_view_invoices
+      visible: Q(invoices_count__gt=0)
+  - type: stepflow
+    name: state
+    properties:
+      hideInactive:
+      - Cancelled
+  - type: statusbar
+    name: invoice_status
+    properties:
+      visible: Q(state='Confirmed')
+      colors:
+        Nothing to Invoice: gray
+        To Invoice: orange
+        Fully Invoiced: green
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: column
+        properties:
+          gap: 4
+        content:
+        - type: field
+          name: contact
+          properties:
+            widget: DataCombo
+            label: Customer
+            filter: Q(is_customer=True) & Q(parent__isnull=True)
+            required: true
+        - type: field
+          name: contact_address
+          properties:
+            widget: Text
+            nolabel: true
+            html: true
+            c: dimmed
+            size: sm
+      - type: field
+        name: different_address
+        properties:
+          widget: Switch
+          label: Add Different Address
+          nolabelspacer: true
+      - type: field
+        name: invoice_address
+        properties:
+          widget: DataCombo
+          label: Invoice Address
+          filter: (Q(parent=contact) & Q(type__in=['Invoice Address', 'Contact'])) | Q(id=contact)
+          visible: Q(different_address=True)
+      - type: field
+        name: delivery_address
+        properties:
+          widget: DataCombo
+          label: Delivery Address
+          filter: (Q(parent=contact) & Q(type__in=['Delivery Address', 'Contact'])) | Q(id=contact)
+          visible: Q(different_address=True)
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: date
+        properties:
+          widget: DatePickerInput
+          label: Quote Date
+          required: true
+          visible: Q(state__in=['Quote', 'Sent'])
+      - type: field
+        name: date
+        properties:
+          widget: DatePickerInput
+          label: Order Date
+          required: true
+          visible: Q(state__nin=['Quote', 'Sent'])
+      - type: field
+        name: validity_date
+        properties:
+          widget: DatePickerInput
+          label: Expiration
+          required: true
+          visible: Q(state__in=['Quote', 'Sent'])
+      - type: field
+        name: commitment_date
+        properties:
+          widget: DatePickerInput
+          label: Commitment Date
+      - type: field
+        name: pricelist
+        properties:
+          widget: DataCombo
+          label: Pricelist
+      - type: field
+        name: payment_terms
+        properties:
+          widget: DataCombo
+          label: Payment Terms
+      - type: field
+        name: shipping_method
+        properties:
+          visible: false
+      - type: field
+        name: currency
+        properties:
+          visible: false
+  - type: tabs
+    content:
+    - type: tab
+      title: Order Lines
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: lines
+            properties:
+              widget: List
+              editable: true
+              create: true
+              view: sale_order_line_list_view
+              ctx:
+                form_identifier: sale_order_line_form_view
+      - type: row
+        content:
+        - type: column
+          variant: summary
+          content:
+          - type: field
+            name: subtotal
+            properties:
+              label: Subtotal
+          - type: field
+            name: global_discount_type
+            properties:
+              label: Discount Type
+              readonly: Q(state__nin=['Quote', 'Sent'])
+          - type: field
+            name: global_discount
+            properties:
+              label: Document Discount
+              readonly: Q(state__nin=['Quote', 'Sent'])
+              visible: Q(global_discount_type__isnull=False)
+          - type: field
+            name: total_discount
+            properties:
+              label: Discount
+              visible: Q(total_discount__gt=0)
+          - type: field
+            name: total_tax
+            properties:
+              label: Taxes
+          - type: field
+            name: total
+            properties:
+              label: Total
+          - type: field
+            name: down_payment_total
+            properties:
+              label: Down Payments Invoiced
+              visible: Q(down_payment_total__gt=0)
+    - type: tab
+      title: Additional Details
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          title: Sales
+          content:
+          - type: field
+            name: user
+            properties:
+              widget: DataCombo
+              label: Salesperson
+          - type: field
+            name: origin
+            properties:
+              widget: TextInput
+              label: Source Document
+        - type: column
+          span: 6
+          title: Invoicing
+          content:
+          - type: field
+            name: invoice_policy
+            properties:
+              widget: Radio
+              label: Invoice Policy
+          - type: field
+            name: tax_rule
+            properties:
+              widget: DataCombo
+              label: Tax Rule
+          - type: field
+            name: company
+            properties:
+              widget: DataCombo
+              label: Company
+              groups:
+              - core_multi_company
+      - type: row
+        content:
+        - type: column
+          span: 6
+          title: Shipping
+          content:
+          - type: field
+            name: incoterm
+            properties:
+              widget: DataCombo
+              label: Incoterm
+    - type: tab
+      title: Signature
+      properties:
+        visible: Q(signed_by__isnull=False)
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: signature
+            properties:
+              widget: Signature
+              label: Customer Signature
+          - type: field
+            name: signed_by
+            properties:
+              widget: TextInput
+              label: Signed By
+              readonly: true
+          - type: field
+            name: signed_on
+            properties:
+              widget: DateTimePicker
+              label: Signed On
+              readonly: true
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: terms_conditions
+        properties:
+          widget: TextArea
+          label: Terms & Conditions
+          hint: Displayed on printed quote/order
+      - type: field
+        name: note
+        properties:
+          widget: TextArea
+          label: Internal Notes
+- data_type: UiView
+  name: sale_order_line_list_view
+  identifier: sale_order_line_list_view
+  type: List
+  model: SaleOrderLine
+  arch:
+  - editable: true
+    reorderable: sequence
+    sectionAndNote: description
+    content:
+    - type: field
+      name: display_type
+      properties:
+        visible: false
+    - type: field
+      name: sequence
+      properties:
+        visible: false
+    - type: field
+      name: product_variant
+      properties:
+        widget: DataCombo
+        label: Product
+        filter: Q(sale_allowed=True)
+        required: true
+    - type: field
+      name: description
+      properties:
+        widget: TextInput
+        label: Description
+        required: true
+    - type: field
+      name: quantity
+      properties:
+        widget: NumberInput
+        label: Qty
+        required: true
+    - type: field
+      name: product_uom_category
+      properties:
+        visible: false
+    - type: field
+      name: uom
+      properties:
+        widget: DataCombo
+        label: UoM
+        filter: Q(category=product_uom_category)
+    - type: field
+      name: unit_price
+      properties:
+        widget: Monetary
+        label: Unit Price
+        required: true
+    - type: field
+      name: discount
+      properties:
+        widget: NumberInput
+        label: Disc %
+    - type: field
+      name: taxes
+      properties:
+        widget: MultiCombo
+        label: Taxes
+        filter: Q(applies_on='Sale') | Q(applies_on='Both')
+    - type: field
+      name: subtotal
+      properties:
+        widget: Monetary
+        label: Subtotal
+        readonly: true
+    - type: field
+      name: qty_invoiced
+      properties:
+        widget: NumberInput
+        label: Invoiced
+        readonly: true
+        visible: Q(_parent.state__eq='Confirmed')
+- data_type: UiView
+  name: sale_order_line_form_view
+  identifier: sale_order_line_form_view
+  type: Form
+  model: SaleOrderLine
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Product Information
+      content:
+      - type: field
+        name: product_variant
+        properties:
+          label: Product
+          widget: DataCombo
+          filter: Q(sale_allowed=True)
+          required: true
+      - type: field
+        name: description
+        properties:
+          label: Description
+          widget: TextInput
+          required: true
+      - type: field
+        name: quantity
+        properties:
+          label: Quantity
+          widget: NumberInput
+          required: true
+      - type: field
+        name: product_uom_category
+        properties:
+          visible: false
+      - type: field
+        name: uom
+        properties:
+          label: UoM
+          widget: DataCombo
+          filter: Q(category=product_uom_category)
+    - type: column
+      span: 6
+      title: Pricing
+      content:
+      - type: field
+        name: unit_price
+        properties:
+          label: Unit Price
+          widget: Monetary
+          required: true
+      - type: field
+        name: discount
+        properties:
+          label: Discount %
+          widget: NumberInput
+      - type: field
+        name: taxes
+        properties:
+          label: Taxes
+          widget: MultiCombo
+          filter: Q(applies_on='Sale') | Q(applies_on='Both')
+      - type: field
+        name: subtotal
+        properties:
+          label: Subtotal
+          widget: Monetary
+          readonly: true
+- data_type: UiView
+  name: sale_order_kanban_view
+  identifier: sale_order_kanban_view
+  type: Kanban
+  model: SaleOrder
+  arch:
+  - group_by: state
+    type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: Text
+          size: sm
+          fw: '600'
+      - type: field
+        name: contact
+        properties:
+          widget: Text
+          size: xs
+          c: dimmed
+      - type: field
+        name: total
+        properties:
+          widget: Monetary
+          size: sm
+          fw: '600'
+      - type: field
+        name: currency
+        properties:
+          visible: false
+      - type: field
+        name: date
+        properties:
+          widget: Text
+          size: xs
+          c: dimmed
+      - type: activities
+- data_type: UiView
+  name: quotation_search_view
+  identifier: quotation_search_view
+  type: Search
+  model: SaleOrder
+  arch:
+  - type: filter
+    identifier: my_quotes
+    description: My Quotes
+    filter: Q(user=_user)
+  - type: filter
+    identifier: sent_quotes
+    description: Sent
+    filter: Q(state='Sent')
+  - type: group
+    identifier: group_state
+    name: state
+    description: Status
+  - type: group
+    identifier: group_customer
+    name: contact
+    description: Customer
+  - type: group
+    identifier: group_salesperson
+    name: user
+    description: Salesperson
+  - type: browsepanel
+    name: state
+    description: Status
+  - type: browsepanel
+    name: user
+    description: Salesperson
+- data_type: UiView
+  name: sale_order_search_view
+  identifier: sale_order_search_view
+  type: Search
+  model: SaleOrder
+  arch:
+  - type: filter
+    identifier: my_orders
+    description: My Orders
+    filter: Q(user=_user)
+  - type: filter
+    identifier: to_invoice
+    description: To Invoice
+    filter: Q(invoice_status='To Invoice')
+  - type: filter
+    identifier: fully_invoiced
+    description: Fully Invoiced
+    filter: Q(invoice_status='Fully Invoiced')
+  - type: group
+    identifier: group_state
+    name: state
+    description: Status
+  - type: group
+    identifier: group_customer
+    name: contact
+    description: Customer
+  - type: group
+    identifier: group_salesperson
+    name: user
+    description: Salesperson
+  - type: group
+    identifier: group_invoice_status
+    name: invoice_status
+    description: Invoice Status
+  - type: browsepanel
+    name: state
+    description: Status
+  - type: browsepanel
+    name: invoice_status
+    description: Invoice Status
+  - type: browsepanel
+    name: user
+    description: Salesperson

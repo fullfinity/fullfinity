@@ -1,0 +1,190 @@
+# Performance data is sensitive. Model ACLs give the 3 tiers capability; record
+# rules scope visibility to the subject, their manager, the respondent (peers), and
+# HR (assistant/manager). AppraisalCampaign is configuration (HR Manager).
+
+# --- AppraisalCampaign (config) ---
+- data_type: ModelAccess
+  name: Appraisal Campaign Access (Employee)
+  identifier: hr_appraisal_campaign_user_access
+  model: AppraisalCampaign
+  read_perm: true
+  group: hr_user
+- data_type: ModelAccess
+  name: Appraisal Campaign Access (HR Manager)
+  identifier: hr_appraisal_campaign_manager_access
+  model: AppraisalCampaign
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: hr_manager
+
+# --- Appraisal ---
+- data_type: ModelAccess
+  name: Appraisal Access (Employee)
+  identifier: hr_appraisal_user_access
+  model: Appraisal
+  read_perm: true
+  group: hr_user
+- data_type: ModelAccess
+  name: Appraisal Access (HR Assistant)
+  identifier: hr_appraisal_assistant_access
+  model: Appraisal
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  group: hr_assistant
+- data_type: ModelAccess
+  name: Appraisal Access (HR Manager)
+  identifier: hr_appraisal_manager_access
+  model: Appraisal
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: hr_manager
+
+# --- AppraisalParticipant ---
+- data_type: ModelAccess
+  name: Appraisal Participant Access (Employee)
+  identifier: hr_appraisal_participant_user_access
+  model: AppraisalParticipant
+  read_perm: true
+  write_perm: true
+  group: hr_user
+- data_type: ModelAccess
+  name: Appraisal Participant Access (HR Assistant)
+  identifier: hr_appraisal_participant_assistant_access
+  model: AppraisalParticipant
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  group: hr_assistant
+- data_type: ModelAccess
+  name: Appraisal Participant Access (HR Manager)
+  identifier: hr_appraisal_participant_manager_access
+  model: AppraisalParticipant
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: hr_manager
+
+# --- AppraisalAnswer ---
+- data_type: ModelAccess
+  name: Appraisal Answer Access (Employee)
+  identifier: hr_appraisal_answer_user_access
+  model: AppraisalAnswer
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  group: hr_user
+- data_type: ModelAccess
+  name: Appraisal Answer Access (HR Manager)
+  identifier: hr_appraisal_answer_manager_access
+  model: AppraisalAnswer
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: hr_manager
+
+# --- AppraisalWizard (transient; anyone filling an evaluation) ---
+- data_type: ModelAccess
+  name: Appraisal Wizard Access (Employee)
+  identifier: hr_appraisal_wizard_user_access
+  model: AppraisalWizard
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  group: hr_user
+
+# --- Goal ---
+- data_type: ModelAccess
+  name: Goal Access (Employee)
+  identifier: hr_goal_user_access
+  model: Goal
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  group: hr_user
+- data_type: ModelAccess
+  name: Goal Access (HR Manager)
+  identifier: hr_goal_manager_access
+  model: Goal
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: hr_manager
+
+# --- Record rules: subject + manager + respondent see the review; HR sees all ---
+- data_type: RecordRule
+  identifier: hr_appraisal_own_rule
+  name: 'Appraisal: subject and manager'
+  model: Appraisal
+  groups: [hr_user]
+  rule: Q(employee__user__id__eq=uid) | Q(employee__manager__user__id__eq=uid)
+  read_perm: true
+- data_type: RecordRule
+  identifier: hr_appraisal_all_rule
+  name: 'Appraisal: HR sees all'
+  model: Appraisal
+  groups: [hr_assistant]
+  rule: Q(id__gte=0)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+- data_type: RecordRule
+  identifier: hr_appraisal_participant_own_rule
+  name: 'Participant: subject, manager, or the respondent'
+  model: AppraisalParticipant
+  groups: [hr_user]
+  rule: Q(respondent__user__id__eq=uid) | Q(appraisal__employee__user__id__eq=uid) | Q(appraisal__employee__manager__user__id__eq=uid)
+  read_perm: true
+  write_perm: true
+- data_type: RecordRule
+  identifier: hr_appraisal_participant_all_rule
+  name: 'Participant: HR sees all'
+  model: AppraisalParticipant
+  groups: [hr_assistant]
+  rule: Q(id__gte=0)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+- data_type: RecordRule
+  identifier: hr_appraisal_answer_own_rule
+  name: 'Answer: subject, manager, or the respondent'
+  model: AppraisalAnswer
+  groups: [hr_user]
+  rule: Q(participant__respondent__user__id__eq=uid) | Q(participant__appraisal__employee__user__id__eq=uid) | Q(participant__appraisal__employee__manager__user__id__eq=uid)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+- data_type: RecordRule
+  identifier: hr_appraisal_answer_all_rule
+  name: 'Answer: HR sees all'
+  model: AppraisalAnswer
+  groups: [hr_assistant]
+  rule: Q(id__gte=0)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+- data_type: RecordRule
+  identifier: hr_goal_own_rule
+  name: 'Goal: own and direct reports'
+  model: Goal
+  groups: [hr_user]
+  rule: Q(employee__user__id__eq=uid) | Q(employee__manager__user__id__eq=uid)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+- data_type: RecordRule
+  identifier: hr_goal_all_rule
+  name: 'Goal: HR sees all'
+  model: Goal
+  groups: [hr_assistant]
+  rule: Q(id__gte=0)
+  read_perm: true
+  write_perm: true
+  create_perm: true

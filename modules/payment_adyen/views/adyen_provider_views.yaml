@@ -1,0 +1,69 @@
+# Extend Integration form to show Adyen-specific fields
+- data_type: UiView
+  name: Adyen Integration Form Extension
+  identifier: adyen_integration_form_extension
+  type: Form
+  model: Integration
+  inherited_view: integration_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        field: description
+      position: after
+      value:
+        type: field
+        name: adyen_api_key
+        properties:
+          widget: PasswordInput
+          label: API Key
+          hint: X-API-Key from the Adyen Customer Area → API credentials
+          visible: Q(module__identifier='payment_adyen') & Q(state__neq='Not Installed')
+    - action: add
+      target:
+        field: adyen_api_key
+      position: after
+      value:
+        type: field
+        name: adyen_merchant_account
+        properties:
+          widget: TextInput
+          label: Merchant Account
+          hint: From the Adyen Customer Area
+          visible: Q(module__identifier='payment_adyen') & Q(state__neq='Not Installed')
+    - action: add
+      target:
+        field: adyen_merchant_account
+      position: after
+      value:
+        type: field
+        name: adyen_terminal_api_key
+        properties:
+          widget: PasswordInput
+          label: Terminal API Key
+          hint: X-API-Key used for the Terminal Cloud API (may equal the API Key)
+          visible: Q(module__identifier='payment_adyen') & Q(state__neq='Not Installed')
+    - action: add
+      target:
+        field: adyen_terminal_api_key
+      position: after
+      value:
+        type: field
+        name: adyen_hmac_key
+        properties:
+          widget: PasswordInput
+          label: Webhook HMAC Key
+          hint: HMAC key from the Adyen Customer Area → Webhooks
+          visible: Q(module__identifier='payment_adyen') & Q(state__neq='Not Installed')
+    - action: add
+      target:
+        field: adyen_hmac_key
+      position: after
+      value:
+        type: field
+        name: adyen_client_key
+        properties:
+          widget: TextInput
+          label: Client Key
+          hint: From the Adyen Customer Area → API credentials (optional)
+          visible: Q(module__identifier='payment_adyen') & Q(state__neq='Not Installed')

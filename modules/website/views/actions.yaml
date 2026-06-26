@@ -1,0 +1,101 @@
+- data_type: WindowAction
+  name: Website Setup
+  identifier: configuration_website_setup_action
+  model: Configuration
+  default_view: configuration_form_view
+  modes: Form
+  action_ctx:
+    default_tab: website
+  views:
+  - - R
+    - - configuration_form_view
+- data_type: WindowAction
+  depends:
+  - website_views
+  identifier: website_action
+  name: Websites
+  model: Website
+  default_view: website_kanban_view
+  modes: Kanban, List, Form
+  action_ctx:
+    form_identifier: website_form_view
+  views:
+  - - R
+    - - website_kanban_view
+      - website_list_view
+      - website_form_view
+- data_type: WindowAction
+  depends:
+  - section_views
+  identifier: section_template_action
+  name: Section Templates
+  model: WebsiteSectionTemplate
+  default_view: section_template_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: section_template_form_view
+  views:
+  - - R
+    - - section_template_list_view
+      - section_template_form_view
+  search_view: section_template_search_view
+- data_type: WindowAction
+  depends:
+  - menu_views
+  identifier: website_menu_action
+  name: Navigation Menus
+  model: WebsiteMenu
+  default_view: website_menu_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: website_menu_form_view
+  views:
+  - - R
+    - - website_menu_list_view
+      - website_menu_form_view
+- data_type: WindowAction
+  depends:
+  - page_views
+  identifier: website_pages_action
+  name: Pages
+  model: WebPage
+  default_view: website_page_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: website_page_form_view
+  views:
+  - - R
+    - - website_page_list_view
+      - website_page_form_view
+  global_filter: (Q(is_system__eq=false)|Q(is_system__isnull=true))
+- data_type: WindowAction
+  depends:
+  - redirect_views
+  identifier: website_redirect_action
+  name: Redirects
+  model: WebsiteRedirect
+  default_view: website_redirect_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: website_redirect_form_view
+  views:
+  - - R
+    - - website_redirect_list_view
+      - website_redirect_form_view
+- data_type: WindowAction
+  depends:
+  - theme_views
+  identifier: theme_action
+  name: Themes
+  model: WebsiteTheme
+  default_view: theme_kanban_view
+  modes: Kanban, Form
+  action_ctx:
+    form_identifier: theme_form_view
+    create: false
+    delete: false
+  views:
+  - - R
+    - - theme_kanban_view
+      - theme_form_view
+  search_view: theme_search_view

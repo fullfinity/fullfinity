@@ -1,0 +1,72 @@
+<section class="py-5">
+  <div class="container">
+    {% if settings.heading or settings.subheading %}
+    <div class="text-center mb-5">
+      {% if settings.heading %}
+      <h2 class="display-5 fw-bold mb-3">{{ settings.heading }}</h2>
+      {% endif %}
+      {% if settings.subheading %}
+      <p class="lead text-muted">{{ settings.subheading }}</p>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    <div class="table-responsive">
+      <table class="table table-bordered align-middle">
+        <thead class="table-light">
+          <tr>
+            <th class="bg-transparent border-0" style="width: 30%;"></th>
+            {% for plan in settings.plans or [] %}
+            <th class="text-center py-3 {% if plan.featured %}bg-primary text-white{% endif %}">
+              <div class="fw-bold fs-5">{{ plan.name }}</div>
+              {% if plan.price %}
+              <div class="{% if plan.featured %}text-white-50{% else %}text-muted{% endif %} small">{{ plan.price }}</div>
+              {% endif %}
+            </th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for feature in settings.features or [] %}
+          <tr>
+            <td class="fw-medium">
+              {{ feature.name }}
+              {% if feature.tooltip %}
+              <i class="bi bi-info-circle text-muted ms-1" data-bs-toggle="tooltip" title="{{ feature.tooltip }}"></i>
+              {% endif %}
+            </td>
+            {% for plan in settings.plans or [] %}
+            <td class="text-center {% if plan.featured %}bg-primary-subtle{% endif %}">
+              {% set value = feature['values'][loop.index0] if feature['values'] and loop.index0 < feature['values'] | length else '' %}
+              {% if value == true or value == 'true' or value == 'yes' %}
+              <i class="bi bi-check-lg text-success fs-5"></i>
+              {% elif value == false or value == 'false' or value == 'no' %}
+              <i class="bi bi-x-lg text-muted"></i>
+              {% elif value %}
+              <span>{{ value }}</span>
+              {% else %}
+              <i class="bi bi-dash text-muted"></i>
+              {% endif %}
+            </td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+        {% if settings.show_cta_row %}
+        <tfoot>
+          <tr>
+            <td class="border-0"></td>
+            {% for plan in settings.plans or [] %}
+            <td class="text-center py-3 {% if plan.featured %}bg-primary-subtle{% endif %} border-0">
+              <a href="{{ plan.button_link or '#' }}" class="btn {% if plan.featured %}btn-primary{% else %}btn-outline-primary{% endif %}">
+                {{ plan.button_text or 'Get Started' }}
+              </a>
+            </td>
+            {% endfor %}
+          </tr>
+        </tfoot>
+        {% endif %}
+      </table>
+    </div>
+  </div>
+</section>

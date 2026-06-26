@@ -1,0 +1,63 @@
+{% macro status_badge(status, size='normal') %}
+{% set status_lower = status|lower|replace(' ', '-') %}
+{% set badge_map = {
+  'draft': ('draft', 'bi-pencil'),
+  'sent': ('sent', 'bi-send'),
+  'confirmed': ('confirmed', 'bi-check-circle'),
+  'done': ('done', 'bi-check-circle-fill'),
+  'posted': ('posted', 'bi-check-circle-fill'),
+  'paid': ('paid', 'bi-check-circle-fill'),
+  'partially-paid': ('partial', 'bi-clock-history'),
+  'partial': ('partial', 'bi-clock-history'),
+  'cancelled': ('cancelled', 'bi-x-circle'),
+  'expired': ('expired', 'bi-clock'),
+  'unpaid': ('draft', 'bi-clock')
+} %}
+{% set badge_class, badge_icon = badge_map.get(status_lower, ('draft', 'bi-circle')) %}
+<span class="portal-badge portal-badge-{{ badge_class }}"><i class="bi {{ badge_icon }}"></i> {{ status }}</span>
+{% endmacro %}
+
+{% macro currency_value(amount, currency=none) %}
+{%- set symbol = currency.symbol if currency else '$' -%}
+{%- set position = currency.position if currency else 'before' -%}
+{%- set decimals = currency.decimal_places if currency and currency.decimal_places is defined else 2 -%}
+{%- set format_str = '%.' ~ decimals|string ~ 'f' -%}
+{%- if position == 'after' -%}
+{{ format_str|format(amount or 0) }}{{ symbol }}
+{%- else -%}
+{{ symbol }}{{ format_str|format(amount or 0) }}
+{%- endif -%}
+{% endmacro %}
+
+{% macro format_number(value, precision=2) %}
+{%- set decimals = precision if precision is not none else 2 -%}
+{%- set format_str = '%.' ~ decimals|int|string ~ 'f' -%}
+{{ format_str|format(value or 0) }}
+{%- endmacro %}
+
+{% macro action_button(action, btn_class='portal-btn-secondary', doc_type=none, doc_id=none) %}
+{% set label = action.label or action.name %}
+{% set icon = action.icon %}
+{% if action.type == 'modal' and action.modal == 'signature' %}
+<button type="button" class="portal-btn {{ btn_class }}" onclick="openSignModal()">
+  {% if icon %}<i class="bi {{ icon }}"></i>{% endif %}
+  {{ label }}
+</button>
+{% elif action.type == 'modal' %}
+{# Other modal types can be added here #}
+<button type="button" class="portal-btn {{ btn_class }}" data-modal="{{ action.modal }}">
+  {% if icon %}<i class="bi {{ icon }}"></i>{% endif %}
+  {{ label }}
+</button>
+{% else %}
+{% set action_props = {
+  "url": "/portal/" ~ doc_type ~ "/" ~ doc_id ~ "/action/" ~ action.name,
+  "label": label,
+  "icon": icon or none,
+  "buttonClass": "portal-btn " ~ btn_class,
+  "confirm": action.confirm or none
+} %}
+<div data-component="PortalAction" data-props='{{ action_props | tojson }}' style="display: inline-block;"></div>
+{% endif %}
+{% endmacro %}
+

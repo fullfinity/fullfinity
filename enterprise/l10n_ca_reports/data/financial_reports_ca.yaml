@@ -1,0 +1,185 @@
+# =============================================================================
+# CANADA STATUTORY PROFIT & LOSS — Statement of Income (ASPE / IFRS, multi-step)
+# -----------------------------------------------------------------------------
+# DRAFT / SCAFFOLD — review with an accountant before relying on this layout.
+#
+# This is a worked example of shipping a country-specific statutory report as DATA
+# for the configurable reporting engine. It reuses the type-backed AccountGroups
+# defined in the `accounting` module (acc_group_*), so the figures tie exactly to the
+# standard Profit & Loss — only the line LABELS and ORDER follow the Canadian
+# multi-step Statement of Income presentation under ASPE (Accounting Standards for
+# Private Enterprises) / IFRS. Canadian terminology is used throughout (e.g.
+# "Amortization" rather than "Depreciation").
+#
+# KNOWN CAVEAT — Selling expenses vs Administrative expenses:
+#   A multi-step Statement of Income commonly splits operating costs into "Selling
+#   expenses" and "Administrative expenses". That split is an ACCOUNT-LEVEL
+#   classification, not derivable from the generic "Expense" account TYPE, so this
+#   draft presents the combined figure as "Operating expenses". To split it properly,
+#   create two account-level AccountGroups (assigning the relevant accounts to each)
+#   and switch the two lines' engine from `group` to `accounts`. Until then this
+#   single line is correct in total.
+#
+# Income taxes are not yet modelled (matches the standard P&L), so "Net income"
+# equals "Income before income taxes".
+# =============================================================================
+
+- data_type: FinancialReport
+  identifier: ca_report_profit_loss
+  name: Profit & Loss (Canada Statutory)
+  code: ca_profit_loss
+  report_kind: Profit & Loss
+  date_mode: Date Range
+  report_format: Tree
+  is_system: true
+  # The fiscal localization this statutory layout belongs to. The curated Profit & Loss
+  # menu resolves to this report for a company whose fiscal_localization is l10n_ca.
+  localization: l10n_ca
+  # Surfaced via the single curated Reports → Profit & Loss menu (the dispatch resolves it
+  # to this statutory variant when the CA pack is installed), so it must NOT auto-generate
+  # its own menu — that would produce a confusing duplicate "Profit & Loss (Canada Statutory)".
+  show_in_menu: false
+  sequence: 40
+  apply_once: true
+
+# 1. Revenue
+- data_type: FinancialReportLine
+  identifier: ca_pl_revenue
+  report: ca_report_profit_loss
+  code: revenue
+  label: Revenue
+  engine: Group
+  group: acc_group_revenue
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 10
+  is_system: true
+  apply_once: true
+
+# 2. Cost of sales
+- data_type: FinancialReportLine
+  identifier: ca_pl_cost_of_sales
+  report: ca_report_profit_loss
+  code: cost_of_sales
+  label: Cost of sales
+  engine: Group
+  group: acc_group_cost_of_sales
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 20
+  is_system: true
+  apply_once: true
+
+# 3. Gross profit
+- data_type: FinancialReportLine
+  identifier: ca_pl_gross_profit
+  report: ca_report_profit_loss
+  code: gross_profit
+  label: Gross profit
+  engine: Formula
+  formula: revenue - cost_of_sales
+  style: Subtotal
+  sequence: 30
+  is_system: true
+  apply_once: true
+
+# 4. Operating expenses (see CAVEAT — combined selling + administrative)
+- data_type: FinancialReportLine
+  identifier: ca_pl_operating_expenses
+  report: ca_report_profit_loss
+  code: operating_expenses
+  label: Operating expenses
+  engine: Group
+  group: acc_group_operating_expenses
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 40
+  is_system: true
+  apply_once: true
+
+# 4b. Amortization (kept separate, as in the standard P&L; Canadian terminology)
+- data_type: FinancialReportLine
+  identifier: ca_pl_amortization
+  report: ca_report_profit_loss
+  code: amortization
+  label: Amortization
+  engine: Group
+  group: acc_group_depreciation
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 50
+  is_system: true
+  apply_once: true
+
+# 5. Other income
+- data_type: FinancialReportLine
+  identifier: ca_pl_other_income
+  report: ca_report_profit_loss
+  code: other_income
+  label: Other income
+  engine: Group
+  group: acc_group_other_income
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 60
+  is_system: true
+  apply_once: true
+
+# 6. Operating income
+- data_type: FinancialReportLine
+  identifier: ca_pl_operating_income
+  report: ca_report_profit_loss
+  code: operating_income
+  label: Operating income
+  engine: Formula
+  formula: gross_profit - operating_expenses - amortization + other_income
+  style: Subtotal
+  sequence: 70
+  is_system: true
+  apply_once: true
+
+# 7. Finance costs
+- data_type: FinancialReportLine
+  identifier: ca_pl_finance_costs
+  report: ca_report_profit_loss
+  code: finance_costs
+  label: Finance costs
+  engine: Group
+  group: acc_group_finance_costs
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 80
+  is_system: true
+  apply_once: true
+
+# 8. Income before income taxes
+- data_type: FinancialReportLine
+  identifier: ca_pl_income_before_taxes
+  report: ca_report_profit_loss
+  code: income_before_income_taxes
+  label: Income before income taxes
+  engine: Formula
+  formula: operating_income - finance_costs
+  style: Subtotal
+  sequence: 90
+  is_system: true
+  apply_once: true
+
+# 9. Net income (income taxes not yet modelled)
+- data_type: FinancialReportLine
+  identifier: ca_pl_net_income
+  report: ca_report_profit_loss
+  code: net_income
+  label: Net income
+  engine: Formula
+  formula: income_before_income_taxes
+  style: Total
+  sequence: 100
+  is_system: true
+  apply_once: true

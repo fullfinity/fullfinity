@@ -1,0 +1,54 @@
+# Ticket form: add the Satisfaction section (only present when this enterprise module is installed)
+- depends: helpdesk_csat_views
+  data_type: UiView
+  name: helpdesk_ticket_form_csat
+  identifier: helpdesk_ticket_form_csat
+  type: Form
+  model: HelpdeskTicket
+  inherited_view: helpdesk_ticket_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        type: field
+        name: description
+      position: after
+      value:
+        type: row
+        content:
+        - type: column
+          span: 12
+          title: Satisfaction
+          content:
+          - type: field
+            name: ratings
+            properties:
+              widget: List
+              view: helpdesk_rating_inline_list
+
+# Ticket list: add the CSAT score badge column
+- data_type: UiView
+  name: helpdesk_ticket_list_csat
+  identifier: helpdesk_ticket_list_csat
+  type: List
+  model: HelpdeskTicket
+  inherited_view: helpdesk_ticket_list_view
+  arch:
+    operations:
+    - action: add
+      target:
+        type: field
+        name: assigned_user
+      position: after
+      value:
+        type: field
+        name: rating_score
+        properties:
+          widget: Badge
+          colors:
+            '0': gray
+            '1': red
+            '2': orange
+            '3': yellow
+            '4': lime
+            '5': green

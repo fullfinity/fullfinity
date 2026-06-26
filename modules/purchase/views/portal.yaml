@@ -1,0 +1,36 @@
+# Purchase Portal Configuration
+# Uses PortalAction to make PurchaseOrder available in the vendor portal
+
+# RFQs - pending vendor acceptance
+- depends: portal_views
+  data_type: PortalAction
+  identifier: portal_purchase_rfqs
+  name: Requests for Quotation
+  model: PurchaseOrder
+  module: purchase
+  icon: bi-file-earmark-text
+  sequence: 20
+  contact_field: vendor
+  global_filter: "Q(state__in=['RFQ', 'Sent'])"
+  list_view: purchase_order_portal_list
+  detail_view: purchase_order_portal_detail
+  allowed_actions:
+  - action_vendor_confirm
+  active: true
+
+# Purchase Orders - confirmed and completed
+- depends: portal_views
+  data_type: PortalAction
+  identifier: portal_purchase_orders
+  name: Purchase Orders
+  model: PurchaseOrder
+  module: purchase
+  icon: bi-bag-check
+  sequence: 25
+  contact_field: vendor
+  global_filter: "Q(state__in=['Purchase Order', 'Done', 'Cancelled'])"
+  list_view: purchase_order_portal_list
+  detail_view: purchase_order_portal_detail
+  allowed_actions:
+  - action_vendor_confirm
+  active: true

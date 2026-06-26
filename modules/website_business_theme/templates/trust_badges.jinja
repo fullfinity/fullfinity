@@ -1,0 +1,92 @@
+{#- Business Theme: Trust Badges / Awards - Bold Corporate Premium Design -#}
+{%- set tv = theme_variables or {} -%}
+{%- set primary = tv.primary or '#4f46e5' -%}
+{%- set secondary = tv.secondary or '#7c3aed' -%}
+{%- set heading_color = tv.heading_color or '#1f2937' -%}
+{%- set text_color = tv.text_color or '#4b5563' -%}
+{%- set border_color = tv.border or '#e5e7eb' -%}
+
+<section class="section-trust-badges py-5 {% if settings.background_style == 'light' %}py-lg-6{% endif %}" style="{% if settings.background_style == 'light' %}background: linear-gradient(135deg, #f8fafc 0%, #ffffff 100%);{% endif %}">
+    <div class="container {% if settings.background_style == 'light' %}py-4{% endif %}">
+        {% if settings.heading or settings.subheading %}
+        <div class="text-center mb-5" data-animate>
+            {% if settings.heading %}
+            <h2 class="display-5 fw-bold mb-3" style="letter-spacing: -0.02em; background: linear-gradient(135deg, {{ heading_color }} 0%, {{ primary }} 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;">
+                {{ settings.heading }}
+            </h2>
+            {% endif %}
+            {% if settings.subheading %}
+            <p class="lead mx-auto mb-0" style="max-width: 600px; color: {{ text_color }}; line-height: 1.7;">
+                {{ settings.subheading }}
+            </p>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        {% if settings.layout == 'grid' %}
+        {# Grid Layout with titles/descriptions #}
+        <div class="row g-4 justify-content-center">
+            {% for badge in settings.badges or [] %}
+            <div class="col-6 col-md-4 col-lg-{{ 12 // (settings.columns or 4) }}" data-animate data-animate-delay="{{ (loop.index0 % 4) * 100 }}">
+                <div class="text-center p-4 {% if settings.show_cards %}h-100{% endif %}" style="{% if settings.show_cards %}background: white; border: 1px solid {{ border_color }}; border-radius: 16px; box-shadow: 0 4px 20px rgba(0, 0, 0, 0.04); transition: all 0.3s ease;{% endif %}">
+                    {% if badge.image %}
+                    <img src="{{ badge.image }}"
+                         alt="{{ badge.title }}"
+                         class="mb-3"
+                         style="max-height: {{ settings.badge_height or '80' }}px; max-width: 100%; object-fit: contain; {% if settings.grayscale %}filter: grayscale(100%); opacity: 0.7; transition: all 0.3s ease;{% endif %}">
+                    {% elif badge.icon %}
+                    <div class="mb-3 mx-auto" style="width: 64px; height: 64px; background: linear-gradient(135deg, color-mix(in srgb, {{ primary }} 10%, transparent), color-mix(in srgb, {{ secondary }} 10%, transparent)); border-radius: 16px; display: flex; align-items: center; justify-content: center;">
+                        <i class="bi bi-{{ badge.icon }}" style="font-size: 1.5rem; background: linear-gradient(135deg, {{ primary }}, {{ secondary }}); -webkit-background-clip: text; -webkit-text-fill-color: transparent;"></i>
+                    </div>
+                    {% endif %}
+                    {% if badge.title %}
+                    <h6 class="fw-bold mb-1" style="color: {{ heading_color }};">{{ badge.title }}</h6>
+                    {% endif %}
+                    {% if badge.description %}
+                    <p class="small mb-0" style="color: {{ text_color }};">{{ badge.description }}</p>
+                    {% endif %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+
+        {% else %}
+        {# Inline Layout - logos only #}
+        <div class="d-flex flex-wrap justify-content-center align-items-center gap-4 gap-lg-5" data-animate>
+            {% for badge in settings.badges or [] %}
+            <div class="text-center trust-badge-item" style="transition: all 0.3s ease;">
+                {% if badge.image %}
+                <img src="{{ badge.image }}"
+                     alt="{{ badge.title or 'Trust badge' }}"
+                     style="max-height: {{ settings.badge_height or '60' }}px; max-width: 150px; object-fit: contain; {% if settings.grayscale %}filter: grayscale(100%); opacity: 0.6;{% endif %} transition: all 0.3s ease;">
+                {% elif badge.icon %}
+                <div style="width: 56px; height: 56px; background: linear-gradient(135deg, color-mix(in srgb, {{ primary }} 10%, transparent), color-mix(in srgb, {{ secondary }} 10%, transparent)); border-radius: 14px; display: flex; align-items: center; justify-content: center; {% if settings.grayscale %}opacity: 0.6;{% endif %}">
+                    <i class="bi bi-{{ badge.icon }}" style="font-size: 1.5rem; {% if settings.grayscale %}color: {{ text_color }};{% else %}background: linear-gradient(135deg, {{ primary }}, {{ secondary }}); -webkit-background-clip: text; -webkit-text-fill-color: transparent;{% endif %}"></i>
+                </div>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+    </div>
+</section>
+
+<style>
+.section-trust-badges .trust-badge-item:hover img {
+    filter: grayscale(0%) !important;
+    opacity: 1 !important;
+}
+.section-trust-badges .trust-badge-item:hover div {
+    opacity: 1 !important;
+}
+{% if settings.show_cards %}
+.section-trust-badges .col-6 > div:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.08);
+}
+.section-trust-badges .col-6 > div:hover img {
+    filter: grayscale(0%) !important;
+    opacity: 1 !important;
+}
+{% endif %}
+</style>

@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <title>{{ subject }}</title>
+    <!--[if mso]>
+    <noscript>
+        <xml>
+            <o:OfficeDocumentSettings>
+                <o:PixelsPerInch>96</o:PixelsPerInch>
+            </o:OfficeDocumentSettings>
+        </xml>
+    </noscript>
+    <![endif]-->
+    <style type="text/css">
+        /* Reset styles */
+        body, table, td, p, a, li, blockquote {
+            -webkit-text-size-adjust: 100%;
+            -ms-text-size-adjust: 100%;
+        }
+        table, td {
+            mso-table-lspace: 0pt;
+            mso-table-rspace: 0pt;
+        }
+        img {
+            -ms-interpolation-mode: bicubic;
+            border: 0;
+            height: auto;
+            line-height: 100%;
+            outline: none;
+            text-decoration: none;
+        }
+        body {
+            margin: 0 !important;
+            padding: 0 !important;
+            width: 100% !important;
+            background-color: #f4f4f4;
+        }
+        /* Responsive styles */
+        @media screen and (max-width: 600px) {
+            .email-container {
+                width: 100% !important;
+            }
+            .content-padding {
+                padding: 20px !important;
+            }
+        }
+    </style>
+</head>
+<body style="margin: 0; padding: 0; background-color: #f4f4f4; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+    <!-- Preview text (hidden) -->
+    <div style="display: none; max-height: 0; overflow: hidden;">
+        {{ preview_text|default('', true) }}
+    </div>
+
+    <!-- Email wrapper -->
+    <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="background-color: #f4f4f4;">
+        <tr>
+            <td align="center" style="padding: 20px 10px;">
+                <!-- Email container -->
+                <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="600" class="email-container" style="background-color: #ffffff; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+
+                    <!-- Header -->
+                    <tr>
+                        <td style="background-color: #2c3e50; padding: 20px 30px; border-radius: 8px 8px 0 0;">
+                            <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%">
+                                <tr>
+                                    <td>
+                                        {% if company.image %}
+                                        <img src="{{ company.logo_url }}" alt="{{ company.name }}" height="40" style="display: block; max-height: 40px; width: auto;">
+                                        {% else %}
+                                        <span style="color: #ffffff; font-size: 20px; font-weight: 600;">{{ company.name }}</span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                            </table>
+                        </td>
+                    </tr>
+
+                    <!-- Body content -->
+                    <tr>
+                        <td class="content-padding" style="padding: 30px;">
+                            {{ content|safe }}
+                        </td>
+                    </tr>
+
+                    <!-- Footer -->
+                    <tr>
+                        <td style="padding: 20px 30px; background-color: #f8f9fa; border-top: 1px solid #e9ecef; border-radius: 0 0 8px 8px;">
+                            <!-- Social links -->
+                            {% if company.social_facebook or company.social_linkedin or company.social_twitter or company.social_youtube or company.social_instagram %}
+                            <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="margin-bottom: 15px;">
+                                <tr>
+                                    <td align="center">
+                                        {% if company.social_facebook %}
+                                        <a href="{{ company.social_facebook }}" style="display: inline-block; margin: 0 5px;">
+                                            <img src="https://cdn-icons-png.flaticon.com/24/733/733547.png" alt="Facebook" width="24" height="24">
+                                        </a>
+                                        {% endif %}
+                                        {% if company.social_linkedin %}
+                                        <a href="{{ company.social_linkedin }}" style="display: inline-block; margin: 0 5px;">
+                                            <img src="https://cdn-icons-png.flaticon.com/24/733/733561.png" alt="LinkedIn" width="24" height="24">
+                                        </a>
+                                        {% endif %}
+                                        {% if company.social_twitter %}
+                                        <a href="{{ company.social_twitter }}" style="display: inline-block; margin: 0 5px;">
+                                            <img src="https://cdn-icons-png.flaticon.com/24/733/733579.png" alt="Twitter" width="24" height="24">
+                                        </a>
+                                        {% endif %}
+                                        {% if company.social_youtube %}
+                                        <a href="{{ company.social_youtube }}" style="display: inline-block; margin: 0 5px;">
+                                            <img src="https://cdn-icons-png.flaticon.com/24/733/733646.png" alt="YouTube" width="24" height="24">
+                                        </a>
+                                        {% endif %}
+                                        {% if company.social_instagram %}
+                                        <a href="{{ company.social_instagram }}" style="display: inline-block; margin: 0 5px;">
+                                            <img src="https://cdn-icons-png.flaticon.com/24/733/733558.png" alt="Instagram" width="24" height="24">
+                                        </a>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                            </table>
+                            {% endif %}
+
+                            <!-- Company info -->
+                            <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%">
+                                <tr>
+                                    <td align="center" style="font-size: 12px; color: #6c757d; line-height: 1.6;">
+                                        <strong>{{ company.name }}</strong><br>
+                                        {% if company.street %}{{ company.street }}{% if company.street2 %}, {{ company.street2 }}{% endif %}<br>{% endif %}
+                                        {% if company.city %}{{ company.city }}{% if company.state %}, {{ company.state.name }}{% endif %} {{ company.zip|default('', true) }}{% if company.country %}, {{ company.country.name }}{% endif %}<br>{% endif %}
+                                        {% if company.phone %}Phone: {{ company.phone }}<br>{% endif %}
+                                        {% if company.website %}<a href="{{ company.website }}" style="color: #1a1a1a;">{{ company.website }}</a><br>{% endif %}
+                                    </td>
+                                </tr>
+                            </table>
+
+                            {% if not is_enterprise %}
+                            <!-- Powered by Fullfinity (non-enterprise) -->
+                            <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="margin-top: 15px; border-top: 1px solid #e9ecef; padding-top: 15px;">
+                                <tr>
+                                    <td align="center" style="font-size: 11px; color: #adb5bd;">
+                                        Powered by <a href="https://fullfinity.com" style="color: #1a1a1a; text-decoration: none;">Fullfinity</a>
+                                    </td>
+                                </tr>
+                            </table>
+                            {% endif %}
+                        </td>
+                    </tr>
+
+                </table>
+                <!-- End email container -->
+
+            </td>
+        </tr>
+    </table>
+</body>
+</html>

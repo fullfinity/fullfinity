@@ -1,0 +1,133 @@
+# Extend BOM form view to show type field and operations tab for Normal BOMs
+- data_type: UiView
+  name: BOM Form (Manufacturing)
+  identifier: bom_form_view_mrp_ext
+  type: Form
+  model: Bom
+  inherited_view: bom_form_view
+  arch:
+    operations:
+    - action: replace
+      target:
+        field: type
+      value:
+        type: field
+        name: type
+        properties:
+          widget: Radio
+    - action: add
+      target:
+        field: type
+      position: after
+      value:
+        type: field
+        name: subcontractor
+        properties:
+          widget: DataCombo
+          label: Subcontractor
+          filter: Q(is_vendor=True)
+          visible: Q(type='Subcontract')
+          required: Q(type='Subcontract')
+    - action: add
+      target:
+        field: lines
+      position: after
+      value:
+        type: row
+        properties:
+          visible: Q(type='Normal')
+          visible_setting: Q(mrp_use_work_orders=True)
+        content:
+        - type: column
+          span: 12
+          title: Operations
+          content:
+          - type: field
+            name: operations
+            properties:
+              widget: List
+              editable: true
+              view: bom_operation_inline_list_view
+
+# Extend BOM list view to show type column
+- data_type: UiView
+  name: BOM List (Manufacturing)
+  identifier: bom_list_view_mrp_ext
+  type: List
+  model: Bom
+  inherited_view: bom_list_view
+  arch:
+    operations:
+    - action: add
+      target:
+        field: product
+      position: after
+      value:
+        type: field
+        name: type
+        properties:
+          widget: Badge
+          colors:
+            Kit: violet
+            Normal: blue
+
+# BOM Operation - Inline List View
+- data_type: UiView
+  name: bom_operation_inline_list_view
+  identifier: bom_operation_inline_list_view
+  type: List
+  model: BomOperation
+  arch:
+  - reorderable: sequence
+    editable: true
+    content:
+    - type: field
+      name: name
+      properties:
+        widget: TextInput
+    - type: field
+      name: work_center
+      properties:
+        widget: DataCombo
+    - type: field
+      name: setup_time
+      properties:
+        widget: NumberInput
+    - type: field
+      name: duration_per_unit
+      properties:
+        widget: NumberInput
+    - type: field
+      name: cleanup_time
+      properties:
+        widget: NumberInput
+
+# Extend BOM Line inline view to show operation column
+- data_type: UiView
+  name: BOM Line List (Manufacturing)
+  identifier: bom_line_list_view_mrp_ext
+  type: List
+  model: BomLine
+  inherited_view: bom_line_inline_list_view
+  arch:
+    operations:
+    - action: add
+      target:
+        field: component_variant
+      position: before
+      value:
+        type: field
+        name: is_byproduct
+        properties:
+          widget: Checkbox
+          visible_setting: Q(mrp_use_byproducts=True)
+    - action: add
+      target:
+        field: uom
+      position: after
+      value:
+        type: field
+        name: operation
+        properties:
+          widget: DataCombo
+          visible_setting: Q(mrp_use_work_orders=True)

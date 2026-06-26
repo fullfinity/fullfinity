@@ -1,0 +1,289 @@
+# ---------------- SMS / WhatsApp log (the core Message table, scoped to phone channels) ----------------
+- data_type: UiView
+  name: message_log_list_view
+  identifier: message_log_list_view
+  type: List
+  model: Message
+  arch:
+  - content:
+    - type: field
+      name: created_date
+      properties: {widget: DateTimePicker, label: When}
+    - type: field
+      name: delivery_channel
+      properties: {widget: Badge, label: Channel}
+    - type: field
+      name: direction
+      properties: {widget: Badge, label: Direction}
+    - type: field
+      name: to_number
+      properties: {widget: Text, label: To}
+    - type: field
+      name: author
+      properties: {widget: DataCombo, label: Contact}
+    - type: field
+      name: send_state
+      properties:
+        widget: Badge
+        label: Status
+        colors:
+          Queued: gray
+          Sending: blue
+          Sent: blue
+          Delivered: green
+          Read: teal
+          Received: grape
+          Failed: red
+
+- data_type: UiView
+  name: message_log_form_view
+  identifier: message_log_form_view
+  type: Form
+  model: Message
+  arch:
+  - type: statusbar
+    name: send_state
+    properties:
+      widget: Badge
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Message
+      content:
+      - type: field
+        name: delivery_channel
+        properties: {widget: Badge, readonly: true}
+      - type: field
+        name: direction
+        properties: {widget: Badge, readonly: true}
+      - type: field
+        name: to_number
+        properties: {widget: TextInput, label: To, readonly: true}
+      - type: field
+        name: from_number
+        properties: {widget: TextInput, label: From, readonly: true}
+      - type: field
+        name: author
+        properties: {widget: DataCombo, label: Contact, readonly: true}
+    - type: column
+      span: 6
+      title: Delivery
+      content:
+      - type: field
+        name: integration
+        properties: {widget: DataCombo, label: Provider, readonly: true}
+      - type: field
+        name: provider_message_id
+        properties: {widget: TextInput, label: Provider ID, readonly: true}
+      - type: field
+        name: sent_at
+        properties: {widget: DateTimePicker, readonly: true}
+      - type: field
+        name: delivered_at
+        properties: {widget: DateTimePicker, readonly: true}
+      - type: field
+        name: error_message
+        properties: {widget: TextInput, readonly: true}
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: content
+        properties: {widget: TextArea, label: Message, readonly: true}
+
+- data_type: UiView
+  name: message_log_search_view
+  identifier: message_log_search_view
+  type: Search
+  model: Message
+  arch:
+  - type: filter
+    identifier: messages_outbound
+    description: Outbound
+    filter: Q(direction='Outbound')
+  - type: filter
+    identifier: messages_inbound
+    description: Inbound
+    filter: Q(direction='Inbound')
+  - type: filter
+    identifier: messages_failed
+    description: Failed
+    filter: Q(send_state='Failed')
+  - type: browsepanel
+    name: integration
+    description: Provider
+  - type: group
+    identifier: messages_group_channel
+    name: delivery_channel
+    description: Channel
+  - type: group
+    identifier: messages_group_state
+    name: send_state
+    description: Status
+
+# ---------------- Action + Menu ----------------
+- data_type: WindowAction
+  name: Messages
+  identifier: message_log_action
+  model: Message
+  default_view: message_log_list_view
+  modes: List, Form
+  search_view: message_log_search_view
+  global_filter: Q(delivery_channel__in=['SMS', 'WhatsApp'])
+  action_ctx:
+    form_identifier: message_log_form_view
+  views:
+  - - R
+    - - message_log_list_view
+      - message_log_form_view
+
+- data_type: UiMenu
+  depends:
+  - ../security/security
+  name: Messaging
+  identifier: messaging_menu
+  icon: MessageSquare
+  sequence: 70
+  category: Operations
+  groups:
+  - - L
+    - messaging_user
+
+- data_type: UiMenu
+  depends:
+  - messaging_views
+  name: Messages
+  identifier: messaging_messages_menu
+  action: message_log_action
+  sequence: 10
+  parent: messaging_menu
+
+# ---------------- WhatsApp templates ----------------
+- data_type: UiView
+  name: whatsapp_template_list_view
+  identifier: whatsapp_template_list_view
+  type: List
+  model: WhatsAppTemplate
+  arch:
+  - content:
+    - type: field
+      name: display_name
+      properties: {widget: Text, fw: 600, label: Name}
+    - type: field
+      name: name
+      properties: {widget: Text, label: Template Key}
+    - type: field
+      name: language
+      properties: {widget: Text, label: Language}
+    - type: field
+      name: category
+      properties: {widget: Badge, label: Category}
+    - type: field
+      name: status
+      properties:
+        widget: Badge
+        label: Status
+        colors:
+          Draft: gray
+          Pending: orange
+          Approved: green
+          Rejected: red
+
+- data_type: UiView
+  name: whatsapp_template_form_view
+  identifier: whatsapp_template_form_view
+  type: Form
+  model: WhatsAppTemplate
+  arch:
+  - type: statusbar
+    name: status
+    properties:
+      widget: Badge
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: display_name
+        properties: {widget: TextInput, size: lg, required: true}
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Template
+      content:
+      - type: field
+        name: name
+        properties: {widget: TextInput, label: Template Key}
+      - type: field
+        name: language
+        properties: {widget: TextInput}
+      - type: field
+        name: category
+        properties: {widget: SelectCombo}
+      - type: field
+        name: variable_count
+        properties: {widget: NumberInput, readonly: true}
+    - type: column
+      span: 6
+      title: Provider
+      content:
+      - type: field
+        name: integration
+        properties: {widget: DataCombo, readonly: true}
+      - type: field
+        name: provider_content_sid
+        properties: {widget: TextInput, label: Provider Content ID, readonly: true}
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: body
+        properties: {widget: TextArea, readonly: true}
+
+- data_type: UiView
+  name: whatsapp_template_search_view
+  identifier: whatsapp_template_search_view
+  type: Search
+  model: WhatsAppTemplate
+  arch:
+  - type: filter
+    identifier: wa_templates_approved
+    description: Approved
+    filter: Q(status='Approved')
+  - type: browsepanel
+    name: integration
+    description: Provider
+  - type: group
+    identifier: wa_templates_group_status
+    name: status
+    description: Status
+
+- data_type: WindowAction
+  name: WhatsApp Templates
+  identifier: whatsapp_template_action
+  model: WhatsAppTemplate
+  default_view: whatsapp_template_list_view
+  modes: List, Form
+  search_view: whatsapp_template_search_view
+  action_ctx:
+    form_identifier: whatsapp_template_form_view
+  views:
+  - - R
+    - - whatsapp_template_list_view
+      - whatsapp_template_form_view
+
+- data_type: UiMenu
+  depends:
+  - messaging_views
+  name: WhatsApp Templates
+  identifier: messaging_templates_menu
+  action: whatsapp_template_action
+  sequence: 20
+  parent: messaging_menu

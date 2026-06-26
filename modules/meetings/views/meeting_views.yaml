@@ -1,0 +1,198 @@
+- data_type: UiView
+  name: meeting_calendar_view
+  identifier: meeting_calendar_view
+  type: Calendar
+  model: Meeting
+  arch:
+  # Shade the current user's non-working time (work schedule off-hours + holidays
+  # + approved leaves) behind the day/week grids.
+  - nonworking_method: calendar_nonworking
+    content:
+    - type: field
+      name: name
+      display_mode: title
+    - type: field
+      name: start_time
+      display_mode: start
+    - type: field
+      name: end_time
+      display_mode: end
+    - type: QuickCreate
+      ctx:
+        form_identifier: meeting_quick_create_form_view
+- data_type: UiView
+  name: meeting_list_view
+  identifier: meeting_list_view
+  type: List
+  model: Meeting
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+- data_type: UiView
+  name: meeting_quick_create_form_view
+  identifier: meeting_quick_create_form_view
+  type: Form
+  model: Meeting
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          size: lg
+          placeholder: Title for the meeting
+      - type: field
+        name: start_time
+        properties:
+          widget: DateTimePicker
+      - type: field
+        name: end_time
+        properties:
+          widget: DateTimePicker
+      - type: field
+        name: attendees
+        properties:
+          widget: MultiCombo
+      - type: field
+        name: location
+        properties:
+          placeholder: e.g. Online Meeting
+          widget: TextInput
+      - type: field
+        name: meeting_link
+        properties:
+          widget: TextInput
+      - type: field
+        name: description
+        properties:
+          widget: RichTextEditor
+- data_type: UiView
+  name: meeting_form_view
+  identifier: meeting_form_view
+  type: Form
+  model: Meeting
+  arch:
+  - type: actionButton
+    properties:
+      label: Generate Occurrences
+      icon: CalendarSync
+      variant: primary
+      method: action_generate_recurrences
+      visible: Q(recurrence__neq='None') & Q(recurrence_parent__isnull=True)
+  - type: linkButton
+    properties:
+      label: Part of a recurring series
+      icon: Calendar
+      method: action_view_series
+      visible: Q(recurrence_parent__isnull=False)
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          size: lg
+          placeholder: Title for the meeting
+          nolabel: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Schedule
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: start_time
+            properties:
+              widget: DateTimePicker
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: end_time
+            properties:
+              widget: DateTimePicker
+      - type: field
+        name: meeting_link
+        properties:
+          widget: TextInput
+    - type: column
+      span: 6
+      title: Participants
+      content:
+      - type: field
+        name: attendees
+        properties:
+          widget: MultiCombo
+      - type: field
+        name: location
+        properties:
+          placeholder: e.g. Online Meeting
+          widget: TextInput
+  - type: row
+    content:
+    - type: column
+      span: 12
+      title: Recurrence
+      content:
+      - type: field
+        name: recurrence_parent
+        properties:
+          visible: false
+      - type: row
+        content:
+        - type: column
+          span: 3
+          content:
+          - type: field
+            name: recurrence
+            properties:
+              widget: SelectCombo
+        - type: column
+          span: 3
+          content:
+          - type: field
+            name: recurrence_interval
+            properties:
+              widget: NumberInput
+              label: Repeat Every
+              visible: Q(recurrence__neq='None')
+        - type: column
+          span: 3
+          content:
+          - type: field
+            name: recurrence_count
+            properties:
+              widget: NumberInput
+              visible: Q(recurrence__neq='None')
+        - type: column
+          span: 3
+          content:
+          - type: field
+            name: recurrence_end
+            properties:
+              widget: DatePickerInput
+              visible: Q(recurrence__neq='None')
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: description
+        properties:
+          widget: RichTextEditor

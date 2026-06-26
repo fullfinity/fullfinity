@@ -1,0 +1,142 @@
+- data_type: UiView
+  name: transfer_group_list_view
+  identifier: transfer_group_list_view
+  type: List
+  model: TransferGroup
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: name
+    - type: field
+      name: route
+      properties:
+        visible_setting: Q(inventory_use_routes=True)
+    - type: field
+      name: route_step
+      properties:
+        visible_setting: Q(inventory_use_routes=True)
+    - type: field
+      name: warehouse
+      properties:
+        visible_setting: Q(inventory_use_multi_warehouses=True)
+    - type: field
+      name: source_location
+      properties:
+        visible_setting: Q(inventory_use_multi_locations=True)
+    - type: field
+      name: dest_location
+      properties:
+        visible_setting: Q(inventory_use_multi_locations=True)
+    - type: field
+      name: scheduled_date
+    - type: field
+      name: contact
+    - type: field
+      name: origin_reference
+- data_type: UiView
+  name: transfer_group_form_view
+  identifier: transfer_group_form_view
+  type: Form
+  model: TransferGroup
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          size: lg
+          nolabel: true
+          placeholder: Transfer Group Name
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: General Information
+      content:
+      - type: field
+        name: contact
+        properties:
+          widget: DataCombo
+      - type: field
+        name: warehouse
+        properties:
+          widget: DataCombo
+          visible_setting: Q(inventory_use_multi_warehouses=True)
+    - type: column
+      span: 6
+      title: Scheduling
+      content:
+      - type: field
+        name: scheduled_date
+        properties:
+          widget: DateTimePicker
+      - type: field
+        name: origin_reference
+        properties:
+          widget: TextInput
+  - type: tabs
+    content:
+    - type: tab
+      title: Locations
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: source_location
+            properties:
+              widget: DataCombo
+              visible_setting: Q(inventory_use_multi_locations=True)
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: dest_location
+            properties:
+              widget: DataCombo
+              visible_setting: Q(inventory_use_multi_locations=True)
+    - type: tab
+      title: Routing
+      properties:
+        visible_setting: Q(inventory_use_routes=True)
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: route
+            properties:
+              widget: DataCombo
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: route_step
+            properties:
+              widget: DataCombo
+    - type: tab
+      title: Additional Info
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: company
+            properties:
+              widget: DataCombo
+              groups:
+              - core_multi_company
+        - type: column
+          span: 6
+          content: []

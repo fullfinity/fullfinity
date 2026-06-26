@@ -1,0 +1,27 @@
+{# Hero Centered - Pure Bootstrap 5 with optional background image #}
+{%- set overlay_opacity = settings.overlay_opacity if settings.overlay_opacity is defined else 0.5 -%}
+{%- set overlay_opacity = overlay_opacity|float -%}
+<section class="py-5 {% if not settings.background_image %}bg-light{% endif %}" {% if settings.background_image %}style="background-image: {% if overlay_opacity != 0 %}linear-gradient(rgba(0,0,0,{{ overlay_opacity }}), rgba(0,0,0,{{ overlay_opacity }})), {% endif %}url('{{ settings.background_image }}'); background-size: cover; background-position: center;"{% endif %}>
+    <div class="container py-5">
+        <div class="row justify-content-center">
+            <div class="col-lg-8 text-center">
+                {% if settings.heading %}
+                <h1 class="display-4 fw-bold mb-3 {% if settings.background_image %}text-white{% endif %}">{{ settings.heading }}</h1>
+                {% endif %}
+                {% if settings.subheading %}
+                <p class="lead mb-4 {% if settings.background_image %}text-white-50{% else %}text-secondary{% endif %}">{{ settings.subheading }}</p>
+                {% endif %}
+                {% if settings.show_buttons %}
+                <div class="d-flex gap-2 justify-content-center flex-wrap">
+                    {% if settings.primary_button_text %}
+                    <a href="{{ settings.primary_button_link or '#' }}" class="btn {% if settings.background_image %}btn-light{% else %}btn-primary{% endif %} btn-lg">{{ settings.primary_button_text }}</a>
+                    {% endif %}
+                    {% if settings.secondary_button_text %}
+                    <a href="{{ settings.secondary_button_link or '#' }}" class="btn {% if settings.background_image %}btn-outline-light{% else %}btn-outline-secondary{% endif %} btn-lg">{{ settings.secondary_button_text }}</a>
+                    {% endif %}
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</section>

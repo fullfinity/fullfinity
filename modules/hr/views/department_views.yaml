@@ -1,0 +1,97 @@
+- data_type: UiView
+  name: department_list_view
+  identifier: department_list_view
+  type: List
+  model: Department
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: complete_name
+      properties:
+        label: Department
+    - type: field
+      name: manager
+      properties:
+        label: Manager
+    - type: field
+      name: member_count
+      properties:
+        label: Members
+    - type: field
+      name: company
+      properties:
+        label: Company
+        groups:
+        - core_multi_company
+
+- depends:
+  - employee_views
+  data_type: UiView
+  name: department_form_view
+  identifier: department_form_view
+  type: Form
+  model: Department
+  arch:
+  - type: statusbar
+    name: active
+    properties:
+      widget: Badge
+      variant: dot
+      colors:
+        'true': green
+        'false': red
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          size: lg
+          placeholder: Department Name
+          required: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Hierarchy
+      content:
+      - type: field
+        name: parent
+        properties:
+          widget: DataCombo
+          label: Parent Department
+      - type: field
+        name: manager
+        properties:
+          widget: DataCombo
+          label: Department Manager
+    - type: column
+      span: 6
+      title: Settings
+      content:
+      - type: field
+        name: company
+        properties:
+          widget: DataCombo
+          label: Company
+          groups:
+          - core_multi_company
+  - type: tabs
+    content:
+    - type: tab
+      title: Members
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: employees
+            properties:
+              widget: List
+              view: employee_list_view

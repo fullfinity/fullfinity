@@ -1,0 +1,68 @@
+<section class="py-5">
+  <div class="container">
+    {% if settings.heading or settings.subheading %}
+    <div class="text-center mb-5">
+      {% if settings.heading %}
+      <h2 class="display-5 fw-bold mb-3">{{ settings.heading }}</h2>
+      {% endif %}
+      {% if settings.subheading %}
+      <p class="lead text-muted">{{ settings.subheading }}</p>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    <div class="row justify-content-center">
+      <div class="col-lg-10">
+        <div class="position-relative">
+          <!-- Vertical Line -->
+          <div class="position-absolute top-0 bottom-0 start-50 translate-middle-x d-none d-md-block"
+               style="width: 2px; background: var(--bs-border-color);"></div>
+
+          {% for item in settings['items'] or [] %}
+          <div class="row g-0 mb-4 position-relative">
+            <!-- Timeline Dot -->
+            <div class="position-absolute start-50 translate-middle-x d-none d-md-flex align-items-center justify-content-center rounded-circle bg-primary text-white"
+                 style="width: 40px; height: 40px; top: 0; z-index: 1;">
+              {% if item.icon %}
+              <i class="bi bi-{{ item.icon }}"></i>
+              {% else %}
+              <i class="bi bi-circle-fill" style="font-size: 0.5rem;"></i>
+              {% endif %}
+            </div>
+
+            {% if loop.index is odd %}
+            <!-- Left Side Content -->
+            <div class="col-md-5 pe-md-4 text-md-end">
+              <div class="card border-0 shadow-sm h-100">
+                <div class="card-body">
+                  {% if item.date %}
+                  <span class="badge bg-primary-subtle text-primary mb-2">{{ item.date }}</span>
+                  {% endif %}
+                  <h5 class="card-title fw-semibold">{{ item.title }}</h5>
+                  <p class="card-text text-muted mb-0">{{ item.description }}</p>
+                </div>
+              </div>
+            </div>
+            <div class="col-md-5 offset-md-2 d-none d-md-block"></div>
+            {% else %}
+            <!-- Right Side Content -->
+            <div class="col-md-5 d-none d-md-block"></div>
+            <div class="col-md-5 offset-md-2 ps-md-4">
+              <div class="card border-0 shadow-sm h-100">
+                <div class="card-body">
+                  {% if item.date %}
+                  <span class="badge bg-primary-subtle text-primary mb-2">{{ item.date }}</span>
+                  {% endif %}
+                  <h5 class="card-title fw-semibold">{{ item.title }}</h5>
+                  <p class="card-text text-muted mb-0">{{ item.description }}</p>
+                </div>
+              </div>
+            </div>
+            {% endif %}
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+</section>

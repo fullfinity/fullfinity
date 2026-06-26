@@ -1,0 +1,219 @@
+# Purchase Portal Views
+# PortalList and PortalDetail views for vendor portal
+
+# Portal List View for Purchase Orders
+- data_type: UiView
+  name: purchase_order_portal_list
+  identifier: purchase_order_portal_list
+  type: PortalList
+  model: PurchaseOrder
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+        label: Number
+        fw: 600
+    - type: field
+      name: date
+      properties:
+        widget: Date
+        label: Date
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        label: Status
+        colors:
+          RFQ: gray
+          Sent: blue
+          Purchase Order: green
+          Done: teal
+          Cancelled: red
+    - type: field
+      name: total
+      properties:
+        widget: Monetary
+        label: Total
+        fw: 600
+
+# Portal Detail View for Purchase Orders
+- data_type: UiView
+  name: purchase_order_portal_detail
+  identifier: purchase_order_portal_detail
+  type: PortalDetail
+  model: PurchaseOrder
+  arch:
+  # Info panel fields (displayed in left sidebar)
+  - type: field
+    name: user
+    properties:
+      display_mode: info_panel
+      label: Your Contact
+  - type: field
+    name: total
+    properties:
+      display_mode: info_panel
+      label: Total Amount
+      widget: Monetary
+
+  # Actions (displayed in left sidebar)
+  - type: actionButton
+    properties:
+      label: Download PDF
+      icon: bi-download
+      report: purchase_order_print
+      variant: secondary
+  - type: actionButton
+    properties:
+      label: Confirm Order
+      icon: bi-check-circle
+      method: action_vendor_confirm
+      variant: primary
+      visible: Q(state__in=['RFQ', 'Sent'])
+
+  # Document Header
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: Text
+          size: xl
+          fw: 700
+          noLabel: true
+    - type: column
+      span: 4
+      properties:
+        style: "text-align: right;"
+      content:
+      - type: field
+        name: state
+        properties:
+          widget: Badge
+          noLabel: true
+          colors:
+            RFQ: gray
+            Sent: blue
+            Purchase Order: green
+            Done: teal
+            Cancelled: red
+
+  # Meta Information
+  - type: card
+    title: Order Details
+    icon: bi-info-circle
+    content:
+    - type: row
+      content:
+      - type: column
+        span: 4
+        content:
+        - type: field
+          name: date
+          properties:
+            widget: Date
+            label: Order Date
+      - type: column
+        span: 4
+        content:
+        - type: field
+          name: expected_date
+          properties:
+            widget: Date
+            label: Expected Date
+      - type: column
+        span: 4
+        content:
+        - type: field
+          name: payment_terms
+          properties:
+            widget: Text
+            label: Payment Terms
+
+  # Vendor Reference
+  - type: card
+    title: Reference
+    icon: bi-hash
+    properties:
+      visible: Q(vendor_reference__isnull=False) & Q(vendor_reference__neq='')
+    content:
+    - type: row
+      content:
+      - type: column
+        span: 12
+        content:
+        - type: field
+          name: vendor_reference
+          properties:
+            widget: Text
+            label: Vendor Reference
+
+  # Order Lines with Totals
+  - type: field
+    name: lines
+    properties:
+      widget: List
+      view: purchase_order_line_portal_list
+      title: Order Lines
+      icon: bi-box-seam
+      totals:
+        - name: subtotal
+          label: Subtotal
+          widget: Monetary
+        - name: total_tax
+          label: Tax
+          widget: Monetary
+        - name: total
+          label: Total
+          widget: Monetary
+          fw: 600
+
+  # Terms & Conditions
+  - type: card
+    title: Terms & Conditions
+    icon: bi-file-text
+    properties:
+      visible: Q(terms_conditions__isnull=False) & Q(terms_conditions__neq='')
+    content:
+    - type: field
+      name: terms_conditions
+      properties:
+        widget: Html
+        noLabel: true
+
+  # Messages
+  - type: messages
+
+# Portal List View for Purchase Order Lines
+- data_type: UiView
+  name: purchase_order_line_portal_list
+  identifier: purchase_order_line_portal_list
+  type: PortalList
+  model: PurchaseOrderLine
+  arch:
+  - content:
+    - type: field
+      name: description
+      properties:
+        widget: Text
+        label: Item
+    - type: field
+      name: quantity
+      properties:
+        widget: NumberInput
+        label: Qty
+    - type: field
+      name: unit_price
+      properties:
+        widget: Monetary
+        label: Unit Price
+    - type: field
+      name: subtotal
+      properties:
+        widget: Monetary
+        label: Amount

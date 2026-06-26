@@ -1,0 +1,125 @@
+- data_type: UiView
+  name: sale_return_list_view
+  identifier: sale_return_list_view
+  type: List
+  model: SaleReturn
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties: {widget: Text, fw: 600, label: Reference}
+    - type: field
+      name: sale_order
+      properties: {widget: DataCombo, label: Sales Order}
+    - type: field
+      name: contact
+      properties: {widget: DataCombo, label: Customer}
+    - type: field
+      name: return_date
+      properties: {widget: DatePickerInput, label: Return Date}
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        label: Status
+        colors:
+          Draft: gray
+          Done: green
+          Cancelled: red
+
+- data_type: UiView
+  name: sale_return_line_list_view
+  identifier: sale_return_line_list_view
+  type: List
+  model: SaleReturnLine
+  arch:
+  - content:
+    - type: field
+      name: product_variant
+      properties: {widget: DataCombo, label: Product}
+    - type: field
+      name: description
+      properties: {widget: TextInput, label: Description}
+    - type: field
+      name: quantity
+      properties: {widget: NumberInput, label: Quantity}
+    - type: field
+      name: unit_price
+      properties: {widget: Monetary, label: Unit Price}
+    - type: field
+      name: taxes
+      properties:
+        widget: MultiCombo
+        label: Taxes
+        filter: Q(applies_on='Sale') | Q(applies_on='Both')
+
+- data_type: UiView
+  name: sale_return_form_view
+  identifier: sale_return_form_view
+  type: Form
+  model: SaleReturn
+  arch:
+  - type: actionButton
+    properties:
+      label: Confirm Return
+      icon: Check
+      variant: primary
+      method: action_confirm
+      visible: Q(state='Draft')
+  - type: actionButton
+    properties:
+      label: Cancel
+      icon: X
+      variant: secondary
+      color: red
+      method: action_cancel
+      visible: Q(state='Draft')
+  - type: linkButton
+    properties:
+      label: Credit Note
+      icon: FileText
+      method: action_view_credit_note
+      visible: Q(credit_note__isnull=False)
+  - type: stepflow
+    name: state
+    properties:
+      hideInactive:
+      - Cancelled
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: sale_order
+        properties:
+          widget: DataCombo
+          label: Sales Order
+          required: true
+          readonly: Q(state__neq='Draft')
+      - type: field
+        name: contact
+        properties: {widget: DataCombo, label: Customer}
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: return_date
+        properties: {widget: DatePickerInput, label: Return Date}
+      - type: field
+        name: reason
+        properties: {widget: TextArea, label: Reason}
+      - type: field
+        name: credit_note
+        properties:
+          widget: DataCombo
+          label: Credit Note
+          readonly: true
+          visible: Q(credit_note__isnull=False)
+  - type: field
+    name: lines
+    properties:
+      widget: List
+      editable: true
+      create: true
+      view: sale_return_line_list_view

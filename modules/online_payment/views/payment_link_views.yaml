@@ -1,0 +1,182 @@
+# Payment Link Views
+- data_type: UiView
+  name: Payment Link List View
+  identifier: payment_link_list_view
+  type: List
+  model: PaymentLink
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: code
+      properties:
+        label: Code
+        fw: 600
+    - type: field
+      name: financial_document
+      properties:
+        label: Document
+    - type: field
+      name: contact
+      properties:
+        label: Customer
+    - type: field
+      name: amount
+      properties:
+        widget: Monetary
+        label: Amount
+        currency_field: currency
+        fw: 600
+    - type: field
+      name: currency
+      properties:
+        visible: false
+    - type: field
+      name: expires_at
+      properties:
+        label: Expires
+    - type: field
+      name: use_count
+      properties:
+        label: Uses
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        label: Status
+        colors:
+          Active: green
+          Expired: orange
+          Used: blue
+          Cancelled: red
+        variant: outline
+
+- data_type: UiView
+  name: Payment Link Form View
+  identifier: payment_link_form_view
+  type: Form
+  model: PaymentLink
+  arch:
+  - type: actionButton
+    properties:
+      label: Send Link
+      icon: Send
+      variant: primary
+      method: action_send_link
+      visible: Q(state='Active')
+  - type: actionButton
+    properties:
+      label: Cancel
+      icon: X
+      variant: secondary
+      color: red
+      method: action_cancel
+      visible: Q(state='Active')
+  - type: actionButton
+    properties:
+      label: Regenerate Token
+      icon: RefreshCw
+      variant: secondary
+      method: action_regenerate
+      visible: Q(state='Active')
+  - type: statusbar
+    name: state
+    properties:
+      colors:
+        Active: green
+        Expired: orange
+        Used: blue
+        Cancelled: red
+      widget: Badge
+      variant: dot
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: code
+        properties:
+          widget: Text
+          nolabel: true
+          size: xl
+          fw: 600
+          readonly: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Link Details
+      content:
+      - type: field
+        name: financial_document
+        properties:
+          widget: DataCombo
+          label: Invoice/Bill
+      - type: field
+        name: contact
+        properties:
+          widget: DataCombo
+          label: Customer
+      - type: field
+        name: amount
+        properties:
+          widget: Monetary
+          label: Amount
+          currency_field: currency
+          required: true
+      - type: field
+        name: currency
+        properties:
+          widget: DataCombo
+          label: Currency
+      - type: field
+        name: integration
+        properties:
+          widget: DataCombo
+          label: Preferred Payment Method
+          hint: If set, customer will use this payment method
+    - type: column
+      span: 6
+      title: Settings
+      content:
+      - type: field
+        name: allow_partial
+        properties:
+          widget: Checkbox
+          label: Allow Partial Payment
+      - type: field
+        name: minimum_amount
+        properties:
+          widget: Monetary
+          label: Minimum Amount
+          currency_field: currency
+          visible: Q(allow_partial=True)
+      - type: field
+        name: expires_at
+        properties:
+          widget: DateTimePicker
+          label: Expires At
+      - type: field
+        name: max_uses
+        properties:
+          widget: NumberInput
+          label: Maximum Uses
+          hint: 0 = unlimited
+      - type: field
+        name: use_count
+        properties:
+          widget: NumberInput
+          label: Current Uses
+          readonly: true
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: message
+        properties:
+          widget: TextArea
+          label: Custom Message
+          hint: Displayed to customer on payment page

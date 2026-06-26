@@ -1,0 +1,149 @@
+- data_type: Group
+  name: Point of Sale User
+  identifier: pos_user_group
+  category: Point of Sale
+  implied_groups:
+  - - L
+    - core_internal
+- data_type: Group
+  name: Point of Sale Manager
+  identifier: pos_manager_group
+  category: Point of Sale
+  implied_groups:
+  - - L
+    - pos_user_group
+# Grant POS to administrators automatically (every module extends core_admin with
+# its manager group, the same way inventory/sales/... do).
+- data_type: Group
+  identifier: core_admin
+  implied_groups:
+  - - L
+    - pos_manager_group
+
+# --- Configuration (manager writes, user reads) ---
+- data_type: ModelAccess
+  name: Register Access (User)
+  identifier: pos_register_user_access
+  model: PosRegister
+  read_perm: true
+  group: pos_user_group
+- data_type: ModelAccess
+  name: Register Access (Manager)
+  identifier: pos_register_manager_access
+  model: PosRegister
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: pos_manager_group
+- data_type: ModelAccess
+  name: Tender Type Access (User)
+  identifier: pos_tender_type_user_access
+  model: PosTenderType
+  read_perm: true
+  group: pos_user_group
+- data_type: ModelAccess
+  name: Tender Type Access (Manager)
+  identifier: pos_tender_type_manager_access
+  model: PosTenderType
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: pos_manager_group
+- data_type: ModelAccess
+  name: Cash Rounding Access (User)
+  identifier: pos_cash_rounding_user_access
+  model: PosCashRounding
+  read_perm: true
+  group: pos_user_group
+- data_type: ModelAccess
+  name: Cash Rounding Access (Manager)
+  identifier: pos_cash_rounding_manager_access
+  model: PosCashRounding
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: pos_manager_group
+
+# --- Transactional (cashier full access) ---
+- data_type: ModelAccess
+  name: Register Session Access (User)
+  identifier: pos_session_user_access
+  model: RegisterSession
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: pos_user_group
+- data_type: ModelAccess
+  name: Cash Move Access (User)
+  identifier: pos_cash_move_user_access
+  model: PosCashMove
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: pos_user_group
+- data_type: ModelAccess
+  name: Sale Access (User)
+  identifier: pos_sale_user_access
+  model: PosSale
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: pos_user_group
+- data_type: ModelAccess
+  name: Sale Line Access (User)
+  identifier: pos_sale_line_user_access
+  model: PosSaleLine
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: pos_user_group
+- data_type: ModelAccess
+  name: Tender Access (User)
+  identifier: pos_tender_user_access
+  model: PosTender
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: pos_user_group
+# Read electronic-settlement transactions on a sale's tenders. The collect /
+# booking path runs elevated; this only lets the register UI display them.
+- data_type: ModelAccess
+  name: Payment Transaction Access (POS User)
+  identifier: pos_payment_transaction_user_access
+  model: PaymentTransaction
+  read_perm: true
+  group: pos_user_group
+# Register↔tender links (per-till card reader). Cashiers read (the register
+# bootstrap reads the tenders); managers edit them on the register form.
+- data_type: ModelAccess
+  name: Register Tender Link Access (User)
+  identifier: pos_register_tender_link_user_access
+  model: FkPosRegisterTenderType
+  read_perm: true
+  group: pos_user_group
+- data_type: ModelAccess
+  name: Register Tender Link Access (Manager)
+  identifier: pos_register_tender_link_manager_access
+  model: FkPosRegisterTenderType
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: pos_manager_group
+# Let POS managers see payment providers from POS → Configuration → Payment
+# Providers (read-only; entering credentials / installing stays with admins, who
+# already have full Integration access via core_admin).
+- data_type: ModelAccess
+  name: Integration Access (POS Manager)
+  identifier: pos_integration_manager_access
+  model: Integration
+  read_perm: true
+  group: pos_manager_group

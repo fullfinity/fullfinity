@@ -1,0 +1,365 @@
+# Standard financial reports shipped as DATA (is_system). The report engine computes
+# these into the same tree the DrillDownReport frontend renders. Account groups are
+# type-backed (the reliable, code-agnostic anchor); the P&L line/subtotal chain
+# reproduces the legacy _build_profit_loss / ProfitLossWizard output exactly.
+
+# --- Type-backed account groups (shared across companies) -------------------------
+- data_type: AccountGroup
+  identifier: acc_group_revenue
+  name: Revenue
+  types: ["Income"]
+  is_system: true
+  apply_once: true
+- data_type: AccountGroup
+  identifier: acc_group_cost_of_sales
+  name: Cost of Sales
+  types: ["Cost of Revenue"]
+  is_system: true
+  apply_once: true
+- data_type: AccountGroup
+  identifier: acc_group_operating_expenses
+  name: Operating Expenses
+  types: ["Expense"]
+  is_system: true
+  apply_once: true
+- data_type: AccountGroup
+  identifier: acc_group_depreciation
+  name: Depreciation
+  types: ["Depreciation"]
+  is_system: true
+  apply_once: true
+- data_type: AccountGroup
+  identifier: acc_group_other_income
+  name: Other Income
+  types: ["Other Income"]
+  is_system: true
+  apply_once: true
+- data_type: AccountGroup
+  identifier: acc_group_finance_costs
+  name: Finance Costs
+  types: ["Finance Cost"]
+  is_system: true
+  apply_once: true
+
+# --- Profit & Loss report ---------------------------------------------------------
+- data_type: FinancialReport
+  identifier: report_profit_loss
+  name: Profit & Loss
+  code: profit_loss
+  report_kind: Profit & Loss
+  date_mode: Date Range
+  report_format: Tree
+  is_system: true
+  # Surfaced via the curated Reports → Profit & Loss menu (engine-routed by code), so it
+  # must NOT also auto-generate a menu — that was the duplicate-menu cause.
+  show_in_menu: false
+  sequence: 30
+  apply_once: true
+
+- data_type: FinancialReportLine
+  identifier: pl_line_revenue
+  report: report_profit_loss
+  code: revenue
+  label: Revenue
+  engine: Group
+  group: acc_group_revenue
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 10
+  is_system: true
+  apply_once: true
+- data_type: FinancialReportLine
+  identifier: pl_line_cost_of_sales
+  report: report_profit_loss
+  code: cost_of_sales
+  label: Cost of Sales
+  engine: Group
+  group: acc_group_cost_of_sales
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 20
+  is_system: true
+  apply_once: true
+- data_type: FinancialReportLine
+  identifier: pl_line_gross_profit
+  report: report_profit_loss
+  code: gross_profit
+  label: Gross Profit
+  engine: Formula
+  formula: revenue - cost_of_sales
+  style: Subtotal
+  sequence: 30
+  is_system: true
+  apply_once: true
+- data_type: FinancialReportLine
+  identifier: pl_line_operating_expenses
+  report: report_profit_loss
+  code: operating_expenses
+  label: Operating Expenses
+  engine: Group
+  group: acc_group_operating_expenses
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 40
+  is_system: true
+  apply_once: true
+- data_type: FinancialReportLine
+  identifier: pl_line_depreciation
+  report: report_profit_loss
+  code: depreciation
+  label: Depreciation
+  engine: Group
+  group: acc_group_depreciation
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 50
+  is_system: true
+  apply_once: true
+- data_type: FinancialReportLine
+  identifier: pl_line_operating_profit
+  report: report_profit_loss
+  code: operating_profit
+  label: Operating Profit
+  engine: Formula
+  formula: gross_profit - operating_expenses - depreciation
+  style: Subtotal
+  sequence: 60
+  is_system: true
+  apply_once: true
+- data_type: FinancialReportLine
+  identifier: pl_line_other_income
+  report: report_profit_loss
+  code: other_income
+  label: Other Income
+  engine: Group
+  group: acc_group_other_income
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 70
+  is_system: true
+  apply_once: true
+- data_type: FinancialReportLine
+  identifier: pl_line_finance_costs
+  report: report_profit_loss
+  code: finance_costs
+  label: Finance Costs
+  engine: Group
+  group: acc_group_finance_costs
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 80
+  is_system: true
+  apply_once: true
+- data_type: FinancialReportLine
+  identifier: pl_line_profit_before_tax
+  report: report_profit_loss
+  code: profit_before_tax
+  label: Profit Before Tax
+  engine: Formula
+  formula: operating_profit + other_income - finance_costs
+  style: Subtotal
+  sequence: 90
+  is_system: true
+  apply_once: true
+- data_type: FinancialReportLine
+  identifier: pl_line_net_profit
+  report: report_profit_loss
+  code: net_profit
+  label: Net Profit
+  engine: Formula
+  formula: profit_before_tax
+  style: Total
+  sequence: 100
+  is_system: true
+  apply_once: true
+
+# --- Balance Sheet groups -----------------------------------------------------
+- data_type: AccountGroup
+  identifier: acc_group_current_assets
+  name: Current Assets
+  types: ["Bank and Cash", "Receivable", "Current Assets", "Prepayments"]
+  is_system: true
+  apply_once: true
+- data_type: AccountGroup
+  identifier: acc_group_non_current_assets
+  name: Non-Current Assets
+  types: ["Fixed Assets", "Non-Current Assets"]
+  is_system: true
+  apply_once: true
+- data_type: AccountGroup
+  identifier: acc_group_current_liabilities
+  name: Current Liabilities
+  types: ["Payable", "Current Liability", "Credit Card"]
+  is_system: true
+  apply_once: true
+- data_type: AccountGroup
+  identifier: acc_group_non_current_liabilities
+  name: Non-Current Liabilities
+  types: ["Non-Current Liability"]
+  is_system: true
+  apply_once: true
+- data_type: AccountGroup
+  identifier: acc_group_equity_accounts
+  name: Equity
+  types: ["Equity", "Current Year Earnings"]
+  is_system: true
+  apply_once: true
+# Current-year earnings = net of the P&L accounts (not yet closed). This reproduces
+# the legacy Balance Sheet's computed retained_earnings via a type-backed group.
+- data_type: AccountGroup
+  identifier: acc_group_retained_earnings
+  name: Retained Earnings (Current Year)
+  types: ["Income", "Other Income", "Cost of Revenue", "Expense", "Depreciation", "Finance Cost"]
+  is_system: true
+  apply_once: true
+
+# --- Balance Sheet report -----------------------------------------------------
+- data_type: FinancialReport
+  identifier: report_balance_sheet
+  name: Balance Sheet
+  code: balance_sheet
+  report_kind: Balance Sheet
+  date_mode: As of Date
+  report_format: Tree
+  is_system: true
+  # Surfaced via the curated Reports → Balance Sheet menu (engine-routed by code), so it
+  # must NOT also auto-generate a menu — that was the duplicate-menu cause.
+  show_in_menu: false
+  sequence: 35
+  apply_once: true
+
+# Assets
+- data_type: FinancialReportLine
+  identifier: bs_line_assets
+  report: report_balance_sheet
+  code: assets
+  label: Assets
+  engine: Header
+  style: Header
+  show_total: true
+  sequence: 10
+  is_system: true
+  apply_once: true
+- data_type: FinancialReportLine
+  identifier: bs_line_current_assets
+  report: report_balance_sheet
+  parent: bs_line_assets
+  label: Current Assets
+  engine: Group
+  group: acc_group_current_assets
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 10
+  is_system: true
+  apply_once: true
+- data_type: FinancialReportLine
+  identifier: bs_line_non_current_assets
+  report: report_balance_sheet
+  parent: bs_line_assets
+  label: Non-Current Assets
+  engine: Group
+  group: acc_group_non_current_assets
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 20
+  is_system: true
+  apply_once: true
+
+# Liabilities
+- data_type: FinancialReportLine
+  identifier: bs_line_liabilities
+  report: report_balance_sheet
+  code: liabilities
+  label: Liabilities
+  engine: Header
+  style: Header
+  show_total: true
+  sequence: 20
+  is_system: true
+  apply_once: true
+- data_type: FinancialReportLine
+  identifier: bs_line_current_liabilities
+  report: report_balance_sheet
+  parent: bs_line_liabilities
+  label: Current Liabilities
+  engine: Group
+  group: acc_group_current_liabilities
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 10
+  is_system: true
+  apply_once: true
+- data_type: FinancialReportLine
+  identifier: bs_line_non_current_liabilities
+  report: report_balance_sheet
+  parent: bs_line_liabilities
+  label: Non-Current Liabilities
+  engine: Group
+  group: acc_group_non_current_liabilities
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 20
+  is_system: true
+  apply_once: true
+
+# Equity
+- data_type: FinancialReportLine
+  identifier: bs_line_equity
+  report: report_balance_sheet
+  code: equity
+  label: Equity
+  engine: Header
+  style: Header
+  show_total: true
+  sequence: 30
+  is_system: true
+  apply_once: true
+- data_type: FinancialReportLine
+  identifier: bs_line_equity_accounts
+  report: report_balance_sheet
+  parent: bs_line_equity
+  label: Equity
+  engine: Group
+  group: acc_group_equity_accounts
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 10
+  is_system: true
+  apply_once: true
+- data_type: FinancialReportLine
+  identifier: bs_line_retained_earnings
+  report: report_balance_sheet
+  parent: bs_line_equity
+  label: Retained Earnings (Current Year)
+  engine: Group
+  group: acc_group_retained_earnings
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 20
+  is_system: true
+  apply_once: true
+
+# Total Liabilities & Equity
+- data_type: FinancialReportLine
+  identifier: bs_line_total_liab_equity
+  report: report_balance_sheet
+  code: total_liabilities_equity
+  label: Total Liabilities & Equity
+  engine: Formula
+  formula: liabilities + equity
+  style: Total
+  sequence: 40
+  is_system: true
+  apply_once: true

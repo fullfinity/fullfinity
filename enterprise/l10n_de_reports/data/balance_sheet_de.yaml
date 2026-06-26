@@ -1,0 +1,236 @@
+# =============================================================================
+# GERMAN STATUTORY BALANCE SHEET — Bilanz nach §266 HGB
+# -----------------------------------------------------------------------------
+# DRAFT / SCAFFOLD — review with an accountant before relying on this layout.
+#
+# Country-specific statutory Balance Sheet shipped as DATA for the configurable
+# reporting engine. It follows the German Bilanz per §266 HGB. It reuses the
+# type-backed Balance Sheet AccountGroups defined in the `accounting` module
+# (acc_group_*), so the figures tie exactly to the standard Balance Sheet — only
+# the line LABELS and ORDER follow the §266 HGB statutory presentation. Each label
+# carries the German term and an English gloss, e.g. "Anlagevermögen (Non-current
+# assets)".
+#
+# §266 HGB presentation order (the key DE convention):
+#   Aktiva  — A. Anlagevermögen (fixed / non-current) THEN B. Umlaufvermögen
+#             (current). German layout lists NON-CURRENT BEFORE CURRENT, the
+#             reverse of the generic Balance Sheet's current-first order.
+#   Passiva — A. Eigenkapital (equity) THEN B. Rückstellungen (provisions) /
+#             C. Verbindlichkeiten (liabilities).
+#
+# The accounting identity holds: Summe Aktiva == Summe Passiva, because the same
+# type-backed groups feed both sides and equity carries current-year earnings
+# (acc_group_retained_earnings), exactly as in the generic Balance Sheet.
+#
+# KNOWN CAVEAT 1 — Anlagevermögen sub-split (I. immateriell / II. Sachanlagen /
+#   III. Finanzanlagen) and Umlaufvermögen sub-split (I. Vorräte / II. Forderungen
+#   / III. Wertpapiere / IV. Kassenbestand) per §266 Abs. 2:
+#   That finer breakdown is an ACCOUNT-LEVEL classification, not derivable from the
+#   generic account TYPE that the type-backed AccountGroups anchor on. So this draft
+#   presents each block as a single line (Anlagevermögen / Umlaufvermögen) which is
+#   correct in TOTAL. To split it properly, create account-level AccountGroups
+#   (assigning the relevant accounts to each sub-item) and switch those lines'
+#   engine from `group` to `accounts`.
+#
+# KNOWN CAVEAT 2 — Rückstellungen vs. Verbindlichkeiten per §266 Abs. 3 (B. vs C.):
+#   §266 splits Fremdkapital into "Rückstellungen" (provisions) and
+#   "Verbindlichkeiten" (liabilities). The type-backed groups distinguish only
+#   current vs non-current liabilities, not provisions-vs-liabilities, so this draft
+#   presents the obligations grouped by maturity (kurz-/langfristige
+#   Verbindlichkeiten) which is correct in total but does NOT isolate Rückstellungen
+#   on its own §266 line. To do so, add an account-level AccountGroup for provision
+#   accounts and an `accounts`-engine line.
+#
+# KNOWN CAVEAT 3 — Eigenkapital sub-split (I. Gezeichnetes Kapital / II.
+#   Kapitalrücklage / III. Gewinnrücklagen / IV. Gewinn-/Verlustvortrag / V.
+#   Jahresüberschuss/-fehlbetrag) per §266 Abs. 3 A.:
+#   Same account-TYPE limitation. The draft shows aggregated Eigenkapital plus the
+#   computed current-year result (Jahresergebnis, from acc_group_retained_earnings),
+#   correct in total; the statutory equity sub-rows need account-level groups.
+#
+# KNOWN CAVEAT 4 — Rechnungsabgrenzungsposten (C./D.), latente Steuern (D./E.):
+#   Prepaid/deferred items and deferred taxes are folded into the current
+#   asset/liability groups by type and not broken out on their own §266 lines.
+# =============================================================================
+
+- data_type: FinancialReport
+  identifier: de_report_balance_sheet
+  name: Balance Sheet (Germany Statutory)
+  code: de_balance_sheet
+  report_kind: Balance Sheet
+  date_mode: As of Date
+  report_format: Tree
+  is_system: true
+  # The fiscal localization this statutory layout belongs to. The curated Balance
+  # Sheet menu resolves to this report for a company whose fiscal_localization is l10n_de.
+  localization: l10n_de
+  # Surfaced via the single curated Reports → Balance Sheet menu (the dispatch resolves it
+  # to this statutory variant when the DE pack is installed), so it must NOT auto-generate
+  # its own menu — that would produce a confusing duplicate "Balance Sheet (Germany Statutory)".
+  show_in_menu: false
+  sequence: 45
+  apply_once: true
+
+# =============================================================================
+# AKTIVA (ASSETS) — §266 Abs. 2 HGB
+# Non-current (Anlagevermögen) before current (Umlaufvermögen), per German convention.
+# =============================================================================
+- data_type: FinancialReportLine
+  identifier: de_bs_aktiva
+  report: de_report_balance_sheet
+  code: aktiva
+  label: Aktiva (Assets)
+  engine: Header
+  style: Header
+  show_total: true
+  sequence: 10
+  is_system: true
+  apply_once: true
+
+# A. Anlagevermögen (Non-current assets) — §266 Abs. 2 A.
+#    (see CAVEAT 1 — sub-items I. immateriell / II. Sachanlagen / III. Finanzanlagen
+#     not split; this is the correct block total)
+- data_type: FinancialReportLine
+  identifier: de_bs_anlagevermoegen
+  report: de_report_balance_sheet
+  parent: de_bs_aktiva
+  code: anlagevermoegen
+  label: A. Anlagevermögen (Non-current assets)
+  engine: Group
+  group: acc_group_non_current_assets
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 10
+  is_system: true
+  apply_once: true
+
+# B. Umlaufvermögen (Current assets) — §266 Abs. 2 B.
+#    (see CAVEAT 1 — sub-items I. Vorräte / II. Forderungen / III. Wertpapiere /
+#     IV. Kassenbestand not split; correct block total. Also folds in
+#     Rechnungsabgrenzungsposten/aktive latente Steuern by type — CAVEAT 4)
+- data_type: FinancialReportLine
+  identifier: de_bs_umlaufvermoegen
+  report: de_report_balance_sheet
+  parent: de_bs_aktiva
+  code: umlaufvermoegen
+  label: B. Umlaufvermögen (Current assets)
+  engine: Group
+  group: acc_group_current_assets
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 20
+  is_system: true
+  apply_once: true
+
+# Summe Aktiva (Total assets)
+- data_type: FinancialReportLine
+  identifier: de_bs_summe_aktiva
+  report: de_report_balance_sheet
+  code: summe_aktiva
+  label: Summe Aktiva (Total assets)
+  engine: Formula
+  formula: anlagevermoegen + umlaufvermoegen
+  style: Total
+  sequence: 30
+  is_system: true
+  apply_once: true
+
+# =============================================================================
+# PASSIVA (EQUITY & LIABILITIES) — §266 Abs. 3 HGB
+# A. Eigenkapital, then B. Rückstellungen / C. Verbindlichkeiten.
+# =============================================================================
+- data_type: FinancialReportLine
+  identifier: de_bs_passiva
+  report: de_report_balance_sheet
+  code: passiva
+  label: Passiva (Equity & liabilities)
+  engine: Header
+  style: Header
+  show_total: true
+  sequence: 40
+  is_system: true
+  apply_once: true
+
+# A. Eigenkapital (Equity) — §266 Abs. 3 A.
+#    (see CAVEAT 3 — sub-items I. Gezeichnetes Kapital … V. Jahresüberschuss not split)
+- data_type: FinancialReportLine
+  identifier: de_bs_eigenkapital
+  report: de_report_balance_sheet
+  parent: de_bs_passiva
+  code: eigenkapital
+  label: A. Eigenkapital (Equity)
+  engine: Group
+  group: acc_group_equity_accounts
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 10
+  is_system: true
+  apply_once: true
+
+# A. V. Jahresüberschuss / Jahresfehlbetrag (Current-year result) — §266 Abs. 3 A. V.
+#    Current-year earnings = net of the still-open P&L accounts, surfaced as the
+#    statutory Jahresergebnis line within equity (mirrors the generic Balance Sheet's
+#    retained_earnings). This keeps Summe Passiva tied to Summe Aktiva.
+- data_type: FinancialReportLine
+  identifier: de_bs_jahresergebnis
+  report: de_report_balance_sheet
+  parent: de_bs_passiva
+  code: jahresergebnis
+  label: davon Jahresüberschuss / Jahresfehlbetrag (Current-year result)
+  engine: Group
+  group: acc_group_retained_earnings
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 20
+  is_system: true
+  apply_once: true
+
+# B./C. Rückstellungen und Verbindlichkeiten (Provisions & liabilities) — §266 Abs. 3 B./C.
+#    (see CAVEAT 2 — Rückstellungen not isolated from Verbindlichkeiten; presented by
+#     maturity. Non-current before current to mirror the Anlage-/Umlauf order on Aktiva.)
+- data_type: FinancialReportLine
+  identifier: de_bs_langfristige_verbindlichkeiten
+  report: de_report_balance_sheet
+  parent: de_bs_passiva
+  code: langfristige_verbindlichkeiten
+  label: B./C. Langfristige Verbindlichkeiten (Non-current liabilities)
+  engine: Group
+  group: acc_group_non_current_liabilities
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 30
+  is_system: true
+  apply_once: true
+
+- data_type: FinancialReportLine
+  identifier: de_bs_kurzfristige_verbindlichkeiten
+  report: de_report_balance_sheet
+  parent: de_bs_passiva
+  code: kurzfristige_verbindlichkeiten
+  label: B./C. Kurzfristige Verbindlichkeiten (Current liabilities)
+  engine: Group
+  group: acc_group_current_liabilities
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 40
+  is_system: true
+  apply_once: true
+
+# Summe Passiva (Total equity & liabilities)
+- data_type: FinancialReportLine
+  identifier: de_bs_summe_passiva
+  report: de_report_balance_sheet
+  code: summe_passiva
+  label: Summe Passiva (Total equity & liabilities)
+  engine: Formula
+  formula: eigenkapital + jahresergebnis + langfristige_verbindlichkeiten + kurzfristige_verbindlichkeiten
+  style: Total
+  sequence: 50
+  is_system: true
+  apply_once: true

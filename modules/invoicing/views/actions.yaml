@@ -1,0 +1,559 @@
+- data_type: WindowAction
+  name: Invoicing Setup
+  identifier: configuration_invoicing_setup_action
+  model: Configuration
+  default_view: configuration_form_view
+  modes: Form
+  action_ctx:
+    default_tab: invoicing
+  views:
+  - - R
+    - - configuration_form_view
+- data_type: WindowAction
+  name: Customers
+  identifier: customers_action
+  model: Contact
+  default_view: contact_kanban_view
+  modes: Kanban,List, Form
+  action_ctx:
+    form_identifier: contact_form_view
+    default_is_customer: true
+    default_filters:
+    - customer_filter
+  views:
+  - - R
+    - - contact_kanban_view
+      - contact_list_view
+      - contact_form_view
+  search_view: contact_search_view
+  global_filter: null
+- data_type: WindowAction
+  name: Vendors
+  identifier: vendors_action
+  model: Contact
+  default_view: contact_kanban_view
+  modes: Kanban,List, Form
+  action_ctx:
+    form_identifier: contact_form_view
+    default_is_vendor: true
+    default_filters:
+    - vendor_filter
+  views:
+  - - R
+    - - contact_kanban_view
+      - contact_list_view
+      - contact_form_view
+  search_view: contact_search_view
+  global_filter: null
+- depends: account_views
+  data_type: WindowAction
+  name: Accounts
+  identifier: account_action
+  model: Account
+  default_view: account_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: account_form_view
+  views:
+  - - R
+    - - account_list_view
+      - account_form_view
+- depends:
+  - financial_document_views
+  - search_views
+  data_type: WindowAction
+  name: Invoices
+  identifier: financial_document_customer_invoice_action
+  model: FinancialDocument
+  default_view: customer_invoice_list_view
+  modes: List, Kanban, Form
+  action_ctx:
+    form_identifier: financial_document_form_view
+    default_type: Customer Invoice
+    stats:
+    - type: stat
+      name: amount_company_currency
+      properties:
+        widget: trend
+        label: Revenue
+        aggregate: sum
+        format: currency
+        date_field: date
+        filter: Q(state='Posted')
+    - type: stat
+      name: amount_company_currency
+      properties:
+        widget: trend
+        label: Avg Invoice
+        aggregate: avg
+        format: currency
+        date_field: date
+        filter: Q(state='Posted')
+    - type: stat
+      name: total_due
+      properties:
+        widget: aging
+        label: Aging
+        date_field: due_date
+        filter: Q(state='Posted')
+    - type: stat
+      properties:
+        widget: progress
+        label: Collected
+        filter: Q(payment_status='Paid')
+        scope: Q(state='Posted')
+        color: teal
+  views:
+  - - R
+    - - customer_invoice_list_view
+      - customer_invoice_kanban_view
+      - financial_document_form_view
+  search_view: financial_document_search_view
+  global_filter: (Q(type__eq='Customer Invoice'))
+- depends:
+  - financial_document_views
+  - search_views
+  data_type: WindowAction
+  name: Bills
+  identifier: financial_document_vendor_bill_action
+  model: FinancialDocument
+  default_view: vendor_bill_list_view
+  modes: List, Kanban, Form
+  action_ctx:
+    form_identifier: financial_document_form_view
+    default_type: Vendor Bill
+    stats:
+    - type: stat
+      name: amount_company_currency
+      properties:
+        widget: trend
+        label: Spend
+        aggregate: sum
+        format: currency
+        date_field: date
+        filter: Q(state='Posted')
+    - type: stat
+      name: amount_company_currency
+      properties:
+        widget: trend
+        label: Avg Bill
+        aggregate: avg
+        format: currency
+        date_field: date
+        filter: Q(state='Posted')
+    - type: stat
+      name: total_due
+      properties:
+        widget: aging
+        label: Aging
+        date_field: due_date
+        filter: Q(state='Posted')
+    - type: stat
+      properties:
+        widget: progress
+        label: Paid
+        filter: Q(payment_status='Paid')
+        scope: Q(state='Posted')
+        color: teal
+  views:
+  - - R
+    - - vendor_bill_list_view
+      - vendor_bill_kanban_view
+      - financial_document_form_view
+  search_view: financial_document_search_view
+  global_filter: (Q(type__eq='Vendor Bill'))
+- depends:
+  - financial_document_views
+  - search_views
+  data_type: WindowAction
+  name: Credit Notes
+  identifier: financial_document_credit_note_action
+  model: FinancialDocument
+  default_view: customer_invoice_list_view
+  modes: List, Kanban, Form
+  action_ctx:
+    form_identifier: financial_document_form_view
+    default_type: Credit Note
+    stats:
+    - type: stat
+      name: amount_company_currency
+      properties:
+        widget: trend
+        label: Credits
+        aggregate: sum
+        format: currency
+        date_field: date
+        filter: Q(state='Posted')
+    - type: stat
+      name: amount_company_currency
+      properties:
+        widget: trend
+        label: Avg Credit
+        aggregate: avg
+        format: currency
+        date_field: date
+        filter: Q(state='Posted')
+    - type: stat
+      name: total_due
+      properties:
+        widget: aging
+        label: Aging
+        date_field: due_date
+        filter: Q(state='Posted')
+    - type: stat
+      properties:
+        widget: progress
+        label: Paid
+        filter: Q(payment_status='Paid')
+        scope: Q(state='Posted')
+        color: teal
+  views:
+  - - R
+    - - customer_invoice_list_view
+      - customer_invoice_kanban_view
+      - financial_document_form_view
+  search_view: financial_document_search_view
+  global_filter: (Q(type__eq='Credit Note'))
+- depends:
+  - financial_document_views
+  - search_views
+  data_type: WindowAction
+  name: Debit Notes
+  identifier: financial_document_debit_note_action
+  model: FinancialDocument
+  default_view: vendor_bill_list_view
+  modes: List, Kanban, Form
+  action_ctx:
+    form_identifier: financial_document_form_view
+    default_type: Debit Note
+    stats:
+    - type: stat
+      name: amount_company_currency
+      properties:
+        widget: trend
+        label: Debits
+        aggregate: sum
+        format: currency
+        date_field: date
+        filter: Q(state='Posted')
+    - type: stat
+      name: amount_company_currency
+      properties:
+        widget: trend
+        label: Avg Debit
+        aggregate: avg
+        format: currency
+        date_field: date
+        filter: Q(state='Posted')
+    - type: stat
+      name: total_due
+      properties:
+        widget: aging
+        label: Aging
+        date_field: due_date
+        filter: Q(state='Posted')
+    - type: stat
+      properties:
+        widget: progress
+        label: Paid
+        filter: Q(payment_status='Paid')
+        scope: Q(state='Posted')
+        color: teal
+  views:
+  - - R
+    - - vendor_bill_list_view
+      - vendor_bill_kanban_view
+      - financial_document_form_view
+  search_view: financial_document_search_view
+  global_filter: (Q(type__eq='Debit Note'))
+- depends:
+  - payment_views
+  - search_views
+  data_type: WindowAction
+  name: Payments
+  identifier: payment_action
+  model: Payment
+  default_view: payment_list_view
+  modes: List, Kanban, Form
+  action_ctx:
+    form_identifier: payment_form_view
+  views:
+  - - R
+    - - payment_list_view
+      - payment_kanban_view
+      - payment_form_view
+  search_view: payment_search_view
+- depends: journal_views
+  data_type: WindowAction
+  name: Journals
+  identifier: journal_action
+  model: Journal
+  default_view: journal_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: journal_form_view
+  views:
+  - - R
+    - - journal_list_view
+      - journal_form_view
+- depends:
+  - journal_entry_views
+  - search_views
+  data_type: WindowAction
+  name: Journal Entries
+  identifier: journal_entry_action
+  model: JournalEntry
+  default_view: journal_entry_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: journal_entry_form_view
+  views:
+  - - R
+    - - journal_entry_list_view
+      - journal_entry_form_view
+  search_view: journal_entry_search_view
+- depends: tax_views
+  data_type: WindowAction
+  name: Taxes
+  identifier: tax_action
+  model: Tax
+  default_view: tax_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: tax_form_view
+  views:
+  - - R
+    - - tax_list_view
+      - tax_form_view
+- depends: payment_terms_views
+  data_type: WindowAction
+  name: Payment Terms
+  identifier: payment_terms_action
+  model: PaymentTerm
+  default_view: payment_terms_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: payment_terms_form_view
+  views:
+  - - R
+    - - payment_terms_list_view
+      - payment_terms_form_view
+- depends: report_wizard_views
+  data_type: WindowAction
+  name: Aged Receivables
+  identifier: aged_receivables_wizard_action
+  model: AgedReceivablesWizard
+  default_view: aged_receivables_wizard_form_view
+  modes: Form
+  action_ctx:
+    form_identifier: aged_receivables_wizard_form_view
+  views:
+  - - R
+    - - aged_receivables_wizard_form_view
+- depends: report_wizard_views
+  data_type: WindowAction
+  name: Aged Payables
+  identifier: aged_payables_wizard_action
+  model: AgedPayablesWizard
+  default_view: aged_payables_wizard_form_view
+  modes: Form
+  action_ctx:
+    form_identifier: aged_payables_wizard_form_view
+  views:
+  - - R
+    - - aged_payables_wizard_form_view
+- depends: report_wizard_views
+  data_type: WindowAction
+  name: Profit & Loss
+  identifier: profit_loss_wizard_action
+  model: ProfitLossWizard
+  default_view: profit_loss_wizard_form_view
+  modes: Form
+  action_ctx:
+    form_identifier: profit_loss_wizard_form_view
+  views:
+  - - R
+    - - profit_loss_wizard_form_view
+- depends: report_wizard_views
+  data_type: WindowAction
+  name: Trial Balance
+  identifier: trial_balance_wizard_action
+  model: TrialBalanceWizard
+  default_view: trial_balance_wizard_form_view
+  modes: Form
+  action_ctx:
+    form_identifier: trial_balance_wizard_form_view
+  views:
+  - - R
+    - - trial_balance_wizard_form_view
+- depends: report_wizard_views
+  data_type: WindowAction
+  name: General Ledger
+  identifier: general_ledger_wizard_action
+  model: GeneralLedgerWizard
+  default_view: general_ledger_wizard_form_view
+  modes: Form
+  action_ctx:
+    form_identifier: general_ledger_wizard_form_view
+  views:
+  - - R
+    - - general_ledger_wizard_form_view
+- depends: report_wizard_views
+  data_type: WindowAction
+  name: Balance Sheet
+  identifier: balance_sheet_wizard_action
+  model: BalanceSheetWizard
+  default_view: balance_sheet_wizard_form_view
+  modes: Form
+  action_ctx:
+    form_identifier: balance_sheet_wizard_form_view
+  views:
+  - - R
+    - - balance_sheet_wizard_form_view
+- depends: report_wizard_views
+  data_type: WindowAction
+  name: Ledger
+  identifier: ledger_report_wizard_action
+  model: LedgerReportWizard
+  default_view: ledger_report_wizard_form_view
+  modes: Form
+  action_ctx:
+    form_identifier: ledger_report_wizard_form_view
+  views:
+  - - R
+    - - ledger_report_wizard_form_view
+- depends: report_wizard_views
+  data_type: WindowAction
+  name: Cash Flow Statement
+  identifier: cash_flow_statement_wizard_action
+  model: CashFlowStatementWizard
+  default_view: cash_flow_statement_wizard_form_view
+  modes: Form
+  action_ctx:
+    form_identifier: cash_flow_statement_wizard_form_view
+  views:
+  - - R
+    - - cash_flow_statement_wizard_form_view
+- depends: currency_rate_views
+  data_type: WindowAction
+  name: Currency Rates
+  identifier: currency_rate_action
+  model: CurrencyRate
+  default_view: currency_rate_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: currency_rate_form_view
+  views:
+  - - R
+    - - currency_rate_list_view
+      - currency_rate_form_view
+- depends: recurring_invoice_views
+  data_type: WindowAction
+  name: Recurring Invoices
+  identifier: recurring_invoice_action
+  model: RecurringInvoice
+  default_view: recurring_invoice_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: recurring_invoice_form_view
+  views:
+  - - R
+    - - recurring_invoice_list_view
+      - recurring_invoice_form_view
+  search_view: recurring_invoice_search_view
+- depends: tax_rule_views
+  data_type: WindowAction
+  name: Tax Rules
+  identifier: tax_rule_action
+  model: TaxRule
+  default_view: tax_rule_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: tax_rule_form_view
+  views:
+  - - R
+    - - tax_rule_list_view
+      - tax_rule_form_view
+- depends: incoterm_views
+  data_type: WindowAction
+  name: Incoterms
+  identifier: incoterm_action
+  model: Incoterm
+  default_view: incoterm_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: incoterm_form_view
+  views:
+  - - R
+    - - incoterm_list_view
+      - incoterm_form_view
+- depends: currency_views
+  data_type: WindowAction
+  name: Currencies
+  identifier: currency_action
+  model: Currency
+  default_view: currency_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: currency_form_view
+  views:
+  - - R
+    - - currency_list_view
+      - currency_form_view
+- depends: customer_statement_wizard_views
+  data_type: WindowAction
+  name: Customer Statements
+  identifier: customer_statement_wizard_action
+  model: CustomerStatementWizard
+  default_view: customer_statement_wizard_form_view
+  modes: Form
+  action_ctx:
+    form_identifier: customer_statement_wizard_form_view
+  views:
+  - - R
+    - - customer_statement_wizard_form_view
+- depends: invoicing_overview_views
+  data_type: WindowAction
+  name: Overview
+  identifier: accounting_overview_action
+  model: InvoicingOverview
+  default_view: invoicing_overview_form_view
+  modes: Form
+  action_ctx:
+    form_identifier: invoicing_overview_form_view
+    editable: false
+    pagination: false
+  views:
+  - - R
+    - - invoicing_overview_form_view
+- depends: invoice_reports_views
+  data_type: WindowAction
+  name: Invoice Analysis
+  identifier: invoice_reports_action
+  model: FinancialDocumentLine
+  default_view: invoice_reports_pivot_view
+  modes: Pivot, Chart
+  action_ctx:
+    default_groups:
+    - invoice_reports_product
+    default_filters:
+    - invoice_reports_posted
+  views:
+  - - R
+    - - invoice_reports_pivot_view
+      - invoice_reports_chart_view
+  search_view: invoice_reports_search_view
+  global_filter: (Q(display_type__eq='Product'))
+- depends: tax_report_box_views
+  data_type: WindowAction
+  name: Tax Report Boxes
+  identifier: tax_report_box_action
+  model: TaxReportBox
+  default_view: tax_report_box_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: tax_report_box_form_view
+  views:
+  - - R
+    - - tax_report_box_list_view
+      - tax_report_box_form_view

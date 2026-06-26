@@ -1,0 +1,74 @@
+{#- Business Theme: Features Grid - Bold Corporate Premium Design -#}
+{%- set tv = theme_variables or {} -%}
+{%- set primary = tv.primary or '#4f46e5' -%}
+{%- set secondary = tv.secondary or '#7c3aed' -%}
+{%- set heading_color = settings.heading_color or tv.heading_color or '#1f2937' -%}
+{%- set text_color = settings.subheading_color or tv.text_color or '#4b5563' -%}
+{%- set border_color = tv.border or '#e5e7eb' -%}
+
+<section class="section-features py-5 py-lg-6" style="background: #ffffff;">
+    <div class="container py-4">
+        {# Section header - bold, gradient text #}
+        {% if settings.heading or settings.subheading %}
+        <div class="text-center mb-5 pb-3" data-animate>
+            {# Eyebrow badge - corporate gradient style #}
+            {% if settings.eyebrow %}
+            <div class="d-inline-flex align-items-center gap-2 mb-4" style="background: linear-gradient(135deg, color-mix(in srgb, {{ primary }} 10%, transparent), color-mix(in srgb, {{ secondary }} 10%, transparent)); border: 1px solid color-mix(in srgb, {{ primary }} 20%, transparent); border-radius: 8px; padding: 0.5rem 1.25rem; font-size: 0.875rem; font-weight: 600; color: {{ primary }}; box-shadow: 0 2px 8px color-mix(in srgb, {{ primary }} 8%, transparent);">
+                <span style="display: inline-flex; width: 8px; height: 8px; background: linear-gradient(135deg, {{ primary }}, {{ secondary }}); border-radius: 50%;"></span>
+                {{ settings.eyebrow }}
+            </div>
+            {% endif %}
+
+            {% if settings.heading %}
+            <h2 class="display-5 fw-bold mb-3" style="letter-spacing: -0.02em; background: linear-gradient(135deg, {{ heading_color }} 0%, {{ primary }} 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;">
+                {{ settings.heading }}
+            </h2>
+            {% endif %}
+
+            {% if settings.subheading %}
+            <p class="lead mx-auto mb-0" style="max-width: 600px; color: {{ text_color }}; line-height: 1.7;">
+                {{ settings.subheading }}
+            </p>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        {# Features grid - elevated cards with prominent shadows #}
+        <div class="row g-4">
+            {% for feature in settings.features or [] %}
+            <div class="col-md-6 col-lg-4">
+                <div class="card h-100 border-0" data-animate data-animate-delay="{{ (loop.index0 % 3) * 100 }}" style="background: linear-gradient(135deg, #f8fafc 0%, #ffffff 100%); border: 1px solid {{ border_color }} !important; border-radius: 16px; box-shadow: 0 4px 20px rgba(0, 0, 0, 0.04); transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);">
+                    <div class="card-body p-4 p-lg-5">
+                        {# Large gradient icon - Business theme signature #}
+                        {% if feature.icon %}
+                        <div class="mb-4" style="width: 64px; height: 64px; background: linear-gradient(135deg, {{ primary }} 0%, {{ secondary }} 100%); border-radius: 16px; display: flex; align-items: center; justify-content: center; box-shadow: 0 8px 20px color-mix(in srgb, {{ primary }} 25%, transparent);">
+                            <i class="bi bi-{{ feature.icon }}" style="font-size: 1.5rem; color: #fff;"></i>
+                        </div>
+                        {% endif %}
+
+                        <h5 class="card-title fw-bold mb-3" style="font-size: 1.25rem; color: {{ heading_color }};">
+                            {{ feature.title }}
+                        </h5>
+
+                        <p class="card-text mb-0" style="color: {{ text_color }}; line-height: 1.7;">
+                            {{ feature.description }}
+                        </p>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+
+        {# Optional CTA - bold gradient button #}
+        {% if settings.show_cta %}
+        <div class="text-center mt-5 pt-4" data-animate>
+            <a href="{{ settings.cta_link or '#' }}" class="btn btn-lg px-4 py-2" style="background: transparent; color: {{ primary }}; border: 2px solid color-mix(in srgb, {{ primary }} 30%, transparent); border-radius: 10px; font-weight: 600; transition: all 0.3s ease;">
+                {{ settings.cta_text or 'Learn More' }}
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" class="ms-2" style="vertical-align: -0.125em;">
+                    <path fill-rule="evenodd" d="M1 8a.5.5 0 0 1 .5-.5h11.793l-3.147-3.146a.5.5 0 0 1 .708-.708l4 4a.5.5 0 0 1 0 .708l-4 4a.5.5 0 0 1-.708-.708L13.293 8.5H1.5A.5.5 0 0 1 1 8z"/>
+                </svg>
+            </a>
+        </div>
+        {% endif %}
+    </div>
+</section>

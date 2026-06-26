@@ -1,0 +1,114 @@
+- data_type: UiView
+  name: tax_list_view
+  identifier: tax_list_view
+  type: List
+  model: Tax
+  arch:
+  - editable: false
+    reorderable: sequence
+    content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+        label: Tax Name
+    - type: field
+      name: rate
+      properties:
+        widget: NumberInput
+    - type: field
+      name: computation_method
+      properties:
+        widget: SelectCombo
+        label: Computation Method
+    - type: field
+      name: applies_on
+      properties:
+        widget: SelectCombo
+        label: Applies On
+- data_type: UiView
+  name: tax_form_view
+  identifier: tax_form_view
+  type: Form
+  model: Tax
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          size: lg
+          placeholder: Tax Name
+          required: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Tax Details
+      content:
+      - type: field
+        name: applies_on
+        properties:
+          widget: SelectCombo
+          required: true
+      - type: field
+        name: rate
+        properties:
+          widget: NumberInput
+          required: true
+    - type: column
+      span: 6
+      title: Computation
+      content:
+      - type: field
+        name: computation_method
+        properties:
+          widget: SelectCombo
+          required: true
+      - type: field
+        name: affect_subsequent_taxes
+        properties:
+          widget: Switch
+  - type: tabs
+    content:
+    - type: tab
+      title: Distribution Lines
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: distribution_lines
+            properties:
+              widget: List
+              view: tax_distribution_list_view
+- data_type: UiView
+  name: tax_distribution_list_view
+  identifier: tax_distribution_list_view
+  type: List
+  model: TaxDistribution
+  arch:
+  - content:
+    - type: field
+      name: tax
+      properties:
+        widget: DataCombo
+    - type: field
+      name: account
+      properties:
+        widget: DataCombo
+    - type: field
+      name: refund_account
+      properties:
+        widget: DataCombo
+    - type: field
+      name: percentage
+      properties:
+        widget: NumberInput
+        rightSection: '%'

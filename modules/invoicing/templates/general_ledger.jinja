@@ -1,0 +1,65 @@
+{% block content %}
+<div class="report-content">
+  <h2 class="text-center mb-4">General Ledger</h2>
+
+  <div class="row mb-4">
+    <div class="col-6">
+      <p><strong>Company:</strong> {{ report_data.company_name }}</p>
+    </div>
+    <div class="col-6 text-end">
+      <p><strong>Period:</strong> {{ report_data.date_from | date }} to {{ report_data.date_to | date }}</p>
+    </div>
+  </div>
+
+  {% for account in report_data.accounts %}
+  <div class="account-section mb-4">
+    <h4 class="mb-2 p-2 bg-light">{{ account.account_code }} - {{ account.account_name }}</h4>
+
+    <table class="table table-bordered table-sm">
+      <thead class="table-light">
+        <tr>
+          <th>Date</th>
+          <th>Reference</th>
+          <th>Contact</th>
+          <th class="text-end">Debit</th>
+          <th class="text-end">Credit</th>
+          <th class="text-end">Balance</th>
+        </tr>
+      </thead>
+      <tbody>
+        <!-- Opening Balance -->
+        <tr class="fw-bold bg-light">
+          <td colspan="3"><em>Opening Balance</em></td>
+          <td class="text-end">-</td>
+          <td class="text-end">-</td>
+          <td class="text-end">{{ account.opening_balance | money(show_symbol=False) }}</td>
+        </tr>
+
+        {% for entry in account.entries %}
+        <tr>
+          <td>{{ entry.date | date }}</td>
+          <td>{{ entry.label }}</td>
+          <td>{{ entry.contact }}</td>
+          <td class="text-end">{{ entry.debit | money(show_symbol=False) if entry.debit else "-" }}</td>
+          <td class="text-end">{{ entry.credit | money(show_symbol=False) if entry.credit else "-" }}</td>
+          <td class="text-end">{{ entry.balance | money(show_symbol=False) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+      <tfoot class="table-light fw-bold">
+        <tr>
+          <td colspan="3"><strong>Period Totals</strong></td>
+          <td class="text-end"><strong>{{ account.period_debit | money(show_symbol=False) }}</strong></td>
+          <td class="text-end"><strong>{{ account.period_credit | money(show_symbol=False) }}</strong></td>
+          <td class="text-end"><strong>{{ account.closing_balance | money(show_symbol=False) }}</strong></td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+  {% endfor %}
+
+  {% if not report_data.accounts %}
+  <p class="text-center text-muted mt-4">No journal entries found for the selected criteria.</p>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,310 @@
+# Shift - List View
+- data_type: UiView
+  name: shift_list_view
+  identifier: shift_list_view
+  type: List
+  model: Shift
+  arch:
+  - reorderable: sequence
+    content:
+    - type: field
+      name: name
+    - type: field
+      name: code
+    - type: field
+      name: default_start_time
+    - type: field
+      name: default_end_time
+    - type: field
+      name: cost_multiplier
+    - type: field
+      name: capacity_factor
+    - type: field
+      name: active
+      properties:
+        widget: Switch
+
+# Shift - Form View
+- data_type: UiView
+  name: shift_form_view
+  identifier: shift_form_view
+  type: Form
+  model: Shift
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          size: lg
+          placeholder: e.g. Day Shift
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: General
+      content:
+      - type: field
+        name: code
+        properties:
+          widget: TextInput
+      - type: field
+        name: color
+        properties:
+          widget: TextInput
+    - type: column
+      span: 6
+      title: Default Times
+      content:
+      - type: field
+        name: default_start_time
+        properties:
+          widget: NumberInput
+      - type: field
+        name: default_end_time
+        properties:
+          widget: NumberInput
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Cost & Capacity
+      content:
+      - type: field
+        name: cost_multiplier
+        properties:
+          widget: NumberInput
+      - type: field
+        name: capacity_factor
+        properties:
+          widget: NumberInput
+    - type: column
+      span: 6
+      title: Company
+      content:
+      - type: field
+        name: company
+        properties:
+          widget: DataCombo
+
+# Work Schedule - List View
+- data_type: UiView
+  name: work_schedule_list_view
+  identifier: work_schedule_list_view
+  type: List
+  model: WorkSchedule
+  arch:
+  - content:
+    - type: field
+      name: name
+    - type: field
+      name: hours_per_week
+    - type: field
+      name: timezone
+    - type: field
+      name: active
+      properties:
+        widget: Switch
+
+# Work Schedule - Form View
+- data_type: UiView
+  name: work_schedule_form_view
+  identifier: work_schedule_form_view
+  type: Form
+  model: WorkSchedule
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: General
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          placeholder: e.g. Standard 8-5
+          size: lg
+          required: true
+      - type: field
+        name: timezone
+        properties:
+          widget: TextInput
+    - type: column
+      span: 6
+      title: Summary
+      content:
+      - type: field
+        name: hours_per_week
+        properties:
+          widget: NumberInput
+          readonly: true
+      - type: field
+        name: company
+        properties:
+          widget: DataCombo
+  - type: row
+    content:
+    - type: column
+      span: 12
+      title: Schedule Lines
+      content:
+      - type: field
+        name: lines
+        properties:
+          widget: List
+          editable: true
+          view: work_schedule_line_inline_list
+  - type: row
+    content:
+    - type: column
+      span: 12
+      title: Holidays & Closures
+      content:
+      - type: field
+        name: holidays
+        properties:
+          widget: List
+          editable: true
+          view: work_schedule_holiday_inline_list
+
+# Work Schedule Holiday - Inline List (embedded in schedule form)
+- data_type: UiView
+  name: work_schedule_holiday_inline_list
+  identifier: work_schedule_holiday_inline_list
+  type: List
+  model: WorkScheduleHoliday
+  arch:
+  - editable: true
+    content:
+    - type: field
+      name: name
+    - type: field
+      name: date_from
+      properties:
+        widget: DatePickerInput
+    - type: field
+      name: date_to
+      properties:
+        widget: DatePickerInput
+    - type: field
+      name: start_time
+      properties:
+        widget: NumberInput
+    - type: field
+      name: end_time
+      properties:
+        widget: NumberInput
+
+# Work Schedule Holiday - List View (standalone, incl. company-wide holidays)
+- data_type: UiView
+  name: work_schedule_holiday_list_view
+  identifier: work_schedule_holiday_list_view
+  type: List
+  model: WorkScheduleHoliday
+  arch:
+  - content:
+    - type: field
+      name: name
+    - type: field
+      name: schedule
+    - type: field
+      name: date_from
+    - type: field
+      name: date_to
+    - type: field
+      name: company
+    - type: field
+      name: active
+      properties:
+        widget: Switch
+
+# Work Schedule Holiday - Form View
+- data_type: UiView
+  name: work_schedule_holiday_form_view
+  identifier: work_schedule_holiday_form_view
+  type: Form
+  model: WorkScheduleHoliday
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          size: lg
+          placeholder: e.g. Christmas Day
+          required: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Dates
+      content:
+      - type: field
+        name: date_from
+        properties:
+          widget: DatePickerInput
+      - type: field
+        name: date_to
+        properties:
+          widget: DatePickerInput
+    - type: column
+      span: 6
+      title: Half-day Closure (optional)
+      content:
+      - type: field
+        name: start_time
+        properties:
+          widget: NumberInput
+      - type: field
+        name: end_time
+        properties:
+          widget: NumberInput
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Scope
+      content:
+      - type: field
+        name: schedule
+        properties:
+          widget: DataCombo
+      - type: field
+        name: company
+        properties:
+          widget: DataCombo
+
+# Work Schedule Line - Inline List (embedded in schedule form)
+- data_type: UiView
+  name: work_schedule_line_inline_list
+  identifier: work_schedule_line_inline_list
+  type: List
+  model: WorkScheduleLine
+  arch:
+  - editable: true
+    content:
+    - type: field
+      name: day_of_week
+      properties:
+        widget: SelectCombo
+    - type: field
+      name: start_time
+      properties:
+        widget: NumberInput
+    - type: field
+      name: end_time
+      properties:
+        widget: NumberInput
+    - type: field
+      name: shift
+      properties:
+        widget: DataCombo

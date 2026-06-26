@@ -1,0 +1,132 @@
+- data_type: UiView
+  name: contract_list_view
+  identifier: contract_list_view
+  type: List
+  model: Contract
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: contract_ref
+      properties: {label: Reference}
+    - type: field
+      name: employee
+      properties: {label: Employee}
+    - type: field
+      name: job_position
+      properties: {label: Position}
+    - type: field
+      name: wage
+      properties: {widget: Monetary, label: Wage}
+    - type: field
+      name: wage_type
+      properties: {widget: Badge, label: Type}
+    - type: field
+      name: date_start
+      properties: {label: Start}
+    - type: field
+      name: state
+      properties: {widget: Badge, label: Status}
+
+- data_type: UiView
+  name: contract_search_view
+  identifier: contract_search_view
+  type: Search
+  model: Contract
+  arch:
+  - description: Running
+    type: filter
+    identifier: contract_running_filter
+    filter: (Q(state='Running'))
+  - type: browsepanel
+    name: employee
+    description: Employee
+  - type: browsepanel
+    name: state
+    description: Status
+
+- data_type: UiView
+  name: contract_form_view
+  identifier: contract_form_view
+  type: Form
+  model: Contract
+  arch:
+  - type: actionButton
+    properties: {label: Run, icon: Play, variant: primary, method: action_run, visible: "Q(state__in=['Draft', 'Expired'])"}
+  - type: actionButton
+    properties: {label: Expire, icon: Square, variant: secondary, method: action_expire, visible: Q(state__eq='Running')}
+  - type: actionButton
+    properties: {label: Cancel, icon: X, variant: subtle, color: red, method: action_cancel, visible: "Q(state__in=['Draft', 'Running', 'Expired'])"}
+  - type: actionButton
+    properties: {label: Reset to Draft, icon: RotateCcw, variant: subtle, method: action_reset_to_draft, visible: Q(state__eq='Cancelled')}
+  - type: statusbar
+    name: state
+    properties:
+      widget: Badge
+      variant: dot
+      colors: {Draft: gray, Running: green, Expired: orange, Cancelled: red}
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties: {widget: TextInput, size: lg, placeholder: Contract Title}
+      - type: field
+        name: contract_ref
+        properties: {widget: TextInput, nolabel: true, placeholder: Reference, readonly: true}
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Assignment
+      content:
+      - type: field
+        name: employee
+        properties: {widget: DataCombo, label: Employee, required: true}
+      - type: field
+        name: job_position
+        properties: {widget: DataCombo, label: Job Position}
+      - type: field
+        name: department
+        properties: {widget: DataCombo, label: Department}
+      - type: field
+        name: work_schedule
+        properties: {widget: DataCombo, label: Working Schedule}
+    - type: column
+      span: 6
+      title: Compensation
+      content:
+      - type: field
+        name: wage
+        properties: {widget: Monetary, label: Wage}
+      - type: field
+        name: wage_type
+        properties: {widget: SelectCombo, label: Wage Type}
+      - type: field
+        name: currency
+        properties: {widget: DataCombo, label: Currency}
+      - type: field
+        name: salary_structure
+        properties: {widget: DataCombo, label: Salary Structure}
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Period
+      content:
+      - type: field
+        name: date_start
+        properties: {widget: DatePickerInput, label: Start Date, required: true}
+      - type: field
+        name: date_end
+        properties: {widget: DatePickerInput, label: End Date}
+  - type: tabs
+    content:
+    - type: tab
+      title: Signed Document
+      content:
+      - type: field
+        name: contract_document
+        properties: {widget: FileInput, nolabel: true}

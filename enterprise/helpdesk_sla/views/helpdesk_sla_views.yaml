@@ -1,0 +1,108 @@
+# Helpdesk SLA Policy - List
+- data_type: UiView
+  name: helpdesk_sla_list_view
+  identifier: helpdesk_sla_list_view
+  type: List
+  model: HelpdeskSLA
+  arch:
+  - content:
+    - type: field
+      name: name
+    - type: field
+      name: team
+    - type: field
+      name: target_kind
+      properties:
+        widget: Badge
+    - type: field
+      name: priority
+      properties:
+        widget: Badge
+    - type: field
+      name: time_hours
+    - type: field
+      name: active
+      properties:
+        widget: Switch
+
+# Helpdesk SLA Policy - Form
+- data_type: UiView
+  name: helpdesk_sla_form_view
+  identifier: helpdesk_sla_form_view
+  type: Form
+  model: HelpdeskSLA
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          size: lg
+          placeholder: e.g. Urgent — 2h first response
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Applies To
+      content:
+      - type: field
+        name: team
+        properties:
+          widget: DataCombo
+      - type: field
+        name: priority
+        properties:
+          widget: SelectCombo
+      - type: field
+        name: ticket_type
+        properties:
+          widget: DataCombo
+    - type: column
+      span: 6
+      title: Target
+      content:
+      - type: field
+        name: target_kind
+        properties:
+          widget: SelectCombo
+      - type: field
+        name: time_hours
+        properties:
+          widget: NumberInput
+      - type: field
+        name: target_stage
+        properties:
+          widget: DataCombo
+      - type: field
+        name: work_schedule
+        properties:
+          widget: DataCombo
+
+# Helpdesk SLA Status - Inline List (embedded on the ticket form)
+- data_type: UiView
+  name: helpdesk_sla_status_inline_list
+  identifier: helpdesk_sla_status_inline_list
+  type: List
+  model: HelpdeskSLAStatus
+  arch:
+  - content:
+    - type: field
+      name: sla
+    - type: field
+      name: target_kind
+      properties:
+        widget: Badge
+    - type: field
+      name: deadline
+    - type: field
+      name: status
+      properties:
+        widget: Badge
+        colors:
+          Ongoing: blue
+          Reached: green
+          Breached: red

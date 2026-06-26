@@ -1,0 +1,92 @@
+# Generate the UAE WPS SIF from a payslip batch, and the per-employee WPS identifiers.
+- data_type: UiView
+  name: configuration_form_view_wps
+  identifier: configuration_form_view_wps
+  inherited_view: configuration_form_view
+  type: Form
+  model: Configuration
+  arch:
+    operations:
+    - action: add
+      target:
+        type: pageTabs
+      position: inside
+      value:
+        type: tab
+        name: wps
+        title: WPS
+        properties:
+          icon: FileDown
+          groups: [hr_manager]
+        content:
+        - type: settingsPanel
+          properties:
+            title: UAE Wage Protection System
+          content:
+          - type: settingsRow
+            properties: {label: Employer ID, description: MOL establishment / employer ID for the SIF header}
+            content:
+            - type: field
+              name: wps_employer_id
+              properties: {widget: TextInput, nolabel: true}
+          - type: settingsRow
+            properties: {label: Bank Routing, description: Employer bank / agent routing code}
+            content:
+            - type: field
+              name: wps_bank_routing
+              properties: {widget: TextInput, nolabel: true}
+
+
+- data_type: UiView
+  name: payslip_run_form_view_wps
+  identifier: payslip_run_form_view_wps
+  inherited_view: payslip_run_form_view
+  type: Form
+  model: PayslipRun
+  arch:
+    operations:
+    - action: add
+      target:
+        type: statusbar
+      position: before
+      value:
+        type: actionButton
+        properties:
+          label: Generate WPS File
+          icon: FileDown
+          variant: secondary
+          method: action_generate_wps
+          visible: Q(state='Locked')
+
+- data_type: UiView
+  name: employee_form_view_wps
+  identifier: employee_form_view_wps
+  inherited_view: employee_form_view
+  type: Form
+  model: Employee
+  arch:
+    operations:
+    - action: add
+      target:
+        field: bank_account
+      position: after
+      value:
+        type: field
+        name: iban
+        properties: {widget: TextInput, label: IBAN, groups: [hr_manager]}
+    - action: add
+      target:
+        field: iban
+      position: after
+      value:
+        type: field
+        name: wps_personal_id
+        properties: {widget: TextInput, label: WPS Personal ID, groups: [hr_manager]}
+    - action: add
+      target:
+        field: wps_personal_id
+      position: after
+      value:
+        type: field
+        name: wps_routing_code
+        properties: {widget: TextInput, label: Bank Routing Code, groups: [hr_manager]}

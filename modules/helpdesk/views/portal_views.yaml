@@ -1,0 +1,115 @@
+# Helpdesk Portal Views — PortalList + PortalDetail for the customer's own tickets.
+# The conversation thread + reply box come from the shared `messages` node; the portal
+# infra already hard-gates portal users to message_type="Message" (no Notes/Tracking).
+
+- data_type: UiView
+  name: helpdesk_ticket_portal_list
+  identifier: helpdesk_ticket_portal_list
+  type: PortalList
+  model: HelpdeskTicket
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+        label: Subject
+        fw: 600
+    - type: field
+      name: stage
+      properties:
+        widget: Badge
+        label: Status
+    - type: field
+      name: priority
+      properties:
+        widget: Badge
+        label: Priority
+        colors:
+          Low: gray
+          Medium: blue
+          High: orange
+          Urgent: red
+    - type: field
+      name: created_date
+      properties:
+        widget: Date
+        label: Opened
+
+- data_type: UiView
+  name: helpdesk_ticket_portal_detail
+  identifier: helpdesk_ticket_portal_detail
+  type: PortalDetail
+  model: HelpdeskTicket
+  arch:
+  # Info panel (left sidebar)
+  - type: field
+    name: stage
+    properties:
+      display_mode: info_panel
+      label: Status
+      widget: Badge
+  - type: field
+    name: priority
+    properties:
+      display_mode: info_panel
+      label: Priority
+      widget: Badge
+  - type: field
+    name: ticket_type
+    properties:
+      display_mode: info_panel
+      label: Type
+  - type: field
+    name: created_date
+    properties:
+      display_mode: info_panel
+      label: Opened
+      widget: Date
+
+  # Reopen is automatic on reply within the window; this button lets a customer reopen
+  # explicitly while still inside it.
+  - type: actionButton
+    properties:
+      label: Reopen Ticket
+      icon: bi-arrow-counterclockwise
+      action: action_reopen
+      variant: secondary
+
+  # Header
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: Text
+          size: xl
+          fw: 700
+          noLabel: true
+    - type: column
+      span: 4
+      properties:
+        style: "text-align: right;"
+      content:
+      - type: field
+        name: stage
+        properties:
+          widget: Badge
+          noLabel: true
+
+  # Description
+  - type: card
+    title: Request
+    icon: bi-card-text
+    content:
+    - type: field
+      name: description
+      properties:
+        widget: Text
+        noLabel: true
+
+  # Conversation + reply box (server hard-gates Notes out for portal users)
+  - type: messages

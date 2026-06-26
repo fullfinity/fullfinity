@@ -1,0 +1,120 @@
+- data_type: UiView
+  name: purchase_agreement_list_view
+  identifier: purchase_agreement_list_view
+  type: List
+  model: PurchaseAgreement
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties: {widget: Text, fw: 600, label: Reference}
+    - type: field
+      name: vendor
+      properties: {widget: DataCombo, label: Vendor}
+    - type: field
+      name: date_start
+      properties: {widget: DatePickerInput, label: Valid From}
+    - type: field
+      name: date_end
+      properties: {widget: DatePickerInput, label: Valid To}
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        label: Status
+        colors:
+          Draft: gray
+          Confirmed: green
+          Closed: red
+
+- data_type: UiView
+  name: purchase_agreement_line_list_view
+  identifier: purchase_agreement_line_list_view
+  type: List
+  model: PurchaseAgreementLine
+  arch:
+  - content:
+    - type: field
+      name: product_variant
+      properties: {widget: DataCombo, label: Product}
+    - type: field
+      name: quantity
+      properties: {widget: NumberInput, label: Agreed Quantity}
+    - type: field
+      name: unit_price
+      properties: {widget: Monetary, label: Agreed Price}
+
+- data_type: UiView
+  name: purchase_agreement_form_view
+  identifier: purchase_agreement_form_view
+  type: Form
+  model: PurchaseAgreement
+  arch:
+  - type: actionButton
+    properties:
+      label: Confirm
+      icon: Check
+      variant: primary
+      method: action_confirm
+      visible: Q(state='Draft')
+  - type: actionButton
+    properties:
+      label: New Order
+      icon: ShoppingCart
+      variant: primary
+      method: action_create_order
+      visible: Q(state='Confirmed')
+  - type: actionButton
+    properties:
+      label: Close
+      icon: X
+      variant: secondary
+      method: action_close
+      visible: Q(state='Confirmed')
+  - type: actionButton
+    properties:
+      label: Reset to Draft
+      icon: RotateCcw
+      variant: secondary
+      method: action_reset_to_draft
+      visible: Q(state='Closed')
+  - type: stepflow
+    name: state
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties: {widget: TextInput, size: lg, placeholder: Agreement Reference, required: true}
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: vendor
+        properties: {widget: DataCombo, label: Vendor, required: true, readonly: "Q(state__neq='Draft')"}
+      - type: field
+        name: currency
+        properties: {widget: DataCombo, label: Currency}
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: date_start
+        properties: {widget: DatePickerInput, label: Valid From}
+      - type: field
+        name: date_end
+        properties: {widget: DatePickerInput, label: Valid To}
+      - type: field
+        name: notes
+        properties: {widget: TextArea, label: Terms}
+  - type: field
+    name: lines
+    properties:
+      widget: List
+      editable: true
+      create: true
+      view: purchase_agreement_line_list_view

@@ -1,0 +1,243 @@
+- data_type: WindowAction
+  name: Collaborate
+  identifier: collaborate_action
+  model: Message
+  type: Client
+  client_action: Collaborate
+- depends: user_views
+  data_type: WindowAction
+  name: Users
+  identifier: users_action
+  model: User
+  default_view: user_kanban_view
+  modes: Kanban,Form
+  action_ctx:
+    form_identifier: user_form_view
+    default_filters:
+    - user_activated_filter
+  views:
+  - - R
+    - - user_kanban_view
+      - user_form_view
+  search_view: user_search_view
+- depends: group_views
+  data_type: WindowAction
+  name: Groups
+  identifier: groups_action
+  model: Group
+  default_view: group_kanban_view
+  modes: Kanban,Form
+  action_ctx:
+    form_identifier: group_form_view
+  views:
+  - - R
+    - - group_kanban_view
+      - group_form_view
+- depends: company_views
+  data_type: WindowAction
+  name: Companies
+  identifier: companies_action
+  model: Company
+  default_view: company_kanban_view
+  modes: Kanban, List, Form
+  action_ctx:
+    form_identifier: company_form_view
+  views:
+  - - R
+    - - company_kanban_view
+      - company_list_view
+      - company_form_view
+- depends: contact_views
+  data_type: WindowAction
+  name: Contacts
+  identifier: contacts_action
+  model: Contact
+  default_view: contact_kanban_view
+  modes: Kanban,List, Form
+  action_ctx:
+    form_identifier: contact_form_view
+  views:
+  - - R
+    - - contact_kanban_view
+      - contact_list_view
+      - contact_form_view
+  search_view: contact_search_view
+- depends: module_views
+  data_type: WindowAction
+  name: Apps Manager
+  identifier: module_action
+  model: Module
+  default_view: module_kanban_view
+  modes: Kanban, Form
+  action_ctx:
+    form_identifier: module_form_view
+  views:
+  - - R
+    - - module_kanban_view
+      - module_form_view
+- depends: email_template_views
+  data_type: WindowAction
+  name: Email Templates
+  identifier: email_template_action
+  model: EmailTemplate
+  default_view: email_template_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: email_template_form_view
+  views:
+  - - R
+    - - email_template_list_view
+      - email_template_form_view
+- depends: cron_job_views
+  data_type: WindowAction
+  name: Background Jobs
+  identifier: cron_job_action
+  model: CronJob
+  default_view: cron_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: cron_form_view
+  views:
+  - - R
+    - - cron_list_view
+      - cron_form_view
+- depends: mail_server_views
+  data_type: WindowAction
+  name: Outgoing Mail Servers
+  identifier: outgoing_mail_server_action
+  model: OutgoingMailServer
+  default_view: outgoing_mail_server_kanban_view
+  modes: Kanban, Form
+  action_ctx:
+    form_identifier: outgoing_mail_server_form_view
+  views:
+  - - R
+    - - outgoing_mail_server_kanban_view
+      - outgoing_mail_server_form_view
+- depends: mail_server_views
+  data_type: WindowAction
+  name: Incoming Mail Servers
+  identifier: incoming_mail_server_action
+  model: IncomingMailServer
+  default_view: incoming_mail_server_kanban_view
+  modes: Kanban, Form
+  action_ctx:
+    form_identifier: incoming_mail_server_form_view
+  views:
+  - - R
+    - - incoming_mail_server_kanban_view
+      - incoming_mail_server_form_view
+- depends: message_views
+  data_type: WindowAction
+  name: Messages
+  identifier: messages_action
+  model: Message
+  default_view: message_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: message_form_view
+  views:
+  - - R
+    - - message_list_view
+      - message_form_view
+- depends:
+  - ../templates/base_templates
+  - ../data/paper_formats.yaml
+  data_type: ReportAction
+  name: Preview Layout
+  identifier: preview_print_action
+  model: Company
+  template: company_preview_layout
+  paper_format: paper_a4
+- depends: configuration_views
+  data_type: WindowAction
+  name: Configuration
+  identifier: configuration_action
+  model: Configuration
+  default_view: configuration_form_view
+  modes: Form
+  views:
+  - - R
+    - - configuration_form_view
+- depends: report_template_views
+  data_type: WindowAction
+  name: Report Templates
+  identifier: report_template_action
+  model: ReportTemplate
+  default_view: report_template_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: report_template_form_view
+  views:
+  - - R
+    - - report_template_list_view
+      - report_template_form_view
+  search_view: report_template_search_view
+- depends: email_queue_views
+  data_type: WindowAction
+  name: Email Queue
+  identifier: email_queue_action
+  model: Message
+  default_view: email_queue_list_view
+  modes: List, Form
+  global_filter: Q(delivery_channel='Email')
+  action_ctx:
+    form_identifier: email_queue_form_view
+  views:
+  - - R
+    - - email_queue_list_view
+      - email_queue_form_view
+  search_view: email_queue_search_view
+- depends: work_schedule_views
+  data_type: WindowAction
+  name: Shifts
+  identifier: shift_action
+  model: Shift
+  default_view: shift_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: shift_form_view
+  views:
+  - - R
+    - - shift_list_view
+      - shift_form_view
+- depends: work_schedule_views
+  data_type: WindowAction
+  name: Work Schedules
+  identifier: work_schedule_action
+  model: WorkSchedule
+  default_view: work_schedule_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: work_schedule_form_view
+  views:
+  - - R
+    - - work_schedule_list_view
+      - work_schedule_form_view
+- depends: work_schedule_views
+  data_type: WindowAction
+  name: Holidays
+  identifier: work_schedule_holiday_action
+  model: WorkScheduleHoliday
+  default_view: work_schedule_holiday_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: work_schedule_holiday_form_view
+  views:
+  - - R
+    - - work_schedule_holiday_list_view
+      - work_schedule_holiday_form_view
+
+- depends: email_route_views
+  data_type: WindowAction
+  name: Email Routes
+  identifier: email_route_action
+  model: EmailRoute
+  default_view: email_route_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: email_route_form_view
+  views:
+  - - R
+    - - email_route_list_view
+      - email_route_form_view

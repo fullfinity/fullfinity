@@ -1,0 +1,185 @@
+# =============================================================================
+# BRAZILIAN STATUTORY PROFIT & LOSS — DRE (Demonstração do Resultado do Exercício)
+# Lei 6.404/76, art. 187
+# -----------------------------------------------------------------------------
+# DRAFT / SCAFFOLD — needs accountant sign-off before relying on this layout.
+#
+# This ships the Brazilian statutory income statement (DRE) as DATA for the
+# configurable reporting engine. It reuses the type-backed AccountGroups defined in
+# the `accounting` module (acc_group_*), so the figures tie exactly to the standard
+# Profit & Loss — only the line LABELS and ORDER follow the DRE statutory
+# presentation under Lei 6.404/76. Each label carries the Portuguese statutory term
+# with an English gloss in parentheses.
+#
+# KNOWN CAVEAT — Despesas comerciais vs administrativas:
+#   Art. 187 splits operating expenses into "Despesas com vendas" (selling/commercial)
+#   and "Despesas gerais e administrativas" (general & administrative). That split is
+#   an ACCOUNT-LEVEL classification, not derivable from the generic "Expense" account
+#   TYPE, so this draft presents the combined figure as "Despesas operacionais
+#   (Operating expenses)". To split it properly, create two account-level
+#   AccountGroups (assigning the relevant accounts to each) and switch the two lines'
+#   engine from `group` to `accounts`. Until then this single line is correct in total.
+#
+# Tax (IRPJ/CSLL) is not yet modelled (matches the standard P&L), so "Lucro líquido
+# do exercício" equals "Resultado antes do IR/CSLL".
+# =============================================================================
+
+- data_type: FinancialReport
+  identifier: br_report_profit_loss
+  name: Profit & Loss (Brazil Statutory)
+  code: br_profit_loss
+  report_kind: Profit & Loss
+  date_mode: Date Range
+  report_format: Tree
+  is_system: true
+  # The fiscal localization this statutory layout belongs to. The curated Profit & Loss
+  # menu resolves to this report for a company whose fiscal_localization is l10n_br.
+  localization: l10n_br
+  # Surfaced via the single curated Reports → Profit & Loss menu (the dispatch resolves it
+  # to this statutory variant when the BR pack is installed), so it must NOT auto-generate
+  # its own menu — that would produce a duplicate "Profit & Loss (Brazil Statutory)".
+  show_in_menu: false
+  sequence: 40
+  apply_once: true
+
+# 1. Receita operacional líquida (Net revenue)
+- data_type: FinancialReportLine
+  identifier: br_pl_net_revenue
+  report: br_report_profit_loss
+  code: net_revenue
+  label: Receita operacional líquida (Net revenue)
+  engine: Group
+  group: acc_group_revenue
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 10
+  is_system: true
+  apply_once: true
+
+# 2. Custo dos produtos/serviços vendidos (Cost of goods/services sold)
+- data_type: FinancialReportLine
+  identifier: br_pl_cost_of_sales
+  report: br_report_profit_loss
+  code: cost_of_sales
+  label: Custo dos produtos/serviços vendidos (Cost of goods/services sold)
+  engine: Group
+  group: acc_group_cost_of_sales
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 20
+  is_system: true
+  apply_once: true
+
+# 3. Lucro bruto (Gross profit)
+- data_type: FinancialReportLine
+  identifier: br_pl_gross_profit
+  report: br_report_profit_loss
+  code: gross_profit
+  label: Lucro bruto (Gross profit)
+  engine: Formula
+  formula: net_revenue - cost_of_sales
+  style: Subtotal
+  sequence: 30
+  is_system: true
+  apply_once: true
+
+# 4. Despesas operacionais (Operating expenses) — see CAVEAT (combined comercial + administrativa)
+- data_type: FinancialReportLine
+  identifier: br_pl_operating_expenses
+  report: br_report_profit_loss
+  code: operating_expenses
+  label: Despesas operacionais (Operating expenses)
+  engine: Group
+  group: acc_group_operating_expenses
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 40
+  is_system: true
+  apply_once: true
+
+# 4b. Depreciação e amortização (Depreciation and amortisation) — kept separate, as in the standard P&L
+- data_type: FinancialReportLine
+  identifier: br_pl_depreciation
+  report: br_report_profit_loss
+  code: depreciation
+  label: Depreciação e amortização (Depreciation and amortisation)
+  engine: Group
+  group: acc_group_depreciation
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 50
+  is_system: true
+  apply_once: true
+
+# 5. Outras receitas operacionais (Other income)
+- data_type: FinancialReportLine
+  identifier: br_pl_other_income
+  report: br_report_profit_loss
+  code: other_income
+  label: Outras receitas operacionais (Other income)
+  engine: Group
+  group: acc_group_other_income
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 60
+  is_system: true
+  apply_once: true
+
+# 6. Resultado operacional (Operating result)
+- data_type: FinancialReportLine
+  identifier: br_pl_operating_result
+  report: br_report_profit_loss
+  code: operating_result
+  label: Resultado operacional (Operating result)
+  engine: Formula
+  formula: gross_profit - operating_expenses - depreciation + other_income
+  style: Subtotal
+  sequence: 70
+  is_system: true
+  apply_once: true
+
+# 7. Despesas financeiras (Finance costs)
+- data_type: FinancialReportLine
+  identifier: br_pl_finance_costs
+  report: br_report_profit_loss
+  code: finance_costs
+  label: Despesas financeiras (Finance costs)
+  engine: Group
+  group: acc_group_finance_costs
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 80
+  is_system: true
+  apply_once: true
+
+# 8. Resultado antes do IR/CSLL (Profit before tax)
+- data_type: FinancialReportLine
+  identifier: br_pl_profit_before_tax
+  report: br_report_profit_loss
+  code: profit_before_tax
+  label: Resultado antes do IR/CSLL (Profit before tax)
+  engine: Formula
+  formula: operating_result - finance_costs
+  style: Subtotal
+  sequence: 90
+  is_system: true
+  apply_once: true
+
+# 9. Lucro líquido do exercício (Net income) — tax (IRPJ/CSLL) not yet modelled
+- data_type: FinancialReportLine
+  identifier: br_pl_net_income
+  report: br_report_profit_loss
+  code: net_income
+  label: Lucro líquido do exercício (Net income)
+  engine: Formula
+  formula: profit_before_tax
+  style: Total
+  sequence: 100
+  is_system: true
+  apply_once: true

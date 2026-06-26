@@ -1,0 +1,32 @@
+# Dropship Transfer Type (global, no warehouse)
+- data_type: TransferType
+  identifier: dropship_transfer_type
+  name: Dropship
+  code: DS
+  sequence: 50
+  direction: Outbound
+  move_type: Dropship
+  reservation_policy: None
+  create_backorder: false
+  color: '#F59E0B'
+
+# Dropship Route
+- data_type: Route
+  identifier: dropship_route
+  name: Dropship
+  code: DROPSHIP
+  route_type: Supply
+  applies_to_product: true
+  is_system: true
+
+# Dropship Route Step
+# Action is "Dropship" (not "Buy"): dropship is procured at sale-order confirm by route
+# code, never via this step, and tagging it "Buy" made it masquerade as a buy-to-stock
+# route in supply-route lookups (e.g. the product default).
+- data_type: RouteStep
+  identifier: dropship_route_step
+  route: dropship_route
+  sequence: 10
+  name: Dropship from Vendor
+  action: Dropship
+  auto_confirm: true

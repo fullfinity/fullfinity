@@ -1,0 +1,238 @@
+- data_type: UiView
+  name: product_variant_list_view
+  identifier: product_variant_list_view
+  type: List
+  model: ProductVariant
+  arch:
+  - content:
+    - type: field
+      name: image
+      properties:
+        widget: Avatar
+    - type: field
+      name: default_code
+    - type: field
+      name: name
+    - type: field
+      name: product
+    - type: field
+      name: barcode
+    - type: field
+      name: extra_price
+      properties:
+        widget: Monetary
+- data_type: UiView
+  name: product_variant_kanban_view
+  identifier: product_variant_kanban_view
+  type: Kanban
+  model: ProductVariant
+  arch:
+  - group_by: product
+    type: row
+    content:
+    - type: field
+      name: image
+      span: 3
+      properties:
+        widget: Image
+        h: 50
+        fit: contain
+    - type: column
+      span: 9
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: Text
+          size: sm
+          fw: '600'
+      - type: field
+        name: default_code
+        properties:
+          widget: Text
+          size: xs
+          c: dimmed
+- depends:
+  - ../security/security.yaml
+  data_type: UiView
+  name: product_variant_form_view
+  identifier: product_variant_form_view
+  type: Form
+  model: ProductVariant
+  arch:
+  - type: row
+    properties:
+      gutter: 16
+    content:
+    - type: column
+      span: 2
+      properties:
+        style:
+          justifyContent: center
+      content:
+      - type: field
+        name: image
+        properties:
+          widget: ImageInput
+          width: 200
+          height: 200
+          nolabel: true
+    - type: column
+      span: 5
+      properties:
+        style:
+          justifyContent: center
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          size: lg
+          placeholder: Variant Name
+          readonly: true
+      - type: field
+        name: default_code
+        properties:
+          widget: TextInput
+          label: SKU
+          placeholder: Variant Code
+      - type: field
+        name: attribute_values
+        properties:
+          widget: MultiCombo
+          readonly: true
+          visible: Q(attribute_values__isnotnull=True)
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: track_inventory
+        properties:
+          widget: Checkbox
+      - type: field
+        name: allow_negative_stock
+        properties:
+          widget: Checkbox
+          nolabelspacer: true
+          visible: Q(track_inventory=True)
+      - type: field
+        name: sale_allowed
+        properties:
+          widget: Checkbox
+          nolabelspacer: true
+      - type: field
+        name: purchase_allowed
+        properties:
+          widget: Checkbox
+          nolabelspacer: true
+  - type: field
+    name: currency
+    properties:
+      widget: DataCombo
+      visible: false
+  - type: tabs
+    content:
+    - type: tab
+      title: Details
+      anchor: details
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: barcode
+            properties:
+              widget: TextInput
+          - type: field
+            name: product
+            properties:
+              widget: DataCombo
+              filter: Q(has_variants=True)
+          - type: field
+            name: category
+            properties:
+              widget: DataCombo
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: uom
+            properties:
+              widget: DataCombo
+          - type: field
+            name: company
+            properties:
+              widget: DataCombo
+              groups:
+              - core_multi_company
+      - type: row
+        content:
+        - type: column
+          span: 6
+          title: Pricing
+          content:
+          - type: field
+            name: sale_price
+            properties:
+              widget: Monetary
+          - type: field
+            name: cost_price
+            properties:
+              widget: Monetary
+        - type: column
+          span: 6
+          title: Variant Adjustments
+          content:
+          - type: field
+            name: extra_price
+            properties:
+              widget: Monetary
+          - type: field
+            name: cost_extra
+            properties:
+              widget: Monetary
+          - type: field
+            name: weight
+            properties:
+              widget: NumberInput
+          - type: field
+            name: volume
+            properties:
+              widget: NumberInput
+      - type: row
+        content:
+        - type: column
+          span: 12
+          title: Description
+          anchor: description
+          content:
+          - type: field
+            name: description
+            properties:
+              widget: TextArea
+              nolabel: true
+              minRows: 5
+- data_type: UiView
+  name: product_variant_search_view
+  identifier: product_variant_search_view
+  type: Search
+  model: ProductVariant
+  arch:
+  - type: browsepanel
+    name: product
+    description: Product
+  - type: browsepanel
+    name: category
+    description: Category
+  - type: group
+    identifier: group_product
+    name: product
+    description: Product Template
+  - type: group
+    identifier: group_category
+    name: category
+    description: Category

@@ -1,0 +1,187 @@
+# =============================================================================
+# GERMAN STATUTORY PROFIT & LOSS — §275 Abs. 3 HGB (Umsatzkostenverfahren)
+# -----------------------------------------------------------------------------
+# DRAFT / SCAFFOLD — review with an accountant before relying on this layout.
+#
+# This is a worked example of shipping a country-specific statutory report as DATA
+# for the configurable reporting engine. It follows the German Gewinn- und
+# Verlustrechnung per §275 Abs. 3 HGB (Umsatzkostenverfahren / cost of sales method),
+# chosen because the engine's type-backed AccountGroups map onto its functional
+# layout cleanly. It reuses the type-backed AccountGroups defined in the `accounting`
+# module (acc_group_*), so the figures tie exactly to the standard Profit & Loss —
+# only the line LABELS and ORDER follow the §275 HGB statutory presentation. Each
+# label carries the German term and an English gloss, e.g. "Umsatzerlöse (Revenue)".
+#
+# KNOWN CAVEAT — Vertriebskosten vs. allgemeine Verwaltungskosten:
+#   §275 Abs. 3 splits operating costs into "Vertriebskosten" (distribution/selling
+#   costs) and "allgemeine Verwaltungskosten" (general administrative expenses). That
+#   split is an ACCOUNT-LEVEL classification, not derivable from the generic "Expense"
+#   account TYPE, so this draft presents the combined figure as a single line,
+#   "Vertriebs- und Verwaltungskosten". To split it properly, create two account-level
+#   AccountGroups (assigning the relevant accounts to each) and switch the two lines'
+#   engine from `group` to `accounts`. Until then this single line is correct in total.
+#
+# Income tax (Steuern vom Einkommen und vom Ertrag) is not yet modelled (matches the
+# standard P&L), so "Jahresüberschuss / Jahresfehlbetrag" equals "Ergebnis vor Steuern".
+# =============================================================================
+
+- data_type: FinancialReport
+  identifier: de_report_profit_loss
+  name: Profit & Loss (Germany Statutory)
+  code: de_profit_loss
+  report_kind: Profit & Loss
+  date_mode: Date Range
+  report_format: Tree
+  is_system: true
+  # The fiscal localization this statutory layout belongs to. The curated Profit & Loss
+  # menu resolves to this report for a company whose fiscal_localization is l10n_de.
+  localization: l10n_de
+  # Surfaced via the single curated Reports → Profit & Loss menu (the dispatch resolves it
+  # to this statutory variant when the DE pack is installed), so it must NOT auto-generate
+  # its own menu — that would produce a confusing duplicate "Profit & Loss (Germany Statutory)".
+  show_in_menu: false
+  sequence: 40
+  apply_once: true
+
+# 1. Umsatzerlöse (Revenue)
+- data_type: FinancialReportLine
+  identifier: de_pl_umsatzerloese
+  report: de_report_profit_loss
+  code: umsatzerloese
+  label: Umsatzerlöse (Revenue)
+  engine: Group
+  group: acc_group_revenue
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 10
+  is_system: true
+  apply_once: true
+
+# 2. Herstellungskosten der zur Erzielung der Umsatzerlöse erbrachten Leistungen (Cost of sales)
+- data_type: FinancialReportLine
+  identifier: de_pl_herstellungskosten
+  report: de_report_profit_loss
+  code: herstellungskosten
+  label: Herstellungskosten (Cost of sales)
+  engine: Group
+  group: acc_group_cost_of_sales
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 20
+  is_system: true
+  apply_once: true
+
+# 3. Bruttoergebnis vom Umsatz (Gross profit)
+- data_type: FinancialReportLine
+  identifier: de_pl_bruttoergebnis
+  report: de_report_profit_loss
+  code: bruttoergebnis
+  label: Bruttoergebnis vom Umsatz (Gross profit)
+  engine: Formula
+  formula: umsatzerloese - herstellungskosten
+  style: Subtotal
+  sequence: 30
+  is_system: true
+  apply_once: true
+
+# 4./5. Vertriebskosten / allgemeine Verwaltungskosten (Distribution / Administrative expenses)
+#       (see CAVEAT — combined distribution + administrative costs)
+- data_type: FinancialReportLine
+  identifier: de_pl_vertriebs_verwaltungskosten
+  report: de_report_profit_loss
+  code: vertriebs_verwaltungskosten
+  label: Vertriebs- und Verwaltungskosten (Distribution & administrative expenses)
+  engine: Group
+  group: acc_group_operating_expenses
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 40
+  is_system: true
+  apply_once: true
+
+# 5b. Abschreibungen (Depreciation) — kept separate, as in the standard P&L
+- data_type: FinancialReportLine
+  identifier: de_pl_abschreibungen
+  report: de_report_profit_loss
+  code: abschreibungen
+  label: Abschreibungen (Depreciation)
+  engine: Group
+  group: acc_group_depreciation
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 50
+  is_system: true
+  apply_once: true
+
+# 6. Sonstige betriebliche Erträge (Other operating income)
+- data_type: FinancialReportLine
+  identifier: de_pl_sonstige_ertraege
+  report: de_report_profit_loss
+  code: sonstige_betriebliche_ertraege
+  label: Sonstige betriebliche Erträge (Other operating income)
+  engine: Group
+  group: acc_group_other_income
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 60
+  is_system: true
+  apply_once: true
+
+# Betriebsergebnis (Operating result)
+- data_type: FinancialReportLine
+  identifier: de_pl_betriebsergebnis
+  report: de_report_profit_loss
+  code: betriebsergebnis
+  label: Betriebsergebnis (Operating result)
+  engine: Formula
+  formula: bruttoergebnis - vertriebs_verwaltungskosten - abschreibungen + sonstige_betriebliche_ertraege
+  style: Subtotal
+  sequence: 70
+  is_system: true
+  apply_once: true
+
+# 12. Zinsen und ähnliche Aufwendungen (Interest and similar expenses / finance costs)
+- data_type: FinancialReportLine
+  identifier: de_pl_zinsaufwendungen
+  report: de_report_profit_loss
+  code: zinsaufwendungen
+  label: Zinsen und ähnliche Aufwendungen (Interest and similar expenses)
+  engine: Group
+  group: acc_group_finance_costs
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 80
+  is_system: true
+  apply_once: true
+
+# Ergebnis vor Steuern (Profit before tax)
+- data_type: FinancialReportLine
+  identifier: de_pl_ergebnis_vor_steuern
+  report: de_report_profit_loss
+  code: ergebnis_vor_steuern
+  label: Ergebnis vor Steuern (Profit before tax)
+  engine: Formula
+  formula: betriebsergebnis - zinsaufwendungen
+  style: Subtotal
+  sequence: 90
+  is_system: true
+  apply_once: true
+
+# 16. Jahresüberschuss / Jahresfehlbetrag (Net income) — income tax not yet modelled
+- data_type: FinancialReportLine
+  identifier: de_pl_jahresueberschuss
+  report: de_report_profit_loss
+  code: jahresueberschuss
+  label: Jahresüberschuss / Jahresfehlbetrag (Net income)
+  engine: Formula
+  formula: ergebnis_vor_steuern
+  style: Total
+  sequence: 100
+  is_system: true
+  apply_once: true

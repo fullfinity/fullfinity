@@ -1,0 +1,112 @@
+- data_type: UiView
+  name: accrual_level_list_view
+  identifier: accrual_level_list_view
+  type: List
+  model: AccrualLevel
+  arch:
+  - editable: true
+    content:
+    - type: field
+      name: start_after_months
+      properties:
+        label: Starts After (months)
+    - type: field
+      name: rate
+      properties:
+        label: Rate
+        required: true
+    - type: field
+      name: rate_period
+      properties:
+        widget: SelectCombo
+        label: Per
+    - type: field
+      name: sequence
+      properties:
+        label: Sequence
+
+- data_type: UiView
+  name: accrual_plan_list_view
+  identifier: accrual_plan_list_view
+  type: List
+  model: AccrualPlan
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: name
+      properties:
+        label: Plan Name
+    - type: field
+      name: accrual_method
+      properties:
+        widget: Badge
+        label: Method
+    - type: field
+      name: cap
+      properties:
+        label: Cap
+
+- data_type: UiView
+  name: accrual_plan_form_view
+  identifier: accrual_plan_form_view
+  type: Form
+  model: AccrualPlan
+  arch:
+  - type: statusbar
+    name: active
+    properties:
+      widget: Badge
+      variant: dot
+      colors:
+        'true': green
+        'false': red
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          size: lg
+          placeholder: Accrual Plan
+          required: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Method
+      content:
+      - type: field
+        name: accrual_method
+        properties:
+          widget: SelectCombo
+          label: Accrual Method
+    - type: column
+      span: 6
+      title: Limits
+      content:
+      - type: field
+        name: cap
+        properties:
+          widget: NumberInput
+          label: Maximum Balance
+          hint: 0 = uncapped.
+  - type: tabs
+    content:
+    - type: tab
+      title: Tenure Tiers
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: levels
+            properties:
+              widget: List
+              view: accrual_level_list_view
+              create: true

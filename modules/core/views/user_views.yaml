@@ -1,0 +1,191 @@
+- data_type: UiView
+  name: user_kanban_view
+  identifier: user_kanban_view
+  type: Kanban
+  model: User
+  arch:
+  - type: row
+    content:
+    - type: field
+      name: image
+      span: 3
+      properties:
+        widget: Image
+        h: auto
+        fit: cover
+    - type: column
+      span: 9
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: Text
+          size: sm
+          fw: '600'
+          style: {}
+      - type: field
+        name: email
+        properties:
+          widget: Text
+          size: sm
+          c: dimmed
+          style: {}
+      - type: field
+        name: timezone
+        properties:
+          widget: Text
+          c: dimmed
+          size: xs
+          style: {}
+      - type: field
+        name: language
+        properties:
+          widget: Text
+          c: dimmed
+          size: xs
+          style: {}
+- data_type: UiView
+  name: user_search_view
+  identifier: user_search_view
+  type: Search
+  model: User
+  arch:
+  - description: Pending Activation
+    type: filter
+    identifier: user_pending
+    filter: (Q(state='Pending'))
+  - description: Activated
+    type: filter
+    identifier: user_activated_filter
+    filter: (Q(state='Activated'))
+  - name: state
+    description: State
+    identifier: user_state
+    type: group
+- depends:
+  - ../security/security.yaml
+  data_type: UiView
+  name: user_form_view
+  identifier: user_form_view
+  type: Form
+  model: User
+  arch:
+  - type: linkButton
+    name: groups_count
+    properties:
+      label: Groups
+      icon: Users
+      method: action_user_groups
+  - type: actionButton
+    properties:
+      label: Send Invite
+      icon: Mail
+      variant: primary
+      method: send_invite
+  - type: actionButton
+    properties:
+      label: Reset Password
+      icon: RefreshCw
+      variant: secondary
+      method: reset_password
+  - type: statusbar
+    name: state
+    properties:
+      widget: Badge
+      variant: dot
+      colors:
+        Activated: green
+        Pending: orange
+  - type: row
+    content:
+    - type: column
+      span: 10
+      properties:
+        style:
+          width: 75%
+          maxWidth: 600px
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          size: lg
+          placeholder: Name
+          required: true
+      - type: field
+        name: email
+        properties:
+          widget: TextInput
+          size: md
+          placeholder: Email address
+          required: true
+      - type: field
+        name: default_company
+        properties:
+          widget: DataCombo
+          required: true
+      - type: field
+        name: allowed_companies
+        properties:
+          widget: MultiCombo
+          required: true
+    - type: column
+      span: 2
+      properties:
+        style:
+          marginLeft: auto
+          justifyItems: end
+        mobileStyle:
+          order: -1
+      content:
+      - type: field
+        name: image
+        properties:
+          widget: ImageInput
+          width: 140
+          height: 140
+          nolabel: true
+  - type: tabs
+    content:
+    - type: tab
+      title: Access Rights
+      content:
+      - type: field
+        name: groups
+        properties:
+          widget: GroupAccessManager
+          groupKey: category
+          itemName: name
+          label: Groups
+          groups:
+          - core_admin
+          - core_access_management
+    - type: tab
+      title: Preferences
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: timezone
+            properties:
+              widget: SelectCombo
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: language
+            properties:
+              widget: DataCombo
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: signature
+            properties:
+              widget: RichTextEditor
+              placeholder: Enter your signature

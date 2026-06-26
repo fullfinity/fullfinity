@@ -1,0 +1,250 @@
+# =============================================================================
+# INDIA STATUTORY BALANCE SHEET — Schedule III (Division I), Companies Act 2013
+# -----------------------------------------------------------------------------
+# DRAFT / SCAFFOLD — review with an accountant before relying on this layout.
+#
+# This ships the country-specific statutory Balance Sheet as DATA for the
+# configurable reporting engine. It reuses the type-backed Balance Sheet
+# AccountGroups defined in the `accounting` module (acc_group_*), so the figures
+# tie exactly to the standard Balance Sheet — only the line LABELS and ORDER
+# follow the Schedule III (Division I) presentation.
+#
+# SCHEDULE III ORDER — note the two India-specific conventions modelled here:
+#   1. EQUITY AND LIABILITIES is presented FIRST, then ASSETS (reverse of the
+#      generic Assets-first Balance Sheet).
+#   2. Within each section, NON-CURRENT items come before CURRENT items.
+#   The Schedule III backbone is:
+#     I.  EQUITY AND LIABILITIES
+#         (1) Shareholders' funds         -> Equity + Retained earnings
+#         (3) Non-current liabilities     -> acc_group_non_current_liabilities
+#         (4) Current liabilities         -> acc_group_current_liabilities
+#         Total equity and liabilities
+#     II. ASSETS
+#         (1) Non-current assets          -> acc_group_non_current_assets
+#         (2) Current assets              -> acc_group_current_assets
+#         Total assets
+#   The accounting identity holds: Total equity and liabilities == Total assets.
+#
+# KNOWN CAVEAT — Shareholders' funds split (Share capital / Reserves and surplus):
+#   Schedule III splits Shareholders' funds into "Share capital" and "Reserves and
+#   surplus" (and "Money received against share warrants"). That split is an
+#   ACCOUNT-LEVEL classification, not derivable from the generic "Equity" account
+#   TYPE, so this draft presents the booked equity under "Share capital and
+#   reserves" and the un-closed current-year result under "Surplus / (deficit) for
+#   the period" (the type-backed retained-earnings group). To split paid-up capital
+#   from reserves properly, create account-level AccountGroups (assigning the share
+#   capital accounts to one, reserve accounts to the other) and switch those lines'
+#   engine from `group` to `accounts`. Until then these lines are correct in total.
+#
+# KNOWN CAVEAT — Non-current liabilities sub-split:
+#   Schedule III splits Non-current liabilities into "Long-term borrowings",
+#   "Deferred tax liabilities (net)", "Other long-term liabilities" and "Long-term
+#   provisions". That split is ACCOUNT-LEVEL, not derivable from the single
+#   "Non-Current Liability" account TYPE, so this draft presents the combined figure
+#   under "Non-current liabilities". To split it, create account-level AccountGroups
+#   and switch the line's engine from `group` to `accounts`. Correct in total.
+#
+# KNOWN CAVEAT — Current liabilities sub-split:
+#   Schedule III splits Current liabilities into "Short-term borrowings", "Trade
+#   payables", "Other current liabilities" and "Short-term provisions". That split
+#   is ACCOUNT-LEVEL (the generic group blends Payable / Current Liability / Credit
+#   Card types), so this draft presents the combined figure under "Current
+#   liabilities". Split via account-level AccountGroups + engine `accounts`.
+#
+# KNOWN CAVEAT — Non-current assets sub-split:
+#   Schedule III splits Non-current assets into "Property, plant and equipment /
+#   Fixed assets" (tangible, intangible, capital WIP), "Non-current investments",
+#   "Deferred tax assets (net)", "Long-term loans and advances" and "Other
+#   non-current assets". That split is ACCOUNT-LEVEL, not derivable from the
+#   "Fixed Assets" / "Non-Current Assets" account TYPES, so this draft presents the
+#   combined figure under "Non-current assets". Split via account-level
+#   AccountGroups + engine `accounts`. Correct in total.
+#
+# KNOWN CAVEAT — Current assets sub-split:
+#   Schedule III splits Current assets into "Current investments", "Inventories",
+#   "Trade receivables", "Cash and cash equivalents", "Short-term loans and
+#   advances" and "Other current assets". That split is ACCOUNT-LEVEL (the generic
+#   group blends Bank and Cash / Receivable / Current Assets / Prepayments types),
+#   so this draft presents the combined figure under "Current assets". Split via
+#   account-level AccountGroups + engine `accounts`. Correct in total.
+#
+# Share application money pending allotment is not modelled (rare, account-level).
+# =============================================================================
+
+- data_type: FinancialReport
+  identifier: in_report_balance_sheet
+  name: Balance Sheet (India Statutory)
+  code: in_balance_sheet
+  report_kind: Balance Sheet
+  date_mode: As of Date
+  report_format: Tree
+  is_system: true
+  # The fiscal localization this statutory layout belongs to. The curated Balance
+  # Sheet menu resolves to this report for a company whose fiscal_localization is
+  # l10n_in.
+  localization: l10n_in
+  # Surfaced via the single curated Reports → Balance Sheet menu (the dispatch
+  # resolves it to this statutory variant when the IN pack is installed), so it must
+  # NOT auto-generate its own menu — that would produce a confusing duplicate
+  # "Balance Sheet (India Statutory)".
+  show_in_menu: false
+  sequence: 45
+  apply_once: true
+
+# =====================================================================
+# I. EQUITY AND LIABILITIES
+# =====================================================================
+- data_type: FinancialReportLine
+  identifier: in_bs_equity_and_liabilities
+  report: in_report_balance_sheet
+  code: equity_and_liabilities
+  label: I. EQUITY AND LIABILITIES
+  engine: Header
+  style: Header
+  show_total: true
+  sequence: 10
+  is_system: true
+  apply_once: true
+
+# (1) Shareholders' funds — Share capital and reserves (see CAVEAT — combined
+# share capital + reserves and surplus, account-level split needed).
+- data_type: FinancialReportLine
+  identifier: in_bs_shareholders_funds
+  report: in_report_balance_sheet
+  parent: in_bs_equity_and_liabilities
+  code: shareholders_funds
+  label: "Shareholders' funds — Share capital and reserves"
+  engine: Group
+  group: acc_group_equity_accounts
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 10
+  is_system: true
+  apply_once: true
+
+# (1) Shareholders' funds — un-closed current-year result, reported within
+# Reserves and surplus (Surplus in the Statement of Profit and Loss).
+- data_type: FinancialReportLine
+  identifier: in_bs_surplus_for_period
+  report: in_report_balance_sheet
+  parent: in_bs_equity_and_liabilities
+  code: surplus_for_period
+  label: "Surplus / (deficit) for the period"
+  engine: Group
+  group: acc_group_retained_earnings
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 20
+  is_system: true
+  apply_once: true
+
+# (3) Non-current liabilities (see CAVEAT — combined long-term borrowings /
+# deferred tax / other long-term liabilities / long-term provisions).
+- data_type: FinancialReportLine
+  identifier: in_bs_non_current_liabilities
+  report: in_report_balance_sheet
+  parent: in_bs_equity_and_liabilities
+  code: non_current_liabilities
+  label: Non-current liabilities
+  engine: Group
+  group: acc_group_non_current_liabilities
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 30
+  is_system: true
+  apply_once: true
+
+# (4) Current liabilities (see CAVEAT — combined short-term borrowings / trade
+# payables / other current liabilities / short-term provisions).
+- data_type: FinancialReportLine
+  identifier: in_bs_current_liabilities
+  report: in_report_balance_sheet
+  parent: in_bs_equity_and_liabilities
+  code: current_liabilities
+  label: Current liabilities
+  engine: Group
+  group: acc_group_current_liabilities
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 40
+  is_system: true
+  apply_once: true
+
+# Total equity and liabilities (I)
+- data_type: FinancialReportLine
+  identifier: in_bs_total_equity_liabilities
+  report: in_report_balance_sheet
+  code: total_equity_and_liabilities
+  label: Total equity and liabilities
+  engine: Formula
+  formula: shareholders_funds + surplus_for_period + non_current_liabilities + current_liabilities
+  style: Total
+  sequence: 50
+  is_system: true
+  apply_once: true
+
+# =====================================================================
+# II. ASSETS
+# =====================================================================
+- data_type: FinancialReportLine
+  identifier: in_bs_assets
+  report: in_report_balance_sheet
+  code: assets
+  label: II. ASSETS
+  engine: Header
+  style: Header
+  show_total: true
+  sequence: 60
+  is_system: true
+  apply_once: true
+
+# (1) Non-current assets (see CAVEAT — combined fixed assets / non-current
+# investments / deferred tax assets / long-term loans / other non-current assets).
+- data_type: FinancialReportLine
+  identifier: in_bs_non_current_assets
+  report: in_report_balance_sheet
+  parent: in_bs_assets
+  code: non_current_assets
+  label: Non-current assets
+  engine: Group
+  group: acc_group_non_current_assets
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 10
+  is_system: true
+  apply_once: true
+
+# (2) Current assets (see CAVEAT — combined current investments / inventories /
+# trade receivables / cash and cash equivalents / short-term loans / other).
+- data_type: FinancialReportLine
+  identifier: in_bs_current_assets
+  report: in_report_balance_sheet
+  parent: in_bs_assets
+  code: current_assets
+  label: Current assets
+  engine: Group
+  group: acc_group_current_assets
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 20
+  is_system: true
+  apply_once: true
+
+# Total assets (II)
+- data_type: FinancialReportLine
+  identifier: in_bs_total_assets
+  report: in_report_balance_sheet
+  code: total_assets
+  label: Total assets
+  engine: Formula
+  formula: non_current_assets + current_assets
+  style: Total
+  sequence: 30
+  is_system: true
+  apply_once: true

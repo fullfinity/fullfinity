@@ -1,0 +1,108 @@
+- depends:
+  - ../security/security.yaml
+  data_type: UiView
+  name: Home Dashboard - Manufacturing
+  identifier: home_dashboard_mrp
+  type: Dashboard
+  model: DashboardPreference
+  inherited_view: home_dashboard_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: dashboard_core_kpis
+      position: after
+      value:
+        type: row
+        anchor: dashboard_mrp_kpis
+        content:
+        - type: column
+          span: 3
+          content:
+          - type: widget
+            widget: KPICard
+            groups:
+            - mrp_user_group
+            properties:
+              title: Confirmed MOs
+              model: ManufacturingOrder
+              mode: count
+              filter: (Q(state='Confirmed'))
+              label: Confirmed MOs
+              icon: Factory
+              color: blue
+              action: manufacturing_order_action
+        - type: column
+          span: 3
+          content:
+          - type: widget
+            widget: KPICard
+            groups:
+            - mrp_user_group
+            properties:
+              title: In Progress
+              model: ManufacturingOrder
+              mode: count
+              filter: (Q(state='In Progress'))
+              label: MOs In Production
+              icon: Cog
+              color: teal
+              action: manufacturing_order_action
+        - type: column
+          span: 3
+          content:
+          - type: widget
+            widget: KPICard
+            groups:
+            - mrp_user_group
+            properties:
+              title: Late Orders
+              model: ManufacturingOrder
+              mode: count
+              filter: (Q(is_late=True) & Q(state__in=['Confirmed','In Progress']))
+              label: Late MOs
+              icon: AlertCircle
+              color: red
+              action: manufacturing_order_action
+    - action: add
+      target:
+        anchor: dashboard_mrp_kpis
+      position: after
+      value:
+        type: row
+        anchor: dashboard_mrp_charts
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: widget
+            widget: Chart
+            groups:
+            - mrp_user_group
+            properties:
+              title: Monthly Production Cost
+              model: ManufacturingOrder
+              chartType: bar
+              groupBy:
+                field: scheduled_start
+                interval: month
+              mode: sum
+              measure: total_cost
+              format: currency
+              filter: (Q(state__in=['Confirmed','In Progress','Done']))
+        - type: column
+          span: 6
+          content:
+          - type: widget
+            widget: Chart
+            groups:
+            - mrp_user_group
+            properties:
+              title: Production by Product
+              model: ManufacturingOrder
+              chartType: bar
+              groupBy:
+                field: product_variant
+              mode: sum
+              measure: quantity
+              filter: (Q(state__in=['Confirmed','In Progress','Done']))

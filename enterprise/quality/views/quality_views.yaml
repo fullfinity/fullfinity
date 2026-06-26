@@ -1,0 +1,479 @@
+# ============================ Quality Control Point ============================
+- data_type: UiView
+  name: quality_control_point_list_view
+  identifier: quality_control_point_list_view
+  type: List
+  model: QualityControlPoint
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties: {widget: Text, fw: 600, label: Title}
+    - type: field
+      name: product
+      properties: {widget: Text, label: Product}
+    - type: field
+      name: control_location
+      properties: {widget: Text, label: Control Location}
+    - type: field
+      name: check_type
+      properties: {widget: Badge, label: Type}
+    - type: field
+      name: frequency
+      properties: {widget: Text, label: Frequency}
+    - type: field
+      name: gate_policy
+      properties: {widget: Badge, label: Policy}
+    - type: field
+      name: active
+      properties: {widget: Checkbox, label: Active}
+
+- data_type: UiView
+  name: quality_control_point_form_view
+  identifier: quality_control_point_form_view
+  type: Form
+  model: QualityControlPoint
+  arch:
+  - type: statusbar
+    name: active
+    properties:
+      widget: Badge
+      variant: dot
+      colors: {true: green, false: red}
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties: {widget: TextInput, size: lg, placeholder: Control Point Title}
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: What to Check
+      content:
+      - type: field
+        name: product
+        properties: {widget: DataCombo, label: Product}
+      - type: field
+        name: product_category
+        properties: {widget: DataCombo, label: Product Category}
+      - type: field
+        name: control_location
+        properties: {widget: DataCombo, label: Control Location}
+    - type: column
+      span: 6
+      title: How & How Often
+      content:
+      - type: field
+        name: check_type
+        properties: {widget: SelectCombo, label: Type}
+      - type: field
+        name: frequency
+        properties: {widget: SelectCombo, label: Frequency}
+      - type: field
+        name: frequency_value
+        properties:
+          widget: NumberInput
+          label: Frequency Value
+          visible: Q(frequency__in=['Periodic','Random'])
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Tolerance
+      properties: {visible: Q(check_type__eq=Measure)}
+      content:
+      - type: field
+        name: tolerance_min
+        properties: {widget: NumberInput, label: Min}
+      - type: field
+        name: tolerance_max
+        properties: {widget: NumberInput, label: Max}
+      - type: field
+        name: uom
+        properties: {widget: DataCombo, label: Unit of Measure}
+    - type: column
+      span: 6
+      title: Instructions
+      properties: {visible: Q(check_type__eq=Instruction)}
+      content:
+      - type: field
+        name: instruction
+        properties: {widget: TextArea, label: Instructions}
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Gating
+      content:
+      - type: field
+        name: is_mandatory
+        properties: {widget: Switch, label: Mandatory}
+      - type: field
+        name: gate_policy
+        properties: {widget: SelectCombo, label: On Open / Fail}
+    - type: column
+      span: 6
+      title: Assignment
+      content:
+      - type: field
+        name: team
+        properties: {widget: DataCombo, label: Team}
+      - type: field
+        name: responsible
+        properties: {widget: DataCombo, label: Responsible}
+
+# ============================ Quality Check ============================
+- data_type: UiView
+  name: quality_check_list_view
+  identifier: quality_check_list_view
+  type: List
+  model: QualityCheck
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties: {widget: Text, fw: 600, label: Reference}
+    - type: field
+      name: product
+      properties: {widget: Text, label: Product}
+    - type: field
+      name: lot
+      properties: {widget: Text, label: Lot/Serial}
+    - type: field
+      name: check_type
+      properties: {widget: Badge, label: Type}
+    - type: field
+      name: measured_value
+      properties: {widget: Text, label: Measured}
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        label: Status
+        colors: {To Do: gray, Pass: green, Fail: red}
+
+- data_type: UiView
+  name: quality_check_form_view
+  identifier: quality_check_form_view
+  type: Form
+  model: QualityCheck
+  arch:
+  - type: actionButton
+    properties: {label: Pass, icon: Check, variant: filled, color: green}
+    method: action_pass
+    visible: Q(state__ne='Pass')
+  - type: actionButton
+    properties: {label: Fail, icon: X, variant: default, color: red}
+    method: action_fail
+    visible: Q(state__ne='Fail')
+  - type: actionButton
+    properties: {label: Override, icon: ShieldAlert, variant: default}
+    method: action_override
+    visible: Q(state='Fail') & Q(overridden=False)
+  - type: statusbar
+    name: state
+    properties:
+      widget: Badge
+      variant: dot
+      colors: {To Do: gray, Pass: green, Fail: red}
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties: {widget: TextInput, size: lg, readonly: true}
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Check
+      content:
+      - type: field
+        name: control_point
+        properties: {widget: DataCombo, label: Control Point, readonly: true}
+      - type: field
+        name: check_type
+        properties: {widget: Badge, label: Type}
+      - type: field
+        name: product
+        properties: {widget: DataCombo, label: Product, readonly: true}
+      - type: field
+        name: lot
+        properties: {widget: DataCombo, label: Lot/Serial, readonly: true}
+    - type: column
+      span: 6
+      title: Result
+      content:
+      - type: field
+        name: measured_value
+        properties: {widget: NumberInput, label: Measured Value, visible: Q(check_type__eq=Measure)}
+      - type: field
+        name: tolerance_min
+        properties: {widget: NumberInput, label: Min, readonly: true, visible: Q(check_type__eq=Measure)}
+      - type: field
+        name: tolerance_max
+        properties: {widget: NumberInput, label: Max, readonly: true, visible: Q(check_type__eq=Measure)}
+      - type: field
+        name: note
+        properties: {widget: TextArea, label: Note}
+  - type: row
+    content:
+    - type: column
+      span: 12
+      title: Override
+      properties: {visible: Q(overridden__eq=True) | Q(state__eq=Fail)}
+      content:
+      - type: field
+        name: override_reason
+        properties: {widget: TextArea, label: Override Reason}
+      - type: field
+        name: overridden
+        properties: {widget: Badge, label: Overridden}
+
+# ============================ Quality Alert ============================
+- data_type: UiView
+  name: quality_alert_list_view
+  identifier: quality_alert_list_view
+  type: List
+  model: QualityAlert
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties: {widget: Text, fw: 600, label: Reference}
+    - type: field
+      name: title
+      properties: {widget: Text, label: Title}
+    - type: field
+      name: severity
+      properties:
+        widget: Badge
+        label: Severity
+        colors: {Low: gray, Medium: blue, High: orange, Critical: red}
+    - type: field
+      name: product
+      properties: {widget: Text, label: Product}
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        label: Status
+        colors: {New: blue, In Progress: orange, Solved: green, Cancelled: red}
+
+- data_type: UiView
+  name: quality_alert_form_view
+  identifier: quality_alert_form_view
+  type: Form
+  model: QualityAlert
+  arch:
+  - type: actionButton
+    properties: {label: Start, variant: filled}
+    method: action_in_progress
+    visible: Q(state='New')
+  - type: actionButton
+    properties: {label: Solve, variant: filled, color: green}
+    method: action_solve
+    visible: Q(state__in=['New','In Progress'])
+  - type: actionButton
+    properties: {label: Scrap Goods, icon: Trash2, variant: default, color: red}
+    method: action_scrap
+    visible: Q(check__ne=False) & Q(state__nin=['Solved','Cancelled'])
+  - type: actionButton
+    properties: {label: Cancel, variant: default}
+    method: action_cancel
+    visible: Q(state__nin=['Solved','Cancelled'])
+  - type: statusbar
+    name: state
+    properties:
+      widget: Badge
+      variant: dot
+      colors: {New: blue, In Progress: orange, Solved: green, Cancelled: red}
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: title
+        properties: {widget: TextInput, size: lg, placeholder: Non-Conformance Title}
+      - type: field
+        name: name
+        properties: {widget: TextInput, readonly: true}
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Details
+      content:
+      - type: field
+        name: severity
+        properties: {widget: SelectCombo, label: Severity}
+      - type: field
+        name: product
+        properties: {widget: DataCombo, label: Product}
+    - type: column
+      span: 6
+      title: Assignment & Source
+      content:
+      - type: field
+        name: team
+        properties: {widget: DataCombo, label: Team}
+      - type: field
+        name: responsible
+        properties: {widget: DataCombo, label: Responsible}
+      - type: field
+        name: check
+        properties: {widget: DataCombo, label: Source Check}
+  - type: row
+    content:
+    - type: column
+      span: 12
+      title: Analysis
+      content:
+      - type: field
+        name: root_cause
+        properties: {widget: TextArea, label: Root Cause}
+      - type: field
+        name: corrective_action
+        properties: {widget: TextArea, label: Corrective Action}
+
+# ============================ Quality Team ============================
+- data_type: UiView
+  name: quality_team_list_view
+  identifier: quality_team_list_view
+  type: List
+  model: QualityTeam
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties: {widget: Text, fw: 600, label: Team Name}
+    - type: field
+      name: responsible
+      properties: {widget: Text, label: Responsible}
+    - type: field
+      name: active
+      properties: {widget: Checkbox, label: Active}
+
+- data_type: UiView
+  name: quality_team_form_view
+  identifier: quality_team_form_view
+  type: Form
+  model: QualityTeam
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties: {widget: TextInput, size: lg, placeholder: Team Name}
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Lead
+      content:
+      - type: field
+        name: responsible
+        properties: {widget: DataCombo, label: Responsible}
+
+# ============================ Actions ============================
+- data_type: WindowAction
+  name: Quality Checks
+  identifier: quality_check_action
+  model: QualityCheck
+  default_view: quality_check_list_view
+  modes: List, Form
+  depends: quality_views
+  action_ctx:
+    form_identifier: quality_check_form_view
+  views:
+  - - R
+    - - quality_check_list_view
+      - quality_check_form_view
+
+- data_type: WindowAction
+  name: Quality Alerts
+  identifier: quality_alert_action
+  model: QualityAlert
+  default_view: quality_alert_list_view
+  modes: List, Form
+  depends: quality_views
+  action_ctx:
+    form_identifier: quality_alert_form_view
+  views:
+  - - R
+    - - quality_alert_list_view
+      - quality_alert_form_view
+
+- data_type: WindowAction
+  name: Control Points
+  identifier: quality_control_point_action
+  model: QualityControlPoint
+  default_view: quality_control_point_list_view
+  modes: List, Form
+  depends: quality_views
+  action_ctx:
+    form_identifier: quality_control_point_form_view
+  views:
+  - - R
+    - - quality_control_point_list_view
+      - quality_control_point_form_view
+
+- data_type: WindowAction
+  name: Quality Teams
+  identifier: quality_team_action
+  model: QualityTeam
+  default_view: quality_team_list_view
+  modes: List, Form
+  depends: quality_views
+  action_ctx:
+    form_identifier: quality_team_form_view
+  views:
+  - - R
+    - - quality_team_list_view
+      - quality_team_form_view
+
+# ============================ Menus ============================
+- data_type: UiMenu
+  name: Quality
+  identifier: quality_menu
+  parent: inventory_menu
+  sequence: 55
+  visible_setting: Q(quality_use_control=True)
+- data_type: UiMenu
+  name: Quality Checks
+  identifier: quality_checks_menu
+  parent: quality_menu
+  action: quality_check_action
+  sequence: 10
+  visible_setting: Q(quality_use_control=True)
+- data_type: UiMenu
+  name: Quality Alerts
+  identifier: quality_alerts_menu
+  parent: quality_menu
+  action: quality_alert_action
+  sequence: 20
+  visible_setting: Q(quality_use_control=True)
+- data_type: UiMenu
+  name: Control Points
+  identifier: quality_control_points_menu
+  parent: quality_menu
+  action: quality_control_point_action
+  sequence: 30
+  visible_setting: Q(quality_use_control=True)
+- data_type: UiMenu
+  name: Quality Teams
+  identifier: quality_teams_menu
+  parent: quality_menu
+  action: quality_team_action
+  sequence: 40
+  visible_setting: Q(quality_use_control=True)

@@ -1,0 +1,181 @@
+<div class="portal-list-header">
+  <h1 class="portal-title"><i class="bi {{ current_template.icon or 'bi-file-text' }}" style="opacity: 0.5; margin-right: 0.5rem;"></i>{{ current_template.name }}</h1>
+  <div class="portal-list-search">
+    <form method="GET" action="/portal/{{ current_template.identifier }}" class="portal-search-form">
+      <input type="hidden" name="sort" value="{{ sort_by }}">
+      <input type="hidden" name="dir" value="{{ sort_dir }}">
+      <div class="portal-search-input-wrap">
+        <i class="bi bi-search"></i>
+        <input type="text" name="search" value="{{ search }}" placeholder="Search..." class="portal-search-input">
+        {% if search %}
+        <a href="/portal/{{ current_template.identifier }}" class="portal-search-clear"><i class="bi bi-x"></i></a>
+        {% endif %}
+      </div>
+    </form>
+  </div>
+</div>
+
+{% if records %}
+<div class="portal-list-card">
+  <table class="portal-table">
+    <thead>
+      <tr>
+        {% if view_data and view_data.columns %}
+          {% for col in view_data.columns %}
+          {% set is_sortable = col.name in ['name', 'date', 'state', 'total', 'number', 'created_date'] %}
+          {% set is_active = sort_by == col.name %}
+          {% set next_dir = 'asc' if is_active and sort_dir == 'desc' else 'desc' %}
+          <th class="{% if col.widget in ['Monetary', 'Number'] %}text-end{% endif %}{% if is_sortable %} sortable{% endif %}{% if is_active %} sorted-{{ sort_dir }}{% endif %}">
+            {% if is_sortable %}
+            <a href="?search={{ search }}&sort={{ col.name }}&dir={{ next_dir }}" class="portal-sort-link">
+              {{ col.label }}
+              <i class="bi bi-chevron-{% if is_active %}{{ 'up' if sort_dir == 'asc' else 'down' }}{% else %}expand{% endif %}"></i>
+            </a>
+            {% else %}
+            {{ col.label }}
+            {% endif %}
+          </th>
+          {% endfor %}
+        {% else %}
+          <th>Name</th>
+          <th>Date</th>
+          <th>Status</th>
+        {% endif %}
+        <th style="width: 100px;"></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% if view_data and view_data.rows %}
+        {% for row in view_data.rows %}
+        <tr>
+          {% for col in view_data.columns %}
+          <td class="{% if col.widget in ['Monetary', 'Number'] %}text-end{% endif %}">
+            {% set value = row.cells[col.name] %}
+            {% if col.widget == 'Badge' %}
+              {{ status_badge(value) if value else '-' }}
+            {% elif col.widget == 'Monetary' %}
+              {{ currency_value(value, row.record.currency) if value else '-' }}
+            {% elif col.widget == 'Date' and value %}
+              {{ value.strftime('%b %d, %Y') }}
+            {% elif value is not none %}
+              {% if col.name == view_data.columns[0].name %}
+              <a href="/portal/{{ current_template.identifier }}/{{ row.id }}">
+                <strong>{{ value }}</strong>
+              </a>
+              {% else %}
+              {{ value }}
+              {% endif %}
+            {% else %}-{% endif %}
+          </td>
+          {% endfor %}
+          <td class="text-end">
+            <a href="/portal/{{ current_template.identifier }}/{{ row.id }}" class="portal-view-btn">
+              View <i class="bi bi-arrow-right"></i>
+            </a>
+          </td>
+        </tr>
+        {% endfor %}
+      {% else %}
+        {# Fallback for views without view_data #}
+        {% for record in records %}
+        <tr>
+          <td>
+            <a href="/portal/{{ current_template.identifier }}/{{ record.id }}">
+              {{ record.name or record.number or ('Document #' ~ record.id) }}
+            </a>
+          </td>
+          <td>{{ record.date.strftime('%b %d, %Y') if record.date else '-' }}</td>
+          <td>{{ status_badge(record.state) if record.state else '-' }}</td>
+          <td class="text-end">
+            <a href="/portal/{{ current_template.identifier }}/{{ record.id }}" class="portal-view-btn">
+              View <i class="bi bi-arrow-right"></i>
+            </a>
+          </td>
+        </tr>
+        {% endfor %}
+      {% endif %}
+    </tbody>
+  </table>
+</div>
+
+{# Pagination #}
+{% if total_pages > 1 %}
+<div class="portal-pagination">
+  <div class="portal-pagination-info">
+    Showing {{ (page - 1) * per_page + 1 }}-{{ [page * per_page, total_count]|min }} of {{ total_count }}
+  </div>
+  <div class="portal-pagination-controls">
+    {% if page > 1 %}
+    <a href="?search={{ search }}&sort={{ sort_by }}&dir={{ sort_dir }}&page={{ page - 1 }}" class="portal-btn portal-btn-secondary portal-btn-sm">
+      <i class="bi bi-chevron-left"></i> Previous
+    </a>
+    {% endif %}
+
+    <div class="portal-pagination-pages">
+      {% for p in range(1, total_pages + 1) %}
+        {% if p == page %}
+        <span class="portal-pagination-page active">{{ p }}</span>
+        {% elif p == 1 or p == total_pages or (p >= page - 2 and p <= page + 2) %}
+        <a href="?search={{ search }}&sort={{ sort_by }}&dir={{ sort_dir }}&page={{ p }}" class="portal-pagination-page">{{ p }}</a>
+        {% elif p == page - 3 or p == page + 3 %}
+        <span class="portal-pagination-ellipsis">...</span>
+        {% endif %}
+      {% endfor %}
+    </div>
+
+    {% if page < total_pages %}
+    <a href="?search={{ search }}&sort={{ sort_by }}&dir={{ sort_dir }}&page={{ page + 1 }}" class="portal-btn portal-btn-secondary portal-btn-sm">
+      Next <i class="bi bi-chevron-right"></i>
+    </a>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+
+{% else %}
+<div class="portal-card">
+  <div class="portal-empty">
+    <i class="bi {{ current_template.icon or 'bi-inbox' }} portal-empty-icon"></i>
+    {% if search %}
+    <h3 class="portal-empty-title">No results found</h3>
+    <p class="portal-empty-text">No {{ current_template.name|lower }} matching "{{ search }}"</p>
+    <a href="/portal/{{ current_template.identifier }}" class="portal-btn portal-btn-secondary">Clear search</a>
+    {% else %}
+    <h3 class="portal-empty-title">No {{ current_template.name }}</h3>
+    <p class="portal-empty-text">You don't have any {{ current_template.name|lower }} yet.</p>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+
+<style>
+  .portal-list-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; flex-wrap: wrap; gap: 1rem; }
+  .portal-title { margin: 0; font-size: 1.25rem; font-weight: 600; color: var(--portal-heading); }
+
+  /* Search */
+  .portal-search-form { margin: 0; }
+  .portal-search-input-wrap { position: relative; display: flex; align-items: center; }
+  .portal-search-input-wrap > i { position: absolute; left: 0.75rem; color: var(--portal-text-muted); font-size: 0.875rem; }
+  .portal-search-input { padding: 0.5rem 2rem 0.5rem 2.25rem; border: 1px solid var(--portal-border); border-radius: var(--portal-radius); font-size: 0.875rem; width: 220px; background: var(--portal-surface); color: var(--portal-text); }
+  .portal-search-input:focus { outline: none; border-color: var(--portal-accent); }
+  .portal-search-clear { position: absolute; right: 0.5rem; color: var(--portal-text-muted); text-decoration: none; padding: 0.25rem; }
+  .portal-search-clear:hover { color: var(--portal-text); }
+
+  /* Sortable columns */
+  .portal-table th.sortable { cursor: pointer; }
+  .portal-sort-link { color: inherit; text-decoration: none; display: inline-flex; align-items: center; gap: 0.25rem; }
+  .portal-sort-link:hover { color: var(--portal-accent); }
+  .portal-sort-link i { font-size: 0.75rem; opacity: 0.4; }
+  .portal-table th.sorted-asc .portal-sort-link i,
+  .portal-table th.sorted-desc .portal-sort-link i { opacity: 1; color: var(--portal-accent); }
+
+  /* Pagination */
+  .portal-pagination { display: flex; justify-content: space-between; align-items: center; margin-top: 1rem; padding: 0.75rem 0; flex-wrap: wrap; gap: 0.75rem; }
+  .portal-pagination-info { font-size: 0.8125rem; color: var(--portal-text-muted); }
+  .portal-pagination-controls { display: flex; align-items: center; gap: 0.5rem; }
+  .portal-pagination-pages { display: flex; align-items: center; gap: 0.25rem; }
+  .portal-pagination-page { display: inline-flex; align-items: center; justify-content: center; min-width: 2rem; height: 2rem; padding: 0 0.5rem; font-size: 0.8125rem; color: var(--portal-text); text-decoration: none; border-radius: 4px; }
+  .portal-pagination-page:hover { background: var(--portal-background); }
+  .portal-pagination-page.active { background: var(--portal-accent); color: white; font-weight: 600; }
+  .portal-pagination-ellipsis { color: var(--portal-text-muted); padding: 0 0.25rem; }
+</style>

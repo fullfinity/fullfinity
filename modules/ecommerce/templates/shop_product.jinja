@@ -1,0 +1,221 @@
+{#
+  Product Detail Template - Content Only
+
+  Context:
+    product          - Product record (with variants, additional_images, ecommerce_categories prefetched)
+    variants         - list of ProductVariant records
+    reviews          - list of ProductReview records
+    recently_viewed  - list of Product records
+    website          - Website record
+    currency_symbol  - currency symbol string (e.g. "$")
+    currency_code    - currency code string (e.g. "USD")
+#}
+
+<!-- JSON-LD Structured Data -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "Product",
+  "name": "{{ product.name | e }}",
+  {% if product.image %}"image": "/filestore/view/{{ product.image }}",{% endif %}
+  {% if product.website_short_description %}"description": "{{ product.website_short_description | e }}",{% endif %}
+  {% if product.default_code %}"sku": "{{ product.default_code | e }}",{% endif %}
+  {% if product.barcode %}"gtin": "{{ product.barcode | e }}",{% endif %}
+  "offers": {
+    "@type": "Offer",
+    "price": "{{ product.sale_price or product.price or 0 }}",
+    "priceCurrency": "{{ currency_code or 'USD' }}",
+    "availability": "https://schema.org/InStock"
+  }{% if product.review_count and product.avg_rating %},
+  "aggregateRating": {
+    "@type": "AggregateRating",
+    "ratingValue": "{{ product.avg_rating }}",
+    "reviewCount": "{{ product.review_count }}"
+  }{% endif %}
+}
+</script>
+
+<!-- Breadcrumb -->
+<div class="shop-header">
+  <div class="container">
+    <ul class="shop-breadcrumb">
+      <li><a href="/">Home</a></li>
+      <li><a href="/shop">Shop</a></li>
+      {% if product.ecommerce_categories %}
+        {% set cat = product.ecommerce_categories[0] %}
+        <li><a href="/shop/category/{{ cat.slug }}">{{ cat.name }}</a></li>
+      {% endif %}
+      <li class="active">{{ product.name[:50] }}{% if product.name|length > 50 %}...{% endif %}</li>
+    </ul>
+  </div>
+</div>
+
+<!-- Product Detail -->
+<div class="product-detail">
+  <div class="container">
+    <div class="row g-5">
+      <!-- Image Gallery -->
+      <div class="col-lg-6">
+        <div class="product-gallery">
+          <div data-component="ProductGallery"
+               data-props='{"mainImage": "{{ '/filestore/view/' ~ product.image if product.image else '' }}", "images": [{% for img in (product.additional_images or []) %}{% if not loop.first %}, {% endif %}{"src": "/filestore/view/{{ img.image }}", "alt": "{{ img.alt_text or product.name }}"}{% endfor %}], "productName": "{{ product.name }}"}'>
+            <!-- No-JS fallback -->
+            {% if product.image %}
+            <img src="/filestore/view/{{ product.image }}"
+                 class="img-fluid"
+                 alt="{{ product.name }}"
+                 style="border-radius: var(--ec-card-radius);">
+            {% else %}
+            <div class="product-card-placeholder" style="aspect-ratio: 1; background: var(--ec-surface); border-radius: var(--ec-card-radius); display: flex; align-items: center; justify-content: center;">
+              <svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="opacity: 0.2;"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+            </div>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+
+      <!-- Product Info -->
+      <div class="col-lg-6">
+        <div class="product-info">
+          <!-- Badges -->
+          {% if product.is_new or product.is_bestseller or product.is_featured %}
+          <div class="product-info-badges">
+            {% if product.is_new %}
+            <span class="product-badge product-badge-new">New</span>
+            {% endif %}
+            {% if product.is_bestseller %}
+            <span class="product-badge product-badge-bestseller">Bestseller</span>
+            {% endif %}
+            {% if product.is_featured %}
+            <span class="product-badge product-badge-featured">Featured</span>
+            {% endif %}
+          </div>
+          {% endif %}
+
+          <h1>{{ product.name }}</h1>
+
+          <!-- Rating -->
+          {% if website.show_product_ratings %}
+          <div class="d-flex align-items-center gap-2 mb-3">
+            <div data-component="StarRating"
+                 data-props='{"rating": {{ product.avg_rating or 0 }}, "count": {{ product.review_count or 0 }}, "readonly": true}'>
+            </div>
+            {% if product.review_count %}
+            <a href="#reviews" style="color: var(--ec-text-muted); text-decoration: none; font-size: 0.85rem;">
+              {{ product.review_count }} review{{ 's' if product.review_count != 1 }}
+            </a>
+            {% endif %}
+          </div>
+          {% endif %}
+
+          <!-- Price -->
+          <div class="mb-4">
+            <span class="product-price product-price-lg">{{ currency_symbol }}{{ "%.2f"|format(product.sale_price or product.price or 0) }}</span>
+          </div>
+
+          <!-- Short Description -->
+          {% if product.website_short_description %}
+          <p style="color: var(--ec-text-muted); margin-bottom: 1.5rem; line-height: 1.6;">{{ product.website_short_description }}</p>
+          {% endif %}
+
+          <!-- Add to Cart (with variant selector) -->
+          <div data-component="AddToCart"
+               data-props='{{ add_to_cart_props | tojson }}'>
+          </div>
+
+          <!-- Wishlist -->
+          <div class="d-flex gap-3 mt-3">
+            {% if is_authenticated %}
+            <div data-component="WishlistButton"
+                 data-props='{"productId": {{ product.id }}, "showLabel": true}'>
+            </div>
+            {% endif %}
+          </div>
+
+          <!-- Product Meta -->
+          <div class="product-meta">
+            {% if product.default_code %}
+            <p><strong>SKU:</strong> {{ product.default_code }}</p>
+            {% endif %}
+            {% if product.ecommerce_categories %}
+            <p>
+              <strong>Categories:</strong>
+              {% for cat in product.ecommerce_categories %}
+              <a href="/shop/category/{{ cat.slug }}">{{ cat.name }}</a>{% if not loop.last %}, {% endif %}
+              {% endfor %}
+            </p>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Description & Reviews Tabs -->
+<div class="shop-tabs">
+  <div class="container">
+    <ul class="shop-tab-nav" role="tablist">
+      {% if product.website_description %}
+      <li>
+        <button class="shop-tab-btn active" data-bs-toggle="tab" data-bs-target="#tab-description" role="tab">Description</button>
+      </li>
+      {% endif %}
+      <li>
+        <button class="shop-tab-btn{% if not product.website_description %} active{% endif %}" data-bs-toggle="tab" data-bs-target="#tab-reviews" role="tab">
+          Reviews{% if reviews %} ({{ reviews|length }}){% endif %}
+        </button>
+      </li>
+    </ul>
+    <div class="tab-content">
+      {% if product.website_description %}
+      <div class="tab-pane fade show active" id="tab-description" role="tabpanel">
+        <div class="product-description">
+          {{ product.website_description | safe }}
+        </div>
+      </div>
+      {% endif %}
+      <div class="tab-pane fade{% if not product.website_description %} show active{% endif %}" id="tab-reviews" role="tabpanel">
+        <div id="reviews">
+          {% include "shop_reviews_section.jinja" %}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Recently Viewed -->
+{% if recently_viewed %}
+<div class="shop-section shop-section-alt">
+  <div class="container">
+    <h4 class="shop-section-title">Recently Viewed</h4>
+    <div class="row g-4">
+      {% for rp in recently_viewed %}
+      <div class="col-6 col-md-3">
+        <div class="product-card">
+          <a href="/shop/product/{{ rp.website_slug or rp.id }}" class="product-card-image">
+            {% if rp.image %}
+            <img src="/filestore/view/{{ rp.image }}"
+                 alt="{{ rp.name }}"
+                 loading="lazy">
+            {% else %}
+            <div class="product-card-placeholder">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+            </div>
+            {% endif %}
+          </a>
+          <div class="product-card-body">
+            <a href="/shop/product/{{ rp.website_slug or rp.id }}" class="product-card-name">
+              {{ rp.name }}
+            </a>
+          </div>
+          <div class="product-card-footer">
+            <span class="product-price">{{ currency_symbol }}{{ "%.2f"|format(rp.sale_price or rp.price or 0) }}</span>
+          </div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endif %}

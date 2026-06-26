@@ -1,0 +1,570 @@
+- data_type: UiView
+  name: purchase_rfq_list_view
+  identifier: purchase_rfq_list_view
+  type: List
+  model: PurchaseOrder
+  arch:
+  - group_aggregates:
+    - field: total
+      type: sum
+    content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+        label: Number
+        fw: 600
+    - type: field
+      name: vendor
+      properties:
+        widget: DataCombo
+        label: Vendor
+    - type: field
+      name: date
+      properties:
+        widget: DatePickerInput
+        label: Date
+    - type: field
+      name: expected_date
+      properties:
+        widget: DatePickerInput
+        label: Expected Date
+    - type: field
+      name: user
+      properties:
+        widget: AvatarCombo
+        avatarField: image
+        label: Buyer
+    - type: activities
+    - type: field
+      name: total
+      properties:
+        widget: Monetary
+        label: Total
+        fw: 600
+    - type: field
+      name: company
+      properties:
+        visible: false
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        label: Status
+        colors:
+          RFQ: gray
+          Sent: blue
+          Purchase Order: green
+          Done: teal
+          Cancelled: red
+- data_type: UiView
+  name: purchase_order_list_view
+  identifier: purchase_order_list_view
+  type: List
+  model: PurchaseOrder
+  arch:
+  - group_aggregates:
+    - field: total
+      type: sum
+    content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+        label: Number
+        fw: 600
+    - type: field
+      name: vendor
+      properties:
+        widget: DataCombo
+        label: Vendor
+    - type: field
+      name: date
+      properties:
+        widget: DatePickerInput
+        label: Date
+    - type: field
+      name: expected_date
+      properties:
+        widget: DatePickerInput
+        label: Expected Date
+    - type: field
+      name: user
+      properties:
+        widget: AvatarCombo
+        avatarField: image
+        label: Buyer
+    - type: activities
+    - type: field
+      name: total
+      properties:
+        widget: Monetary
+        label: Total
+        fw: 600
+    - type: field
+      name: company
+      properties:
+        visible: false
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        label: Status
+        colors:
+          RFQ: gray
+          Sent: blue
+          Purchase Order: green
+          Done: teal
+          Cancelled: red
+    - type: field
+      name: bill_status
+      properties:
+        widget: Badge
+        variant: outline
+        label: Billing
+        colors:
+          Nothing to Bill: gray
+          To Bill: orange
+          Fully Billed: green
+        visible: Q(state='Purchase Order')
+- data_type: UiView
+  name: purchase_order_form_view
+  identifier: purchase_order_form_view
+  type: Form
+  model: PurchaseOrder
+  arch:
+  - type: actionButton
+    properties:
+      label: Send
+      icon: Send
+      variant: primary
+      method: action_send
+      visible: Q(state__in=['RFQ', 'Purchase Order', 'Done'])
+  - type: actionButton
+    properties:
+      label: Confirm
+      icon: Check
+      variant: primary
+      method: action_confirm
+      visible: Q(state__in=['RFQ', 'Sent'])
+  - type: actionButton
+    properties:
+      label: Create Bill
+      icon: FileText
+      variant: secondary
+      method: action_create_bill
+      visible: Q(state='Purchase Order') & Q(bill_status__neq='Fully Billed')
+  - type: actionButton
+    properties:
+      label: Mark as Done
+      icon: CheckCircle
+      variant: secondary
+      method: action_mark_done
+      visible: Q(state='Purchase Order') & Q(bill_status='Fully Billed')
+  - type: actionButton
+    properties:
+      label: Create Return
+      icon: Undo2
+      variant: secondary
+      method: action_create_return
+      visible: Q(state__in=['Purchase Order', 'Done'])
+  - type: actionButton
+    properties:
+      label: Cancel
+      icon: X
+      variant: secondary
+      color: red
+      method: action_cancel
+      visible: Q(state__nin=['Done', 'Cancelled'])
+  - type: actionButton
+    properties:
+      label: Reset to Draft
+      icon: RotateCcw
+      variant: secondary
+      method: action_reset_draft
+      visible: Q(state='Cancelled')
+  - type: linkButton
+    name: bills_count
+    properties:
+      label: Bills
+      icon: FileText
+      method: action_view_bills
+      visible: Q(bills_count__gt=0)
+  - type: stepflow
+    name: state
+    properties:
+      hideInactive:
+      - Cancelled
+  - type: statusbar
+    name: bill_status
+    properties:
+      visible: Q(state='Purchase Order')
+      colors:
+        Nothing to Bill: gray
+        To Bill: orange
+        Fully Billed: green
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title:
+      content:
+      - type: field
+        name: vendor
+        properties:
+          widget: DataCombo
+          label: Vendor
+          filter: Q(is_vendor=True) & Q(parent__isnull=True)
+          required: true
+      - type: field
+        name: vendor_reference
+        properties:
+          widget: TextInput
+          label: Vendor Reference
+    - type: column
+      span: 6
+      title:
+      content:
+      - type: field
+        name: date
+        properties:
+          widget: DatePickerInput
+          label: Order Date
+          required: true
+      - type: field
+        name: expected_date
+        properties:
+          widget: DatePickerInput
+          label: Expected Date
+      - type: field
+        name: currency
+        properties:
+          widget: DataCombo
+          label: Currency
+  - type: tabs
+    content:
+    - type: tab
+      title: Order Lines
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: lines
+            properties:
+              widget: List
+              editable: true
+              create: true
+              view: purchase_order_line_list_view
+              ctx:
+                form_identifier: purchase_order_line_form_view
+      - type: row
+        content:
+        - type: column
+          variant: summary
+          content:
+          - type: field
+            name: subtotal
+            properties:
+              label: Subtotal
+          - type: field
+            name: total_tax
+            properties:
+              label: Taxes
+          - type: field
+            name: total
+            properties:
+              label: Total
+    - type: tab
+      title: Additional Details
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          title: Purchase
+          content:
+          - type: field
+            name: user
+            properties:
+              widget: DataCombo
+              label: Buyer
+          - type: field
+            name: origin
+            properties:
+              widget: TextInput
+              label: Source Document
+        - type: column
+          span: 6
+          title: Invoicing
+          content:
+          - type: field
+            name: bill_policy
+            properties:
+              widget: Radio
+              label: Billing Policy
+          - type: field
+            name: payment_terms
+            properties:
+              widget: DataCombo
+              label: Payment Terms
+          - type: field
+            name: tax_rule
+            properties:
+              widget: DataCombo
+              label: Tax Rule
+      - type: row
+        content:
+        - type: column
+          span: 6
+          title: Shipping
+          content:
+          - type: field
+            name: incoterm
+            properties:
+              widget: DataCombo
+              label: Incoterm
+        - type: column
+          span: 6
+          title: Company
+          content:
+          - type: field
+            name: company
+            properties:
+              widget: DataCombo
+              label: Company
+              groups:
+              - core_multi_company
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: terms_conditions
+        properties:
+          widget: TextArea
+          label: Terms & Conditions
+          hint: Displayed on printed purchase order
+      - type: field
+        name: note
+        properties:
+          widget: TextArea
+          label: Internal Notes
+- data_type: UiView
+  name: purchase_order_line_list_view
+  identifier: purchase_order_line_list_view
+  type: List
+  model: PurchaseOrderLine
+  arch:
+  - editable: true
+    reorderable: sequence
+    sectionAndNote: description
+    content:
+    - type: field
+      name: display_type
+      properties:
+        visible: false
+    - type: field
+      name: sequence
+      properties:
+        visible: false
+    - type: field
+      name: product_variant
+      properties:
+        widget: DataCombo
+        label: Product
+        filter: Q(purchase_allowed=True)
+        required: true
+    - type: field
+      name: description
+      properties:
+        widget: TextInput
+        label: Description
+        required: true
+    - type: field
+      name: quantity
+      properties:
+        widget: NumberInput
+        label: Qty
+        required: true
+    - type: field
+      name: product_uom_category
+      properties:
+        visible: false
+    - type: field
+      name: uom
+      properties:
+        widget: DataCombo
+        label: UoM
+        filter: Q(category=product_uom_category)
+    - type: field
+      name: unit_price
+      properties:
+        widget: Monetary
+        label: Unit Price
+        required: true
+    - type: field
+      name: discount
+      properties:
+        widget: NumberInput
+        label: Disc %
+    - type: field
+      name: taxes
+      properties:
+        widget: MultiCombo
+        label: Taxes
+        filter: Q(applies_on='Purchase') | Q(applies_on='Both')
+    - type: field
+      name: subtotal
+      properties:
+        widget: Monetary
+        label: Subtotal
+        readonly: true
+    - type: field
+      name: qty_billed
+      properties:
+        widget: NumberInput
+        label: Billed
+        readonly: true
+        visible: Q(_parent.state__eq='Purchase Order')
+- data_type: UiView
+  name: purchase_order_line_form_view
+  identifier: purchase_order_line_form_view
+  type: Form
+  model: PurchaseOrderLine
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Product Information
+      content:
+      - type: field
+        name: product_variant
+        properties:
+          label: Product
+          widget: DataCombo
+          filter: Q(purchase_allowed=True)
+          required: true
+      - type: field
+        name: description
+        properties:
+          label: Description
+          widget: TextInput
+          required: true
+      - type: field
+        name: quantity
+        properties:
+          label: Quantity
+          widget: NumberInput
+          required: true
+      - type: field
+        name: product_uom_category
+        properties:
+          visible: false
+      - type: field
+        name: uom
+        properties:
+          label: Unit of Measure
+          widget: DataCombo
+          filter: Q(category=product_uom_category)
+    - type: column
+      span: 6
+      title: Pricing
+      content:
+      - type: field
+        name: unit_price
+        properties:
+          label: Unit Price
+          widget: Monetary
+          required: true
+      - type: field
+        name: discount
+        properties:
+          label: Discount %
+          widget: NumberInput
+      - type: field
+        name: taxes
+        properties:
+          label: Taxes
+          widget: MultiCombo
+          filter: Q(applies_on='Purchase') | Q(applies_on='Both')
+      - type: field
+        name: subtotal
+        properties:
+          label: Subtotal
+          widget: Monetary
+          readonly: true
+- data_type: UiView
+  name: purchase_order_kanban_view
+  identifier: purchase_order_kanban_view
+  type: Kanban
+  model: PurchaseOrder
+  arch:
+  - group_by: state
+    type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: Text
+          size: sm
+          fw: '600'
+      - type: field
+        name: vendor
+        properties:
+          widget: Text
+          size: xs
+          c: dimmed
+      - type: field
+        name: total
+        properties:
+          widget: Monetary
+          size: sm
+          fw: '600'
+      - type: field
+        name: currency
+        properties:
+          visible: false
+      - type: field
+        name: date
+        properties:
+          widget: Text
+          size: xs
+          c: dimmed
+      - type: activities
+- data_type: UiView
+  name: purchase_order_search_view
+  identifier: purchase_order_search_view
+  type: Search
+  model: PurchaseOrder
+  arch:
+  - type: filter
+    identifier: my_orders
+    description: My Orders
+    filter: Q(user=_user)
+  - type: filter
+    identifier: to_bill
+    description: To Bill
+    filter: Q(bill_status='To Bill')
+  - type: group
+    identifier: group_state
+    name: state
+    description: Status
+  - type: group
+    identifier: group_vendor
+    name: vendor
+    description: Vendor
+  - type: group
+    identifier: group_buyer
+    name: user
+    description: Buyer
+  - type: browsepanel
+    name: user
+    description: Buyer

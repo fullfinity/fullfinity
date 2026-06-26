@@ -1,0 +1,109 @@
+- depends:
+  - ../security/security.yaml
+  data_type: UiView
+  name: Home Dashboard - Sales
+  identifier: home_dashboard_sales
+  type: Dashboard
+  model: DashboardPreference
+  inherited_view: home_dashboard_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: dashboard_core_kpis
+      position: after
+      value:
+        type: row
+        anchor: dashboard_sales_kpis
+        content:
+        - type: column
+          span: 3
+          content:
+          - type: widget
+            widget: KPICard
+            groups:
+            - sales_user_group
+            properties:
+              title: Quotations
+              model: SaleOrder
+              mode: count
+              filter: (Q(state='Quote') | Q(state='Sent'))
+              label: Active Quotes
+              icon: FileText
+              color: blue
+              action: sale_quote_action
+        - type: column
+          span: 3
+          content:
+          - type: widget
+            widget: KPICard
+            groups:
+            - sales_user_group
+            properties:
+              title: Sales Orders
+              model: SaleOrder
+              mode: count
+              filter: (Q(state='Confirmed'))
+              label: To Deliver
+              icon: ShoppingCart
+              color: teal
+              action: sale_order_action
+        - type: column
+          span: 3
+          content:
+          - type: widget
+            widget: KPICard
+            groups:
+            - sales_user_group
+            properties:
+              title: To Invoice
+              model: SaleOrder
+              mode: count
+              filter: (Q(invoice_status='To Invoice'))
+              label: To Invoice
+              icon: Receipt
+              color: orange
+              action: sale_order_action
+    - action: add
+      target:
+        anchor: dashboard_sales_kpis
+      position: after
+      value:
+        type: row
+        anchor: dashboard_sales_charts
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: widget
+            widget: Chart
+            groups:
+            - sales_user_group
+            properties:
+              title: Monthly Revenue
+              model: SaleOrder
+              chartType: bar
+              groupBy:
+                field: date
+                interval: month
+              mode: sum
+              measure: total
+              format: currency
+              filter: (Q(state__in=['Confirmed','Done']))
+        - type: column
+          span: 6
+          content:
+          - type: widget
+            widget: Chart
+            groups:
+            - sales_user_group
+            properties:
+              title: Revenue by Salesperson
+              model: SaleOrder
+              chartType: bar
+              groupBy:
+                field: user
+              mode: sum
+              measure: total
+              format: currency
+              filter: (Q(state__in=['Confirmed','Done']))

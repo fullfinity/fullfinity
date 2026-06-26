@@ -1,0 +1,86 @@
+# Illustrative Germany 2024 — Einkommensteuer §32a as a PIECEWISE continuous formula
+# (the correct shape, not flat bands). Verify coefficients + add Soli/church/ceilings
+# before production.
+- {data_type: TaxBracketTable, identifier: l10n_de_tax, name: Germany Income Tax 2024 (§32a), code: de_tax_2024, mode: Piecewise}
+- data_type: TaxBracket
+  identifier: l10n_de_tax_1
+  table: l10n_de_tax
+  from_amount: 0
+  to_amount: 11604
+  formula: "0"
+  sequence: 10
+- data_type: TaxBracket
+  identifier: l10n_de_tax_2
+  table: l10n_de_tax
+  from_amount: 11604
+  to_amount: 17005
+  formula: "(922.98 * ((base - 11604) / 10000) + 1400) * ((base - 11604) / 10000)"
+  sequence: 20
+- data_type: TaxBracket
+  identifier: l10n_de_tax_3
+  table: l10n_de_tax
+  from_amount: 17005
+  to_amount: 66760
+  formula: "(181.19 * ((base - 17005) / 10000) + 2397) * ((base - 17005) / 10000) + 1025.38"
+  sequence: 30
+- data_type: TaxBracket
+  identifier: l10n_de_tax_4
+  table: l10n_de_tax
+  from_amount: 66760
+  to_amount: 277825
+  formula: "0.42 * base - 10602.13"
+  sequence: 40
+- data_type: TaxBracket
+  identifier: l10n_de_tax_5
+  table: l10n_de_tax
+  from_amount: 277825
+  to_amount: 0
+  formula: "0.45 * base - 18936.88"
+  sequence: 50
+- {data_type: TaxBracketTable, identifier: l10n_de_social, name: Germany Social 2024, code: de_social_2024}
+- {data_type: TaxBracket, identifier: l10n_de_social_1, table: l10n_de_social, from_amount: 0, to_amount: 90600, rate: 20, sequence: 10}
+- {data_type: TaxBracket, identifier: l10n_de_social_2, table: l10n_de_social, from_amount: 90600, to_amount: 0, rate: 0, sequence: 20}
+- {data_type: SalaryStructure, identifier: l10n_de_structure, name: Germany Standard}
+- data_type: SalaryComponent
+  identifier: l10n_de_basic
+  structure: l10n_de_structure
+  name: Salary
+  code: basic
+  component_type: Base
+  amount_type: Code
+  formula: "wage * paid_days / working_days"
+  sequence: 10
+- data_type: SalaryComponent
+  identifier: l10n_de_tax_comp
+  structure: l10n_de_structure
+  name: Income Tax (Lohnsteuer)
+  code: lohnsteuer
+  component_type: Deduction
+  amount_type: Code
+  formula: "de_tax_2024(wage * 12) / 12"
+  sequence: 20
+- data_type: SalaryComponent
+  identifier: l10n_de_social_comp
+  structure: l10n_de_structure
+  name: Social Contributions
+  code: social
+  component_type: Deduction
+  amount_type: Code
+  formula: "de_social_2024(wage * 12) / 12"
+  sequence: 30
+
+# Severance (Abfindung): Germany has no general statutory entitlement, but §1a KSchG
+# and court practice settle at 0.5 month's wage per year of service — the convention
+# shipped here. years_of_service is the tenure input. Illustrative.
+- data_type: SalaryStructure
+  identifier: l10n_de_severance_structure
+  name: Germany Severance (Abfindung)
+- data_type: SalaryComponent
+  identifier: l10n_de_severance_component
+  structure: l10n_de_severance_structure
+  name: Severance
+  code: severance
+  component_type: Allowance
+  amount_type: Code
+  formula: "0.5 * years_of_service * wage"
+  sequence: 10

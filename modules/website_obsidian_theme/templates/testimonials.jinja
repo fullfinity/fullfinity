@@ -1,0 +1,57 @@
+{#- Obsidian Theme: Testimonials - Light/Dark mode support -#}
+
+<section class="section-testimonials" style="background: var(--theme-background); padding: 5rem 0;">
+    <div class="container">
+        {% if settings.heading or settings.subheading %}
+        <div class="text-center mb-5" data-animate>
+            {% if settings.eyebrow %}
+            <p style="font-size: 0.75rem; font-weight: 500; letter-spacing: 0.1em; text-transform: uppercase; color: var(--theme-text_muted); margin-bottom: 1rem;">
+                {{ settings.eyebrow }}
+            </p>
+            {% endif %}
+
+            {% if settings.heading %}
+            <h2 style="font-size: 2rem; font-weight: 500; letter-spacing: -0.02em; color: var(--theme-heading_color); margin-bottom: 0.5rem;">
+                {{ settings.heading }}
+            </h2>
+            {% endif %}
+
+            {% if settings.subheading %}
+            <p style="font-size: 1rem; color: var(--theme-text_muted); max-width: 480px; margin: 0 auto;">
+                {{ settings.subheading }}
+            </p>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        <div class="row g-4" data-animate data-delay="100">
+            {% for testimonial in settings.testimonials or [] %}
+            <div class="col-md-6 col-lg-4">
+                <div class="testimonial-card" style="height: 100%; padding: 1.5rem; background: var(--theme-surface); border: 1px solid var(--theme-border); border-radius: 8px;">
+                    {% if testimonial.rating %}
+                    <div class="testimonial-rating" style="display: flex; gap: 2px; margin-bottom: 1rem;">
+                        {% for i in range(testimonial.rating|int) %}
+                        <svg width="14" height="14" viewBox="0 0 20 20" fill="var(--theme-text_muted)"><path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"/></svg>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+
+                    <p class="testimonial-quote" style="font-size: 0.9375rem; color: var(--theme-text); line-height: 1.6; margin-bottom: 1.5rem;">
+                        "{{ testimonial.quote }}"
+                    </p>
+
+                    <div class="testimonial-author" style="display: flex; align-items: center; gap: 0.75rem;">
+                        {% if testimonial.avatar %}
+                        <img class="testimonial-avatar" src="{{ testimonial.avatar }}" alt="{{ testimonial.name }}" style="width: 36px; height: 36px; border-radius: 50%; object-fit: cover; border: 1px solid var(--theme-border);">
+                        {% endif %}
+                        <div>
+                            <div class="testimonial-name" style="font-size: 0.875rem; font-weight: 500; color: var(--theme-heading_color);">{{ testimonial.name }}</div>
+                            <div class="testimonial-role" style="font-size: 0.75rem; color: var(--theme-text_muted);">{{ testimonial.title }}</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</section>

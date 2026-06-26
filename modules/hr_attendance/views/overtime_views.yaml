@@ -1,0 +1,212 @@
+- data_type: UiView
+  name: overtime_list_view
+  identifier: overtime_list_view
+  type: List
+  model: Overtime
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: employee
+      properties: {label: Employee}
+    - type: field
+      name: date
+      properties: {label: Date}
+    - type: field
+      name: hours
+      properties: {widget: NumberInput, label: Hours}
+    - type: field
+      name: category
+      properties: {label: Category}
+    - type: field
+      name: source
+      properties: {widget: Badge, label: Source}
+    - type: field
+      name: manager
+      properties: {label: Approver}
+    - type: field
+      name: state
+      properties: {widget: Badge, label: Status}
+    - type: field
+      name: company
+      properties: {label: Company, groups: [core_multi_company]}
+
+- data_type: UiView
+  name: overtime_search_view
+  identifier: overtime_search_view
+  type: Search
+  model: Overtime
+  arch:
+  - description: To Approve
+    type: filter
+    identifier: overtime_to_approve_filter
+    filter: (Q(state='To Approve'))
+  - description: Approved
+    type: filter
+    identifier: overtime_approved_filter
+    filter: (Q(state='Approved'))
+  - description: From Attendance
+    type: filter
+    identifier: overtime_auto_filter
+    filter: (Q(source='Attendance'))
+  - type: browsepanel
+    name: employee
+    description: Employee
+  - type: browsepanel
+    name: category
+    description: Category
+  - type: browsepanel
+    name: state
+    description: Status
+
+- data_type: UiView
+  name: overtime_form_view
+  identifier: overtime_form_view
+  type: Form
+  model: Overtime
+  arch:
+  - type: actionButton
+    properties:
+      label: Submit
+      icon: Send
+      variant: primary
+      method: action_submit
+      visible: Q(state='Draft')
+  - type: actionButton
+    properties:
+      label: Approve
+      icon: Check
+      variant: primary
+      method: action_approve
+      visible: Q(can_approve=True)
+  - type: actionButton
+    properties:
+      label: Refuse
+      icon: X
+      variant: secondary
+      color: red
+      method: action_refuse
+      visible: Q(state__in=['Draft', 'To Approve', 'Approved'])
+  - type: actionButton
+    properties:
+      label: Reset to Draft
+      icon: RotateCcw
+      variant: subtle
+      method: action_reset_to_draft
+      visible: Q(state__in=['Approved', 'Refused'])
+  - type: statusbar
+    name: state
+    properties:
+      widget: Badge
+      variant: dot
+      colors:
+        Draft: gray
+        To Approve: orange
+        Approved: green
+        Refused: red
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Overtime
+      content:
+      - type: field
+        name: employee
+        properties: {widget: DataCombo, label: Employee, required: true}
+      - type: field
+        name: category
+        properties: {widget: DataCombo, label: Category}
+      - type: field
+        name: source
+        properties: {widget: Badge, label: Source, readonly: true}
+      - type: field
+        name: can_approve
+        properties: {visible: false}
+    - type: column
+      span: 6
+      title: Period
+      content:
+      - type: field
+        name: date
+        properties: {widget: DatePickerInput, label: Date, required: true}
+      - type: field
+        name: hours
+        properties: {widget: NumberInput, label: Hours, required: true}
+      - type: field
+        name: manager
+        properties: {widget: DataCombo, label: Approver, readonly: true}
+  - type: tabs
+    content:
+    - type: tab
+      title: Reason
+      content:
+      - type: field
+        name: reason
+        properties:
+          widget: TextArea
+          nolabel: true
+          placeholder: Optional note for the approver…
+
+- data_type: UiView
+  name: overtime_category_list_view
+  identifier: overtime_category_list_view
+  type: List
+  model: OvertimeCategory
+  arch:
+  - editable: true
+    content:
+    - type: field
+      name: name
+      properties: {label: Category}
+    - type: field
+      name: code
+      properties: {label: Code}
+    - type: field
+      name: multiplier
+      properties: {widget: NumberInput, label: Multiplier}
+    - type: field
+      name: is_default
+      properties: {widget: Checkbox, label: Default}
+    - type: field
+      name: company
+      properties: {label: Company, groups: [core_multi_company]}
+
+- data_type: UiView
+  name: overtime_category_form_view
+  identifier: overtime_category_form_view
+  type: Form
+  model: OvertimeCategory
+  arch:
+  - type: statusbar
+    name: active
+    properties: {widget: Badge, variant: dot, colors: {'true': green, 'false': red}}
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties: {widget: TextInput, size: lg, placeholder: e.g. Weekend Overtime, required: true}
+      - type: field
+        name: code
+        properties: {widget: TextInput, label: Code}
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Rate
+      content:
+      - type: field
+        name: multiplier
+        properties: {widget: NumberInput, label: Rate Multiplier, required: true}
+      - type: field
+        name: is_default
+        properties: {widget: Switch, label: Default for auto-drafted overtime}
+    - type: column
+      span: 6
+      title: Scope
+      content:
+      - type: field
+        name: company
+        properties: {widget: DataCombo, label: Company, groups: [core_multi_company]}

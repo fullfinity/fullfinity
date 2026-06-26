@@ -1,0 +1,59 @@
+# Illustrative Brazil 2024 MONTHLY tables (formulas use the monthly base directly).
+- {data_type: TaxBracketTable, identifier: l10n_br_inss, name: Brazil INSS 2024 (monthly), code: br_inss_2024}
+- {data_type: TaxBracket, identifier: l10n_br_inss_1, table: l10n_br_inss, from_amount: 0, to_amount: 1412.00, rate: 7.5, sequence: 10}
+- {data_type: TaxBracket, identifier: l10n_br_inss_2, table: l10n_br_inss, from_amount: 1412.00, to_amount: 2666.68, rate: 9, sequence: 20}
+- {data_type: TaxBracket, identifier: l10n_br_inss_3, table: l10n_br_inss, from_amount: 2666.68, to_amount: 4000.03, rate: 12, sequence: 30}
+- {data_type: TaxBracket, identifier: l10n_br_inss_4, table: l10n_br_inss, from_amount: 4000.03, to_amount: 7786.02, rate: 14, sequence: 40}
+- {data_type: TaxBracket, identifier: l10n_br_inss_5, table: l10n_br_inss, from_amount: 7786.02, to_amount: 0, rate: 0, sequence: 50}
+- {data_type: TaxBracketTable, identifier: l10n_br_irrf, name: Brazil IRRF 2024 (monthly), code: br_irrf_2024}
+- {data_type: TaxBracket, identifier: l10n_br_irrf_1, table: l10n_br_irrf, from_amount: 0, to_amount: 2259.20, rate: 0, sequence: 10}
+- {data_type: TaxBracket, identifier: l10n_br_irrf_2, table: l10n_br_irrf, from_amount: 2259.20, to_amount: 2826.65, rate: 7.5, sequence: 20}
+- {data_type: TaxBracket, identifier: l10n_br_irrf_3, table: l10n_br_irrf, from_amount: 2826.65, to_amount: 3751.05, rate: 15, sequence: 30}
+- {data_type: TaxBracket, identifier: l10n_br_irrf_4, table: l10n_br_irrf, from_amount: 3751.05, to_amount: 4664.68, rate: 22.5, sequence: 40}
+- {data_type: TaxBracket, identifier: l10n_br_irrf_5, table: l10n_br_irrf, from_amount: 4664.68, to_amount: 0, rate: 27.5, sequence: 50}
+- {data_type: SalaryStructure, identifier: l10n_br_structure, name: Brazil Standard}
+- data_type: SalaryComponent
+  identifier: l10n_br_basic
+  structure: l10n_br_structure
+  name: Salário
+  code: basic
+  component_type: Base
+  amount_type: Code
+  formula: "wage * paid_days / working_days"
+  sequence: 10
+- data_type: SalaryComponent
+  identifier: l10n_br_inss_comp
+  structure: l10n_br_structure
+  name: INSS
+  code: inss
+  component_type: Deduction
+  amount_type: Code
+  formula: "br_inss_2024(wage)"
+  sequence: 20
+- data_type: SalaryComponent
+  identifier: l10n_br_irrf_comp
+  structure: l10n_br_structure
+  name: IRRF
+  code: irrf
+  component_type: Deduction
+  amount_type: Code
+  formula: "br_irrf_2024(wage)"
+  sequence: 30
+
+# Dismissal without cause: the severance is the 40% FGTS fine on the accumulated FGTS
+# balance (the employer deposits 8% of wage monthly). Approximated here as
+# 0.40 × (0.08 × wage × months of service) = 0.0384 × wage × years × 12 — it ignores
+# FGTS monetary correction and exact deposit timing. years_of_service is the tenure
+# input. Illustrative — compute on the real FGTS balance for production.
+- data_type: SalaryStructure
+  identifier: l10n_br_severance_structure
+  name: Brazil Severance (Multa FGTS 40%)
+- data_type: SalaryComponent
+  identifier: l10n_br_severance_component
+  structure: l10n_br_severance_structure
+  name: FGTS Fine (40%)
+  code: fgts_fine
+  component_type: Allowance
+  amount_type: Code
+  formula: "0.40 * 0.08 * wage * years_of_service * 12"
+  sequence: 10

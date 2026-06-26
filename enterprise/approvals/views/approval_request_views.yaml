@@ -1,0 +1,270 @@
+- data_type: UiView
+  name: approval_request_list_view
+  identifier: approval_request_list_view
+  type: List
+  model: ApprovalRequest
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: record_name
+      properties:
+        widget: Text
+    - type: field
+      name: model
+      properties:
+        widget: Text
+    - type: field
+      name: rule_name
+      properties:
+        widget: Text
+    - type: field
+      name: current_level_name
+      properties:
+        widget: Text
+    - type: field
+      name: requestor
+      properties:
+        widget: DataCombo
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        colors:
+          Pending: orange
+          Approved: green
+          Rejected: red
+          Cancelled: gray
+
+- data_type: UiView
+  name: approval_request_kanban_view
+  identifier: approval_request_kanban_view
+  type: Kanban
+  model: ApprovalRequest
+  arch:
+  - group_by: state
+    type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: record_name
+        properties:
+          widget: Text
+          size: sm
+          fw: '600'
+      - type: field
+        name: rule_name
+        properties:
+          widget: Text
+          size: xs
+          c: dimmed
+      - type: field
+        name: current_level_name
+        properties:
+          widget: Text
+          size: xs
+      - type: field
+        name: approvers_display
+        properties:
+          widget: Text
+          size: xs
+          c: dimmed
+
+- data_type: UiView
+  name: approval_request_search_view
+  identifier: approval_request_search_view
+  type: Search
+  model: ApprovalRequest
+  arch:
+  - description: My Requests
+    type: filter
+    identifier: approval_request_my_requests
+    filter: "(Q(requestor__id=uid))"
+  - description: Awaiting My Approval
+    type: filter
+    identifier: approval_request_my_approvals
+    filter: "(Q(current_level__approver_users__id=uid) | Q(current_level__approver_groups__users__id=uid))"
+  - description: Pending
+    type: filter
+    identifier: approval_request_pending
+    filter: "(Q(state='Pending'))"
+  - description: Approved
+    type: filter
+    identifier: approval_request_approved
+    filter: "(Q(state='Approved'))"
+  - description: Rejected
+    type: filter
+    identifier: approval_request_rejected
+    filter: "(Q(state='Rejected'))"
+  - name: state
+    description: State
+    identifier: approval_request_group_state
+    type: group
+  - name: model
+    description: Model
+    identifier: approval_request_group_model
+    type: group
+  - name: rule
+    description: Rule
+    identifier: approval_request_group_rule
+    type: group
+
+- data_type: UiView
+  name: approval_request_form_view
+  identifier: approval_request_form_view
+  type: Form
+  model: ApprovalRequest
+  arch:
+  - type: field
+    name: can_current_user_approve
+    properties:
+      visible: false
+  - type: field
+    name: can_current_user_cancel
+    properties:
+      visible: false
+  - type: actionButton
+    properties:
+      label: Approve
+      icon: Check
+      variant: primary
+      method: action_approve
+      visible: "Q(can_current_user_approve=True)"
+  - type: actionButton
+    properties:
+      label: Reject
+      icon: X
+      variant: danger
+      method: action_reject
+      visible: "Q(can_current_user_approve=True)"
+  - type: actionButton
+    properties:
+      label: Cancel
+      icon: Ban
+      variant: secondary
+      method: action_cancel
+      visible: "Q(can_current_user_cancel=True)"
+  - type: actionButton
+    properties:
+      label: Reset
+      icon: RotateCcw
+      variant: secondary
+      method: action_reset
+      visible: "Q(state__in=['Rejected', 'Cancelled'])"
+      groups:
+      - approvals_admin
+  - type: actionButton
+    properties:
+      label: View Record
+      icon: ExternalLink
+      variant: secondary
+      method: action_view_record
+  - type: statusbar
+    name: state
+    properties:
+      widget: StatusBar
+      colors:
+        Pending: orange
+        Approved: green
+        Rejected: red
+        Cancelled: gray
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: record_name
+        properties:
+          widget: Text
+          size: lg
+          fw: "600"
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Request
+      content:
+      - type: field
+        name: model
+        properties:
+          widget: Text
+          readonly: true
+      - type: field
+        name: rule
+        properties:
+          widget: DataCombo
+          readonly: true
+    - type: column
+      span: 6
+      title: Requestor
+      content:
+      - type: field
+        name: requestor
+        properties:
+          widget: DataCombo
+          readonly: true
+  - type: fieldset
+    title: Current Status
+    properties:
+      visible: "Q(state='Pending')"
+    content:
+    - type: row
+      content:
+      - type: column
+        span: 6
+        content:
+        - type: field
+          name: current_level_name
+          properties:
+            widget: Text
+      - type: column
+        span: 6
+        content:
+        - type: field
+          name: approvers_display
+          properties:
+            widget: Text
+  - type: accordion
+    title: Approval History
+    defaultOpen: true
+    content:
+    - type: field
+      name: entries
+      properties:
+        widget: List
+        editable: false
+
+- data_type: UiView
+  name: approval_entry_list_view
+  identifier: approval_entry_list_view
+  type: List
+  model: ApprovalEntry
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: action_date
+      properties:
+        widget: Text
+    - type: field
+      name: level_name
+      properties:
+        widget: Text
+    - type: field
+      name: approver
+      properties:
+        widget: Text
+    - type: field
+      name: action
+      properties:
+        widget: Badge
+        colors:
+          Approved: green
+          Rejected: red
+    - type: field
+      name: comments
+      properties:
+        widget: Text

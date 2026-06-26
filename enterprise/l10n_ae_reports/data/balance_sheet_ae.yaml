@@ -1,0 +1,243 @@
+# =============================================================================
+# UAE STATUTORY STATEMENT OF FINANCIAL POSITION — IFRS (IAS 1)
+# -----------------------------------------------------------------------------
+# DRAFT / SCAFFOLD — review with an accountant before relying on this layout.
+#
+# The UAE mandates IFRS (full IFRS / IFRS for SMEs) for financial reporting, and
+# IFRS-based financial statements underpin UAE Corporate Tax. This is a worked
+# example of shipping a country-specific statutory report as DATA for the
+# configurable reporting engine. It reuses the type-backed AccountGroups defined in
+# the `accounting` module (acc_group_*), so the figures tie exactly to the standard
+# Balance Sheet — only the line LABELS, ORDER and SUBTOTALS follow the IFRS / IAS 1
+# Statement of Financial Position presentation (non-current-first "European" model):
+#
+#   Assets                         Equity and liabilities
+#     Non-current assets             Equity
+#     Current assets                 Non-current liabilities
+#     ──────────────                 Current liabilities
+#     Total assets                   ──────────────────────
+#                                    Total equity and liabilities
+#
+# The accounting identity must hold: Total assets == Total equity and liabilities.
+# (Type-backed groups split every posted account across assets / liabilities / equity
+# with no overlap, and the current-year P&L result sits in equity via the
+# acc_group_retained_earnings group — exactly as in the standard Balance Sheet.)
+#
+# KNOWN CAVEAT — finer line breakdown than the type-backed groups give:
+#   IAS 1 names individual classes within each section (e.g. Property, plant and
+#   equipment; Intangible assets; Inventories; Trade and other receivables; Cash and
+#   cash equivalents; Share capital; Retained earnings; Borrowings; Trade and other
+#   payables). Those are ACCOUNT-LEVEL classifications, not derivable from the generic
+#   account TYPE behind acc_group_*, so this draft presents the IAS 1 SECTION totals
+#   only ("Non-current assets", "Current assets", "Equity", "Non-current liabilities",
+#   "Current liabilities"). To break a section into its IAS 1 named classes, create
+#   account-level AccountGroups (assigning the relevant accounts to each) and switch
+#   those lines' engine from `group` to `accounts`. Until then the section totals are
+#   correct and the statement balances.
+#
+# KNOWN CAVEAT — retained earnings:
+#   acc_group_retained_earnings is the net of the (not-yet-closed) P&L accounts, i.e.
+#   the current-year result. It is presented inside Equity as "Retained earnings
+#   (current year)". Prior-year retained earnings live in the Equity-type accounts
+#   (acc_group_equity_accounts) once the year is closed, exactly as in the standard BS.
+# =============================================================================
+
+- data_type: FinancialReport
+  identifier: ae_report_balance_sheet
+  name: Balance Sheet (UAE Statutory)
+  code: ae_balance_sheet
+  report_kind: Balance Sheet
+  date_mode: As of Date
+  report_format: Tree
+  is_system: true
+  # The fiscal localization this statutory layout belongs to. The curated Balance Sheet
+  # menu resolves to this report for a company whose fiscal_localization is l10n_ae.
+  localization: l10n_ae
+  # Surfaced via the single curated Reports → Balance Sheet menu (the dispatch resolves
+  # it to this statutory variant when the AE pack is installed), so it must NOT
+  # auto-generate its own menu — that would produce a confusing duplicate
+  # "Balance Sheet (UAE Statutory)".
+  show_in_menu: false
+  sequence: 45
+  apply_once: true
+
+# =============================================================================
+# ASSETS  (non-current first, then current — IAS 1 European presentation)
+# =============================================================================
+- data_type: FinancialReportLine
+  identifier: ae_bs_assets
+  report: ae_report_balance_sheet
+  code: assets
+  label: Assets
+  engine: Header
+  style: Header
+  show_total: true
+  sequence: 10
+  is_system: true
+  apply_once: true
+
+# Non-current assets (PP&E, intangibles, long-term investments — see CAVEAT for split)
+- data_type: FinancialReportLine
+  identifier: ae_bs_non_current_assets
+  report: ae_report_balance_sheet
+  parent: ae_bs_assets
+  code: non_current_assets
+  label: Non-current assets
+  engine: Group
+  group: acc_group_non_current_assets
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 10
+  is_system: true
+  apply_once: true
+
+# Current assets (inventories, trade receivables, cash and cash equivalents — see CAVEAT)
+- data_type: FinancialReportLine
+  identifier: ae_bs_current_assets
+  report: ae_report_balance_sheet
+  parent: ae_bs_assets
+  code: current_assets
+  label: Current assets
+  engine: Group
+  group: acc_group_current_assets
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 20
+  is_system: true
+  apply_once: true
+
+# Total assets
+- data_type: FinancialReportLine
+  identifier: ae_bs_total_assets
+  report: ae_report_balance_sheet
+  code: total_assets
+  label: Total assets
+  engine: Formula
+  formula: non_current_assets + current_assets
+  style: Total
+  sequence: 20
+  is_system: true
+  apply_once: true
+
+# =============================================================================
+# EQUITY AND LIABILITIES  (equity, then non-current, then current liabilities)
+# =============================================================================
+- data_type: FinancialReportLine
+  identifier: ae_bs_equity_liabilities
+  report: ae_report_balance_sheet
+  code: equity_liabilities
+  label: Equity and liabilities
+  engine: Header
+  style: Header
+  show_total: true
+  sequence: 30
+  is_system: true
+  apply_once: true
+
+# --- Equity ----------------------------------------------------------------
+# Share capital + reserves (prior-year retained earnings sit here once closed — see CAVEAT)
+- data_type: FinancialReportLine
+  identifier: ae_bs_equity_accounts
+  report: ae_report_balance_sheet
+  parent: ae_bs_equity_liabilities
+  code: equity_accounts
+  label: Equity
+  engine: Group
+  group: acc_group_equity_accounts
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 10
+  is_system: true
+  apply_once: true
+
+# Current-year result (net of not-yet-closed P&L accounts — see CAVEAT)
+- data_type: FinancialReportLine
+  identifier: ae_bs_retained_earnings
+  report: ae_report_balance_sheet
+  parent: ae_bs_equity_liabilities
+  code: retained_earnings
+  label: Retained earnings (current year)
+  engine: Group
+  group: acc_group_retained_earnings
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 20
+  is_system: true
+  apply_once: true
+
+# Total equity
+- data_type: FinancialReportLine
+  identifier: ae_bs_total_equity
+  report: ae_report_balance_sheet
+  parent: ae_bs_equity_liabilities
+  code: total_equity
+  label: Total equity
+  engine: Formula
+  formula: equity_accounts + retained_earnings
+  style: Subtotal
+  sequence: 30
+  is_system: true
+  apply_once: true
+
+# --- Non-current liabilities (long-term borrowings, deferred tax — see CAVEAT) -----
+- data_type: FinancialReportLine
+  identifier: ae_bs_non_current_liabilities
+  report: ae_report_balance_sheet
+  parent: ae_bs_equity_liabilities
+  code: non_current_liabilities
+  label: Non-current liabilities
+  engine: Group
+  group: acc_group_non_current_liabilities
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 40
+  is_system: true
+  apply_once: true
+
+# --- Current liabilities (trade payables, short-term borrowings — see CAVEAT) ------
+- data_type: FinancialReportLine
+  identifier: ae_bs_current_liabilities
+  report: ae_report_balance_sheet
+  parent: ae_bs_equity_liabilities
+  code: current_liabilities
+  label: Current liabilities
+  engine: Group
+  group: acc_group_current_liabilities
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 50
+  is_system: true
+  apply_once: true
+
+# Total liabilities (non-current + current)
+- data_type: FinancialReportLine
+  identifier: ae_bs_total_liabilities
+  report: ae_report_balance_sheet
+  parent: ae_bs_equity_liabilities
+  code: total_liabilities
+  label: Total liabilities
+  engine: Formula
+  formula: non_current_liabilities + current_liabilities
+  style: Subtotal
+  sequence: 60
+  is_system: true
+  apply_once: true
+
+# Total equity and liabilities — must equal Total assets (accounting identity)
+- data_type: FinancialReportLine
+  identifier: ae_bs_total_equity_liabilities
+  report: ae_report_balance_sheet
+  code: total_equity_liabilities
+  label: Total equity and liabilities
+  engine: Formula
+  formula: total_equity + total_liabilities
+  style: Total
+  sequence: 40
+  is_system: true
+  apply_once: true

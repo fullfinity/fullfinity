@@ -1,0 +1,187 @@
+- data_type: UiView
+  name: integration_kanban_view
+  identifier: integration_kanban_view
+  type: Kanban
+  model: Integration
+  arch:
+  - type: row
+    content:
+    - type: field
+      name: image
+      span: 3
+      properties:
+        widget: Image
+        h: 50
+        fit: contain
+    - type: column
+      span: 9
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: Text
+          size: sm
+          fw: '600'
+          style: {}
+      - type: field
+        name: description
+        properties:
+          widget: Text
+          size: sm
+          c: dimmed
+          style: {}
+      - type: row
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: state
+            properties:
+              widget: Badge
+              size: sm
+              style: {}
+              colors:
+                installed: teal
+                enabled: green
+                not installed: grey
+        - type: column
+          span: 6
+          properties:
+            style:
+              textAlign: right
+          content:
+          - type: button
+            properties:
+              widget: Button
+              label: Install
+              size: compact-sm
+              leftSection:
+                icon: Download
+                size: '14'
+              variant: transparent
+              method: install_module
+              visible: Q(state='Not Installed')
+              groups:
+              - core_admin
+- data_type: UiView
+  name: integration_form_view
+  identifier: integration_form_view
+  type: Form
+  model: Integration
+  arch:
+  - type: field
+    name: cron_sync_method
+    properties:
+      visible: false
+  # Hidden, but declared so module-gated visibility conditions in inheriting
+  # views (payment gateway extensions: Q(module__identifier=...)) validate.
+  - type: field
+    name: module
+    properties:
+      visible: false
+  - type: statusbar
+    name: state
+    properties:
+      widget: Badge
+      variant: dot
+      colors:
+        installed: teal
+        enabled: green
+        not installed: grey
+  - type: actionButton
+    properties:
+      label: Install
+      icon: Download
+      variant: primary
+      method: install_module
+      visible: Q(state='Not Installed')
+      groups:
+      - core_admin
+  - type: actionButton
+    properties:
+      label: Enable
+      icon: Check
+      variant: primary
+      method: enable_integration
+      visible: Q(state='Installed')
+      groups:
+      - core_admin
+  - type: actionButton
+    properties:
+      label: Sync Now
+      icon: RotateCw
+      variant: primary
+      method: sync_now
+      visible: Q(state='Enabled') & Q(cron_sync_method__neq='') & Q(cron_sync_method__isnull=False)
+      groups:
+      - core_admin
+  - type: actionButton
+    properties:
+      label: Disable
+      icon: X
+      variant: secondary
+      color: red
+      method: disable_integration
+      visible: Q(state='Enabled')
+      groups:
+      - core_admin
+  - type: row
+    content:
+    - type: column
+      span: 10
+      properties:
+        style:
+          width: 75%
+          maxWidth: 600px
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          nolabel: true
+          size: lg
+          placeholder: Integration Name
+      - type: field
+        name: description
+        properties:
+          widget: Text
+          size: sm
+          nolabel: true
+          c: dimmed
+    - type: column
+      span: 2
+      properties:
+        style:
+          marginLeft: auto
+          justifyItems: end
+        mobileStyle:
+          order: -1
+      content:
+      - type: field
+        name: image
+        properties:
+          widget: ImageInput
+          width: 140
+          height: 140
+          readonly: true
+          nolabel: true
+
+# ---------------- Integration search (filter by category) ----------------
+- data_type: UiView
+  name: integration_search_view
+  identifier: integration_search_view
+  type: Search
+  model: Integration
+  arch:
+  - type: filter
+    identifier: integrations_enabled
+    description: Enabled
+    filter: Q(enabled=True)
+  - type: browsepanel
+    name: integration_category
+    description: Category
+  - type: group
+    identifier: integrations_group_category
+    name: integration_category
+    description: Category

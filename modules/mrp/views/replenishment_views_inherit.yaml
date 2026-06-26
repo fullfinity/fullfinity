@@ -1,0 +1,29 @@
+# Extend Replenishment Rule form to show Manufacture method and BOM field
+- data_type: UiView
+  name: Replenishment Rule Form (Manufacturing)
+  identifier: replenishment_rule_form_view_mrp_ext
+  type: Form
+  model: ReplenishmentRule
+  inherited_view: replenishment_rule_form_view
+  arch:
+    operations:
+    - action: replace
+      target:
+        field: replenish_method
+      value:
+        type: field
+        name: replenish_method
+        properties:
+          widget: SelectCombo
+          visible: true
+    - action: add
+      target:
+        field: replenish_method
+      position: after
+      value:
+        type: field
+        name: manufacturing_bom
+        properties:
+          widget: DataCombo
+          label: Manufacturing BOM
+          visible: Q(replenish_method='Manufacture')

@@ -1,0 +1,187 @@
+- data_type: UiView
+  name: Tax Rule List View
+  identifier: tax_rule_list_view
+  type: List
+  model: TaxRule
+  arch:
+  - reorderable: sequence
+    content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+        label: Name
+        fw: 600
+    - type: field
+      name: country
+      properties:
+        widget: DataCombo
+        label: Country
+    - type: field
+      name: country_group
+      properties:
+        widget: DataCombo
+        label: Country Group
+    - type: field
+      name: auto_apply
+      properties:
+        widget: Checkbox
+        label: Auto
+    - type: field
+      name: company
+      properties:
+        widget: DataCombo
+        label: Company
+        groups:
+        - core_multi_company
+- data_type: UiView
+  name: Tax Rule Form View
+  identifier: tax_rule_form_view
+  type: Form
+  model: TaxRule
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          nolabel: true
+          size: xl
+          fw: 600
+          placeholder: Tax Rule Name
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: General
+      content:
+      - type: field
+        name: company
+        properties:
+          widget: DataCombo
+          required: true
+          groups:
+          - core_multi_company
+  - type: tabs
+    content:
+    - type: tab
+      title: Auto-Apply Rules
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 4
+          content:
+          - type: field
+            name: auto_apply
+            properties:
+              label: Auto Apply
+              widget: Switch
+        - type: column
+          span: 4
+          content:
+          - type: field
+            name: tax_id_required
+            properties:
+              label: Tax ID Required
+              widget: Switch
+      - type: row
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: country
+            properties:
+              widget: DataCombo
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: country_group
+            properties:
+              widget: DataCombo
+    - type: tab
+      title: Tax Mappings
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: tax_mappings
+            properties:
+              widget: List
+              create: true
+              view: tax_rule_tax_list_view
+    - type: tab
+      title: Account Mappings
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: account_mappings
+            properties:
+              widget: List
+              create: true
+              view: tax_rule_account_list_view
+    - type: tab
+      title: Notes
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: notes
+            properties:
+              widget: TextArea
+              nolabel: true
+- data_type: UiView
+  name: Tax Rule Tax Mapping List View
+  identifier: tax_rule_tax_list_view
+  type: List
+  model: TaxRuleTaxMapping
+  arch:
+  - editable: true
+    content:
+    - type: field
+      name: tax_src
+      properties:
+        widget: DataCombo
+        label: Tax on Product
+        required: true
+    - type: field
+      name: tax_dest
+      properties:
+        widget: DataCombo
+        label: Tax to Apply
+- data_type: UiView
+  name: Tax Rule Account Mapping List View
+  identifier: tax_rule_account_list_view
+  type: List
+  model: TaxRuleAccountMapping
+  arch:
+  - editable: true
+    content:
+    - type: field
+      name: account_src
+      properties:
+        widget: DataCombo
+        label: Account on Product
+        required: true
+    - type: field
+      name: account_dest
+      properties:
+        widget: DataCombo
+        label: Account to Use
+        required: true

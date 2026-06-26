@@ -1,0 +1,134 @@
+- data_type: UiView
+  name: transfer_type_list_view
+  identifier: transfer_type_list_view
+  type: List
+  model: TransferType
+  arch:
+  - reorderable: sequence
+    content:
+    - type: field
+      name: name
+    - type: field
+      name: code
+    - type: field
+      name: direction
+      properties:
+        widget: Badge
+        colors:
+          Inbound: green
+          Outbound: blue
+          Internal: violet
+    - type: field
+      name: move_type
+      properties:
+        widget: Badge
+        colors:
+          Receipt: green
+          Delivery: blue
+          Internal: violet
+    - type: field
+      name: warehouse
+      properties:
+        visible_setting: Q(inventory_use_multi_warehouses=True)
+- data_type: UiView
+  name: transfer_type_form_view
+  identifier: transfer_type_form_view
+  type: Form
+  model: TransferType
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          placeholder: Transfer Type Name
+          size: lg
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Identification
+      content:
+      - type: field
+        name: code
+        properties:
+          widget: TextInput
+          placeholder: e.g. IN, OUT, INT
+      - type: field
+        name: sequence
+        properties:
+          widget: NumberInput
+    - type: column
+      span: 6
+      title: Classification
+      content:
+      - type: field
+        name: direction
+        properties:
+          widget: SelectCombo
+      - type: field
+        name: move_type
+        properties:
+          widget: SelectCombo
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: warehouse
+        properties:
+          widget: DataCombo
+          placeholder: All Warehouses
+          visible_setting: Q(inventory_use_multi_warehouses=True)
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: color
+        properties:
+          widget: ColorInput
+  - type: row
+    properties:
+      visible_setting: Q(inventory_use_multi_locations=True)
+    content:
+    - type: column
+      span: 6
+      title: Source
+      content:
+      - type: field
+        name: default_source_location
+        properties:
+          widget: DataCombo
+          placeholder: Default Source
+    - type: column
+      span: 6
+      title: Destination
+      content:
+      - type: field
+        name: default_dest_location
+        properties:
+          widget: DataCombo
+          placeholder: Default Destination
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Backorders
+      content:
+      - type: field
+        name: create_backorder
+        properties:
+          widget: Switch
+    - type: column
+      span: 6
+      title: Reservation
+      content:
+      - type: field
+        name: reservation_policy
+        properties:
+          widget: SelectCombo

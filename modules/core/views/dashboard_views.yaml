@@ -1,0 +1,49 @@
+- depends:
+  - ../security/security.yaml
+  data_type: UiView
+  name: Home Dashboard
+  identifier: home_dashboard_view
+  type: Dashboard
+  model: DashboardPreference
+  arch:
+  - type: row
+    anchor: dashboard_greeting
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: widget
+        widget: Greeting
+        groups:
+        - core_internal
+        properties:
+          title: Welcome
+          showDate: true
+          showIcon: true
+  - type: row
+    anchor: dashboard_core_kpis
+    content:
+    - type: column
+      span: 3
+      content:
+      - type: widget
+        widget: KPICard
+        groups:
+        - core_admin
+        properties:
+          title: Users
+          model: User
+          mode: count
+          filter: (Q(active=True))
+          label: Active Users
+          icon: User
+          color: grape
+- data_type: WindowAction
+  name: Home
+  identifier: home_dashboard_action
+  model: DashboardPreference
+  default_view: home_dashboard_view
+  modes: Dashboard
+  views:
+  - - R
+    - - home_dashboard_view

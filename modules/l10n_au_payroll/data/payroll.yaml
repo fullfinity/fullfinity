@@ -1,0 +1,68 @@
+# Illustrative Australia 2024-25 resident — verify before production.
+- {data_type: TaxBracketTable, identifier: l10n_au_tax, name: Australia PAYG 2024-25, code: au_payg_2024}
+- {data_type: TaxBracket, identifier: l10n_au_tax_1, table: l10n_au_tax, from_amount: 0, to_amount: 18200, rate: 0, sequence: 10}
+- {data_type: TaxBracket, identifier: l10n_au_tax_2, table: l10n_au_tax, from_amount: 18200, to_amount: 45000, rate: 16, sequence: 20}
+- {data_type: TaxBracket, identifier: l10n_au_tax_3, table: l10n_au_tax, from_amount: 45000, to_amount: 135000, rate: 30, sequence: 30}
+- {data_type: TaxBracket, identifier: l10n_au_tax_4, table: l10n_au_tax, from_amount: 135000, to_amount: 190000, rate: 37, sequence: 40}
+- {data_type: TaxBracket, identifier: l10n_au_tax_5, table: l10n_au_tax, from_amount: 190000, to_amount: 0, rate: 45, sequence: 50}
+- {data_type: SalaryStructure, identifier: l10n_au_structure, name: Australia Standard}
+- data_type: SalaryComponent
+  identifier: l10n_au_basic
+  structure: l10n_au_structure
+  name: Salary
+  code: basic
+  component_type: Base
+  amount_type: Code
+  formula: "wage * paid_days / working_days"
+  sequence: 10
+- data_type: SalaryComponent
+  identifier: l10n_au_tax_comp
+  structure: l10n_au_structure
+  name: PAYG Income Tax
+  code: payg
+  component_type: Deduction
+  amount_type: Code
+  formula: "au_payg_2024(wage * 12) / 12"
+  sequence: 20
+- data_type: SalaryComponent
+  identifier: l10n_au_super
+  structure: l10n_au_structure
+  name: Superannuation
+  code: super
+  component_type: Employer Contribution
+  amount_type: Code
+  formula: "wage * paid_days / working_days * 0.115"
+  sequence: 30
+
+# NES redundancy pay: weeks of pay by completed years of service (a step table, not a
+# formula — note it DROPS at 10+ years because long-service leave takes over). A
+# Piecewise table on years_of_service returns the weeks; severance = weeks × weekly
+# pay (monthly × 12 / 52). years_of_service is the tenure input. Illustrative.
+- data_type: TaxBracketTable
+  identifier: l10n_au_redundancy_weeks
+  name: Australia NES Redundancy Weeks
+  code: au_redundancy_weeks
+  mode: Piecewise
+- {data_type: TaxBracket, identifier: l10n_au_rw_1, table: l10n_au_redundancy_weeks, from_amount: 0, to_amount: 1, formula: "0", sequence: 10}
+- {data_type: TaxBracket, identifier: l10n_au_rw_2, table: l10n_au_redundancy_weeks, from_amount: 1, to_amount: 2, formula: "4", sequence: 20}
+- {data_type: TaxBracket, identifier: l10n_au_rw_3, table: l10n_au_redundancy_weeks, from_amount: 2, to_amount: 3, formula: "6", sequence: 30}
+- {data_type: TaxBracket, identifier: l10n_au_rw_4, table: l10n_au_redundancy_weeks, from_amount: 3, to_amount: 4, formula: "7", sequence: 40}
+- {data_type: TaxBracket, identifier: l10n_au_rw_5, table: l10n_au_redundancy_weeks, from_amount: 4, to_amount: 5, formula: "8", sequence: 50}
+- {data_type: TaxBracket, identifier: l10n_au_rw_6, table: l10n_au_redundancy_weeks, from_amount: 5, to_amount: 6, formula: "10", sequence: 60}
+- {data_type: TaxBracket, identifier: l10n_au_rw_7, table: l10n_au_redundancy_weeks, from_amount: 6, to_amount: 7, formula: "11", sequence: 70}
+- {data_type: TaxBracket, identifier: l10n_au_rw_8, table: l10n_au_redundancy_weeks, from_amount: 7, to_amount: 8, formula: "13", sequence: 80}
+- {data_type: TaxBracket, identifier: l10n_au_rw_9, table: l10n_au_redundancy_weeks, from_amount: 8, to_amount: 9, formula: "14", sequence: 90}
+- {data_type: TaxBracket, identifier: l10n_au_rw_10, table: l10n_au_redundancy_weeks, from_amount: 9, to_amount: 10, formula: "16", sequence: 100}
+- {data_type: TaxBracket, identifier: l10n_au_rw_11, table: l10n_au_redundancy_weeks, from_amount: 10, to_amount: 0, formula: "12", sequence: 110}
+- data_type: SalaryStructure
+  identifier: l10n_au_redundancy_structure
+  name: Australia NES Redundancy
+- data_type: SalaryComponent
+  identifier: l10n_au_redundancy_component
+  structure: l10n_au_redundancy_structure
+  name: Redundancy Pay
+  code: redundancy
+  component_type: Allowance
+  amount_type: Code
+  formula: "au_redundancy_weeks(years_of_service) * wage * 12 / 52"
+  sequence: 10

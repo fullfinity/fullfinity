@@ -1,0 +1,230 @@
+- data_type: UiView
+  name: applicant_kanban_view
+  identifier: applicant_kanban_view
+  type: Kanban
+  model: Applicant
+  arch:
+  - drag_fields:
+    - stage
+    type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: Text
+          size: sm
+          fw: '600'
+      - type: field
+        name: job_position
+        properties:
+          widget: Text
+          size: sm
+          c: dimmed
+      - type: field
+        name: email
+        properties:
+          widget: Text
+          size: sm
+          c: dimmed
+      - type: field
+        name: rating
+        properties:
+          widget: Rating
+
+- data_type: UiView
+  name: applicant_list_view
+  identifier: applicant_list_view
+  type: List
+  model: Applicant
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: applicant_ref
+      properties:
+        label: Reference
+    - type: field
+      name: name
+      properties:
+        label: Applicant
+    - type: field
+      name: job_position
+      properties:
+        label: Position
+    - type: field
+      name: stage
+      properties:
+        widget: Badge
+        label: Stage
+    - type: field
+      name: email
+      properties:
+        label: Email
+    - type: field
+      name: rating
+      properties:
+        widget: Rating
+        label: Rating
+
+- data_type: UiView
+  name: applicant_search_view
+  identifier: applicant_search_view
+  type: Search
+  model: Applicant
+  arch:
+  - type: browsepanel
+    name: job_position
+    description: Position
+  - type: browsepanel
+    name: stage
+    description: Stage
+  - type: browsepanel
+    name: source
+    description: Source
+
+- depends:
+  - interview_scorecard_views
+  data_type: UiView
+  name: applicant_form_view
+  identifier: applicant_form_view
+  type: Form
+  model: Applicant
+  arch:
+  - type: actionButton
+    properties:
+      label: Schedule Interview
+      icon: CalendarPlus
+      variant: secondary
+      method: action_schedule_interview
+      visible: Q(linked_employee__isnull=True)
+  - type: actionButton
+    properties:
+      label: Request Scorecards
+      icon: ClipboardList
+      variant: secondary
+      method: action_request_scorecards
+      visible: Q(linked_employee__isnull=True)
+  - type: actionButton
+    properties:
+      label: Hire
+      icon: UserCheck
+      variant: primary
+      method: action_create_employee
+      visible: Q(linked_employee__isnull=True)
+  - type: statusbar
+    name: stage
+    properties:
+      widget: Badge
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          size: lg
+          placeholder: Applicant Name
+          required: true
+      - type: field
+        name: applicant_ref
+        properties:
+          widget: TextInput
+          nolabel: true
+          placeholder: Reference
+          readonly: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Application
+      content:
+      - type: field
+        name: job_position
+        properties:
+          widget: DataCombo
+          label: Job Position
+      - type: field
+        name: stage
+        properties:
+          widget: DataCombo
+          label: Stage
+      - type: field
+        name: source
+        properties:
+          widget: SelectCombo
+          label: Source
+      - type: field
+        name: recruiter
+        properties:
+          widget: DataCombo
+          label: Recruiter
+      - type: field
+        name: rating
+        properties:
+          widget: Rating
+          label: Evaluation
+      - type: field
+        name: avg_score
+        properties:
+          widget: NumberInput
+          label: Avg Interview Score
+          readonly: true
+    - type: column
+      span: 6
+      title: Candidate
+      content:
+      - type: field
+        name: email
+        properties:
+          widget: TextInput
+          label: Email
+          leftSection:
+            type: icon
+            value: Mail
+      - type: field
+        name: phone
+        properties:
+          widget: TextInput
+          label: Phone
+          leftSection:
+            type: icon
+            value: Phone
+      - type: field
+        name: expected_salary
+        properties:
+          widget: Monetary
+          label: Expected Salary
+      - type: field
+        name: availability
+        properties:
+          widget: TextInput
+          label: Availability
+      - type: field
+        name: linked_employee
+        properties:
+          widget: DataCombo
+          label: Hired Employee
+          readonly: true
+  - type: tabs
+    content:
+    - type: tab
+      title: CV / Resume
+      content:
+      - type: field
+        name: cv
+        properties:
+          widget: FileInput
+          nolabel: true
+    - type: tab
+      title: Scorecards
+      content:
+      - type: field
+        name: scorecards
+        properties:
+          widget: List
+          view: interview_scorecard_list_view

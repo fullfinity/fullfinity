@@ -1,0 +1,343 @@
+- data_type: UiView
+  name: Bank Statement List View
+  identifier: bank_statement_list_view
+  type: List
+  model: BankStatement
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: name
+      properties:
+        fw: 600
+    - type: field
+      name: journal
+    - type: field
+      name: date_from
+    - type: field
+      name: date_to
+    - type: field
+      name: opening_balance
+    - type: field
+      name: closing_balance
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        colors:
+          Draft: orange
+          Processing: blue
+          Reconciled: green
+        variant: outline
+
+- data_type: UiView
+  name: Bank Statement Form View
+  identifier: bank_statement_form_view
+  type: Form
+  model: BankStatement
+  arch:
+  - type: actionButton
+    properties:
+      label: Start Processing
+      icon: Play
+      variant: primary
+      method: action_start_processing
+      visible: "Q(state='Draft')"
+  - type: actionButton
+    properties:
+      label: Mark Reconciled
+      icon: Check
+      variant: primary
+      method: action_mark_reconciled
+      visible: "Q(state='Processing')"
+  - type: actionButton
+    properties:
+      label: Reset to Draft
+      icon: RefreshCw
+      variant: secondary
+      method: action_reset_to_draft
+      visible: "Q(state__neq='Draft')"
+  - type: statusbar
+    name: state
+    properties:
+      colors:
+        Draft: orange
+        Processing: blue
+        Reconciled: green
+      widget: Badge
+      variant: dot
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          nolabel: true
+          size: xl
+          placeholder: Statement Reference
+          readonly: "Q(state__neq='Draft')"
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: journal
+        properties:
+          widget: DataCombo
+          label: Bank/Cash Account
+          required: true
+          readonly: "Q(state__neq='Draft')"
+      - type: field
+        name: currency
+        properties:
+          widget: DataCombo
+          label: Currency
+          readonly: "Q(state__neq='Draft')"
+      - type: field
+        name: company
+        properties:
+          widget: DataCombo
+          label: Company
+          groups:
+          - core_multi_company
+          readonly: "Q(state__neq='Draft')"
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: date_from
+        properties:
+          widget: DatePickerInput
+          label: Start Date
+          required: true
+          readonly: "Q(state__neq='Draft')"
+      - type: field
+        name: date_to
+        properties:
+          widget: DatePickerInput
+          label: End Date
+          required: true
+          readonly: "Q(state__neq='Draft')"
+  - type: row
+    content:
+    - type: column
+      span: 4
+      content:
+      - type: field
+        name: opening_balance
+        properties:
+          widget: Monetary
+          label: Opening Balance
+          readonly: "Q(state__neq='Draft')"
+    - type: column
+      span: 4
+      content:
+      - type: field
+        name: closing_balance
+        properties:
+          widget: Monetary
+          label: Closing Balance
+          readonly: "Q(state__neq='Draft')"
+    - type: column
+      span: 4
+      content:
+      - type: field
+        name: computed_balance
+        properties:
+          widget: Monetary
+          label: Computed Balance
+          readonly: true
+  - type: tabs
+    content:
+    - type: tab
+      title: Statement Lines
+      content:
+      - type: field
+        name: lines
+        properties:
+          widget: List
+          editable: true
+          view: bank_statement_line_embedded_list_view
+
+- data_type: UiView
+  name: Bank Statement Line Embedded List View
+  identifier: bank_statement_line_embedded_list_view
+  type: List
+  model: BankStatementLine
+  arch:
+  - editable: true
+    content:
+    - type: field
+      name: date
+      properties:
+        widget: DatePickerInput
+    - type: field
+      name: description
+      properties:
+        widget: TextInput
+    - type: field
+      name: reference
+      properties:
+        widget: TextInput
+    - type: field
+      name: amount
+      properties:
+        widget: Monetary
+        fw: 600
+    - type: field
+      name: contact
+      properties:
+        widget: DataCombo
+    - type: field
+      name: account
+      properties:
+        widget: DataCombo
+        label: Category
+    - type: field
+      name: status
+      properties:
+        widget: Badge
+        colors:
+          Unmatched: orange
+          Matched: green
+        variant: outline
+
+- data_type: UiView
+  name: Bank Statement Line List View
+  identifier: bank_statement_line_list_view
+  type: List
+  model: BankStatementLine
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: statement
+    - type: field
+      name: date
+    - type: field
+      name: description
+    - type: field
+      name: reference
+    - type: field
+      name: amount
+      properties:
+        fw: 600
+    - type: field
+      name: contact
+    - type: field
+      name: account
+    - type: field
+      name: payment
+    - type: field
+      name: status
+      properties:
+        widget: Badge
+        colors:
+          Unmatched: orange
+          Matched: green
+        variant: outline
+
+- data_type: UiView
+  name: Bank Statement Line Form View
+  identifier: bank_statement_line_form_view
+  type: Form
+  model: BankStatementLine
+  arch:
+  - type: actionButton
+    properties:
+      label: Post
+      icon: Check
+      variant: primary
+      method: action_post
+      visible: "Q(status='Unmatched')"
+  - type: actionButton
+    properties:
+      label: Unmatch
+      icon: X
+      variant: secondary
+      color: red
+      method: action_unmatch
+      visible: "Q(status='Matched')"
+  - type: statusbar
+    name: status
+    properties:
+      colors:
+        Unmatched: orange
+        Matched: green
+      widget: Badge
+      variant: dot
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: statement
+        properties:
+          widget: DataCombo
+          label: Statement
+          required: true
+      - type: field
+        name: date
+        properties:
+          widget: DatePickerInput
+          label: Date
+          required: true
+      - type: field
+        name: description
+        properties:
+          widget: TextInput
+          label: Description
+      - type: field
+        name: reference
+        properties:
+          widget: TextInput
+          label: Reference
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: amount
+        properties:
+          widget: Monetary
+          label: Amount
+          required: true
+      - type: field
+        name: currency
+        properties:
+          widget: DataCombo
+          label: Currency
+      - type: field
+        name: contact
+        properties:
+          widget: DataCombo
+          label: Contact
+      - type: field
+        name: account
+        properties:
+          widget: DataCombo
+          label: Category
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: payment
+        properties:
+          widget: DataCombo
+          label: Matched Payment
+          readonly: true
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: entry
+        properties:
+          widget: DataCombo
+          label: Journal Entry
+          readonly: true

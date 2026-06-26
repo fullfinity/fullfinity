@@ -1,0 +1,163 @@
+- data_type: WindowAction
+  name: Purchase Setup
+  identifier: configuration_purchase_setup_action
+  model: Configuration
+  default_view: configuration_form_view
+  modes: Form
+  action_ctx:
+    default_tab: purchase
+  views:
+  - - R
+    - - configuration_form_view
+- depends: purchase_order_views
+  data_type: WindowAction
+  name: Requests for Quotation
+  identifier: purchase_rfq_action
+  model: PurchaseOrder
+  default_view: purchase_rfq_list_view
+  modes: List, Form, Kanban
+  action_ctx:
+    form_identifier: purchase_order_form_view
+    stats:
+    - type: stat
+      name: total
+      properties:
+        widget: trend
+        label: Open Value
+        aggregate: sum
+        format: currency
+        date_field: date
+        filter: Q(state__in=['RFQ','Sent'])
+    - type: stat
+      properties:
+        widget: progress
+        label: Awaiting Response
+        scope: Q(state__in=['RFQ','Sent'])
+        filter: Q(state='Sent')
+        color: green
+    - type: stat
+      name: total
+      properties:
+        widget: trend
+        label: Avg RFQ Value
+        aggregate: avg
+        format: currency
+        date_field: date
+    - type: stat
+      properties:
+        widget: aging
+        label: RFQ Age
+        date_field: expected_date
+        filter: Q(state__in=['RFQ','Sent'])
+  views:
+  - - R
+    - - purchase_rfq_list_view
+      - purchase_order_form_view
+      - purchase_order_kanban_view
+  search_view: purchase_order_search_view
+- depends: purchase_order_views
+  data_type: WindowAction
+  name: Purchase Orders
+  identifier: purchase_order_action
+  model: PurchaseOrder
+  default_view: purchase_order_list_view
+  modes: List, Form, Kanban
+  global_filter: Q(state__in=['Purchase Order','Done'])
+  action_ctx:
+    form_identifier: purchase_order_form_view
+    stats:
+    - type: stat
+      name: total
+      properties:
+        widget: trend
+        label: Spend
+        aggregate: sum
+        format: currency
+        date_field: date
+        filter: Q(state__in=['Purchase Order','Done'])
+    - type: stat
+      properties:
+        widget: progress
+        label: To Bill
+        scope: Q(state='Purchase Order')
+        filter: Q(bill_status='To Bill')
+        color: orange
+    - type: stat
+      properties:
+        widget: progress
+        label: To Receive
+        scope: Q(state='Purchase Order')
+        filter: Q(receipt_status__in=['To Receive','Partially Received'])
+        color: blue
+    - type: stat
+      name: total
+      properties:
+        widget: trend
+        label: Avg Order Value
+        aggregate: avg
+        format: currency
+        date_field: date
+        filter: Q(state__in=['Purchase Order','Done'])
+  views:
+  - - R
+    - - purchase_order_list_view
+      - purchase_order_form_view
+      - purchase_order_kanban_view
+  search_view: purchase_order_search_view
+- depends: reports_views
+  data_type: WindowAction
+  name: Purchase Analysis
+  identifier: purchase_reports_action
+  model: PurchaseOrderLine
+  default_view: purchase_reports_pivot_view
+  modes: Pivot, Chart
+  action_ctx:
+    default_groups:
+    - purchase_reports_product
+    default_filters:
+    - purchase_reports_confirmed
+  views:
+  - - R
+    - - purchase_reports_pivot_view
+      - purchase_reports_chart_view
+  search_view: purchase_reports_search_view
+  global_filter: (Q(display_type__eq='Product'))
+- depends: purchase_return_views
+  data_type: WindowAction
+  name: Returns
+  identifier: purchase_return_action
+  model: PurchaseReturn
+  default_view: purchase_return_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: purchase_return_form_view
+  views:
+  - - R
+    - - purchase_return_list_view
+      - purchase_return_form_view
+- depends: purchase_requisition_views
+  data_type: WindowAction
+  name: Requisitions
+  identifier: purchase_requisition_action
+  model: PurchaseRequisition
+  default_view: purchase_requisition_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: purchase_requisition_form_view
+  views:
+  - - R
+    - - purchase_requisition_list_view
+      - purchase_requisition_form_view
+- depends: purchase_agreement_views
+  data_type: WindowAction
+  name: Agreements
+  identifier: purchase_agreement_action
+  model: PurchaseAgreement
+  default_view: purchase_agreement_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: purchase_agreement_form_view
+  views:
+  - - R
+    - - purchase_agreement_list_view
+      - purchase_agreement_form_view

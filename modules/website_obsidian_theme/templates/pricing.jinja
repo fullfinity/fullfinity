@@ -1,0 +1,75 @@
+{#- Obsidian Theme: Pricing - Light/Dark mode support -#}
+
+<section class="section-pricing" style="background: var(--theme-background); padding: 5rem 0;">
+    <div class="container">
+        {% if settings.heading or settings.subheading %}
+        <div class="text-center mb-5" data-animate>
+            {% if settings.eyebrow %}
+            <p style="font-size: 0.75rem; font-weight: 500; letter-spacing: 0.1em; text-transform: uppercase; color: var(--theme-text_muted); margin-bottom: 1rem;">
+                {{ settings.eyebrow }}
+            </p>
+            {% endif %}
+
+            {% if settings.heading %}
+            <h2 style="font-size: 2rem; font-weight: 500; letter-spacing: -0.02em; color: var(--theme-heading_color); margin-bottom: 0.5rem;">
+                {{ settings.heading }}
+            </h2>
+            {% endif %}
+
+            {% if settings.subheading %}
+            <p style="font-size: 1rem; color: var(--theme-text_muted); max-width: 480px; margin: 0 auto;">
+                {{ settings.subheading }}
+            </p>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        <div class="row g-4 justify-content-center" data-animate data-delay="100">
+            {% for plan in settings.plans or [] %}
+            <div class="col-md-6 col-lg-4">
+                <div class="pricing-card{% if plan.featured %} featured{% endif %}" style="height: 100%; padding: 2rem; background: {% if plan.featured %}var(--theme-surface-hover){% else %}var(--theme-surface){% endif %}; border: 1px solid {% if plan.featured %}var(--theme-border-hover){% else %}var(--theme-border){% endif %}; border-radius: 8px; position: relative;">
+                    {% if plan.featured %}
+                    <div class="pricing-badge" style="position: absolute; top: -10px; left: 50%; transform: translateX(-50%); padding: 0.25rem 0.75rem; background: var(--theme-btn-secondary-bg); border: 1px solid var(--theme-border-hover); border-radius: 4px; font-size: 0.6875rem; font-weight: 500; text-transform: uppercase; letter-spacing: 0.05em; color: var(--theme-text);">
+                        Popular
+                    </div>
+                    {% endif %}
+
+                    <h4 class="pricing-name" style="font-size: 1rem; font-weight: 500; color: var(--theme-heading_color); margin-bottom: 0.25rem;">
+                        {{ plan.name }}
+                    </h4>
+
+                    {% if plan.description %}
+                    <p class="pricing-description" style="font-size: 0.8125rem; color: var(--theme-text_muted); margin-bottom: 1.5rem;">
+                        {{ plan.description }}
+                    </p>
+                    {% endif %}
+
+                    <div style="margin-bottom: 1.5rem;">
+                        <span class="pricing-amount" style="font-size: 2.5rem; font-weight: 500; color: var(--theme-heading_color); letter-spacing: -0.02em;">{{ plan.price }}</span>
+                        {% if plan.period %}
+                        <span class="pricing-period" style="font-size: 0.875rem; color: var(--theme-text_muted);">/{{ plan.period }}</span>
+                        {% endif %}
+                    </div>
+
+                    {% if plan.features %}
+                    <ul class="pricing-features" style="list-style: none; padding: 0; margin: 0 0 1.5rem 0;">
+                        {% for feature in plan.features or [] %}
+                        <li style="display: flex; align-items: flex-start; gap: 0.5rem; padding: 0.375rem 0; font-size: 0.8125rem; color: var(--theme-text);">
+                            <svg class="check-icon" width="14" height="14" viewBox="0 0 16 16" fill="var(--theme-text_muted)" style="flex-shrink: 0; margin-top: 2px;"><path d="M13.854 3.646a.5.5 0 0 1 0 .708l-7 7a.5.5 0 0 1-.708 0l-3.5-3.5a.5.5 0 1 1 .708-.708L6.5 10.293l6.646-6.647a.5.5 0 0 1 .708 0z"/></svg>
+                            {{ feature.text }}
+                        </li>
+                        {% endfor %}
+                    </ul>
+                    {% endif %}
+
+                    {% if plan.button_text %}
+                    <a href="{{ plan.button_link or '#' }}" class="btn {% if plan.featured %}btn-primary{% else %}btn-outline-primary{% endif %}" style="display: block; text-align: center; width: 100%;">
+                        {{ plan.button_text }}
+                    </a>
+                    {% endif %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</section>

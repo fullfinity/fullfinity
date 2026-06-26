@@ -1,0 +1,107 @@
+- data_type: UiView
+  name: bom_list_view
+  identifier: bom_list_view
+  type: List
+  model: Bom
+  arch:
+  - content:
+    - type: field
+      name: product
+    - type: field
+      name: product_variant
+      properties:
+        visible_setting: Q(product_use_variants=True)
+    - type: field
+      name: quantity
+    - type: field
+      name: uom
+- data_type: UiView
+  name: bom_form_view
+  identifier: bom_form_view
+  type: Form
+  model: Bom
+  arch:
+  - type: field
+    name: type
+    properties:
+      widget: Radio
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: product
+        properties:
+          widget: DataCombo
+          placeholder: Select Product
+      - type: field
+        name: product_variant
+        properties:
+          widget: DataCombo
+          placeholder: All Variants
+          filter: Q(product=product)
+          visible_setting: Q(product_use_variants=True)
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: quantity
+        properties:
+          widget: NumberInput
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: uom
+        properties:
+          widget: DataCombo
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+  - type: row
+    content:
+    - type: column
+      span: 12
+      title: Components
+      content:
+      - type: field
+        name: lines
+        properties:
+          widget: List
+          editable: true
+          view: bom_line_inline_list_view
+- data_type: UiView
+  name: bom_search_view
+  identifier: bom_search_view
+  type: Search
+  model: Bom
+  arch: []
+- data_type: UiView
+  name: bom_line_inline_list_view
+  identifier: bom_line_inline_list_view
+  type: List
+  model: BomLine
+  arch:
+  - editable: true
+    reorderable: sequence
+    content:
+    - type: field
+      name: component_variant
+      properties:
+        widget: DataCombo
+    - type: field
+      name: quantity
+      properties:
+        widget: NumberInput
+    - type: field
+      name: product_uom_category
+      properties:
+        visible: false
+    - type: field
+      name: uom
+      properties:
+        widget: DataCombo
+        filter: Q(category=product_uom_category)

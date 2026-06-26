@@ -1,0 +1,224 @@
+# Helpdesk Ticket - List View
+- data_type: UiView
+  name: helpdesk_ticket_list_view
+  identifier: helpdesk_ticket_list_view
+  type: List
+  model: HelpdeskTicket
+  arch:
+  - content:
+    - type: field
+      name: name
+    - type: field
+      name: contact
+    - type: field
+      name: team
+    - type: field
+      name: stage
+      properties:
+        widget: Badge
+    - type: field
+      name: priority
+      properties:
+        widget: Badge
+        colors:
+          Low: gray
+          Medium: blue
+          High: orange
+          Urgent: red
+    - type: field
+      name: assigned_user
+    - type: field
+      name: active
+      properties:
+        widget: Switch
+
+# Helpdesk Ticket - Kanban (pipeline)
+- data_type: UiView
+  name: helpdesk_ticket_kanban_view
+  identifier: helpdesk_ticket_kanban_view
+  type: Kanban
+  model: HelpdeskTicket
+  arch:
+  - drag_fields:
+    - stage
+    type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: Text
+          size: sm
+          fw: '600'
+      - type: field
+        name: contact
+        properties:
+          widget: Text
+          label: Customer
+          size: xs
+          c: dimmed
+      - type: row
+        content:
+        - type: field
+          name: priority
+          properties:
+            widget: Badge
+            colors:
+              Low: gray
+              Medium: blue
+              High: orange
+              Urgent: red
+        - type: field
+          name: assigned_user
+          properties:
+            widget: Text
+            size: xs
+
+# Helpdesk Ticket - Form View
+- data_type: UiView
+  name: helpdesk_ticket_form_view
+  identifier: helpdesk_ticket_form_view
+  type: Form
+  model: HelpdeskTicket
+  arch:
+  - type: statusbar
+    name: stage
+    properties:
+      widget: Badge
+      variant: dot
+      editable: true
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          size: lg
+          placeholder: Ticket subject
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Customer
+      content:
+      - type: field
+        name: contact
+        properties:
+          widget: DataCombo
+      - type: field
+        name: email
+        properties:
+          widget: TextInput
+      - type: field
+        name: phone
+        properties:
+          widget: TextInput
+    - type: column
+      span: 6
+      title: Assignment
+      content:
+      - type: field
+        name: team
+        properties:
+          widget: DataCombo
+      - type: field
+        name: assigned_user
+        properties:
+          widget: DataCombo
+      - type: field
+        name: priority
+        properties:
+          widget: SelectCombo
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Classification
+      content:
+      - type: field
+        name: ticket_type
+        properties:
+          widget: DataCombo
+      - type: field
+        name: tags
+        properties:
+          widget: MultiCombo
+      - type: field
+        name: channel
+        properties:
+          widget: SelectCombo
+    - type: column
+      span: 6
+      title: Details
+      content:
+      - type: field
+        name: company
+        properties:
+          widget: DataCombo
+      - type: field
+        name: closed_at
+        properties:
+          readonly: true
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: description
+        properties:
+          widget: TextArea
+
+# Helpdesk Ticket - Search (drives the Browse panel: Filter By + Organize By group-bys).
+# default_groups in the action references one of the `type: group` identifiers below.
+- data_type: UiView
+  name: helpdesk_ticket_search_view
+  identifier: helpdesk_ticket_search_view
+  type: Search
+  model: HelpdeskTicket
+  arch:
+  - type: filter
+    identifier: my_tickets_filter
+    description: My Tickets
+    filter: (Q(assigned_user__id=uid))
+  - type: filter
+    identifier: unassigned_tickets_filter
+    description: Unassigned
+    filter: (Q(assigned_user__isnull=True))
+  - type: filter
+    identifier: open_tickets_filter
+    description: Open
+    filter: (Q(stage__is_close=False))
+  - type: filter
+    identifier: closed_tickets_filter
+    description: Closed
+    filter: (Q(stage__is_close=True))
+  - type: filter
+    identifier: urgent_tickets_filter
+    description: Urgent
+    filter: (Q(priority='Urgent'))
+  - name: stage
+    description: Stage
+    identifier: helpdesk_group_stage
+    type: group
+  - name: team
+    description: Team
+    identifier: helpdesk_group_team
+    type: group
+  - name: priority
+    description: Priority
+    identifier: helpdesk_group_priority
+    type: group
+  - name: assigned_user
+    description: Assigned To
+    identifier: helpdesk_group_assignee
+    type: group
+  - name: channel
+    description: Channel
+    identifier: helpdesk_group_channel
+    type: group

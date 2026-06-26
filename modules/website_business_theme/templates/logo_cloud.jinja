@@ -1,0 +1,64 @@
+{# Logo Cloud - Business Theme #}
+{%- set tv = theme_variables or {} -%}
+{%- set heading_color = tv.heading_color or '#1f2937' -%}
+{%- set text_muted = tv.text_muted or '#6b7280' -%}
+{%- set border_color = tv.border or '#e5e7eb' -%}
+<section class="section-logos py-5" style="background: #fff;">
+    <div class="container py-4">
+        {% if settings.heading or settings.subheading %}
+        <div class="text-center mb-5">
+            {% if settings.heading %}
+            <p class="text-uppercase fw-semibold small mb-2" style="color: {{ text_muted }}; letter-spacing: 0.1em;">{{ settings.heading }}</p>
+            {% endif %}
+            {% if settings.subheading %}
+            <p class="mb-0" style="color: #9ca3af; font-size: 0.9rem;">{{ settings.subheading }}</p>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        <div class="row g-4 g-lg-5 align-items-center justify-content-center">
+            {% for logo in settings.logos or [] %}
+            <div class="col-4 col-md-3 col-lg-2 text-center">
+                <div class="p-3" style="opacity: 0.6; filter: grayscale(100%); transition: all 0.3s ease;">
+                    {% if logo.image %}
+                    <img src="{{ logo.image }}" alt="{{ logo.name or '' }}" class="img-fluid" style="max-height: 48px;">
+                    {% else %}
+                    {# Placeholder logo with icon and name #}
+                    <div class="d-flex align-items-center justify-content-center gap-2">
+                        {% if logo.icon %}
+                        <i class="bi bi-{{ logo.icon }}" style="font-size: 1.75rem; color: #374151;"></i>
+                        {% else %}
+                        <i class="bi bi-building" style="font-size: 1.75rem; color: #374151;"></i>
+                        {% endif %}
+                        {% if logo.name %}
+                        <span class="fw-bold" style="color: #374151; font-size: 1.1rem;">{{ logo.name }}</span>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+
+        {# Optional stats below logos #}
+        {% if settings.show_stats %}
+        <div class="row g-4 mt-5 pt-4 text-center" style="border-top: 1px solid {{ border_color }};">
+            {% for stat in settings.stats or [] %}
+            <div class="col-6 col-md-3">
+                <div class="fw-bold mb-1" style="color: {{ heading_color }}; font-size: 2rem;">{{ stat.value }}</div>
+                <div style="color: {{ text_muted }}; font-size: 0.875rem;">{{ stat.label }}</div>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+    </div>
+</section>
+
+<style>
+.section-logos .col-4:hover > div,
+.section-logos .col-md-3:hover > div,
+.section-logos .col-lg-2:hover > div {
+    opacity: 1 !important;
+    filter: grayscale(0%) !important;
+}
+</style>

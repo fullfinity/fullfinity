@@ -1,0 +1,66 @@
+# Add a Billing section to the ticket form: service product + rate + contract, the logged
+# time, and the "Create Invoice" action.
+- data_type: UiView
+  name: helpdesk_ticket_form_billing
+  identifier: helpdesk_ticket_form_billing
+  type: Form
+  model: HelpdeskTicket
+  inherited_view: helpdesk_ticket_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        type: field
+        name: description
+      position: after
+      value:
+        type: row
+        content:
+        - type: column
+          span: 6
+          title: Billing
+          content:
+          - type: field
+            name: contract
+            properties:
+              widget: DataCombo
+          - type: field
+            name: service_product
+            properties:
+              widget: DataCombo
+          - type: field
+            name: rate_per_hour
+            properties:
+              widget: NumberInput
+        - type: column
+          span: 6
+          title: Logged Time
+          content:
+          - type: field
+            name: billable_hours
+            properties:
+              widget: NumberInput
+              readonly: true
+          - type: actionButton
+            properties:
+              label: Create Invoice
+              icon: bi-receipt
+              action: action_create_invoice
+              variant: primary
+    - action: add
+      target:
+        type: field
+        name: description
+      position: after
+      value:
+        type: row
+        content:
+        - type: column
+          span: 12
+          title: Timesheets
+          content:
+          - type: field
+            name: timesheets
+            properties:
+              widget: List
+              view: helpdesk_timesheet_inline_list

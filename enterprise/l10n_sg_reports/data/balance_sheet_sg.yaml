@@ -1,0 +1,251 @@
+# =============================================================================
+# SINGAPORE STATUTORY STATEMENT OF FINANCIAL POSITION — SFRS / IAS 1 (SFRS(I) 1-1)
+# -----------------------------------------------------------------------------
+# DRAFT / SCAFFOLD — review with an accountant before relying on this layout.
+#
+# A worked example of shipping the country-specific statutory Balance Sheet
+# (IAS 1 calls it the "Statement of Financial Position") as DATA for the
+# configurable reporting engine. It reuses the type-backed AccountGroups defined
+# in the `accounting` module (acc_group_*), so the figures tie exactly to the
+# standard Balance Sheet — only the line LABELS and ORDER follow the SFRS / IAS 1
+# presentation. SFRS closely follows IFRS (IAS 1 / SFRS(I) 1-1).
+#
+# PRESENTATION ORDER (IAS 1 §54-60 — the common IFRS "non-current first" form):
+#   Assets:        Non-current assets → Current assets → Total assets
+#   Equity and liabilities:
+#                  Equity → Non-current liabilities → Current liabilities
+#                  → Total equity and liabilities
+# The accounting identity therefore holds as:
+#   Total assets == Total equity and liabilities
+# i.e. (non-current assets + current assets)
+#      == (equity + retained earnings) + (non-current + current liabilities).
+#
+# SIGN CONVENTION (matches the generic report_balance_sheet and the AccountGroups):
+#   Asset groups      → "Debit - Credit"   (assets are debit-normal)
+#   Liability groups  → "Credit - Debit"   (liabilities are credit-normal)
+#   Equity groups     → "Credit - Debit"   (equity is credit-normal)
+#
+# STRUCTURE NOTE — subtotals/totals are TOP-LEVEL (no parent), the two `header`
+# lines roll up only their type-backed `group` children. Nesting a formula
+# subtotal under a header would make the header's own sum double-count it, so
+# Total assets / Total equity / Total liabilities / Total equity and liabilities
+# are standalone formula lines rendered in sequence order after their section.
+#
+# KNOWN CAVEAT — line items finer than the type-backed groups:
+#   IAS 1 §54 enumerates individual face line items (e.g. Property, plant and
+#   equipment; Intangible assets; Inventories; Trade and other receivables; Cash
+#   and cash equivalents; Trade and other payables; Borrowings; Provisions;
+#   Deferred tax). Those are ACCOUNT-LEVEL classifications, not derivable from the
+#   generic account TYPE, so this draft presents the type-backed roll-ups
+#   ("Current assets", "Non-current assets", etc.). The totals are correct; to
+#   itemise the face of the statement, create account-level AccountGroups and
+#   switch the relevant lines' engine from `group` to `accounts`.
+#
+# KNOWN CAVEAT — Equity split (share capital vs reserves vs retained earnings):
+#   IAS 1 presents share capital, reserves and retained earnings separately.
+#   acc_group_equity_accounts is the type-backed "Equity" roll-up and
+#   acc_group_retained_earnings is the current-year earnings (the un-closed P&L,
+#   reproducing the standard Balance Sheet's computed retained earnings). A finer
+#   share-capital / reserves split is an account-level classification — same
+#   remedy as above.
+# =============================================================================
+
+- data_type: FinancialReport
+  identifier: sg_report_balance_sheet
+  name: Balance Sheet (Singapore Statutory)
+  code: sg_balance_sheet
+  report_kind: Balance Sheet
+  date_mode: As of Date
+  report_format: Tree
+  is_system: true
+  # The fiscal localization this statutory layout belongs to. The curated Balance
+  # Sheet menu resolves to this report for a company whose fiscal_localization is
+  # l10n_sg.
+  localization: l10n_sg
+  # Surfaced via the single curated Reports → Balance Sheet menu (the dispatch
+  # resolves it to this statutory variant when the SG pack is installed), so it
+  # must NOT auto-generate its own menu — that would produce a confusing duplicate
+  # "Balance Sheet (Singapore Statutory)".
+  show_in_menu: false
+  sequence: 45
+  apply_once: true
+
+# =============================================================================
+# ASSETS  (IAS 1: non-current first, then current)
+# =============================================================================
+- data_type: FinancialReportLine
+  identifier: sg_bs_assets
+  report: sg_report_balance_sheet
+  code: assets
+  label: Assets
+  engine: Header
+  style: Header
+  show_total: true
+  sequence: 10
+  is_system: true
+  apply_once: true
+
+# Non-current assets (PP&E, intangibles, etc. — see CAVEAT for a face-line split)
+- data_type: FinancialReportLine
+  identifier: sg_bs_non_current_assets
+  report: sg_report_balance_sheet
+  parent: sg_bs_assets
+  code: non_current_assets
+  label: Non-current assets
+  engine: Group
+  group: acc_group_non_current_assets
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 10
+  is_system: true
+  apply_once: true
+
+# Current assets (inventories, receivables, cash — see CAVEAT for a face-line split)
+- data_type: FinancialReportLine
+  identifier: sg_bs_current_assets
+  report: sg_report_balance_sheet
+  parent: sg_bs_assets
+  code: current_assets
+  label: Current assets
+  engine: Group
+  group: acc_group_current_assets
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 20
+  is_system: true
+  apply_once: true
+
+# Total assets (top-level subtotal; see STRUCTURE NOTE)
+- data_type: FinancialReportLine
+  identifier: sg_bs_total_assets
+  report: sg_report_balance_sheet
+  code: total_assets
+  label: Total assets
+  engine: Formula
+  formula: non_current_assets + current_assets
+  style: Subtotal
+  sequence: 20
+  is_system: true
+  apply_once: true
+
+# =============================================================================
+# EQUITY AND LIABILITIES  (IAS 1: equity, then non-current, then current)
+# =============================================================================
+- data_type: FinancialReportLine
+  identifier: sg_bs_equity_and_liabilities
+  report: sg_report_balance_sheet
+  code: equity_and_liabilities
+  label: Equity and liabilities
+  engine: Header
+  style: Header
+  show_total: true
+  sequence: 30
+  is_system: true
+  apply_once: true
+
+# --- Equity -----------------------------------------------------------------
+# Share capital + reserves roll-up (see CAVEAT — finer equity split is account-level)
+- data_type: FinancialReportLine
+  identifier: sg_bs_equity
+  report: sg_report_balance_sheet
+  parent: sg_bs_equity_and_liabilities
+  code: equity
+  label: Equity
+  engine: Group
+  group: acc_group_equity_accounts
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 10
+  is_system: true
+  apply_once: true
+
+# Retained earnings (current-year, un-closed P&L — see generic report comment)
+- data_type: FinancialReportLine
+  identifier: sg_bs_retained_earnings
+  report: sg_report_balance_sheet
+  parent: sg_bs_equity_and_liabilities
+  code: retained_earnings
+  label: Retained earnings
+  engine: Group
+  group: acc_group_retained_earnings
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 20
+  is_system: true
+  apply_once: true
+
+# --- Liabilities ------------------------------------------------------------
+# Non-current liabilities (borrowings, deferred tax — see CAVEAT for a face split)
+- data_type: FinancialReportLine
+  identifier: sg_bs_non_current_liabilities
+  report: sg_report_balance_sheet
+  parent: sg_bs_equity_and_liabilities
+  code: non_current_liabilities
+  label: Non-current liabilities
+  engine: Group
+  group: acc_group_non_current_liabilities
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 30
+  is_system: true
+  apply_once: true
+
+# Current liabilities (trade payables, short-term borrowings — see CAVEAT)
+- data_type: FinancialReportLine
+  identifier: sg_bs_current_liabilities
+  report: sg_report_balance_sheet
+  parent: sg_bs_equity_and_liabilities
+  code: current_liabilities
+  label: Current liabilities
+  engine: Group
+  group: acc_group_current_liabilities
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 40
+  is_system: true
+  apply_once: true
+
+# Total equity (top-level subtotal; see STRUCTURE NOTE)
+- data_type: FinancialReportLine
+  identifier: sg_bs_total_equity
+  report: sg_report_balance_sheet
+  code: total_equity
+  label: Total equity
+  engine: Formula
+  formula: equity + retained_earnings
+  style: Subtotal
+  sequence: 40
+  is_system: true
+  apply_once: true
+
+# Total liabilities (top-level subtotal; see STRUCTURE NOTE)
+- data_type: FinancialReportLine
+  identifier: sg_bs_total_liabilities
+  report: sg_report_balance_sheet
+  code: total_liabilities
+  label: Total liabilities
+  engine: Formula
+  formula: non_current_liabilities + current_liabilities
+  style: Subtotal
+  sequence: 50
+  is_system: true
+  apply_once: true
+
+# Total equity and liabilities — must equal Total assets (accounting identity)
+- data_type: FinancialReportLine
+  identifier: sg_bs_total_equity_liabilities
+  report: sg_report_balance_sheet
+  code: total_equity_liabilities
+  label: Total equity and liabilities
+  engine: Formula
+  formula: total_equity + total_liabilities
+  style: Total
+  sequence: 60
+  is_system: true
+  apply_once: true

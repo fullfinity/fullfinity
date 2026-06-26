@@ -1,0 +1,104 @@
+- data_type: UiView
+  name: purchase_requisition_list_view
+  identifier: purchase_requisition_list_view
+  type: List
+  model: PurchaseRequisition
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties: {widget: Text, fw: 600, label: Reference}
+    - type: field
+      name: requester
+      properties: {widget: DataCombo, label: Requested By}
+    - type: field
+      name: vendor
+      properties: {widget: DataCombo, label: Vendor}
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        label: Status
+        colors:
+          Draft: gray
+          Done: green
+          Cancelled: red
+
+- data_type: UiView
+  name: purchase_requisition_line_list_view
+  identifier: purchase_requisition_line_list_view
+  type: List
+  model: PurchaseRequisitionLine
+  arch:
+  - content:
+    - type: field
+      name: product_variant
+      properties: {widget: DataCombo, label: Product}
+    - type: field
+      name: description
+      properties: {widget: TextInput, label: Description}
+    - type: field
+      name: quantity
+      properties: {widget: NumberInput, label: Quantity}
+    - type: field
+      name: estimated_price
+      properties: {widget: Monetary, label: Est. Price}
+
+- data_type: UiView
+  name: purchase_requisition_form_view
+  identifier: purchase_requisition_form_view
+  type: Form
+  model: PurchaseRequisition
+  arch:
+  - type: actionButton
+    properties:
+      label: Create Order
+      icon: ShoppingCart
+      variant: primary
+      method: action_create_order
+      visible: Q(state='Draft')
+  - type: actionButton
+    properties:
+      label: Cancel
+      icon: X
+      variant: secondary
+      color: red
+      method: action_cancel
+      visible: Q(state='Draft')
+  - type: stepflow
+    name: state
+    properties:
+      hideInactive:
+      - Cancelled
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties: {widget: TextInput, size: lg, placeholder: Requisition Reference, required: true}
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: requester
+        properties: {widget: DataCombo, label: Requested By}
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: vendor
+        properties: {widget: DataCombo, label: Preferred Vendor}
+      - type: field
+        name: notes
+        properties: {widget: TextArea, label: Justification}
+  - type: field
+    name: lines
+    properties:
+      widget: List
+      editable: true
+      create: true
+      view: purchase_requisition_line_list_view

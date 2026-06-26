@@ -1,0 +1,165 @@
+{% set cmp = report_data.has_comparison %}
+{% macro empty_cmp() %}{% if cmp %}<td></td><td></td><td></td>{% endif %}{% endmacro %}
+{% macro amt_cols(curr, prev) %}
+<td class="text-end">{{ curr | money }}</td>
+{% if cmp %}
+<td class="text-end">{{ prev | money }}</td>
+<td class="text-end">{{ (curr - prev) | money }}</td>
+<td class="text-end" style="color: #868e96; font-size: 0.85em;">{% if prev != 0 %}{{ '%+.1f' | format(((curr - prev) / (prev if prev > 0 else -prev)) * 100) }}%{% else %}&mdash;{% endif %}</td>
+{% endif %}
+{% endmacro %}
+{% block content %}
+<div class="report-content">
+  <h2 class="text-center mb-4">Balance Sheet</h2>
+
+  <div class="row mb-4">
+    <div class="col-6">
+      <p><strong>Company:</strong> {{ report_data.company_name }}</p>
+    </div>
+    <div class="col-6 text-end">
+      <p><strong>As of:</strong> {{ report_data.as_of_date | date }}
+      {% if cmp %}<br><small>vs {{ report_data.comparison_label | date }}</small>{% endif %}
+      </p>
+    </div>
+  </div>
+
+  <table class="table table-sm">
+    {% if cmp %}
+    <thead>
+      <tr>
+        <th></th>
+        <th class="text-end">Current</th>
+        <th class="text-end">Previous</th>
+        <th class="text-end">Change</th>
+        <th class="text-end">%</th>
+      </tr>
+    </thead>
+    {% endif %}
+    <tbody>
+      <!-- ASSETS -->
+      <tr>
+        <td><strong>ASSETS</strong></td>
+        <td></td>{{ empty_cmp() }}
+      </tr>
+
+      <!-- Current Assets -->
+      <tr>
+        <td class="ps-3"><strong>Current Assets</strong></td>
+        <td></td>{{ empty_cmp() }}
+      </tr>
+      {% for account in report_data.current_asset_accounts %}
+      <tr>
+        <td class="ps-5">{{ account.account_code }} - {{ account.account_name }}</td>
+        {{ amt_cols(account.balance, account.prev_balance|default(0)) }}
+      </tr>
+      {% endfor %}
+      <tr>
+        <td class="ps-3"><strong>Total Current Assets</strong></td>
+        {{ amt_cols(report_data.total_current_assets, report_data.prev_total_current_assets|default(0)) }}
+      </tr>
+
+      <!-- Non-Current Assets -->
+      {% if report_data.non_current_asset_accounts %}
+      <tr>
+        <td class="ps-3"><strong>Non-Current Assets</strong></td>
+        <td></td>{{ empty_cmp() }}
+      </tr>
+      {% for account in report_data.non_current_asset_accounts %}
+      <tr>
+        <td class="ps-5">{{ account.account_code }} - {{ account.account_name }}</td>
+        {{ amt_cols(account.balance, account.prev_balance|default(0)) }}
+      </tr>
+      {% endfor %}
+      <tr>
+        <td class="ps-3"><strong>Total Non-Current Assets</strong></td>
+        {{ amt_cols(report_data.total_non_current_assets, report_data.prev_total_non_current_assets|default(0)) }}
+      </tr>
+      {% endif %}
+
+      <!-- Total Assets -->
+      <tr>
+        <td><strong>TOTAL ASSETS</strong></td>
+        {{ amt_cols(report_data.total_assets, report_data.prev_total_assets|default(0)) }}
+      </tr>
+
+      <!-- LIABILITIES -->
+      <tr>
+        <td><strong>LIABILITIES</strong></td>
+        <td></td>{{ empty_cmp() }}
+      </tr>
+
+      <!-- Current Liabilities -->
+      <tr>
+        <td class="ps-3"><strong>Current Liabilities</strong></td>
+        <td></td>{{ empty_cmp() }}
+      </tr>
+      {% for account in report_data.current_liability_accounts %}
+      <tr>
+        <td class="ps-5">{{ account.account_code }} - {{ account.account_name }}</td>
+        {{ amt_cols(account.balance, account.prev_balance|default(0)) }}
+      </tr>
+      {% endfor %}
+      <tr>
+        <td class="ps-3"><strong>Total Current Liabilities</strong></td>
+        {{ amt_cols(report_data.total_current_liabilities, report_data.prev_total_current_liabilities|default(0)) }}
+      </tr>
+
+      <!-- Non-Current Liabilities -->
+      {% if report_data.non_current_liability_accounts %}
+      <tr>
+        <td class="ps-3"><strong>Non-Current Liabilities</strong></td>
+        <td></td>{{ empty_cmp() }}
+      </tr>
+      {% for account in report_data.non_current_liability_accounts %}
+      <tr>
+        <td class="ps-5">{{ account.account_code }} - {{ account.account_name }}</td>
+        {{ amt_cols(account.balance, account.prev_balance|default(0)) }}
+      </tr>
+      {% endfor %}
+      <tr>
+        <td class="ps-3"><strong>Total Non-Current Liabilities</strong></td>
+        {{ amt_cols(report_data.total_non_current_liabilities, report_data.prev_total_non_current_liabilities|default(0)) }}
+      </tr>
+      {% endif %}
+
+      <!-- Total Liabilities -->
+      <tr>
+        <td><strong>TOTAL LIABILITIES</strong></td>
+        {{ amt_cols(report_data.total_liabilities, report_data.prev_total_liabilities|default(0)) }}
+      </tr>
+
+      <!-- EQUITY -->
+      <tr>
+        <td><strong>EQUITY</strong></td>
+        <td></td>{{ empty_cmp() }}
+      </tr>
+      {% for account in report_data.equity_accounts %}
+      <tr>
+        <td class="ps-3">{{ account.account_code }} - {{ account.account_name }}</td>
+        {{ amt_cols(account.balance, account.prev_balance|default(0)) }}
+      </tr>
+      {% endfor %}
+      <tr>
+        <td class="ps-3">Retained Earnings</td>
+        {{ amt_cols(report_data.retained_earnings, report_data.prev_retained_earnings|default(0)) }}
+      </tr>
+      <tr>
+        <td class="ps-3"><strong>Total Equity</strong></td>
+        {{ amt_cols(report_data.total_equity, report_data.prev_total_equity|default(0)) }}
+      </tr>
+
+      <!-- Total Liabilities & Equity -->
+      <tr>
+        <td><strong>TOTAL LIABILITIES & EQUITY</strong></td>
+        {{ amt_cols(report_data.total_liabilities_equity, report_data.prev_total_liabilities_equity|default(0)) }}
+      </tr>
+    </tbody>
+  </table>
+
+  {% if not report_data.is_balanced %}
+  <div class="mt-4 text-center">
+    <p><strong>Balance Sheet is NOT balanced (Difference: {{ (report_data.total_assets - report_data.total_liabilities_equity)|abs | money }})</strong></p>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

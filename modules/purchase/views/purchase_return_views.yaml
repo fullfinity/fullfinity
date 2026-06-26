@@ -1,0 +1,125 @@
+- data_type: UiView
+  name: purchase_return_list_view
+  identifier: purchase_return_list_view
+  type: List
+  model: PurchaseReturn
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties: {widget: Text, fw: 600, label: Reference}
+    - type: field
+      name: purchase_order
+      properties: {widget: DataCombo, label: Purchase Order}
+    - type: field
+      name: vendor
+      properties: {widget: DataCombo, label: Vendor}
+    - type: field
+      name: return_date
+      properties: {widget: DatePickerInput, label: Return Date}
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        label: Status
+        colors:
+          Draft: gray
+          Done: green
+          Cancelled: red
+
+- data_type: UiView
+  name: purchase_return_line_list_view
+  identifier: purchase_return_line_list_view
+  type: List
+  model: PurchaseReturnLine
+  arch:
+  - content:
+    - type: field
+      name: product_variant
+      properties: {widget: DataCombo, label: Product}
+    - type: field
+      name: description
+      properties: {widget: TextInput, label: Description}
+    - type: field
+      name: quantity
+      properties: {widget: NumberInput, label: Quantity}
+    - type: field
+      name: unit_price
+      properties: {widget: Monetary, label: Unit Price}
+    - type: field
+      name: taxes
+      properties:
+        widget: MultiCombo
+        label: Taxes
+        filter: Q(applies_on='Purchase') | Q(applies_on='Both')
+
+- data_type: UiView
+  name: purchase_return_form_view
+  identifier: purchase_return_form_view
+  type: Form
+  model: PurchaseReturn
+  arch:
+  - type: actionButton
+    properties:
+      label: Confirm Return
+      icon: Check
+      variant: primary
+      method: action_confirm
+      visible: Q(state='Draft')
+  - type: actionButton
+    properties:
+      label: Cancel
+      icon: X
+      variant: secondary
+      color: red
+      method: action_cancel
+      visible: Q(state='Draft')
+  - type: linkButton
+    properties:
+      label: Debit Note
+      icon: FileText
+      method: action_view_debit_note
+      visible: Q(debit_note__isnull=False)
+  - type: stepflow
+    name: state
+    properties:
+      hideInactive:
+      - Cancelled
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: purchase_order
+        properties:
+          widget: DataCombo
+          label: Purchase Order
+          required: true
+          readonly: Q(state__neq='Draft')
+      - type: field
+        name: vendor
+        properties: {widget: DataCombo, label: Vendor}
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: return_date
+        properties: {widget: DatePickerInput, label: Return Date}
+      - type: field
+        name: reason
+        properties: {widget: TextArea, label: Reason}
+      - type: field
+        name: debit_note
+        properties:
+          widget: DataCombo
+          label: Debit Note
+          readonly: true
+          visible: Q(debit_note__isnull=False)
+  - type: field
+    name: lines
+    properties:
+      widget: List
+      editable: true
+      create: true
+      view: purchase_return_line_list_view

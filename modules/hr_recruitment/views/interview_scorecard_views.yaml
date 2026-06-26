@@ -1,0 +1,140 @@
+- data_type: UiView
+  name: scorecard_wizard_view
+  identifier: scorecard_wizard_view
+  type: Wizard
+  model: InterviewScorecardWizard
+  arch:
+  - type: field
+    name: scorecard_id
+    properties: {visible: false}
+  - type: field
+    name: answer_ids
+    properties: {visible: false}
+  - type: field
+    name: current_index
+    properties: {visible: false}
+  - type: field
+    name: answer_id
+    properties: {visible: false}
+  - type: field
+    name: item_type
+    properties: {visible: false}
+  - type: field
+    name: is_first
+    properties: {visible: false}
+  - type: field
+    name: is_last
+    properties: {visible: false}
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: section
+        properties: {widget: Text, readonly: true, c: dimmed, size: sm}
+      - type: field
+        name: title
+        properties: {widget: Text, readonly: true, size: lg, fw: '600'}
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: rating
+        properties: {widget: Rating, label: Rating, visible: Q(item_type__neq='Text')}
+      - type: field
+        name: text_answer
+        properties: {widget: TextArea, label: Answer, visible: Q(item_type__eq='Text')}
+  - type: footer
+    buttons:
+    - label: Back
+      method: action_previous
+      variant: default
+      visible: Q(is_first=False)
+    - label: Next
+      method: action_next
+      variant: filled
+      visible: Q(is_last=False)
+    - label: Submit
+      method: action_next
+      variant: filled
+      color: green
+      visible: Q(is_last=True)
+
+- data_type: UiView
+  name: scorecard_answer_list_view
+  identifier: scorecard_answer_list_view
+  type: List
+  model: InterviewScorecardAnswer
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: item
+      properties: {label: Item}
+    - type: field
+      name: rating
+      properties: {widget: Rating, label: Rating}
+    - type: field
+      name: text_answer
+      properties: {label: Answer}
+
+- data_type: UiView
+  name: interview_scorecard_list_view
+  identifier: interview_scorecard_list_view
+  type: List
+  model: InterviewScorecard
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: interviewer
+      properties: {label: Interviewer}
+    - type: field
+      name: overall_score
+      properties: {label: Score}
+    - type: field
+      name: state
+      properties: {widget: Badge, label: Status}
+
+- data_type: UiView
+  name: interview_scorecard_form_view
+  identifier: interview_scorecard_form_view
+  type: Form
+  model: InterviewScorecard
+  arch:
+  - type: actionButton
+    properties:
+      label: Fill Scorecard
+      icon: ClipboardPen
+      variant: primary
+      method: action_fill
+      visible: Q(state='Pending')
+  - type: statusbar
+    name: state
+    properties: {widget: Badge}
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Scorecard
+      content:
+      - type: field
+        name: interviewer
+        properties: {widget: DataCombo, label: Interviewer}
+      - type: field
+        name: template
+        properties: {widget: DataCombo, label: Template, required: true}
+      - type: field
+        name: overall_score
+        properties: {widget: NumberInput, label: Score, readonly: true}
+  - type: tabs
+    content:
+    - type: tab
+      title: Answers
+      content:
+      - type: field
+        name: answers
+        properties: {widget: List, view: scorecard_answer_list_view}

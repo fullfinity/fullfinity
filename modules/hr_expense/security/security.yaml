@@ -1,0 +1,103 @@
+# ExpenseCategory (config: ties to GL accounts) → HR Manager only; everyone reads
+# it to file expenses. Reports/lines are filed by employees (rwc); Manager governs.
+# (GL posting itself is gated to invoicing_admin on the action + buttons.)
+
+# --- ExpenseCategory (config) ---
+- data_type: ModelAccess
+  name: Expense Category Access (Employee)
+  identifier: hr_expense_category_user_access
+  model: ExpenseCategory
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: hr_user
+- data_type: ModelAccess
+  name: Expense Category Access (HR Manager)
+  identifier: hr_expense_category_manager_access
+  model: ExpenseCategory
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: hr_manager
+
+# --- ExpenseReport (employees file their own; Manager governs) ---
+- data_type: ModelAccess
+  name: Expense Report Access (Employee)
+  identifier: hr_expense_report_user_access
+  model: ExpenseReport
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: hr_user
+- data_type: ModelAccess
+  name: Expense Report Access (HR Manager)
+  identifier: hr_expense_report_manager_access
+  model: ExpenseReport
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: hr_manager
+
+# --- Expense (lines on a report) ---
+- data_type: ModelAccess
+  name: Expense Access (Employee)
+  identifier: hr_expense_user_access
+  model: Expense
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: hr_user
+- data_type: ModelAccess
+  name: Expense Access (HR Manager)
+  identifier: hr_expense_manager_access
+  model: Expense
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: hr_manager
+
+# --- Record rules: employees see their own + their reports'; HR sees all ---
+- data_type: RecordRule
+  identifier: hr_expense_report_own_rule
+  name: 'Expense Report: own and direct reports'
+  model: ExpenseReport
+  groups: [hr_user]
+  rule: Q(employee__user__id__eq=uid) | Q(employee__manager__user__id__eq=uid)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+- data_type: RecordRule
+  identifier: hr_expense_report_all_rule
+  name: 'Expense Report: HR sees all'
+  model: ExpenseReport
+  groups: [hr_assistant]
+  rule: Q(id__gte=0)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+- data_type: RecordRule
+  identifier: hr_expense_own_rule
+  name: 'Expense: own and direct reports'
+  model: Expense
+  groups: [hr_user]
+  rule: Q(report__employee__user__id__eq=uid) | Q(report__employee__manager__user__id__eq=uid)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+- data_type: RecordRule
+  identifier: hr_expense_all_rule
+  name: 'Expense: HR sees all'
+  model: Expense
+  groups: [hr_assistant]
+  rule: Q(id__gte=0)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true

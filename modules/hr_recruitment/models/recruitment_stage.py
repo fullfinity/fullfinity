@@ -1,0 +1,15 @@
+from fullfinity.engine.base import *
+
+
+class RecruitmentStage(Model):
+    """An ordered column in the applicant kanban. Data-seeded (New → Hired) and
+    editable. The `is_won` stage marks a hire."""
+
+    _verbose_name = "Recruitment Stage"
+    _order_by = ["sequence ASC"]
+
+    name = Char(max_length=255, required=True, description="Stage")
+    sequence = Integer(default=10, description="Sequence")
+    is_won = Boolean(default=False, description="Hired Stage")
+    fold = Boolean(default=False, description="Folded in Kanban")
+    active = Boolean(default=True, description="Active")

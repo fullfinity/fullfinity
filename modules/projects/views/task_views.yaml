@@ -1,0 +1,311 @@
+- data_type: UiView
+  name: project_task_list_view
+  identifier: project_task_list_view
+  type: List
+  model: ProjectTask
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+    - type: field
+      name: project
+      properties:
+        widget: Text
+    - type: field
+      name: stage
+      properties:
+        widget: Badge
+    - type: field
+      name: assigned_user
+      properties:
+        widget: Text
+        label: Assigned To
+    - type: field
+      name: planned_start
+      properties:
+        widget: Text
+    - type: field
+      name: planned_end
+      properties:
+        widget: Text
+    - type: field
+      name: progress
+      properties:
+        widget: Text
+    - type: field
+      name: priority
+      properties:
+        widget: Badge
+- data_type: UiView
+  depends:
+  - timesheet_views
+  name: project_task_form_view
+  identifier: project_task_form_view
+  type: Form
+  model: ProjectTask
+  arch:
+  - type: statusbar
+    name: stage
+    properties:
+      widget: Badge
+      variant: dot
+  - type: action_buttons
+    content:
+    - type: button
+      name: action_mark_done
+      properties:
+        label: Mark Done
+        color: green
+        visible: (Q(stage__is_done__neq=True))
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          size: lg
+          placeholder: Task Name
+          nolabel: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Task Details
+      content:
+      - type: field
+        name: priority
+        properties:
+          widget: SelectCombo
+      - type: field
+        name: project
+        properties:
+          widget: DataCombo
+      - type: field
+        name: assigned_user
+        properties:
+          widget: DataCombo
+          label: Assigned To
+      - type: field
+        name: progress
+        properties:
+          widget: NumberInput
+          suffix: '%'
+    - type: column
+      span: 6
+      title: Schedule
+      content:
+      - type: field
+        name: planned_start
+        properties:
+          widget: DatePickerInput
+      - type: field
+        name: planned_end
+        properties:
+          widget: DatePickerInput
+      - type: field
+        name: deadline
+        properties:
+          widget: DatePickerInput
+      - type: field
+        name: parent_task
+        properties:
+          widget: DataCombo
+          visible_setting: Q(projects_use_subtasks=True)
+      - type: field
+        name: milestone
+        properties:
+          widget: DataCombo
+          visible_setting: Q(projects_use_milestones=True)
+      - type: field
+        name: color
+        properties:
+          widget: ColorInput
+  - type: tabs
+    content:
+    - type: tab
+      title: Description
+      properties:
+        icon: FileText
+      content:
+      - type: field
+        name: description
+        properties:
+          widget: RichTextEditor
+          nolabel: true
+    - type: tab
+      title: Dependencies
+      properties:
+        icon: GitBranch
+      content:
+      - type: field
+        name: depends_on
+        properties:
+          widget: MultiCombo
+          label: This task depends on
+          hint: Tasks that must be completed before this one can start
+      - type: field
+        name: dependents
+        properties:
+          widget: MultiCombo
+          label: Dependent tasks
+          hint: Tasks that depend on this task
+          readonly: true
+    - type: tab
+      title: Time
+      properties:
+        icon: Clock
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          title: Estimated
+          content:
+          - type: field
+            name: estimated_hours
+            properties:
+              widget: NumberInput
+        - type: column
+          span: 6
+          title: Actual (from timesheets)
+          content:
+          - type: field
+            name: actual_hours
+            properties:
+              widget: NumberInput
+              readonly: true
+      - type: field
+        name: timesheets
+        properties:
+          widget: List
+          editable: true
+          create: true
+          view: project_timesheet_inline_list_view
+          label: Timesheets
+- data_type: UiView
+  name: project_task_kanban_view
+  identifier: project_task_kanban_view
+  type: Kanban
+  model: ProjectTask
+  arch:
+  - group_by: stage
+    drag_fields:
+    - stage
+    type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: Text
+          size: sm
+          fw: '600'
+      - type: field
+        name: project
+        properties:
+          widget: Text
+          size: xs
+          c: dimmed
+      - type: row
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: assigned_user
+            properties:
+              widget: Avatar
+          - type: field
+            name: priority
+            properties:
+              widget: Badge
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: planned_end
+            properties:
+              widget: Text
+              size: xs
+              c: dimmed
+- data_type: UiView
+  name: project_task_gantt_view
+  identifier: project_task_gantt_view
+  type: Gantt
+  model: ProjectTask
+  arch:
+  - default_scale: week
+    # Dependency authoring: drag a bar's connector to another to link them
+    # (FS by default), click an arrow to change the type (FS/SS/FF/SF) or remove.
+    dependency_create_method: gantt_add_dependency
+    dependency_remove_method: gantt_remove_dependency
+    content:
+    - type: field
+      name: name
+      display_mode: title
+    - type: field
+      name: planned_start
+      display_mode: start
+    - type: field
+      name: planned_end
+      display_mode: end
+    - type: field
+      name: progress
+      display_mode: progress
+    # Typed dependency arrows (FS/SS/FF/SF) — sourced from the through records via
+    # the computed gantt_dependencies, since the M2M alone has no link type.
+    - type: field
+      name: gantt_dependencies
+      display_mode: dependency
+    - type: field
+      name: color
+      display_mode: color
+- data_type: UiView
+  name: project_task_search_view
+  identifier: project_task_search_view
+  type: Search
+  model: ProjectTask
+  arch:
+  - type: filter
+    identifier: my_tasks
+    description: My Tasks
+    filter: (Q(assigned_user__id=uid))
+  - type: filter
+    identifier: unassigned
+    description: Unassigned
+    filter: (Q(assigned_user__isnull=True))
+  - type: filter
+    identifier: high_priority
+    description: High Priority
+    filter: (Q(priority='High') | Q(priority='Urgent'))
+  - type: filter
+    identifier: not_done
+    description: Not Done
+    filter: (Q(stage__is_done=False))
+  - type: group
+    identifier: group_project
+    name: project
+    description: Project
+  - type: group
+    identifier: group_parent
+    name: parent_task
+    description: Parent Task
+  - type: group
+    identifier: group_stage
+    name: stage
+    description: Stage
+  - type: group
+    identifier: group_assigned
+    name: assigned_user
+    description: Assigned To
+  - type: group
+    identifier: group_priority
+    name: priority
+    description: Priority

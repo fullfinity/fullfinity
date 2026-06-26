@@ -1,0 +1,347 @@
+- data_type: UiView
+  name: employee_list_view
+  identifier: employee_list_view
+  type: List
+  model: Employee
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: image
+      properties:
+        widget: Image
+    - type: field
+      name: name
+      properties:
+        label: Name
+    - type: field
+      name: employee_ref
+      properties:
+        label: Reference
+    - type: field
+      name: job_position
+      properties:
+        label: Job Position
+    - type: field
+      name: department
+      properties:
+        label: Department
+    - type: field
+      name: manager
+      properties:
+        label: Manager
+    - type: field
+      name: work_email
+      properties:
+        label: Work Email
+    - type: field
+      name: employment_status
+      properties:
+        widget: Badge
+        label: Status
+    - type: field
+      name: company
+      properties:
+        label: Company
+        groups:
+        - core_multi_company
+
+- data_type: UiView
+  name: employee_skill_list_view
+  identifier: employee_skill_list_view
+  type: List
+  model: EmployeeSkill
+  arch:
+  - editable: true
+    content:
+    - type: field
+      name: skill_type
+      properties:
+        widget: DataCombo
+        label: Skill Type
+        required: true
+    - type: field
+      name: skill_level
+      properties:
+        widget: DataCombo
+        label: Level
+        required: true
+        filter: Q(skill_type=skill_type)
+    - type: field
+      name: certified_on
+      properties:
+        widget: DatePickerInput
+        label: Certified On
+    - type: field
+      name: expires_on
+      properties:
+        widget: DatePickerInput
+        label: Expires On
+
+- data_type: UiView
+  name: employee_search_view
+  identifier: employee_search_view
+  type: Search
+  model: Employee
+  arch:
+  - type: browsepanel
+    name: department
+    description: Department
+  - type: browsepanel
+    name: job_position
+    description: Job Position
+  - type: browsepanel
+    name: manager
+    description: Manager
+  - type: browsepanel
+    name: employment_status
+    description: Status
+
+- depends:
+  - ../security/security.yaml
+  data_type: UiView
+  name: employee_form_view
+  identifier: employee_form_view
+  type: Form
+  model: Employee
+  arch:
+  - type: statusbar
+    name: active
+    properties:
+      widget: Badge
+      variant: dot
+      colors:
+        'true': green
+        'false': red
+  - type: row
+    properties:
+      gutter: 16
+    content:
+    - type: column
+      span: 2
+      properties:
+        style:
+          justifyContent: center
+      content:
+      - type: field
+        name: image
+        properties:
+          widget: ImageInput
+          width: 180
+          height: 180
+          nolabel: true
+    - type: column
+      span: 6
+      properties:
+        style:
+          justifyContent: center
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          size: lg
+          placeholder: Employee Name
+          required: true
+      - type: field
+        name: employee_ref
+        properties:
+          widget: TextInput
+          nolabel: true
+          placeholder: Reference
+          readonly: true
+      - type: field
+        name: work_email
+        properties:
+          widget: TextInput
+          nolabel: true
+          placeholder: Work Email
+          leftSection:
+            type: icon
+            value: Mail
+      - type: field
+        name: work_phone
+        properties:
+          widget: TextInput
+          nolabel: true
+          placeholder: Work Phone
+          leftSection:
+            type: icon
+            value: Phone
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Work Information
+      content:
+      - type: field
+        name: job_position
+        properties:
+          widget: DataCombo
+          label: Job Position
+      - type: field
+        name: department
+        properties:
+          widget: DataCombo
+          label: Department
+      - type: field
+        name: manager
+        properties:
+          widget: DataCombo
+          label: Manager
+      - type: field
+        name: work_schedule
+        properties:
+          widget: DataCombo
+          label: Working Schedule
+      - type: field
+        name: work_location
+        properties:
+          widget: TextInput
+          label: Work Location
+      - type: field
+        name: hire_date
+        properties:
+          widget: DatePickerInput
+          label: Date of Joining
+      - type: field
+        name: employment_status
+        properties:
+          widget: SelectCombo
+          label: Status
+      - type: field
+        name: company
+        properties:
+          widget: DataCombo
+          label: Company
+          groups:
+          - core_multi_company
+    - type: column
+      span: 6
+      title: Identity & Tags
+      content:
+      - type: field
+        name: work_contact
+        properties:
+          widget: DataCombo
+          label: Work Contact
+      - type: field
+        name: user
+        properties:
+          widget: DataCombo
+          label: Related User
+      - type: field
+        name: tags
+        properties:
+          widget: MultiCombo
+          label: Tags
+          color_field: color
+  - type: tabs
+    content:
+    - type: tab
+      title: Skills
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: skills
+            properties:
+              widget: List
+              view: employee_skill_list_view
+              create: true
+    - type: tab
+      title: Private Information
+      properties:
+        groups:
+        - hr_manager
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          title: Personal
+          content:
+          - type: field
+            name: date_of_birth
+            properties:
+              widget: DatePickerInput
+              label: Date of Birth
+              groups:
+              - hr_manager
+          - type: field
+            name: personal_email
+            properties:
+              widget: TextInput
+              label: Personal Email
+              groups:
+              - hr_manager
+          - type: field
+            name: personal_phone
+            properties:
+              widget: TextInput
+              label: Personal Phone
+              groups:
+              - hr_manager
+        - type: column
+          span: 6
+          title: Emergency & Sensitive
+          content:
+          - type: field
+            name: emergency_contact_name
+            properties:
+              widget: TextInput
+              label: Emergency Contact
+              groups:
+              - hr_manager
+          - type: field
+            name: emergency_contact_phone
+            properties:
+              widget: TextInput
+              label: Emergency Phone
+              groups:
+              - hr_manager
+          - type: field
+            name: national_id
+            properties:
+              widget: TextInput
+              label: National ID
+              groups:
+              - hr_manager
+          - type: field
+            name: nationality
+            properties:
+              widget: DataCombo
+              label: Nationality
+              groups:
+              - hr_manager
+          - type: field
+            name: bank_account
+            properties:
+              widget: TextInput
+              label: Bank Account
+              groups:
+              - hr_manager
+
+- data_type: UiView
+  name: employee_orgchart_view
+  identifier: employee_orgchart_view
+  type: OrgChart
+  model: Employee
+  arch:
+  - parent_field: manager
+    content:
+    - type: field
+      name: image
+      display_mode: avatar
+    - type: field
+      name: name
+      display_mode: title
+    - type: field
+      name: job_position
+      display_mode: subtitle
+    - type: field
+      name: department
+      display_mode: meta

@@ -1,0 +1,267 @@
+- data_type: UiView
+  name: inventory_count_list_view
+  identifier: inventory_count_list_view
+  type: List
+  model: InventoryCount
+  arch:
+  - content:
+    - type: field
+      name: name
+    - type: field
+      name: location
+      properties:
+        visible_setting: Q(inventory_use_multi_locations=True)
+    - type: field
+      name: scheduled_date
+    - type: field
+      name: assigned_to
+    - type: field
+      name: line_count
+    - type: field
+      name: discrepancy_count
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        colors:
+          Draft: gray
+          In Progress: orange
+          Done: green
+          Cancelled: red
+- data_type: UiView
+  name: inventory_count_form_view
+  identifier: inventory_count_form_view
+  type: Form
+  model: InventoryCount
+  arch:
+  - type: actionButton
+    properties:
+      label: Start Count
+      icon: Play
+      variant: primary
+      method: action_start
+      visible: Q(state='Draft')
+  - type: actionButton
+    properties:
+      label: Import Count Lines
+      icon: FileSpreadsheet
+      variant: light
+      method: action_import_count_lines
+      visible: Q(state='In Progress') & Q(line_count__gt=0)
+  - type: actionButton
+    properties:
+      label: Validate
+      icon: CheckCircle
+      variant: primary
+      method: action_validate
+      visible: Q(state='In Progress') & Q(line_count__gt=0)
+  - type: actionButton
+    properties:
+      label: Cancel
+      icon: X
+      variant: default
+      method: action_cancel
+      visible: Q(state__nin=['Done','Cancelled'])
+  - type: actionButton
+    properties:
+      label: Reset to Draft
+      icon: RotateCcw
+      variant: default
+      method: action_draft
+      visible: Q(state='Cancelled')
+  - type: statusbar
+    name: state
+    properties:
+      widget: Badge
+      variant: dot
+      colors:
+        Draft: gray
+        In Progress: orange
+        Done: green
+        Cancelled: red
+  - type: field
+    name: line_count
+    properties:
+      visible: false
+  - type: row
+    content:
+    - type: column
+      span: 10
+      properties:
+        style:
+          width: 75%
+          maxWidth: 600px
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: Text
+          size: lg
+          nolabel: true
+          fw: 600
+          readonly: true
+    - type: column
+      span: 2
+      properties:
+        style:
+          marginLeft: auto
+          justifyItems: end
+        mobileStyle:
+          order: -1
+      content: []
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: product_filter
+        properties:
+          widget: Radio
+          orientation: horizontal
+      - type: field
+        name: company
+        properties:
+          widget: DataCombo
+      - type: field
+        name: location
+        properties:
+          visible_setting: Q(inventory_use_multi_locations=True)
+          widget: DataCombo
+          filter: Q(location_type='Storage')
+      - type: field
+        name: category
+        properties:
+          widget: DataCombo
+          visible: Q(product_filter='Category')
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: scheduled_date
+        properties:
+          widget: DatePickerInput
+      - type: field
+        name: assigned_to
+        properties:
+          widget: DataCombo
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Options
+      content:
+      - type: field
+        name: include_zero_stock
+        properties:
+          widget: Switch
+      - type: field
+        name: freeze_stock
+        properties:
+          widget: Switch
+    - type: column
+      span: 6
+      title: Ownership
+      content:
+      - type: field
+        name: count_by_owner
+        properties:
+          widget: Switch
+  - type: tabs
+    content:
+    - type: tab
+      title: Count Lines
+      content:
+      - type: field
+        name: lines
+        properties:
+          widget: List
+          editable: true
+          view: inventory_count_line_list_view
+    - type: tab
+      title: Notes
+      content:
+      - type: field
+        name: note
+        properties:
+          widget: TextArea
+          nolabel: true
+          readonly: Q(state__neq='Draft')
+          placeholder: Add any notes here...
+- data_type: UiView
+  name: inventory_count_line_list_view
+  identifier: inventory_count_line_list_view
+  type: List
+  model: InventoryCountLine
+  arch:
+  - editable: true
+    rowColorField: row_color
+    content:
+    - type: field
+      name: row_color
+      properties:
+        visible: false
+    - type: field
+      name: product_variant
+      properties:
+        widget: DataCombo
+        readonly: true
+    - type: field
+      name: lot
+      properties:
+        visible_setting: Q(inventory_use_lots=True)
+        widget: DataCombo
+        readonly: true
+    - type: field
+      name: owner
+      properties:
+        widget: DataCombo
+        readonly: true
+        visible: Q(_parent.count_by_owner__eq=True)
+    - type: field
+      name: package
+      properties:
+        visible_setting: Q(inventory_use_packages=True)
+        widget: DataCombo
+        readonly: true
+    - type: field
+      name: expected_qty
+      properties:
+        widget: NumberInput
+        readonly: true
+    - type: field
+      name: counted_qty
+      properties:
+        widget: NumberInput
+    - type: field
+      name: difference
+      properties:
+        widget: NumberInput
+        readonly: true
+- data_type: UiView
+  name: inventory_count_search_view
+  identifier: inventory_count_search_view
+  type: Search
+  model: InventoryCount
+  arch:
+  - type: filter
+    identifier: my_counts
+    description: My Counts
+    filter: (Q(assigned_to__id=uid))
+  - type: filter
+    identifier: in_progress_counts
+    description: In Progress
+    filter: (Q(state='In Progress'))
+  - type: filter
+    identifier: has_discrepancies
+    description: Has Discrepancies
+    filter: (Q(discrepancy_count__gt=0))
+  - type: group
+    identifier: group_state
+    name: state
+    description: Status
+  - type: group
+    identifier: group_location
+    name: location
+    description: Location
+    visible_setting: Q(inventory_use_multi_locations=True)

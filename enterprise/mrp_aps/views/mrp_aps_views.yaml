@@ -1,0 +1,319 @@
+# =============================================================================
+# Scheduling Scenario — list + form
+# =============================================================================
+- data_type: UiView
+  name: scheduling_scenario_list_view
+  identifier: scheduling_scenario_list_view
+  type: List
+  model: SchedulingScenario
+  arch:
+  - content:
+    - type: field
+      name: reference
+    - type: field
+      name: name
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        colors:
+          Draft: gray
+          Solved: blue
+          Applied: green
+    - type: field
+      name: scheduled_count
+    - type: field
+      name: makespan_label
+    - type: field
+      name: lateness_label
+    - type: field
+      name: solver_used
+      properties:
+        widget: Badge
+        colors:
+          Heuristic: gray
+          CP-SAT: green
+
+- data_type: UiView
+  name: scheduling_scenario_form_view
+  identifier: scheduling_scenario_form_view
+  type: Form
+  model: SchedulingScenario
+  arch:
+  # Three-step flow, left to right: Optimize -> (review the proposal) -> Apply.
+  - type: actionButton
+    properties:
+      label: Optimize Schedule
+      icon: Workflow
+      variant: primary
+      method: action_solve
+      visible: Q(state__in=['Draft', 'Solved'])
+  - type: linkButton
+    name: review_gantt
+    properties:
+      label: Review on Gantt
+      icon: GanttChart
+      method: action_review_schedule
+      visible: Q(state__in=['Solved', 'Applied'])
+  - type: actionButton
+    properties:
+      label: Apply to Work Orders
+      icon: Check
+      variant: primary
+      method: action_apply_schedule
+      visible: Q(state='Solved')
+  - type: actionButton
+    properties:
+      label: Discard Proposal
+      icon: RotateCcw
+      method: action_draft
+      visible: Q(state__in=['Solved', 'Applied'])
+  - type: statusbar
+    name: state
+    properties:
+      widget: Badge
+      variant: dot
+      colors:
+        Draft: gray
+        Solved: blue
+        Applied: green
+  # Editable title — gives the scenario a human name; the auto id (APS/00001) sits
+  # under it and in the title bar.
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      # Just the editable name — the auto id (APS/00001) already shows in the title bar.
+      - type: field
+        name: reference
+        properties:
+          widget: TextInput
+          size: lg
+          nolabel: true
+          placeholder: Name this scenario…
+          fw: 600
+  - type: row
+    content:
+    # Single setting — no group chrome (the field speaks for itself).
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: frozen_window_days
+        properties:
+          widget: NumberInput
+          label: "Don't move work starting within (days)"
+          hint: >-
+            Work orders already scheduled to start within this many days from now are
+            left where they are; only later work is re-planned. 0 = re-plan everything.
+    # Metrics only exist after a solve — hide the whole panel until then.
+    - type: column
+      span: 6
+      title: Result
+      properties:
+        visible: Q(state__neq='Draft')
+      content:
+      - type: field
+        name: scheduled_count
+        properties:
+          readonly: true
+          label: Work Orders Scheduled
+      - type: field
+        name: makespan_label
+        properties:
+          readonly: true
+          label: Schedule Length
+          hint: From the first operation's start to the last operation's finish.
+      - type: field
+        name: lateness_label
+        properties:
+          readonly: true
+          label: Total Lateness
+          hint: >-
+            Combined time work orders finish after their order's due date. Lower is
+            better — "On time" means nothing is late.
+      - type: field
+        name: solver_used
+        properties:
+          readonly: true
+          label: Method
+          widget: Badge
+          colors:
+            Heuristic: gray
+            CP-SAT: green
+          hint: "Heuristic = fast built-in scheduler; CP-SAT = exact optimizer when available."
+  # The proposal table is empty until a solve produces lines — hide until then.
+  - type: row
+    content:
+    - type: column
+      span: 12
+      title: Proposed Schedule (current → proposed)
+      properties:
+        visible: Q(state__neq='Draft')
+      content:
+      - type: field
+        name: lines
+        properties:
+          widget: List
+          view: scenario_line_inline_list_view
+
+- data_type: UiView
+  name: scenario_line_inline_list_view
+  identifier: scenario_line_inline_list_view
+  type: List
+  model: SchedulingScenarioLine
+  arch:
+  - content:
+    - type: field
+      name: manufacturing_order
+      properties:
+        widget: DataCombo
+    - type: field
+      name: wo_name
+    - type: field
+      name: work_center
+      properties:
+        widget: DataCombo
+    - type: field
+      name: current_start
+    - type: field
+      name: proposed_start
+    - type: field
+      name: shift_state
+      properties:
+        widget: Badge
+        colors:
+          New: blue
+          Unchanged: gray
+          Earlier: green
+          Later: orange
+    - type: field
+      name: shift_label
+
+# Proposal on a timeline — a proper standalone Gantt over the scenario lines,
+# opened scoped to ONE scenario by action_review_schedule (get_action injects
+# global_filter=Q(scenario=…), which useGanttData applies). Bars span the proposed
+# times, coloured by the change (bar_color); group by MO -> Work Center via the
+# Browse panel. This is the right shape for a timeline — a view, not a form widget.
+- data_type: UiView
+  name: scenario_line_gantt_view
+  identifier: scenario_line_gantt_view
+  type: Gantt
+  model: SchedulingScenarioLine
+  arch:
+  - default_scale: day
+    row_label: Work Order
+    content:
+    - {type: field, name: wo_name, display_mode: title}
+    - {type: field, name: proposed_start, display_mode: start}
+    - {type: field, name: proposed_end, display_mode: end}
+    - {type: field, name: bar_color, display_mode: color}
+    # Conflict resource (overlaps on one work center flagged). Grouping (MO -> Work
+    # Center) comes from the search view's "Organize By", defaulted on the action.
+    - {type: field, name: work_center, display_mode: resource}
+    # Operation order within an MO drives the finish-to-start arrows (and the
+    # show/hide-dependencies toggle).
+    - {type: field, name: sequence, display_mode: sequence, within: manufacturing_order}
+
+# Grouping options for the proposal board (MO listed before Work Center so the
+# default grouping nests Manufacturing Order -> Work Center).
+- data_type: UiView
+  name: scheduling_line_search_view
+  identifier: scheduling_line_search_view
+  type: Search
+  model: SchedulingScenarioLine
+  arch:
+  - type: group
+    identifier: group_sl_mo
+    name: manufacturing_order
+    description: Manufacturing Order
+  - type: group
+    identifier: group_sl_work_center
+    name: work_center
+    description: Work Center
+
+# Menu-less action — reached only via the scenario's "Review on Gantt" button,
+# which scopes it to that scenario. Defaults to MO -> Work Center grouping.
+- depends: mrp_aps_views
+  data_type: WindowAction
+  name: Proposed Schedule
+  identifier: scheduling_line_gantt_action
+  model: SchedulingScenarioLine
+  default_view: scenario_line_gantt_view
+  modes: Gantt, List
+  search_view: scheduling_line_search_view
+  action_ctx:
+    # Default to Manufacturing Order only — work-center subgroups under an MO are
+    # mostly singletons (one operation per center). Work Center stays an optional
+    # "Organize By" for a resource view.
+    default_groups:
+      - group_sl_mo
+  views:
+  - - R
+    - - scenario_line_gantt_view
+      - scenario_line_inline_list_view
+
+# =============================================================================
+# Action + menu (gated by mrp_use_aps)
+# =============================================================================
+- depends: mrp_aps_views
+  data_type: WindowAction
+  name: Scheduling Scenarios
+  identifier: scheduling_scenario_action
+  model: SchedulingScenario
+  default_view: scheduling_scenario_list_view
+  modes: List, Form
+  help_icon: Workflow
+  help_title: No scheduling scenarios yet
+  help_message: >-
+    Create a scenario and click Optimize Schedule to generate a leveled,
+    finite-capacity proposal across your confirmed manufacturing orders. Review
+    the proposed moves, then Apply to write them to the work orders.
+  action_ctx:
+    form_identifier: scheduling_scenario_form_view
+  views:
+  - - R
+    - - scheduling_scenario_list_view
+      - scheduling_scenario_form_view
+
+- data_type: UiMenu
+  name: Scheduling Scenarios
+  identifier: mrp_aps_menu
+  action: scheduling_scenario_action
+  icon: Workflow
+  sequence: 23
+  parent: mrp_menu
+  visible_setting: Q(mrp_use_aps=True)
+
+# =============================================================================
+# Feature toggle (under the existing Manufacturing settings tab)
+# =============================================================================
+- data_type: UiView
+  name: configuration_form_view_mrp_aps
+  identifier: configuration_form_view_mrp_aps
+  inherited_view: configuration_form_view
+  type: Form
+  model: Configuration
+  arch:
+    operations:
+    - action: add
+      target:
+        type: tab
+        name: manufacturing
+      position: inside
+      value:
+        type: settingsPanel
+        properties:
+          title: Advanced Scheduling
+        content:
+        - type: settingsRow
+          properties:
+            label: Advanced Scheduling
+            description: Optimize and propose a leveled finite-capacity schedule (planner applies)
+          content:
+          - type: field
+            name: mrp_use_aps
+            properties:
+              widget: Switch
+              nolabel: true

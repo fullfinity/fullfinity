@@ -1,0 +1,69 @@
+- data_type: UiView
+  name: Apply Credit
+  identifier: apply_credit_wizard_view
+  type: Wizard
+  model: ApplyCreditWizard
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: credit_number
+        properties:
+          widget: Text
+          label: Applying
+          readonly: true
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: credit_available
+        properties:
+          widget: Text
+          label: Available
+          readonly: true
+  - type: divider
+  - type: field
+    name: amount
+    properties:
+      widget: Monetary
+      label: Amount to Apply
+      currency_field: currency
+      required: true
+  - type: field
+    name: memo
+    properties:
+      widget: TextInput
+      label: Memo
+      visible: Q(credit_document__isnotnull=True)
+  - type: field
+    name: target_document
+    properties:
+      visible: false
+  - type: field
+    name: target_number
+    properties:
+      visible: false
+  - type: field
+    name: target_due
+    properties:
+      visible: false
+  - type: field
+    name: credit_document
+    properties:
+      visible: false
+  - type: field
+    name: currency
+    properties:
+      visible: false
+  - type: field
+    name: payment
+    properties:
+      visible: false
+  - type: footer
+    buttons:
+    - label: Apply
+      method: action_confirm
+      variant: filled

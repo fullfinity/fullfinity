@@ -1,0 +1,98 @@
+- data_type: UiView
+  name: report_template_list_view
+  identifier: report_template_list_view
+  type: List
+  model: ReportTemplate
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+    - type: field
+      name: template_type
+      properties:
+        widget: Badge
+    - type: field
+      name: inherited_template
+      properties:
+        widget: Text
+    - type: field
+      name: module
+      properties:
+        widget: Text
+- data_type: UiView
+  name: report_template_form_view
+  identifier: report_template_form_view
+  type: Form
+  model: ReportTemplate
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          size: lg
+          placeholder: Template Name
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: template_type
+        properties:
+          widget: SelectCombo
+      - type: field
+        name: inherited_template
+        properties:
+          widget: DataCombo
+          filter: (Q(template_type='Layout'))
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: module
+        properties:
+          widget: TextInput
+          readonly: true
+  - type: row
+    content:
+    - type: column
+      span: 12
+      title: Template Content
+      content:
+      - type: field
+        name: content
+        properties:
+          widget: TextArea
+          nolabel: true
+          rows: 30
+          monospace: true
+- data_type: UiView
+  name: report_template_search_view
+  identifier: report_template_search_view
+  type: Search
+  model: ReportTemplate
+  arch:
+  - type: filter
+    identifier: report_template_layout_filter
+    description: Layouts
+    filter: (Q(template_type='Layout'))
+  - type: filter
+    identifier: report_template_report_filter
+    description: Reports
+    filter: (Q(template_type='Report'))
+  - type: group
+    identifier: report_template_group_type
+    name: template_type
+    description: Type
+  - type: group
+    identifier: report_template_group_module
+    name: module
+    description: Module

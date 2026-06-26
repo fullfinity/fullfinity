@@ -1,0 +1,171 @@
+{% set cmp = report_data.has_comparison %}
+{% macro empty_cmp() %}{% if cmp %}<td></td><td></td><td></td>{% endif %}{% endmacro %}
+{% macro amt_cols(curr, prev) %}
+<td class="text-end">{{ curr | money }}</td>
+{% if cmp %}
+<td class="text-end">{{ prev | money }}</td>
+<td class="text-end">{{ (curr - prev) | money }}</td>
+<td class="text-end" style="color: #868e96; font-size: 0.85em;">{% if prev != 0 %}{{ '%+.1f' | format(((curr - prev) / (prev if prev > 0 else -prev)) * 100) }}%{% else %}&mdash;{% endif %}</td>
+{% endif %}
+{% endmacro %}
+{% block content %}
+<div class="report-content">
+  <h2 class="text-center mb-4">Profit & Loss Statement</h2>
+
+  <div class="row mb-4">
+    <div class="col-6">
+      <p><strong>Company:</strong> {{ report_data.company_name }}</p>
+    </div>
+    <div class="col-6 text-end">
+      <p><strong>Period:</strong> {{ report_data.date_from | date }} to {{ report_data.date_to | date }}
+      {% if cmp %}<br><small>vs {{ report_data.comparison_label }}</small>{% endif %}
+      </p>
+    </div>
+  </div>
+
+  <table class="table table-sm">
+    {% if cmp %}
+    <thead>
+      <tr>
+        <th></th>
+        <th class="text-end">Current</th>
+        <th class="text-end">Previous</th>
+        <th class="text-end">Change</th>
+        <th class="text-end">%</th>
+      </tr>
+    </thead>
+    {% endif %}
+    <tbody>
+      <!-- Revenue Section -->
+      <tr>
+        <td><strong>Revenue</strong></td>
+        <td></td>{{ empty_cmp() }}
+      </tr>
+      {% for account in report_data.revenue_accounts %}
+      <tr>
+        <td class="ps-3">{{ account.account_code }} - {{ account.account_name }}</td>
+        {{ amt_cols(account.amount, account.prev_amount|default(0)) }}
+      </tr>
+      {% endfor %}
+      <tr>
+        <td class="ps-3"><strong>Total Revenue</strong></td>
+        {{ amt_cols(report_data.total_revenue, report_data.prev_total_revenue|default(0)) }}
+      </tr>
+
+      <!-- Cost of Sales Section -->
+      {% if report_data.cost_of_sales_accounts %}
+      <tr>
+        <td><strong>Cost of Sales</strong></td>
+        <td></td>{{ empty_cmp() }}
+      </tr>
+      {% for account in report_data.cost_of_sales_accounts %}
+      <tr>
+        <td class="ps-3">{{ account.account_code }} - {{ account.account_name }}</td>
+        {{ amt_cols(account.amount, account.prev_amount|default(0)) }}
+      </tr>
+      {% endfor %}
+      <tr>
+        <td class="ps-3"><strong>Total Cost of Sales</strong></td>
+        {{ amt_cols(report_data.total_cost_of_sales, report_data.prev_total_cost_of_sales|default(0)) }}
+      </tr>
+      {% endif %}
+
+      <!-- Gross Profit -->
+      <tr>
+        <td><strong>Gross Profit</strong></td>
+        {{ amt_cols(report_data.gross_profit, report_data.prev_gross_profit|default(0)) }}
+      </tr>
+
+      <!-- Operating Expenses Section -->
+      {% if report_data.operating_expense_accounts %}
+      <tr>
+        <td><strong>Operating Expenses</strong></td>
+        <td></td>{{ empty_cmp() }}
+      </tr>
+      {% for account in report_data.operating_expense_accounts %}
+      <tr>
+        <td class="ps-3">{{ account.account_code }} - {{ account.account_name }}</td>
+        {{ amt_cols(account.amount, account.prev_amount|default(0)) }}
+      </tr>
+      {% endfor %}
+      <tr>
+        <td class="ps-3"><strong>Total Operating Expenses</strong></td>
+        {{ amt_cols(report_data.total_operating_expenses, report_data.prev_total_operating_expenses|default(0)) }}
+      </tr>
+      {% endif %}
+
+      <!-- Depreciation Section -->
+      {% if report_data.depreciation_accounts %}
+      <tr>
+        <td><strong>Depreciation & Amortization</strong></td>
+        <td></td>{{ empty_cmp() }}
+      </tr>
+      {% for account in report_data.depreciation_accounts %}
+      <tr>
+        <td class="ps-3">{{ account.account_code }} - {{ account.account_name }}</td>
+        {{ amt_cols(account.amount, account.prev_amount|default(0)) }}
+      </tr>
+      {% endfor %}
+      <tr>
+        <td class="ps-3"><strong>Total Depreciation</strong></td>
+        {{ amt_cols(report_data.total_depreciation, report_data.prev_total_depreciation|default(0)) }}
+      </tr>
+      {% endif %}
+
+      <!-- Operating Profit -->
+      <tr>
+        <td><strong>Operating Profit</strong></td>
+        {{ amt_cols(report_data.operating_profit, report_data.prev_operating_profit|default(0)) }}
+      </tr>
+
+      <!-- Other Income Section -->
+      {% if report_data.other_income_accounts %}
+      <tr>
+        <td><strong>Other Income</strong></td>
+        <td></td>{{ empty_cmp() }}
+      </tr>
+      {% for account in report_data.other_income_accounts %}
+      <tr>
+        <td class="ps-3">{{ account.account_code }} - {{ account.account_name }}</td>
+        {{ amt_cols(account.amount, account.prev_amount|default(0)) }}
+      </tr>
+      {% endfor %}
+      <tr>
+        <td class="ps-3"><strong>Total Other Income</strong></td>
+        {{ amt_cols(report_data.total_other_income, report_data.prev_total_other_income|default(0)) }}
+      </tr>
+      {% endif %}
+
+      <!-- Finance Costs Section -->
+      {% if report_data.finance_cost_accounts %}
+      <tr>
+        <td><strong>Finance Costs</strong></td>
+        <td></td>{{ empty_cmp() }}
+      </tr>
+      {% for account in report_data.finance_cost_accounts %}
+      <tr>
+        <td class="ps-3">{{ account.account_code }} - {{ account.account_name }}</td>
+        {{ amt_cols(account.amount, account.prev_amount|default(0)) }}
+      </tr>
+      {% endfor %}
+      <tr>
+        <td class="ps-3"><strong>Total Finance Costs</strong></td>
+        {{ amt_cols(report_data.total_finance_costs, report_data.prev_total_finance_costs|default(0)) }}
+      </tr>
+      {% endif %}
+
+      <!-- Profit Before Tax -->
+      <tr>
+        <td><strong>Profit Before Tax</strong></td>
+        {{ amt_cols(report_data.profit_before_tax, report_data.prev_profit_before_tax|default(0)) }}
+      </tr>
+
+      <!-- Net Profit/Loss -->
+      <tr>
+        <td><strong>Net {{ "Profit" if report_data.net_profit >= 0 else "Loss" }}</strong></td>
+        {{ amt_cols(report_data.net_profit, report_data.prev_net_profit|default(0)) }}
+      </tr>
+    </tbody>
+  </table>
+</div>
+{% endblock %}

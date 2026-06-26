@@ -1,0 +1,839 @@
+- data_type: UiView
+  name: customer_invoice_list_view
+  identifier: customer_invoice_list_view
+  type: List
+  model: FinancialDocument
+  arch:
+  - group_aggregates:
+    - field: amount_company_currency
+      type: sum
+    - field: total_due
+      type: sum
+    content:
+    - type: field
+      name: number
+      properties:
+        widget: Text
+        label: Number
+        fw: 600
+    - type: field
+      name: contact
+      properties:
+        widget: DataCombo
+        label: Contact
+    - type: field
+      name: date
+      properties:
+        widget: DatePickerInput
+        label: Date
+    - type: field
+      name: due_date
+      properties:
+        widget: DatePickerInput
+        label: Due Date
+    - type: field
+      name: subtotal
+      properties:
+        widget: Monetary
+        label: Subtotal
+    - type: field
+      name: total_tax
+      properties:
+        widget: Monetary
+        label: Tax
+    - type: field
+      name: user
+      properties:
+        widget: AvatarCombo
+        avatarField: image
+        label: Salesperson
+    - type: activities
+    - type: field
+      name: amount_company_currency
+      properties:
+        widget: NumberInput
+        label: Total
+        fw: 600
+    - type: field
+      name: company
+      properties:
+        visible: false
+    - type: field
+      name: state
+      properties:
+        colors:
+          Draft: orange
+          Posted: green
+          Cancelled: red
+        variant: outline
+        widget: Badge
+        label: Status
+    - type: field
+      name: payment_status
+      properties:
+        colors:
+          Unpaid: red
+          Partially Paid: orange
+          Paid: green
+        variant: outline
+        widget: Badge
+        label: Payment
+        visible: Q(state='Posted')
+- data_type: UiView
+  name: financial_document_form_view
+  identifier: financial_document_form_view
+  type: Form
+  model: FinancialDocument
+  arch:
+  - type: actionButton
+    properties:
+      label: Post
+      icon: Check
+      variant: primary
+      method: post
+      visible: Q(state='Draft')
+  - type: actionButton
+    properties:
+      label: Record Payment
+      icon: CreditCard
+      variant: secondary
+      method: action_record_payment
+      visible: Q(state='Posted')
+  - type: actionButton
+    properties:
+      label: Send
+      icon: Send
+      variant: secondary
+      method: action_send_invoice
+      visible: Q(state='Posted') & Q(type__in=['Customer Invoice', 'Credit Note'])
+  - type: actionButton
+    properties:
+      label: Create Credit Note
+      icon: RotateCcw
+      variant: secondary
+      method: action_create_reversal
+      visible: Q(state='Posted') & Q(type='Customer Invoice')
+  - type: actionButton
+    properties:
+      label: Create Debit Note
+      icon: RotateCcw
+      variant: secondary
+      method: action_create_reversal
+      visible: Q(state='Posted') & Q(type='Vendor Bill')
+  - type: actionButton
+    properties:
+      label: Reset to Draft
+      icon: RefreshCw
+      variant: secondary
+      method: reset
+      visible: Q(state='Cancelled')
+  - type: actionButton
+    properties:
+      label: Cancel
+      icon: X
+      variant: secondary
+      method: cancel
+      color: red
+      visible: Q(created_date__isnull=False) & Q(state__neq='Cancelled')
+  - type: linkButton
+    name: related_documents_count
+    properties:
+      label: Credit Notes
+      icon: FileText
+      method: action_view_related_documents
+      visible: Q(type='Customer Invoice') & Q(related_documents_count__gt=0)
+  - type: linkButton
+    name: related_documents_count
+    properties:
+      label: Debit Notes
+      icon: FileText
+      method: action_view_related_documents
+      visible: Q(type='Vendor Bill') & Q(related_documents_count__gt=0)
+  - type: linkButton
+    properties:
+      label: Source Invoice
+      icon: FileText
+      method: action_view_source_document
+      visible: Q(type='Credit Note') & Q(source_document__isnull=False)
+  - type: linkButton
+    properties:
+      label: Source Bill
+      icon: FileText
+      method: action_view_source_document
+      visible: Q(type='Debit Note') & Q(source_document__isnull=False)
+  - type: linkButton
+    name: entry
+    properties:
+      label: Journal Entry
+      icon: FileText
+      method: action_view_entry
+      visible: Q(entry__isnull=False)
+  - type: statusbar
+    name: state
+    properties:
+      colors:
+        Draft: orange
+        Posted: green
+        Cancelled: red
+      widget: Badge
+      variant: dot
+  - type: statusbar
+    name: payment_status
+    properties:
+      visible: Q(state='Posted')
+      colors:
+        Unpaid: red
+        Partially Paid: orange
+        Paid: green
+      widget: Badge
+      variant: dot
+  - type: field
+    name: type
+    properties:
+      visible: false
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: contact
+        properties:
+          label: Customer
+          widget: DataCombo
+          filter: Q(is_customer=True)
+          required: true
+          visible: Q(type__in=['Customer Invoice', 'Credit Note'])
+      - type: field
+        name: contact
+        properties:
+          label: Vendor
+          widget: DataCombo
+          filter: Q(is_vendor=True)
+          required: true
+          visible: Q(type__in=['Vendor Bill', 'Debit Note'])
+      - type: field
+        name: different_address
+        properties:
+          widget: Switch
+          label: Add Different Address
+          nolabelspacer: true
+      - type: field
+        name: invoice_address
+        properties:
+          widget: DataCombo
+          label: Invoice Address
+          filter: (Q(parent=contact) & Q(type__in=['Invoice Address', 'Contact'])) | Q(id=contact)
+          visible: Q(different_address=True)
+      - type: field
+        name: delivery_address
+        properties:
+          widget: DataCombo
+          label: Delivery Address
+          filter: (Q(parent=contact) & Q(type__in=['Delivery Address', 'Contact'])) | Q(id=contact)
+          visible: Q(different_address=True)
+      - type: field
+        name: company
+        properties:
+          widget: DataCombo
+          required: true
+          groups:
+          - core_multi_company
+      - type: field
+        name: journal
+        properties:
+          widget: DataCombo
+          hint: Auto-selected based on document type
+          filter: (Q(company__eq=company) | Q(company__isnull=True)) & ((Q(type__eq='Sale') & Q(type__in=['Customer Invoice',
+            'Credit Note'])) | (Q(type__eq='Purchase') & Q(type__in=['Vendor Bill', 'Debit Note'])))
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: date
+        properties:
+          label: Date
+          widget: DatePickerInput
+          required: true
+      - type: row
+
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: payment_terms
+            properties:
+              label: Payment Terms
+              widget: DataCombo
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: due_date
+            properties:
+              label: Due Date
+              widget: DatePickerInput
+              readonly: Q(payment_terms__isnull=False)
+      - type: row
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: currency
+            properties:
+              label: Currency
+              widget: DataCombo
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: exchange_rate
+            properties:
+              label: Exchange Rate
+              widget: NumberInput
+              readonly: true
+  - type: tabs
+    content:
+    - type: tab
+      title: Line Items
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: lines
+            properties:
+              widget: List
+              create: true
+              view: financial_document_line_list_view
+              ctx:
+                form_identifier: financial_document_line_form_view
+      - type: row
+        content:
+        - type: column
+          span: 7
+          properties:
+            visible: Q(state='Posted')
+            gap: 0
+            style:
+              order: 1
+              alignSelf: flex-start
+            mobileStyle:
+              order: 2
+              alignSelf: flex-start
+          content:
+          - type: field
+            name: outstanding_credits
+            properties:
+              widget: LinkedRecords
+              title: Available Credits
+              visible: Q(type__in=['Customer Invoice', 'Debit Note', 'Vendor Bill']) & Q(payment_status__neq='Paid')
+              style:
+                maxWidth: 75%
+              content:
+              - type: row
+                content:
+                - type: field
+                  name: record_type
+                  properties:
+                    widget: Badge
+                    color: blue
+                - type: field
+                  name: number
+                  properties:
+                    fw: 600
+              - type: row
+                content:
+                - type: field
+                  name: date
+                  properties:
+                    widget: DatePickerInput
+                    c: dimmed
+                - type: field
+                  name: available
+                  properties:
+                    widget: NumberInput
+                    currency: currency
+              rowActions:
+              - icon: ExternalLink
+                method: action_view_credit
+                tooltip: View
+              - icon: CreditCard
+                method: action_apply_credit
+                tooltip: Apply Credit
+                color: green
+          - type: field
+            name: outstanding_debits
+            properties:
+              widget: LinkedRecords
+              title: Outstanding Debits
+              visible: Q(type__in=['Credit Note', 'Debit Note'])
+              style:
+                maxWidth: 75%
+              content:
+              - type: row
+                content:
+                - type: field
+                  name: record_type
+                  properties:
+                    widget: Badge
+                    color: orange
+                - type: field
+                  name: number
+                  properties:
+                    fw: 600
+              - type: row
+                content:
+                - type: field
+                  name: date
+                  properties:
+                    widget: DatePickerInput
+                    c: dimmed
+                - type: field
+                  name: amount_due
+                  properties:
+                    widget: NumberInput
+                    currency: currency
+              rowActions:
+              - icon: ExternalLink
+                method: action_view_debit
+                tooltip: View Document
+              - icon: CreditCard
+                method: action_apply_debit
+                tooltip: Apply to Invoice
+                color: green
+        - type: column
+          variant: summary
+          span: 5
+          properties:
+            style:
+              order: 2
+            mobileStyle:
+              order: 1
+          content:
+          - type: field
+            name: subtotal
+            properties:
+              label: Subtotal
+          - type: field
+            name: tax_breakdown
+            properties:
+              widget: KeyValueList
+              labelField: name
+              valueField: amount
+              currencyField: currency
+              size: sm
+          - type: divider
+            properties:
+              my: 4px
+          - type: field
+            name: total_amount
+            properties:
+              label: Total
+              emphasis: true
+          - type: field
+            name: amount_paid
+            properties:
+              label: Amount Paid
+              c: teal.6
+              visible: false
+          - type: field
+            name: total_due
+            properties:
+              label: Amount Due
+              emphasis: true
+              size: sm
+              visible: Q(state='Posted') & Q(payment_status__neq='Paid')
+          - type: divider
+            properties:
+              my: md
+              visible: Q(state='Posted')
+          - type: field
+            name: payment_history
+            properties:
+              widget: LinkedRecords
+              title: Payment History
+              visible: Q(state='Posted')
+              content:
+              - type: row
+                content:
+                - type: field
+                  name: date
+                  properties:
+                    widget: DatePickerInput
+                    c: dimmed
+              - type: row
+                content:
+                - type: field
+                  name: number
+                  properties:
+                    fw: 600
+                - type: field
+                  name: amount
+                  properties:
+                    widget: NumberInput
+                    currency: currency
+              rowActions:
+              - icon: ExternalLink
+                method: action_view_payment
+                tooltip: View Payment
+              - icon: Unlink
+                method: action_unreconcile
+                tooltip: Unreconcile
+                confirm: Remove this payment allocation?
+                color: red
+    - type: tab
+      title: Details
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          title: Tax & References
+          content:
+          - type: field
+            name: user
+            properties:
+              label: Salesperson
+              widget: AvatarCombo
+              avatarField: image
+              visible: Q(type__in=['Customer Invoice', 'Credit Note'])
+          - type: field
+            name: tax_rule
+            properties:
+              label: Tax Rule
+              widget: DataCombo
+          - type: field
+            name: reference
+            properties:
+              label: Reference
+              widget: TextInput
+              hint: External reference (e.g., PO number)
+          - type: field
+            name: source_document
+            properties:
+              label: Source Document
+              widget: TextInput
+              readonly: true
+              visible: Q(source_document__isnull=False)
+        - type: column
+          span: 6
+          title: Shipping
+          content:
+          - type: field
+            name: incoterm
+            properties:
+              label: Incoterm
+              widget: DataCombo
+              hint: International commercial terms for delivery
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: terms_conditions
+        properties:
+          label: Terms & Conditions
+          widget: TextArea
+          hint: Displayed on printed invoice
+- data_type: UiView
+  name: Customer Invoice Kanban View
+  identifier: customer_invoice_kanban_view
+  type: Kanban
+  model: FinancialDocument
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: number
+        properties:
+          widget: Text
+          size: sm
+          fw: '600'
+      - type: field
+        name: contact
+        properties:
+          widget: Text
+          size: xs
+          c: dimmed
+      - type: field
+        name: date
+        properties:
+          widget: Text
+          size: xs
+      - type: field
+        name: amount_company_currency
+        properties:
+          widget: Monetary
+          size: xs
+      - type: field
+        name: user
+        properties:
+          widget: Avatar
+          size: 1.25rem
+          radius: xl
+          src: image
+      - type: activities
+      - type: field
+        name: company
+        properties:
+          visible: false
+      - type: field
+        name: company_currency
+        properties:
+          visible: false
+- data_type: UiView
+  name: vendor_bill_list_view
+  identifier: vendor_bill_list_view
+  type: List
+  model: FinancialDocument
+  arch:
+  - group_aggregates:
+    - field: amount_company_currency
+      type: sum
+    - field: total_due
+      type: sum
+    content:
+    - type: field
+      name: number
+      properties:
+        widget: Text
+        label: Number
+        fw: 600
+    - type: field
+      name: contact
+      properties:
+        widget: DataCombo
+        label: Contact
+    - type: field
+      name: date
+      properties:
+        widget: DatePickerInput
+        label: Date
+    - type: field
+      name: due_date
+      properties:
+        widget: DatePickerInput
+        label: Due Date
+    - type: field
+      name: subtotal
+      properties:
+        widget: Monetary
+        label: Subtotal
+    - type: field
+      name: total_tax
+      properties:
+        widget: Monetary
+        label: Tax
+    - type: activities
+    - type: field
+      name: amount_company_currency
+      properties:
+        widget: NumberInput
+        label: Total
+        fw: 600
+    - type: field
+      name: company
+      properties:
+        visible: false
+    - type: field
+      name: state
+      properties:
+        colors:
+          Draft: orange
+          Posted: green
+          Cancelled: red
+        variant: outline
+        widget: Badge
+        label: Status
+    - type: field
+      name: payment_status
+      properties:
+        colors:
+          Unpaid: red
+          Partially Paid: orange
+          Paid: green
+        variant: outline
+        widget: Badge
+        label: Payment
+        visible: Q(state='Posted')
+- data_type: UiView
+  name: Vendor Bill Kanban View
+  identifier: vendor_bill_kanban_view
+  type: Kanban
+  model: FinancialDocument
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: number
+        properties:
+          widget: Text
+          size: sm
+          fw: '600'
+      - type: field
+        name: contact
+        properties:
+          widget: Text
+          size: xs
+          c: dimmed
+      - type: field
+        name: date
+        properties:
+          widget: Text
+          size: xs
+      - type: field
+        name: amount_company_currency
+        properties:
+          widget: Monetary
+          size: xs
+      - type: activities
+      - type: field
+        name: company
+        properties:
+          visible: false
+      - type: field
+        name: company_currency
+        properties:
+          visible: false
+- data_type: UiView
+  name: financial_document_line_list_view
+  identifier: financial_document_line_list_view
+  type: List
+  model: FinancialDocumentLine
+  arch:
+  - editable: true
+    reorderable: sequence
+    sectionAndNote: description
+    content:
+    - type: field
+      name: display_type
+      properties:
+        visible: false
+    - type: field
+      name: sequence
+      properties:
+        visible: false
+    - type: field
+      name: product
+      properties:
+        widget: DataCombo
+        label: Product
+    - type: field
+      name: description
+      properties:
+        widget: TextInput
+        label: Description
+        required: true
+    - type: field
+      name: account
+      properties:
+        widget: DataCombo
+        label: Account
+        filter: Q(type__nin=['Receivable','Payable']) & (Q(companies__in=[_parent.company]) | Q(companies__isnull=True))
+    - type: field
+      name: quantity
+      properties:
+        widget: NumberInput
+        label: Quantity
+        required: true
+    - type: field
+      name: product_uom_category
+      properties:
+        visible: false
+    - type: field
+      name: uom
+      properties:
+        widget: DataCombo
+        label: UoM
+        filter: Q(category=product_uom_category)
+    - type: field
+      name: unit_price
+      properties:
+        widget: Monetary
+        label: Unit Price
+        required: true
+    - type: field
+      name: taxes
+      properties:
+        widget: MultiCombo
+        label: Tax
+        filter: Q(applies_on='Sale') | Q(applies_on='Both')
+    - type: field
+      name: subtotal
+      properties:
+        widget: Monetary
+        label: Subtotal
+        readonly: true
+- data_type: UiView
+  name: financial_document_line_form_view
+  identifier: financial_document_line_form_view
+  type: Form
+  model: FinancialDocumentLine
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Product Details
+      content:
+      - type: field
+        name: product
+        properties:
+          label: Product
+          widget: DataCombo
+      - type: field
+        name: description
+        properties:
+          label: Description
+          widget: TextInput
+          required: true
+      - type: field
+        name: quantity
+        properties:
+          label: Quantity
+          widget: NumberInput
+          required: true
+      - type: field
+        name: product_uom_category
+        properties:
+          visible: false
+      - type: field
+        name: uom
+        properties:
+          label: UoM
+          widget: DataCombo
+          filter: Q(category=product_uom_category)
+    - type: column
+      span: 6
+      title: Pricing
+      content:
+      - type: field
+        name: unit_price
+        properties:
+          label: Unit Price
+          widget: Monetary
+          required: true
+      - type: field
+        name: taxes
+        properties:
+          label: Taxes
+          widget: MultiCombo
+          filter: Q(applies_on='Sale') | Q(applies_on='Both')
+      - type: field
+        name: subtotal
+        properties:
+          label: Subtotal
+          widget: Monetary
+          readonly: true

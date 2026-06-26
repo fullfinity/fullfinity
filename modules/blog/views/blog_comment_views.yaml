@@ -1,0 +1,87 @@
+- data_type: UiView
+  name: blog_comment_list_view
+  identifier: blog_comment_list_view
+  type: List
+  model: BlogComment
+  arch:
+  - content:
+    - type: field
+      name: author_name
+      properties: {widget: Text, fw: 600, label: Author}
+    - type: field
+      name: blog_post
+      properties: {widget: DataCombo, label: Post}
+    - type: field
+      name: content
+      properties: {widget: Text, label: Comment}
+    - type: field
+      name: created_date
+      properties: {widget: DateTimePicker, label: Submitted}
+    - type: field
+      name: status
+      properties:
+        widget: Badge
+        label: Status
+        colors:
+          Pending: orange
+          Approved: green
+          Spam: red
+
+- data_type: UiView
+  name: blog_comment_form_view
+  identifier: blog_comment_form_view
+  type: Form
+  model: BlogComment
+  arch:
+  - type: actionButton
+    properties:
+      label: Approve
+      icon: Check
+      variant: primary
+      method: action_approve
+      visible: Q(status__neq='Approved')
+  - type: actionButton
+    properties:
+      label: Mark as Spam
+      icon: ShieldAlert
+      variant: secondary
+      color: red
+      method: action_mark_spam
+      visible: Q(status__neq='Spam')
+  - type: statusbar
+    name: status
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: blog_post
+        properties: {widget: DataCombo, label: Post}
+      - type: field
+        name: author_name
+        properties: {widget: TextInput, label: Author}
+      - type: field
+        name: author_email
+        properties: {widget: TextInput, label: Email}
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: content
+        properties: {widget: TextArea, label: Comment}
+
+- data_type: UiView
+  name: blog_comment_search_view
+  identifier: blog_comment_search_view
+  type: Search
+  model: BlogComment
+  arch:
+  - type: filter
+    identifier: blog_comment_pending
+    name: Pending
+    filter: Q(status='Pending')
+  - type: filter
+    identifier: blog_comment_approved
+    name: Approved
+    filter: Q(status='Approved')

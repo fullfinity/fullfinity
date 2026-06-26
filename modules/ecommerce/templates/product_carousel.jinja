@@ -1,0 +1,77 @@
+{#
+  Product Carousel Section Template
+
+  Settings:
+    heading    - Section heading
+    subheading - Section subheading
+    items      - List of product items (name, slug, image, price, description)
+#}
+
+<section class="py-5">
+  <div class="container py-4">
+    {% if settings.heading or settings.subheading %}
+    <div class="text-center mb-5">
+      {% if settings.heading %}
+      <h2 class="fw-bold mb-3">{{ settings.heading }}</h2>
+      {% endif %}
+      {% if settings.subheading %}
+      <p class="lead text-secondary">{{ settings.subheading }}</p>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    {% if settings['items'] %}
+    <div id="product-carousel-{{ section_id }}" class="carousel slide" data-bs-ride="carousel">
+      <div class="carousel-inner">
+        {% for batch in settings['items'] | batch(4) %}
+        <div class="carousel-item {% if loop.first %}active{% endif %}">
+          <div class="row g-4">
+            {% for item in batch %}
+            <div class="col-md-6 col-lg-3">
+              <div class="card h-100 border-0 shadow-sm">
+                <a href="/shop/product/{{ item.slug or '' }}">
+                  {% if item.image %}
+                  <img src="{{ item.image }}"
+                       class="card-img-top"
+                       alt="{{ item.name }}"
+                       style="height: 180px; object-fit: cover;">
+                  {% else %}
+                  <div class="card-img-top bg-light d-flex align-items-center justify-content-center"
+                       style="height: 180px;">
+                    <i class="bi bi-image text-muted"></i>
+                  </div>
+                  {% endif %}
+                </a>
+                <div class="card-body">
+                  <h6 class="card-title mb-1">
+                    <a href="/shop/product/{{ item.slug or '' }}" class="text-decoration-none text-dark">
+                      {{ item.name }}
+                    </a>
+                  </h6>
+                  {% if item.price %}
+                  <span class="fw-bold text-primary">{{ item.price }}</span>
+                  {% endif %}
+                </div>
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% if settings['items']|length > 4 %}
+      <button class="carousel-control-prev" type="button"
+              data-bs-target="#product-carousel-{{ section_id }}" data-bs-slide="prev">
+        <span class="carousel-control-prev-icon bg-dark rounded-circle p-3" aria-hidden="true"></span>
+        <span class="visually-hidden">Previous</span>
+      </button>
+      <button class="carousel-control-next" type="button"
+              data-bs-target="#product-carousel-{{ section_id }}" data-bs-slide="next">
+        <span class="carousel-control-next-icon bg-dark rounded-circle p-3" aria-hidden="true"></span>
+        <span class="visually-hidden">Next</span>
+      </button>
+      {% endif %}
+    </div>
+    {% endif %}
+  </div>
+</section>

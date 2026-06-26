@@ -1,0 +1,417 @@
+- data_type: UiView
+  name: Recurring Invoice List View
+  identifier: recurring_invoice_list_view
+  type: List
+  model: RecurringInvoice
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+        label: Name
+        fw: 600
+    - type: field
+      name: contact
+      properties:
+        widget: DataCombo
+        label: Customer
+    - type: field
+      name: type
+      properties:
+        widget: Text
+        label: Type
+    - type: field
+      name: frequency
+      properties:
+        widget: NumberInput
+        label: Every
+    - type: field
+      name: frequency_unit
+      properties:
+        widget: Text
+        label: Period
+    - type: field
+      name: next_invoice_date
+      properties:
+        widget: DatePickerInput
+        label: Next Invoice
+    - type: field
+      name: invoices_count
+      properties:
+        widget: NumberInput
+        label: Generated
+    - type: field
+      name: state
+      properties:
+        colors:
+          Draft: gray
+          Active: green
+          Paused: orange
+          Done: blue
+        variant: outline
+        widget: Badge
+        label: Status
+- data_type: UiView
+  name: Recurring Invoice Form View
+  identifier: recurring_invoice_form_view
+  type: Form
+  model: RecurringInvoice
+  arch:
+  - type: actionButton
+    properties:
+      label: Start
+      icon: Play
+      variant: primary
+      method: action_start
+      visible: Q(state='Draft')
+  - type: actionButton
+    properties:
+      label: Pause
+      icon: Pause
+      variant: secondary
+      method: action_pause
+      visible: Q(state='Active')
+  - type: actionButton
+    properties:
+      label: Resume
+      icon: Play
+      variant: primary
+      method: action_resume
+      visible: Q(state='Paused')
+  - type: actionButton
+    properties:
+      label: Stop
+      icon: Square
+      variant: secondary
+      color: red
+      method: action_stop
+      visible: Q(state__in=['Active','Paused'])
+  - type: actionButton
+    properties:
+      label: Reset to Draft
+      icon: RefreshCw
+      variant: secondary
+      method: action_reset
+      visible: Q(state='Done')
+  - type: actionButton
+    properties:
+      label: Generate Invoice Now
+      icon: FileText
+      variant: secondary
+      method: action_generate_invoice
+      visible: Q(state__in=['Active','Paused'])
+  - type: statusbar
+    name: state
+    properties:
+      colors:
+        Draft: gray
+        Active: green
+        Paused: orange
+        Done: blue
+      widget: Badge
+      variant: dot
+  - type: linkButton
+    name: invoices_count
+    properties:
+      label: Invoices Generated
+      icon: FileText
+      method: action_view_invoices
+      visible: Q(invoices_count__gt=0)
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: text
+        name: type
+        properties:
+          widget: Text
+          nolabel: true
+          size: xs
+          style:
+            marginBottom: 0rem
+          readonly: true
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          nolabel: true
+          size: xl
+          fw: 600
+          placeholder: Recurring Invoice Name
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: contact
+        properties:
+          label: Customer
+          widget: DataCombo
+          filter: Q(is_customer=True)
+          required: true
+      - type: field
+        name: company
+        properties:
+          widget: DataCombo
+          required: true
+          groups:
+          - core_multi_company
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: journal
+        properties:
+          widget: DataCombo
+          hint: Auto-selected based on document type
+          filter: (Q(company__eq=company) | Q(company__isnull=True)) & ((Q(type__eq='Sale') & Q(type__in=['Customer Invoice',
+            'Credit Note'])) | (Q(type__eq='Purchase') & Q(type__in=['Vendor Bill', 'Debit Note'])))
+      - type: row
+        properties:
+          gutter: 16
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: currency
+            properties:
+              widget: DataCombo
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: payment_terms
+            properties:
+              label: Payment Terms
+              widget: DataCombo
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Schedule
+      content:
+      - type: row
+        properties:
+          gutter: 16
+          align: flex-end
+        content:
+        - type: column
+          span: 4
+          content:
+          - type: field
+            name: frequency
+            properties:
+              label: Every
+              widget: NumberInput
+              required: true
+        - type: column
+          span: 8
+          content:
+          - type: field
+            name: frequency_unit
+            properties:
+              nolabel: true
+              widget: SelectCombo
+              required: true
+      - type: row
+        properties:
+          gutter: 16
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: start_date
+            properties:
+              label: Start Date
+              widget: DatePickerInput
+              required: true
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: end_date
+            properties:
+              label: End Date
+              widget: DatePickerInput
+              hint: Leave empty for no end date
+      - type: field
+        name: next_invoice_date
+        properties:
+          label: Next Invoice Date
+          widget: DatePickerInput
+          required: true
+      - type: field
+        name: last_invoice_date
+        properties:
+          label: Last Invoice Date
+          widget: DatePickerInput
+          readonly: true
+    - type: column
+      span: 6
+      title: Options
+      content:
+      - type: field
+        name: type
+        properties:
+          label: Document Type
+          widget: SelectCombo
+          required: true
+      - type: field
+        name: auto_post
+        properties:
+          label: Auto-post Invoices
+          widget: Switch
+          hint: Automatically post invoices when generated
+  - type: tabs
+    content:
+    - type: tab
+      title: Line Items
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: lines
+            properties:
+              widget: List
+              create: true
+              view: recurring_invoice_line_list_view
+              ctx:
+                form_identifier: recurring_invoice_line_form_view
+- data_type: UiView
+  name: Recurring Invoice Line List View
+  identifier: recurring_invoice_line_list_view
+  type: List
+  model: RecurringInvoiceLine
+  arch:
+  - editable: true
+    content:
+    - type: field
+      name: product
+      properties:
+        widget: DataCombo
+        label: Product
+    - type: field
+      name: description
+      properties:
+        widget: TextInput
+        label: Description
+    - type: field
+      name: account
+      properties:
+        widget: DataCombo
+        label: Account
+        required: true
+    - type: field
+      name: quantity
+      properties:
+        widget: NumberInput
+        label: Quantity
+        required: true
+    - type: field
+      name: unit_price
+      properties:
+        widget: Monetary
+        label: Unit Price
+        required: true
+    - type: field
+      name: taxes
+      properties:
+        widget: MultiCombo
+        label: Taxes
+        filter: Q(applies_on='Sale') | Q(applies_on='Both')
+    - type: field
+      name: subtotal
+      properties:
+        widget: Monetary
+        label: Subtotal
+        readonly: true
+- data_type: UiView
+  name: Recurring Invoice Line Form View
+  identifier: recurring_invoice_line_form_view
+  type: Form
+  model: RecurringInvoiceLine
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: product
+        properties:
+          label: Product
+          widget: DataCombo
+      - type: field
+        name: description
+        properties:
+          label: Description
+          widget: TextInput
+      - type: field
+        name: quantity
+        properties:
+          label: Quantity
+          widget: NumberInput
+          required: true
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: account
+        properties:
+          label: Account
+          widget: DataCombo
+          required: true
+      - type: field
+        name: unit_price
+        properties:
+          label: Unit Price
+          widget: Monetary
+          required: true
+      - type: field
+        name: taxes
+        properties:
+          label: Taxes
+          widget: MultiCombo
+          filter: Q(applies_on='Sale') | Q(applies_on='Both')
+- data_type: UiView
+  name: Recurring Invoice Search View
+  identifier: recurring_invoice_search_view
+  type: Search
+  model: RecurringInvoice
+  arch:
+  - type: filter
+    identifier: active_recurring
+    description: Active
+    filter: (Q(state='Active'))
+  - type: filter
+    identifier: paused_recurring
+    description: Paused
+    filter: (Q(state='Paused'))
+  - type: filter
+    identifier: draft_recurring
+    description: Draft
+    filter: (Q(state='Draft'))
+  - type: filter
+    identifier: customer_invoices
+    description: Customer Invoices
+    filter: (Q(type='Customer Invoice'))
+  - type: filter
+    identifier: vendor_bills
+    description: Vendor Bills
+    filter: (Q(type='Vendor Bill'))
+  - type: group
+    identifier: group_state
+    name: state
+    description: Status
+  - type: group
+    identifier: group_type
+    name: type
+    description: Type

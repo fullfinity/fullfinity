@@ -1,0 +1,64 @@
+- data_type: UiView
+  name: appraisal_wizard_view
+  identifier: appraisal_wizard_view
+  type: Wizard
+  model: AppraisalWizard
+  arch:
+  - type: field
+    name: participant_id
+    properties: {visible: false}
+  - type: field
+    name: answer_ids
+    properties: {visible: false}
+  - type: field
+    name: current_index
+    properties: {visible: false}
+  - type: field
+    name: answer_id
+    properties: {visible: false}
+  - type: field
+    name: item_type
+    properties: {visible: false}
+  - type: field
+    name: is_first
+    properties: {visible: false}
+  - type: field
+    name: is_last
+    properties: {visible: false}
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: section
+        properties: {widget: Text, readonly: true, c: dimmed, size: sm}
+      - type: field
+        name: title
+        properties: {widget: Text, readonly: true, size: lg, fw: '600'}
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: rating
+        properties: {widget: Rating, label: Rating, visible: Q(item_type__neq='Text')}
+      - type: field
+        name: text_answer
+        properties: {widget: TextArea, label: Answer, visible: Q(item_type__eq='Text')}
+  - type: footer
+    buttons:
+    - label: Back
+      method: action_previous
+      variant: default
+      visible: Q(is_first=False)
+    - label: Next
+      method: action_next
+      variant: filled
+      visible: Q(is_last=False)
+    - label: Submit
+      method: action_next
+      variant: filled
+      color: green
+      visible: Q(is_last=True)

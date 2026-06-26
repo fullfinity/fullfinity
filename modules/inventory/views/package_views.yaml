@@ -1,0 +1,239 @@
+- data_type: UiView
+  name: package_type_list_view
+  identifier: package_type_list_view
+  type: List
+  model: PackageType
+  arch:
+  - reorderable: sequence
+    content:
+    - type: field
+      name: name
+    - type: field
+      name: barcode
+    - type: field
+      name: package_carrier_type
+      properties:
+        widget: Badge
+        colors:
+          None: gray
+          Small Box: blue
+          Medium Box: violet
+          Large Box: cyan
+          Pallet: orange
+          Envelope: green
+    - type: field
+      name: length
+    - type: field
+      name: width
+    - type: field
+      name: height
+    - type: field
+      name: max_weight
+- data_type: UiView
+  name: package_type_form_view
+  identifier: package_type_form_view
+  type: Form
+  model: PackageType
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          size: lg
+          placeholder: Package Type Name
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Identification
+      content:
+      - type: field
+        name: barcode
+        properties:
+          widget: TextInput
+      - type: field
+        name: package_carrier_type
+        properties:
+          widget: SelectCombo
+      - type: field
+        name: sequence
+        properties:
+          widget: NumberInput
+    - type: column
+      span: 6
+      title: Company
+      content:
+      - type: field
+        name: company
+        properties:
+          widget: DataCombo
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Dimensions
+      content:
+      - type: field
+        name: length
+        properties:
+          widget: NumberInput
+      - type: field
+        name: width
+        properties:
+          widget: NumberInput
+      - type: field
+        name: height
+        properties:
+          widget: NumberInput
+      - type: field
+        name: dimension_uom
+        properties:
+          widget: DataCombo
+    - type: column
+      span: 6
+      title: Weight & Volume
+      content:
+      - type: field
+        name: base_weight
+        properties:
+          widget: NumberInput
+      - type: field
+        name: max_weight
+        properties:
+          widget: NumberInput
+      - type: field
+        name: weight_uom
+        properties:
+          widget: DataCombo
+      - type: field
+        name: max_volume
+        properties:
+          widget: NumberInput
+      - type: field
+        name: volume_uom
+        properties:
+          widget: DataCombo
+- data_type: UiView
+  name: package_type_search_view
+  identifier: package_type_search_view
+  type: Search
+  model: PackageType
+  arch:
+  - type: filter
+    identifier: active_types
+    description: Active
+    filter: (Q(active=True))
+  - type: group
+    identifier: group_carrier_type
+    name: package_carrier_type
+    description: Carrier Type
+- data_type: UiView
+  name: package_list_view
+  identifier: package_list_view
+  type: List
+  model: Package
+  arch:
+  - content:
+    - type: field
+      name: name
+    - type: field
+      name: package_type
+    - type: field
+      name: location
+      properties:
+        visible_setting: Q(inventory_use_multi_locations=True)
+    - type: field
+      name: parent_package
+    - type: field
+      name: shipping_weight
+- data_type: UiView
+  name: package_form_view
+  identifier: package_form_view
+  type: Form
+  model: Package
+  arch:
+  - type: actionButton
+    properties:
+      label: Unpack
+      icon: PackageOpen
+      variant: default
+      method: action_unpack
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          size: lg
+          placeholder: Package Reference
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: package_type
+        properties:
+          widget: DataCombo
+      - type: field
+        name: location
+        properties:
+          widget: DataCombo
+          visible_setting: Q(inventory_use_multi_locations=True)
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: parent_package
+        properties:
+          widget: DataCombo
+      - type: field
+        name: shipping_weight
+        properties:
+          widget: NumberInput
+          readonly: true
+  - type: tabs
+    content:
+    - type: tab
+      title: Contents
+      properties:
+        icon: Package
+      content:
+      - type: field
+        name: stock_levels
+        properties:
+          widget: List
+          editable: false
+    - type: tab
+      title: Child Packages
+      properties:
+        icon: Boxes
+      content:
+      - type: field
+        name: child_packages
+        properties:
+          widget: List
+          editable: false
+- data_type: UiView
+  name: package_search_view
+  identifier: package_search_view
+  type: Search
+  model: Package
+  arch:
+  - type: group
+    identifier: group_package_type
+    name: package_type
+    description: Package Type
+  - type: group
+    identifier: group_location
+    name: location
+    description: Location
+    visible_setting: Q(inventory_use_multi_locations=True)

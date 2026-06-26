@@ -1,0 +1,35 @@
+{# FAQ - Pure Bootstrap 5 #}
+<section class="py-5">
+    <div class="container py-4">
+        {% if settings.heading or settings.subheading %}
+        <div class="text-center mb-5">
+            {% if settings.heading %}
+            <h2 class="fw-bold mb-3">{{ settings.heading }}</h2>
+            {% endif %}
+            {% if settings.subheading %}
+            <p class="lead text-secondary">{{ settings.subheading }}</p>
+            {% endif %}
+        </div>
+        {% endif %}
+        <div class="row justify-content-center">
+            <div class="col-lg-8">
+                <div class="accordion" id="faqAccordion">
+                    {% for item in settings.questions or [] %}
+                    <div class="accordion-item">
+                        <h2 class="accordion-header">
+                            <button class="accordion-button {% if not loop.first %}collapsed{% endif %}" type="button" data-bs-toggle="collapse" data-bs-target="#faq{{ loop.index }}">
+                                {{ item.question }}
+                            </button>
+                        </h2>
+                        <div id="faq{{ loop.index }}" class="accordion-collapse collapse {% if loop.first %}show{% endif %}" data-bs-parent="#faqAccordion">
+                            <div class="accordion-body text-secondary">
+                                {{ item.answer }}
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+</section>

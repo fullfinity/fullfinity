@@ -1,0 +1,317 @@
+- data_type: UiView
+  name: route_list_view
+  identifier: route_list_view
+  type: List
+  model: Route
+  arch:
+  - reorderable: sequence
+    content:
+    - type: field
+      name: name
+    - type: field
+      name: code
+    - type: field
+      name: route_type
+      properties:
+        widget: Badge
+        colors:
+          Reception: green
+          Delivery: blue
+          Internal: violet
+          Supply: cyan
+    - type: field
+      name: applies_to_warehouse
+      properties:
+        widget: Checkbox
+    - type: field
+      name: applies_to_product
+      properties:
+        widget: Checkbox
+    - type: field
+      name: applies_to_category
+      properties:
+        widget: Checkbox
+    - type: field
+      name: applies_to_contact
+      properties:
+        widget: Checkbox
+    - type: field
+      name: warehouse
+      properties:
+        visible_setting: Q(inventory_use_multi_warehouses=True)
+    - type: field
+      name: is_system
+      properties:
+        widget: Checkbox
+- data_type: UiView
+  name: route_form_view
+  identifier: route_form_view
+  type: Form
+  model: Route
+  arch:
+  - type: actionButton
+    properties:
+      label: Test Route
+      icon: PlayCircle
+      variant: light
+      method: action_test_route
+  - type: statusbar
+    name: active
+    properties:
+      widget: Badge
+      variant: dot
+      colors:
+        'true': green
+        'false': red
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          size: lg
+          placeholder: Route Name
+          required: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Route Information
+      content:
+      - type: field
+        name: code
+        properties:
+          widget: TextInput
+      - type: field
+        name: route_type
+        properties:
+          widget: SelectCombo
+      - type: field
+        name: applies_to_warehouse
+        properties:
+          widget: Switch
+      - type: field
+        name: applies_to_product
+        properties:
+          widget: Switch
+      - type: field
+        name: applies_to_category
+        properties:
+          widget: Switch
+      - type: field
+        name: applies_to_contact
+        properties:
+          widget: Switch
+    - type: column
+      span: 6
+      title: Settings
+      content:
+      - type: field
+        name: warehouse
+        properties:
+          widget: DataCombo
+          visible_setting: Q(inventory_use_multi_warehouses=True)
+      - type: field
+        name: sequence
+        properties:
+          widget: NumberInput
+      - type: field
+        name: is_system
+        properties:
+          widget: Switch
+          readonly: true
+  - type: tabs
+    content:
+    - type: tab
+      title: Steps
+      content:
+      - type: field
+        name: steps
+        properties:
+          widget: List
+          editable: true
+          view: route_step_list_view
+- data_type: UiView
+  name: route_step_list_view
+  identifier: route_step_list_view
+  type: List
+  model: RouteStep
+  arch:
+  - editable: true
+    reorderable: sequence
+    content:
+    - type: field
+      name: name
+      properties:
+        widget: TextInput
+    - type: field
+      name: action
+      properties:
+        widget: SelectCombo
+    - type: field
+      name: trigger
+      properties:
+        widget: SelectCombo
+    - type: field
+      name: source_location
+      properties:
+        widget: DataCombo
+    - type: field
+      name: dest_location
+      properties:
+        widget: DataCombo
+    - type: field
+      name: transfer_type
+      properties:
+        widget: DataCombo
+    - type: field
+      name: delay_days
+    - type: field
+      name: auto_confirm
+      properties:
+        widget: Checkbox
+- data_type: UiView
+  name: route_step_form_view
+  identifier: route_step_form_view
+  type: Form
+  model: RouteStep
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          size: lg
+          placeholder: Step Name
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Step Details
+      content:
+      - type: field
+        name: action
+        properties:
+          widget: SelectCombo
+      - type: field
+        name: trigger
+        properties:
+          widget: SelectCombo
+          hint: "Manual = fires only as part of a route chain. Push/Pull = fires reactively when matching transfers happen."
+      - type: field
+        name: source_location
+        properties:
+          widget: DataCombo
+      - type: field
+        name: dest_location
+        properties:
+          widget: DataCombo
+      - type: field
+        name: transfer_type
+        properties:
+          widget: DataCombo
+    - type: column
+      span: 6
+      title: Behavior
+      content:
+      - type: field
+        name: sequence
+        properties:
+          widget: NumberInput
+      - type: field
+        name: delay_days
+        properties:
+          widget: NumberInput
+      - type: field
+        name: auto_confirm
+        properties:
+          widget: Switch
+      - type: field
+        name: propagate_cancel
+        properties:
+          widget: Switch
+      - type: field
+        name: propagate_date
+        properties:
+          widget: Switch
+      - type: field
+        name: group_propagation
+        properties:
+          widget: SelectCombo
+  - type: row
+    content:
+    - type: column
+      span: 12
+      title: Conditions (when this step applies)
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: min_qty
+            properties:
+              widget: NumberInput
+          - type: field
+            name: cond_products
+            properties:
+              widget: DataCombo
+          - type: field
+            name: cond_product_categories
+            properties:
+              widget: DataCombo
+          - type: field
+            name: cond_product_tags
+            properties:
+              widget: DataCombo
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: max_qty
+            properties:
+              widget: NumberInput
+          - type: field
+            name: cond_exclude_products
+            properties:
+              widget: DataCombo
+          - type: field
+            name: cond_weekdays
+            properties:
+              widget: JSONInput
+              hint: "List of ISO weekdays (1=Mon ... 7=Sun)"
+- data_type: UiView
+  name: route_search_view
+  identifier: route_search_view
+  type: Search
+  model: Route
+  arch:
+  - type: filter
+    identifier: active_routes
+    description: Active
+    filter: (Q(active=True))
+  - type: filter
+    identifier: supply_routes
+    description: Supply
+    filter: (Q(route_type='Supply'))
+  - type: filter
+    identifier: delivery_routes
+    description: Delivery
+    filter: (Q(route_type='Delivery'))
+  - type: group
+    identifier: group_type
+    name: route_type
+    description: Type
+  - type: group
+    identifier: group_warehouse
+    name: warehouse
+    description: Warehouse
+    visible_setting: Q(inventory_use_multi_warehouses=True)

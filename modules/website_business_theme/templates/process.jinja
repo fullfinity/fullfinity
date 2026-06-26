@@ -1,0 +1,92 @@
+{#- Business Theme: Process / How It Works - Bold Corporate Premium Design -#}
+{%- set tv = theme_variables or {} -%}
+{%- set primary = tv.primary or '#4f46e5' -%}
+{%- set secondary = tv.secondary or '#7c3aed' -%}
+{%- set heading_color = tv.heading_color or '#1f2937' -%}
+{%- set text_color = tv.text_color or '#4b5563' -%}
+{%- set border_color = tv.border or '#e5e7eb' -%}
+{%- set steps = settings.steps or [] -%}
+
+<section class="section-process py-5 py-lg-6">
+    <div class="container py-4">
+        {% if settings.heading or settings.subheading %}
+        <div class="text-center mb-5 pb-3" data-animate>
+            {% if settings.heading %}
+            <h2 class="display-5 fw-bold mb-3" style="letter-spacing: -0.02em; background: linear-gradient(135deg, {{ heading_color }} 0%, {{ primary }} 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;">
+                {{ settings.heading }}
+            </h2>
+            {% endif %}
+            {% if settings.subheading %}
+            <p class="lead mx-auto mb-0" style="max-width: 600px; color: {{ text_color }}; line-height: 1.7;">
+                {{ settings.subheading }}
+            </p>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        {% if settings.layout == 'vertical' %}
+        <!-- Vertical Layout -->
+        <div class="row justify-content-center">
+            <div class="col-lg-8">
+                {% for step in steps %}
+                <div class="d-flex {% if not loop.last %}mb-4 pb-4{% endif %}" data-animate data-animate-delay="{{ loop.index0 * 100 }}">
+                    <div class="flex-shrink-0 me-4 position-relative">
+                        {# Step number/icon - Business theme gradient #}
+                        <div class="d-flex align-items-center justify-content-center fw-bold"
+                             style="width: 56px; height: 56px; background: linear-gradient(135deg, {{ primary }} 0%, {{ secondary }} 100%); color: white; border-radius: 16px; font-size: 1.25rem; box-shadow: 0 8px 20px color-mix(in srgb, {{ primary }} 25%, transparent);">
+                            {% if settings.show_numbers %}
+                            {{ loop.index }}
+                            {% else %}
+                            <i class="bi bi-{{ step.icon or 'check' }}"></i>
+                            {% endif %}
+                        </div>
+                        {# Connector line #}
+                        {% if not loop.last %}
+                        <div style="position: absolute; left: 50%; top: 64px; bottom: -16px; width: 2px; background: linear-gradient(180deg, color-mix(in srgb, {{ primary }} 30%, transparent), color-mix(in srgb, {{ secondary }} 10%, transparent)); transform: translateX(-50%);"></div>
+                        {% endif %}
+                    </div>
+                    <div class="flex-grow-1 pt-2">
+                        <h4 class="fw-bold mb-2" style="color: {{ heading_color }};">{{ step.title }}</h4>
+                        <p class="mb-0" style="color: {{ text_color }}; line-height: 1.7;">{{ step.description }}</p>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+
+        {% else %}
+        <!-- Horizontal Layout -->
+        <div class="row g-4">
+            {% for step in steps %}
+            <div class="col-md-6 col-lg-{{ 12 // (steps | length) if steps | length <= 4 else 3 }}" data-animate data-animate-delay="{{ loop.index0 * 100 }}">
+                <div class="text-center position-relative">
+                    {# Step number/icon - Business theme gradient #}
+                    <div class="position-relative d-inline-block mb-4">
+                        <div class="d-flex align-items-center justify-content-center fw-bold mx-auto"
+                             style="width: 72px; height: 72px; background: linear-gradient(135deg, {{ primary }} 0%, {{ secondary }} 100%); color: white; border-radius: 20px; font-size: 1.5rem; box-shadow: 0 8px 25px color-mix(in srgb, {{ primary }} 30%, transparent);">
+                            {% if settings.show_numbers %}
+                            {{ loop.index }}
+                            {% else %}
+                            <i class="bi bi-{{ step.icon or 'check' }}" style="font-size: 1.5rem;"></i>
+                            {% endif %}
+                        </div>
+
+                        {# Horizontal connector #}
+                        {% if not loop.last and settings.show_connectors %}
+                        <div class="position-absolute top-50 start-100 d-none d-lg-block" style="width: calc(100% - 20px); transform: translateY(-50%); margin-left: 20px;">
+                            <div style="height: 2px; background: linear-gradient(90deg, color-mix(in srgb, {{ primary }} 30%, transparent), color-mix(in srgb, {{ secondary }} 15%, transparent));"></div>
+                            {# Arrow #}
+                            <div style="position: absolute; right: 0; top: 50%; transform: translateY(-50%); width: 0; height: 0; border-left: 6px solid color-mix(in srgb, {{ secondary }} 30%, transparent); border-top: 4px solid transparent; border-bottom: 4px solid transparent;"></div>
+                        </div>
+                        {% endif %}
+                    </div>
+
+                    <h4 class="fw-bold mb-2" style="color: {{ heading_color }};">{{ step.title }}</h4>
+                    <p class="mb-0 mx-auto" style="color: {{ text_color }}; max-width: 280px; line-height: 1.7;">{{ step.description }}</p>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+    </div>
+</section>

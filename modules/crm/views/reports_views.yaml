@@ -1,0 +1,101 @@
+- data_type: UiView
+  name: crm_reports_pivot_view
+  identifier: crm_reports_pivot_view
+  type: Pivot
+  model: CrmLead
+  arch:
+  - row_fields:
+    - field: stage
+    column_fields:
+    - field: created_date
+      interval: month
+    measures:
+    - Sum_of_opportunity_amount
+    - Count
+    heatmap: false
+- data_type: UiView
+  name: crm_reports_chart_view
+  identifier: crm_reports_chart_view
+  type: Chart
+  model: CrmLead
+  arch: []
+- data_type: UiView
+  name: crm_reports_search_view
+  identifier: crm_reports_search_view
+  type: Search
+  model: CrmLead
+  arch:
+  - type: filter
+    identifier: reports_my_opportunities
+    description: My Opportunities
+    filter: (Q(user__id=uid))
+  - type: filter
+    identifier: reports_won_filter
+    description: Won
+    filter: (Q(stage__is_won=True))
+  - type: filter
+    identifier: reports_lost_filter
+    description: Lost
+    filter: (Q(stage__is_lost=True))
+  - type: filter
+    identifier: reports_this_month
+    description: This Month
+    filter: (Q(created_date__gte=D('start_of_month', 0)))
+  - type: filter
+    identifier: reports_this_quarter
+    description: This Quarter
+    filter: (Q(created_date__gte=D('start_of_quarter', 0)))
+  - type: filter
+    identifier: reports_this_year
+    description: This Year
+    filter: (Q(created_date__gte=D('start_of_year', 0)))
+  - type: browsepanel
+    name: type
+    description: Type
+  - type: browsepanel
+    name: stage
+    description: Stage
+  - type: browsepanel
+    name: user
+    description: Salesperson
+  - type: browsepanel
+    name: source
+    description: Source
+  - type: browsepanel
+    name: team
+    description: Team
+  - type: browsepanel
+    name: campaign
+    description: Campaign
+  - name: stage
+    description: Stage
+    identifier: reports_stage
+    type: group
+  - name: user
+    description: Salesperson
+    identifier: reports_salesperson
+    type: group
+  - name: source
+    description: Source
+    identifier: reports_source
+    type: group
+  - name: team
+    description: Team
+    identifier: reports_team
+    type: group
+  - name: campaign
+    description: Campaign
+    identifier: reports_campaign
+    type: group
+  - name: created_date:month
+    description: Month
+    identifier: reports_month
+    type: group
+  - name: created_date:quarter
+    description: Quarter
+    identifier: reports_quarter
+    type: group
+  - name: created_date:year
+    description: Year
+    identifier: reports_year
+    type: group

@@ -1,0 +1,66 @@
+- data_type: WindowAction
+  name: Approvals Setup
+  identifier: configuration_approvals_setup_action
+  model: Configuration
+  default_view: configuration_form_view
+  modes: Form
+  action_ctx:
+    default_tab: approvals
+  views:
+  - - R
+    - - configuration_form_view
+- depends: approval_rule_views
+  data_type: WindowAction
+  name: Approval Rules
+  identifier: approval_rules_action
+  model: ApprovalRule
+  default_view: approval_rule_list_view
+  modes: "List,Form"
+  action_ctx:
+    form_identifier: approval_rule_form_view
+    default_filters:
+    - approval_rule_active
+  views:
+  - - R
+    - - approval_rule_list_view
+      - approval_rule_form_view
+  search_view: approval_rule_search_view
+
+- depends: approval_request_views
+  data_type: WindowAction
+  name: Approval Requests
+  identifier: approval_requests_action
+  model: ApprovalRequest
+  default_view: approval_request_list_view
+  modes: "List,Kanban,Form"
+  action_ctx:
+    form_identifier: approval_request_form_view
+    default_filters:
+    - approval_request_pending
+  views:
+  - - R
+    - - approval_request_list_view
+      - approval_request_kanban_view
+      - approval_request_form_view
+  search_view: approval_request_search_view
+
+- depends: approval_request_views
+  data_type: WindowAction
+  name: My Approvals
+  identifier: my_approvals_action
+  model: ApprovalRequest
+  default_view: approval_request_kanban_view
+  modes: "Kanban,List,Form"
+  action_ctx:
+    form_identifier: approval_request_form_view
+    default_filters:
+    - approval_request_my_approvals
+    - approval_request_pending
+    default_groups:
+    - state
+  views:
+  - - R
+    - - approval_request_kanban_view
+      - approval_request_list_view
+      - approval_request_form_view
+  search_view: approval_request_search_view

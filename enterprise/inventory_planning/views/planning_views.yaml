@@ -1,0 +1,187 @@
+- data_type: UiView
+  name: planning_run_list_view
+  identifier: planning_run_list_view
+  type: List
+  model: PlanningRun
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties: {widget: Text, fw: 600, label: Name}
+    - type: field
+      name: run_date
+      properties: {widget: DatePickerInput, label: Run Date}
+    - type: field
+      name: bucket
+      properties: {widget: Badge, label: Bucket}
+    - type: field
+      name: horizon_periods
+      properties: {widget: Text, label: Horizon (periods)}
+    - type: field
+      name: warehouse
+      properties: {widget: DataCombo, label: Warehouse}
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        label: Status
+        colors:
+          Draft: gray
+          Computed: blue
+          Confirmed: green
+
+- data_type: UiView
+  name: supply_plan_line_list_view
+  identifier: supply_plan_line_list_view
+  type: List
+  model: SupplyPlanLine
+  arch:
+  - content:
+    - type: field
+      name: selected
+      properties: {widget: Switch, label: "", editable: true}
+    - type: field
+      name: product_variant
+      properties: {widget: DataCombo, label: Product, readonly: true}
+    - type: field
+      name: bucket_date
+      properties: {widget: DatePickerInput, label: Bucket, readonly: true}
+    - type: field
+      name: forecast_demand
+      properties: {widget: Text, label: Forecast, readonly: true}
+    - type: field
+      name: actual_demand
+      properties: {widget: Text, label: Actual, readonly: true}
+    - type: field
+      name: scheduled_receipts
+      properties: {widget: Text, label: Receipts, readonly: true}
+    - type: field
+      name: projected_on_hand
+      properties: {widget: Text, label: Projected, readonly: true}
+    - type: field
+      name: net_requirement
+      properties: {widget: Text, label: Net Req, readonly: true}
+    - type: field
+      name: suggested_qty
+      properties: {widget: Text, label: Suggested, readonly: true}
+    - type: field
+      name: suggested_action
+      properties:
+        widget: Badge
+        label: Action
+        readonly: true
+        colors:
+          Buy: blue
+          Transfer: violet
+          Manufacture: orange
+    - type: field
+      name: release_date
+      properties: {widget: DatePickerInput, label: Release, readonly: true}
+    - type: field
+      name: confirmed
+      properties: {widget: Switch, label: Confirmed, readonly: true}
+
+- data_type: UiView
+  name: planning_run_form_view
+  identifier: planning_run_form_view
+  type: Form
+  model: PlanningRun
+  arch:
+  - type: actionButton
+    properties:
+      label: Compute
+      icon: Calculator
+      variant: primary
+      method: action_compute
+      visible: Q(state__in=['Draft','Computed'])
+  - type: actionButton
+    properties:
+      label: Confirm Selected
+      icon: Check
+      variant: primary
+      method: action_confirm_selected
+      visible: Q(state='Computed')
+  - type: actionButton
+    properties:
+      label: Open Grid
+      icon: LayoutGrid
+      variant: secondary
+      method: action_open_grid
+      visible: Q(state__in=['Computed','Confirmed'])
+  - type: actionButton
+    properties:
+      label: Reset to Draft
+      icon: RotateCcw
+      variant: secondary
+      method: action_reset
+      visible: Q(state__in=['Computed','Confirmed'])
+  - type: stepflow
+    name: state
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties: {widget: TextInput, size: lg, placeholder: Name}
+  - type: row
+    content:
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: run_date
+        properties: {widget: DatePickerInput, label: Run Date}
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: bucket
+        properties: {widget: SelectCombo, label: Bucket}
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: horizon_periods
+        properties: {widget: NumberInput, label: Horizon (periods)}
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: warehouse
+        properties: {widget: DataCombo, label: Warehouse}
+  - type: field
+    name: line_ids
+    properties:
+      widget: List
+      view: supply_plan_line_list_view
+      editable: true
+      create: false
+
+- data_type: WindowAction
+  name: Supply Plans
+  identifier: planning_run_action
+  model: PlanningRun
+  default_view: planning_run_list_view
+  modes: List, Form
+  depends: planning_views
+  action_ctx:
+    form_identifier: planning_run_form_view
+  views:
+  - - R
+    - - planning_run_list_view
+      - planning_run_form_view
+
+# The planning grid is a client (React) action — same pattern as
+# BankReconciliation / CustomerStatements — so the shell gives it a proper
+# title, breadcrumb and URL. The component (PlanningGrid) resolves the standing
+# plan itself via the data layer; there is no custom UiView.
+- data_type: WindowAction
+  name: Inventory Planning
+  identifier: supply_plan_grid_action
+  model: PlanningRun
+  type: Client
+  client_action: PlanningGrid
+  action_ctx:
+    title: Inventory Planning

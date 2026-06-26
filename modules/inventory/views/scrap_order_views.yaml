@@ -1,0 +1,199 @@
+- data_type: UiView
+  name: scrap_order_list_view
+  identifier: scrap_order_list_view
+  type: List
+  model: ScrapOrder
+  arch:
+  - content:
+    - type: field
+      name: name
+    - type: field
+      name: product_variant
+    - type: field
+      name: lot
+      properties:
+        visible_setting: Q(inventory_use_lots=True)
+    - type: field
+      name: quantity
+    - type: field
+      name: source_location
+      properties:
+        visible_setting: Q(inventory_use_multi_locations=True)
+    - type: field
+      name: reason
+      properties:
+        widget: Badge
+        colors:
+          Damaged: red
+          Expired: orange
+          Defective: yellow
+          Obsolete: gray
+          Other: gray
+    - type: field
+      name: scrap_date
+    - type: field
+      name: total_cost
+      properties:
+        widget: Monetary
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        colors:
+          Draft: gray
+          Done: green
+- data_type: UiView
+  name: scrap_order_form_view
+  identifier: scrap_order_form_view
+  type: Form
+  model: ScrapOrder
+  arch:
+  - type: actionButton
+    properties:
+      label: Scrap
+      icon: Trash2
+      variant: primary
+      method: action_validate
+      visible: Q(state='Draft')
+  - type: linkButton
+    name: total_cost
+    properties:
+      label: Total Cost
+      icon: DollarSign
+      visible: Q(state='Done')
+  - type: linkButton
+    name: transfer_move
+    properties:
+      label: View Transfer Move
+      icon: ArrowUpRight
+      method: action_view_transfer_move
+      visible: Q(state='Done')
+  - type: statusbar
+    name: state
+    properties:
+      widget: Badge
+      variant: dot
+      colors:
+        Draft: gray
+        Done: green
+  - type: row
+    content:
+    - type: column
+      span: 10
+      properties:
+        style:
+          width: 75%
+          maxWidth: 600px
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: Text
+          size: lg
+          nolabel: true
+          readonly: true
+          fw: 600
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Product Details
+      content:
+      - type: field
+        name: product_variant
+        properties:
+          widget: DataCombo
+          readonly: Q(state='Done')
+      - type: row
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: quantity
+            properties:
+              widget: NumberInput
+              readonly: Q(state='Done')
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: uom
+            properties:
+              widget: DataCombo
+              readonly: true
+      - type: field
+        name: lot
+        properties:
+          widget: DataCombo
+          filter: Q(product=product_variant__product)
+          readonly: Q(state='Done')
+          visible_setting: Q(inventory_use_lots=True)
+    - type: column
+      span: 6
+      title: Scrap Information
+      content:
+      - type: field
+        name: source_location
+        properties:
+          widget: DataCombo
+          readonly: Q(state='Done')
+          visible_setting: Q(inventory_use_multi_locations=True)
+          filter: Q(location_type='Storage')
+      - type: field
+        name: scrap_location
+        properties:
+          widget: DataCombo
+          readonly: Q(state='Done')
+          visible_setting: Q(inventory_use_multi_locations=True)
+          filter: Q(is_scrap=True)
+      - type: field
+        name: reason
+        properties:
+          widget: SelectCombo
+          readonly: Q(state='Done')
+      - type: field
+        name: scrap_date
+        properties:
+          widget: DateTimePicker
+          readonly: true
+          visible: Q(state='Done')
+  - type: field
+    name: note
+    properties:
+      widget: TextArea
+      placeholder: Add internal notes here...
+- data_type: UiView
+  name: scrap_order_search_view
+  identifier: scrap_order_search_view
+  type: Search
+  model: ScrapOrder
+  arch:
+  - type: filter
+    identifier: draft_scraps
+    description: Draft
+    filter: (Q(state='Draft'))
+  - type: filter
+    identifier: done_scraps
+    description: Done
+    filter: (Q(state='Done'))
+  - type: filter
+    identifier: damaged
+    description: Damaged
+    filter: (Q(reason='Damaged'))
+  - type: filter
+    identifier: expired
+    description: Expired
+    filter: (Q(reason='Expired'))
+  - type: group
+    identifier: group_state
+    name: state
+    description: Status
+  - type: group
+    identifier: group_reason
+    name: reason
+    description: Reason
+  - type: group
+    identifier: group_product
+    name: product
+    description: Product

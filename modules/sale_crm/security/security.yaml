@@ -1,0 +1,15 @@
+# sale_crm adds the `team` field to SaleOrder, so the team-based record rule
+# lives here rather than in base `sales` (where `team` doesn't exist). Record
+# rules for the same model/group are OR-combined, so this grants sales users
+# access to their team's orders on top of the base "own orders" rule.
+- data_type: RecordRule
+  identifier: sale_order_team_orders_rule
+  name: 'Sale Order: Team Orders'
+  model: SaleOrder
+  groups:
+  - sales_user_group
+  rule: Q(team__members__id__eq=uid)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false

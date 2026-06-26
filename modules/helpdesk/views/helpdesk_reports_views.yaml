@@ -1,0 +1,68 @@
+# Tickets — Pivot
+- data_type: UiView
+  name: helpdesk_ticket_pivot_view
+  identifier: helpdesk_ticket_pivot_view
+  type: Pivot
+  model: HelpdeskTicket
+  arch:
+  - row_fields:
+    - field: team
+    column_fields:
+    - field: stage
+    measures:
+    - Count
+    heatmap: true
+
+# Tickets — Chart
+- data_type: UiView
+  name: helpdesk_ticket_chart_view
+  identifier: helpdesk_ticket_chart_view
+  type: Chart
+  model: HelpdeskTicket
+  arch: []
+
+# Tickets — Reports Search (filters + browse panels)
+- data_type: UiView
+  name: helpdesk_reports_search_view
+  identifier: helpdesk_reports_search_view
+  type: Search
+  model: HelpdeskTicket
+  arch:
+  - type: filter
+    identifier: reports_open
+    description: Open
+    filter: (Q(stage__is_close=False))
+  - type: filter
+    identifier: reports_closed
+    description: Closed
+    filter: (Q(stage__is_close=True))
+  - type: filter
+    identifier: reports_my_tickets
+    description: Assigned to Me
+    filter: (Q(assigned_user__id=uid))
+  - type: filter
+    identifier: reports_this_month
+    description: This Month
+    filter: (Q(created_date__gte=D('start_of_month', 0)))
+  - type: filter
+    identifier: reports_this_year
+    description: This Year
+    filter: (Q(created_date__gte=D('start_of_year', 0)))
+  - type: browsepanel
+    name: team
+    description: Team
+  - type: browsepanel
+    name: stage
+    description: Stage
+  - type: browsepanel
+    name: priority
+    description: Priority
+  - type: browsepanel
+    name: ticket_type
+    description: Type
+  - type: browsepanel
+    name: assigned_user
+    description: Assigned To
+  - type: browsepanel
+    name: channel
+    description: Channel

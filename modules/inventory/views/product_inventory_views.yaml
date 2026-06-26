@@ -1,0 +1,299 @@
+- data_type: UiView
+  name: product_inventory_extension
+  identifier: product_inventory_extension
+  type: Form
+  model: Product
+  inherited_view: product_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        field: currency
+      position: before
+      value:
+        type: linkButton
+        name: variant_count
+        properties:
+          label: Variants
+          icon: Layers
+          method: action_view_variants
+          visible: Q(has_variants=True)
+          visible_setting: Q(product_use_variants=True)
+    - action: add
+      target:
+        field: currency
+      position: before
+      value:
+        type: linkButton
+        name: qty_on_hand
+        properties:
+          label: On Hand
+          icon: Package
+          method: action_view_stock
+          visible: (Q(track_inventory=True) | Q(is_kit=True)) & Q(allow_negative_stock=False)
+    - action: add
+      target:
+        field: currency
+      position: before
+      value:
+        type: linkButton
+        name: qty_available
+        properties:
+          label: Available
+          icon: PackageCheck
+          method: action_view_stock
+          visible: (Q(track_inventory=True) | Q(is_kit=True)) & Q(allow_negative_stock=False)
+    - action: add
+      target:
+        field: currency
+      position: before
+      value:
+        type: linkButton
+        name: qty_incoming
+        properties:
+          label: Incoming
+          icon: PackagePlus
+          method: action_view_incoming
+          visible: Q(track_inventory=True) & Q(allow_negative_stock=False)
+    - action: add
+      target:
+        field: currency
+      position: before
+      value:
+        type: linkButton
+        name: qty_outgoing
+        properties:
+          label: Outgoing
+          icon: PackageMinus
+          method: action_view_outgoing
+          visible: Q(track_inventory=True) & Q(allow_negative_stock=False)
+    - action: add
+      target:
+        field: purchase_allowed
+      position: after
+      value:
+        type: field
+        name: has_variants
+        properties:
+          widget: Checkbox
+          nolabelspacer: true
+          visible_setting: Q(product_use_variants=True)
+    - action: add
+      target:
+        field: has_variants
+      position: after
+      value:
+        type: field
+        name: is_kit
+        properties:
+          visible: false
+    - action: add
+      target:
+        field: is_kit
+      position: after
+      value:
+        type: field
+        name: has_supply_routes
+        properties:
+          visible: false
+    - action: add
+      target:
+        field: currency
+      position: before
+      value:
+        type: linkButton
+        name: bom_count
+        properties:
+          label: Bill of Materials
+          icon: ListTree
+          method: action_view_boms
+          visible: Q(bom_count__gt=0)
+    - action: add
+      target:
+        tab: Details
+      position: after
+      value:
+        type: tab
+        title: Inventory
+        anchor: inventory
+        content:
+        - type: row
+          content:
+          - type: column
+            span: 6
+            content:
+            - type: field
+              name: routes
+              properties:
+                widget: MultiCheckbox
+                label: Supply Method
+                filter: Q(route_type='Supply') & Q(applies_to_product=True)
+                visible: Q(has_supply_routes=True)
+            # Hidden: this read-only string just echoes the Supply Method checkboxes above
+            # (the routes M2M) in priority order. It read as a second, separate setting and
+            # confused users. The checkboxes are the single source of truth.
+            - type: field
+              name: replenish_methods_summary
+              properties:
+                readonly: true
+                visible: false
+            - type: field
+              name: procurement_trigger
+              properties:
+                widget: Radio
+                orientation: horizontal
+          - type: column
+            span: 6
+            content:
+            - type: field
+              name: tracking
+              properties:
+                widget: Radio
+                orientation: horizontal
+                visible_setting: Q(inventory_use_lots=True)
+            - type: field
+              name: use_expiration_dates
+              properties:
+                widget: Checkbox
+                nolabelspacer: true
+                visible_setting: Q(inventory_use_expiration_dates=True)
+                visible: Q(tracking__neq='None')
+        - type: row
+          content:
+          - type: column
+            span: 6
+            title: Route Overrides
+            properties:
+              visible_setting: Q(inventory_use_routes=True)
+            content:
+            - type: field
+              name: reception_route
+              properties:
+                widget: DataCombo
+            - type: field
+              name: delivery_route
+              properties:
+                widget: DataCombo
+          - type: column
+            span: 6
+            title: Logistics
+            content:
+            - type: row
+              properties:
+                gutter: 16
+              content:
+              - type: column
+                span: 6
+                content:
+                - type: field
+                  name: weight
+                  properties:
+                    widget: NumberInput
+              - type: column
+                span: 6
+                content:
+                - type: field
+                  name: weight_uom
+                  properties:
+                    widget: DataCombo
+            - type: row
+              properties:
+                gutter: 16
+              content:
+              - type: column
+                span: 4
+                content:
+                - type: field
+                  name: product_length
+                  properties:
+                    widget: NumberInput
+              - type: column
+                span: 4
+                content:
+                - type: field
+                  name: product_width
+                  properties:
+                    widget: NumberInput
+              - type: column
+                span: 4
+                content:
+                - type: field
+                  name: product_height
+                  properties:
+                    widget: NumberInput
+            - type: field
+              name: dimension_uom
+              properties:
+                widget: DataCombo
+            - type: field
+              name: volume
+              properties:
+                widget: NumberInput
+                readonly: true
+    - action: add
+      target:
+        tab: Inventory
+      position: after
+      value:
+        type: tab
+        title: Variants
+        anchor: variants
+        properties:
+          visible: Q(has_variants=True)
+          visible_setting: Q(product_use_variants=True)
+        content:
+        - type: actionButton
+          properties:
+            label: Generate Variants
+            icon: Sparkles
+            variant: light
+            method: action_generate_variants
+        - type: row
+          content:
+          - type: column
+            span: 12
+            title: Attributes
+            content:
+            - type: field
+              name: attribute_lines
+              properties:
+                widget: List
+                editable: true
+    - action: add
+      target:
+        tab: Variants
+      position: after
+      value:
+        type: tab
+        title: Packaging
+        anchor: packaging
+        properties:
+          visible_setting: Q(inventory_use_packaging=True)
+        content:
+        - type: field
+          name: packagings
+          properties:
+            widget: List
+            editable: true
+            view: product_packaging_inline_list_view
+- data_type: UiView
+  name: product_template_attr_line_list_view
+  identifier: product_template_attr_line_list_view
+  type: List
+  model: ProductTemplateAttributeLine
+  arch:
+  - editable: true
+    content:
+    - type: field
+      name: attribute
+      properties:
+        widget: DataCombo
+        create: true
+    - type: field
+      name: value_ids
+      properties:
+        widget: MultiCombo
+        filter: Q(attribute=attribute)
+        create: true
+        ctx:
+          default_attribute: attribute

@@ -1,0 +1,173 @@
+- data_type: UiView
+  name: warehouse_list_view
+  identifier: warehouse_list_view
+  type: List
+  model: Warehouse
+  arch:
+  - reorderable: sequence
+    content:
+    - type: field
+      name: name
+    - type: field
+      name: code
+    - type: field
+      name: company
+    - type: field
+      name: reception_steps
+      properties:
+        widget: Badge
+        colors:
+          Direct: green
+          Two-Step: blue
+          Three-Step: violet
+    - type: field
+      name: delivery_steps
+      properties:
+        widget: Badge
+        colors:
+          Direct: green
+          Two-Step: blue
+          Three-Step: violet
+- data_type: UiView
+  name: warehouse_form_view
+  identifier: warehouse_form_view
+  type: Form
+  model: Warehouse
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 10
+      properties:
+        style:
+          width: 75%
+          maxWidth: 600px
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          size: lg
+          placeholder: Warehouse Name
+          required: true
+      - type: field
+        name: code
+        properties:
+          widget: TextInput
+          placeholder: e.g. WH
+    - type: column
+      span: 2
+      properties:
+        style:
+          marginLeft: auto
+          justifyItems: end
+        mobileStyle:
+          order: -1
+      content: []
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Organization
+      content:
+      - type: field
+        name: company
+        properties:
+          widget: DataCombo
+          groups:
+          - core_multi_company
+    - type: column
+      span: 6
+      title: Contact Information
+      content:
+      - type: field
+        name: contact
+        properties:
+          widget: DataCombo
+          label: Address
+  - type: tabs
+    content:
+    - type: tab
+      title: Shipments
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: reception_steps
+            properties:
+              widget: RadioCards
+              label: Incoming Shipments
+              columns: 1
+              choices:
+              - label: Direct
+                value: Direct
+                description: Receive goods directly to stock
+                icon: ArrowRight
+              - label: Two-Step
+                value: Two-Step
+                description: Receive to input zone, then transfer to stock
+                icon: ArrowRightCircle
+              - label: Three-Step
+                value: Three-Step
+                description: Receive to input, QC inspection, then stock
+                icon: GitBranch
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: delivery_steps
+            properties:
+              widget: RadioCards
+              label: Outgoing Shipments
+              columns: 1
+              choices:
+              - label: Direct
+                value: Direct
+                description: Ship directly from stock
+                icon: ArrowRight
+              - label: Two-Step
+                value: Two-Step
+                description: Pick to output zone, then ship
+                icon: ArrowRightCircle
+              - label: Three-Step
+                value: Three-Step
+                description: Pick, pack at packing zone, then ship
+                icon: GitBranch
+    - type: tab
+      title: Locations
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: location_stock
+            properties:
+              widget: DataCombo
+          - type: field
+            name: location_input
+            properties:
+              widget: DataCombo
+              visible: Q(reception_steps__in=['Two-Step','Three-Step'])
+          - type: field
+            name: location_quality
+            properties:
+              widget: DataCombo
+              visible: Q(reception_steps='Three-Step')
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: location_output
+            properties:
+              widget: DataCombo
+              visible: Q(delivery_steps__in=['Two-Step','Three-Step'])
+          - type: field
+            name: location_packing
+            properties:
+              widget: DataCombo
+              visible: Q(delivery_steps='Three-Step')

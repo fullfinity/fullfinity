@@ -1,0 +1,21 @@
+# Extend contact form view with accounting follow-up fields
+- data_type: UiView
+  name: contact_form_view_accounting
+  identifier: contact_form_view_accounting
+  inherited_view: contact_form_view_invoicing
+  model: Contact
+  arch:
+    operations:
+    - action: add
+      target:
+        tab: Invoicing
+        anchor: invoicing
+        field: tax_rule
+      position: after
+      value:
+        type: field
+        name: followup_responsible
+        properties:
+          widget: DataCombo
+          hint: Person responsible for payment follow-ups for this customer
+          visible: Q(is_customer=True)

@@ -1,0 +1,59 @@
+{#- Crisp Theme: Testimonials -#}
+{%- set tv = theme_variables or {} -%}
+{%- set primary = tv.primary or '#0a2540' -%}
+{%- set secondary = tv.secondary or '#635bff' -%}
+{%- set text_color = tv.text_color or '#425466' -%}
+
+<section class="section-testimonials">
+    <div class="container">
+        <div class="section-header" data-animate>
+            {% if settings.eyebrow %}
+            <div class="section-eyebrow">{{ settings.eyebrow }}</div>
+            {% endif %}
+
+            {% if settings.heading %}
+            <h2 class="display-5 fw-bold mb-3" style="color: {{ primary }};">
+                {{ settings.heading }}
+            </h2>
+            {% endif %}
+
+            {% if settings.subheading %}
+            <p class="lead mb-0" style="color: {{ text_color }};">
+                {{ settings.subheading }}
+            </p>
+            {% endif %}
+        </div>
+
+        <div class="row g-4">
+            {% for testimonial in settings.testimonials or [] %}
+            <div class="col-lg-4" data-animate data-animate-delay="{{ loop.index0 * 100 }}">
+                <div class="testimonial-card">
+                    {% if testimonial.rating %}
+                    <div class="testimonial-rating">
+                        {% for i in range(testimonial.rating or 5) %}
+                        <i class="bi bi-star-fill"></i>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+
+                    <p class="testimonial-quote">"{{ testimonial.quote }}"</p>
+
+                    <div class="testimonial-author">
+                        {% if testimonial.avatar %}
+                        <img src="{{ testimonial.avatar }}" alt="{{ testimonial.name }}" class="testimonial-avatar">
+                        {% else %}
+                        <div class="testimonial-avatar d-flex align-items-center justify-content-center" style="background: linear-gradient(135deg, {{ secondary }} 0%, {{ tv.accent or '#00d4ff' }} 100%); color: white; font-weight: 600;">
+                            {{ testimonial.name[0] if testimonial.name else 'U' }}
+                        </div>
+                        {% endif %}
+                        <div>
+                            <div class="testimonial-name">{{ testimonial.name }}</div>
+                            <div class="testimonial-role">{{ testimonial.title }}</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</section>

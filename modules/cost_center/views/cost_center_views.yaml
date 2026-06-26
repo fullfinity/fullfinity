@@ -1,0 +1,116 @@
+- data_type: UiView
+  name: cost_center_list_view
+  identifier: cost_center_list_view
+  type: List
+  model: CostCenter
+  arch:
+  - content:
+    - type: field
+      name: code
+      properties: {widget: Text, label: Reference}
+    - type: field
+      name: name
+      properties: {widget: Text, fw: 600, label: Name}
+    - type: field
+      name: balance
+      properties: {widget: Monetary, label: Balance}
+    - type: field
+      name: active
+      properties: {widget: Switch, label: Active}
+
+- data_type: UiView
+  name: cost_entry_list_view
+  identifier: cost_entry_list_view
+  type: List
+  model: CostEntry
+  arch:
+  - content:
+    - type: field
+      name: date
+      properties: {widget: DatePickerInput, label: Date}
+    - type: field
+      name: name
+      properties: {widget: Text, label: Description}
+    - type: field
+      name: ref
+      properties: {widget: Text, label: Source}
+    - type: field
+      name: amount
+      properties: {widget: Monetary, label: Amount}
+
+- data_type: UiView
+  name: cost_center_form_view
+  identifier: cost_center_form_view
+  type: Form
+  model: CostCenter
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties: {widget: TextInput, size: lg, placeholder: Cost Center Name}
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: code
+        properties: {widget: TextInput, label: Reference}
+      - type: field
+        name: company
+        properties: {widget: DataCombo, label: Company}
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: balance
+        properties: {widget: Monetary, label: Balance, readonly: true}
+  - type: field
+    name: entries
+    properties:
+      widget: List
+      view: cost_entry_list_view
+      editable: false
+
+- data_type: WindowAction
+  name: Cost Centers
+  identifier: cost_center_action
+  model: CostCenter
+  default_view: cost_center_list_view
+  modes: List, Form
+  depends: cost_center_views
+  action_ctx:
+    form_identifier: cost_center_form_view
+  views:
+  - - R
+    - - cost_center_list_view
+      - cost_center_form_view
+
+- data_type: WindowAction
+  name: Cost Entries
+  identifier: cost_entry_action
+  model: CostEntry
+  default_view: cost_entry_list_view
+  modes: List
+  depends: cost_center_views
+  views:
+  - - R
+    - - cost_entry_list_view
+
+- data_type: UiMenu
+  name: Cost Centers
+  identifier: cost_centers_menu
+  parent: invoicing_accounting_menu
+  action: cost_center_action
+  sequence: 70
+
+- data_type: UiMenu
+  name: Cost Entries
+  identifier: cost_entries_menu
+  parent: invoicing_accounting_menu
+  action: cost_entry_action
+  sequence: 71

@@ -1,0 +1,542 @@
+# =============================================================================
+# Engineering Change Order — list + form
+# =============================================================================
+- data_type: UiView
+  name: eco_list_view
+  identifier: eco_list_view
+  type: List
+  model: EngineeringChangeOrder
+  arch:
+  - content:
+    - type: field
+      name: name
+    - type: field
+      name: product
+      properties:
+        widget: DataCombo
+    - type: field
+      name: change_type
+      properties:
+        widget: Badge
+    - type: field
+      name: effective_date
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        colors:
+          Draft: gray
+          In Review: blue
+          Approved: teal
+          Applied: green
+          Cancelled: red
+
+- data_type: UiView
+  name: eco_form_view
+  identifier: eco_form_view
+  type: Form
+  model: EngineeringChangeOrder
+  arch:
+  - type: actionButton
+    properties:
+      label: Submit for Review
+      icon: Send
+      variant: primary
+      method: action_submit
+      visible: Q(state='Draft')
+  - type: actionButton
+    properties:
+      label: Approve
+      icon: Check
+      variant: primary
+      method: action_approve
+      visible: Q(state='In Review')
+  - type: actionButton
+    properties:
+      label: Apply Change
+      icon: GitMerge
+      variant: primary
+      method: action_apply
+      visible: Q(state__in=['Approved', 'In Review'])
+  - type: actionButton
+    properties:
+      label: Cancel
+      icon: X
+      method: action_cancel
+      visible: Q(state__in=['Draft', 'In Review', 'Approved'])
+  - type: actionButton
+    properties:
+      label: Reset to Draft
+      icon: RotateCcw
+      method: action_draft
+      visible: Q(state='Cancelled')
+  - type: linkButton
+    name: new_bom
+    properties:
+      label: View New Revision
+      icon: ArrowUpRight
+      method: action_view_new_bom
+      visible: Q(state='Applied')
+  - type: statusbar
+    name: state
+    properties:
+      widget: Badge
+      variant: dot
+      colors:
+        Draft: gray
+        In Review: blue
+        Approved: teal
+        Applied: green
+        Cancelled: red
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: Text
+          size: lg
+          nolabel: true
+          readonly: true
+          fw: 600
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Change
+      content:
+      - type: field
+        name: bom
+        properties:
+          widget: DataCombo
+          readonly: Q(state__in=['Applied', 'Cancelled'])
+      - type: field
+        name: change_type
+        properties:
+          widget: SelectCombo
+          readonly: Q(state__in=['Applied', 'Cancelled'])
+      - type: field
+        name: effective_date
+        properties:
+          widget: DatePickerInput
+          readonly: Q(state__in=['Applied', 'Cancelled'])
+    - type: column
+      span: 6
+      title: Result
+      content:
+      - type: field
+        name: product
+        properties:
+          widget: DataCombo
+          readonly: true
+      - type: field
+        name: new_bom
+        properties:
+          widget: DataCombo
+          readonly: true
+          visible: Q(state='Applied')
+  - type: row
+    content:
+    - type: column
+      span: 12
+      title: Changes
+      content:
+      - type: field
+        name: lines
+        properties:
+          widget: List
+          editable: true
+          view: eco_line_inline_list_view
+  - type: row
+    content:
+    - type: column
+      span: 12
+      title: Documents
+      content:
+      - type: field
+        name: documents
+        properties:
+          widget: List
+          editable: true
+          view: eng_document_inline_list_view
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: reason
+        properties:
+          widget: TextArea
+
+- data_type: UiView
+  name: eco_line_inline_list_view
+  identifier: eco_line_inline_list_view
+  type: List
+  model: EcoLine
+  arch:
+  - editable: true
+    reorderable: sequence
+    content:
+    - type: field
+      name: target
+      properties:
+        widget: SelectCombo
+    - type: field
+      name: change_action
+      properties:
+        widget: SelectCombo
+    - type: field
+      name: component_variant
+      properties:
+        widget: DataCombo
+    - type: field
+      name: bom_line
+      properties:
+        widget: DataCombo
+    - type: field
+      name: quantity
+      properties:
+        widget: NumberInput
+    - type: field
+      name: bom_operation
+      properties:
+        widget: DataCombo
+    - type: field
+      name: operation_name
+    - type: field
+      name: work_center
+      properties:
+        widget: DataCombo
+    - type: field
+      name: duration_per_unit
+      properties:
+        widget: NumberInput
+
+# =============================================================================
+# BOM form — surface revision control (gated by the feature toggle)
+# =============================================================================
+- data_type: UiView
+  name: bom_form_view_plm
+  identifier: bom_form_view_plm
+  inherited_view: bom_form_view
+  type: Form
+  model: Bom
+  arch:
+    operations:
+    - action: add
+      target:
+        type: field
+        name: type
+      position: after
+      value:
+        type: row
+        properties:
+          visible_setting: Q(mrp_use_eco=True)
+        content:
+        - type: column
+          span: 3
+          content:
+          - type: field
+            name: version
+            properties:
+              widget: NumberInput
+              readonly: true
+        - type: column
+          span: 3
+          content:
+          - type: field
+            name: revision_state
+            properties:
+              widget: Badge
+              colors:
+                Draft: gray
+                Active: green
+                Superseded: orange
+        - type: column
+          span: 3
+          content:
+          - type: field
+            name: effective_from
+            properties:
+              widget: DatePickerInput
+        - type: column
+          span: 3
+          content:
+          - type: field
+            name: effective_to
+            properties:
+              widget: DatePickerInput
+    - action: add
+      target:
+        type: field
+        name: lines
+      position: after
+      value:
+        type: row
+        properties:
+          visible_setting: Q(mrp_use_eco=True)
+        content:
+        - type: column
+          span: 12
+          title: Documents
+          content:
+          - type: field
+            name: engineering_documents
+            properties:
+              widget: List
+              editable: true
+              view: eng_document_inline_list_view
+
+# =============================================================================
+# Engineering documents — standalone list/form + inline list
+# =============================================================================
+- data_type: UiView
+  name: engineering_document_list_view
+  identifier: engineering_document_list_view
+  type: List
+  model: EngineeringDocument
+  arch:
+  - content:
+    - type: field
+      name: name
+    - type: field
+      name: document_type
+      properties:
+        widget: Badge
+    - type: field
+      name: version
+    - type: field
+      name: revision_state
+      properties:
+        widget: Badge
+        colors:
+          Draft: gray
+          Active: green
+          Superseded: orange
+    - type: field
+      name: bom
+      properties:
+        widget: DataCombo
+    - type: field
+      name: eco
+      properties:
+        widget: DataCombo
+
+- data_type: UiView
+  name: engineering_document_form_view
+  identifier: engineering_document_form_view
+  type: Form
+  model: EngineeringDocument
+  arch:
+  - type: actionButton
+    properties:
+      label: Release
+      icon: Check
+      variant: primary
+      method: action_release
+      visible: Q(revision_state='Draft')
+  - type: actionButton
+    properties:
+      label: Reset to Draft
+      icon: RotateCcw
+      method: action_draft
+      visible: Q(revision_state='Active')
+  - type: statusbar
+    name: revision_state
+    properties:
+      widget: Badge
+      variant: dot
+      colors:
+        Draft: gray
+        Active: green
+        Superseded: orange
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          size: lg
+          nolabel: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Document
+      content:
+      - type: field
+        name: document_type
+        properties:
+          widget: SelectCombo
+      - type: field
+        name: file
+        properties:
+          widget: FileInput
+      - type: field
+        name: version
+        properties:
+          widget: NumberInput
+          readonly: true
+    - type: column
+      span: 6
+      title: Effectivity & Links
+      content:
+      - type: field
+        name: effective_from
+        properties:
+          widget: DatePickerInput
+      - type: field
+        name: effective_to
+        properties:
+          widget: DatePickerInput
+      - type: field
+        name: bom
+        properties:
+          widget: DataCombo
+      - type: field
+        name: previous_version
+        properties:
+          widget: DataCombo
+      - type: field
+        name: eco
+        properties:
+          widget: DataCombo
+
+- data_type: UiView
+  name: eng_document_inline_list_view
+  identifier: eng_document_inline_list_view
+  type: List
+  model: EngineeringDocument
+  arch:
+  - editable: true
+    content:
+    - type: field
+      name: name
+    - type: field
+      name: document_type
+      properties:
+        widget: SelectCombo
+    - type: field
+      name: file
+      properties:
+        widget: FileInput
+    - type: field
+      name: version
+      properties:
+        widget: NumberInput
+    - type: field
+      name: revision_state
+      properties:
+        widget: Badge
+        colors:
+          Draft: gray
+          Active: green
+          Superseded: orange
+
+# =============================================================================
+# Actions
+# =============================================================================
+- depends: mrp_plm_views
+  data_type: WindowAction
+  name: Engineering Changes
+  identifier: eco_action
+  model: EngineeringChangeOrder
+  default_view: eco_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: eco_form_view
+  views:
+  - - R
+    - - eco_list_view
+      - eco_form_view
+
+- data_type: WindowAction
+  name: BOM Revision Diff
+  identifier: mrp_eco_diff_client_action
+  model: EcoDiffData
+  type: Client
+  client_action: EcoDiff
+  action_ctx:
+    title: BOM Revision Diff
+
+- depends: mrp_plm_views
+  data_type: WindowAction
+  name: Engineering Documents
+  identifier: engineering_document_action
+  model: EngineeringDocument
+  default_view: engineering_document_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: engineering_document_form_view
+  views:
+  - - R
+    - - engineering_document_list_view
+      - engineering_document_form_view
+
+# =============================================================================
+# Menus (under Manufacturing, gated by mrp_use_eco)
+# =============================================================================
+- data_type: UiMenu
+  name: Engineering Changes
+  identifier: mrp_eco_menu
+  action: eco_action
+  icon: GitPullRequest
+  sequence: 45
+  parent: mrp_menu
+  visible_setting: Q(mrp_use_eco=True)
+
+- data_type: UiMenu
+  name: Revision Diff
+  identifier: mrp_eco_diff_menu
+  action: mrp_eco_diff_client_action
+  icon: GitCompare
+  sequence: 46
+  parent: mrp_menu
+  visible_setting: Q(mrp_use_eco=True)
+
+- data_type: UiMenu
+  name: Engineering Documents
+  identifier: mrp_eng_document_menu
+  action: engineering_document_action
+  icon: FileText
+  sequence: 47
+  parent: mrp_menu
+  visible_setting: Q(mrp_use_eco=True)
+
+# =============================================================================
+# Feature toggle (under the existing Manufacturing settings tab)
+# =============================================================================
+- data_type: UiView
+  name: configuration_form_view_mrp_plm
+  identifier: configuration_form_view_mrp_plm
+  inherited_view: configuration_form_view
+  type: Form
+  model: Configuration
+  arch:
+    operations:
+    - action: add
+      target:
+        type: tab
+        name: manufacturing
+      position: inside
+      value:
+        type: settingsPanel
+        properties:
+          title: Engineering Changes
+        content:
+        - type: settingsRow
+          properties:
+            label: Engineering Changes
+            description: Version BOMs and route changes through Engineering Change Orders
+          content:
+          - type: field
+            name: mrp_use_eco
+            properties:
+              widget: Switch
+              nolabel: true

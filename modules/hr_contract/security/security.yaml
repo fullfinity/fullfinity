@@ -1,0 +1,70 @@
+# Compensation is sensitive → HR Manager governs contracts; employees read their
+# own (record rule). Salary structures are config (HR Manager); everyone reads them.
+
+# --- Contract ---
+- data_type: ModelAccess
+  name: Contract Access (Employee)
+  identifier: hr_contract_user_access
+  model: Contract
+  read_perm: true
+  group: hr_user
+- data_type: ModelAccess
+  name: Contract Access (HR Manager)
+  identifier: hr_contract_manager_access
+  model: Contract
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: hr_manager
+
+# --- SalaryStructure / SalaryComponent (config) ---
+- data_type: ModelAccess
+  name: Salary Structure Access (Employee)
+  identifier: hr_salary_structure_user_access
+  model: SalaryStructure
+  read_perm: true
+  group: hr_user
+- data_type: ModelAccess
+  name: Salary Structure Access (HR Manager)
+  identifier: hr_salary_structure_manager_access
+  model: SalaryStructure
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: hr_manager
+- data_type: ModelAccess
+  name: Salary Component Access (Employee)
+  identifier: hr_salary_component_user_access
+  model: SalaryComponent
+  read_perm: true
+  group: hr_user
+- data_type: ModelAccess
+  name: Salary Component Access (HR Manager)
+  identifier: hr_salary_component_manager_access
+  model: SalaryComponent
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: hr_manager
+
+# --- Record rules: employees see only their own contract; HR Manager sees all ---
+- data_type: RecordRule
+  identifier: hr_contract_own_rule
+  name: 'Contract: own'
+  model: Contract
+  groups: [hr_user]
+  rule: Q(employee__user__id__eq=uid)
+  read_perm: true
+- data_type: RecordRule
+  identifier: hr_contract_all_rule
+  name: 'Contract: HR Manager sees all'
+  model: Contract
+  groups: [hr_manager]
+  rule: Q(id__gte=0)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true

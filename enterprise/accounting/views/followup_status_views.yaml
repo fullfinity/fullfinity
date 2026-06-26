@@ -1,0 +1,175 @@
+# Follow-Up Status List View
+- data_type: UiView
+  name: followup_status_list_view
+  identifier: followup_status_list_view
+  type: List
+  model: FollowUpStatus
+  arch:
+  - content:
+    - type: field
+      name: contact
+      properties:
+        widget: DataCombo
+        label: Customer
+        fw: 600
+    - type: field
+      name: total_due
+      properties:
+        widget: Monetary
+        label: Total Due
+        width: 120
+    - type: field
+      name: max_overdue_days
+      properties:
+        widget: Text
+        label: Days Overdue
+        width: 110
+    - type: field
+      name: current_level
+      properties:
+        widget: DataCombo
+        label: Current Level
+        width: 150
+    - type: field
+      name: needs_action
+      properties:
+        widget: Switch
+        label: Needs Action
+        width: 110
+    - type: field
+      name: next_action_date
+      properties:
+        widget: DatePickerInput
+        label: Next Action
+        width: 120
+    - type: field
+      name: last_followup_date
+      properties:
+        widget: DatePickerInput
+        label: Last Follow-Up
+        width: 120
+
+# Follow-Up Status Form View
+- data_type: UiView
+  name: followup_status_form_view
+  identifier: followup_status_form_view
+  type: Form
+  model: FollowUpStatus
+  arch:
+  - type: actionButton
+    properties:
+      label: Process
+      icon: Play
+      method: action_process
+      variant: filled
+      visible: Q(needs_action=True)
+  - type: actionButton
+    properties:
+      label: Skip
+      icon: SkipForward
+      method: action_skip
+      variant: default
+      visible: Q(needs_action=True)
+  - type: actionButton
+    properties:
+      label: Reset
+      icon: RotateCcw
+      method: action_reset
+      variant: subtle
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: contact
+        properties:
+          widget: DataCombo
+          readonly: true
+      - type: field
+        name: company
+        properties:
+          widget: DataCombo
+          readonly: true
+      - type: field
+        name: total_due
+        properties:
+          widget: Monetary
+          readonly: true
+      - type: field
+        name: max_overdue_days
+        properties:
+          widget: Text
+          readonly: true
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: current_level
+        properties:
+          widget: DataCombo
+          readonly: true
+      - type: field
+        name: last_followup_level
+        properties:
+          widget: DataCombo
+          readonly: true
+      - type: field
+        name: last_followup_date
+        properties:
+          widget: DatePickerInput
+          readonly: true
+      - type: field
+        name: next_action_date
+        properties:
+          widget: DatePickerInput
+          readonly: true
+      - type: field
+        name: needs_action
+        properties:
+          widget: Switch
+          readonly: true
+  - type: separator
+    label: Notes
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: notes
+        properties:
+          widget: TextArea
+          nolabel: true
+
+# Follow-Up Status Search View
+- data_type: UiView
+  name: followup_status_search_view
+  identifier: followup_status_search_view
+  type: Search
+  model: FollowUpStatus
+  arch:
+  - type: filter
+    identifier: needs_action
+    description: Needs Action
+    filter: Q(needs_action=True)
+  - type: filter
+    identifier: overdue_30
+    description: Overdue 30+ Days
+    filter: Q(max_overdue_days__gte=30)
+  - type: filter
+    identifier: overdue_60
+    description: Overdue 60+ Days
+    filter: Q(max_overdue_days__gte=60)
+  - type: filter
+    identifier: overdue_90
+    description: Overdue 90+ Days
+    filter: Q(max_overdue_days__gte=90)
+  - type: group
+    identifier: group_contact
+    name: contact
+    description: Customer
+  - type: group
+    identifier: group_company
+    name: company
+    description: Company

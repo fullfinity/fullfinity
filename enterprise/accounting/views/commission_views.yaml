@@ -1,0 +1,422 @@
+- data_type: UiView
+  name: commission_plan_list_view
+  identifier: commission_plan_list_view
+  type: List
+  model: CommissionPlan
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+        label: Name
+        fw: 600
+    - type: field
+      name: users
+      properties:
+        widget: MultiCombo
+        label: Salespeople
+    - type: field
+      name: trigger_on
+      properties:
+        widget: Badge
+        label: Calculate On
+        colors:
+          Invoice Posted: blue
+          Invoice Paid: green
+    - type: field
+      name: active
+      properties:
+        widget: Switch
+        label: Active
+
+- data_type: UiView
+  name: commission_plan_form_view
+  identifier: commission_plan_form_view
+  type: Form
+  model: CommissionPlan
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          nolabel: true
+          size: xl
+          placeholder: Plan Name
+          required: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: users
+        properties:
+          widget: MultiCombo
+          label: Salespeople
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: trigger_on
+        properties:
+          widget: Radio
+          label: Calculate Commission
+      - type: field
+        name: company
+        properties:
+          widget: DataCombo
+          label: Company
+          groups:
+          - core_multi_company
+  - type: tabs
+    content:
+    - type: tab
+      title: Commission Rules
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: rules
+            properties:
+              widget: List
+              editable: true
+              create: true
+              view: commission_rule_list_view
+              ctx:
+                form_identifier: commission_rule_form_view
+
+- data_type: UiView
+  name: commission_rule_list_view
+  identifier: commission_rule_list_view
+  type: List
+  model: CommissionRule
+  arch:
+  - editable: true
+    reorderable: sequence
+    content:
+    - type: field
+      name: sequence
+      properties:
+        visible: false
+    - type: field
+      name: name
+      properties:
+        widget: TextInput
+        label: Name
+    - type: field
+      name: commission_type
+      properties:
+        widget: SelectCombo
+        label: Type
+    - type: field
+      name: rate
+      properties:
+        widget: NumberInput
+        label: Rate
+    - type: field
+      name: based_on
+      properties:
+        widget: SelectCombo
+        label: Based On
+    - type: field
+      name: product_categories
+      properties:
+        widget: MultiCombo
+        label: Categories
+    - type: field
+      name: active
+      properties:
+        widget: Switch
+        label: Active
+
+- data_type: UiView
+  name: commission_rule_form_view
+  identifier: commission_rule_form_view
+  type: Form
+  model: CommissionRule
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          size: lg
+          placeholder: Rule Name
+          required: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: commission_type
+        properties:
+          widget: Radio
+          label: Commission Type
+      - type: field
+        name: rate
+        properties:
+          widget: NumberInput
+          label: Rate
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: based_on
+        properties:
+          widget: SelectCombo
+          label: Based On
+      - type: field
+        name: sequence
+        properties:
+          widget: NumberInput
+          label: Sequence
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: product_categories
+        properties:
+          widget: MultiCombo
+          label: Product Categories
+          hint: Leave empty for all categories
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: products
+        properties:
+          widget: MultiCombo
+          label: Specific Products
+          hint: Leave empty for all products
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: min_amount
+        properties:
+          widget: Monetary
+          label: Minimum Amount
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: max_amount
+        properties:
+          widget: Monetary
+          label: Maximum Amount
+
+- data_type: UiView
+  name: commission_list_view
+  identifier: commission_list_view
+  type: List
+  model: Commission
+  arch:
+  - group_aggregates:
+    - field: commission_amount
+      type: sum
+    content:
+    - type: field
+      name: invoice
+      properties:
+        widget: DataCombo
+        label: Invoice
+    - type: field
+      name: invoice_date
+      properties:
+        widget: DatePickerInput
+        label: Invoice Date
+    - type: field
+      name: user
+      properties:
+        widget: DataCombo
+        label: Salesperson
+    - type: field
+      name: plan
+      properties:
+        widget: DataCombo
+        label: Plan
+    - type: field
+      name: base_amount
+      properties:
+        widget: Monetary
+        label: Base Amount
+    - type: field
+      name: rate
+      properties:
+        widget: NumberInput
+        label: "Rate %"
+    - type: field
+      name: commission_amount
+      properties:
+        widget: Monetary
+        label: Commission
+        fw: 600
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        label: Status
+        colors:
+          Draft: gray
+          Confirmed: blue
+          Paid: green
+          Cancelled: red
+
+- data_type: UiView
+  name: commission_form_view
+  identifier: commission_form_view
+  type: Form
+  model: Commission
+  arch:
+  - type: actionButton
+    properties:
+      label: Confirm
+      icon: Check
+      variant: primary
+      method: action_confirm
+      visible: "Q(state='Draft')"
+  - type: actionButton
+    properties:
+      label: Mark as Paid
+      icon: DollarSign
+      variant: primary
+      method: action_mark_paid
+      visible: "Q(state='Confirmed')"
+  - type: actionButton
+    properties:
+      label: Cancel
+      icon: X
+      variant: secondary
+      color: red
+      method: action_cancel
+      visible: "Q(state__in=['Draft', 'Confirmed'])"
+  - type: statusbar
+    name: state
+    properties:
+      widget: Badge
+      variant: dot
+      colors:
+        Draft: gray
+        Confirmed: blue
+        Paid: green
+        Cancelled: red
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: invoice
+        properties:
+          widget: DataCombo
+          label: Invoice
+          readonly: true
+      - type: field
+        name: user
+        properties:
+          widget: DataCombo
+          label: Salesperson
+      - type: field
+        name: plan
+        properties:
+          widget: DataCombo
+          label: Commission Plan
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: invoice_date
+        properties:
+          widget: DatePickerInput
+          label: Invoice Date
+          readonly: true
+      - type: field
+        name: base_amount
+        properties:
+          widget: Monetary
+          label: Base Amount
+          readonly: true
+      - type: field
+        name: rate
+        properties:
+          widget: NumberInput
+          label: "Rate %"
+          readonly: true
+      - type: field
+        name: commission_amount
+        properties:
+          widget: Monetary
+          label: Commission Amount
+          fw: 600
+  - type: row
+    properties:
+      visible: "Q(state='Paid')"
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: payment_date
+        properties:
+          widget: DatePickerInput
+          label: Payment Date
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: payment_reference
+        properties:
+          widget: TextInput
+          label: Payment Reference
+
+- data_type: UiView
+  name: commission_search_view
+  identifier: commission_search_view
+  type: Search
+  model: Commission
+  arch:
+  - type: filter
+    identifier: my_commissions
+    description: My Commissions
+    filter: "Q(user=current_user)"
+  - type: filter
+    identifier: draft
+    description: Draft
+    filter: "Q(state='Draft')"
+  - type: filter
+    identifier: to_pay
+    description: To Pay
+    filter: "Q(state='Confirmed')"
+  - type: filter
+    identifier: paid
+    description: Paid
+    filter: "Q(state='Paid')"
+  - type: group
+    identifier: group_user
+    name: user
+    description: Salesperson
+  - type: group
+    identifier: group_state
+    name: state
+    description: Status
+  - type: browsepanel
+    name: user
+    description: Salesperson

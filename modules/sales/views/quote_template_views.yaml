@@ -1,0 +1,213 @@
+- data_type: UiView
+  name: quote_template_list_view
+  identifier: quote_template_list_view
+  type: List
+  model: SaleQuoteTemplate
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+        fw: 600
+    - type: field
+      name: validity_days
+      properties:
+        widget: NumberInput
+        label: Validity (Days)
+    - type: field
+      name: company
+      properties:
+        widget: DataCombo
+        groups:
+        - core_multi_company
+- data_type: UiView
+  name: quote_template_form_view
+  identifier: quote_template_form_view
+  type: Form
+  model: SaleQuoteTemplate
+  arch:
+  - type: actionButton
+    properties:
+      label: Create Quote
+      icon: Plus
+      variant: primary
+      method: action_create_quote
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          size: lg
+          placeholder: Template Name
+          required: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: validity_days
+        properties:
+          widget: NumberInput
+          label: Quote Validity (Days)
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: company
+        properties:
+          widget: DataCombo
+          groups:
+          - core_multi_company
+  - type: tabs
+    content:
+    - type: tab
+      title: Products
+      content:
+      - type: field
+        name: lines
+        properties:
+          widget: List
+          editable: true
+          create: true
+          view: quote_template_line_list_view
+          ctx:
+            form_identifier: quote_template_line_form_view
+    - type: tab
+      title: Optional Products
+      content:
+      - type: field
+        name: optional_products
+        properties:
+          widget: MultiCombo
+          label: Optional Products
+          hint: Products to suggest as add-ons when using this template
+    - type: tab
+      title: Terms & Notes
+      content:
+      - type: field
+        name: terms_conditions
+        properties:
+          widget: TextArea
+          label: Terms & Conditions
+      - type: field
+        name: note
+        properties:
+          widget: TextArea
+          label: Internal Notes
+- data_type: UiView
+  name: quote_template_line_list_view
+  identifier: quote_template_line_list_view
+  type: List
+  model: SaleQuoteTemplateLine
+  arch:
+  - editable: true
+    content:
+    - type: field
+      name: product_variant
+      properties:
+        widget: DataCombo
+        label: Product
+        filter: Q(sale_allowed=True)
+    - type: field
+      name: description
+      properties:
+        widget: TextInput
+        label: Description
+        required: true
+    - type: field
+      name: quantity
+      properties:
+        widget: NumberInput
+        label: Qty
+    - type: field
+      name: uom
+      properties:
+        widget: DataCombo
+        label: UoM
+    - type: field
+      name: unit_price
+      properties:
+        widget: Monetary
+        label: Unit Price
+    - type: field
+      name: discount
+      properties:
+        widget: NumberInput
+        label: Disc %
+    - type: field
+      name: taxes
+      properties:
+        widget: MultiCombo
+        label: Taxes
+        filter: Q(applies_on='Sale') | Q(applies_on='Both')
+- data_type: UiView
+  name: quote_template_line_form_view
+  identifier: quote_template_line_form_view
+  type: Form
+  model: SaleQuoteTemplateLine
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Product Information
+      content:
+      - type: field
+        name: display_type
+        properties:
+          widget: Radio
+          label: Line Type
+      - type: field
+        name: product_variant
+        properties:
+          widget: DataCombo
+          label: Product
+          filter: Q(sale_allowed=True)
+          visible: Q(display_type='Product')
+      - type: field
+        name: description
+        properties:
+          widget: TextInput
+          label: Description
+          required: true
+      - type: field
+        name: quantity
+        properties:
+          widget: NumberInput
+          label: Quantity
+          visible: Q(display_type='Product')
+      - type: field
+        name: uom
+        properties:
+          widget: DataCombo
+          label: Unit of Measure
+          visible: Q(display_type='Product')
+    - type: column
+      span: 6
+      title: Pricing
+      content:
+      - type: field
+        name: unit_price
+        properties:
+          widget: Monetary
+          label: Unit Price
+          visible: Q(display_type='Product')
+      - type: field
+        name: discount
+        properties:
+          widget: NumberInput
+          label: Discount %
+          visible: Q(display_type='Product')
+      - type: field
+        name: taxes
+        properties:
+          widget: MultiCombo
+          label: Taxes
+          filter: Q(applies_on='Sale') | Q(applies_on='Both')
+          visible: Q(display_type='Product')

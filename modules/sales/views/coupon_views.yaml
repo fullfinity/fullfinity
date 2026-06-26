@@ -1,0 +1,445 @@
+- data_type: UiView
+  name: coupon_list_view
+  identifier: coupon_list_view
+  type: List
+  model: Coupon
+  arch:
+  - content:
+    - type: field
+      name: code
+      properties:
+        widget: Text
+        fw: 600
+    - type: field
+      name: name
+      properties:
+        widget: Text
+    - type: field
+      name: coupon_type
+      properties:
+        widget: Badge
+        colors:
+          Discount: blue
+          Gift Card: teal
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        colors:
+          Draft: gray
+          Active: green
+          Depleted: orange
+          Expired: red
+          Cancelled: red
+    - type: field
+      name: discount_type
+      properties:
+        widget: Text
+        visible: Q(coupon_type='Discount')
+    - type: field
+      name: discount_percentage
+      properties:
+        widget: Text
+        visible: Q(coupon_type='Discount') & Q(discount_type='Percentage')
+    - type: field
+      name: current_balance
+      properties:
+        widget: Monetary
+        visible: Q(coupon_type='Gift Card')
+    - type: field
+      name: usage_count
+      properties:
+        widget: Text
+        label: Used
+    - type: field
+      name: date_end
+      properties:
+        widget: DatePickerInput
+        label: Expires
+- data_type: UiView
+  name: coupon_form_view
+  identifier: coupon_form_view
+  type: Form
+  model: Coupon
+  arch:
+  - type: actionButton
+    properties:
+      label: Activate
+      icon: Check
+      variant: primary
+      method: action_activate
+      visible: Q(state='Draft')
+  - type: actionButton
+    properties:
+      label: Cancel
+      icon: X
+      variant: secondary
+      color: red
+      method: action_cancel
+      visible: Q(state__in=['Draft', 'Active'])
+  - type: statusbar
+    name: state
+    properties:
+      widget: Badge
+      variant: dot
+      colors:
+        Draft: gray
+        Active: green
+        Depleted: orange
+        Expired: red
+        Cancelled: red
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Coupon Details
+      content:
+      - type: field
+        name: code
+        properties:
+          widget: TextInput
+          label: Code
+          required: true
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          label: Name
+      - type: field
+        name: coupon_type
+        properties:
+          widget: Radio
+          label: Type
+          required: true
+    - type: column
+      span: 6
+      title: Settings
+      content:
+      - type: field
+        name: currency
+        properties:
+          widget: DataCombo
+          label: Currency
+      - type: field
+        name: company
+        properties:
+          widget: DataCombo
+          groups:
+          - core_multi_company
+  - type: tabs
+    content:
+    - type: tab
+      title: Discount
+      properties:
+        visible: Q(coupon_type='Discount')
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: discount_type
+            properties:
+              widget: Radio
+              label: Discount Type
+          - type: field
+            name: discount_percentage
+            properties:
+              widget: NumberInput
+              label: Discount %
+              visible: Q(discount_type='Percentage')
+          - type: field
+            name: discount_amount
+            properties:
+              widget: Monetary
+              label: Discount Amount
+              visible: Q(discount_type='Fixed Amount')
+          - type: field
+            name: max_discount_amount
+            properties:
+              widget: Monetary
+              label: Max Discount
+              visible: Q(discount_type='Percentage')
+        - type: column
+          span: 6
+          properties:
+            visible: Q(discount_type='Buy X Get Y')
+          content:
+          - type: field
+            name: buy_quantity
+            properties:
+              widget: NumberInput
+              label: Buy Quantity
+          - type: field
+            name: get_quantity
+            properties:
+              widget: NumberInput
+              label: Get Quantity
+          - type: field
+            name: get_discount_percentage
+            properties:
+              widget: NumberInput
+              label: Get Discount %
+              hint: 100 = free
+    - type: tab
+      title: Gift Card
+      properties:
+        visible: Q(coupon_type='Gift Card')
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: initial_balance
+            properties:
+              widget: Monetary
+              label: Initial Balance
+          - type: field
+            name: current_balance
+            properties:
+              widget: Monetary
+              label: Current Balance
+              readonly: true
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: purchaser
+            properties:
+              widget: DataCombo
+              label: Purchased By
+          - type: field
+            name: recipient
+            properties:
+              widget: DataCombo
+              label: Recipient
+          - type: field
+            name: recipient_email
+            properties:
+              widget: TextInput
+              label: Recipient Email
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: recipient_message
+            properties:
+              widget: TextArea
+              label: Gift Message
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: transactions
+            properties:
+              widget: List
+              editable: false
+              create: false
+              view: coupon_transaction_list_view
+    - type: tab
+      title: Restrictions
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: min_order_amount
+            properties:
+              widget: Monetary
+              label: Minimum Order Amount
+          - type: field
+            name: applies_to
+            properties:
+              widget: Radio
+              label: Applies To
+          - type: field
+            name: products
+            properties:
+              widget: MultiCombo
+              label: Products
+              visible: Q(applies_to='Specific Products')
+          - type: field
+            name: categories
+            properties:
+              widget: MultiCombo
+              label: Categories
+              visible: Q(applies_to='Specific Categories')
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: date_start
+            properties:
+              widget: DatePickerInput
+              label: Valid From
+          - type: field
+            name: date_end
+            properties:
+              widget: DatePickerInput
+              label: Valid Until
+    - type: tab
+      title: Usage Limits
+      properties:
+        visible: Q(coupon_type='Discount')
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: usage_limit
+            properties:
+              widget: NumberInput
+              label: Total Usage Limit
+              hint: 0 = unlimited
+          - type: field
+            name: usage_limit_per_customer
+            properties:
+              widget: NumberInput
+              label: Per Customer Limit
+              hint: 0 = unlimited
+          - type: field
+            name: first_order_only
+            properties:
+              widget: Switch
+              label: First Order Only
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: usage_count
+            properties:
+              widget: Text
+              label: Times Used
+              readonly: true
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: usages
+            properties:
+              widget: List
+              editable: false
+              create: false
+              view: coupon_usage_list_view
+    - type: tab
+      title: Source
+      properties:
+        visible: Q(coupon_type='Gift Card') & Q(source_order__isnull=False)
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: source_order
+            properties:
+              widget: DataCombo
+              label: Source Order
+              readonly: true
+          - type: field
+            name: source_line
+            properties:
+              widget: DataCombo
+              label: Source Line
+              readonly: true
+- data_type: UiView
+  name: coupon_usage_list_view
+  identifier: coupon_usage_list_view
+  type: List
+  model: CouponUsage
+  arch:
+  - content:
+    - type: field
+      name: used_on
+      properties:
+        widget: DateTimePicker
+    - type: field
+      name: order
+      properties:
+        widget: DataCombo
+    - type: field
+      name: contact
+      properties:
+        widget: DataCombo
+    - type: field
+      name: discount_amount
+      properties:
+        widget: Monetary
+- data_type: UiView
+  name: coupon_transaction_list_view
+  identifier: coupon_transaction_list_view
+  type: List
+  model: CouponTransaction
+  arch:
+  - content:
+    - type: field
+      name: created_date
+      properties:
+        widget: DateTimePicker
+    - type: field
+      name: transaction_type
+      properties:
+        widget: Badge
+        colors:
+          Initial: blue
+          Usage: orange
+          Reload: green
+          Refund: teal
+          Adjustment: gray
+          Expiry: red
+    - type: field
+      name: amount
+      properties:
+        widget: Monetary
+    - type: field
+      name: order
+      properties:
+        widget: DataCombo
+    - type: field
+      name: description
+      properties:
+        widget: Text
+- data_type: UiView
+  name: coupon_search_view
+  identifier: coupon_search_view
+  type: Search
+  model: Coupon
+  arch:
+  - type: filter
+    identifier: discount_coupons
+    description: Discount Coupons
+    filter: Q(coupon_type='Discount')
+  - type: filter
+    identifier: gift_cards
+    description: Gift Cards
+    filter: Q(coupon_type='Gift Card')
+  - type: filter
+    identifier: active_coupons
+    description: Active
+    filter: Q(state='Active')
+  - type: filter
+    identifier: expired_coupons
+    description: Expired
+    filter: Q(state='Expired') | Q(date_end__lt=D('today'))
+  - type: group
+    identifier: group_type
+    name: coupon_type
+    description: Type
+  - type: group
+    identifier: group_state
+    name: state
+    description: Status

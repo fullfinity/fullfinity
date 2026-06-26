@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="{{ _language | default('en') }}"{% if _language_direction %} dir="{{ _language_direction }}"{% endif %}>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}{{ meta_title or page_title or (page.name if page is defined else none) or "Default Title" }}{% endblock %}</title>
+
+  <!-- SEO Meta Tags -->
+  {% if meta_description %}
+    <meta name="description" content="{{ meta_description }}">
+  {% endif %}
+  {% if og_image %}
+    <meta property="og:image" content="{{ og_image }}">
+  {% endif %}
+  <meta property="og:title" content="{{ meta_title or page_title or (page.name if page is defined else none) or 'Default Title' }}">
+  {% if meta_description %}
+    <meta property="og:description" content="{{ meta_description }}">
+  {% endif %}
+  {% if meta_keywords %}
+    <meta name="keywords" content="{{ meta_keywords }}">
+  {% endif %}
+  {% if canonical_url %}
+    <link rel="canonical" href="{{ canonical_url }}">
+  {% endif %}
+  {% if seo_noindex %}
+    <meta name="robots" content="noindex, nofollow">
+  {% endif %}
+  <meta property="og:type" content="website">
+  <meta name="twitter:card" content="{{ 'summary_large_image' if og_image else 'summary' }}">
+  {% if hreflang_links %}
+    {% for alt in hreflang_links %}
+    <link rel="alternate" hreflang="{{ alt.code }}" href="{{ alt.url }}">
+    {% endfor %}
+  {% endif %}
+
+  {% if google_analytics_id %}
+  <!-- Google Analytics (GA4) -->
+  <script async src="https://www.googletagmanager.com/gtag/js?id={{ google_analytics_id }}"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', '{{ google_analytics_id }}');
+  </script>
+  {% endif %}
+
+  <!-- Bootstrap 5 CSS (foundation for website sections) -->
+  <link rel="stylesheet" href="/core/static/src/css/bootstrap.min.css">
+  <!-- Bootstrap Icons -->
+  <link rel="stylesheet" href="/core/static/dist/bootstrap-icons/bootstrap-icons.min.css">
+
+  <!-- Core Component Styles -->
+  <style>
+    /* Default theme variables (monochrome, matches React app) */
+    /* Themes override these via theme_css and theme_variables */
+    :root {
+      --theme-primary: #1a1a1a;
+      --theme-primary-foreground: #fff;
+      --theme-primary-hover: #333;
+      --theme-secondary: #6c757d;
+      --theme-background: #fafbfc;
+      --theme-surface: #fff;
+      --theme-hover: #f0f0f0;
+      --theme-text: #212529;
+      --theme-text_muted: #6c757d;
+      --theme-heading_color: #1a1a1a;
+      --theme-border: #dee2e6;
+      --theme-border_radius: 0.5rem;
+    }
+
+    /* Prevent horizontal layout shift from scrollbar appearing/disappearing between pages */
+    html { scrollbar-gutter: stable; }
+
+    /* Sticky footer layout */
+    body {
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+      margin: 0;
+    }
+    main {
+      flex: 1;
+    }
+    .theme-toggle {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 36px;
+      height: 36px;
+      padding: 0;
+      background: transparent;
+      border: 1px solid var(--theme-border, #dee2e6);
+      border-radius: 0.375rem;
+      color: var(--theme-text, #212529);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .theme-toggle:hover {
+      background: var(--theme-surface, #f8f9fa);
+      border-color: var(--theme-text_muted, #6c757d);
+    }
+    .language-selector { position: relative; }
+    .language-toggle {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      background: transparent;
+      border: 1px solid var(--theme-border, #dee2e6);
+      border-radius: 0.375rem;
+      color: var(--theme-text, #212529);
+      font-size: 14px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .language-toggle:hover {
+      background: var(--theme-surface, #f8f9fa);
+      border-color: var(--theme-text_muted, #6c757d);
+    }
+    .language-toggle .language-code { font-weight: 500; }
+    .language-dropdown {
+      position: absolute;
+      top: 100%;
+      right: 0;
+      z-index: 1000;
+      min-width: 150px;
+      margin-top: 4px;
+      padding: 4px 0;
+      list-style: none;
+      background: var(--theme-background, #fff);
+      border: 1px solid var(--theme-border, #dee2e6);
+      border-radius: 0.375rem;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+    }
+    .language-option {
+      display: block;
+      width: 100%;
+      padding: 8px 12px;
+      background: none;
+      border: none;
+      text-align: left;
+      font-size: 14px;
+      color: var(--theme-text, #212529);
+      cursor: pointer;
+      transition: background 0.1s ease;
+    }
+    .language-option:hover { background: var(--theme-surface, #f8f9fa); }
+    .language-option.active {
+      font-weight: 600;
+      color: var(--theme-primary, #0d6efd);
+    }
+
+    /* Bootstrap overrides - tie to theme variables */
+    .navbar { background: var(--theme-surface, #fff); border-bottom: 1px solid var(--theme-border, #dee2e6); }
+    .navbar .nav-link { color: var(--theme-text, #212529); }
+    .navbar .nav-link:hover { color: var(--theme-heading_color, #1a1a1a); }
+    .dropdown-menu {
+      background: var(--theme-surface, #fff);
+      border-color: var(--theme-border, #dee2e6);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    }
+    .dropdown-item { color: var(--theme-text, #212529); }
+    .dropdown-item:hover, .dropdown-item:focus {
+      color: var(--theme-heading_color, #1a1a1a);
+      background: color-mix(in srgb, var(--theme-text, #212529) 6%, var(--theme-surface, #fff));
+    }
+    .dropdown-divider { border-color: var(--theme-border, #dee2e6); }
+
+    /* Theme toggle placeholder - show correct icon based on data-theme set in <head> script */
+    .theme-toggle .theme-icon-dark { display: none; }
+    [data-theme="dark"] .theme-toggle .theme-icon-light { display: none; }
+    [data-theme="dark"] .theme-toggle .theme-icon-dark { display: inline; }
+  </style>
+
+  <!-- Google Fonts - dynamically loaded based on theme font settings -->
+  {% if theme_variables %}
+    {% set fonts_to_load = [] %}
+    {% for key, value in theme_variables.items() %}
+      {% if key in ['heading', 'body'] and value and "'" in value %}
+        {% set font_name = value.split("'")[1] %}
+        {% if font_name and font_name not in ['Georgia', 'system-ui'] and font_name not in fonts_to_load %}
+          {% set _ = fonts_to_load.append(font_name) %}
+        {% endif %}
+      {% endif %}
+    {% endfor %}
+    {% if fonts_to_load %}
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?{% for font in fonts_to_load %}family={{ font | replace(' ', '+') }}:wght@400;500;600;700{% if not loop.last %}&{% endif %}{% endfor %}&display=swap" rel="stylesheet">
+    {% endif %}
+  {% endif %}
+
+  <!-- Theme CSS (loaded first so inline variables can override) -->
+  {% if theme_css %}
+    {% for css_file in theme_css %}
+      <link rel="stylesheet" href="{{ css_file }}">
+    {% endfor %}
+  {% endif %}
+
+  <!-- Theme CSS Variables (loaded after CSS to override defaults) -->
+  {% if theme_variables %}
+  {# Map border_radius select values to actual CSS values #}
+  {% set border_radius_map = {'none': '0', 'small': '0.375rem', 'medium': '0.5rem', 'large': '1rem'} %}
+  {# Color keys that need special handling for dark mode themes #}
+  {% set color_keys = ['primary', 'secondary', 'accent', 'text', 'text_muted', 'heading_color', 'subheading_color', 'background', 'surface', 'border', 'navbar_bg', 'navbar_text', 'footer_bg', 'footer_text', 'footer_text_muted', 'success', 'warning', 'danger'] %}
+  <style>
+    {# For dark mode themes with light/dark preset structure #}
+    {% if supports_dark_mode and theme_variables.light is defined %}
+    :root {
+      {% for key, value in theme_variables.items() %}
+      {% if key == 'light' or key == 'dark' %}
+      {# Skip light/dark objects, handled separately #}
+      {% elif key == 'border_radius' %}
+      --theme-{{ key }}: {{ border_radius_map.get(value, '0.5rem') }};
+      {% elif key not in color_keys %}
+      --theme-{{ key }}: {{ value }};
+      {% endif %}
+      {% endfor %}
+      {% for key, value in theme_variables.light.items() %}
+      --theme-{{ key }}: {{ value }};
+      {% endfor %}
+    }
+    [data-theme="dark"] {
+      {% for key, value in theme_variables.dark.items() %}
+      --theme-{{ key }}: {{ value }};
+      {% endfor %}
+    }
+    {% elif supports_dark_mode %}
+    {# Dark mode theme without preset colors - skip color injection, let CSS handle it #}
+    :root {
+      {% for key, value in theme_variables.items() %}
+      {% if key in color_keys %}
+      {# Skip - CSS handles light/dark colors #}
+      {% elif key == 'border_radius' %}
+      --theme-{{ key }}: {{ border_radius_map.get(value, '0.5rem') }};
+      {% else %}
+      --theme-{{ key }}: {{ value }};
+      {% endif %}
+      {% endfor %}
+    }
+    {% else %}
+    {# Standard single-mode theme - inject all variables #}
+    :root {
+      {% for key, value in theme_variables.items() %}
+      {% if key == 'border_radius' %}
+      --theme-{{ key }}: {{ border_radius_map.get(value, '0.5rem') }};
+      {% else %}
+      --theme-{{ key }}: {{ value }};
+      {% endif %}
+      {% endfor %}
+    }
+    {% endif %}
+  </style>
+  {% endif %}
+
+  <!-- Detect iframe context for preview widgets (disables animations) -->
+  <!-- Hide animated elements before paint to prevent FOUC -->
+  <script>
+    if (window.self !== window.top) {
+      document.documentElement.classList.add('in-iframe');
+    } else if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      // Add class immediately so CSS can hide [data-animate] elements before paint
+      document.documentElement.classList.add('js-animate');
+    }
+  </script>
+
+  {% if supports_dark_mode %}
+  <!-- Prevent flash of wrong theme by applying theme before body renders -->
+  <script>
+    (function() {
+      var websiteId = {{ _website_id or 0 }};
+      var storageKey = websiteId ? 'website-' + websiteId + '-color-scheme' : 'website-color-scheme';
+      var stored = localStorage.getItem(storageKey);
+      var theme = stored;
+      if (!theme || (theme !== 'light' && theme !== 'dark')) {
+        // Check system preference
+        if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+          theme = 'dark';
+        } else {
+          theme = 'light';
+        }
+      }
+      document.documentElement.setAttribute('data-theme', theme);
+    })();
+  </script>
+  {% endif %}
+</head>
+<body{% if _website_id %} data-website-id="{{ _website_id }}"{% endif %}>
+  <header>
+    {% block header %}
+    {% if nav_items %}
+    <nav class="navbar navbar-expand-lg navbar-light">
+      <div class="container">
+        <a class="navbar-brand fw-bold d-flex align-items-center" href="/">
+          <img src="{{ website_logo or '/static/img/your_logo.png' }}" alt="{{ website_name or 'Website' }}" style="max-height: 40px; width: auto;">
+        </a>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
+          <span class="navbar-toggler-icon"></span>
+        </button>
+        <div class="collapse navbar-collapse" id="navbarNav">
+          <ul class="navbar-nav ms-auto align-items-center">
+            {% for item in nav_items %}
+            {% if item.mega_menu_html %}
+            {# Section-based mega menu - full creative control via section templates #}
+            <li class="nav-item dropdown mega-menu">
+              <a class="nav-link dropdown-toggle" href="{{ item.url }}" role="button" data-bs-toggle="dropdown" aria-expanded="false"{% if item.open_in_new_tab %} target="_blank"{% endif %}>
+                {% if item.icon %}<i class="{{ item.icon }} me-1"></i>{% endif %}
+                {{ item.label }}
+              </a>
+              <div class="dropdown-menu mega-menu-content">
+                {{ item.mega_menu_html | safe }}
+              </div>
+            </li>
+            {% elif item.children %}
+            {# Standard dropdown with child items #}
+            <li class="nav-item dropdown">
+              <a class="nav-link dropdown-toggle" href="{{ item.url }}" role="button" data-bs-toggle="dropdown" aria-expanded="false"{% if item.open_in_new_tab %} target="_blank"{% endif %}>
+                {% if item.icon %}<i class="{{ item.icon }} me-1"></i>{% endif %}
+                {{ item.label }}
+              </a>
+              <ul class="dropdown-menu">
+                {% for child in item.children %}
+                <li>
+                  <a class="dropdown-item" href="{{ child.url }}"{% if child.open_in_new_tab %} target="_blank"{% endif %}>
+                    {% if child.icon %}<i class="{{ child.icon }} me-2"></i>{% endif %}
+                    {{ child.label }}
+                  </a>
+                </li>
+                {% endfor %}
+              </ul>
+            </li>
+            {% else %}
+            {# Simple nav item #}
+            <li class="nav-item">
+              <a class="nav-link" href="{{ item.url }}"{% if item.open_in_new_tab %} target="_blank"{% endif %}>
+                {% if item.icon %}<i class="{{ item.icon }} me-1"></i>{% endif %}
+                {{ item.label }}
+              </a>
+            </li>
+            {% endif %}
+            {% endfor %}
+            {# User Auth - Show dropdown if logged in, Sign in link if not #}
+            {% if is_authenticated %}
+            <li class="nav-item dropdown">
+              <a class="nav-link dropdown-toggle d-flex align-items-center" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                <i class="bi bi-person-circle me-1"></i>
+                {{ user_display_name }}
+              </a>
+              <ul class="dropdown-menu dropdown-menu-end">
+                <li><a class="dropdown-item" href="/portal"><i class="bi bi-grid me-2"></i>My Account</a></li>
+                <li><hr class="dropdown-divider"></li>
+                <li><a class="dropdown-item" href="/portal/logout"><i class="bi bi-box-arrow-right me-2"></i>Log out</a></li>
+              </ul>
+            </li>
+            {% else %}
+            <li class="nav-item">
+              <a class="nav-link" href="/app">Sign in</a>
+            </li>
+            {% endif %}
+            {% if _languages %}
+            {# Language Selector - Preact component with SSR placeholder to prevent layout shift #}
+            <li class="nav-item ms-2">
+              <div data-component="LanguageSelector" data-props='{"languages": {{ _languages | tojson }}, "currentLanguage": "{{ _language }}"}'>
+                <div class="language-selector" style="position:relative">
+                  <button class="language-toggle" aria-label="Select language">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
+                    <span class="language-code">{{ _language | upper }}</span>
+                    <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                  </button>
+                </div>
+              </div>
+            </li>
+            {% endif %}
+            {% if supports_dark_mode %}
+            {# Theme Toggle - placeholder button prevents layout shift before JS loads #}
+            <li class="nav-item ms-2">
+              <div data-component="ThemeToggle" data-props='{"websiteId": {{ _website_id or 0 }}}'>
+                <button class="theme-toggle" aria-label="Toggle theme" style="width: 36px; height: 36px;">
+                  <svg class="theme-icon-light" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+                  <svg class="theme-icon-dark" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+                </button>
+              </div>
+            </li>
+            {% endif %}
+          </ul>
+        </div>
+      </div>
+    </nav>
+    {% endif %}
+    {% endblock %}
+  </header>
+
+  <main>
+    {% block main %}
+
+   
+          {% for block in rendered_blocks %}
+            {{ block|safe }}
+          {% endfor %}
+
+
+    {% endblock %}
+  </main>
+
+  <footer>
+    {% block footer %}
+    {% if footer_html %}
+      {{ footer_html|safe }}
+    {% endif %}
+    {% endblock %}
+  </footer>
+
+  <!-- Bootstrap 5 JS (for navbar toggle, modals, etc.) -->
+  <script src="/core/static/dist/js/bootstrap.bundle.min.js"></script>
+
+  <!-- Page Builder Preview Support -->
+  <script>
+    (function() {
+      var parentSource = null;
+      var scrollObserver = null;
+      var currentVisibleSection = null;
+
+      // Listen for preview update messages from page builder
+      window.addEventListener('message', function(event) {
+        if (!event.data) return;
+        parentSource = event.source;
+
+        // Handle theme CSS variable updates (for simple variable changes)
+        // Note: Complex theme changes that involve derived CSS variables (gradients, etc.)
+        // require a full page reload - the PageBuilder handles this by reloading the iframe
+        if (event.data.type === 'preview-update') {
+          var settings = event.data.settings || {};
+
+          if (settings._theme) {
+            var root = document.documentElement;
+            var theme = settings._theme;
+
+            // Set all theme variables
+            Object.keys(theme).forEach(function(key) {
+              root.style.setProperty('--theme-' + key, theme[key]);
+            });
+          }
+
+          // Signal that update was applied
+          if (event.source) {
+            event.source.postMessage({ type: 'preview-updated' }, '*');
+          }
+        }
+
+        // Handle section content updates
+        if (event.data.type === 'section-update') {
+          var sectionId = event.data.sectionId;
+          var html = event.data.html;
+
+          if (sectionId && html) {
+            var sectionWrapper = document.querySelector('[data-section-id="' + sectionId + '"]');
+            if (sectionWrapper) {
+              sectionWrapper.innerHTML = html;
+              // Signal that section was updated
+              if (event.source) {
+                event.source.postMessage({ type: 'section-updated', sectionId: sectionId }, '*');
+              }
+            }
+          }
+        }
+
+        // Handle scroll-to-section command from page builder
+        if (event.data.type === 'scroll-to-section') {
+          var sectionId = event.data.sectionId;
+          if (sectionId) {
+            var sectionWrapper = document.querySelector('[data-section-id="' + sectionId + '"]');
+            if (sectionWrapper) {
+              sectionWrapper.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+          }
+        }
+
+        // Handle request to start observing scroll position
+        if (event.data.type === 'start-scroll-observer') {
+          startScrollObserver();
+        }
+      });
+
+      // Observe which section is currently visible and report to parent
+      function startScrollObserver() {
+        if (scrollObserver) return; // Already running
+
+        var sections = document.querySelectorAll('[data-section-id]');
+        if (sections.length === 0) return;
+
+        var options = {
+          root: null,
+          rootMargin: '-20% 0px -60% 0px', // Section is "active" when in top 20-40% of viewport
+          threshold: 0
+        };
+
+        scrollObserver = new IntersectionObserver(function(entries) {
+          entries.forEach(function(entry) {
+            if (entry.isIntersecting) {
+              var sectionId = entry.target.getAttribute('data-section-id');
+              if (sectionId && sectionId !== currentVisibleSection) {
+                currentVisibleSection = sectionId;
+                // Use window.parent directly - more reliable than waiting for parentSource
+                window.parent.postMessage({
+                  type: 'section-in-view',
+                  sectionId: sectionId
+                }, '*');
+              }
+            }
+          });
+        }, options);
+
+        sections.forEach(function(section) {
+          scrollObserver.observe(section);
+        });
+      }
+
+      // Handle clicks on sections - select in page builder sidebar
+      function setupClickHandlers() {
+        if (window.parent === window) return; // Not in iframe
+
+        // Intercept all clicks to prevent navigation and detect section clicks
+        document.addEventListener('click', function(e) {
+          // Allow theme toggle to work
+          var themeToggle = e.target.closest('.theme-toggle, [data-component="ThemeToggle"]');
+          if (themeToggle) {
+            return; // Let the theme toggle handle the click
+          }
+
+          // Prevent default behavior for ALL other links and buttons in preview mode
+          var clickable = e.target.closest('a, button, [role="button"], input[type="submit"]');
+          if (clickable) {
+            e.preventDefault();
+            e.stopPropagation();
+          }
+
+          // Check if clicked on footer
+          var footer = e.target.closest('footer');
+          if (footer) {
+            window.parent.postMessage({
+              type: 'footer-clicked'
+            }, '*');
+            return;
+          }
+
+          // Check if clicked on navbar/header
+          var navbar = e.target.closest('header, .navbar, nav.navbar');
+          if (navbar) {
+            window.parent.postMessage({
+              type: 'navbar-clicked'
+            }, '*');
+            return;
+          }
+
+          // Find the closest section wrapper and notify parent
+          var section = e.target.closest('[data-section-id]');
+          if (section) {
+            var sectionId = section.getAttribute('data-section-id');
+            // Use window.parent directly - more reliable than waiting for parentSource
+            window.parent.postMessage({
+              type: 'section-clicked',
+              sectionId: sectionId
+            }, '*');
+          }
+        }, true); // Use capture phase to intercept before handlers
+
+        // Also prevent form submissions
+        document.addEventListener('submit', function(e) {
+          e.preventDefault();
+        }, true);
+      }
+
+      // Setup handlers when DOM is ready
+      function initPreviewHandlers() {
+        if (window.parent !== window) {
+          startScrollObserver();
+          setupClickHandlers();
+        }
+      }
+
+      // Set up immediately if DOM is ready, otherwise wait for DOMContentLoaded
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initPreviewHandlers);
+      } else {
+        // DOM is already ready - but still delay slightly for sections to render
+        setTimeout(initPreviewHandlers, 100);
+      }
+    })();
+  </script>
+
+  <!-- Fullfinity Framework (Preact-based) -->
+  <script type="module" src="/core/static/src/js/framework.js"></script>
+
+  <!-- Live chat: auto-injects the published website widget if helpdesk_livechat is installed
+       (serves a no-op script otherwise). Toggle off per widget via "Show on Website". -->
+  <script src="/livechat/auto.js" async></script>
+
+  <!-- Module JS (loaded in dependency order) -->
+  {% if module_js %}
+    {% for js_file in module_js %}
+      <script type="module" src="{{ js_file }}"></script>
+    {% endfor %}
+  {% endif %}
+
+  <!-- Theme JS -->
+  {% if theme_js %}
+    {% for js_file in theme_js %}
+      <script type="module" src="{{ js_file }}"></script>
+    {% endfor %}
+  {% endif %}
+
+  <!-- Page-Specific JS -->
+  {% if page_js %}
+    {% for js_file in page_js %}
+      <script type="module" src="{{ js_file }}"></script>
+    {% endfor %}
+  {% endif %}
+</body>
+</html>

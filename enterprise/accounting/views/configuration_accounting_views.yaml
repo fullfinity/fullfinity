@@ -1,0 +1,134 @@
+# Accounting does NOT add its own settings tab. It reuses the Invoicing tab
+# created by the base invoicing module: renames it to "Accounting" and folds
+# its own panels (period locks, features) and Setup links into that tab.
+- data_type: UiView
+  name: configuration_form_view_accounting
+  identifier: configuration_form_view_accounting
+  inherited_view: configuration_form_view
+  type: Form
+  model: Configuration
+  arch:
+    operations:
+    # Rename the existing Invoicing tab to Accounting (keeps its content)
+    - action: modify
+      target:
+        type: tab
+        name: invoicing
+      value:
+        title: Accounting
+        properties:
+          icon: Calculator
+          groups: [invoicing_admin]
+
+    # Accounting-specific setting panels, inserted just before the Setup links
+    # panel so the link list stays at the bottom of the tab.
+    - action: add
+      target:
+        anchor: invoicing_setup_links
+      position: before
+      value:
+        type: settingsPanel
+        properties:
+          title: Fiscal Period Locks
+        content:
+        - type: settingsRow
+          properties:
+            label: Lock Date
+            description: Prevent posting or modifying journal entries on or before this date
+          content:
+          - type: field
+            name: fiscal_lock_date
+            properties:
+              widget: DatePickerInput
+              nolabel: true
+        - type: settingsRow
+          properties:
+            label: Tax Lock Date
+            description: Prevent posting entries that affect tax returns on or before this date
+          content:
+          - type: field
+            name: tax_lock_date
+            properties:
+              widget: DatePickerInput
+              nolabel: true
+    - action: add
+      target:
+        anchor: invoicing_setup_links
+      position: before
+      value:
+        type: settingsPanel
+        properties:
+          title: Features
+        content:
+        - type: settingsRow
+          properties:
+            label: Fixed Assets
+            description: Track fixed assets and post depreciation to the general ledger (installs the Fixed Assets module)
+          content:
+          - type: field
+            name: accounting_use_assets
+            properties:
+              widget: Switch
+              nolabel: true
+        - type: settingsRow
+          properties:
+            label: Cost Centers
+            description: Tag journal items with cost/profit centers to track profitability (installs the Cost Centers module)
+          content:
+          - type: field
+            name: accounting_use_cost_centers
+            properties:
+              widget: Switch
+              nolabel: true
+        - type: settingsRow
+          properties:
+            label: Budgets
+            description: Plan budgets per cost center and track planned vs actual (installs the Budgets module)
+          content:
+          - type: field
+            name: accounting_use_budgets
+            properties:
+              widget: Switch
+              nolabel: true
+
+    # Fold the accounting master-data shortcuts into the shared Setup panel.
+    - action: add
+      target:
+        anchor: invoicing_setup_links
+      position: inside
+      value:
+        type: settingsLink
+        properties:
+          label: Account Groups
+          description: Group accounts into the hierarchy used by financial reports
+          action: account_group_action
+    - action: add
+      target:
+        anchor: invoicing_setup_links
+      position: inside
+      value:
+        type: settingsLink
+        properties:
+          label: Financial Reports
+          description: Configure the lines and formulas of financial statements
+          action: financial_report_def_action
+    - action: add
+      target:
+        anchor: invoicing_setup_links
+      position: inside
+      value:
+        type: settingsLink
+        properties:
+          label: Commission Plans
+          description: Define commission rules and assign them to salespeople
+          action: commission_plan_action
+    - action: add
+      target:
+        anchor: invoicing_setup_links
+      position: inside
+      value:
+        type: settingsLink
+        properties:
+          label: Follow-Up Levels
+          description: Set up the dunning escalation steps for overdue receivables
+          action: followup_level_action

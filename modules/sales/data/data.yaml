@@ -1,0 +1,47 @@
+- data_type: Sequence
+  identifier: sale_order_sequence
+  name: Sales Order Sequence
+  prefix: SO/%(year)s/
+  next_number: 1
+  size: 5
+  reset_frequency: Yearly
+
+- data_type: Sequence
+  identifier: sale_return_sequence
+  name: Sales Return Sequence
+  prefix: RMA/%(year)s/
+  next_number: 1
+  size: 5
+  reset_frequency: Yearly
+
+# Shipping Product Category
+- data_type: ProductCategory
+  identifier: shipping_product_category
+  name: Shipping
+  parent: all_product_category
+  apply_once: true
+
+# Shipping Costs Product (service - no inventory tracking)
+- data_type: Product
+  identifier: shipping_costs_product
+  name: Shipping Costs
+  default_code: SHIP
+  category: shipping_product_category
+  sale_allowed: true
+  purchase_allowed: false
+  track_inventory: false
+  uom: uom_unit
+  apply_once: true
+
+# Default Shipping Method
+- depends:
+  - data
+  data_type: ShippingMethod
+  identifier: default_shipping_method
+  name: Standard Shipping
+  delivery_type: Fixed Price
+  fixed_price: 10.0
+  product: shipping_costs_product
+  active: true
+  sequence: 10
+  apply_once: true

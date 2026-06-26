@@ -1,0 +1,41 @@
+# Add sale_order link to Purchase Order form
+- data_type: UiView
+  name: Purchase Order Form (Sale Order Link)
+  identifier: purchase_order_form_view_sale_order_ext
+  type: Form
+  model: PurchaseOrder
+  inherited_view: purchase_order_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        linkButton: receipts_count
+      position: after
+      value:
+        type: linkButton
+        name: sale_order
+        properties:
+          label: Sale Order
+          icon: FileText
+          method: action_view_sale_order
+          visible: Q(sale_order__isnull=False)
+
+# Add Dropship filter to Purchase Order search
+- data_type: UiView
+  name: Purchase Order Search (Dropship)
+  identifier: purchase_order_search_view_dropship_ext
+  type: Search
+  model: PurchaseOrder
+  inherited_view: purchase_order_search_view
+  arch:
+    operations:
+    - action: add
+      target:
+        type: filter
+        identifier: late
+      position: after
+      value:
+        type: filter
+        identifier: dropship
+        description: Dropship
+        filter: Q(operation_type__move_type='Dropship')

@@ -1,0 +1,46 @@
+{#- Crisp Theme: Spacer / Divider - Stripe-Inspired Minimal Design -#}
+{%- set tv = theme_variables or {} -%}
+{%- set primary = tv.primary or '#0a2540' -%}
+{%- set secondary = tv.secondary or '#635bff' -%}
+{%- set accent = tv.accent or '#00d4ff' -%}
+{%- set border_color = tv.border or '#e6e6e6' -%}
+
+{%- set style = settings.style or 'spacer' -%}
+{%- set height = settings.height or 60 -%}
+{%- set line_color = settings.line_color or border_color -%}
+{%- set full_width = settings.full_width or false -%}
+
+<section class="section-spacer-divider">
+    {% if style == 'spacer' %}
+    {# Empty space #}
+    <div style="height: {{ height }}px;"></div>
+
+    {% elif style == 'line' %}
+    {# Horizontal line #}
+    <div class="{% if not full_width %}container{% endif %}" style="padding-top: {{ height // 2 }}px; padding-bottom: {{ height // 2 }}px;">
+        <hr style="border: none; height: 1px; background: {{ line_color }}; margin: 0; opacity: 1;">
+    </div>
+
+    {% elif style == 'dots' %}
+    {# Three dots #}
+    <div class="{% if not full_width %}container{% endif %} d-flex justify-content-center align-items-center gap-3" style="height: {{ height }}px;">
+        <span style="width: 6px; height: 6px; background: {{ secondary }}; border-radius: 50%; opacity: 0.4;"></span>
+        <span style="width: 6px; height: 6px; background: {{ secondary }}; border-radius: 50%;"></span>
+        <span style="width: 6px; height: 6px; background: {{ secondary }}; border-radius: 50%; opacity: 0.4;"></span>
+    </div>
+
+    {% elif style == 'wave' %}
+    {# Wave SVG #}
+    <div style="height: {{ height }}px; overflow: hidden;">
+        <svg viewBox="0 0 1200 120" preserveAspectRatio="none" style="width: 100%; height: 100%;">
+            <path d="M0,0 C150,80 350,0 600,40 C850,80 1050,0 1200,40 L1200,120 L0,120 Z" fill="{{ line_color }}" fill-opacity="0.1"></path>
+            <path d="M0,40 C150,100 350,40 600,80 C850,120 1050,40 1200,80 L1200,120 L0,120 Z" fill="{{ line_color }}" fill-opacity="0.05"></path>
+        </svg>
+    </div>
+
+    {% elif style == 'gradient' %}
+    {# Gradient fade #}
+    <div style="height: {{ height }}px; background: linear-gradient(180deg, transparent 0%, color-mix(in srgb, {{ secondary }} 5%, transparent) 50%, transparent 100%);"></div>
+
+    {% endif %}
+</section>

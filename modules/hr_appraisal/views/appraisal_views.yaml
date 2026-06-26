@@ -1,0 +1,196 @@
+- data_type: UiView
+  name: appraisal_answer_list_view
+  identifier: appraisal_answer_list_view
+  type: List
+  model: AppraisalAnswer
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: item
+      properties: {label: Item}
+    - type: field
+      name: rating
+      properties: {widget: Rating, label: Rating}
+    - type: field
+      name: text_answer
+      properties: {label: Answer}
+
+- data_type: UiView
+  name: appraisal_participant_list_view
+  identifier: appraisal_participant_list_view
+  type: List
+  model: AppraisalParticipant
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: respondent
+      properties: {label: Respondent}
+    - type: field
+      name: role
+      properties: {widget: Badge, label: Role}
+    - type: field
+      name: is_anonymous
+      properties: {widget: Checkbox, label: Anonymous}
+    - type: field
+      name: state
+      properties: {widget: Badge, label: Status}
+
+- data_type: UiView
+  name: appraisal_participant_form_view
+  identifier: appraisal_participant_form_view
+  type: Form
+  model: AppraisalParticipant
+  arch:
+  - type: actionButton
+    properties:
+      label: Fill Evaluation
+      icon: ClipboardPen
+      variant: primary
+      method: action_fill
+      visible: Q(state='Invited')
+  - type: statusbar
+    name: state
+    properties: {widget: Badge}
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Participant
+      content:
+      - type: field
+        name: respondent
+        properties: {widget: DataCombo, label: Respondent, required: true}
+      - type: field
+        name: role
+        properties: {widget: SelectCombo, label: Role}
+      - type: field
+        name: is_anonymous
+        properties: {widget: Switch, label: Anonymous}
+  - type: tabs
+    content:
+    - type: tab
+      title: Answers
+      content:
+      - type: field
+        name: answers
+        properties: {widget: List, view: appraisal_answer_list_view}
+
+- data_type: UiView
+  name: appraisal_list_view
+  identifier: appraisal_list_view
+  type: List
+  model: Appraisal
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: employee
+      properties: {label: Employee}
+    - type: field
+      name: template
+      properties: {label: Template}
+    - type: field
+      name: manager
+      properties: {label: Manager}
+    - type: field
+      name: appraisal_date
+      properties: {label: Date}
+    - type: field
+      name: overall_score
+      properties: {label: Score}
+    - type: field
+      name: state
+      properties: {widget: Badge, label: Status}
+
+- data_type: UiView
+  name: appraisal_search_view
+  identifier: appraisal_search_view
+  type: Search
+  model: Appraisal
+  arch:
+  - type: browsepanel
+    name: employee
+    description: Employee
+  - type: browsepanel
+    name: state
+    description: Status
+  - type: browsepanel
+    name: campaign
+    description: Campaign
+
+- depends:
+  - goal_views
+  data_type: UiView
+  name: appraisal_form_view
+  identifier: appraisal_form_view
+  type: Form
+  model: Appraisal
+  arch:
+  - type: actionButton
+    properties:
+      label: Start
+      icon: Play
+      variant: primary
+      method: action_start
+      visible: Q(state='To Start')
+  - type: actionButton
+    properties:
+      label: Manager Review
+      icon: UserCheck
+      variant: primary
+      method: action_manager_review
+      visible: Q(state='Self-Assessment')
+  - type: actionButton
+    properties:
+      label: Mark Done
+      icon: Check
+      variant: primary
+      method: action_done
+      visible: Q(state='Manager Review')
+  - type: statusbar
+    name: state
+    properties: {widget: Badge}
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Appraisal
+      content:
+      - type: field
+        name: employee
+        properties: {widget: DataCombo, label: Employee, required: true}
+      - type: field
+        name: template
+        properties: {widget: DataCombo, label: Evaluation Template, required: true}
+      - type: field
+        name: campaign
+        properties: {widget: DataCombo, label: Campaign}
+    - type: column
+      span: 6
+      title: Outcome
+      content:
+      - type: field
+        name: manager
+        properties: {widget: DataCombo, label: Manager, readonly: true}
+      - type: field
+        name: appraisal_date
+        properties: {widget: DatePickerInput, label: Date}
+      - type: field
+        name: overall_score
+        properties: {widget: NumberInput, label: Overall Score, readonly: true}
+  - type: tabs
+    content:
+    - type: tab
+      title: Participants
+      content:
+      - type: field
+        name: participants
+        properties: {widget: List, view: appraisal_participant_list_view}
+    - type: tab
+      title: Goals
+      content:
+      - type: field
+        name: goals
+        properties: {widget: List, view: goal_list_view}

@@ -1,0 +1,41 @@
+{#- Obsidian Theme: Video Modal -#}
+<section style="padding: 5rem 0; background: var(--theme-background);">
+  <div class="container">
+    {% if settings.heading or settings.subheading %}
+    <div class="text-center mb-5" data-animate>
+      {% if settings.heading %}<h2 style="font-size: 2.25rem; font-weight: 500; letter-spacing: -0.02em; color: var(--theme-heading_color); margin-bottom: 0.75rem;">{{ settings.heading }}</h2>{% endif %}
+      {% if settings.subheading %}<p style="font-size: 1rem; color: var(--theme-text_muted); max-width: 480px; margin: 0 auto;">{{ settings.subheading }}</p>{% endif %}
+    </div>
+    {% endif %}
+    <div class="mx-auto" style="max-width: {{ settings.max_width or '960px' }};" data-animate data-delay="100">
+      <div class="position-relative overflow-hidden" data-bs-toggle="modal" data-bs-target="#videoModal-{{ section.id }}"
+           style="aspect-ratio: 16/9; cursor: pointer; border-radius: var(--theme-radius, 8px); border: 1px solid var(--theme-border);">
+        {% if settings.thumbnail %}
+        <img src="{{ settings.thumbnail }}" alt="{{ settings.thumbnail_alt or 'Video thumbnail' }}" class="w-100 h-100 object-fit-cover">
+        {% else %}<div class="w-100 h-100" style="background: var(--theme-surface);"></div>{% endif %}
+        <div class="position-absolute top-0 start-0 end-0 bottom-0 d-flex align-items-center justify-content-center" style="background: rgba(0,0,0,{{ settings.overlay_opacity or 0.3 }});">
+          <div class="rounded-circle d-flex align-items-center justify-content-center text-white" style="width: {{ settings.play_button_size or '80' }}px; height: {{ settings.play_button_size or '80' }}px; background: {{ settings.play_button_color or 'var(--theme-primary)' }};">
+            <i class="bi bi-play-fill" style="font-size: {{ (settings.play_button_size or 80) * 0.5 }}px; margin-left: 4px;"></i>
+          </div>
+        </div>
+      </div>
+      {% if settings.caption %}<p class="text-center mt-3" style="color: var(--theme-text_muted);">{{ settings.caption }}</p>{% endif %}
+    </div>
+  </div>
+  <div class="modal fade" id="videoModal-{{ section.id }}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-xl">
+      <div class="modal-content bg-black border-0">
+        <div class="modal-header border-0 pb-0"><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button></div>
+        <div class="modal-body p-0"><div class="ratio ratio-16x9">
+          {% if settings.video_type == 'youtube' %}
+          <iframe class="video-iframe" data-src="https://www.youtube.com/embed/{{ settings.video_id }}?autoplay=1" title="{{ settings.heading or 'Video' }}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+          {% elif settings.video_type == 'vimeo' %}
+          <iframe class="video-iframe" data-src="https://player.vimeo.com/video/{{ settings.video_id }}?autoplay=1" title="{{ settings.heading or 'Video' }}" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe>
+          {% else %}
+          <video class="video-element" controls playsinline><source src="{{ settings.video_url }}" type="video/mp4"></video>
+          {% endif %}
+        </div></div>
+      </div>
+    </div>
+  </div>
+</section>

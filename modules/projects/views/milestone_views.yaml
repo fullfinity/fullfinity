@@ -1,0 +1,67 @@
+- data_type: UiView
+  name: project_milestone_list_view
+  identifier: project_milestone_list_view
+  type: List
+  model: ProjectMilestone
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties: {widget: Text, fw: 600}
+    - type: field
+      name: project
+      properties: {widget: DataCombo}
+    - type: field
+      name: deadline
+      properties: {widget: DatePickerInput, label: Target Date}
+    - type: field
+      name: done_task_count
+      properties: {widget: Text, label: Done}
+    - type: field
+      name: task_count
+      properties: {widget: Text, label: Tasks}
+    - type: field
+      name: is_reached
+      properties: {widget: Switch, label: Reached}
+
+- data_type: UiView
+  name: project_milestone_form_view
+  identifier: project_milestone_form_view
+  type: Form
+  model: ProjectMilestone
+  arch:
+  - type: actionButton
+    properties:
+      label: Mark Reached
+      icon: Flag
+      variant: primary
+      method: action_mark_reached
+      visible: Q(is_reached=False)
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties: {widget: TextInput, size: lg, placeholder: Milestone Name, required: true}
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: project
+        properties: {widget: DataCombo, required: true}
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: deadline
+        properties: {widget: DatePickerInput, label: Target Date}
+      - type: field
+        name: is_reached
+        properties: {widget: Switch, label: Reached}
+      - type: field
+        name: reached_date
+        properties: {widget: DatePickerInput, label: Reached On, readonly: true}

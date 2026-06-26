@@ -1,0 +1,80 @@
+- data_type: WindowAction
+  name: Projects Setup
+  identifier: configuration_projects_setup_action
+  model: Configuration
+  default_view: configuration_form_view
+  modes: Form
+  action_ctx:
+    default_tab: projects
+  views:
+  - - R
+    - - configuration_form_view
+- data_type: WindowAction
+  depends:
+  - project_views
+  - task_views
+  name: Projects
+  identifier: project_action
+  model: Project
+  default_view: project_list_view
+  modes: List, Kanban, Form
+  views:
+  - project_list_view
+  - project_kanban_view
+  - project_form_view
+  search_view: project_search_view
+  action_ctx:
+    form_identifier: project_form_view
+- data_type: WindowAction
+  name: Tasks
+  identifier: project_task_action
+  model: ProjectTask
+  default_view: project_task_kanban_view
+  modes: Kanban, List, Gantt, Form
+  views:
+  - project_task_kanban_view
+  - project_task_list_view
+  - project_task_gantt_view
+  - project_task_form_view
+  search_view: project_task_search_view
+  action_ctx:
+    form_identifier: project_task_form_view
+    # Group identifiers (matched by identifier, not field name) from
+    # project_task_search_view.
+    default_groups:
+    - group_project
+- data_type: WindowAction
+  depends:
+  - milestone_views
+  name: Milestones
+  identifier: project_milestone_action
+  model: ProjectMilestone
+  default_view: project_milestone_list_view
+  modes: List, Form
+  action_ctx:
+    form_identifier: project_milestone_form_view
+  views:
+  - - R
+    - - project_milestone_list_view
+      - project_milestone_form_view
+- data_type: WindowAction
+  depends:
+  - timesheet_views
+  name: Timesheets
+  identifier: project_timesheet_action
+  model: ProjectTimesheet
+  default_view: project_timesheet_list_view
+  modes: List, Form
+  views:
+  - project_timesheet_list_view
+  - project_timesheet_form_view
+  search_view: project_timesheet_search_view
+  action_ctx:
+    form_identifier: project_timesheet_form_view
+    default_groups:
+    - project
+- data_type: WindowAction
+  name: Task Stages
+  identifier: project_task_stage_action
+  model: ProjectTaskStage
+  modes: List, Form

@@ -1,0 +1,123 @@
+- data_type: UiView
+  name: language_list_view
+  identifier: language_list_view
+  type: List
+  model: Language
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+    - type: field
+      name: code
+      properties:
+        widget: Text
+    - type: field
+      name: direction
+      properties:
+        widget: Badge
+    - type: field
+      name: active
+      properties:
+        widget: Switch
+- data_type: UiView
+  name: language_form_view
+  identifier: language_form_view
+  type: Form
+  model: Language
+  arch:
+  - type: action_buttons
+    content:
+    - type: button
+      name: action_load_translations
+      label: Load Translations
+      properties:
+        color: blue
+        visible: (Q(active=True) & Q(code__neq='en'))
+  - type: statusbar
+    name: active
+    properties:
+      widget: Badge
+      variant: dot
+      colors:
+        'true': green
+        'false': red
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          size: lg
+          label: Language Name
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Display Settings
+      content:
+      - type: field
+        name: code
+        properties:
+          widget: TextInput
+          placeholder: e.g., es, fr, de
+          label: Code
+      - type: field
+        name: direction
+        properties:
+          widget: SelectCombo
+          label: Text Direction
+    - type: column
+      span: 6
+      title: Locale Formats
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: date_format
+            properties:
+              widget: TextInput
+              label: Date Format
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: time_format
+            properties:
+              widget: TextInput
+              label: Time Format
+      - type: row
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: decimal_separator
+            properties:
+              widget: TextInput
+              label: Decimal Separator
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: thousands_separator
+            properties:
+              widget: TextInput
+              label: Thousands Separator
+- data_type: WindowAction
+  name: Languages
+  identifier: language_action
+  model: Language
+  default_view: language_list_view
+  modes: List, Form
+  views:
+  - language_list_view
+  - language_form_view

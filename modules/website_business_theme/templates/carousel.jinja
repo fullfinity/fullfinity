@@ -1,0 +1,102 @@
+{#- Business Theme: Carousel - Bold Corporate Premium Design -#}
+{%- set tv = theme_variables or {} -%}
+{%- set primary = tv.primary or '#4f46e5' -%}
+{%- set secondary = tv.secondary or '#7c3aed' -%}
+{%- set slides = settings.slides or [] -%}
+{%- set autoplay = settings.autoplay if settings.autoplay is defined else true -%}
+{%- set interval = settings.interval or 5000 -%}
+{%- set show_indicators = settings.show_indicators if settings.show_indicators is defined else true -%}
+{%- set show_arrows = settings.show_arrows if settings.show_arrows is defined else true -%}
+{%- set carousel_id = 'carousel-' ~ (section_id or 'default') -%}
+
+<section class="section-carousel py-0">
+    <div
+        data-component="WebsiteCarousel"
+        data-props='{"id": "{{ carousel_id }}", "autoplay": {{ autoplay|lower }}, "interval": {{ interval }}}'
+    >
+        <div id="{{ carousel_id }}" class="carousel-container position-relative overflow-hidden">
+            {# Slides #}
+            <div class="carousel-track" style="display: flex; transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);">
+                {% for slide in slides %}
+                <div class="carousel-slide" style="min-width: 100%; position: relative;">
+                    {% if slide.image %}
+                    <div class="carousel-image" style="height: {{ settings.height or '500px' }}; background: url('{{ slide.image }}') center/cover no-repeat;">
+                        {# Gradient overlay - Business theme style #}
+                        <div style="position: absolute; inset: 0; background: linear-gradient(135deg, rgba(15,23,42,{{ slide.overlay_opacity or 0.5 }}) 0%, color-mix(in srgb, {{ primary }} {{ ((slide.overlay_opacity or 0.5) * 60) | int }}%, transparent) 100%);"></div>
+                    </div>
+                    {% endif %}
+
+                    {# Slide content overlay #}
+                    {% if slide.heading or slide.subheading or slide.button_text %}
+                    <div class="carousel-content position-absolute top-50 start-50 translate-middle text-center text-white" style="z-index: 2; max-width: 800px; padding: 2rem;">
+                        {% if slide.heading %}
+                        <h2 class="carousel-heading display-4 fw-bold mb-3" style="letter-spacing: -0.02em; text-shadow: 0 4px 20px rgba(0,0,0,0.3);">{{ slide.heading }}</h2>
+                        {% endif %}
+                        {% if slide.subheading %}
+                        <p class="carousel-subheading lead mb-4" style="font-size: 1.25rem; opacity: 0.95;">{{ slide.subheading }}</p>
+                        {% endif %}
+                        {% if slide.button_text and slide.button_link %}
+                        <a href="{{ slide.button_link }}" class="btn btn-lg px-5 py-3" style="background: linear-gradient(135deg, {{ primary }} 0%, {{ secondary }} 100%); color: white; border: none; border-radius: 12px; font-weight: 600; box-shadow: 0 4px 15px color-mix(in srgb, {{ primary }} 40%, transparent);">
+                            {{ slide.button_text }}
+                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16" class="ms-2" style="vertical-align: -0.125em;">
+                                <path fill-rule="evenodd" d="M1 8a.5.5 0 0 1 .5-.5h11.793l-3.147-3.146a.5.5 0 0 1 .708-.708l4 4a.5.5 0 0 1 0 .708l-4 4a.5.5 0 0 1-.708-.708L13.293 8.5H1.5A.5.5 0 0 1 1 8z"/>
+                            </svg>
+                        </a>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+                </div>
+                {% endfor %}
+            </div>
+
+            {# Navigation Arrows - Business theme styled #}
+            {% if show_arrows and slides|length > 1 %}
+            <button class="carousel-arrow carousel-prev position-absolute top-50 start-0 translate-middle-y ms-4"
+                    type="button"
+                    aria-label="Previous slide"
+                    style="z-index: 10; background: rgba(255,255,255,0.95); border: none; width: 56px; height: 56px; border-radius: 14px; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); box-shadow: 0 4px 15px rgba(0,0,0,0.15);">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="{{ primary }}" viewBox="0 0 16 16">
+                    <path fill-rule="evenodd" d="M11.354 1.646a.5.5 0 0 1 0 .708L5.707 8l5.647 5.646a.5.5 0 0 1-.708.708l-6-6a.5.5 0 0 1 0-.708l6-6a.5.5 0 0 1 .708 0z"/>
+                </svg>
+            </button>
+            <button class="carousel-arrow carousel-next position-absolute top-50 end-0 translate-middle-y me-4"
+                    type="button"
+                    aria-label="Next slide"
+                    style="z-index: 10; background: rgba(255,255,255,0.95); border: none; width: 56px; height: 56px; border-radius: 14px; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); box-shadow: 0 4px 15px rgba(0,0,0,0.15);">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="{{ primary }}" viewBox="0 0 16 16">
+                    <path fill-rule="evenodd" d="M4.646 1.646a.5.5 0 0 1 .708 0l6 6a.5.5 0 0 1 0 .708l-6 6a.5.5 0 0 1-.708-.708L10.293 8 4.646 2.354a.5.5 0 0 1 0-.708z"/>
+                </svg>
+            </button>
+            {% endif %}
+
+            {# Indicators - Business theme styled #}
+            {% if show_indicators and slides|length > 1 %}
+            <div class="carousel-indicators position-absolute bottom-0 start-50 translate-middle-x mb-4 d-flex gap-2" style="z-index: 10;">
+                {% for slide in slides %}
+                <button class="carousel-indicator{% if loop.first %} active{% endif %}"
+                        type="button"
+                        data-slide-index="{{ loop.index0 }}"
+                        aria-label="Go to slide {{ loop.index }}"
+                        style="width: {% if loop.first %}32px{% else %}12px{% endif %}; height: 12px; border-radius: 6px; border: none; background: {% if loop.first %}linear-gradient(135deg, {{ primary }}, {{ secondary }}){% else %}rgba(255,255,255,0.5){% endif %}; cursor: pointer; transition: all 0.3s ease; box-shadow: 0 2px 8px rgba(0,0,0,0.2);">
+                </button>
+                {% endfor %}
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</section>
+
+<style>
+.section-carousel .carousel-arrow:hover {
+    background: white !important;
+    transform: translateY(-50%) scale(1.05);
+    box-shadow: 0 8px 25px rgba(0,0,0,0.2);
+}
+.section-carousel .carousel-indicator:hover {
+    background: rgba(255,255,255,0.8) !important;
+}
+.section-carousel .carousel-indicator.active {
+    width: 32px;
+    background: linear-gradient(135deg, {{ primary }}, {{ secondary }}) !important;
+}
+</style>

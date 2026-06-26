@@ -1,0 +1,74 @@
+# Add Manufacturing settings tab to Configuration
+- data_type: UiView
+  name: configuration_form_view_mrp
+  identifier: configuration_form_view_mrp
+  inherited_view: configuration_form_view
+  type: Form
+  model: Configuration
+  arch:
+    operations:
+    - action: add
+      target:
+        type: pageTabs
+      position: inside
+      value:
+        type: tab
+        name: manufacturing
+        title: Manufacturing
+        properties:
+          icon: Factory
+          groups: [mrp_manager_group]
+        content:
+        - type: settingsPanel
+          properties:
+            title: Operations
+          content:
+          - type: settingsRow
+            properties:
+              label: Work Orders
+              description: Enable multi-step manufacturing with work centers and operations
+            content:
+            - type: field
+              name: mrp_use_work_orders
+              properties:
+                widget: Switch
+                nolabel: true
+          - type: settingsRow
+            properties:
+              label: Unbuild Orders
+              description: Allow disassembling finished products back into components
+            content:
+            - type: field
+              name: mrp_use_unbuild
+              properties:
+                widget: Switch
+                nolabel: true
+          - type: settingsRow
+            properties:
+              label: By-Products
+              description: Allow defining secondary outputs on Bills of Materials
+            content:
+            - type: field
+              name: mrp_use_byproducts
+              properties:
+                widget: Switch
+                nolabel: true
+          - type: settingsRow
+            properties:
+              label: Check Material Availability
+              description: Block producing an order until its components are fully reserved
+            content:
+            - type: field
+              name: mrp_check_material_availability
+              properties:
+                widget: Switch
+                nolabel: true
+        - type: settingsPanel
+          properties:
+            title: Setup
+          content:
+          - type: settingsLink
+            properties:
+              label: Work Centers
+              description: Configure manufacturing work centers
+              action: work_center_action

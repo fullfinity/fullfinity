@@ -1,0 +1,73 @@
+{# FAQ - Business Theme #}
+{%- set tv = theme_variables or {} -%}
+{%- set primary = tv.primary or '#4f46e5' -%}
+{%- set secondary = tv.secondary or '#7c3aed' -%}
+{%- set heading_color = tv.heading_color or '#1f2937' -%}
+{%- set text_muted = tv.text_muted or '#6b7280' -%}
+{%- set border_color = tv.border or '#e5e7eb' -%}
+<section class="section-faq py-5 py-lg-6" style="background: #fff;">
+    <div class="container py-4">
+        {% if settings.heading or settings.subheading %}
+        <div class="text-center mb-5 pb-3">
+            {% if settings.eyebrow %}
+            <p class="text-uppercase fw-semibold small mb-3" style="color: {{ primary }}; letter-spacing: 0.1em;">{{ settings.eyebrow }}</p>
+            {% endif %}
+            {% if settings.heading %}
+            <h2 class="display-5 fw-bold mb-3" style="color: {{ heading_color }};">{{ settings.heading }}</h2>
+            {% endif %}
+            {% if settings.subheading %}
+            <p class="lead mx-auto mb-0" style="max-width: 600px; color: {{ text_muted }};">{{ settings.subheading }}</p>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        <div class="row justify-content-center">
+            <div class="col-lg-8">
+                <div class="accordion" id="faqAccordion-{{ section_id }}">
+                    {% for item in settings.questions or [] %}
+                    <div class="mb-3" style="background: #f8fafc; border-radius: 16px; border: 1px solid {{ border_color }}; overflow: hidden;">
+                        <h2 class="accordion-header">
+                            <button class="accordion-button {% if not loop.first %}collapsed{% endif %} fw-semibold" type="button" data-bs-toggle="collapse" data-bs-target="#faq{{ section_id }}-{{ loop.index }}" style="background: transparent; box-shadow: none; color: {{ heading_color }}; padding: 1.25rem 1.5rem;">
+                                <span class="me-3" style="width: 32px; height: 32px; background: linear-gradient(135deg, {{ primary }} 0%, {{ secondary }} 100%); border-radius: 8px; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                                    <i class="bi bi-question-lg" style="color: #fff; font-size: 0.9rem;"></i>
+                                </span>
+                                {{ item.question }}
+                            </button>
+                        </h2>
+                        <div id="faq{{ section_id }}-{{ loop.index }}" class="accordion-collapse collapse {% if loop.first %}show{% endif %}" data-bs-parent="#faqAccordion-{{ section_id }}">
+                            <div class="accordion-body" style="color: {{ text_muted }}; padding: 0 1.5rem 1.25rem 4.5rem; line-height: 1.8;">
+                                {{ item.answer }}
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+
+                {# Optional contact CTA #}
+                {% if settings.show_contact_cta %}
+                <div class="text-center mt-5 pt-4">
+                    <div class="d-inline-flex align-items-center gap-3 p-4" style="background: linear-gradient(135deg, {{ primary }} 0%, {{ secondary }} 100%); border-radius: 16px;">
+                        <div style="width: 48px; height: 48px; background: rgba(255,255,255,0.2); border-radius: 12px; display: flex; align-items: center; justify-content: center;">
+                            <i class="bi bi-chat-dots" style="color: #fff; font-size: 1.25rem;"></i>
+                        </div>
+                        <div class="text-start">
+                            <strong style="color: #fff;">{{ settings.contact_cta_title or "Still have questions?" }}</strong>
+                            <p class="mb-0 small" style="color: rgba(255,255,255,0.8);">{{ settings.contact_cta_text or "Our team is here to help." }}</p>
+                        </div>
+                        <a href="{{ settings.contact_cta_link or '/contact' }}" class="btn btn-sm px-3" style="background: #fff; color: {{ primary }}; border-radius: 8px; font-weight: 600;">Contact Us</a>
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</section>
+
+<style>
+#faqAccordion-{{ section_id }} .accordion-button::after {
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%234f46e5'%3e%3cpath fill-rule='evenodd' d='M1.646 4.646a.5.5 0 0 1 .708 0L8 10.293l5.646-5.647a.5.5 0 0 1 .708.708l-6 6a.5.5 0 0 1-.708 0l-6-6a.5.5 0 0 1 0-.708z'/%3e%3c/svg%3e");
+}
+#faqAccordion-{{ section_id }} .accordion-button:not(.collapsed)::after {
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%234f46e5'%3e%3cpath fill-rule='evenodd' d='M1.646 4.646a.5.5 0 0 1 .708 0L8 10.293l5.646-5.647a.5.5 0 0 1 .708.708l-6 6a.5.5 0 0 1-.708 0l-6-6a.5.5 0 0 1 0-.708z'/%3e%3c/svg%3e");
+}
+</style>

@@ -1,0 +1,225 @@
+- data_type: UiView
+  name: invoicing_overview_form_view
+  identifier: invoicing_overview_form_view
+  type: Form
+  model: InvoicingOverview
+  arch:
+  - type: field
+    name: currency
+    properties:
+      widget: DataCombo
+      visible: false
+  - type: actionButton
+    properties:
+      label: New Invoice
+      icon: Plus
+      variant: primary
+      method: action_new_invoice
+  - type: actionButton
+    properties:
+      label: New Bill
+      icon: Plus
+      variant: light
+      method: action_new_bill
+  - type: paper
+    content:
+    - type: row
+      properties:
+        gutter: 16
+      content:
+      - type: column
+        span: 3
+        content:
+        - type: field
+          name: ar_total
+          properties:
+            widget: Card
+            label: Receivables
+            icon: Receipt
+            color: blue
+            format: currency
+            currencyField: currency
+            method: action_view_invoices
+      - type: column
+        span: 3
+        content:
+        - type: field
+          name: ar_overdue
+          properties:
+            widget: Card
+            label: Overdue AR
+            icon: AlertCircle
+            color: red
+            format: currency
+            currencyField: currency
+            method: action_view_overdue_ar
+      - type: column
+        span: 3
+        content:
+        - type: field
+          name: ap_total
+          properties:
+            widget: Card
+            label: Payables
+            icon: FileText
+            color: orange
+            format: currency
+            currencyField: currency
+            method: action_view_bills
+      - type: column
+        span: 3
+        content:
+        - type: field
+          name: ap_overdue
+          properties:
+            widget: Card
+            label: Overdue AP
+            icon: AlertTriangle
+            color: red
+            format: currency
+            currencyField: currency
+            method: action_view_overdue_ap
+    - type: row
+      properties:
+        gutter: 16
+      content:
+      - type: column
+        span: 3
+        content:
+        - type: field
+          name: draft_invoices
+          properties:
+            widget: Card
+            label: Draft Invoices
+            icon: FileEdit
+            color: gray
+            format: integer
+      - type: column
+        span: 3
+        content:
+        - type: field
+          name: draft_bills
+          properties:
+            widget: Card
+            label: Draft Bills
+            icon: FileEdit
+            color: gray
+            format: integer
+  - type: row
+    properties:
+      gutter: 16
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: paper
+        title: Receivables Aging
+        content:
+        - type: field
+          name: ar_aging
+          properties:
+            widget: BarChart
+            dataKey: period
+            h: 200
+            nolabel: true
+            currencyField: currency
+    - type: column
+      span: 6
+      content:
+      - type: paper
+        title: Payables Aging
+        content:
+        - type: field
+          name: ap_aging
+          properties:
+            widget: BarChart
+            dataKey: period
+            h: 200
+            nolabel: true
+            currencyField: currency
+  - type: row
+    properties:
+      gutter: 16
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: paper
+        title: Revenue Trends
+        content:
+        - type: field
+          name: revenue_trends
+          properties:
+            widget: AreaChart
+            dataKey: month
+            h: 250
+            nolabel: true
+            currencyField: currency
+    - type: column
+      span: 4
+      content:
+      - type: paper
+        title: Cash Position (Last 7 Days)
+        content:
+        - type: field
+          name: cashflow_chart
+          properties:
+            widget: AreaChart
+            dataKey: day
+            h: 250
+            nolabel: true
+            currencyField: currency
+  - type: row
+    properties:
+      gutter: 16
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: paper
+        title: Top Customers by Balance
+        content:
+        - type: field
+          name: top_customers
+          properties:
+            widget: CompactList
+            nolabel: true
+            currencyField: currency
+            columns:
+            - field: name
+              label: Customer
+              flex: 2
+              bold: true
+            - field: count
+              label: Invoices
+              align: center
+            - field: amount
+              label: Balance
+              format: currency
+              color: blue
+              bold: true
+    - type: column
+      span: 6
+      content:
+      - type: paper
+        title: Top Vendors by Balance
+        content:
+        - type: field
+          name: top_vendors
+          properties:
+            widget: CompactList
+            nolabel: true
+            currencyField: currency
+            columns:
+            - field: name
+              label: Vendor
+              flex: 2
+              bold: true
+            - field: count
+              label: Bills
+              align: center
+            - field: amount
+              label: Balance
+              format: currency
+              color: orange
+              bold: true

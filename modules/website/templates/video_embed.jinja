@@ -1,0 +1,47 @@
+<section class="py-5">
+  <div class="container">
+    {% if settings.heading or settings.subheading %}
+    <div class="text-center mb-5">
+      {% if settings.heading %}
+      <h2 class="display-5 fw-bold mb-3">{{ settings.heading }}</h2>
+      {% endif %}
+      {% if settings.subheading %}
+      <p class="lead text-muted">{{ settings.subheading }}</p>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    <div class="mx-auto" style="max-width: {{ settings.max_width or '960px' }};">
+      <div class="ratio ratio-16x9 rounded overflow-hidden shadow">
+        {% if settings.video_type == 'youtube' %}
+        <iframe
+          src="https://www.youtube.com/embed/{{ settings.video_id }}{% if settings.autoplay %}?autoplay=1&mute=1{% endif %}"
+          title="{{ settings.heading or 'Video' }}"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+          allowfullscreen>
+        </iframe>
+        {% elif settings.video_type == 'vimeo' %}
+        <iframe
+          src="https://player.vimeo.com/video/{{ settings.video_id }}{% if settings.autoplay %}?autoplay=1&muted=1{% endif %}"
+          title="{{ settings.heading or 'Video' }}"
+          allow="autoplay; fullscreen; picture-in-picture"
+          allowfullscreen>
+        </iframe>
+        {% else %}
+        <video
+          {% if settings.autoplay %}autoplay muted{% endif %}
+          {% if settings.loop %}loop{% endif %}
+          {% if settings.controls %}controls{% endif %}
+          playsinline>
+          <source src="{{ settings.video_url }}" type="video/mp4">
+          Your browser does not support the video tag.
+        </video>
+        {% endif %}
+      </div>
+
+      {% if settings.caption %}
+      <p class="text-center text-muted mt-3">{{ settings.caption }}</p>
+      {% endif %}
+    </div>
+  </div>
+</section>

@@ -1,0 +1,193 @@
+# Embedded line grid (used inside the report form)
+- data_type: UiView
+  name: financial_report_line_list_view
+  identifier: financial_report_line_list_view
+  type: List
+  model: FinancialReportLine
+  arch:
+  - editable: true
+    reorderable: sequence
+    hierarchy: parent
+    content:
+    - type: field
+      name: label
+      properties:
+        widget: Text
+        label: Label
+        fw: 600
+    - type: field
+      name: code
+      properties:
+        widget: Text
+        label: Code
+        width: 140
+    - type: field
+      name: style
+      properties:
+        widget: SelectCombo
+        label: Style
+        width: 120
+    - type: field
+      name: engine
+      properties:
+        widget: SelectCombo
+        label: Engine
+        width: 120
+    - type: field
+      name: group
+      properties:
+        widget: DataCombo
+        label: Account Group
+    - type: field
+      name: formula
+      properties:
+        widget: FormulaInput
+        label: Formula
+        placeholder: e.g. revenue - cogs
+        # Variables = the sibling lines' codes (live, including unsaved rows); a
+        # formula line references other lines by code, e.g. 'revenue - cogs'.
+        variablesFromField: code
+        variableLabelField: label
+    - type: field
+      name: sign
+      properties:
+        widget: SelectCombo
+        label: Sign
+        width: 140
+    # Hidden: the parent is set by dragging rows in the tree (the field is still
+    # fetched so the hierarchy can read it), so the column itself is redundant.
+    - type: field
+      name: parent
+      properties:
+        widget: DataCombo
+        label: Parent
+        visible: false
+
+# Report list
+- data_type: UiView
+  name: financial_report_list_view
+  identifier: financial_report_list_view
+  type: List
+  model: FinancialReport
+  arch:
+  - reorderable: sequence
+    content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+        label: Report
+        fw: 600
+    - type: field
+      name: code
+      properties:
+        widget: Text
+        label: Code
+        width: 140
+    - type: field
+      name: report_kind
+      properties:
+        widget: Badge
+        label: Kind
+        width: 140
+    - type: field
+      name: show_in_menu
+      properties:
+        widget: Switch
+        label: In Menu
+        width: 90
+    - type: field
+      name: is_system
+      properties:
+        widget: Switch
+        label: Standard
+        width: 90
+
+# Report form (with embedded, editable lines)
+- data_type: UiView
+  name: financial_report_form_view
+  identifier: financial_report_form_view
+  type: Form
+  model: FinancialReport
+  arch:
+  - type: statusbar
+    name: active
+    properties:
+      widget: Badge
+      variant: dot
+      colors:
+        'true': green
+        'false': red
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          nolabel: true
+          size: xl
+          fw: 600
+          placeholder: Report Name
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Definition
+      content:
+      - type: field
+        name: code
+        properties:
+          widget: TextInput
+          hint: Stable handle (unique).
+      - type: field
+        name: report_kind
+        properties:
+          widget: SelectCombo
+      - type: field
+        name: date_mode
+        properties:
+          widget: SelectCombo
+          hint: 'as_of: balances at a date; range: movement over a period.'
+    - type: column
+      span: 6
+      title: Scope
+      content:
+      - type: field
+        name: company
+        properties:
+          widget: DataCombo
+          hint: Leave blank to share across all companies.
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: show_in_menu
+        properties:
+          widget: Switch
+          hint: List under Accounting → Reports.
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: is_system
+        properties:
+          widget: Switch
+          readonly: true
+          hint: Standard report — edit via Duplicate & Customize; cannot be deleted.
+  - type: tabs
+    content:
+    - type: tab
+      title: Lines
+      content:
+      - type: field
+        name: lines
+        properties:
+          widget: List
+          editable: true
+          create: true
+          view: financial_report_line_list_view

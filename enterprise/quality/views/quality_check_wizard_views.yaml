@@ -1,0 +1,96 @@
+- data_type: UiView
+  name: quality_check_wizard_view
+  identifier: quality_check_wizard_view
+  type: Wizard
+  model: QualityCheckWizard
+  arch:
+  # State carried across the in-place record iteration (round-trips with each action).
+  - type: field
+    name: origin_model
+    properties: {visible: false}
+  - type: field
+    name: origin_id
+    properties: {visible: false}
+  - type: field
+    name: check_ids
+    properties: {visible: false}
+  - type: field
+    name: current_index
+    properties: {visible: false}
+  - type: field
+    name: check_id
+    properties: {visible: false}
+  - type: field
+    name: check_type
+    properties: {visible: false}
+  - type: field
+    name: is_first
+    properties: {visible: false}
+  - type: field
+    name: is_last
+    properties: {visible: false}
+  # The current check, big and in focus.
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: name
+        properties: {widget: TextInput, size: lg, readonly: true, label: Check}
+      - type: field
+        name: product_label
+        properties: {widget: TextInput, readonly: true, label: Product}
+      - type: field
+        name: lot_label
+        properties: {widget: TextInput, readonly: true, label: Lot/Serial}
+  - type: field
+    name: instruction
+    properties: {widget: TextArea, readonly: true, label: Instructions, visible: Q(check_type__eq='Instruction')}
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: tolerance_min
+        properties: {widget: NumberInput, readonly: true, label: Min Tolerance, visible: Q(check_type__eq='Measure')}
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: tolerance_max
+        properties: {widget: NumberInput, readonly: true, label: Max Tolerance, visible: Q(check_type__eq='Measure')}
+  # Entry — one shows per check_type.
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: measured_value
+        properties: {widget: NumberInput, label: Measured Value, visible: Q(check_type__eq='Measure')}
+      - type: field
+        name: result
+        properties: {widget: SelectCombo, label: Result, visible: Q(check_type__eq='Pass-Fail')}
+      - type: field
+        name: acknowledged
+        properties: {widget: Switch, label: Acknowledged, visible: Q(check_type__eq='Instruction')}
+  - type: field
+    name: note
+    properties: {widget: TextArea, label: Note}
+  - type: footer
+    buttons:
+    - label: Back
+      method: action_previous
+      variant: default
+      visible: Q(is_first=False)
+    - label: Save & Next
+      method: action_next
+      variant: filled
+      visible: Q(is_last=False)
+    - label: Done
+      method: action_next
+      variant: filled
+      color: green
+      visible: Q(is_last=True)

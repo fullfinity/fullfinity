@@ -1,0 +1,120 @@
+# === Invoice Analysis Pivot View ===
+- data_type: UiView
+  name: invoice_reports_pivot_view
+  identifier: invoice_reports_pivot_view
+  type: Pivot
+  model: FinancialDocumentLine
+  arch:
+  - row_fields:
+    - field: product
+    measures:
+    - Sum_of_subtotal
+    - Sum_of_quantity
+    - Count
+    heatmap: true
+
+# === Invoice Analysis Chart View ===
+- data_type: UiView
+  name: invoice_reports_chart_view
+  identifier: invoice_reports_chart_view
+  type: Chart
+  model: FinancialDocumentLine
+  arch: []
+
+# === Invoice Analysis Search View ===
+- data_type: UiView
+  name: invoice_reports_search_view
+  identifier: invoice_reports_search_view
+  type: Search
+  model: FinancialDocumentLine
+  arch:
+  # --- Filters ---
+  - type: filter
+    identifier: invoice_reports_my_invoices
+    description: My Invoices
+    filter: (Q(doc_user__id=uid))
+  - type: filter
+    identifier: invoice_reports_posted
+    description: Posted
+    filter: (Q(doc_state='Posted'))
+  - type: filter
+    identifier: invoice_reports_invoices_only
+    description: Invoices
+    filter: (Q(doc_type='Customer Invoice'))
+  - type: filter
+    identifier: invoice_reports_bills_only
+    description: Bills
+    filter: (Q(doc_type='Vendor Bill'))
+  - type: filter
+    identifier: invoice_reports_this_month
+    description: This Month
+    filter: (Q(doc_date__gte=D('start_of_month', 0)))
+  - type: filter
+    identifier: invoice_reports_this_quarter
+    description: This Quarter
+    filter: (Q(doc_date__gte=D('start_of_quarter', 0)))
+  - type: filter
+    identifier: invoice_reports_this_year
+    description: This Year
+    filter: (Q(doc_date__gte=D('start_of_year', 0)))
+  # --- Browse Panels ---
+  - type: browsepanel
+    name: doc_type
+    description: Type
+  - type: browsepanel
+    name: doc_state
+    description: Status
+  - type: browsepanel
+    name: doc_user
+    description: Salesperson
+  - type: browsepanel
+    name: doc_journal
+    description: Journal
+  - type: browsepanel
+    name: product_category
+    description: Product Category
+  # --- Group By ---
+  - type: group
+    name: product
+    description: Product
+    identifier: invoice_reports_product
+  - type: group
+    name: doc_contact
+    description: Contact
+    identifier: invoice_reports_contact
+  - type: group
+    name: doc_type
+    description: Type
+    identifier: invoice_reports_type
+  - type: group
+    name: doc_user
+    description: Salesperson
+    identifier: invoice_reports_salesperson
+  - type: group
+    name: doc_journal
+    description: Journal
+    identifier: invoice_reports_journal
+  - type: group
+    name: doc_payment_status
+    description: Payment Status
+    identifier: invoice_reports_payment_status
+  - type: group
+    name: product_category
+    description: Product Category
+    identifier: invoice_reports_category
+  - type: group
+    name: account
+    description: Account
+    identifier: invoice_reports_account
+  - type: group
+    name: doc_date:month
+    description: Month
+    identifier: invoice_reports_month
+  - type: group
+    name: doc_date:quarter
+    description: Quarter
+    identifier: invoice_reports_quarter
+  - type: group
+    name: doc_date:year
+    description: Year
+    identifier: invoice_reports_year

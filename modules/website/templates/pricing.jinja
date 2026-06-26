@@ -1,0 +1,44 @@
+{# Pricing - Pure Bootstrap 5 #}
+<section class="py-5">
+    <div class="container py-4">
+        {% if settings.heading or settings.subheading %}
+        <div class="text-center mb-5">
+            {% if settings.heading %}
+            <h2 class="fw-bold mb-3">{{ settings.heading }}</h2>
+            {% endif %}
+            {% if settings.subheading %}
+            <p class="lead text-secondary">{{ settings.subheading }}</p>
+            {% endif %}
+        </div>
+        {% endif %}
+        <div class="row g-4 justify-content-center">
+            {% for plan in settings.plans or [] %}
+            <div class="col-md-6 col-lg-4">
+                <div class="card h-100 border {% if plan.featured %}border-primary{% endif %}">
+                    {% if plan.featured %}
+                    <div class="card-header bg-primary text-white text-center py-2">
+                        <small class="fw-semibold">Most Popular</small>
+                    </div>
+                    {% endif %}
+                    <div class="card-body p-4">
+                        <h5 class="card-title fw-bold">{{ plan.name }}</h5>
+                        <div class="my-3">
+                            <span class="display-5 fw-bold">{{ plan.price }}</span>
+                            {% if plan.period %}<span class="text-secondary">/{{ plan.period }}</span>{% endif %}
+                        </div>
+                        {% if plan.description %}
+                        <p class="text-secondary">{{ plan.description }}</p>
+                        {% endif %}
+                        <ul class="list-unstyled mb-4">
+                            {% for feature in plan.features or [] %}
+                            <li class="mb-2"><i class="bi bi-check text-primary me-2"></i>{{ feature.text }}</li>
+                            {% endfor %}
+                        </ul>
+                        <a href="{{ plan.button_link or '#' }}" class="btn {% if plan.featured %}btn-primary{% else %}btn-outline-primary{% endif %} w-100">{{ plan.button_text or 'Get Started' }}</a>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</section>

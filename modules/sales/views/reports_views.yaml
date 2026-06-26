@@ -1,0 +1,94 @@
+# === Sales Analysis Pivot View ===
+- data_type: UiView
+  name: sales_reports_pivot_view
+  identifier: sales_reports_pivot_view
+  type: Pivot
+  model: SaleOrderLine
+  arch:
+  - row_fields:
+    - field: product_variant
+    measures:
+    - Sum_of_subtotal
+    - Sum_of_quantity
+    - Count
+    heatmap: true
+
+# === Sales Analysis Chart View ===
+- data_type: UiView
+  name: sales_reports_chart_view
+  identifier: sales_reports_chart_view
+  type: Chart
+  model: SaleOrderLine
+  arch: []
+
+# === Sales Analysis Search View ===
+- data_type: UiView
+  name: sales_reports_search_view
+  identifier: sales_reports_search_view
+  type: Search
+  model: SaleOrderLine
+  arch:
+  # --- Filters ---
+  - type: filter
+    identifier: sales_reports_my_orders
+    description: My Orders
+    filter: (Q(order_user__id=uid))
+  - type: filter
+    identifier: sales_reports_confirmed
+    description: Confirmed
+    filter: (Q(order_state__in=['Confirmed','Done']))
+  - type: filter
+    identifier: sales_reports_this_month
+    description: This Month
+    filter: (Q(order_date__gte=D('start_of_month', 0)))
+  - type: filter
+    identifier: sales_reports_this_quarter
+    description: This Quarter
+    filter: (Q(order_date__gte=D('start_of_quarter', 0)))
+  - type: filter
+    identifier: sales_reports_this_year
+    description: This Year
+    filter: (Q(order_date__gte=D('start_of_year', 0)))
+  # --- Browse Panels ---
+  - type: browsepanel
+    name: order_user
+    description: Salesperson
+  - type: browsepanel
+    name: order_state
+    description: Status
+  - type: browsepanel
+    name: product_category
+    description: Product Category
+  # --- Group By ---
+  - type: group
+    name: product_variant
+    description: Product
+    identifier: sales_reports_product
+  - type: group
+    name: order_contact
+    description: Customer
+    identifier: sales_reports_customer
+  - type: group
+    name: order_user
+    description: Salesperson
+    identifier: sales_reports_salesperson
+  - type: group
+    name: product_category
+    description: Product Category
+    identifier: sales_reports_category
+  - type: group
+    name: order_state
+    description: Status
+    identifier: sales_reports_state
+  - type: group
+    name: order_date:month
+    description: Month
+    identifier: sales_reports_month
+  - type: group
+    name: order_date:quarter
+    description: Quarter
+    identifier: sales_reports_quarter
+  - type: group
+    name: order_date:year
+    description: Year
+    identifier: sales_reports_year

@@ -1,0 +1,236 @@
+- data_type: UiView
+  name: approval_rule_list_view
+  identifier: approval_rule_list_view
+  type: List
+  model: ApprovalRule
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+    - type: field
+      name: model_name
+      properties:
+        widget: Text
+    - type: field
+      name: levels_count
+      properties:
+        widget: Text
+    - type: field
+      name: company
+      properties:
+        widget: DataCombo
+    - type: field
+      name: active
+      properties:
+        widget: Checkbox
+
+- data_type: UiView
+  name: approval_rule_search_view
+  identifier: approval_rule_search_view
+  type: Search
+  model: ApprovalRule
+  arch:
+  - description: Active
+    type: filter
+    identifier: approval_rule_active
+    filter: "(Q(active=True))"
+  - description: Inactive
+    type: filter
+    identifier: approval_rule_inactive
+    filter: "(Q(active=False))"
+  - name: model
+    description: Model
+    identifier: approval_rule_group_model
+    type: group
+  - name: company
+    description: Company
+    identifier: approval_rule_group_company
+    type: group
+
+- data_type: UiView
+  name: approval_rule_form_view
+  identifier: approval_rule_form_view
+  type: Form
+  model: ApprovalRule
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          size: lg
+          placeholder: Rule Name
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: model
+        properties:
+          widget: DataCombo
+          filter: "Q(is_through_table=False)"
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: company
+        properties:
+          widget: DataCombo
+          hint: Leave empty to apply to all companies
+  - type: fieldset
+    title: Trigger Condition
+    content:
+    - type: field
+      name: trigger_condition
+      properties:
+        widget: FilterBuilder
+        modelField: model
+        nolabel: true
+  - type: fieldset
+    title: Blocking Settings
+    content:
+    - type: row
+      content:
+      - type: column
+        span: 12
+        content:
+        - type: field
+          name: blocking_actions
+          properties:
+            widget: ActionMethodSelect
+            modelField: model
+            hint: Select action methods to block while pending approval
+    - type: row
+      content:
+      - type: column
+        span: 4
+        content:
+        - type: field
+          name: block_edit
+          properties:
+            widget: Switch
+      - type: column
+        span: 4
+        content:
+        - type: field
+          name: allow_requestor_edit
+          properties:
+            widget: Switch
+            visible: "Q(block_edit=True)"
+      - type: column
+        span: 4
+        content:
+        - type: field
+          name: allow_requestor_cancel
+          properties:
+            widget: Switch
+  - type: tabs
+    content:
+    - type: tab
+      title: Approval Levels
+      content:
+      - type: field
+        name: levels
+        properties:
+          widget: List
+          editable: drawer
+
+- data_type: UiView
+  name: approval_level_list_view
+  identifier: approval_level_list_view
+  type: List
+  model: ApprovalLevel
+  arch:
+  - editable: false
+    reorderable: sequence
+    content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+    - type: field
+      name: approver_groups
+      properties:
+        widget: Text
+    - type: field
+      name: approver_users
+      properties:
+        widget: Text
+    - type: field
+      name: min_approvals
+      properties:
+        widget: Text
+
+- data_type: UiView
+  name: approval_level_form_view
+  identifier: approval_level_form_view
+  type: Form
+  model: ApprovalLevel
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: TextInput
+          size: lg
+          placeholder: "Level Name (e.g., Manager Approval)"
+  - type: fieldset
+    title: Approvers
+    content:
+    - type: row
+      content:
+      - type: column
+        span: 6
+        content:
+        - type: field
+          name: approver_groups
+          properties:
+            widget: MultiCombo
+      - type: column
+        span: 6
+        content:
+        - type: field
+          name: approver_users
+          properties:
+            widget: MultiCombo
+    - type: row
+      content:
+      - type: column
+        span: 6
+        content:
+        - type: field
+          name: approver_field
+          properties:
+            widget: TextInput
+            placeholder: "e.g., manager or sales_rep.user"
+  - type: fieldset
+    title: Completion Requirements
+    content:
+    - type: row
+      content:
+      - type: column
+        span: 6
+        content:
+        - type: field
+          name: min_approvals
+          properties:
+            widget: NumberInput
+      - type: column
+        span: 6
+        content:
+        - type: field
+          name: require_all
+          properties:
+            widget: Switch

@@ -1,0 +1,69 @@
+- data_type: SalaryStructure
+  identifier: l10n_sa_payroll_structure
+  name: Saudi Standard
+- data_type: SalaryComponent
+  identifier: l10n_sa_payroll_basic
+  structure: l10n_sa_payroll_structure
+  name: Basic Salary
+  code: basic
+  component_type: Base
+  amount_type: Code
+  formula: wage * 0.6 * paid_days / working_days
+  sequence: 10
+- data_type: SalaryComponent
+  identifier: l10n_sa_payroll_housing
+  structure: l10n_sa_payroll_structure
+  name: Housing Allowance
+  code: housing
+  component_type: Allowance
+  amount_type: Code
+  formula: wage * 0.25 * paid_days / working_days
+  sequence: 20
+- data_type: SalaryComponent
+  identifier: l10n_sa_payroll_transport
+  structure: l10n_sa_payroll_structure
+  name: Transport Allowance
+  code: transport
+  component_type: Allowance
+  amount_type: Code
+  formula: wage * 0.15 * paid_days / working_days
+  sequence: 30
+
+# GOSI — national vs expat. Saudi nationals: 9.75% employee + 11.75% employer
+# (annuities 9/9 + SANED 0.75/0.75 + 2% employer occupational hazard); expats: 2%
+# employer hazard only, no employee share. The sandbox has no comparison operator, so
+# is_national (1/0) gates the national share and (1 - is_national) the expat share.
+# Base = basic + housing, capped at SAR 45,000. Illustrative — verify current rates.
+- data_type: SalaryComponent
+  identifier: l10n_sa_gosi_employee
+  structure: l10n_sa_payroll_structure
+  name: GOSI (Employee)
+  code: gosi_ee
+  component_type: Deduction
+  amount_type: Code
+  formula: is_national * 0.0975 * min(basic + housing, 45000)
+  sequence: 40
+- data_type: SalaryComponent
+  identifier: l10n_sa_gosi_employer
+  structure: l10n_sa_payroll_structure
+  name: GOSI (Employer)
+  code: gosi_er
+  component_type: Employer Contribution
+  amount_type: Code
+  formula: (0.02 + is_national * 0.0975) * min(basic + housing, 45000)
+  sequence: 50
+
+# End-of-service award: half a month's wage per year for the first 5 years, one month
+# per year thereafter (on the last wage). years_of_service is the tenure input.
+- data_type: SalaryStructure
+  identifier: l10n_sa_eosb_structure
+  name: Saudi End-of-Service Award
+- data_type: SalaryComponent
+  identifier: l10n_sa_eosb_component
+  structure: l10n_sa_eosb_structure
+  name: End-of-Service Award
+  code: eosb
+  component_type: Allowance
+  amount_type: Code
+  formula: (min(years_of_service, 5) * 0.5 + max(years_of_service - 5, 0)) * wage
+  sequence: 10

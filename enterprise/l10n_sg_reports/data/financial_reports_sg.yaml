@@ -1,0 +1,189 @@
+# =============================================================================
+# SINGAPORE STATUTORY PROFIT & LOSS — SFRS / Companies Act 1967 (function of expense)
+# -----------------------------------------------------------------------------
+# DRAFT / SCAFFOLD — review with an accountant before relying on this layout.
+#
+# This is a worked example of shipping a country-specific statutory report as DATA
+# for the configurable reporting engine. It reuses the type-backed AccountGroups
+# defined in the `accounting` module (acc_group_*), so the figures tie exactly to the
+# standard Profit & Loss — only the line LABELS and ORDER follow the SFRS Statement of
+# Profit or Loss (function-of-expense) presentation. SFRS closely follows IFRS (IAS 1
+# / SFRS(I) 1-1), so the backbone is Revenue → Gross profit → Profit before tax →
+# Profit for the year.
+#
+# KNOWN CAVEAT — Distribution costs vs Administrative expenses:
+#   SFRS analysed by function splits operating costs into "Distribution costs" and
+#   "Administrative expenses" (and sometimes "Other operating expenses"). That split is
+#   an ACCOUNT-LEVEL classification, not derivable from the generic "Expense" account
+#   TYPE, so this draft presents the combined figure as "Administrative expenses". To
+#   split it properly, create two account-level AccountGroups (assigning the relevant
+#   accounts to each) and switch the two lines' engine from `group` to `accounts`.
+#   Until then this single line is correct in total.
+#
+# KNOWN CAVEAT — Income tax expense:
+#   SFRS presents "Income tax expense" before "Profit for the year". Tax is not yet
+#   modelled (matches the standard P&L), so the line is carried at nil and "Profit for
+#   the year" equals "Profit before income tax". When a current-tax account/type is
+#   modelled, point the income_tax line at it and the total reconciles unchanged.
+# =============================================================================
+
+- data_type: FinancialReport
+  identifier: sg_report_profit_loss
+  name: Profit & Loss (Singapore Statutory)
+  code: sg_profit_loss
+  report_kind: Profit & Loss
+  date_mode: Date Range
+  report_format: Tree
+  is_system: true
+  # The fiscal localization this statutory layout belongs to. The curated Profit & Loss
+  # menu resolves to this report for a company whose fiscal_localization is l10n_sg.
+  localization: l10n_sg
+  # Surfaced via the single curated Reports → Profit & Loss menu (the dispatch resolves it
+  # to this statutory variant when the SG pack is installed), so it must NOT auto-generate
+  # its own menu — that would produce a confusing duplicate "Profit & Loss (Singapore
+  # Statutory)".
+  show_in_menu: false
+  sequence: 40
+  apply_once: true
+
+# 1. Revenue
+- data_type: FinancialReportLine
+  identifier: sg_pl_revenue
+  report: sg_report_profit_loss
+  code: revenue
+  label: Revenue
+  engine: Group
+  group: acc_group_revenue
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 10
+  is_system: true
+  apply_once: true
+
+# 2. Cost of sales
+- data_type: FinancialReportLine
+  identifier: sg_pl_cost_of_sales
+  report: sg_report_profit_loss
+  code: cost_of_sales
+  label: Cost of sales
+  engine: Group
+  group: acc_group_cost_of_sales
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 20
+  is_system: true
+  apply_once: true
+
+# 3. Gross profit
+- data_type: FinancialReportLine
+  identifier: sg_pl_gross_profit
+  report: sg_report_profit_loss
+  code: gross_profit
+  label: Gross profit
+  engine: Formula
+  formula: revenue - cost_of_sales
+  style: Subtotal
+  sequence: 30
+  is_system: true
+  apply_once: true
+
+# 4. Other income
+- data_type: FinancialReportLine
+  identifier: sg_pl_other_income
+  report: sg_report_profit_loss
+  code: other_income
+  label: Other income
+  engine: Group
+  group: acc_group_other_income
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 40
+  is_system: true
+  apply_once: true
+
+# 5. Administrative expenses (see CAVEAT — combined distribution + administrative + other operating)
+- data_type: FinancialReportLine
+  identifier: sg_pl_admin_expenses
+  report: sg_report_profit_loss
+  code: administrative_expenses
+  label: Administrative expenses
+  engine: Group
+  group: acc_group_operating_expenses
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 50
+  is_system: true
+  apply_once: true
+
+# 5b. Depreciation (kept separate, as in the standard P&L)
+- data_type: FinancialReportLine
+  identifier: sg_pl_depreciation
+  report: sg_report_profit_loss
+  code: depreciation
+  label: Depreciation
+  engine: Group
+  group: acc_group_depreciation
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 60
+  is_system: true
+  apply_once: true
+
+# 6. Finance costs
+- data_type: FinancialReportLine
+  identifier: sg_pl_finance_costs
+  report: sg_report_profit_loss
+  code: finance_costs
+  label: Finance costs
+  engine: Group
+  group: acc_group_finance_costs
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 70
+  is_system: true
+  apply_once: true
+
+# 7. Profit before income tax
+- data_type: FinancialReportLine
+  identifier: sg_pl_profit_before_tax
+  report: sg_report_profit_loss
+  code: profit_before_tax
+  label: Profit before income tax
+  engine: Formula
+  formula: gross_profit + other_income - administrative_expenses - depreciation - finance_costs
+  style: Subtotal
+  sequence: 80
+  is_system: true
+  apply_once: true
+
+# 8. Income tax expense (see CAVEAT — tax not yet modelled, carried at nil)
+- data_type: FinancialReportLine
+  identifier: sg_pl_income_tax
+  report: sg_report_profit_loss
+  code: income_tax
+  label: Income tax expense
+  engine: Formula
+  formula: "0"
+  style: Line
+  sequence: 90
+  is_system: true
+  apply_once: true
+
+# 9. Profit for the year (tax not yet modelled, so equals profit before income tax)
+- data_type: FinancialReportLine
+  identifier: sg_pl_profit_for_year
+  report: sg_report_profit_loss
+  code: profit_for_year
+  label: Profit for the year
+  engine: Formula
+  formula: profit_before_tax - income_tax
+  style: Total
+  sequence: 100
+  is_system: true
+  apply_once: true
