@@ -321,3 +321,30 @@ class TestOneScanPerRun(TestCase):
             self.assertEqual(sorted(results), ["de", "fr"])
             self.assertEqual(untranslated, 0)
             self.assertTrue((Path(root) / "demo" / "i18n" / "fr.json").exists())
+
+
+class TestExistingOnly(TestCase):
+    """A release fills the catalogs a module ships and never starts a language for it."""
+
+    async def test_only_languages_the_module_has_are_filled(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+        import fullfinity.engine.translation as tr
+
+        async def translate(items, *args, **kwargs):
+            return {k: k for k in items}
+
+        with tempfile.TemporaryDirectory() as root, \
+                mock.patch.object(tr, "extract_module_strings", lambda path: {"Hello": "Hello"}), \
+                mock.patch.object(tr, "module_plural_pairs", lambda path: {}), \
+                mock.patch.object(tr, "translate_strings_with_ai", translate), \
+                mock.patch.object(tr, "get_modules_in_path",
+                                  lambda path: [("demo", Path(root) / "demo")]):
+            i18n = Path(root) / "demo" / "i18n"
+            i18n.mkdir(parents=True)
+            (i18n / "de.json").write_text(json.dumps({}))
+            await tr.translate_path(Path(root), ["de", "fr"], existing_only=True)
+            self.assertEqual(json.loads((i18n / "de.json").read_text()), {"Hello": "Hello"})
+            self.assertFalse((i18n / "fr.json").exists(), "a module without fr is not given one")
