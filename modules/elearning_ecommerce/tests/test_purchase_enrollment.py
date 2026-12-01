@@ -75,6 +75,25 @@ class TestPurchaseEnrollment(TestCase):
 
         self.assertEqual(await Enrollment.filter(student=customer.id).count(), 0)
 
+    async def test_a_salesperson_without_elearning_access_can_confirm_a_course_order(self):
+        """The course an order paid for is granted as part of confirming it, not as the
+        salesperson — who may hold no eLearning role at all."""
+        SaleOrder = get_model("SaleOrder")
+        SaleOrderLine = get_model("SaleOrderLine")
+        Enrollment = get_model("Enrollment")
+        course, customer, variant = await self._setup()
+        salesperson = await self.role_user("sales_user_group")
+        order = await SaleOrder.create(contact=customer, user=salesperson.id)
+        await SaleOrderLine.create(
+            order=order, display_type="Product", description="Course Access",
+            product_variant=variant, quantity=1, unit_price=99.0,
+        )
+
+        async with self.act_as_role("sales_user_group"):
+            await (await SaleOrder.filter(id=order.id).first()).action_confirm()
+
+        self.assertEqual(await Enrollment.filter(course=course.id, student=customer.id).count(), 1)
+
 
 class TestSoldCourseSelfEnrollment(TestCase):
     """A course sold as a product is not free to self-enroll in — buying it is the way in."""

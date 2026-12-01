@@ -30,6 +30,12 @@ staff login has):
    `_WALK_DEPTH` presses deep. Most buttons exist only in some states, so this is what
    reaches them without anyone writing a record in each state.
 
+A record a BRIDGE module's demo data creates is opened too, whatever its state. A bridge does
+its work on records that look like any other (an order is a Quote whether or not it sells an
+event ticket), so "one record per state" would open the first quote and never the one whose
+confirmation runs the bridge — which is how "a salesperson cannot confirm a ticket order"
+passed the crawl. The bridge's demo is its worked example; the crawl presses its buttons.
+
 The List/Kanban's own buttons are pressed too: each row action (`inlineButton`, a `button`
 column) on the first row it is offered for, and each toolbar action on the rows shown —
 ticked together, then one at a time if the action declines the mix. So are the row buttons of
@@ -75,6 +81,9 @@ import logging
 import os
 import re
 import traceback
+from pathlib import Path
+
+import yaml
 
 from fastapi import HTTPException
 
@@ -575,6 +584,7 @@ class TestRoleCrawl(TestCase):
         if only:
             roles = [r for r in roles if r in only]
 
+        self._bridge_examples = await self._bridge_demo_identifiers()
         findings = []
         screens = {}
         stats = {"roles": 0, "screens": 0, "rows": 0, "forms": 0, "presses": 0, "new_forms": 0,
@@ -753,7 +763,14 @@ class TestRoleCrawl(TestCase):
                         continue
                     per_state[key] = per_state.get(key, 0) + 1
                     picked.append(row["id"])
-                for record_id in picked[:30]:
+                picked = picked[:30]
+                # A bridge's worked example is the role's too — opened whatever its state (see
+                # _bridge_example_ids), so it has to be one the role can see.
+                examples = sorted(self._bridge_examples.get(rule.model, ()))
+                if examples:
+                    picked += [r["id"] for r in await model.filter(identifier__in=examples).values("id").all()
+                               if r["id"] not in picked]
+                for record_id in picked:
                     try:
                         async with savepoint():
                             await model.filter(id=record_id).update(**{match.group(1): uid})
@@ -841,6 +858,13 @@ class TestRoleCrawl(TestCase):
         for record_id, _state in record_ids:
             await self._crawl_record(role, where, model, form, record_id, f"#{record_id}",
                                      stats, found, state_fields, seen, 0)
+        # A bridge's example gets a walk of its own: it shares its states with the records
+        # above (a ticket quote is a Quote), so the shared `seen` would skip it unopened.
+        picked = {record_id for record_id, _state in record_ids}
+        for record_id in await self._bridge_example_ids(model, action):
+            if record_id not in picked:
+                await self._crawl_record(role, where, model, form, record_id, f"#{record_id}",
+                                         stats, found, state_fields, set(), 0)
 
     async def _press_list_buttons(self, role, where, model, listing, rows, stats, found):
         """Press the buttons a List/Kanban offers: each row action on the first row it is
@@ -882,6 +906,33 @@ class TestRoleCrawl(TestCase):
                 )
                 if outcome != "refused":
                     break
+
+    async def _bridge_demo_identifiers(self):
+        """model -> the identifiers an installed bridge module's demo data creates."""
+        from fullfinity.engine import affected_modules
+
+        with elevate():
+            installed = {m.identifier for m in await get_model("Module").filter(state="Installed").all()}
+        repo_root = str(Path(__file__).resolve().parents[4])
+        examples = {}
+        for module in affected_modules.discover(repo_root).values():
+            if not module.bridge or module.identifier not in installed:
+                continue
+            for path in sorted(Path(repo_root, module.path, "demo").glob("*.y*ml")):
+                for entry in yaml.safe_load(path.read_text(encoding="utf-8")) or []:
+                    if isinstance(entry, dict) and entry.get("data_type") and entry.get("identifier"):
+                        examples.setdefault(entry["data_type"], set()).add(entry["identifier"])
+        return examples
+
+    async def _bridge_example_ids(self, model, action):
+        """The bridge demo records of `model` this screen shows the role."""
+        identifiers = sorted(self._bridge_examples.get(model, ()))
+        if not identifiers:
+            return []
+        wanted = f"Q(identifier__in={identifiers!r})"
+        global_filter = action.get("global_filter")
+        rows = await self._state_rows(model, [], f"({global_filter}) & {wanted}" if global_filter else wanted)
+        return [row["id"] for row in rows if isinstance(row, dict) and row.get("id")]
 
     async def _one_per_state(self, model, action, state_fields):
         """The first record (as the role sees the screen) in each combination of the state

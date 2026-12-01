@@ -14,7 +14,11 @@ class SaleOrderElearning(Model):
 
     async def _on_order_confirmed(self):
         await super()._on_order_confirmed()
-        await self._grant_course_access()
+        # Elevated: granting the courses an order paid for is the order's own business: whoever confirms it
+        # — a salesperson with no eLearning role, or the shopper at checkout — need not be able
+        # to read enrolments for it to happen.
+        with elevate():
+            await self._grant_course_access()
 
     async def _grant_course_access(self):
         await self.fetch_related("lines", "contact")

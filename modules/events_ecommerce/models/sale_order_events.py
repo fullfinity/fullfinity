@@ -17,7 +17,11 @@ class SaleOrderEvents(Model):
 
     async def _on_order_confirmed(self):
         await super()._on_order_confirmed()
-        await self._create_event_registrations()
+        # Elevated: registering the seats an order paid for is the order's own business: whoever confirms it
+        # — a salesperson with no Events role, or the shopper at checkout — need not be able to
+        # read tickets or registrations for it to happen. Seat limits still apply (reserve_seats).
+        with elevate():
+            await self._create_event_registrations()
 
     async def _create_event_registrations(self):
         await self.fetch_related("lines", "contact")

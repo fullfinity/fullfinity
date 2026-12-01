@@ -5,7 +5,7 @@ from fullfinity.engine.field_translation import json_path, overlay_json
 from fullfinity.engine.jinja_filters import create_translate_function
 from fullfinity.modules.website._template_macros import compile_template
 from fullfinity.modules.website._seo import automatic_page_title
-from fullfinity.modules.website._section_data import _resolve_dotted_callable, section_data_context
+from fullfinity.modules.website._section_data import _resolve_dotted_callable
 
 
 def _reserved_top_segments(db_name):
@@ -773,7 +773,7 @@ class WebsitePageSection(Model):
         try:
             # The same data the live page draws, for the settings being edited — so changing
             # Number of Posts or Category Filter updates the preview in place.
-            render_context.update(await section_data_context(template_record, website, merged_settings))
+            render_context.update(await template_record.section_data(website, merged_settings, self.page_id))
             template = compile_template(template_record.template)
             section_html = template.render(settings=merged_settings, section_id=self.id, **render_context)
             return {"html": section_html, "section_id": self.id}

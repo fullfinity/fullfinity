@@ -182,7 +182,7 @@ async def build_blog_list_preview_context(website):
 _GRID_MAX_POSTS = 12
 
 
-async def build_blog_grid_context(website, settings: dict) -> dict:
+async def build_blog_grid_context(website, settings: dict, page_id=None) -> dict:
     """The posts a Blog Grid section shows: its site's published posts, by its settings.
 
     Named as the `blog_grid` section template's `data_provider`, so the live page, the builder's

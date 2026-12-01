@@ -210,9 +210,11 @@ class WebsiteSectionTemplate(Model):
 
     # A section whose content is DATA chosen by its settings (the latest posts, filtered by a
     # category the owner picked) and which may sit on ANY page, so no route supplies it. Called
-    # `fn(website, settings)` with the section's resolved settings wherever it renders — the live
-    # page, the builder's preview, a mega menu — so the three cannot disagree. Its result is the
-    # render context for this section alone; nothing is written into the saved settings.
+    # `fn(website, settings, page_id)` with the section's resolved settings wherever it renders —
+    # the live page, the builder's preview, a mega menu (no page there) — so they cannot
+    # disagree. Its result is the render context for this section alone; nothing is written
+    # into the saved settings. Answered through `section_data`, which another module extends to
+    # supply data to a section it does not own.
     #
     # Distinct from `context_provider`, which stands in for data a ROUTE supplies on the live
     # page (/shop, /blog) and so runs only in the preview: calling that one live would query the
@@ -220,9 +222,38 @@ class WebsiteSectionTemplate(Model):
     data_provider = Char(
         max_length=255,
         description="Data Provider",
-        hint="module.path:function called with the website and the section's settings that "
-        "returns the data the section shows, on the live page and in the builder.",
+        hint="module.path:function called with the website, the section's settings and its page "
+        "that returns the data the section shows, on the live page and in the builder.",
     )
+
+    async def section_data(self, website, settings: dict, page_id=None) -> dict:
+        """The render context this section's data comes in — `{}` for a section with none.
+
+        The ONE call every render path makes (the live page, the builder's preview of a saved
+        section and of a new one, a mega menu), so a section shows the same records wherever it
+        is drawn. `website` is the site rendering it (may be None in a builder with no site
+        chosen); `page_id` the page it sits on, None in a mega menu.
+
+        The declared `data_provider` answers for the template's own module. A module that adds
+        data to a section it does NOT own — it depends on the module that ships it, and that
+        module cannot name it — extends this method: check `self.identifier`, merge onto
+        `await super().section_data(...)`, and pass every other section through untouched.
+
+        A spec that names nothing raises rather than rendering the section empty — an empty
+        section is exactly the failure that went unnoticed.
+        """
+        from fullfinity.modules.website._section_data import _resolve_dotted_callable
+
+        spec = self.data_provider
+        if not spec:
+            return {}
+        provider = _resolve_dotted_callable(spec)
+        if provider is None:
+            raise ConfigurationError(  # i18n: diagnostic — a module's declaration, read by its author
+                f"Section template '{self.identifier}' names data_provider '{spec}', "
+                "which is not an importable 'module.path:function'."
+            )
+        return await provider(website, dict(settings or {}), page_id) or {}
 
     async def _inherit_schema_from_base(cls, vals):
         """Fill an omitted `schema` AND `default_settings` from the base record.
@@ -504,7 +535,8 @@ class WebsiteSectionTemplate(Model):
             return {"html": f"<div style='padding: 20px; color: red;'>Preview error: {e}</div>"}
 
     @Model.client_callable
-    async def render_fragment(self, settings: dict = None, theme_id: int = None, website_id: int = None):
+    async def render_fragment(self, settings: dict = None, theme_id: int = None, website_id: int = None,
+                              page_id: int = None):
         """Render just this section's HTML fragment — no surrounding page document.
 
         Used by the page builder to add or live-edit a NOT-YET-SAVED section IN PLACE: the
@@ -512,15 +544,15 @@ class WebsiteSectionTemplate(Model):
         whole page. Mirrors how a saved section is rendered (theme override + settings), but from
         the template + supplied settings, since there is no WebsitePageSection record yet.
 
-        `website_id` is the site being edited: a section with a `data_provider` draws that site's
-        records (Blog Grid, its latest posts).
+        `website_id` and `page_id` are the site and page being edited: a section that shows data
+        (Blog Grid, its latest posts) draws that site's records — see `section_data`.
 
         Returns ``{"html": <fragment>}`` (or ``{"error", "html": ""}``).
         """
-        from fullfinity.modules.website._section_data import section_data_context
-
-
         template_html = self.template
+        # The record whose markup is drawn — a theme's override when it has one — is also the one
+        # whose data is asked for, so a theme section gets its own module's data.
+        rendered = self
         merged = {**(self.default_settings or {}), **(settings or {})}
 
         # Prefer a theme override of this base template, matching the live render.
@@ -537,6 +569,7 @@ class WebsiteSectionTemplate(Model):
                         ).first()
                         if override:
                             template_html = override.template
+                            rendered = override
                             merged = {**(override.default_settings or {}), **(settings or {})}
 
         class MockSection:
@@ -559,11 +592,13 @@ class WebsiteSectionTemplate(Model):
         }
 
         try:
-            if self.data_provider:
-                website = await get_model("Website").filter(id=website_id).first() if website_id else None
-                render_context.update(await section_data_context(self, website, merged))
+            # Sanitised before the provider sees them, as on the live page: a provider may hand
+            # back what it was given (a card's link) for the template to draw.
+            safe_settings = safe_link_settings(self.schema, merged)
+            website = await get_model("Website").filter(id=website_id).first() if website_id else None
+            render_context.update(await rendered.section_data(website, safe_settings, page_id))
             template = compile_template(template_html)
-            html = template.render(settings=safe_link_settings(self.schema, merged), **render_context)
+            html = template.render(settings=safe_settings, **render_context)
             return {"html": html}
         except Exception as e:
             return {"error": str(e), "html": ""}

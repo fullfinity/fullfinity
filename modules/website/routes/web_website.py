@@ -76,7 +76,7 @@ REDIRECT_CACHE_HEADERS = {"Cache-Control": "no-store, max-age=0", "Vary": "Cooki
 
 from fullfinity.modules.website._template_macros import compile_template
 from fullfinity.modules.website._settings_safety import safe_link_settings
-from fullfinity.modules.website._section_data import _resolve_dotted_callable, section_data_context
+from fullfinity.modules.website._section_data import _resolve_dotted_callable
 from fullfinity.engine.utils import utc_now
 
 
@@ -1717,16 +1717,14 @@ class WebControllerWebsite(Controller):
         # through. So a dynamic mega menu had no way to get its data at all, in either direction.
         mega_context = dict(render_context)
         website = render_context.get("website") or render_context.get("_website")
-        wants_website = template_record.data_provider or template_record.context_provider
-        if website is None and wants_website and render_context.get("_website_id"):
-            with elevate():
-                website = await get_model("Website").filter(id=render_context["_website_id"]).first()
-        if template_record.data_provider:
-            try:
-                mega_context.update(await section_data_context(template_record, website, settings))
-            except Exception as error:
-                # A provider failure costs the panel its data, never the page its header.
-                logger.warning("Mega menu data provider %s failed: %s", template_record.data_provider, error)
+        if website is None:
+            website = await self._section_website(render_context)
+        try:
+            # No page: a mega menu belongs to the header, not to the page under it.
+            mega_context.update(await template_record.section_data(website, settings, None))
+        except Exception as error:
+            # A provider failure costs the panel its data, never the page its header.
+            logger.warning("Mega menu section data for %s failed: %s", template_record.identifier, error)
         if template_record.context_provider:
             try:
                 provider = _resolve_dotted_callable(template_record.context_provider)
@@ -1874,6 +1872,18 @@ class WebControllerWebsite(Controller):
         record's own `settings_data` (it is persisted content)."""
         return layout_entry.settings_data if layout_entry and layout_entry.settings_data else {}
 
+    async def _section_website(self, render_context: dict):
+        """The Website a section's data is read for — fetched once per page render and kept on
+        the render context, since every section of the page asks for the same one. Elevated: a
+        visitor has no read access to Website records."""
+        if "_section_website" not in render_context:
+            website_id = render_context.get("_website_id")
+            with elevate():
+                render_context["_section_website"] = (
+                    await get_model("Website").filter(id=website_id).first() if website_id else None
+                )
+        return render_context["_section_website"]
+
     async def _render_block(self, layout_entry, render_context: dict) -> str:
         """
         Handle WebsitePageSection rendering with render-time template lookup.
@@ -1980,15 +1990,10 @@ class WebControllerWebsite(Controller):
             # here, for this section alone — never written into `settings_data`, which is the
             # page's saved content. Inside the `try`: a provider that fails is reported like a
             # template that fails, not drawn as an empty section.
-            section_context = render_context
-            if template_record.data_provider:
-                with elevate():
-                    website_id = render_context.get("_website_id")
-                    website = await get_model("Website").filter(id=website_id).first() if website_id else None
-                section_context = {
-                    **render_context,
-                    **await section_data_context(template_record, website, settings),
-                }
+            section_data = await template_record.section_data(
+                await self._section_website(render_context), settings, layout_entry.page_id
+            )
+            section_context = {**render_context, **section_data} if section_data else render_context
             # Behaviour macros are prepended to the source so a section can CALL the shared
             # background-video / media-slot markup rather than owning a copy of it — the same
             # arrangement chrome has. An {% include %} is not available: sections are compiled

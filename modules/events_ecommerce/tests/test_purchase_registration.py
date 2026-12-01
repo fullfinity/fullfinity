@@ -96,3 +96,22 @@ class TestPurchaseRegistration(TestCase):
         # A second seat on the same event must be refused.
         with self.assertRaises(UserError):
             await self._buy(customer, variant, quantity=1)
+
+    async def test_a_salesperson_without_events_access_can_confirm_a_ticket_order(self):
+        """The seats an order paid for are registered as part of confirming it, not as the
+        salesperson — who may hold no Events role at all."""
+        Registration = get_model("Registration")
+        SaleOrder = get_model("SaleOrder")
+        SaleOrderLine = get_model("SaleOrderLine")
+        event, ticket, customer, variant = await self._setup()
+        salesperson = await self.role_user("sales_user_group")
+        order = await SaleOrder.create(contact=customer, user=salesperson.id)
+        await SaleOrderLine.create(
+            order=order, display_type="Product", description="Summit Ticket",
+            product_variant=variant, quantity=2, unit_price=99.0,
+        )
+
+        async with self.act_as_role("sales_user_group"):
+            await (await SaleOrder.filter(id=order.id).first()).action_confirm()
+
+        self.assertEqual(await Registration.filter(event=event.id, attendee=customer.id).count(), 2)
