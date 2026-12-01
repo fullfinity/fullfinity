@@ -6,6 +6,55 @@
   inherited_view: product_form_view
   arch:
     operations:
+    # The editable seed Cost shows exactly while it IS the cost (Standard, or Average/FIFO with
+    # nothing received yet); once receipts answer it, the read-only current_cost below shows the
+    # derived figure. Keyed on `cost_from_receipts` — what the cost resolution actually used —
+    # not on whether a seed was typed. Hidden — loaded so the `visible:` rules can evaluate it.
+    - action: add
+      target:
+        anchor: pricing
+        field: cost_price
+      position: before
+      value:
+        type: field
+        name: cost_from_receipts
+        properties:
+          visible: false
+    - action: modify
+      target:
+        field: cost_price
+      value:
+        properties:
+          visible: Q(cost_from_receipts=False)
+    # Read-only EFFECTIVE cost — shown when receipts maintain it (Average/FIFO with stock history).
+    # current_cost resolves per method (Average: layer-weighted average; FIFO: next unit out).
+    - action: add
+      target:
+        anchor: pricing
+        field: cost_price
+      position: after
+      value:
+        type: field
+        name: current_cost
+        properties:
+          readonly: true
+          hint: Maintained automatically from stock receipts (this product uses Average/FIFO costing).
+          visible: Q(cost_from_receipts=True)
+    - action: add
+      target:
+        field: currency
+      position: before
+      value:
+        type: actionButton
+        anchor: action_adjust_quantity
+        properties:
+          icon: PencilRuler
+          hint: Click on Adjust Quantity to correct this product's on-hand count to match what's physically in stock.
+          method: action_adjust_quantity
+          visible: Q(track_inventory=True) & Q(has_variants=False)
+          # Correcting stock is the warehouse's job; the product form is shared with sales,
+          # purchasing and the shop, who can read stock levels only through inventory.
+          groups: [inventory_user_group]
     - action: add
       target:
         field: currency
@@ -30,6 +79,8 @@
           label: On Hand
           icon: Package
           method: action_view_stock
+          groups:
+          - inventory_user_group
           visible: (Q(track_inventory=True) | Q(is_kit=True)) & Q(allow_negative_stock=False)
     - action: add
       target:
@@ -42,6 +93,8 @@
           label: Available
           icon: PackageCheck
           method: action_view_stock
+          groups:
+          - inventory_user_group
           visible: (Q(track_inventory=True) | Q(is_kit=True)) & Q(allow_negative_stock=False)
     - action: add
       target:
@@ -54,6 +107,8 @@
           label: Incoming
           icon: PackagePlus
           method: action_view_incoming
+          groups:
+          - inventory_user_group
           visible: Q(track_inventory=True) & Q(allow_negative_stock=False)
     - action: add
       target:
@@ -66,9 +121,12 @@
           label: Outgoing
           icon: PackageMinus
           method: action_view_outgoing
+          groups:
+          - inventory_user_group
           visible: Q(track_inventory=True) & Q(allow_negative_stock=False)
     - action: add
       target:
+        anchor: type_flags
         field: purchase_allowed
       position: after
       value:
@@ -76,19 +134,33 @@
         name: has_variants
         properties:
           widget: Checkbox
-          nolabelspacer: true
           visible_setting: Q(product_use_variants=True)
+    # The kit declaration leads the flags it governs: ticking it clears and hides
+    # Track Inventory (a kit is never stocked) and, with it, Allow Negative Stock.
     - action: add
       target:
-        field: has_variants
-      position: after
+        anchor: type_flags
+        field: track_inventory
+      position: before
       value:
         type: field
         name: is_kit
         properties:
-          visible: false
+          widget: Checkbox
+    # Hidden on a kit: a kit is never stocked, so this is not a decision the user has. The
+    # paired `on_is_kit_change` effect and the "a kit cannot be stocked" validation keep the
+    # DATA right; Allow Negative Stock needs no gate of its own, being conditioned on Track
+    # Inventory, which a kit never has.
+    - action: modify
+      target:
+        anchor: type_flags
+        field: track_inventory
+      value:
+        properties:
+          visible: Q(is_kit=False)
     - action: add
       target:
+        anchor: type_flags
         field: is_kit
       position: after
       value:
@@ -107,28 +179,65 @@
           label: Bill of Materials
           icon: ListTree
           method: action_view_boms
-          visible: Q(bom_count__gt=0)
+          groups:
+          - inventory_user_group
+          # Shown whenever a bill is ALLOWED, not only once one exists. These are exactly the
+          # two products a bill can be hung on (a kit explodes into its components, a stocked
+          # product is built from them — the pair `Bom.validate_bill_has_somewhere_to_land`
+          # enforces), so hiding the button at zero hid the way to create the first one.
+          visible: Q(is_kit=True) | Q(track_inventory=True)
     - action: add
       target:
-        tab: Details
+        anchor: details
       position: after
       value:
         type: tab
         title: Inventory
         anchor: inventory
+        properties:
+          icon: Package
+          # Nothing on this tab is an input on a kit, so the whole tab goes. A bundle is never
+          # stocked, tracked or routed — its components are, and they carry those settings.
+          # (It IS bought and sold as a bundle; those tabs stay. What it never does is HOLD
+          # stock.) The last holdout was Logistics: a kit line is weighed for shipping, but
+          # that weight is now rolled up from the bill
+          # (`ProductVariant.effective_shipping_weight`) rather than typed here, and the
+          # dimensions only feed `volume`, which landed costing allocates over COST LAYERS —
+          # which a kit never has, its components carrying them instead. An editable field
+          # nothing reads is worse than no field. `procurement_trigger` was gated on its own
+          # long before the rest; now they agree.
+          visible: Q(is_kit=False)
         content:
         - type: row
           content:
           - type: column
             span: 6
             content:
+            # ALWAYS shown, even when nothing can be picked yet. This is the field every
+            # "no supply method assigned" error sends the user to, so hiding it when no
+            # Supply route exists made that instruction point at a blank tab. The empty
+            # case is explained by the notice below instead of being silently dropped.
             - type: field
               name: routes
               properties:
                 widget: MultiCheckbox
-                label: Supply Method
+                # Stated here, not on the model: on the template this field IS the
+                # auto-generated reverse of Route.products, so it has no declaration of its
+                # own to carry a label or a hint. The variant's mirror carries both.
+                hint: >-
+                  How this product is supplied when it needs replenishing — bought from a
+                  vendor, dropshipped straight to the customer, or manufactured. Tick every
+                  method that applies; the routes are tried in their own order.
                 filter: Q(route_type='Supply') & Q(applies_to_product=True)
-                visible: Q(has_supply_routes=True)
+            - type: alert
+              properties:
+                visible: Q(has_supply_routes=False)
+                color: gray
+                variant: light
+                icon: Info
+                text: >-
+                  No supply methods are available yet. Install the Purchase app to buy this
+                  product or have a vendor dropship it, or the Manufacturing app to make it.
             # Hidden: this read-only string just echoes the Supply Method checkboxes above
             # (the routes M2M) in priority order. It read as a second, separate setting and
             # confused users. The checkboxes are the single source of truth.
@@ -137,11 +246,17 @@
               properties:
                 readonly: true
                 visible: false
+            # Hidden on a kit: the bundle is never stocked, bought or made — it explodes
+            # into components at delivery, and they are what gets supplied. Sourcing a kit
+            # is decided per component, or per order on the sale line (which is also where
+            # Dropship is chosen); a value here would be inherited by lines as an
+            # instruction nobody wrote.
             - type: field
               name: procurement_trigger
               properties:
                 widget: Radio
                 orientation: horizontal
+                visible: Q(is_kit=False)
           - type: column
             span: 6
             content:
@@ -155,28 +270,45 @@
               name: use_expiration_dates
               properties:
                 widget: Checkbox
-                nolabelspacer: true
                 visible_setting: Q(inventory_use_expiration_dates=True)
+                visible: Q(tracking__neq='None')
+            - type: field
+              name: shelf_life_days
+              properties:
+                visible_setting: Q(inventory_use_expiration_dates=True)
+                visible: Q(tracking__neq='None') & Q(use_expiration_dates=True)
+            - type: field
+              name: removal_lead_days
+              properties:
+                visible_setting: Q(inventory_use_expiration_dates=True)
+                visible: Q(tracking__neq='None') & Q(use_expiration_dates=True)
+            - type: field
+              name: alert_lead_days
+              properties:
+                visible_setting: Q(inventory_use_expiration_dates=True)
+                visible: Q(tracking__neq='None') & Q(use_expiration_dates=True)
+            - type: field
+              name: warranty_months
+              properties:
+                visible_setting: Q(inventory_use_lots=True)
                 visible: Q(tracking__neq='None')
         - type: row
           content:
           - type: column
             span: 6
             title: Route Overrides
+            anchor: route_overrides
             properties:
               visible_setting: Q(inventory_use_routes=True)
             content:
             - type: field
               name: reception_route
-              properties:
-                widget: DataCombo
             - type: field
               name: delivery_route
-              properties:
-                widget: DataCombo
           - type: column
             span: 6
             title: Logistics
+            anchor: logistics
             content:
             - type: row
               properties:
@@ -188,14 +320,12 @@
                 - type: field
                   name: weight
                   properties:
-                    widget: NumberInput
+                    suffix_field: false
               - type: column
                 span: 6
                 content:
                 - type: field
                   name: weight_uom
-                  properties:
-                    widget: DataCombo
             - type: row
               properties:
                 gutter: 16
@@ -206,74 +336,98 @@
                 - type: field
                   name: product_length
                   properties:
-                    widget: NumberInput
+                    suffix_field: false
               - type: column
                 span: 4
                 content:
                 - type: field
                   name: product_width
                   properties:
-                    widget: NumberInput
+                    suffix_field: false
               - type: column
                 span: 4
                 content:
                 - type: field
                   name: product_height
                   properties:
-                    widget: NumberInput
+                    suffix_field: false
             - type: field
               name: dimension_uom
-              properties:
-                widget: DataCombo
             - type: field
               name: volume
               properties:
-                widget: NumberInput
                 readonly: true
+    # Belongs to the Variants tab, but the action bar is built from the arch root — a button
+    # authored inside the tab renders nowhere. Its `visible` mirrors the tab's own gate.
     - action: add
       target:
-        tab: Inventory
+        root: true
+      position: first
+      value:
+        type: actionButton
+        anchor: action_generate_variants
+        properties:
+          icon: Sparkles
+          hint: Click on Generate Variants to build every combination from the attribute values you've chosen.
+          method: action_generate_variants
+          primary: true
+          visible: Q(has_variants=True)
+          visible_setting: Q(product_use_variants=True)
+    - action: add
+      target:
+        anchor: inventory
       position: after
       value:
         type: tab
         title: Variants
         anchor: variants
         properties:
+          icon: Layers
           visible: Q(has_variants=True)
           visible_setting: Q(product_use_variants=True)
         content:
-        - type: actionButton
-          properties:
-            label: Generate Variants
-            icon: Sparkles
-            variant: light
-            method: action_generate_variants
         - type: row
           content:
           - type: column
             span: 12
             title: Attributes
+            anchor: attributes
             content:
             - type: field
               name: attribute_lines
               properties:
-                widget: List
                 editable: true
+        # Which of those combinations can actually be built. Without a rule every point in
+        # the cartesian product is offered as orderable, so a customer can configure a
+        # frame that takes no such wheel. Sits under Attributes because a rule can only
+        # name values the lines above have introduced.
+        - type: row
+          content:
+          - type: column
+            span: 12
+            title: Compatibility
+            anchor: configuration_rules
+            content:
+            - type: field
+              name: configuration_rules
+              properties:
+                editable: true
+                view: product_configuration_rule_list_view
     - action: add
       target:
-        tab: Variants
+        anchor: variants
       position: after
       value:
         type: tab
         title: Packaging
         anchor: packaging
         properties:
+          icon: PackageOpen
           visible_setting: Q(inventory_use_packaging=True)
         content:
         - type: field
           name: packagings
           properties:
-            widget: List
             editable: true
             view: product_packaging_inline_list_view
 - data_type: UiView
@@ -287,13 +441,48 @@
     - type: field
       name: attribute
       properties:
-        widget: DataCombo
         create: true
     - type: field
       name: value_ids
       properties:
         widget: MultiCombo
-        filter: Q(attribute=attribute)
         create: true
         ctx:
           default_attribute: attribute
+    - type: field
+      name: create_variant
+      properties:
+        widget: SelectCombo
+# What is free to promise, on the catalog card — the number a salesperson or buyer checks
+# before adding a line. AVAILABLE (on hand less what other orders have reserved), not on hand:
+# stock already promised elsewhere is not stock for this document. Only for a product whose
+# stock is tracked; a service has no number to show.
+- data_type: UiView
+  name: product_catalog_kanban_view_inventory
+  identifier: product_catalog_kanban_view_inventory
+  model: Product
+  inherited_view: product_catalog_kanban_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: catalog_card_identity
+        field: default_code
+      position: after
+      value:
+        type: field
+        name: track_inventory
+        properties:
+          visible: false
+    - action: add
+      target:
+        anchor: catalog_card_identity
+        field: track_inventory
+      position: after
+      value:
+        type: field
+        name: qty_available
+        properties:
+          label: Available
+          size: xs
+          visible: Q(track_inventory=True)

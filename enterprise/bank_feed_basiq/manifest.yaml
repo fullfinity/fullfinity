@@ -1,0 +1,33 @@
+name: Basiq
+identifier: bank_feed_basiq
+version: '1.0'
+requires_engine: 1
+category: module_category_integrations
+integration_category: Banking
+provides: [bank_feed]
+description: Australia & New Zealand bank feeds (CDR open banking) — connect accounts
+  through Basiq's hosted Consent UI, then sync booked transactions into bank statements
+  for reconciliation.
+dependencies:
+- bank_feed
+icon: Landmark
+image: /static/img/basiq_logo.png
+cron_sync_method: sync_bank_feed
+static_paths:
+- img
+publisher: 'Fullfinity, Inc.'
+integration_release:
+  status: Ready
+  verified_on: '2026-11-23'
+  api: Basiq API v3.0 (basiq-version 3.0, au-api.basiq.io) — /token, /users, Consent UI, /jobs/{id},
+    /users/{id}/connections, /users/{id}/accounts, /users/{id}/transactions
+  docs: https://api.basiq.io/reference
+  inbound: [OAuth callback, Polled]
+  tests:
+    happy_path:
+    - tests/test_basiq_against_mock.py::BasiqConnectFlowAgainstMockTest::test_the_right_state_finalizes_the_connection_its_job_made
+    - tests/test_basiq_against_mock.py::BasiqAgainstMockTest::test_a_deposit_is_positive_and_a_spend_is_negative
+    inbound_verification: tests/test_basiq_against_mock.py::BasiqConnectFlowAgainstMockTest::test_a_return_with_a_wrong_or_missing_state_is_rejected
+    failure_modes:
+    - tests/test_basiq_against_mock.py::BasiqSyncAgainstMockTest::test_a_refused_request_raises_and_asks_for_reauth
+    - tests/test_basiq_against_mock.py::BasiqSyncAgainstMockTest::test_an_invalid_connection_asks_for_reauth

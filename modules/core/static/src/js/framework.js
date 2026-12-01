@@ -601,6 +601,10 @@ function mountComponent(name) {
       el.innerHTML = '';
       render(h(Component, props), el);
       el._mounted = true;
+      // Mark the node hydrated so the CSS boot spinner ([data-component]:empty)
+      // stops matching — a headless island (renders null, e.g. a WebSocket owner)
+      // leaves the node empty AFTER hydrating and would otherwise spin forever.
+      el.setAttribute('data-hydrated', '');
     } catch (error) {
       console.error(`[fullfinity] Error mounting component '${name}':`, error);
     }
@@ -623,6 +627,7 @@ function mountAll() {
 function unmount(el) {
   render(null, el);
   el._mounted = false;
+  el.removeAttribute('data-hydrated');
 }
 
 // ============================================================================
@@ -744,6 +749,10 @@ function useSlot(slotName) {
  */
 function useLifecycle({ onMounted, onWillUnmount, onUpdated } = {}) {
   const isMounted = useRef(false);
+  // The latest onWillUnmount, so the unmount effect below (registered once)
+  // calls the callback from the final render, not the first one.
+  const willUnmount = useRef(onWillUnmount);
+  willUnmount.current = onWillUnmount;
 
   useEffect(() => {
     if (!isMounted.current) {
@@ -754,11 +763,11 @@ function useLifecycle({ onMounted, onWillUnmount, onUpdated } = {}) {
       // Subsequent updates
       onUpdated?.();
     }
-
-    return () => {
-      onWillUnmount?.();
-    };
   });
+
+  // Unmount only. A cleanup returned from the per-render effect above would
+  // run before every re-render as well, not just when the component is removed.
+  useEffect(() => () => willUnmount.current?.(), []);
 }
 
 /**
@@ -780,6 +789,47 @@ function notifySlot(slotName) {
  */
 const api = {
   /**
+   * Low-level JSON request primitive. Every helper below is built on this, and
+   * feature code should call it directly for bespoke, access-controlled routes
+   * (`/help/...`, `/shop/api/...`, `/blog/...`) — do NOT hand-roll `fetch()`.
+   *
+   * It sets JSON headers, serializes the body, unwraps the framework's error
+   * envelope into a thrown `Error`, and returns the parsed JSON (or `null` for an
+   * empty/204 response). Any extra fetch option (`credentials`, `signal`, ...) is
+   * passed straight through — e.g. `{ credentials: 'omit' }` for public routes.
+   *
+   * @param {string} path - Request URL/path
+   * @param {Object} [options] - { method, body, headers, ...fetchOptions }
+   * @param {string} [options.method='GET'] - HTTP method
+   * @param {Object|string} [options.body] - Request body (objects are JSON-encoded)
+   * @param {Object} [options.headers] - Extra headers
+   * @returns {Promise<*>} - Parsed JSON response, or null if the body is empty
+   */
+  async request(path, { method = 'GET', body, headers, ...fetchOptions } = {}) {
+    const opts = { method, headers: { ...headers }, ...fetchOptions };
+    if (body !== undefined) {
+      opts.body = typeof body === 'string' ? body : JSON.stringify(body);
+      if (!opts.headers['Content-Type']) opts.headers['Content-Type'] = 'application/json';
+    }
+    const res = await fetch(path, opts);
+    if (!res.ok) {
+      const e = await res.json().catch(() => ({}));
+      // Most specific first. The engine's error envelope is
+      // `{error: "<category>", details: "<what actually happened>"}` — `error` is a LABEL
+      // ("Error", "Validation Error", "Access Denied"), not the message. Reading it before
+      // `details` threw away every user-facing sentence the server wrote: a refused
+      // add-to-cart surfaced as a toast saying only "Error", while the real reason ("The
+      // sport lid has no flat face, so it cannot be engraved") sat unread in `details`.
+      // Module routes instead put their sentence directly in `error` and send no `details`,
+      // so checking `details` first is correct for both shapes.
+      throw new Error(e.detail || e.details || e.error || e.message || 'Request failed');
+    }
+    if (res.status === 204) return null;
+    const text = await res.text();
+    return text ? JSON.parse(text) : null;
+  },
+
+  /**
    * Fetch a single record by ID
    * @param {string} model - Model name (e.g., 'SaleOrder')
    * @param {number} id - Record ID
@@ -787,17 +837,8 @@ const api = {
    * @param {string[]} [options.fields] - Fields to fetch
    * @returns {Promise<Object>} - Record data
    */
-  async fetch(model, id, { fields = [] } = {}) {
-    const res = await fetch(`/api/fetch/${model}/${id}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fields }),
-    });
-    if (!res.ok) {
-      const error = await res.json().catch(() => ({ detail: 'Request failed' }));
-      throw new Error(error.detail || error.error || 'Request failed');
-    }
-    return res.json();
+  fetch(model, id, { fields = [] } = {}) {
+    return api.request(`/api/fetch/${model}/${id}`, { method: 'POST', body: { fields } });
   },
 
   /**
@@ -808,26 +849,19 @@ const api = {
    * @param {string[]} [options.fields] - Fields to fetch
    * @param {number} [options.limit] - Max records to return
    * @param {number} [options.offset] - Records to skip
-   * @param {string} [options.order] - Order by (e.g., "name ASC")
+   * @param {string|string[]} [options.order] - Order by: "name ASC", or a list of such terms
    * @returns {Promise<Object>} - { records: [...], total: number }
    */
-  async query(model, { filter = '', fields = [], limit, offset, order } = {}) {
-    const res = await fetch(`/api/query/${model}`, {
+  query(model, { filter = '', fields = [], limit, offset, order } = {}) {
+    return api.request(`/api/query/${model}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        filter_str: filter,
-        fields,
-        limit,
-        offset,
-        order_by: order,
-      }),
+      // The endpoint takes a LIST of order terms; a single "name ASC" string (the documented
+      // form) was sent as-is and rejected with a 500.
+      body: {
+        filter_str: filter, fields, limit, offset,
+        order_by: order ? (Array.isArray(order) ? order : [order]) : undefined,
+      },
     });
-    if (!res.ok) {
-      const error = await res.json().catch(() => ({ detail: 'Request failed' }));
-      throw new Error(error.detail || error.error || 'Request failed');
-    }
-    return res.json();
   },
 
   /**
@@ -839,17 +873,47 @@ const api = {
    * @param {Object} [params.args] - Additional arguments
    * @returns {Promise<*>} - Method result
    */
-  async execute(model, method, { ids = [], args = {} } = {}) {
-    const res = await fetch(`/api/execute/${model}/${method}`, {
+  execute(model, method, { ids = [], args = {} } = {}) {
+    // The endpoint reads a method's keyword arguments from `request_body`. They used to be
+    // spread beside `ids`, where it never looks — so every argument was dropped in silence
+    // and the method ran with its defaults (or failed on a missing one).
+    return api.request(`/api/execute/${model}/${method}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ids, ...args }),
+      body: { ids, request_body: args },
     });
-    if (!res.ok) {
-      const error = await res.json().catch(() => ({ detail: 'Request failed' }));
-      throw new Error(error.detail || error.error || 'Request failed');
-    }
-    return res.json();
+  },
+
+  /**
+   * Create a new record
+   * @param {string} model - Model name
+   * @param {Object} data - Field values for the new record
+   * @param {Object} [options] - Options
+   * @param {Object} [options.ctx] - Context to apply to the create
+   * @param {string[]} [options.fields] - Fields to return on the created record
+   * @returns {Promise<Object>} - Created record data
+   */
+  create(model, data, { ctx, fields } = {}) {
+    const body = { ...data };
+    if (ctx) body._ctx = ctx;
+    if (fields) body._fields = fields;
+    return api.request(`/api/create/${model}`, { method: 'POST', body });
+  },
+
+  /**
+   * Update an existing record by ID
+   * @param {string} model - Model name
+   * @param {number} id - Record ID to update
+   * @param {Object} data - Field values to change
+   * @param {Object} [options] - Options
+   * @param {Object} [options.ctx] - Context to apply to the update
+   * @param {string[]} [options.fields] - Fields to return on the updated record
+   * @returns {Promise<Object>} - Updated record data
+   */
+  update(model, id, data, { ctx, fields } = {}) {
+    const body = { ...data };
+    if (ctx) body._ctx = ctx;
+    if (fields) body._fields = fields;
+    return api.request(`/api/update/${model}/${id}`, { method: 'PUT', body });
   },
 
   /**
@@ -858,17 +922,61 @@ const api = {
    * @param {number} id - Record ID to delete
    * @returns {Promise<void>}
    */
-  async delete(model, id) {
-    const res = await fetch(`/api/delete/${model}/${id}`, {
-      method: 'DELETE',
-      headers: { 'Content-Type': 'application/json' },
-    });
-    if (!res.ok) {
-      const error = await res.json().catch(() => ({ detail: 'Request failed' }));
-      throw new Error(error.detail || error.error || 'Request failed');
-    }
+  delete(model, id) {
+    return api.request(`/api/delete/${model}/${id}`, { method: 'DELETE' });
   },
 };
+
+// ============================================================================
+// Images
+// ============================================================================
+
+/**
+ * Renditions the filestore will derive, smallest first. Pinned to IMAGE_SIZES on the
+ * server by core/tests/test_attachment.py.
+ */
+const IMAGE_SIZES = [32, 64, 128, 256, 512, 1024];
+
+/**
+ * The rendition that serves a request for `size` pixels: the smallest one at least that
+ * large (300 → 512). null — the original — for no size or one above the largest rendition.
+ * A size between renditions used to be served the full-resolution original.
+ */
+function renditionSize(size) {
+  if (!size) return null;
+  return IMAGE_SIZES.find((s) => s >= Number(size)) ?? null;
+}
+
+/**
+ * URL for a public attachment's image, optionally a downscaled rendition.
+ *
+ * `size` is the longest edge in PIXELS, not a CSS width — pass the size you want
+ * DELIVERED, so a 64px thumbnail on a 2x screen asks for 128; the next rendition up serves
+ * it. Omit it for the source image. An id that is already a URL string is passed through, so a caller holding a
+ * pre-resolved URL can use the same helper.
+ *
+ * Islands must use this rather than building `/filestore/view/<id>` by hand: that is
+ * what left a 44px cart thumbnail downloading a 2000px product photo.
+ */
+function imageUrl(attachmentId, size = null) {
+  if (!attachmentId) return '';
+  const base = String(attachmentId).includes('/') ? String(attachmentId) : `/filestore/view/${attachmentId}`;
+  const rendition = renditionSize(size);
+  if (!rendition) return base;
+  return `${base}${base.includes('?') ? '&' : '?'}s=${rendition}`;
+}
+
+/**
+ * A `srcset` naming one candidate per size, for the browser to pick by viewport and DPR.
+ * Always pair it with a `sizes` attribute — without one the browser assumes the image
+ * fills the viewport and takes the largest candidate every time.
+ */
+function imageSrcset(attachmentId, ...sizes) {
+  if (!attachmentId) return '';
+  // Each size named by the rendition that serves it, once, so `w` is the width delivered.
+  const widths = [...new Set(sizes.map((s) => renditionSize(s) ?? Number(s)))].sort((a, b) => a - b);
+  return widths.map((w) => `${imageUrl(attachmentId, w)} ${w}w`).join(', ');
+}
 
 // ============================================================================
 // Toast Notifications
@@ -900,42 +1008,80 @@ const toast = {
   _injectStyles() {
     const style = document.createElement('style');
     style.textContent = `
+      /* One toast, five intents — the same card the backend app renders.
+         Colour and icon are chosen by intent and nothing else, so a success toast on
+         the storefront and a success toast in the admin app are the same object. The
+         accent hues are the backend app's own resolved palette, measured from it rather
+         than eyeballed, so the two surfaces are literally the same colour. The CARD reads
+         from the active website theme (--theme-surface / --theme-text / --theme-border),
+         which is what makes it correct on a dark theme instead of a white slab. */
       #fullfinity-toast-container {
+        --ff-toast-success: #40c057;
+        --ff-toast-error: #fa5252;
+        --ff-toast-warning: #fd7e14;
+        --ff-toast-info: #228be6;
+        --ff-toast-neutral: #868e96;
+
         position: fixed;
         top: 1rem;
-        right: 1rem;
+        /* Logical, so an RTL page stacks them in its own top corner. */
+        inset-inline-end: 1rem;
         z-index: 10000;
         display: flex;
         flex-direction: column;
+        align-items: flex-end;
         gap: 0.5rem;
         pointer-events: none;
+      }
+      /* Keyed to the PAGE's scheme (data-theme, set by the base web template), never the OS's:
+         a light site must not get dark-mode toasts because the visitor's computer is dark. */
+      :root[data-theme="dark"] #fullfinity-toast-container {
+        --ff-toast-success: #2f9e44;
+        --ff-toast-error: #e03131;
+        --ff-toast-warning: #e8590c;
+        --ff-toast-info: #1971c2;
+        --ff-toast-neutral: #ffffff;
       }
       .ff-toast {
         display: flex;
         align-items: flex-start;
         gap: 0.75rem;
-        padding: 0.875rem 1rem;
-        border-radius: 8px;
-        box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        padding: 0.75rem 0.75rem 0.75rem 1rem;
+        border-radius: 4px;
+        box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1), 0 2px 4px -2px rgba(0,0,0,0.1);
         font-size: 0.875rem;
         line-height: 1.4;
         max-width: 360px;
         pointer-events: auto;
         animation: ff-toast-in 0.2s ease-out;
-        background: #fff;
-        border: 1px solid #e5e7eb;
+        position: relative;
+        overflow: hidden;
+        background: var(--theme-surface, #fff);
+        color: var(--theme-text, #1a1a1a);
+        border: 1px solid var(--theme-border, #dee2e6);
+      }
+      /* The accent: flush to the leading edge, full height, always present. */
+      .ff-toast::before {
+        content: '';
+        position: absolute;
+        inset-inline-start: 0;
+        top: 0;
+        bottom: 0;
+        width: 3px;
+        background: var(--ff-toast-accent);
       }
       .ff-toast.ff-toast-out {
         animation: ff-toast-out 0.15s ease-in forwards;
       }
       .ff-toast-icon {
         flex-shrink: 0;
-        width: 20px;
-        height: 20px;
+        width: 18px;
+        height: 18px;
         display: flex;
         align-items: center;
         justify-content: center;
         font-size: 1rem;
+        color: var(--ff-toast-accent);
       }
       .ff-toast-content {
         flex: 1;
@@ -945,8 +1091,9 @@ const toast = {
         font-weight: 600;
         margin-bottom: 0.125rem;
       }
-      .ff-toast-message {
-        color: #6b7280;
+      /* Supporting copy only when there's a title above it to support. */
+      .ff-toast-title ~ .ff-toast-message {
+        color: var(--theme-text-muted, #6b7280);
       }
       .ff-toast-close {
         flex-shrink: 0;
@@ -954,54 +1101,61 @@ const toast = {
         border: none;
         padding: 0;
         cursor: pointer;
-        color: #9ca3af;
+        color: var(--theme-text-muted, #9ca3af);
         font-size: 1.25rem;
         line-height: 1;
       }
       .ff-toast-close:hover {
-        color: #6b7280;
+        color: var(--theme-text, #6b7280);
       }
-      .ff-toast-success { border-left: 4px solid #10b981; }
-      .ff-toast-success .ff-toast-icon { color: #10b981; }
-      .ff-toast-error { border-left: 4px solid #ef4444; }
-      .ff-toast-error .ff-toast-icon { color: #ef4444; }
-      .ff-toast-warning { border-left: 4px solid #f59e0b; }
-      .ff-toast-warning .ff-toast-icon { color: #f59e0b; }
-      .ff-toast-info { border-left: 4px solid #3b82f6; }
-      .ff-toast-info .ff-toast-icon { color: #3b82f6; }
+      .ff-toast-success { --ff-toast-accent: var(--ff-toast-success); }
+      .ff-toast-error   { --ff-toast-accent: var(--ff-toast-error); }
+      .ff-toast-warning { --ff-toast-accent: var(--ff-toast-warning); }
+      .ff-toast-info    { --ff-toast-accent: var(--ff-toast-info); }
+      .ff-toast-neutral { --ff-toast-accent: var(--ff-toast-neutral); }
       @keyframes ff-toast-in {
-        from { opacity: 0; transform: translateX(100%); }
-        to { opacity: 1; transform: translateX(0); }
+        from { opacity: 0; transform: translateY(-0.5rem); }
+        to { opacity: 1; transform: translateY(0); }
       }
       @keyframes ff-toast-out {
-        from { opacity: 1; transform: translateX(0); }
-        to { opacity: 0; transform: translateX(100%); }
+        from { opacity: 1; transform: translateY(0); }
+        to { opacity: 0; transform: translateY(-0.5rem); }
       }
     `;
     document.head.appendChild(style);
   },
 
   /**
+   * The five intents, and the entire visual vocabulary of a toast. A caller picks an
+   * intent; the icon and how long it stays are decided here, once, exactly as they are
+   * for the backend app — so the same kind of event never looks like two products.
+   */
+  _intents: {
+    success: { icon: 'bi-check-circle-fill', duration: 4000 },
+    error: { icon: 'bi-x-circle-fill', duration: 8000 },
+    warning: { icon: 'bi-exclamation-triangle-fill', duration: 6000 },
+    info: { icon: 'bi-info-circle-fill', duration: 5000 },
+    neutral: { icon: 'bi-info-circle-fill', duration: 4000 },
+  },
+
+  /**
    * Show a toast notification
    * @param {Object} options - Toast options
-   * @param {string} options.type - 'success' | 'error' | 'warning' | 'info'
+   * @param {string} options.type - 'success' | 'error' | 'warning' | 'info' | 'neutral'
    * @param {string} [options.title] - Toast title
    * @param {string} options.message - Toast message
-   * @param {number} [options.duration=4000] - Auto-dismiss duration (0 to disable)
+   * @param {number} [options.duration] - Override the intent's duration (0 to disable)
    */
-  show({ type = 'info', title, message, duration = 4000 }) {
+  show({ type = 'info', title, message, duration }) {
     const container = this._getContainer();
-    const icons = {
-      success: '<i class="bi bi-check-circle-fill"></i>',
-      error: '<i class="bi bi-x-circle-fill"></i>',
-      warning: '<i class="bi bi-exclamation-triangle-fill"></i>',
-      info: '<i class="bi bi-info-circle-fill"></i>'
-    };
+    const intent = this._intents[type] || this._intents.info;
+    const kind = this._intents[type] ? type : 'info';
+    const life = duration === undefined ? intent.duration : duration;
 
     const toastEl = document.createElement('div');
-    toastEl.className = `ff-toast ff-toast-${type}`;
+    toastEl.className = `ff-toast ff-toast-${kind}`;
     toastEl.innerHTML = `
-      <span class="ff-toast-icon">${icons[type] || icons.info}</span>
+      <span class="ff-toast-icon"><i class="bi ${intent.icon}"></i></span>
       <div class="ff-toast-content">
         ${title ? `<div class="ff-toast-title">${title}</div>` : ''}
         <div class="ff-toast-message">${message}</div>
@@ -1017,8 +1171,8 @@ const toast = {
     toastEl.querySelector('.ff-toast-close').addEventListener('click', close);
     container.appendChild(toastEl);
 
-    if (duration > 0) {
-      setTimeout(close, duration);
+    if (life > 0) {
+      setTimeout(close, life);
     }
 
     return { close };
@@ -1039,7 +1193,7 @@ const toast = {
    * @param {string} [title] - Toast title
    */
   error(message, title) {
-    return this.show({ type: 'error', title, message, duration: 6000 });
+    return this.show({ type: 'error', title, message });
   },
 
   /**
@@ -1058,8 +1212,163 @@ const toast = {
    */
   info(message, title) {
     return this.show({ type: 'info', title, message });
+  },
+
+  /**
+   * Show a neutral toast — an acknowledgement with nothing to report.
+   * @param {string} message - Toast message
+   * @param {string} [title] - Toast title
+   */
+  neutral(message, title) {
+    return this.show({ type: 'neutral', title, message });
   }
 };
+
+// ============================================================================
+// PinInput — one box per character, for short codes (2FA, OTP, invite PINs)
+// ============================================================================
+// A fixed-length code is not free text, and typing it into a single box gives the
+// user no idea how many characters are expected or how far along they are. This
+// renders one box per character with the behaviour people expect: auto-advance,
+// backspace steps back, arrows navigate, and pasting (or a browser/iOS one-time-code
+// autofill, which arrives as one long string in whichever box has focus) spreads the
+// whole code across the boxes.
+//
+//   html`<${PinInput} length=${6} value=${code} onInput=${setCode}
+//                     onComplete=${submit} label="Verification code" />`
+//
+// Controlled: `value` is the whole string, `onInput(next)` fires on every change and
+// `onComplete(next)` once it reaches `length`. Digits are the default (`type="number"`
+// → numeric keypad on mobile); pass `type="alphanumeric"` for letters too. The boxes
+// stay left-to-right under RTL — a code is read in the order it was issued.
+function PinInput({
+  length = 6,
+  value = '',
+  onInput,
+  onComplete,
+  type = 'number',
+  autoFocus = true,
+  disabled = false,
+  label,
+  id,
+  ariaLabel,
+}) {
+  const inputs = useRef([]);
+  const [focused, setFocused] = useState(-1);
+
+  const clean = (raw) => {
+    const chars = String(raw || '').replace(type === 'number' ? /[^0-9]/g : /[^0-9a-zA-Z]/g, '');
+    return chars.slice(0, length);
+  };
+
+  useEffect(() => {
+    if (autoFocus && inputs.current[0]) inputs.current[0].focus();
+  }, []);
+
+  function focusBox(index) {
+    const box = inputs.current[Math.max(0, Math.min(length - 1, index))];
+    if (box) {
+      box.focus();
+      box.select();
+    }
+  }
+
+  // One entry point for every way characters arrive (typing, paste, autofill): splice
+  // what was entered in at `index` and move focus to the first still-empty box.
+  function commit(index, entered) {
+    const chars = clean(entered);
+    const current = clean(value).split('');
+    if (!chars) {
+      // A cleared box — blank it without disturbing the rest.
+      current[index] = '';
+      const next = current.join('').slice(0, length);
+      if (onInput) onInput(next);
+      return;
+    }
+    for (let i = 0; i < chars.length && index + i < length; i++) {
+      current[index + i] = chars[i];
+    }
+    const next = current.join('').slice(0, length);
+    if (onInput) onInput(next);
+    focusBox(index + chars.length);
+    if (next.length === length && onComplete) onComplete(next);
+  }
+
+  function onKeyDown(e, index) {
+    if (e.key === 'Backspace' && !e.target.value && index > 0) {
+      // Deleting an empty box removes the previous character, the way one long
+      // input would behave.
+      e.preventDefault();
+      const current = clean(value).split('');
+      current[index - 1] = '';
+      if (onInput) onInput(current.join(''));
+      focusBox(index - 1);
+    } else if (e.key === 'ArrowLeft' && index > 0) {
+      e.preventDefault();
+      focusBox(index - 1);
+    } else if (e.key === 'ArrowRight' && index < length - 1) {
+      e.preventDefault();
+      focusBox(index + 1);
+    }
+  }
+
+  const chars = clean(value).split('');
+  const boxStyle = (index) => `
+    width: 40px;
+    height: 44px;
+    padding: 0;
+    text-align: center;
+    font-size: 18px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    border: 1px solid ${focused === index ? 'var(--theme-primary, #1a1a1a)' : 'var(--theme-border, #dee2e6)'};
+    border-radius: 6px;
+    background: var(--theme-surface, #fff);
+    color: var(--theme-text, #212529);
+    outline: none;
+    ${focused === index ? 'box-shadow: 0 0 0 3px rgba(26, 26, 26, 0.1);' : ''}
+    ${disabled ? 'opacity: 0.6; cursor: not-allowed;' : ''}
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  `;
+
+  return html`
+    <div>
+      ${label && html`<label for=${id ? `${id}-0` : undefined} style="display:block;font-size:13px;font-weight:500;margin-bottom:6px;color:var(--theme-text,#212529);">${label}</label>`}
+      <div style="display:flex;gap:8px;direction:ltr;" role="group" aria-label=${ariaLabel || label || undefined}>
+        ${Array.from({ length }, (_, index) => html`
+          <input
+            key=${index}
+            id=${id ? `${id}-${index}` : undefined}
+            ref=${(el) => { inputs.current[index] = el; }}
+            type="text"
+            inputmode=${type === 'number' ? 'numeric' : 'text'}
+            autocomplete="one-time-code"
+            aria-label=${`${ariaLabel || label || 'Code'} ${index + 1}`}
+            maxlength=${length}
+            disabled=${disabled}
+            style=${boxStyle(index)}
+            value=${chars[index] || ''}
+            onInput=${(e) => {
+              // Typing into a box that already holds a character appends rather than
+              // replaces (the caret sits after it), so drop the character that was
+              // already there and keep what was just typed. Pastes never reach here.
+              const raw = e.target.value;
+              const prev = chars[index] || '';
+              commit(index, prev && raw.length > 1 ? raw.replace(prev, '') : raw);
+            }}
+            onKeyDown=${(e) => onKeyDown(e, index)}
+            onFocus=${(e) => { setFocused(index); e.target.select(); }}
+            onBlur=${() => setFocused(-1)}
+            onPaste=${(e) => {
+              e.preventDefault();
+              commit(index, (e.clipboardData || window.clipboardData).getData('text'));
+            }}
+          />
+        `)}
+      </div>
+    </div>
+  `;
+}
 
 // ============================================================================
 // URL notification handler (for post-redirect toasts)
@@ -1072,7 +1381,15 @@ const toast = {
   const message = params.get('notify_message');
 
   if (title || message) {
-    const colorToType = { green: 'success', red: 'error', orange: 'warning' };
+    // The backend names a colour (green / orange / red / blue); map the near-synonyms
+    // too, so an older link or a third-party module still lands on a real intent.
+    const colorToType = {
+      green: 'success', teal: 'success',
+      red: 'error',
+      orange: 'warning', yellow: 'warning',
+      blue: 'info',
+      gray: 'neutral', grey: 'neutral',
+    };
     const type = colorToType[params.get('notify_color')] || 'info';
 
     toast.show({ type, title: title || '', message: message || '' });
@@ -1088,13 +1405,202 @@ const toast = {
 })();
 
 // ============================================================================
+// i18n — translate island strings using the page's translation dict
+// ============================================================================
+// The server injects window.__ffTranslations (English source -> translated text)
+// once per public page. Islands call window.fullfinity.t('English text', params)
+// exactly like the backend t(): the English string IS the key, and {name}-style
+// placeholders are interpolated. Falls back to the English text when there is no
+// translation (or no dict), so it is always safe to call.
+function t(source, params) {
+  const dict = (typeof window !== "undefined" && window.__ffTranslations) || {};
+  let out = (source in dict ? dict[source] : source) || source;
+  if (params) {
+    for (const key in params) {
+      out = out.split("{" + key + "}").join(String(params[key]));
+    }
+  }
+  return out;
+}
+
+// ============================================================================
+// Money — the island twin of the server's `|money` filter
+// ============================================================================
+// Two owners, one property each. The CURRENCY (the `currency_display_dict` the routes send:
+// {symbol, position, rounding}) owns its symbol, the side it sits on, and its decimal places.
+// The READER owns the punctuation: the page's number locale (window.__ffNumberLocale, the
+// same `_locale` the server's own `|money` read when it rendered this page), so a figure an
+// island redraws reads exactly like the server-rendered one beside it. A negative amount
+// leads with its sign (-$1.50). Pinned to the server by core/tests/money_format_cases.json.
+const DEFAULT_NUMBER_LOCALE = { decimal_separator: ".", thousands_separator: ",", grouping: "3" };
+
+function groupDigits(digits, separator, grouping) {
+  if (!separator) return digits;
+  const sizes = String(grouping || "3").split(";")
+    .map((size) => parseInt(size, 10))
+    .filter((size) => Number.isFinite(size) && size > 0);
+  if (!sizes.length) sizes.push(3);
+  let head = digits;
+  const groups = [];
+  for (let i = 0; head.length > sizes[Math.min(i, sizes.length - 1)]; i += 1) {
+    const size = sizes[Math.min(i, sizes.length - 1)];
+    groups.unshift(head.slice(-size));
+    head = head.slice(0, -size);
+  }
+  groups.unshift(head);
+  return groups.join(separator);
+}
+
+function numberLocale() {
+  const page = (typeof window !== "undefined" && window.__ffNumberLocale) || {};
+  return {
+    decimal_separator: page.decimal_separator || DEFAULT_NUMBER_LOCALE.decimal_separator,
+    thousands_separator: page.thousands_separator || DEFAULT_NUMBER_LOCALE.thousands_separator,
+    grouping: page.grouping || DEFAULT_NUMBER_LOCALE.grouping,
+  };
+}
+
+function formatMoney(amount, currency, { showSymbol = true, locale = null } = {}) {
+  // A bare symbol string is accepted for an older mount point that only ever had one.
+  const c = typeof currency === "string" ? { symbol: currency } : (currency || {});
+  const loc = locale || numberLocale();
+  const value = Number(amount) || 0;
+  const rounding = Number(c.rounding) || 0.01;
+  const decimals = rounding >= 1 ? 0 : Math.max(0, Math.round(-Math.log10(rounding)));
+  const [whole, fraction] = Math.abs(value).toFixed(decimals).split(".");
+  const grouped = groupDigits(whole, loc.thousands_separator, loc.grouping);
+  const text = fraction ? `${grouped}${loc.decimal_separator}${fraction}` : grouped;
+  const sign = value < 0 && /[1-9]/.test(text) ? "-" : "";
+  const symbol = c.symbol || "";
+  if (!showSymbol || !symbol) return `${sign}${text}`;
+  return c.position === "After" ? `${sign}${text} ${symbol}` : `${sign}${symbol}${text}`;
+}
+
+// ============================================================================
+// Bottom chrome
+//
+// More than one thing wants the bottom edge of a page: a store's sticky buy bar, the admin
+// toolbar an internal user sees, the live-chat launcher floating above them. Each is fixed
+// and knows nothing about the others, so on a phone — where a bar spans nearly the full
+// width — they claim the same pixels and whichever paints last hides the rest.
+//
+// So the framework STACKS them. A claimant registers the element it pins down there with an
+// `order` (lower sits closer to the edge); the framework gives each one the offset it should
+// sit at as `--ff-chrome-offset` on that element, and publishes the total height of the stack
+// as `--ff-bottom-chrome` on the root. Two contracts, for two different jobs:
+//
+//   a bar IN the stack       bottom: var(--ff-chrome-offset, 0px)
+//   anything floating ABOVE  bottom: calc(1rem + var(--ff-bottom-chrome, 0px))
+//
+// The page itself gets room to scroll past the stack: a spacer of the stack's height at the end
+// of <body>, so nothing on the page is left permanently under a bar.
+//
+// Summed, not "tallest wins": these bars do not overlap once they are stacked, so the space
+// consumed is their total. (Tallest was the first cut of this, and it left an admin toolbar
+// sitting exactly on top of a store's buy bar — both correctly reported, both at the edge.)
+// Both properties are REMOVED when nothing is claimed, so a page with no bottom chrome — and
+// any external embed, which never loads this file — takes the 0px fallback, never a stale
+// number. Write the fallback on every read.
+// ============================================================================
+
+const bottomChrome = (() => {
+  const claims = new Map();          // element -> { order }
+  let observer = null;
+
+  function measure() {
+    const live = [];
+    for (const [el, meta] of claims) {
+      // A claimant removed from the DOM without releasing would otherwise hold the stack open.
+      if (!el.isConnected) { claims.delete(el); continue; }
+      const cs = getComputedStyle(el);
+      // A hidden bar keeps its claim but takes no space — a bar that shows and hides with
+      // scroll should not have to re-register on every toggle.
+      if (cs.display === 'none' || cs.visibility === 'hidden') { el.style.removeProperty('--ff-chrome-offset'); continue; }
+      live.push({ el, order: meta.order, height: Math.round(el.getBoundingClientRect().height) });
+    }
+    live.sort((a, b) => a.order - b.order);
+
+    let offset = 0;
+    for (const item of live) {
+      item.el.style.setProperty('--ff-chrome-offset', `${offset}px`);
+      offset += item.height;
+    }
+    const root = document.documentElement;
+    if (offset > 0) root.style.setProperty('--ff-bottom-chrome', `${offset}px`);
+    else root.style.removeProperty('--ff-bottom-chrome');
+    reserve(offset);
+  }
+  // The stack covers the last `offset` pixels of the viewport, so the page must be able to
+  // scroll that far past its own end — otherwise the footer's last line (the copyright and its
+  // legal links) sits under the bar forever. A spacer at the end of <body>, not padding: a
+  // theme's own body padding is the theme's, and overwriting it would move every page.
+  function reserve(offset) {
+    if (typeof document === 'undefined' || !document.body) return;
+    let spacer = document.getElementById('ff-bottom-chrome-spacer');
+    if (offset <= 0) { if (spacer) spacer.remove(); return; }
+    if (!spacer) {
+      spacer = document.createElement('div');
+      spacer.id = 'ff-bottom-chrome-spacer';
+      spacer.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(spacer);
+    }
+    spacer.style.height = `${offset}px`;
+  }
+
+  // `order`: lower sits closer to the screen edge. A customer-facing action (a buy bar) takes
+  // the edge and the thumb reach; chrome for internal users stacks above it.
+  // Returns its own release function, so a caller can hand it straight back from an effect.
+  function claim(el, { order = 0 } = {}) {
+    if (!el) return () => {};
+    claims.set(el, { order });
+    if (!observer && typeof ResizeObserver !== 'undefined') observer = new ResizeObserver(measure);
+    if (observer) observer.observe(el);
+    measure();
+    return () => release(el);
+  }
+
+  function release(el) {
+    if (!el) return;
+    claims.delete(el);
+    el.style.removeProperty('--ff-chrome-offset');
+    if (observer) observer.unobserve(el);
+    measure();
+  }
+
+  if (typeof window !== 'undefined') window.addEventListener('resize', measure);
+
+  return { claim, release, measure };
+})();
+
+// ============================================================================
+// Reader's time zone
+// ============================================================================
+// The server writes every date on a public page, and the one thing it cannot learn from the
+// request is where the reader is: Accept-Language says which languages they read, not their
+// clock. So the browser reports its IANA zone in `ff_tz`, and every later page renders dates
+// in it (engine/locale_format.py). Re-written when it changes — a laptop that travels.
+(function reportTimeZone() {
+  try {
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (!zone) return;
+    const current = document.cookie.split("; ").find((c) => c.startsWith("ff_tz="));
+    if (current && decodeURIComponent(current.slice(6)) === zone) return;
+    document.cookie = `ff_tz=${encodeURIComponent(zone)};path=/;max-age=31536000;SameSite=Lax`;
+  } catch (_err) {
+    // No Intl or cookies blocked: dates stay in UTC, which is what they were.
+  }
+})();
+
+// ============================================================================
 // Exports
 // ============================================================================
 
 // Make everything available globally
 window.fullfinity = {
+  bottomChrome,
   // Core
   registry,
+  t,
   patch,
   unpatch,
   patchMethod,
@@ -1104,6 +1610,17 @@ window.fullfinity = {
   bus,
   api,
   toast,
+
+  // Money
+  formatMoney,
+
+  // Images
+  imageUrl,
+  imageSrcset,
+  IMAGE_SIZES,
+
+  // Shared UI
+  PinInput,
 
   // Mounting
   mountAll,
@@ -1138,6 +1655,8 @@ window.fullfinity = {
 // Also export individually for ES module imports
 export {
   registry,
+  bottomChrome,
+  t,
   patch,
   unpatch,
   patchMethod,
@@ -1147,6 +1666,11 @@ export {
   bus,
   api,
   toast,
+  formatMoney,
+  imageUrl,
+  imageSrcset,
+  IMAGE_SIZES,
+  PinInput,
   mountAll,
   mountComponent,
   unmount,

@@ -1,0 +1,133 @@
+- data_type: UiView
+  name: time_off_ledger_list_view
+  identifier: time_off_ledger_list_view
+  type: List
+  model: TimeOffLedger
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: employee
+    - type: field
+      name: time_off_type
+    - type: field
+      name: date
+    - type: field
+      name: quantity
+    - type: field
+      name: source
+      properties:
+        widget: Badge
+    - type: field
+      name: time_off_request
+      properties:
+        label: Request
+
+# Allocation cards. An allocation is a ledger entry with no workflow of its own, so the
+# board has no lanes to move it through; group it by employee or type from the search view.
+- data_type: UiView
+  name: time_off_ledger_kanban_view
+  identifier: time_off_ledger_kanban_view
+  type: Kanban
+  model: TimeOffLedger
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: employee
+        properties:
+          widget: Text
+          fw: '600'
+      - type: field
+        name: time_off_type
+        properties:
+          widget: Badge
+      - type: group
+        properties:
+          justify: space-between
+        content:
+        - type: field
+          name: date
+          properties:
+            widget: Text
+            size: xs
+            c: dimmed
+        - type: field
+          name: quantity
+          properties:
+            widget: Text
+            fw: '600'
+      - type: field
+        name: source
+        properties:
+          widget: Badge
+
+- data_type: UiView
+  name: time_off_ledger_form_view
+  identifier: time_off_ledger_form_view
+  type: Form
+  model: TimeOffLedger
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Entry
+      anchor: entry
+      content:
+      - type: field
+        name: employee
+        properties:
+          required: true
+      - type: field
+        name: time_off_type
+        properties:
+          required: true
+      - type: field
+        name: source
+    - type: column
+      span: 6
+      title: Amount
+      anchor: amount
+      content:
+      - type: field
+        name: date
+      - type: field
+        name: quantity
+        properties:
+          hint: Positive grants entitlement; negative consumes it.
+      - type: field
+        name: company
+
+# Time Off → Balances: every employee's balance per type, computed on open (nothing is
+# stored — accrual is continuous and never posted).
+- data_type: UiView
+  name: time_off_balance_list_view
+  identifier: time_off_balance_list_view
+  type: List
+  model: TimeOffBalance
+  arch:
+  - data_method: ui_balances
+    editable: false
+    content:
+    - type: field
+      name: employee
+    - type: field
+      name: time_off_type
+    - type: field
+      name: accrued
+    - type: field
+      name: allocated
+    - type: field
+      name: taken
+    - type: field
+      name: pending
+    - type: field
+      name: available
+      properties:
+        fw: '600'
+    - type: field
+      name: cap

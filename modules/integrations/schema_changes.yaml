@@ -1,0 +1,66 @@
+# schema_changes.yaml — this module's append-only, ordered ledger of sanctioned
+# breaking schema changes. Appended by `fullfinity-server resolve`. DO NOT
+# reorder entries or reuse/edit ids — ids are the replay clock, monotonic within this
+# module. Replayed by `-u all` against each DB's per-module high-water mark.
+changes:
+- id: 1
+  module: integrations
+  model: Integration
+  action: delete
+  field: company
+- id: 2
+  module: integrations
+  action: data
+  hook: fullfinity.modules.integrations.migrations:link_kinds_of_unmanaged_integrations
+  fixture: fullfinity/modules/integrations/tests/test_provides_migration.py
+- id: 3
+  module: integrations
+  model: Integration
+  action: rename_selection
+  field: integration_category
+  from: Messaging
+  to: Communication
+- id: 4
+  module: integrations
+  model: Integration
+  action: rename_selection
+  field: integration_category
+  from: Email
+  to: Communication
+- id: 5
+  module: integrations
+  model: Integration
+  action: rename_selection
+  field: integration_category
+  from: Calendar
+  to: Communication
+- id: 6
+  module: integrations
+  model: Integration
+  action: rename_selection
+  field: integration_category
+  from: Marketplace
+  to: Sales Channels
+- id: 7
+  module: integrations
+  model: Integration
+  action: rename_selection
+  field: integration_category
+  from: E-Invoicing
+  to: Accounting
+- id: 8
+  module: integrations
+  model: Integration
+  action: rename_selection
+  field: integration_category
+  from: Tax Filing
+  to: Accounting
+# "Sales Tax" was contributed by tax_stripe's `_selection_add`, so no baseline ever held it
+# and `resolve` could not see it go. Stripe Tax is filed under Accounting now.
+- id: 9
+  module: integrations
+  model: Integration
+  action: rename_selection
+  field: integration_category
+  from: Sales Tax
+  to: Accounting

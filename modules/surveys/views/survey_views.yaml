@@ -1,0 +1,789 @@
+# ============================================================================
+# Survey — List / Kanban / Form / Search
+# ============================================================================
+- data_type: UiView
+  name: survey_list_view
+  identifier: survey_list_view
+  type: List
+  model: Survey
+  arch:
+  - content:
+    - type: field
+      name: title
+      properties: {widget: Text, fw: 600}
+    - type: field
+      name: is_quiz
+      properties: {label: Quiz}
+    - type: field
+      name: access_mode
+      properties: {widget: Badge, colors: {Anyone with the link: blue, Invited only: orange, Logged-in users: teal}}
+    - type: field
+      name: response_count
+      properties: {widget: Text}
+    - type: field
+      name: completion_rate
+      properties: {label: Completion, suffix: '%'}
+    - type: field
+      name: company
+      properties: {visible: false}
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        colors: {Draft: gray, Open: green, Closed: red}
+
+- data_type: UiView
+  name: survey_kanban_view
+  identifier: survey_kanban_view
+  type: Kanban
+  model: Survey
+  arch:
+  # No drag_fields: a survey opens and closes through its own actions (which validate
+  # the survey has questions before it can accept answers), never a raw state write.
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: group
+        properties: {justify: space-between, wrap: false}
+        content:
+        - type: field
+          name: title
+          properties: {widget: Text, size: sm, fw: '600'}
+        - type: field
+          name: state
+          properties: {widget: Badge, size: xs, colors: {Draft: gray, Open: green, Closed: red}}
+      - type: field
+        name: response_trend
+        properties: {widget: Sparkline, w: '100%', h: 32, color: blue, visible: 'Q(response_count__gt=0)'}
+      - type: group
+        properties: {justify: space-between, wrap: false, style: {marginTop: 4px}}
+        content:
+        - type: field
+          name: response_count
+          properties: {widget: Text, size: xs, c: dimmed, countLabel: {one: '{count} response', other: '{count} responses'}}
+        - type: field
+          name: completion_rate
+          properties: {widget: Text, size: xs, c: dimmed, suffix: '% completed', precision: 0}
+
+- data_type: UiView
+  name: survey_search_view
+  identifier: survey_search_view
+  type: Search
+  model: Survey
+  arch:
+  - type: filter
+    identifier: surveys_open_filter
+    description: Open
+    filter: (Q(state='Open'))
+  - type: filter
+    identifier: surveys_quiz_filter
+    description: Quizzes
+    filter: (Q(is_quiz=True))
+  - type: filter
+    identifier: surveys_draft_filter
+    description: Draft
+    filter: (Q(state='Draft'))
+  - name: access_mode
+    identifier: surveys_group_access
+    description: Access Mode
+    type: group
+
+- data_type: UiView
+  name: survey_form_view
+  identifier: survey_form_view
+  type: Form
+  model: Survey
+  arch:
+  - type: actionButton
+    anchor: action_open
+    properties:
+      label: Publish
+      icon: Send
+      primary: true
+      method: action_open
+      hint: Click on Publish to publish the survey and start accepting responses.
+      visible: Q(state='Draft')
+  - type: actionButton
+    anchor: action_close
+    properties:
+      icon: Lock
+      method: action_close
+      hint: Click on Close to stop accepting new responses.
+      visible: Q(state='Open')
+  - type: actionButton
+    anchor: action_reset_to_draft
+    properties:
+      icon: RotateCcw
+      method: action_reset_to_draft
+      visible: Q(state='Closed')
+  - type: actionButton
+    anchor: action_open_public_link
+    properties:
+      label: Preview
+      icon: Eye
+      method: action_open_public_link
+      hint: Click on Preview to open the live taking page (a preview while in draft).
+  - type: actionButton
+    anchor: action_send_invites
+    properties:
+      label: Send Invitations
+      icon: Send
+      method: action_send_invites
+      hint: Click on Send Invitations to email a personal link to every unsent invitation.
+      visible: Q(access_mode='Invited only') & Q(state='Open')
+  - type: actionButton
+    anchor: action_analyze_responses
+    properties:
+      icon: BarChart3
+      method: action_analyze_responses
+      hint: Click on Analyze Responses to explore per-question results with interactive charts.
+      visible: Q(response_count__gt=0)
+  - type: actionButton
+    anchor: action_open_public_results
+    properties:
+      label: Public Results
+      icon: ExternalLink
+      method: action_open_public_results
+      hint: Click on Public Results to open the shared read-only results page.
+      visible: Q(results_shared=True)
+  - type: actionButton
+    anchor: action_export_responses_csv
+    properties:
+      label: Export CSV
+      icon: Download
+      method: action_export_responses_csv
+      hint: Click on Export CSV to download every completed response as a spreadsheet.
+      visible: Q(response_count__gt=0)
+  - type: linkButton
+    name: response_count
+    properties:
+      label: Responses
+      icon: Inbox
+      method: action_view_responses
+      visible: Q(response_count__gt=0)
+  - type: linkButton
+    anchor: view_invites
+    properties:
+      label: Invitations
+      icon: Mail
+      method: action_view_invites
+      visible: Q(access_mode='Invited only')
+  - type: statusbar
+    name: state
+    properties:
+      colors: {Draft: gray, Open: green, Closed: red}
+  - type: propertiesPanel
+    content:
+    - type: field
+      name: access_mode
+    - type: field
+      name: one_response_per
+    - type: field
+      name: is_quiz
+      properties: {label: This is a quiz}
+    - type: field
+      name: is_certification
+      properties: {label: Issue certificate, visible: Q(is_quiz=True)}
+    - type: field
+      name: show_progress
+      properties: {label: Show progress bar}
+    - type: field
+      name: paginate_by_section
+    - type: field
+      name: randomize_questions
+      properties: {label: Randomize question order}
+    - type: field
+      name: results_shared
+      properties: {label: Share results publicly}
+    - type: field
+      name: time_limit
+      properties: {suffix: ' min'}
+    - type: field
+      name: question_count
+      properties:
+        placeholder: Every question
+    - type: field
+      name: company
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: title
+        properties: {size: xl, nolabel: true, placeholder: Survey title, required: true}
+      - type: field
+        name: description
+        properties: {nolabel: true, placeholder: Short description shown in listings…, rows: 1}
+  - type: tabs
+    content:
+    - type: tab
+      title: Questions
+      anchor: questions
+      properties:
+        icon: CircleHelp
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: questions
+            properties:
+              editable: modal
+              create: true
+              view: survey_question_list_view
+              ctx:
+                form_identifier: survey_question_form_view
+                default_survey: id
+    - type: tab
+      title: Scoring
+      anchor: scoring
+      properties: {icon: Trophy, visible: Q(is_quiz=True)}
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          title: Grading
+          anchor: grading
+          content:
+          - type: field
+            name: scoring_mode
+            properties: {label: Scoring Mode}
+          - type: field
+            name: passing_score
+        - type: column
+          span: 6
+          title: Certification
+          anchor: certification
+          content:
+          - type: field
+            name: is_certification
+            properties: {label: Issue a certificate on pass}
+          - type: field
+            name: certificate_report
+            properties: {visible: Q(is_certification=True)}
+    - type: tab
+      title: Welcome & Thanks
+      anchor: messaging
+      properties:
+        icon: Smile
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          title: Introduction
+          anchor: introduction
+          content:
+          - type: field
+            name: intro_text
+            properties: {nolabel: true, rows: 4, placeholder: Shown before the first question…}
+        - type: column
+          span: 6
+          title: Thank-You
+          anchor: thank_you
+          content:
+          - type: field
+            name: thank_you_text
+            properties: {nolabel: true, rows: 4, placeholder: Shown after submission…}
+    - type: tab
+      title: Invitations
+      anchor: invitations
+      properties: {icon: Send, visible: Q(access_mode='Invited only')}
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: invites
+            properties:
+              editable: true
+              create: true
+              view: survey_invite_list_view
+              ctx:
+                form_identifier: survey_invite_form_view
+
+# ============================================================================
+# SurveyQuestion — embedded list + full editor form
+# ============================================================================
+- data_type: UiView
+  name: survey_question_list_view
+  identifier: survey_question_list_view
+  type: List
+  model: SurveyQuestion
+  arch:
+  - editable: true
+    reorderable: sequence
+    sectionAndNote: title
+    sectionsOnly: true
+    content:
+    - type: field
+      name: display_type
+      properties: {visible: false}
+    - type: field
+      name: title
+      properties: {placeholder: Type your question…, fw: 600}
+    - type: field
+      name: question_type
+      properties: {widget: SelectCombo}
+    - type: field
+      name: required
+    - type: field
+      name: conditional
+      properties: {readonly: true}
+
+- data_type: UiView
+  name: survey_question_form_view
+  identifier: survey_question_form_view
+  type: Form
+  model: SurveyQuestion
+  arch:
+  - type: propertiesPanel
+    content:
+    - type: field
+      name: title
+      properties: {size: lg, nolabel: true, placeholder: Question text, required: true}
+    - type: field
+      name: description
+      properties: {nolabel: true, rows: 1, placeholder: Optional supporting text…}
+    - type: field
+      name: survey_is_quiz
+      properties: {visible: false}
+    - type: field
+      name: question_type
+    - type: field
+      name: required
+    - type: field
+      name: randomize_choices
+      properties:
+        visible: Q(question_type__in=['Single Choice', 'Multiple Choice', 'Dropdown', 'Ranking', 'Matrix'])
+    - type: field
+      name: hint
+    - type: field
+      name: placeholder
+  - type: tabs
+    content:
+    - type: tab
+      title: Choices
+      anchor: choices
+      properties:
+        icon: ListChecks
+        visible: Q(question_type__in=['Single Choice', 'Multiple Choice', 'Dropdown', 'Ranking', 'Matrix'])
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: choices
+            properties:
+              editable: true
+              create: true
+              view: survey_choice_list_view
+      - type: row
+        properties: {visible: Q(question_type='Matrix')}
+        content:
+        - type: column
+          span: 12
+          title: Matrix Rows
+          anchor: matrix_rows
+          content:
+          - type: field
+            name: matrix_rows
+            properties:
+              editable: true
+              create: true
+              view: survey_matrix_row_list_view
+    - type: tab
+      title: Scale
+      anchor: scale
+      properties: {icon: SlidersHorizontal, visible: Q(question_type='Scale')}
+      content:
+      - type: row
+        properties: {gutter: 12}
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: scale_min
+            properties: {label: Minimum}
+          - type: field
+            name: scale_max
+            properties: {label: Maximum}
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: scale_style
+            properties: {label: Style}
+    - type: tab
+      title: Validation
+      anchor: validation
+      properties:
+        icon: CircleCheck
+        visible: Q(question_type__in=['Short Text', 'Long Text', 'Number'])
+      content:
+      - type: row
+        properties: {gutter: 12}
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: validation_min
+            properties: {label: Min Value / Length}
+          - type: field
+            name: validation_max
+            properties: {label: Max Value / Length}
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: validation_regex
+            properties: {label: Pattern (regex)}
+    - type: tab
+      title: Scoring
+      anchor: scoring
+      properties:
+        icon: Trophy
+        visible: Q(survey_is_quiz=True)
+      content:
+      - type: row
+        properties: {gutter: 12}
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: is_scored
+            properties: {label: Score this question}
+          - type: field
+            name: points
+            properties: {visible: Q(is_scored=True)}
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: correct_answer
+            properties: {hint: For scored text/number questions., visible: Q(is_scored=True)}
+    - type: tab
+      title: Logic
+      anchor: logic
+      properties:
+        icon: GitBranch
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: conditional
+            properties: {label: Show only when a condition is met}
+      - type: row
+        properties: {gutter: 12, visible: Q(conditional=True)}
+        content:
+        - type: column
+          span: 4
+          content:
+          - type: field
+            name: trigger_question
+            properties: {label: When answer to}
+        - type: column
+          span: 4
+          content:
+          - type: field
+            name: trigger_operator
+        - type: column
+          span: 4
+          content:
+          - type: field
+            name: trigger_value
+
+- data_type: UiView
+  name: survey_choice_list_view
+  identifier: survey_choice_list_view
+  type: List
+  model: SurveyChoice
+  arch:
+  - editable: true
+    reorderable: sequence
+    content:
+    - type: field
+      name: label
+      properties: {label: Option, placeholder: Option text…, fw: 500}
+    - type: field
+      name: survey_is_quiz
+      properties: {visible: false}
+    - type: field
+      name: is_correct
+      properties: {label: Correct, visible: Q(survey_is_quiz=True)}
+    - type: field
+      name: points
+      properties: {visible: Q(survey_is_quiz=True)}
+
+- data_type: UiView
+  name: survey_matrix_row_list_view
+  identifier: survey_matrix_row_list_view
+  type: List
+  model: SurveyMatrixRow
+  arch:
+  - editable: true
+    reorderable: sequence
+    content:
+    - type: field
+      name: label
+      properties: {label: Row, placeholder: Row label…, fw: 500}
+
+# ============================================================================
+# SurveyResponse — list + read-only form (answers embedded)
+# ============================================================================
+- data_type: UiView
+  name: survey_response_list_view
+  identifier: survey_response_list_view
+  type: List
+  model: SurveyResponse
+  arch:
+  - content:
+    - type: field
+      name: respondent
+    - type: field
+      name: email
+      properties: {widget: Text}
+    - type: field
+      name: completed_at
+      properties: {widget: DatePickerInput, label: Completed}
+    - type: field
+      name: score_percentage
+      properties: {label: Score, suffix: '%'}
+    - type: field
+      name: is_passed
+      properties: {widget: Badge, label: Result, labels: {'true': Passed, 'false': Failed}, colors: {'true': green, 'false': red}}
+    - type: field
+      name: state
+      properties: {widget: Badge, colors: {In Progress: orange, Completed: green}}
+
+- data_type: UiView
+  name: survey_response_form_view
+  identifier: survey_response_form_view
+  type: Form
+  model: SurveyResponse
+  arch:
+  - type: statusbar
+    name: state
+    properties: {colors: {In Progress: orange, Completed: green}}
+  - type: propertiesPanel
+    content:
+    - type: column
+      title: Respondent
+      anchor: respondent
+      content:
+      - type: field
+        name: respondent
+        properties: {readonly: true}
+      - type: field
+        name: survey
+        properties: {readonly: true}
+    - type: column
+      title: Result
+      anchor: result
+      content:
+      - type: field
+        name: score
+        properties: {readonly: true}
+      - type: field
+        name: score_percentage
+        properties: {suffix: '%', readonly: true}
+      - type: field
+        name: is_passed
+        properties: {readonly: true}
+      - type: field
+        name: completed_at
+        properties: {widget: DatePickerInput, readonly: true}
+  - type: tabs
+    content:
+    - type: tab
+      title: Answers
+      anchor: answers
+      properties:
+        icon: MessageSquare
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: answers
+            properties:
+              editable: false
+              create: false
+              view: survey_answer_list_view
+
+- data_type: UiView
+  name: survey_response_pivot_view
+  identifier: survey_response_pivot_view
+  type: Pivot
+  model: SurveyResponse
+  arch:
+  - row_fields:
+    - field: survey
+    column_fields:
+    - field: completed_at
+      interval: month
+    measures:
+    - Count
+    - Average_of_score_percentage
+    heatmap: false
+
+- data_type: UiView
+  name: survey_response_chart_view
+  identifier: survey_response_chart_view
+  type: Chart
+  model: SurveyResponse
+  arch: []
+
+- data_type: UiView
+  name: survey_answer_list_view
+  identifier: survey_answer_list_view
+  type: List
+  model: SurveyAnswer
+  arch:
+  - content:
+    - type: field
+      name: question
+    - type: field
+      name: value_text
+      properties: {widget: Text, label: Text}
+    - type: field
+      name: value_number
+      properties: {widget: Text, label: Number}
+    - type: field
+      name: selected_choices
+      properties: {widget: MultiCombo, label: Selected}
+    - type: field
+      name: points_earned
+      properties: {label: Points}
+    - type: field
+      name: is_correct
+
+# ============================================================================
+# SurveyInvite — list + form
+# ============================================================================
+- data_type: UiView
+  name: survey_invite_list_view
+  identifier: survey_invite_list_view
+  type: List
+  model: SurveyInvite
+  arch:
+  - content:
+    - type: field
+      name: contact
+    - type: field
+      name: email
+      properties: {widget: Text}
+    - type: field
+      name: sent_at
+      properties: {widget: DatePickerInput, label: Sent}
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        colors: {Draft: gray, Sent: blue, Opened: cyan, Started: orange, Completed: green, Bounced: red}
+
+- data_type: UiView
+  name: survey_invite_form_view
+  identifier: survey_invite_form_view
+  type: Form
+  model: SurveyInvite
+  arch:
+  - type: statusbar
+    name: state
+    properties: {colors: {Draft: gray, Sent: blue, Opened: cyan, Started: orange, Completed: green, Bounced: red}}
+  # Revoking an invitation is archiving it — the record menu's Archive/Unarchive, not a
+  # toggle on the form. The ribbon shows where it stands; it does not set it.
+  - type: statusbar
+    name: active
+    properties:
+      labels: {'true': Active, 'false': Revoked}
+      colors: {'true': green, 'false': red}
+  - type: row
+    properties: {gutter: 12}
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: contact
+      - type: field
+        name: email
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: expires_at
+        properties: {widget: DatePickerInput}
+
+# One answer in a survey response, opened from the response. The value shown is the one the
+# question's type collects; a matrix or ranking answer is read on the response's own report.
+- data_type: UiView
+  name: survey_answer_form_view
+  identifier: survey_answer_form_view
+  type: Form
+  model: SurveyAnswer
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Answer
+      anchor: answer
+      content:
+      - {type: field, name: question, properties: {readonly: true}}
+      - type: field
+        name: value_number
+        properties:
+          readonly: true
+          visible: Q(question__question_type__in=['Number', 'Scale', 'NPS'])
+      - type: field
+        name: value_date
+        properties:
+          readonly: true
+          visible: Q(question__question_type__in=['Date', 'Datetime'])
+      - type: field
+        name: selected_choices
+        properties:
+          readonly: true
+          visible: Q(question__question_type__in=['Single Choice', 'Multiple Choice', 'Dropdown'])
+      - type: field
+        name: file
+        properties:
+          readonly: true
+          visible: Q(question__question_type='File Upload')
+    - type: column
+      span: 6
+      title: Scoring
+      anchor: scoring
+      content:
+      - {type: field, name: skipped, properties: {readonly: true}}
+      - {type: field, name: points_earned, properties: {readonly: true}}
+      - {type: field, name: is_correct, properties: {readonly: true}}
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: value_text
+        properties:
+          readonly: true
+          visible: Q(question__question_type__in=['Short Text', 'Long Text'])

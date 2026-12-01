@@ -18,7 +18,11 @@
         title: Accounting
         properties:
           icon: Calculator
-          groups: [invoicing_admin]
+          # No `groups:` here on purpose. This modifies a tab INVOICING owns, and a bare list
+          # assigns rather than contributes — it would replace whatever the tab carries, silently
+          # dropping any group another module added with `["add", …]`, last-writer-wins and no error.
+          # Invoicing already gates the tab on invoicing_admin, and `modify` deep-merges
+          # properties, so saying nothing keeps that gate and clobbers nothing.
 
     # Accounting-specific setting panels, inserted just before the Setup links
     # panel so the link list stays at the bottom of the tab.
@@ -38,19 +42,13 @@
           content:
           - type: field
             name: fiscal_lock_date
-            properties:
-              widget: DatePickerInput
-              nolabel: true
         - type: settingsRow
           properties:
             label: Tax Lock Date
-            description: Prevent posting entries that affect tax returns on or before this date
+            description: Refuse posting or cancelling entries with tax lines on or before this date, so a filed return stays as filed
           content:
           - type: field
             name: tax_lock_date
-            properties:
-              widget: DatePickerInput
-              nolabel: true
     - action: add
       target:
         anchor: invoicing_setup_links
@@ -58,38 +56,100 @@
       value:
         type: settingsPanel
         properties:
-          title: Features
+          title: Bank & Reconciliation
         content:
         - type: settingsRow
           properties:
-            label: Fixed Assets
-            description: Track fixed assets and post depreciation to the general ledger (installs the Fixed Assets module)
+            label: Outstanding Receipts/Payments
+            description: Post payments to a per-journal in-transit account first; bank reconciliation then moves them to the Bank account and books any bank fee or exchange difference
           content:
           - type: field
-            name: accounting_use_assets
-            properties:
-              widget: Switch
-              nolabel: true
+            name: use_outstanding_accounts
         - type: settingsRow
           properties:
-            label: Cost Centers
-            description: Tag journal items with cost/profit centers to track profitability (installs the Cost Centers module)
+            label: Follow-Up Responsible
+            description: Who chases overdue payments — follow-up activities are assigned to this person, whoever triggers them, unless the customer has its own responsible
           content:
           - type: field
-            name: accounting_use_cost_centers
+            name: followup_responsible
             properties:
-              widget: Switch
-              nolabel: true
-        - type: settingsRow
-          properties:
-            label: Budgets
-            description: Plan budgets per cost center and track planned vs actual (installs the Budgets module)
-          content:
-          - type: field
-            name: accounting_use_budgets
-            properties:
-              widget: Switch
-              nolabel: true
+              # Not a resolver: it falls back to whoever is RUNNING the follow-up (else
+              # the System user), which is runtime context, not a record a settings
+              # screen can name in advance.
+              placeholder: Whoever runs the follow-up
+    # Route the accounting capability toggles into the tab's single 'Features' panel
+    # (invoicing_features, owned by the base Invoicing view) under an 'Accounting' divider —
+    # one Features panel per tab, sub-grouped with settingsDivider (F1).
+    - action: add
+      target:
+        anchor: invoicing_features
+      position: inside
+      value:
+        type: settingsDivider
+        properties:
+          title: Accounting
+    - action: add
+      target:
+        anchor: invoicing_features
+      position: inside
+      value:
+        type: settingsRow
+        properties:
+          label: Fixed Assets
+          description: Track fixed assets and post depreciation to the general ledger (installs the Fixed Assets module)
+        content:
+        - type: field
+          name: accounting_use_assets
+    # No Dimensions row here: `cost_center` is a free module and its toggle already
+    # ships on the Invoicing tab (enable_dimensions) in this same Features panel.
+    - action: add
+      target:
+        anchor: invoicing_features
+      position: inside
+      value:
+        type: settingsRow
+        properties:
+          label: Budgets
+          description: Plan budgets per department, project or other dimension value and track planned vs actual (installs the Budgets module)
+        content:
+        - type: field
+          name: accounting_use_budgets
+    - action: add
+      target:
+        anchor: invoicing_features
+      position: inside
+      value:
+        type: settingsRow
+        properties:
+          label: SEPA Credit Transfers
+          description: Pay vendors in euros with a SEPA credit-transfer file (installs the SEPA Credit Transfer module)
+        content:
+        - type: field
+          name: accounting_use_sepa
+    - action: add
+      target:
+        anchor: invoicing_features
+      position: inside
+      value:
+        type: settingsRow
+        properties:
+          label: ACH Payments (NACHA)
+          description: Pay US vendors by ACH with a NACHA file uploaded to your bank (installs the ACH Payments module)
+        content:
+        - type: field
+          name: accounting_use_nacha
+    - action: add
+      target:
+        anchor: invoicing_features
+      position: inside
+      value:
+        type: settingsRow
+        properties:
+          label: Check Printing
+          description: Print vendor checks and send Positive Pay files to your bank (installs the Check Printing module)
+        content:
+        - type: field
+          name: accounting_use_checks
 
     # Fold the accounting master-data shortcuts into the shared Setup panel.
     - action: add

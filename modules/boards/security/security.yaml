@@ -1,0 +1,179 @@
+- data_type: Group
+  name: User
+  identifier: boards_user_group
+  description: "Create boards, invent their columns and labels, and work the cards on them."
+  category: Boards
+  implied_groups:
+  - - link
+    - core_internal
+- data_type: Group
+  name: Manager
+  identifier: boards_manager_group
+  description: "Everything a boards user can do, plus delete boards and cards, open every board, and change the app's configuration."
+  category: Boards
+  implied_groups:
+  - - link
+    - boards_user_group
+- data_type: Group
+  identifier: core_admin
+  description: "Full system administrator: configures all settings, reference data, mail, sequences, modules, views, security and multi-company."
+  implied_groups:
+  - - link
+    - boards_manager_group
+
+# --- Board -------------------------------------------------------------------
+# Delete is granted to the ordinary user because a board is a lightweight thing someone
+# starts for themselves — throwing one away is ordinary use, not an administrative act. The
+# visibility rule below scopes it, so it only ever reaches a board they can already open.
+- data_type: ModelAccess
+  name: Board Access (User)
+  identifier: board_user_access
+  model: Board
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: boards_user_group
+- data_type: ModelAccess
+  name: Board Access (Manager)
+  identifier: board_manager_access
+  model: Board
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: boards_manager_group
+
+# A private board is only private if the rule says so. Team boards are open to every
+# internal user by design — that is what the visibility choice means — and the creator is
+# included so a board does not vanish from its own author's list before they have added
+# anyone to it.
+- data_type: RecordRule
+  name: 'Board: Visible To Me (User)'
+  identifier: board_visibility_rule
+  model: Board
+  groups:
+  - - set
+    - - boards_user_group
+  rule: Q(visibility__eq='Team') | Q(owner__id__eq=uid) | Q(members__id__eq=uid) | Q(created_by__id__eq=uid)
+  read_perm: true
+  write_perm: true
+  create_perm: false
+  delete_perm: true
+- data_type: RecordRule
+  name: 'Board: All (Manager)'
+  identifier: board_all_rule
+  model: Board
+  groups:
+  - - set
+    - - boards_manager_group
+  rule: Q(id__gte=0)
+  read_perm: true
+  write_perm: true
+  create_perm: false
+  delete_perm: true
+
+# --- Columns, labels and cards -----------------------------------------------
+# All three inherit their board's visibility through the same relation, so a private
+# board's columns, labels and cards cannot be read around the board itself.
+- data_type: ModelAccess
+  name: BoardColumn Access (User)
+  identifier: board_column_user_access
+  model: BoardColumn
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: boards_user_group
+- data_type: RecordRule
+  name: 'Column: Visible Board (User)'
+  identifier: board_column_visibility_rule
+  model: BoardColumn
+  groups:
+  - - set
+    - - boards_user_group
+  rule: Q(board__visibility__eq='Team') | Q(board__owner__id__eq=uid) | Q(board__members__id__eq=uid) | Q(board__created_by__id__eq=uid)
+  read_perm: true
+  write_perm: true
+  create_perm: false
+  delete_perm: true
+- data_type: RecordRule
+  name: 'Column: All (Manager)'
+  identifier: board_column_all_rule
+  model: BoardColumn
+  groups:
+  - - set
+    - - boards_manager_group
+  rule: Q(id__gte=0)
+  read_perm: true
+  write_perm: true
+  create_perm: false
+  delete_perm: true
+
+- data_type: ModelAccess
+  name: BoardLabel Access (User)
+  identifier: board_label_user_access
+  model: BoardLabel
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: boards_user_group
+- data_type: RecordRule
+  name: 'Label: Visible Board (User)'
+  identifier: board_label_visibility_rule
+  model: BoardLabel
+  groups:
+  - - set
+    - - boards_user_group
+  rule: Q(board__visibility__eq='Team') | Q(board__owner__id__eq=uid) | Q(board__members__id__eq=uid) | Q(board__created_by__id__eq=uid)
+  read_perm: true
+  write_perm: true
+  create_perm: false
+  delete_perm: true
+
+# Delete is the ordinary user's, as it is for the board itself: a card is a note someone
+# put on a board, and throwing one away is using the board, not administering it. The
+# visibility rule below scopes it to cards on a board they can already open.
+- data_type: ModelAccess
+  name: BoardCard Access (User)
+  identifier: board_card_user_access
+  model: BoardCard
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: boards_user_group
+- data_type: ModelAccess
+  name: BoardCard Access (Manager)
+  identifier: board_card_manager_access
+  model: BoardCard
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: boards_manager_group
+- data_type: RecordRule
+  name: 'Card: Visible Board (User)'
+  identifier: board_card_visibility_rule
+  model: BoardCard
+  groups:
+  - - set
+    - - boards_user_group
+  rule: Q(board__visibility__eq='Team') | Q(board__owner__id__eq=uid) | Q(board__members__id__eq=uid) | Q(board__created_by__id__eq=uid)
+  read_perm: true
+  write_perm: true
+  create_perm: false
+  delete_perm: true
+- data_type: RecordRule
+  name: 'Card: All (Manager)'
+  identifier: board_card_all_rule
+  model: BoardCard
+  groups:
+  - - set
+    - - boards_manager_group
+  rule: Q(id__gte=0)
+  read_perm: true
+  write_perm: true
+  create_perm: false
+  delete_perm: true

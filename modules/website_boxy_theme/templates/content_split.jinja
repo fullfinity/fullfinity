@@ -1,0 +1,40 @@
+{#- Boxy: Content split — image five columns, prose seven, rule between.
+
+    The mirror of the split hero and deliberately weighted the other way round: here the
+    picture leads at five columns and the prose runs at seven in a comfortable measure, with
+    the same 2px rule between them. Sharing the construction with the hero is the point — a
+    page that opens with a ruled asymmetric split and then repeats it reads as one design.
+
+    `content` is richtext authored in the page builder and is emitted with `| sanitize_html`, exactly
+    as the base template does — escaping it would print the user's own markup at them.
+    Vocabulary is the base module's: heading, content, image, image_alt, image_position,
+    button_text, button_link. -#}
+{%- set image_left = settings.image_position != 'right' -%}
+
+<section class="section-content">
+    <div class="container">
+        <div class="row g-0 bx-split-row{% if not image_left %} flex-lg-row-reverse{% endif %}">
+            <div class="col-lg-5 bx-split-figure">
+                {% if settings.image %}
+                <img src="{{ settings.image }}" alt="{{ t(settings.image_alt or settings.heading or '') }}" class="bx-split-image">
+                {% endif %}
+            </div>
+
+            <div class="col-lg-7 bx-split-copy{% if image_left %} bx-split-copy-right{% endif %}">
+                {% if settings.heading %}
+                <h2 class="bx-split-heading bx-split-heading-sm">{{ t(settings.heading) }}</h2>
+                {% endif %}
+
+                {% if settings.content %}
+                <div class="bx-prose">{{ settings.content | sanitize_html }}</div>
+                {% endif %}
+
+                {% if settings.button_text %}
+                <div class="bx-split-actions">
+                    <a href="{{ settings.button_link or '#' }}" class="btn btn-primary">{{ t(settings.button_text) }}</a>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</section>

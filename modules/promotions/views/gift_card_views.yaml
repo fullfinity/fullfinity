@@ -1,0 +1,294 @@
+# Gift cards: stored value that pays for an order. Separate from Promotion — a card is
+# not a rule that reduces a price, it is money already paid in.
+- data_type: UiView
+  name: gift_card_list_view
+  identifier: gift_card_list_view
+  type: List
+  model: GiftCard
+  arch:
+  - content:
+    - type: field
+      name: code
+      properties:
+        widget: Text
+        fw: 600
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        colors:
+          Draft: gray
+          Active: green
+          Depleted: orange
+          Expired: red
+          Cancelled: red
+    - type: field
+      name: current_balance
+    - type: field
+      name: initial_balance
+    - type: field
+      name: recipient
+    - type: field
+      name: date_end
+      properties:
+        label: Expires
+- data_type: UiView
+  name: gift_card_form_view
+  identifier: gift_card_form_view
+  type: Form
+  model: GiftCard
+  arch:
+  - type: actionButton
+    anchor: action_activate
+    properties:
+      icon: Check
+      method: action_activate
+      visible: Q(state='Draft')
+      primary: true
+      hint: Click on Activate to make this card spendable.
+      # A card holds money: activating or voiding one writes it, which only a Sales
+      # Manager may do. Sales users and the storefront manager read cards here.
+      groups: [sales_manager_group]
+  - type: actionButton
+    anchor: action_cancel
+    properties:
+      label: Void
+      icon: X
+      color: red
+      method: action_cancel
+      visible: Q(state__in=['Draft', 'Active'])
+      hint: Click on Void to stop this card being spent.
+      groups: [sales_manager_group]
+  - type: linkButton
+    name: transaction_count
+    properties:
+      label: Transactions
+      icon: ArrowLeftRight
+      method: action_view_transactions
+      visible: Q(transaction_count__gt=0)
+  - type: statusbar
+    name: state
+    properties:
+      colors:
+        Draft: gray
+        Active: green
+        Depleted: orange
+        Expired: red
+        Cancelled: red
+  - type: propertiesPanel
+    content:
+    - type: field
+      name: code
+      properties:
+        size: lg
+        nolabel: true
+        required: true
+        placeholder: Card number
+    - type: field
+      name: name
+      properties:
+        placeholder: Internal description
+    # Set by whatever made the card (a sale, a loyalty redemption); a card made here is Issued.
+    - type: field
+      name: source
+      properties:
+        readonly: true
+    - type: field
+      name: redeemed_points
+      properties:
+        readonly: true
+        visible: Q(source='Loyalty Redemption')
+    - type: field
+      name: currency
+      properties:
+        visible_setting: Q(enable_multi_currency=True)
+    - type: field
+      name: company
+    - type: column
+      title: Validity
+      anchor: validity
+      content:
+      - type: field
+        name: date_start
+        properties:
+          label: Valid From
+      - type: field
+        name: date_end
+        properties:
+          label: Valid Until
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Balance
+      anchor: balance
+      content:
+      - type: field
+        name: initial_balance
+      - type: field
+        name: current_balance
+        properties:
+          readonly: true
+    - type: column
+      span: 6
+      title: Held By
+      anchor: held_by
+      content:
+      - type: field
+        name: purchaser
+      - type: field
+        name: recipient
+      - type: field
+        name: recipient_email
+  # No tab strip: the message is one field and the source only exists on a card that was
+  # sold, so tabs would collapse to a single labelled box most of the time.
+  - type: row
+    content:
+    - type: column
+      span: 12
+      title: Gift Message
+      anchor: gift_message
+      content:
+      - type: field
+        name: recipient_message
+        properties:
+          nolabel: true
+          placeholder: A note that travels with the card
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Sold On
+      anchor: source
+      properties:
+        visible: Q(source_order__isnull=False)
+      content:
+      - type: field
+        name: source_order
+        properties:
+          label: Order
+          readonly: true
+      - type: field
+        name: source_line
+        properties:
+          label: Order Line
+          readonly: true
+- data_type: UiView
+  name: gift_card_search_view
+  identifier: gift_card_search_view
+  type: Search
+  model: GiftCard
+  arch:
+  - type: filter
+    identifier: gift_cards_active
+    description: Active
+    filter: Q(state='Active')
+  - type: filter
+    identifier: gift_cards_depleted
+    description: Depleted
+    filter: Q(state='Depleted')
+  - type: filter
+    identifier: gift_cards_expired
+    description: Expired
+    filter: Q(state='Expired') | Q(date_end__lt=D('today'))
+  - type: group
+    identifier: gift_card_group_state
+    name: state
+    description: Status
+- data_type: UiView
+  name: gift_card_transaction_list_view
+  identifier: gift_card_transaction_list_view
+  type: List
+  model: GiftCardTransaction
+  arch:
+  - content:
+    - type: field
+      name: created_date
+    - type: field
+      name: transaction_type
+      properties:
+        widget: Badge
+        colors:
+          Initial: blue
+          Usage: orange
+          Reload: green
+          Refund: teal
+          Adjustment: gray
+          Expiry: red
+    - type: field
+      name: amount
+    - type: field
+      name: order
+    - type: field
+      name: description
+      properties:
+        widget: Text
+
+- data_type: UiView
+  name: gift_card_transaction_search_view
+  identifier: gift_card_transaction_search_view
+  type: Search
+  model: GiftCardTransaction
+  arch:
+  - type: group
+    identifier: promotions_gift_card_tx_group_type
+    name: transaction_type
+    description: Type
+  - type: group
+    identifier: promotions_gift_card_tx_group_gift_card
+    name: gift_card
+    description: Gift Card
+  - type: group
+    identifier: promotions_gift_card_tx_group_date
+    name: created_date
+    description: Date
+  - type: browsepanel
+    name: transaction_type
+    description: Type
+
+- data_type: UiView
+  name: gift_card_transaction_form_view
+  identifier: gift_card_transaction_form_view
+  type: Form
+  model: GiftCardTransaction
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Transaction
+      anchor: transaction
+      content:
+      - type: field
+        name: gift_card
+        properties:
+          readonly: true
+      - type: field
+        name: transaction_type
+        properties:
+          readonly: true
+      - type: field
+        name: amount
+        properties:
+          readonly: true
+      - type: field
+        name: currency
+        properties:
+          visible: false
+    - type: column
+      span: 6
+      title: Source
+      anchor: source
+      content:
+      - type: field
+        name: order
+        properties:
+          readonly: true
+      - type: field
+        name: created_date
+        properties:
+          readonly: true
+      - type: field
+        name: description
+        properties:
+          readonly: true

@@ -1,19 +1,32 @@
-{#
-  Blog Post Template - Content Only
-
-  This template renders only the blog post content.
-  The website's base template provides navbar, footer, theme, etc.
-#}
+{# Blog Post Template - Content Only. Renders only the blog post content; the website's base template provides navbar, footer, theme, etc. #}
 
 <!-- Post Header -->
 <section class="py-5 bg-light">
   <div class="container">
     <div class="row">
       <div class="col-lg-8">
+        {# A post the public cannot reach says so above its own title. It rides INSIDE the
+           header band rather than in a section of its own: a standalone section brings the
+           gap between two sections with it, which read as a hole punched in the page above
+           the article. #}
+        {% if post.status != 'Published' %}
+        <div class="alert alert-warning d-flex align-items-center mb-4" role="status">
+          <i class="bi bi-eye-slash-fill me-2"></i>
+          <div>
+            {% if post.status == 'Archived' %}
+            <strong>{{ t('Archived') }}</strong>
+            &mdash; {{ t('This post has been retired. Visitors cannot see it, and it is left out of the blog listing.') }}
+            {% else %}
+            <strong>{{ t('Draft') }}</strong>
+            &mdash; {{ t('Only people who can edit this website can see this post. Publish it to make it visible to visitors.') }}
+            {% endif %}
+          </div>
+        </div>
+        {% endif %}
         <nav aria-label="breadcrumb">
           <ol class="breadcrumb mb-2">
-            <li class="breadcrumb-item"><a href="/">Home</a></li>
-            <li class="breadcrumb-item"><a href="/blog">Blog</a></li>
+            <li class="breadcrumb-item"><a href="/">{{ t('Home') }}</a></li>
+            <li class="breadcrumb-item"><a href="/blog">{{ t('Blog') }}</a></li>
             {% if post.category %}
             <li class="breadcrumb-item"><a href="/blog/category/{{ post.category.slug }}">{{ post.category.name }}</a></li>
             {% endif %}
@@ -37,12 +50,12 @@
           {% endif %}
           {% if post.published_date %}
           <span class="me-4">
-            <i class="bi bi-calendar3 me-1"></i>{{ post.published_date.strftime('%B %d, %Y') }}
+            <i class="bi bi-calendar3 me-1"></i>{{ post.published_date|date }}
           </span>
           {% endif %}
           {% if post.view_count %}
           <span>
-            <i class="bi bi-eye me-1"></i>{{ post.view_count }} views
+            <i class="bi bi-eye me-1"></i>{{ post.view_count }} {{ t('views') }}
           </span>
           {% endif %}
         </div>
@@ -53,13 +66,20 @@
 
 <!-- Featured Image -->
 {% if post.featured_image %}
-<section class="py-0">
+{# `py-0` sat the image flush against the title band above it, so the photograph read as part
+   of the header rather than as the top of the article. The gap below stays at zero because
+   the body section underneath brings its own. #}
+<section class="pt-4 pb-0">
   <div class="container">
     <div class="row">
       <div class="col-lg-8">
-        <img src="/filestore/view/{{ post.featured_image }}"
+        {# The post's LCP element — eager and high-priority, never lazy. #}
+        <img src="{{ post.featured_image|image(1024) }}"
+             srcset="{{ post.featured_image|image_srcset(512, 1024) }}"
+             sizes="(max-width: 991px) 100vw, 66vw"
              class="img-fluid rounded shadow-sm w-100"
              alt="{{ post.title }}"
+             fetchpriority="high" decoding="async"
              style="max-height: 500px; object-fit: cover;">
       </div>
     </div>
@@ -72,31 +92,35 @@
   <div class="container">
     <div class="row">
       <!-- Main Content -->
-      <div class="col-lg-8">
-        <article class="blog-post-content">
+      <div class="{% if blog_show_sidebar %}col-lg-8{% else %}col-lg-10 mx-auto{% endif %}">
+        {# data-sections-root: a post's body IS its sections, so the builder must drop a
+           newly added one in HERE — appending to <main> would preview it below the tags,
+           the share row and the sidebar, in a place it will never be once saved. #}
+        <article class="blog-post-content" data-sections-root>
           {{ post_content | safe }}
         </article>
 
         <!-- Tags -->
-        {% if post.tags %}
+        {% if post.tags and blog_show_tags %}
         <div class="mt-4 pt-4 border-top">
-          <h6 class="text-muted mb-3">Tags</h6>
+          <h6 class="text-muted mb-3">{{ t('Tags') }}</h6>
           <div class="d-flex flex-wrap gap-2">
             {% for tag in post.tags %}
-            <span class="badge bg-secondary-subtle text-secondary">{{ tag.name }}</span>
+            <span class="badge bg-secondary-subtle text-secondary-emphasis">{{ tag.name }}</span>
             {% endfor %}
           </div>
         </div>
         {% endif %}
 
         <!-- Share -->
+        {% if blog_show_share %}
         <div class="mt-4 pt-4 border-top">
-          <h6 class="text-muted mb-3">Share this post</h6>
+          <h6 class="text-muted mb-3">{{ t('Share this post') }}</h6>
           <div class="d-flex gap-2">
-            <a href="https://twitter.com/intent/tweet?url={{ request_url }}&text={{ post.title }}"
+            <a href="https://x.com/intent/post?url={{ request_url }}&text={{ post.title }}"
                target="_blank"
                class="btn btn-outline-secondary btn-sm">
-              <i class="bi bi-twitter"></i> Twitter
+              <i class="bi bi-twitter-x"></i> {{ t('X') }}
             </a>
             <a href="https://www.linkedin.com/shareArticle?mini=true&url={{ request_url }}&title={{ post.title }}"
                target="_blank"
@@ -106,23 +130,19 @@
             <a href="https://www.facebook.com/sharer/sharer.php?u={{ request_url }}"
                target="_blank"
                class="btn btn-outline-secondary btn-sm">
-              <i class="bi bi-facebook"></i> Facebook
+              <i class="bi bi-facebook"></i> {{ t('Facebook') }}
             </a>
           </div>
         </div>
+        {% endif %}
 
         <!-- Comments -->
+        {% if blog_show_comments %}
         <div id="comments" class="mt-5 pt-4 border-top">
           <h5 class="fw-bold mb-4">
-            <i class="bi bi-chat-left-text me-2"></i>Comments
+            <i class="bi bi-chat-left-text me-2"></i>{{ t('Comments') }}
             {% if comments %}<span class="text-muted">({{ comments|length }})</span>{% endif %}
           </h5>
-
-          {% if comment_status == 'pending' %}
-          <div class="alert alert-success">Thanks! Your comment was submitted and is awaiting moderation.</div>
-          {% elif comment_status == 'error' %}
-          <div class="alert alert-danger">Sorry, your comment could not be submitted. Please provide your name and a message.</div>
-          {% endif %}
 
           {% if comments %}
           <div class="mb-4">
@@ -136,7 +156,7 @@
               <div class="ms-3">
                 <h6 class="mb-1 fw-bold">{{ comment.author_name }}</h6>
                 {% if comment.created_date %}
-                <small class="text-muted d-block mb-1">{{ comment.created_date.strftime('%B %d, %Y') }}</small>
+                <small class="text-muted d-block mb-1">{{ comment.created_date|date }}</small>
                 {% endif %}
                 <p class="mb-0">{{ comment.content }}</p>
               </div>
@@ -144,46 +164,63 @@
             {% endfor %}
           </div>
           {% else %}
-          <p class="text-muted">Be the first to comment.</p>
+          <p class="text-muted">{{ t('Be the first to comment.') }}</p>
           {% endif %}
 
-          <h6 class="fw-bold mt-4 mb-3">Leave a comment</h6>
-          <form method="post" action="/blog/{{ post.slug }}/comment">
+          <h6 class="fw-bold mt-4 mb-3">{{ t('Leave a comment') }}</h6>
+          <form method="post" action="/blog/{{ post.slug }}/comment" id="blog-comment-form">
             <div class="row g-2 mb-2">
               <div class="col-md-6">
-                <input type="text" name="author_name" class="form-control" placeholder="Your name" required>
+                <input type="text" name="author_name" class="form-control" placeholder="{{ t('Your name') }}" required>
               </div>
               <div class="col-md-6">
-                <input type="email" name="author_email" class="form-control" placeholder="Email (optional)">
+                <input type="email" name="author_email" class="form-control" placeholder="{{ t('Email (optional)') }}">
               </div>
             </div>
             <div class="mb-2">
-              <textarea name="content" class="form-control" rows="4" placeholder="Your comment" required></textarea>
+              <textarea name="content" class="form-control" rows="4" placeholder="{{ t('Your comment') }}" required></textarea>
             </div>
             <button type="submit" class="btn btn-primary">
-              <i class="bi bi-send me-1"></i>Post Comment
+              <i class="bi bi-send me-1"></i>{{ t('Post Comment') }}
             </button>
-            <small class="text-muted d-block mt-2">Comments are reviewed before they appear.</small>
+            <small class="text-muted d-block mt-2">{{ t('Comments are reviewed before they appear.') }}</small>
           </form>
+          <script>
+            // The server requires a single-use proof of work per comment; the shared solver
+            // adds it to the form as a hidden `altcha` field.
+            document.addEventListener('DOMContentLoaded', function () {
+              var form = document.getElementById('blog-comment-form');
+              if (form && window.FullfinityAltcha) window.FullfinityAltcha.attach(form);
+            });
+          </script>
         </div>
+        {% endif %}
 
         <!-- Related Posts -->
         {% if related_posts %}
         <div class="mt-5 pt-4 border-top">
-          <h4 class="fw-bold mb-4">Related Posts</h4>
+          <h4 class="fw-bold mb-4">{{ t('Related Posts') }}</h4>
           <div class="row g-4">
             {% for related in related_posts %}
             <div class="col-md-4">
               <article class="card h-100 border-0 shadow-sm">
                 {% if related.featured_image %}
                 <a href="/blog/{{ related.slug }}">
-                  <img src="/filestore/view/{{ related.featured_image }}"
+                  <img src="{{ related.featured_image|image(256) }}"
+                       srcset="{{ related.featured_image|image_srcset(256, 512) }}"
+                       sizes="(max-width: 767px) 100vw, 22vw"
                        class="card-img-top"
                        alt="{{ related.title }}"
+                       loading="lazy" decoding="async"
                        style="height: 120px; object-fit: cover;">
                 </a>
                 {% endif %}
                 <div class="card-body">
+                  {% if related.status != 'Published' %}
+                  <span class="badge bg-warning-subtle text-warning-emphasis mb-2">
+                    <i class="bi bi-pencil-square me-1"></i>{{ t('Draft') }}
+                  </span>
+                  {% endif %}
                   <h6 class="card-title">
                     <a href="/blog/{{ related.slug }}" class="text-decoration-none text-dark">
                       {{ related.title }}
@@ -199,12 +236,13 @@
       </div>
 
       <!-- Sidebar -->
+      {% if blog_show_sidebar %}
       <div class="col-lg-4">
         <!-- Categories -->
-        {% if categories %}
+        {% if categories and blog_show_categories %}
         <div class="card border-0 shadow-sm mb-4">
           <div class="card-body">
-            <h5 class="card-title fw-bold mb-3">Categories</h5>
+            <h5 class="card-title fw-bold mb-3">{{ t('Categories') }}</h5>
             <ul class="list-unstyled mb-0">
               {% for category in categories %}
               <li class="mb-2">
@@ -212,7 +250,7 @@
                    class="text-decoration-none d-flex justify-content-between align-items-center {% if post.category and post.category.id == category.id %}fw-bold text-primary{% else %}text-dark{% endif %}">
                   {{ category.name }}
                   {% if category.post_count %}
-                  <span class="badge bg-secondary-subtle text-secondary">{{ category.post_count }}</span>
+                  <span class="badge bg-secondary-subtle text-secondary-emphasis">{{ category.post_count }}</span>
                   {% endif %}
                 </a>
               </li>
@@ -226,16 +264,21 @@
         {% if recent_posts %}
         <div class="card border-0 shadow-sm">
           <div class="card-body">
-            <h5 class="card-title fw-bold mb-3">Recent Posts</h5>
+            <h5 class="card-title fw-bold mb-3">{{ t('Recent Posts') }}</h5>
             <ul class="list-unstyled mb-0">
               {% for recent in recent_posts %}
               <li class="{% if not loop.last %}mb-3 pb-3 border-bottom{% endif %}">
                 <a href="/blog/{{ recent.slug }}" class="text-decoration-none text-dark">
-                  <h6 class="mb-1">{{ recent.title }}</h6>
+                  <h6 class="mb-1">
+                    {% if recent.status != 'Published' %}
+                    <span class="badge bg-warning-subtle text-warning-emphasis align-middle me-1">{{ t('Draft') }}</span>
+                    {% endif %}
+                    {{ recent.title }}
+                  </h6>
                 </a>
                 {% if recent.published_date %}
                 <small class="text-muted">
-                  <i class="bi bi-calendar3 me-1"></i>{{ recent.published_date.strftime('%b %d, %Y') }}
+                  <i class="bi bi-calendar3 me-1"></i>{{ recent.published_date|date }}
                 </small>
                 {% endif %}
               </li>
@@ -245,6 +288,37 @@
         </div>
         {% endif %}
       </div>
+      {% endif %}
     </div>
   </div>
 </section>
+
+<style>
+  /* A post's body is page-builder SECTIONS, and a section is built to own the full page:
+     its own `.container`, its own centred `.col-lg-8`. Rendered here it is already inside
+     the article column, so those wrappers apply a second time — the body came out narrower
+     than the title above it and indented away from the breadcrumb, which reads as a broken
+     margin rather than as a design.
+
+     So inside the article, a section's page-level scaffolding is neutralised: the container
+     stops constraining and padding, the grid stops guttering, and the column stops being a
+     column. The section's own vertical rhythm is kept — it is what separates one section
+     from the next when a post has several. */
+  .blog-post-content .container,
+  .blog-post-content .container-fluid,
+  .blog-post-content .container-lg,
+  .blog-post-content .container-xl {
+    max-width: none;
+    padding-inline: 0;
+    width: 100%;
+  }
+  .blog-post-content .row { --bs-gutter-x: 0; margin-inline: 0; }
+  .blog-post-content [class*="col-"] {
+    flex: 0 0 100%;
+    max-width: 100%;
+    padding-inline: 0;
+  }
+  /* The first section sits directly under the post header, which already provides the gap. */
+  .blog-post-content > *:first-child > section:first-child,
+  .blog-post-content > section:first-child { padding-top: 0; }
+</style>

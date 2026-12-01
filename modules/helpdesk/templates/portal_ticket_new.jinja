@@ -1,0 +1,32 @@
+{# Portal "New Ticket" form — the only door into the helpdesk for a customer.
+
+   The form is an ISLAND (`HelpdeskTicketForm`), not an HTML form post. The page is served
+   to a signed-in customer by us, so there is no audience without JavaScript to design for,
+   and the island gives inline validation plus a rejection that keeps what they typed
+   without a round trip. Everything it needs arrives as props from `_ticket_form_context`,
+   already translated — `t()` runs here, never in the browser. #}
+
+<div data-anchor="helpdesk_portal_welcome" class="portal-welcome">
+  <h1 class="portal-title">{{ t('New Support Request') }}</h1>
+  <p class="portal-subtitle">{{ t("Tell us what's going on and we'll reply on this ticket.") }}</p>
+</div>
+
+{# BOTH wrappers are load-bearing; neither is decoration.
+
+   `portal-card-flush` + `portal-card-body`: the card is laid out by its own body section
+   (a plain `portal-card` pads itself; this one keeps the body's anchor for extensions).
+
+   `portal-card-form` caps the column at a readable measure (44rem). Without it the inputs
+   span the whole ~990px content column, which no one can comfortably type into; the 12-col
+   grid still lays Type | Priority out side by side inside the cap. #}
+<div data-anchor="helpdesk_portal_card" class="portal-card portal-card-flush portal-card-form">
+  <div data-anchor="helpdesk_portal_card_body" class="portal-card-body">
+    <div data-anchor="helpdesk_portal_ticket_form" data-component="HelpdeskTicketForm"
+         data-props='{{ ticket_form_props | tojson }}'></div>
+    <noscript>
+      <div data-anchor="helpdesk_portal_noscript" class="alert alert-danger" role="alert">
+        {{ t('Please enable JavaScript to raise a support request, or email us instead.') }}
+      </div>
+    </noscript>
+  </div>
+</div>

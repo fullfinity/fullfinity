@@ -1,3 +1,5 @@
+# Copyright (C) 2026 Fullfinity Inc. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 from fullfinity.engine.base import *
 
 
@@ -16,19 +18,15 @@ class ReplenishmentRulePlanning(Model):
     planning_managed = Boolean(
         default=False,
         description="Managed by Supply Plan",
-        hint="When set, the supply plan owns this product/location — the "
-        "reorder-point cron will not auto-create supply for it.",
+        hint="Inventory Planning raises this product's orders here, and the daily "
+        "reorder run leaves it alone, so the shortage is never ordered twice.",
     )
 
-    async def run_scheduled_replenishment(cls):
-        """Override the reorder-point cron to skip plan-managed rules."""
-        rules = await cls.filter(active=True).all()
-        created_count = 0
-        for rule in rules:
-            if rule.planning_managed:
-                continue
-            await rule.compute_suggested_qty()
-            if rule.suggested_qty > 0:
-                await rule.action_run_replenishment()
-                created_count += 1
-        return created_count
+    async def _replenishment_candidates(cls):
+        """Exclude plan-managed rules from the reorder-point cron.
+
+        Only NARROW the candidate set — the resilient loop (per-rule isolation,
+        silent skips, aggregated errors) stays owned by the base
+        `run_scheduled_replenishment`, so this add-on can't accidentally drop it.
+        """
+        return await cls.filter(active=True, planning_managed=False).all()

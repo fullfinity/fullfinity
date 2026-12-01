@@ -40,118 +40,94 @@
         Draft: orange
         Published: green
         Archived: gray
-      variant: dot
   - type: actionButton
+    anchor: action_publish
     properties:
-      label: Publish
       icon: Send
-      variant: primary
       method: action_publish
       visible: Q(status='Draft')
+      primary: true
+      hint: Click on Publish to make this post live and visible to readers on your website.
   - type: actionButton
+    anchor: action_unpublish
     properties:
-      label: Unpublish
-      icon: ArrowBack
-      variant: default
+      icon: Undo2
       method: action_unpublish
+      hint: Click on Unpublish to return this post to draft so readers can no longer see it.
       visible: Q(status='Published')
   - type: actionButton
+    anchor: action_open_page_builder
     properties:
       label: Edit Content
       icon: Layout
-      variant: default
       method: action_open_page_builder
-  - type: row
+      hint: Click on Edit Content to open the page builder and lay out this post's content.
+  - type: propertiesPanel
     content:
-    - type: column
-      span: 10
+    - type: field
+      name: title
       properties:
-        style:
-          maxWidth: 800px
-      content:
-      - type: field
-        name: title
-        properties:
-          widget: TextInput
-          size: lg
-          placeholder: Post Title
-      - type: field
-        name: slug
-        properties:
-          widget: TextInput
-    - type: column
-      span: 2
+        size: lg
+        placeholder: Post Title
+        nolabel: true
+    - type: field
+      name: slug
+    - type: field
+      name: featured_image
       properties:
-        style:
-          marginLeft: auto
-          justifyItems: end
-      content:
-      - type: field
-        name: featured_image
-        properties:
-          widget: ImageInput
-          width: 140
-          height: 140
-          nolabel: true
-  - type: row
-    content:
+        widget: ImageInput
+        width: 140
+        height: 140
+        nolabel: true
     - type: column
-      span: 6
       title: Classification
+      anchor: classification
       content:
       - type: field
         name: website
-        properties:
-          widget: DataCombo
       - type: field
         name: category
-        properties:
-          widget: DataCombo
       - type: field
         name: tags
-        properties:
-          widget: MultiCombo
     - type: column
-      span: 6
       title: Publishing
+      anchor: publishing
       content:
       - type: field
         name: author
-        properties:
-          widget: DataCombo
       - type: field
         name: published_date
-        properties:
-          widget: DateTimePicker
       - type: field
         name: excerpt
         properties:
-          widget: TextArea
           rows: 2
   - type: tabs
     content:
     - type: tab
       title: SEO
-      icon: Search
+      anchor: seo
+      properties:
+        icon: Search
       content:
       - type: row
         content:
         - type: column
           span: 6
           title: Meta Tags
+          anchor: meta_tags
           content:
           - type: field
             name: meta_title
-            properties:
-              widget: TextInput
           - type: field
             name: meta_description
             properties:
-              widget: TextArea
+              counter: characters
+              counterLimit: 160
               rows: 3
         - type: column
           span: 6
           title: Statistics
+          anchor: statistics
           content:
           - type: field
             name: view_count
@@ -163,8 +139,7 @@
   type: Kanban
   model: BlogPost
   arch:
-  - group_by: status
-    type: row
+  - type: row
     content:
     - type: column
       span: 12

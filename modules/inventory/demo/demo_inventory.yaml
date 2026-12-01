@@ -4,7 +4,7 @@
 - data_type: Warehouse
   identifier: demo_warehouse_main
   name: Main Warehouse
-  code: WH
+  code: MW
   reception_steps: Direct
   delivery_steps: Direct
   apply_once: true
@@ -13,6 +13,54 @@
   identifier: demo_warehouse_east
   name: East Coast Depot
   code: EAST
-  reception_steps: Direct
+  # Goods land in Input and are put away to Stock as a second step — so a receipt here
+  # chains its put-away transfer, and the two are grouped (a Transfer Group).
+  reception_steps: Two-Step
   delivery_steps: Direct
+  apply_once: true
+
+# ── Kit: Desk Bundle (sold as one line, ships as its components) ──
+# A kit is never stocked: it explodes into the desk and chair whenever it moves.
+- data_type: Product
+  identifier: demo_product_desk_bundle
+  name: Desk Bundle
+  default_code: KIT-DESK
+  category: demo_category_office_furniture
+  sale_price: 720.00
+  sale_allowed: true
+  purchase_allowed: false
+  is_kit: true
+  description: "Apex Standing Desk with a Nimbus Ergo Chair — one line on the order, shipped as its two components."
+  uom: uom_unit
+  apply_once: true
+
+- data_type: ProductVariant
+  identifier: demo_variant_desk_bundle
+  product: demo_product_desk_bundle
+  apply_once: true
+
+- data_type: Bom
+  identifier: demo_bom_desk_bundle
+  product: demo_product_desk_bundle
+  reference: Desk Bundle
+  quantity: 1.0
+  uom: uom_unit
+  apply_once: true
+
+- data_type: BomLine
+  identifier: demo_bomline_desk_bundle_desk
+  bom: demo_bom_desk_bundle
+  component_variant: demo_variant_standing_desk
+  quantity: 1.0
+  uom: uom_unit
+  sequence: 10
+  apply_once: true
+
+- data_type: BomLine
+  identifier: demo_bomline_desk_bundle_chair
+  bom: demo_bom_desk_bundle
+  component_variant: demo_variant_ergo_chair
+  quantity: 1.0
+  uom: uom_unit
+  sequence: 20
   apply_once: true

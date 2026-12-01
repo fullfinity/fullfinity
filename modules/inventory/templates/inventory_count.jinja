@@ -1,0 +1,80 @@
+<!-- Document Header -->
+<div class="d-flex justify-content-between align-items-start mb-4" data-anchor="cnt_header">
+  <div data-anchor="inventory_div">
+    <h1 class="h1 mb-1">{{ t('Physical Count Sheet') }}</h1>
+    <p class="h5 mb-0"># {{ name }}</p>
+  </div>
+  <div data-anchor="inventory_div_2" class="text-end">
+    {% if name %}
+    <img data-anchor="inventory_img" src="{{ name | barcode('code128') }}" style="height: 14mm; max-width: 60mm; object-fit: contain;" alt="{{ name }}">
+    <div class="small text-muted" style="letter-spacing: 1px;">{{ name }}</div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Details -->
+<table class="small mb-4" style="width: 100%; border-collapse: collapse;" data-anchor="cnt_meta">
+  <tr data-anchor="inventory_tr">
+    {% if location and location.display_name %}<td data-anchor="inventory_td" class="pb-1 pe-4"><dl data-anchor="inventory_field" class="field"><dt>{{ t('Location') }}</dt><dd>{{ location.display_name }}</dd></dl></td>{% endif %}
+    {% if state %}<td data-anchor="inventory_td_2" class="pb-1 pe-4"><dl data-anchor="inventory_field_2" class="field"><dt>{{ t('Status') }}</dt><dd>{{ state }}</dd></dl></td>{% endif %}
+    {% if count_type %}<td data-anchor="inventory_td_3" class="pb-1 pe-4"><dl data-anchor="inventory_field_3" class="field"><dt>{{ t('Count Type') }}</dt><dd>{{ count_type }}</dd></dl></td>{% endif %}
+    {% if scheduled_date %}<td data-anchor="inventory_td_4" class="pb-1 pe-4"><dl data-anchor="inventory_field_4" class="field"><dt>{{ t('Count Date') }}</dt><dd>{{ scheduled_date | date }}</dd></dl></td>{% endif %}
+  </tr>
+  <tr data-anchor="inventory_tr_2">
+    {% if assigned_to and assigned_to.display_name %}<td data-anchor="inventory_td_5" class="pb-1 pe-4"><dl data-anchor="inventory_field_5" class="field"><dt>{{ t('Counter') }}</dt><dd>{{ assigned_to.display_name }}</dd></dl></td>{% endif %}
+    <td data-anchor="inventory_td_6" class="pb-1 pe-4"><dl data-anchor="inventory_field_6" class="field"><dt>{{ t('Stock Frozen') }}</dt><dd>{{ t('Yes') if freeze_stock else t('No') }}</dd></dl></td>
+    <td data-anchor="inventory_td_7" class="pb-1 pe-4"><dl data-anchor="inventory_field_7" class="field"><dt>{{ t('Lines') }}</dt><dd>{{ lines | length if lines else 0 }}</dd></dl></td>
+  </tr>
+</table>
+
+<!-- Count Lines -->
+<table class="table table-striped" data-anchor="cnt_lines_table">
+  <thead data-anchor="inventory_thead">
+    <tr data-anchor="cnt_lines_head">
+      <th style="width: 5%;" data-anchor="cnt_col_seq">#</th>
+      <th data-anchor="cnt_col_product">{{ t('Product') }}</th>
+      <th style="width: 20%;" data-anchor="cnt_col_lot">{{ t('Lot / Serial') }}</th>
+      <th style="width: 8%;" data-anchor="cnt_col_uom">UoM</th>
+      <th class="text-end" style="width: 13%;" data-anchor="cnt_col_expected">{{ t('Expected') }}</th>
+      <th class="text-center" style="width: 22%;" data-anchor="cnt_col_counted">{{ t('Counted Qty') }}</th>
+    </tr>
+  </thead>
+  <tbody data-anchor="cnt_lines_body">
+    {% if lines %}
+    {% for line in lines %}
+    <tr data-anchor="inventory_tr_3">
+      <td class="text-center">{{ loop.index }}</td>
+      <td data-anchor="inventory_td_8">
+        <span class="fw-semibold">{% if line.product_variant and line.product_variant.display_name %}{{ line.product_variant.display_name }}{% else %}&mdash;{% endif %}</span>
+        {% if line.owner and line.owner.display_name %}<br><small class="text-muted">{{ t('Owner:') }} {{ line.owner.display_name }}</small>{% endif %}
+        {% if line.package and line.package.display_name %}<br><small class="text-muted">{{ t('Package:') }} {{ line.package.display_name }}</small>{% endif %}
+      </td>
+      <td>{% if line.lot and line.lot.display_name %}{{ line.lot.display_name }}{% else %}&mdash;{% endif %}</td>
+      <td>{% if line.uom and line.uom.display_name %}{{ line.uom.display_name }}{% else %}&mdash;{% endif %}</td>
+      <td class="text-end text-muted">{{ line.expected_qty }}</td>
+      <td data-anchor="inventory_td_9">&nbsp;</td>
+    </tr>
+    {% endfor %}
+    {% else %}
+    <tr data-anchor="inventory_tr_4"><td colspan="6" class="text-center text-muted p-4">{{ t('No count lines — start the count to populate products.') }}</td></tr>
+    {% endif %}
+  </tbody>
+</table>
+
+<!-- Signature -->
+<div class="mt-5 pt-3" data-anchor="cnt_signature">
+  <div data-anchor="inventory_div_3" class="d-flex gap-5">
+    <div data-anchor="inventory_div_4" style="flex: 1;">
+      <p class="small text-muted mb-4">{{ t('Counted by') }}</p>
+      <div data-anchor="inventory_div_5" class="border-top pt-1"><span class="small text-muted">{{ t('Name & Signature') }}</span></div>
+    </div>
+    <div data-anchor="inventory_div_6" style="flex: 1;">
+      <p class="small text-muted mb-4">{{ t('Verified by') }}</p>
+      <div data-anchor="inventory_div_7" class="border-top pt-1"><span class="small text-muted">{{ t('Name & Signature') }}</span></div>
+    </div>
+    <div data-anchor="inventory_div_8" style="flex: 1;">
+      <p class="small text-muted mb-4">{{ t('Date') }}</p>
+      <div data-anchor="inventory_div_9" class="border-top pt-1"><span data-anchor="inventory_span" class="small text-muted">&nbsp;</span></div>
+    </div>
+  </div>
+</div>

@@ -29,39 +29,88 @@
   - type: field
     name: is_last
     properties: {visible: false}
-  # The current check, big and in focus.
+  - type: field
+    name: has_instruction
+    properties: {visible: false}
+  - type: field
+    name: has_lot
+    properties: {visible: false}
+  - type: field
+    name: has_tolerance
+    properties: {visible: false}
+  - type: field
+    name: name
+    properties: {visible: false}
+  # ── Header: the control point's title is the task, so it carries the display size;
+  #    position + reference are supporting text and the identifying row sits beneath.
   - type: row
     content:
     - type: column
       span: 12
       content:
       - type: field
-        name: name
-        properties: {widget: TextInput, size: lg, readonly: true, label: Check}
+        name: position_label
+        properties: {widget: Text, nolabel: true, size: xs, c: dimmed, fw: '600'}
       - type: field
-        name: product_label
-        properties: {widget: TextInput, readonly: true, label: Product}
-      - type: field
-        name: lot_label
-        properties: {widget: TextInput, readonly: true, label: Lot/Serial}
-  - type: field
-    name: instruction
-    properties: {widget: TextArea, readonly: true, label: Instructions, visible: Q(check_type__eq='Instruction')}
+        name: title_label
+        properties: {widget: Text, nolabel: true, size: xl, fw: '700'}
   - type: row
     content:
     - type: column
-      span: 6
+      span: 4
       content:
       - type: field
-        name: tolerance_min
-        properties: {widget: NumberInput, readonly: true, label: Min Tolerance, visible: Q(check_type__eq='Measure')}
+        name: product_label
+        properties: {widget: Text, size: sm}
     - type: column
-      span: 6
+      span: 4
       content:
       - type: field
-        name: tolerance_max
-        properties: {widget: NumberInput, readonly: true, label: Max Tolerance, visible: Q(check_type__eq='Measure')}
-  # Entry — one shows per check_type.
+        name: lot_label
+        properties: {widget: Text, size: sm, visible: Q(has_lot=True)}
+    - type: column
+      span: 4
+      content:
+      - type: field
+        name: location_label
+        properties: {widget: Text, size: sm}
+  # ── What to check: the operator's actual brief, first thing under the header.
+  - type: alert
+    properties:
+      title: What to check
+      color: blue
+      variant: light
+      icon: ClipboardCheck
+      visible: Q(has_instruction=True)
+    content:
+    - type: field
+      name: instruction
+      properties: {widget: Text, nolabel: true, size: sm}
+  - type: alert
+    properties:
+      text: This control point has no instructions. Add them on the control point so the
+        next operator knows what to inspect.
+      color: yellow
+      variant: light
+      icon: TriangleAlert
+      visible: Q(has_instruction=False)
+  # ── Entry — one shows per check_type.
+  - type: field
+    name: result
+    properties:
+      widget: RadioCards
+      size: lg
+      columns: 2
+      visible: Q(check_type__eq='Pass-Fail')
+      choices:
+      - value: Pass
+        label: Pass
+        icon: CircleCheck
+        description: Conforms — release the goods
+      - value: Fail
+        label: Fail
+        icon: CircleX
+        description: Does not conform — holds the goods here
   - type: row
     content:
     - type: column
@@ -69,28 +118,43 @@
       content:
       - type: field
         name: measured_value
-        properties: {widget: NumberInput, label: Measured Value, visible: Q(check_type__eq='Measure')}
+        properties:
+          size: md
+          visible: Q(check_type__eq='Measure')
+    - type: column
+      span: 6
+      content:
       - type: field
-        name: result
-        properties: {widget: SelectCombo, label: Result, visible: Q(check_type__eq='Pass-Fail')}
-      - type: field
-        name: acknowledged
-        properties: {widget: Switch, label: Acknowledged, visible: Q(check_type__eq='Instruction')}
+        name: tolerance_label
+        properties:
+          widget: Text
+          size: sm
+          visible: Q(check_type__eq='Measure') & Q(has_tolerance=True)
+  - type: field
+    name: acknowledged
+    properties:
+      label: I have completed this step
+      visible: Q(check_type__eq='Instruction')
   - type: field
     name: note
-    properties: {widget: TextArea, label: Note}
+    properties:
+      minRows: 2
+      placeholder: Optional — what you saw, especially on a fail
   - type: footer
     buttons:
     - label: Back
       method: action_previous
       variant: default
+      icon: ArrowLeft
       visible: Q(is_first=False)
     - label: Save & Next
       method: action_next
       variant: filled
+      icon: ArrowRight
       visible: Q(is_last=False)
     - label: Done
       method: action_next
       variant: filled
       color: green
+      icon: CircleCheck
       visible: Q(is_last=True)

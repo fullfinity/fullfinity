@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 
 
@@ -15,15 +16,17 @@ class ProductVariantEcommerceInventory(Model):
     __inherit__ = "ProductVariant"
 
     async def check_cart_availability(self, requested_qty):
-        # Pre-order items bypass the stock gate.
-        if self.allow_preorder:
+        # Pre-order items bypass the stock gate. Read the EFFECTIVE policy, never the raw
+        # column: blank on a variant means "inherit the product's", and reading the column
+        # treated it as a deliberate "no".
+        if await self._resolve_allow_preorder():
             return None
         # Only enforce when the store opts into stock management.
         Configuration = get_model("Configuration")
         stock_management = await Configuration.get_config("ecommerce_stock_management") or False
         if not stock_management:
             return None
-        available = self.qty_available or 0
+        available = self.qty_available
         if requested_qty > available:
             if available <= 0:
                 return "This product is out of stock."
@@ -39,4 +42,4 @@ class ProductVariantEcommerceInventory(Model):
         if not stock_management:
             return None
         await self.compute_stock_quantities()
-        return max(0, int(self.qty_available or 0))
+        return max(0, int(self.qty_available))

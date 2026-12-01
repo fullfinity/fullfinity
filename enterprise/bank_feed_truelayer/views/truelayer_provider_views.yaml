@@ -1,0 +1,36 @@
+# Surface TrueLayer credentials on the shared Integration form, gated on this module's
+# own identifier (a scalar that serializes to the client — an M2O module__identifier would not).
+- data_type: UiView
+  name: TrueLayer Integration Form Extension
+  identifier: truelayer_bank_feed_form_extension
+  type: Form
+  model: Integration
+  inherited_view: integration_form_view
+  arch:
+    operations:
+    - action: add
+      target: {anchor: integration_description_col, field: sandbox_url}
+      position: after
+      value:
+        type: field
+        name: truelayer_client_id
+        properties:
+          visible: "Q(identifier='bank_feed_truelayer') & Q(state__neq='Not Installed')"
+    - action: add
+      target: {anchor: integration_description_col, field: truelayer_client_id}
+      position: after
+      value:
+        type: field
+        name: truelayer_client_secret
+        properties:
+          widget: PasswordInput
+          visible: "Q(identifier='bank_feed_truelayer') & Q(state__neq='Not Installed')"
+    - action: add
+      target: {anchor: integration_description_col, field: truelayer_client_secret}
+      position: after
+      value:
+        type: field
+        name: truelayer_redirect_uri
+        properties:
+          readonly: true
+          visible: "Q(identifier='bank_feed_truelayer') & Q(state__neq='Not Installed')"

@@ -1,0 +1,49 @@
+# === Subcontractor portal access ===
+# An assembler needs to read the work we gave them and the parts we sent for it.
+# Nothing more: what was actually built is recorded by the receipt of their
+# delivery, so there is nothing here for them to write.
+- data_type: ModelAccess
+  identifier: manufacturing_order_access_portal
+  name: Manufacturing Order Access (Portal)
+  model: ManufacturingOrder
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: core_portal
+- data_type: ModelAccess
+  identifier: manufacturing_order_line_access_portal
+  name: Manufacturing Order Line Access (Portal)
+  model: ManufacturingOrderLine
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: core_portal
+# The ACLs above open the models to every portal user; these rules are what keep a
+# subcontractor to their own work. Without the line rule a vendor could query
+# /api/query/ManufacturingOrderLine directly and read every recipe we build.
+- data_type: RecordRule
+  identifier: manufacturing_order_subcontractor_portal_rule
+  name: 'Manufacturing Order: Subcontractor Portal'
+  model: ManufacturingOrder
+  groups:
+  - - set
+    - - core_portal
+  rule: Q(subcontractor__user__id__eq=uid) | Q(subcontractor__contacts__user__id__eq=uid)
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+- data_type: RecordRule
+  identifier: manufacturing_order_line_subcontractor_portal_rule
+  name: 'Manufacturing Order Line: Subcontractor Portal'
+  model: ManufacturingOrderLine
+  groups:
+  - - set
+    - - core_portal
+  rule: Q(manufacturing_order__subcontractor__user__id__eq=uid) | Q(manufacturing_order__subcontractor__contacts__user__id__eq=uid)
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false

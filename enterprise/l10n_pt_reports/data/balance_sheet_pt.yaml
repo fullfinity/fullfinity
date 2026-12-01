@@ -1,0 +1,172 @@
+# =============================================================================
+# BALANÇO — SNC (Sistema de Normalização Contabilística)
+# -----------------------------------------------------------------------------
+# DRAFT / SCAFFOLD — review with a Portuguese accountant before relying on this layout.
+#
+# The SNC balance sheet presents ATIVO (non-current then current), then CAPITAL PRÓPRIO,
+# then PASSIVO (non-current then current), and closes on the identity:
+#
+#   Total do ativo  =  Total do capital próprio e do passivo
+#
+# Reuses the type-backed AccountGroups from `accounting`, so the figures tie exactly to the
+# standard balance sheet; only the labels and order follow the SNC presentation.
+#
+# KNOWN CAVEAT — the SNC splits ATIVO CORRENTE into Inventários, Clientes, Estado e outros
+# entes públicos, Diferimentos and Caixa e depósitos bancários. That is an ACCOUNT-LEVEL
+# classification, not derivable from the generic account TYPE, so this draft presents a
+# single combined "Ativo corrente". The total is correct; the finer split needs
+# account-level AccountGroups and those lines switched from `Group` to `Accounts`.
+# =============================================================================
+
+- data_type: FinancialReport
+  identifier: pt_report_balance_sheet
+  name: Balanço (SNC)
+  code: pt_balance_sheet
+  report_kind: Balance Sheet
+  date_mode: As of Date
+  report_format: Tree
+  is_system: true
+  localization: l10n_pt
+  show_in_menu: false
+  sequence: 40
+  apply_once: true
+
+# --- ATIVO ---
+- data_type: FinancialReportLine
+  identifier: pt_bs_ativo_nao_corrente
+  report: pt_report_balance_sheet
+  code: ativo_nao_corrente
+  label: Ativo não corrente
+  engine: Group
+  group: acc_group_non_current_assets
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 10
+  is_system: true
+  apply_once: true
+
+- data_type: FinancialReportLine
+  identifier: pt_bs_ativo_corrente
+  report: pt_report_balance_sheet
+  code: ativo_corrente
+  label: Ativo corrente
+  engine: Group
+  group: acc_group_current_assets
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 20
+  is_system: true
+  apply_once: true
+
+- data_type: FinancialReportLine
+  identifier: pt_bs_total_ativo
+  report: pt_report_balance_sheet
+  code: total_ativo
+  label: Total do ativo
+  engine: Formula
+  formula: ativo_nao_corrente + ativo_corrente
+  style: Subtotal
+  show_total: true
+  sequence: 30
+  is_system: true
+  apply_once: true
+
+# --- CAPITAL PRÓPRIO ---
+- data_type: FinancialReportLine
+  identifier: pt_bs_capital
+  report: pt_report_balance_sheet
+  code: capital
+  label: Capital próprio
+  engine: Group
+  group: acc_group_equity_accounts
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 40
+  is_system: true
+  apply_once: true
+
+- data_type: FinancialReportLine
+  identifier: pt_bs_resultados
+  report: pt_report_balance_sheet
+  code: resultados
+  label: Resultados transitados e resultado líquido do período
+  engine: Group
+  group: acc_group_retained_earnings
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 50
+  is_system: true
+  apply_once: true
+
+- data_type: FinancialReportLine
+  identifier: pt_bs_total_capital
+  report: pt_report_balance_sheet
+  code: total_capital
+  label: Total do capital próprio
+  engine: Formula
+  formula: capital + resultados
+  style: Subtotal
+  show_total: true
+  sequence: 60
+  is_system: true
+  apply_once: true
+
+# --- PASSIVO ---
+- data_type: FinancialReportLine
+  identifier: pt_bs_passivo_nao_corrente
+  report: pt_report_balance_sheet
+  code: passivo_nao_corrente
+  label: Passivo não corrente
+  engine: Group
+  group: acc_group_non_current_liabilities
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 70
+  is_system: true
+  apply_once: true
+
+- data_type: FinancialReportLine
+  identifier: pt_bs_passivo_corrente
+  report: pt_report_balance_sheet
+  code: passivo_corrente
+  label: Passivo corrente
+  engine: Group
+  group: acc_group_current_liabilities
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 80
+  is_system: true
+  apply_once: true
+
+- data_type: FinancialReportLine
+  identifier: pt_bs_total_passivo
+  report: pt_report_balance_sheet
+  code: total_passivo
+  label: Total do passivo
+  engine: Formula
+  formula: passivo_nao_corrente + passivo_corrente
+  style: Subtotal
+  show_total: true
+  sequence: 90
+  is_system: true
+  apply_once: true
+
+# The identity the statement closes on — and the one an accountant checks first.
+- data_type: FinancialReportLine
+  identifier: pt_bs_total_capital_passivo
+  report: pt_report_balance_sheet
+  code: total_capital_passivo
+  label: Total do capital próprio e do passivo
+  engine: Formula
+  formula: total_capital + total_passivo
+  style: Subtotal
+  show_total: true
+  sequence: 100
+  is_system: true
+  apply_once: true

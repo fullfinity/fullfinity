@@ -1,42 +1,443 @@
-# German UStVA (Umsatzsteuer-Voranmeldung) — core Kennzahlen, owned by l10n_de.
-# NOTE: on the UStVA the output VAT for Kz 81 / 86 is computed from the base x rate
-# and shown in the Steuer column (no separate Kz); the "81s" / "86s" rows surface that
-# computed VAT amount. Tax-free (0%) sales and innergemeinschaftliche Umsätze are out
-# of scope here (their exact Kennzahlen are not assumed).
+# Umsatzsteuer-Voranmeldung (UStVA) — the Kennzahlen of the official form USt 1 A 2026 (BMF letter
+# of 29 December 2025, III C 3 - S 7344/00039/007/036), owned by l10n_de, in the form's order.
+#
+# - Bases (Bemessungsgrundlagen) are reported in whole euro, cents dropped; tax amounts with cents
+#   (Anleitung USt 1 E 2026).
+# - The output tax for Kz 81/86/89/93 has no Kennzahl of its own on the form (ELSTER computes it
+#   from the base); the "s" rows carry the tax as the books hold it, which is what Kz 83 adds up.
+# - Self-assessed taxes (intra-community acquisitions, § 13b) report the tax OWED in 89s/93s/47/
+#   74/85/96 and the same amount as Vorsteuer in 61/67, so they cancel in Kz 83 where it is
+#   deductible.
+# - Z37, Z45 and Z48 are the form's unnumbered total lines 37, 45 and 48. Kz 83 = line 48 - Kz 39.
+# - Kz 50 and Kz 37 are "of which" figures: a reduction for an uncollectible amount (§ 17 Abs. 2
+#   Nr. 1) is in Kz 81/86 or 66 AND reported again here. The taxes for it post to 50a/50b (parts
+#   of 81 and 86) and 37 (a part of 66), so the amount counts in both places.
+# - Every Kennzahl has a shipped tax that feeds it (data/taxes.yaml): Kz 35/36 and 95/98 the
+#   16 %/5 % rates of the second half of 2020 (the only "other rates" a 2026 return carries),
+#   Kz 76/80 and 77 the flat-rate farmers of § 24, Kz 49 and 59 the vehicle supplier of § 2a,
+#   Kz 63 the flat-rate input tax of § 23a. Pinned by tests/test_ustva_quarter.py.
+# - Kz 80 is the tax OWED on Kz 76: the average rate less the flat-rate input tax (BMF letter
+#   of 29.12.2025, Rn. 3). The farmer's tax splits into the owed part, reported here, and the
+#   kept part (`TaxDistribution.kept`), which no box reports.
+
+# A. Steuerpflichtige Lieferungen, sonstige Leistungen und unentgeltliche Wertabgaben (Zeilen 13 bis 18)
 - data_type: TaxReportBox
   identifier: de_box_81
+  is_system: true
   localization: l10n_de
-  code: "81"
-  name: Steuerpflichtige Umsätze 19% (Bemessungsgrundlage)
-  sequence: 10
+  code: '81'
+  name: 'Steuerpflichtige Umsätze zum Steuersatz von 19 %'
+  sequence: 5
+  whole_units: true
 - data_type: TaxReportBox
   identifier: de_box_81s
+  is_system: true
   localization: l10n_de
-  code: 81s
-  name: Umsatzsteuer 19%
+  code: '81s'
+  name: 'Steuer zu Kz 81 (19 %)'
+  sequence: 10
+- data_type: TaxReportBox
+  identifier: de_box_50a
+  is_system: true
+  localization: l10n_de
+  code: '50a'
+  name: 'Davon Minderung wegen Uneinbringlichkeit, 19 % (zu Kz 50)'
   sequence: 15
+  parent: de_box_81
 - data_type: TaxReportBox
   identifier: de_box_86
+  is_system: true
   localization: l10n_de
-  code: "86"
-  name: Steuerpflichtige Umsätze 7% (Bemessungsgrundlage)
+  code: '86'
+  name: 'Steuerpflichtige Umsätze zum Steuersatz von 7 %'
   sequence: 20
+  whole_units: true
 - data_type: TaxReportBox
   identifier: de_box_86s
+  is_system: true
   localization: l10n_de
-  code: 86s
-  name: Umsatzsteuer 7%
+  code: '86s'
+  name: 'Steuer zu Kz 86 (7 %)'
   sequence: 25
 - data_type: TaxReportBox
-  identifier: de_box_66
+  identifier: de_box_50b
+  is_system: true
   localization: l10n_de
-  code: "66"
-  name: Vorsteuerbeträge
+  code: '50b'
+  name: 'Davon Minderung wegen Uneinbringlichkeit, 7 % (zu Kz 50)'
+  sequence: 30
+  parent: de_box_86
+- data_type: TaxReportBox
+  identifier: de_box_87
+  is_system: true
+  localization: l10n_de
+  code: '87'
+  name: 'Steuerpflichtige Umsätze zum Steuersatz von 0 % (§ 12 Abs. 3 UStG)'
+  sequence: 35
+  whole_units: true
+- data_type: TaxReportBox
+  identifier: de_box_35
+  is_system: true
+  localization: l10n_de
+  code: '35'
+  name: 'Steuerpflichtige Umsätze zu anderen Steuersätzen'
+  sequence: 40
+  whole_units: true
+- data_type: TaxReportBox
+  identifier: de_box_36
+  is_system: true
+  localization: l10n_de
+  code: '36'
+  name: 'Steuer zu Kz 35'
+  sequence: 45
+- data_type: TaxReportBox
+  identifier: de_box_77
+  is_system: true
+  localization: l10n_de
+  code: '77'
+  name: 'Lieferungen land- und forstwirtschaftlicher Betriebe nach § 24 UStG an Abnehmer mit USt-IdNr.'
+  sequence: 50
+  whole_units: true
+- data_type: TaxReportBox
+  identifier: de_box_76
+  is_system: true
+  localization: l10n_de
+  code: '76'
+  name: 'Umsätze, für die eine Steuer nach § 24 UStG zu entrichten ist'
+  sequence: 55
+  whole_units: true
+- data_type: TaxReportBox
+  identifier: de_box_80
+  is_system: true
+  localization: l10n_de
+  code: '80'
+  name: 'Steuer zu Kz 76'
   sequence: 60
+
+# B. Steuerfreie Lieferungen, sonstige Leistungen und unentgeltliche Wertabgaben (Zeilen 19 bis 23)
+- data_type: TaxReportBox
+  identifier: de_box_41
+  is_system: true
+  localization: l10n_de
+  code: '41'
+  name: 'Innergemeinschaftliche Lieferungen an Abnehmer mit USt-IdNr. (§ 4 Nr. 1 Buchst. b UStG)'
+  sequence: 65
+  whole_units: true
+- data_type: TaxReportBox
+  identifier: de_box_44
+  is_system: true
+  localization: l10n_de
+  code: '44'
+  name: 'Innergemeinschaftliche Lieferungen neuer Fahrzeuge an Abnehmer ohne USt-IdNr.'
+  sequence: 70
+  whole_units: true
+- data_type: TaxReportBox
+  identifier: de_box_49
+  is_system: true
+  localization: l10n_de
+  code: '49'
+  name: 'Innergemeinschaftliche Lieferungen neuer Fahrzeuge außerhalb eines Unternehmens (§ 2a UStG)'
+  sequence: 75
+  whole_units: true
+- data_type: TaxReportBox
+  identifier: de_box_43
+  is_system: true
+  localization: l10n_de
+  code: '43'
+  name: 'Weitere steuerfreie Umsätze mit Vorsteuerabzug (z. B. Ausfuhrlieferungen, § 4 Nr. 2 bis 7 UStG)'
+  sequence: 80
+  whole_units: true
+- data_type: TaxReportBox
+  identifier: de_box_48
+  is_system: true
+  localization: l10n_de
+  code: '48'
+  name: 'Steuerfreie Umsätze ohne Vorsteuerabzug (§ 4 Nr. 8 bis 29 oder § 19 Abs. 1 UStG)'
+  sequence: 85
+  whole_units: true
+
+# C. Innergemeinschaftliche Erwerbe (Zeilen 24 bis 29)
+- data_type: TaxReportBox
+  identifier: de_box_91
+  is_system: true
+  localization: l10n_de
+  code: '91'
+  name: 'Steuerfreie innergemeinschaftliche Erwerbe (§§ 4b und 25c UStG)'
+  sequence: 90
+  whole_units: true
+- data_type: TaxReportBox
+  identifier: de_box_89
+  is_system: true
+  localization: l10n_de
+  code: '89'
+  name: 'Steuerpflichtige innergemeinschaftliche Erwerbe zum Steuersatz von 19 %'
+  sequence: 95
+  whole_units: true
+- data_type: TaxReportBox
+  identifier: de_box_89s
+  is_system: true
+  localization: l10n_de
+  code: '89s'
+  name: 'Steuer zu Kz 89 (19 %)'
+  sequence: 100
+- data_type: TaxReportBox
+  identifier: de_box_93
+  is_system: true
+  localization: l10n_de
+  code: '93'
+  name: 'Steuerpflichtige innergemeinschaftliche Erwerbe zum Steuersatz von 7 %'
+  sequence: 105
+  whole_units: true
+- data_type: TaxReportBox
+  identifier: de_box_93s
+  is_system: true
+  localization: l10n_de
+  code: '93s'
+  name: 'Steuer zu Kz 93 (7 %)'
+  sequence: 110
+- data_type: TaxReportBox
+  identifier: de_box_90
+  is_system: true
+  localization: l10n_de
+  code: '90'
+  name: 'Steuerpflichtige innergemeinschaftliche Erwerbe zum Steuersatz von 0 %'
+  sequence: 115
+  whole_units: true
+- data_type: TaxReportBox
+  identifier: de_box_95
+  is_system: true
+  localization: l10n_de
+  code: '95'
+  name: 'Steuerpflichtige innergemeinschaftliche Erwerbe zu anderen Steuersätzen'
+  sequence: 120
+  whole_units: true
+- data_type: TaxReportBox
+  identifier: de_box_98
+  is_system: true
+  localization: l10n_de
+  code: '98'
+  name: 'Steuer zu Kz 95'
+  sequence: 125
+- data_type: TaxReportBox
+  identifier: de_box_94
+  is_system: true
+  localization: l10n_de
+  code: '94'
+  name: 'Innergemeinschaftliche Erwerbe neuer Fahrzeuge von Lieferern ohne USt-IdNr. zum allgemeinen Steuersatz'
+  sequence: 130
+  whole_units: true
+- data_type: TaxReportBox
+  identifier: de_box_96
+  is_system: true
+  localization: l10n_de
+  code: '96'
+  name: 'Steuer zu Kz 94'
+  sequence: 135
+
+# D. Leistungsempfänger als Steuerschuldner, § 13b UStG (Zeilen 30 bis 32)
+- data_type: TaxReportBox
+  identifier: de_box_46
+  is_system: true
+  localization: l10n_de
+  code: '46'
+  name: 'Sonstige Leistungen eines im übrigen Gemeinschaftsgebiet ansässigen Unternehmers (§ 13b Abs. 1 UStG)'
+  sequence: 140
+  whole_units: true
+- data_type: TaxReportBox
+  identifier: de_box_47
+  is_system: true
+  localization: l10n_de
+  code: '47'
+  name: 'Steuer zu Kz 46'
+  sequence: 145
+- data_type: TaxReportBox
+  identifier: de_box_73
+  is_system: true
+  localization: l10n_de
+  code: '73'
+  name: 'Umsätze, die unter das GrEStG fallen (§ 13b Abs. 2 Nr. 3 UStG)'
+  sequence: 150
+  whole_units: true
+- data_type: TaxReportBox
+  identifier: de_box_74
+  is_system: true
+  localization: l10n_de
+  code: '74'
+  name: 'Steuer zu Kz 73'
+  sequence: 155
+- data_type: TaxReportBox
+  identifier: de_box_84
+  is_system: true
+  localization: l10n_de
+  code: '84'
+  name: 'Andere Leistungen (§ 13b Abs. 2 Nr. 1, 2, 4 bis 12 UStG)'
+  sequence: 160
+  whole_units: true
+- data_type: TaxReportBox
+  identifier: de_box_85
+  is_system: true
+  localization: l10n_de
+  code: '85'
+  name: 'Steuer zu Kz 84'
+  sequence: 165
+
+# E. Ergänzende Angaben zu Umsätzen (Zeilen 33 bis 36)
+- data_type: TaxReportBox
+  identifier: de_box_42
+  is_system: true
+  localization: l10n_de
+  code: '42'
+  name: 'Lieferungen des ersten Abnehmers bei innergemeinschaftlichen Dreiecksgeschäften (§ 25b UStG)'
+  sequence: 170
+  whole_units: true
+- data_type: TaxReportBox
+  identifier: de_box_60
+  is_system: true
+  localization: l10n_de
+  code: '60'
+  name: 'Steuerpflichtige Umsätze, für die der Leistungsempfänger die Steuer nach § 13b Abs. 5 UStG schuldet'
+  sequence: 175
+  whole_units: true
+- data_type: TaxReportBox
+  identifier: de_box_21
+  is_system: true
+  localization: l10n_de
+  code: '21'
+  name: 'Nicht steuerbare sonstige Leistungen gemäß § 18b Satz 1 Nr. 2 UStG'
+  sequence: 180
+  whole_units: true
+- data_type: TaxReportBox
+  identifier: de_box_45
+  is_system: true
+  localization: l10n_de
+  code: '45'
+  name: 'Übrige nicht steuerbare Umsätze (Leistungsort nicht im Inland)'
+  sequence: 185
+  whole_units: true
+- data_type: TaxReportBox
+  identifier: de_box_z37
+  is_system: true
+  localization: l10n_de
+  code: 'Z37'
+  name: 'Umsatzsteuer (Zeile 37: Summe der Zeilen 13 bis 18 und 25 bis 32)'
+  sequence: 190
+  formula: "B81s + B86s + B36 + B80 + B89s + B93s + B98 + B96 + B47 + B74 + B85"
+
+# F. Abziehbare Vorsteuerbeträge und Berichtigung des Vorsteuerabzugs (Zeilen 38 bis 45)
+- data_type: TaxReportBox
+  identifier: de_box_66
+  is_system: true
+  localization: l10n_de
+  code: '66'
+  name: 'Vorsteuerbeträge aus Rechnungen von anderen Unternehmern (§ 15 Abs. 1 Satz 1 Nr. 1 UStG)'
+  sequence: 195
+- data_type: TaxReportBox
+  identifier: de_box_61
+  is_system: true
+  localization: l10n_de
+  code: '61'
+  name: 'Vorsteuerbeträge aus dem innergemeinschaftlichen Erwerb von Gegenständen (§ 15 Abs. 1 Satz 1 Nr. 3 UStG)'
+  sequence: 200
+- data_type: TaxReportBox
+  identifier: de_box_62
+  is_system: true
+  localization: l10n_de
+  code: '62'
+  name: 'Entstandene Einfuhrumsatzsteuer (§ 15 Abs. 1 Satz 1 Nr. 2 UStG)'
+  sequence: 205
+- data_type: TaxReportBox
+  identifier: de_box_67
+  is_system: true
+  localization: l10n_de
+  code: '67'
+  name: 'Vorsteuerbeträge aus Leistungen im Sinne des § 13b UStG (§ 15 Abs. 1 Satz 1 Nr. 4 UStG)'
+  sequence: 210
+- data_type: TaxReportBox
+  identifier: de_box_63
+  is_system: true
+  localization: l10n_de
+  code: '63'
+  name: 'Vorsteuerbeträge, die nach allgemeinen Durchschnittssätzen berechnet sind (§ 23a UStG)'
+  sequence: 215
+- data_type: TaxReportBox
+  identifier: de_box_59
+  is_system: true
+  localization: l10n_de
+  code: '59'
+  name: 'Vorsteuerabzug für innergemeinschaftliche Lieferungen neuer Fahrzeuge (§ 15 Abs. 4a UStG)'
+  sequence: 220
+- data_type: TaxReportBox
+  identifier: de_box_64
+  is_system: true
+  localization: l10n_de
+  code: '64'
+  name: 'Berichtigung des Vorsteuerabzugs (§ 15a UStG)'
+  sequence: 225
+- data_type: TaxReportBox
+  identifier: de_box_z45
+  is_system: true
+  localization: l10n_de
+  code: 'Z45'
+  name: 'Verbleibender Betrag (Zeile 45: Zeile 37 abzüglich der Zeilen 38 bis 44)'
+  sequence: 230
+  formula: "BZ37 - B66 - B61 - B62 - B67 - B63 - B59 - B64"
+
+# G. Andere Steuerbeträge (Zeilen 46 und 47)
+- data_type: TaxReportBox
+  identifier: de_box_65
+  is_system: true
+  localization: l10n_de
+  code: '65'
+  name: 'Steuer infolge Wechsels der Besteuerungsform sowie Nachsteuer auf versteuerte Anzahlungen'
+  sequence: 235
+- data_type: TaxReportBox
+  identifier: de_box_69
+  is_system: true
+  localization: l10n_de
+  code: '69'
+  name: 'In Rechnungen unrichtig oder unberechtigt ausgewiesene Steuerbeträge (§ 14c UStG) und andere geschuldete Steuerbeträge'
+  sequence: 240
+
+# H. Vorauszahlung/Überschuss (Zeilen 48 bis 50)
+- data_type: TaxReportBox
+  identifier: de_box_z48
+  is_system: true
+  localization: l10n_de
+  code: 'Z48'
+  name: 'Umsatzsteuer-Vorauszahlung/Überschuss (Zeile 48: Summe der Zeilen 45 bis 47)'
+  sequence: 245
+  formula: "BZ45 + B65 + B69"
+- data_type: TaxReportBox
+  identifier: de_box_39
+  is_system: true
+  localization: l10n_de
+  code: '39'
+  name: 'Abzug der festgesetzten Sondervorauszahlung für Dauerfristverlängerung'
+  sequence: 250
 - data_type: TaxReportBox
   identifier: de_box_83
+  is_system: true
   localization: l10n_de
-  code: "83"
-  name: Verbleibende Umsatzsteuer-Vorauszahlung
-  sequence: 80
-  formula: "B81s + B86s - B66"
+  code: '83'
+  name: 'Verbleibende Umsatzsteuer-Vorauszahlung / verbleibender Überschuss'
+  sequence: 255
+  formula: "BZ48 - B39"
+
+# I. Ergänzende Angaben zu Minderungen nach § 17 Abs. 1 Sätze 1 und 2 i. V. m. Abs. 2 Nr. 1 Satz 1 UStG (Zeilen 51 und 52)
+- data_type: TaxReportBox
+  identifier: de_box_50
+  is_system: true
+  localization: l10n_de
+  code: '50'
+  name: 'Minderung der Bemessungsgrundlage (in den Zeilen 13 bis 18 enthalten)'
+  sequence: 260
+  whole_units: true
+  formula: "B50a + B50b"
+- data_type: TaxReportBox
+  identifier: de_box_37
+  is_system: true
+  localization: l10n_de
+  code: '37'
+  name: 'Minderung der abziehbaren Vorsteuerbeträge (in Zeile 38 enthalten)'
+  sequence: 265
+  parent: de_box_66

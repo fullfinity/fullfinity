@@ -26,11 +26,23 @@
     operations:
     - action: add
       target:
+        anchor: product_details
         field: product_variant
       position: before
       value:
         type: field
         name: manufacturing_order
         properties:
-          widget: DataCombo
           readonly: Q(state='Done')
+    # Raised against an order, a scrap is of something that order makes or uses — the picker
+    # offers only those (ScrapOrderMrp.validate_belongs_to_order holds it on every other path).
+    # `ctx` is assigned whole, so inventory's transfer scope is restated beside it.
+    - action: modify
+      target:
+        anchor: product_details
+        field: product_variant
+      value:
+        properties:
+          ctx:
+            transfer_products: '[transfer]'
+            order_materials: '[manufacturing_order]'

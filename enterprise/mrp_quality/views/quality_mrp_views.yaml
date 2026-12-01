@@ -15,7 +15,8 @@
       value:
         type: field
         name: operation
-        properties: {widget: DataCombo, label: Operation}
+        properties:
+          visible: Q(applies_to__eq='Work Orders')
     - action: add
       target:
         type: field
@@ -24,7 +25,8 @@
       value:
         type: field
         name: work_center
-        properties: {widget: DataCombo, label: Work Center}
+        properties:
+          visible: Q(applies_to__eq='Work Orders')
 
 - data_type: UiView
   name: quality_check_form_view_mrp
@@ -42,7 +44,7 @@
       value:
         type: field
         name: work_order
-        properties: {widget: DataCombo, label: Work Order, readonly: true}
+        properties: {readonly: true, visible_setting: Q(mrp_use_work_orders=True)}
     - action: add
       target:
         type: field
@@ -51,7 +53,7 @@
       value:
         type: field
         name: manufacturing_order
-        properties: {widget: DataCombo, label: Manufacturing Order, readonly: true}
+        properties: {readonly: true}
 
 # Config toggle for manufacturing quality (under the existing Manufacturing settings tab).
 - data_type: UiView
@@ -62,23 +64,25 @@
   model: Configuration
   arch:
     operations:
+    # Route the manufacturing-quality toggle into the tab's single 'Features' panel
+    # (manufacturing_features) under a divider — one Features panel per tab (F1).
     - action: add
       target:
-        type: tab
-        name: manufacturing
+        anchor: manufacturing_features
       position: inside
       value:
-        type: settingsPanel
+        type: settingsDivider
         properties:
           title: Quality
+    - action: add
+      target:
+        anchor: manufacturing_features
+      position: inside
+      value:
+        type: settingsRow
+        properties:
+          label: Manufacturing Quality
+          description: Generate quality checks on work orders and gate completion on inspection
         content:
-        - type: settingsRow
-          properties:
-            label: Manufacturing Quality
-            description: Generate quality checks on work orders and gate completion on inspection
-          content:
-          - type: field
-            name: mrp_use_quality
-            properties:
-              widget: Switch
-              nolabel: true
+        - type: field
+          name: mrp_use_quality

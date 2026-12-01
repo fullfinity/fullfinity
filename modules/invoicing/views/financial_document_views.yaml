@@ -5,7 +5,7 @@
   model: FinancialDocument
   arch:
   - group_aggregates:
-    - field: amount_company_currency
+    - field: total_amount
       type: sum
     - field: total_due
       type: sum
@@ -14,44 +14,29 @@
       name: number
       properties:
         widget: Text
-        label: Number
         fw: 600
     - type: field
       name: contact
       properties:
-        widget: DataCombo
-        label: Contact
+        # The form scopes this same field per document type; the list has to say so too,
+        # or an inline edit here offers vendors on a customer invoice.
+        filter: Q(is_customer=True) & Q(entity_type__neq='Address')
     - type: field
       name: date
-      properties:
-        widget: DatePickerInput
-        label: Date
     - type: field
       name: due_date
-      properties:
-        widget: DatePickerInput
-        label: Due Date
     - type: field
       name: subtotal
-      properties:
-        widget: Monetary
-        label: Subtotal
     - type: field
       name: total_tax
       properties:
-        widget: Monetary
         label: Tax
     - type: field
       name: user
-      properties:
-        widget: AvatarCombo
-        avatarField: image
-        label: Salesperson
     - type: activities
     - type: field
-      name: amount_company_currency
+      name: total_amount
       properties:
-        widget: NumberInput
         label: Total
         fw: 600
     - type: field
@@ -79,6 +64,46 @@
         widget: Badge
         label: Payment
         visible: Q(state='Posted')
+  - type: actionButton
+    anchor: action_batch_record_payment
+    properties:
+      label: Register Payment
+      icon: CreditCard
+      primary: true
+      method: action_batch_record_payment
+      hint: Click on Register Payment to settle several selected documents with one payment at once.
+      instance: true
+  - type: actionButton
+    anchor: post_selected
+    properties:
+      icon: Check
+      method: post
+      hint: Click on Post to make the selected drafts official, so they are numbered and count toward your books.
+      instance: true
+      confirm:
+        title: Post Documents
+        message: The selected drafts are posted, so they are numbered and count toward your books. A document that can't be posted is left as it is and listed afterwards with the reason.
+        label: Post
+  - type: actionButton
+    anchor: cancel_selected
+    properties:
+      icon: X
+      method: cancel
+      hint: Click on Cancel to void the selected documents so they no longer count toward your books.
+      instance: true
+      confirm:
+        title: Cancel Documents
+        message: The selected documents are cancelled and their journal entries reversed. Any payment matched to one of them is unmatched and stays on the contact's account as credit, ready to use against another document or refund.
+        label: Cancel Documents
+        variant: danger
+  - type: actionButton
+    anchor: reset_selected
+    properties:
+      label: Reset to Draft
+      icon: RefreshCw
+      method: reset
+      hint: Click on Reset to Draft to reopen the selected cancelled documents for editing.
+      instance: true
 - data_type: UiView
   name: financial_document_form_view
   identifier: financial_document_form_view
@@ -86,54 +111,68 @@
   model: FinancialDocument
   arch:
   - type: actionButton
+    anchor: post
     properties:
-      label: Post
       icon: Check
-      variant: primary
       method: post
+      hint: Click on Post to make this document official so it counts toward your books and can be paid.
       visible: Q(state='Draft')
+      primary: true
   - type: actionButton
+    anchor: action_add_discount
     properties:
-      label: Record Payment
-      icon: CreditCard
-      variant: secondary
-      method: action_record_payment
-      visible: Q(state='Posted')
+      icon: Percent
+      method: action_add_discount
+      hint: Click on Add Discount to take a percentage or an amount off the whole document.
+      visible: Q(state='Draft') & Q(created_date__isnull=False)
   - type: actionButton
+    anchor: action_record_payment
+    properties:
+      icon: CreditCard
+      method: action_record_payment
+      hint: Click on Record Payment to log a payment against this document and mark it paid.
+      visible: Q(state='Posted') & Q(payment_status__neq='Paid')
+      primary: true
+  - type: actionButton
+    anchor: action_send_invoice
     properties:
       label: Send
       icon: Send
-      variant: secondary
       method: action_send_invoice
+      hint: Click on Send to email this document to the customer so they can pay it.
       visible: Q(state='Posted') & Q(type__in=['Customer Invoice', 'Credit Note'])
   - type: actionButton
+    anchor: action_create_reversal
     properties:
       label: Create Credit Note
       icon: RotateCcw
-      variant: secondary
       method: action_create_reversal
+      hint: Click on Create Credit Note to reverse this invoice with a credit note for a refund or cancellation.
       visible: Q(state='Posted') & Q(type='Customer Invoice')
   - type: actionButton
+    anchor: action_create_reversal_2
     properties:
       label: Create Debit Note
       icon: RotateCcw
-      variant: secondary
       method: action_create_reversal
+      hint: Click on Create Debit Note to reverse this bill with a debit note to correct it or return goods.
       visible: Q(state='Posted') & Q(type='Vendor Bill')
   - type: actionButton
+    anchor: reset
     properties:
       label: Reset to Draft
       icon: RefreshCw
-      variant: secondary
       method: reset
+      hint: Click on Reset to Draft to reopen this cancelled document for editing again.
       visible: Q(state='Cancelled')
+      primary: true
   - type: actionButton
+    anchor: cancel
     properties:
-      label: Cancel
       icon: X
-      variant: secondary
       method: cancel
       color: red
+      hint: Click on Cancel to void this document so it no longer counts toward your books.
       visible: Q(created_date__isnull=False) & Q(state__neq='Cancelled')
   - type: linkButton
     name: related_documents_count
@@ -175,8 +214,6 @@
         Draft: orange
         Posted: green
         Cancelled: red
-      widget: Badge
-      variant: dot
   - type: statusbar
     name: payment_status
     properties:
@@ -185,119 +222,106 @@
         Unpaid: red
         Partially Paid: orange
         Paid: green
-      widget: Badge
-      variant: dot
   - type: field
     name: type
     properties:
       visible: false
-  - type: row
+  # Read by the line's product picker and the product catalog (`_parent.is_sale_document`
+  # in FinancialDocumentLine.product's filter). Absent from the form, the reference has no
+  # value, the condition is dropped, and every product is offered on every document.
+  - type: field
+    name: is_sale_document
+    properties:
+      visible: false
+  - type: field
+    name: is_purchase_document
+    properties:
+      visible: false
+  - type: field
+    name: levies_customs_value
+    properties:
+      visible: false
+  # Key identity/summary fields surfaced in the right-hand Properties panel so the
+  # canvas can stay focused on the line items. The panel is narrow, so fields stack
+  # in a single column (no row/column grid).
+  - type: propertiesPanel
     content:
-    - type: column
-      span: 6
-      content:
-      - type: field
-        name: contact
-        properties:
-          label: Customer
-          widget: DataCombo
-          filter: Q(is_customer=True)
-          required: true
-          visible: Q(type__in=['Customer Invoice', 'Credit Note'])
-      - type: field
-        name: contact
-        properties:
-          label: Vendor
-          widget: DataCombo
-          filter: Q(is_vendor=True)
-          required: true
-          visible: Q(type__in=['Vendor Bill', 'Debit Note'])
-      - type: field
-        name: different_address
-        properties:
-          widget: Switch
-          label: Add Different Address
-          nolabelspacer: true
-      - type: field
-        name: invoice_address
-        properties:
-          widget: DataCombo
-          label: Invoice Address
-          filter: (Q(parent=contact) & Q(type__in=['Invoice Address', 'Contact'])) | Q(id=contact)
-          visible: Q(different_address=True)
-      - type: field
-        name: delivery_address
-        properties:
-          widget: DataCombo
-          label: Delivery Address
-          filter: (Q(parent=contact) & Q(type__in=['Delivery Address', 'Contact'])) | Q(id=contact)
-          visible: Q(different_address=True)
-      - type: field
-        name: company
-        properties:
-          widget: DataCombo
-          required: true
-          groups:
-          - core_multi_company
-      - type: field
-        name: journal
-        properties:
-          widget: DataCombo
-          hint: Auto-selected based on document type
-          filter: (Q(company__eq=company) | Q(company__isnull=True)) & ((Q(type__eq='Sale') & Q(type__in=['Customer Invoice',
-            'Credit Note'])) | (Q(type__eq='Purchase') & Q(type__in=['Vendor Bill', 'Debit Note'])))
-    - type: column
-      span: 6
-      content:
-      - type: field
-        name: date
-        properties:
-          label: Date
-          widget: DatePickerInput
-          required: true
-      - type: row
-
-        content:
-        - type: column
-          span: 6
-          content:
-          - type: field
-            name: payment_terms
-            properties:
-              label: Payment Terms
-              widget: DataCombo
-        - type: column
-          span: 6
-          content:
-          - type: field
-            name: due_date
-            properties:
-              label: Due Date
-              widget: DatePickerInput
-              readonly: Q(payment_terms__isnull=False)
-      - type: row
-        content:
-        - type: column
-          span: 6
-          content:
-          - type: field
-            name: currency
-            properties:
-              label: Currency
-              widget: DataCombo
-        - type: column
-          span: 6
-          content:
-          - type: field
-            name: exchange_rate
-            properties:
-              label: Exchange Rate
-              widget: NumberInput
-              readonly: true
+    - type: field
+      name: contact
+      properties:
+        label: Customer
+        description_field: formatted_address
+        filter: Q(is_customer=True) & Q(entity_type__neq='Address')
+        required: true
+        visible: Q(type__in=['Customer Invoice', 'Credit Note'])
+        ctx:
+          default_is_customer: true
+    - type: field
+      name: contact
+      properties:
+        label: Vendor
+        description_field: formatted_address
+        filter: Q(is_vendor=True) & Q(entity_type__neq='Address')
+        required: true
+        visible: Q(type__in=['Vendor Bill', 'Debit Note'])
+        ctx:
+          default_is_vendor: true
+    - type: field
+      name: invoice_address
+      properties:
+        description_field: formatted_address
+        filter: (Q(parent=contact) & (Q(is_billing=True) | Q(entity_type='Person'))) | Q(id=contact)
+        visible_setting: Q(separate_document_addresses=True)
+    - type: field
+      name: delivery_address
+      properties:
+        description_field: formatted_address
+        filter: (Q(parent=contact) & (Q(is_shipping=True) | Q(entity_type='Person'))) | Q(id=contact)
+        visible_setting: Q(separate_document_addresses=True)
+    - type: field
+      name: company
+      properties:
+        required: true
+    - type: field
+      name: journal
+      properties:
+        hint: Auto-selected based on document type
+    - type: field
+      name: date
+      properties:
+        required: true
+    - type: field
+      name: supply_date
+    - type: field
+      name: supply_end_date
+      properties:
+        visible: Q(supply_date__isnull=False)
+    - type: field
+      name: place_of_supply
+      properties:
+        visible: Q(place_of_supply__isnull=False)
+    - type: field
+      name: payment_terms
+    - type: field
+      name: due_date
+      properties:
+        readonly: Q(payment_terms__isnull=False)
+    - type: field
+      name: currency
+      properties:
+        visible_setting: Q(enable_multi_currency=True)
+    - type: field
+      name: exchange_rate
+      properties:
+        readonly: true
+        visible_setting: Q(enable_multi_currency=True)
   - type: tabs
     content:
     - type: tab
       title: Line Items
+      anchor: line_items
+      properties:
+        icon: List
       content:
       - type: row
         content:
@@ -307,7 +331,6 @@
           - type: field
             name: lines
             properties:
-              widget: List
               create: true
               view: financial_document_line_list_view
               ctx:
@@ -417,8 +440,6 @@
           content:
           - type: field
             name: subtotal
-            properties:
-              label: Subtotal
           - type: field
             name: tax_breakdown
             properties:
@@ -438,7 +459,6 @@
           - type: field
             name: amount_paid
             properties:
-              label: Amount Paid
               c: teal.6
               visible: false
           - type: field
@@ -448,6 +468,29 @@
               emphasis: true
               size: sm
               visible: Q(state='Posted') & Q(payment_status__neq='Paid')
+          - type: divider
+            properties:
+              my: 4px
+              visible: Q(is_sale_document=True)
+              visible_setting: Q(enable_margins=True)
+              groups: [invoicing_costs_margins]
+          - type: field
+            name: total_cost
+            properties:
+              label: Cost
+              visible: Q(is_sale_document=True)
+              visible_setting: Q(enable_margins=True)
+          - type: field
+            name: margin
+            properties:
+              visible: Q(is_sale_document=True)
+              visible_setting: Q(enable_margins=True)
+          - type: field
+            name: margin_percent
+            properties:
+              suffix: '%'
+              visible: Q(is_sale_document=True)
+              visible_setting: Q(enable_margins=True)
           - type: divider
             properties:
               my: md
@@ -471,16 +514,28 @@
                 - type: field
                   name: number
                   properties:
-                    fw: 600
+                    fw: 500
+                    c: dimmed
                 - type: field
                   name: amount
                   properties:
                     widget: NumberInput
                     currency: currency
+                    size: md
+                    fw: 700
               rowActions:
               - icon: ExternalLink
-                method: action_view_payment
+                method: action_view_allocation
                 tooltip: View Payment
+                visible: Q(model='Payment')
+              - icon: ExternalLink
+                method: action_view_allocation
+                tooltip: View Document
+                visible: Q(model='FinancialDocument')
+              - icon: ExternalLink
+                method: action_view_allocation
+                tooltip: View Journal Entry
+                visible: Q(model='JournalEntry')
               - icon: Unlink
                 method: action_unreconcile
                 tooltip: Unreconcile
@@ -488,59 +543,57 @@
                 color: red
     - type: tab
       title: Details
+      anchor: details
+      properties:
+        icon: Info
       content:
       - type: row
         content:
         - type: column
           span: 6
           title: Tax & References
+          anchor: tax_references
           content:
           - type: field
             name: user
             properties:
-              label: Salesperson
-              widget: AvatarCombo
-              avatarField: image
               visible: Q(type__in=['Customer Invoice', 'Credit Note'])
           - type: field
             name: tax_rule
-            properties:
-              label: Tax Rule
-              widget: DataCombo
           - type: field
             name: reference
             properties:
-              label: Reference
-              widget: TextInput
               hint: External reference (e.g., PO number)
           - type: field
             name: source_document
             properties:
-              label: Source Document
-              widget: TextInput
-              readonly: true
-              visible: Q(source_document__isnull=False)
+              readonly: Q(state__neq='Draft')
+              visible: Q(source_document__isnull=False) | Q(type__in=['Credit Note', 'Debit Note'])
+          - type: field
+            name: credit_reason
+            properties:
+              readonly: Q(state__neq='Draft')
+              visible: Q(type='Credit Note')
+              placeholder: e.g. Goods returned
         - type: column
           span: 6
           title: Shipping
+          anchor: shipping
           content:
           - type: field
             name: incoterm
             properties:
-              label: Incoterm
-              widget: DataCombo
               hint: International commercial terms for delivery
-  - type: row
-    content:
-    - type: column
-      span: 12
-      content:
-      - type: field
-        name: terms_conditions
-        properties:
-          label: Terms & Conditions
-          widget: TextArea
-          hint: Displayed on printed invoice
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: terms_conditions
+            properties:
+              widget: RichTextEditor
+              hint: Displayed on printed invoice
 - data_type: UiView
   name: Customer Invoice Kanban View
   identifier: customer_invoice_kanban_view
@@ -570,7 +623,7 @@
           widget: Text
           size: xs
       - type: field
-        name: amount_company_currency
+        name: total_amount
         properties:
           widget: Monetary
           size: xs
@@ -597,7 +650,7 @@
   model: FinancialDocument
   arch:
   - group_aggregates:
-    - field: amount_company_currency
+    - field: total_amount
       type: sum
     - field: total_due
       type: sum
@@ -606,38 +659,25 @@
       name: number
       properties:
         widget: Text
-        label: Number
         fw: 600
     - type: field
       name: contact
       properties:
-        widget: DataCombo
-        label: Contact
+        filter: Q(is_vendor=True) & Q(entity_type__neq='Address')
     - type: field
       name: date
-      properties:
-        widget: DatePickerInput
-        label: Date
     - type: field
       name: due_date
-      properties:
-        widget: DatePickerInput
-        label: Due Date
     - type: field
       name: subtotal
-      properties:
-        widget: Monetary
-        label: Subtotal
     - type: field
       name: total_tax
       properties:
-        widget: Monetary
         label: Tax
     - type: activities
     - type: field
-      name: amount_company_currency
+      name: total_amount
       properties:
-        widget: NumberInput
         label: Total
         fw: 600
     - type: field
@@ -665,6 +705,46 @@
         widget: Badge
         label: Payment
         visible: Q(state='Posted')
+  - type: actionButton
+    anchor: action_batch_record_payment
+    properties:
+      label: Register Payment
+      icon: CreditCard
+      primary: true
+      method: action_batch_record_payment
+      hint: Click on Register Payment to settle several selected documents with one payment at once.
+      instance: true
+  - type: actionButton
+    anchor: post_selected
+    properties:
+      icon: Check
+      method: post
+      hint: Click on Post to make the selected drafts official, so they are numbered and count toward your books.
+      instance: true
+      confirm:
+        title: Post Documents
+        message: The selected drafts are posted, so they are numbered and count toward your books. A document that can't be posted is left as it is and listed afterwards with the reason.
+        label: Post
+  - type: actionButton
+    anchor: cancel_selected
+    properties:
+      icon: X
+      method: cancel
+      hint: Click on Cancel to void the selected documents so they no longer count toward your books.
+      instance: true
+      confirm:
+        title: Cancel Documents
+        message: The selected documents are cancelled and their journal entries reversed. Any payment matched to one of them is unmatched and stays on the contact's account as credit, ready to use against another document or refund.
+        label: Cancel Documents
+        variant: danger
+  - type: actionButton
+    anchor: reset_selected
+    properties:
+      label: Reset to Draft
+      icon: RefreshCw
+      method: reset
+      hint: Click on Reset to Draft to reopen the selected cancelled documents for editing.
+      instance: true
 - data_type: UiView
   name: Vendor Bill Kanban View
   identifier: vendor_bill_kanban_view
@@ -694,7 +774,7 @@
           widget: Text
           size: xs
       - type: field
-        name: amount_company_currency
+        name: total_amount
         properties:
           widget: Monetary
           size: xs
@@ -716,6 +796,13 @@
   - editable: true
     reorderable: sequence
     sectionAndNote: description
+    # "Catalog" beside "Add a line". An invoice line names the VARIANT, so the cards are
+    # variants; a card's price is what the line would derive (sale price on an invoice, cost
+    # on a bill), in the document's currency.
+    catalog:
+      item: product
+      quantity: quantity
+      view: product_variant_catalog_kanban_view
     content:
     - type: field
       name: display_type
@@ -728,25 +815,34 @@
     - type: field
       name: product
       properties:
-        widget: DataCombo
-        label: Product
+        # The description sits UNDER this cell rather than in a column of its own, so an
+        # empty product leaves the whole cell blank with nothing saying what goes in it.
+        # (A bare account charge legitimately has none — hence a placeholder, not a
+        # required marker.)
+        placeholder: Select Product
+    # Under the Product, as prose — not a column of its own. This is the text that prints on
+    # the invoice, so it is the one line field that can legitimately run long; as a column it
+    # was clipped to an ellipsis. As the product's sub-line it wraps under the name it
+    # describes, which is how it reads on the printed document. A line with no product (a
+    # bare account charge) still shows it — the sub-line is then the line's only wording.
     - type: field
       name: description
       properties:
-        widget: TextInput
-        label: Description
+        widget: TextArea
+        under: product
         required: true
+        autosize: true
+        minRows: 1
+        # Seeded from the product, so on a normal line it holds the product's name verbatim.
+        # At rest the sub-line is left out rather than restate the name printed directly above
+        # it; it is always drawn while the line is edited, so it can still be re-worded.
+        hide_if_same_as: product
     - type: field
       name: account
-      properties:
-        widget: DataCombo
-        label: Account
-        filter: Q(type__nin=['Receivable','Payable']) & (Q(companies__in=[_parent.company]) | Q(companies__isnull=True))
     - type: field
       name: quantity
       properties:
-        widget: NumberInput
-        label: Quantity
+        suffix_field: false
         required: true
     - type: field
       name: product_uom_category
@@ -755,26 +851,40 @@
     - type: field
       name: uom
       properties:
-        widget: DataCombo
         label: UoM
-        filter: Q(category=product_uom_category)
+    # Beside Unit Price so the two unit figures read as one pair, as on a sales order. Only
+    # on an invoice or credit note (a bill has no margin), only with Margins on, and only for
+    # the Costs & Margins group (the field's own `groups`). Frozen once posted with the rest.
+    - type: field
+      name: cost
+      properties:
+        label: Cost
+        visible: Q(_parent.is_sale_document=True)
+        visible_setting: Q(enable_margins=True)
+        not_applicable: Q(product__isnull=True)
+        na_reason: Choose a product first
     - type: field
       name: unit_price
       properties:
-        widget: Monetary
-        label: Unit Price
         required: true
     - type: field
       name: taxes
       properties:
         widget: MultiCombo
         label: Tax
-        filter: Q(applies_on='Sale') | Q(applies_on='Both')
+    - type: field
+      name: company_currency
+      properties:
+        visible: false
+    # Only on a bill carrying import VAT levied on the customs value.
+    - type: field
+      name: customs_value
+      properties:
+        visible: Q(_parent.levies_customs_value=True)
+        placeholder: The subtotal
     - type: field
       name: subtotal
       properties:
-        widget: Monetary
-        label: Subtotal
         readonly: true
 - data_type: UiView
   name: financial_document_line_form_view
@@ -787,23 +897,19 @@
     - type: column
       span: 6
       title: Product Details
+      anchor: product_details
       content:
       - type: field
         name: product
-        properties:
-          label: Product
-          widget: DataCombo
       - type: field
         name: description
         properties:
-          label: Description
           widget: TextInput
           required: true
       - type: field
         name: quantity
         properties:
-          label: Quantity
-          widget: NumberInput
+          suffix_field: false
           required: true
       - type: field
         name: product_uom_category
@@ -813,27 +919,58 @@
         name: uom
         properties:
           label: UoM
-          widget: DataCombo
-          filter: Q(category=product_uom_category)
     - type: column
       span: 6
       title: Pricing
+      anchor: pricing
       content:
       - type: field
         name: unit_price
         properties:
-          label: Unit Price
-          widget: Monetary
           required: true
       - type: field
         name: taxes
+      - type: field
+        name: customs_value
         properties:
-          label: Taxes
-          widget: MultiCombo
-          filter: Q(applies_on='Sale') | Q(applies_on='Both')
+          visible: Q(_parent.levies_customs_value=True)
+          placeholder: The subtotal
       - type: field
         name: subtotal
         properties:
-          label: Subtotal
-          widget: Monetary
           readonly: true
+      - type: field
+        name: cost
+        properties:
+          visible: Q(_parent.is_sale_document=True)
+          visible_setting: Q(enable_margins=True)
+      - type: field
+        name: margin
+        properties:
+          readonly: true
+          visible: Q(_parent.is_sale_document=True)
+          visible_setting: Q(enable_margins=True)
+      - type: field
+        name: margin_percent
+        properties:
+          readonly: true
+          suffix: '%'
+          visible: Q(_parent.is_sale_document=True)
+          visible_setting: Q(enable_margins=True)
+      - type: field
+        name: adjustment
+        properties:
+          placeholder: An item
+      - type: field
+        name: adjustment_percent
+        properties:
+          readonly: true
+          visible: Q(adjustment_percent__isnull=False)
+      - type: field
+        name: currency
+        properties:
+          visible: false
+      - type: field
+        name: company_currency
+        properties:
+          visible: false

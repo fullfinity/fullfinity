@@ -1,0 +1,35 @@
+# Add a "Payment Fees" link into the invoicing Setup panel (surcharge/discount config),
+# and the online-payment master switch into the tab's existing Features panel.
+- depends: actions
+  data_type: UiView
+  name: Configuration Form — Online Payment
+  identifier: configuration_form_view_online_payment
+  inherited_view: configuration_form_view
+  model: Configuration
+  arch:
+    operations:
+    # A standalone capability on/off with no dependent fields, so Features is its home; it
+    # is added by anchor rather than as a new panel, because a second toggle card in the
+    # same tab is exactly what the settings-layout contract forbids.
+    - action: add
+      target:
+        anchor: invoicing_features
+      position: inside
+      value:
+        type: settingsRow
+        properties:
+          label: Online Payment on Invoices
+          description: Offer customers a pay-now button on invoices in the portal. Individual invoices can still opt out on their own.
+        content:
+        - type: field
+          name: offer_online_payment_on_invoices
+    - action: add
+      target:
+        anchor: invoicing_setup_links
+      position: inside
+      value:
+        type: settingsLink
+        properties:
+          label: Payment Fees
+          description: Add a card surcharge or a bank/ACH discount, per payment method
+          action: payment_method_charge_action

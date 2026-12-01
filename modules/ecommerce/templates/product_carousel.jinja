@@ -1,29 +1,22 @@
-{#
-  Product Carousel Section Template
-
-  Settings:
-    heading    - Section heading
-    subheading - Section subheading
-    items      - List of product items (name, slug, image, price, description)
-#}
+{# Product Carousel Section Template. Settings: heading - Section heading; subheading - Section subheading; items - List of product items (name, slug, image, price, description) #}
 
 <section class="py-5">
   <div class="container py-4">
     {% if settings.heading or settings.subheading %}
     <div class="text-center mb-5">
       {% if settings.heading %}
-      <h2 class="fw-bold mb-3">{{ settings.heading }}</h2>
+      <h2 class="fw-bold mb-3">{{ t(settings.heading) }}</h2>
       {% endif %}
       {% if settings.subheading %}
-      <p class="lead text-secondary">{{ settings.subheading }}</p>
+      <p class="lead text-secondary">{{ t(settings.subheading) }}</p>
       {% endif %}
     </div>
     {% endif %}
 
-    {% if settings['items'] %}
+    {% if settings.get('items') %}
     <div id="product-carousel-{{ section_id }}" class="carousel slide" data-bs-ride="carousel">
       <div class="carousel-inner">
-        {% for batch in settings['items'] | batch(4) %}
+        {% for batch in settings.get('items') | batch(4) %}
         <div class="carousel-item {% if loop.first %}active{% endif %}">
           <div class="row g-4">
             {% for item in batch %}
@@ -31,9 +24,12 @@
               <div class="card h-100 border-0 shadow-sm">
                 <a href="/shop/product/{{ item.slug or '' }}">
                   {% if item.image %}
-                  <img src="{{ item.image }}"
+                  <img src="{{ item.image|image(512) }}"
+                       srcset="{{ item.image|image_srcset(256, 512) }}"
+                       sizes="(max-width: 767px) 100vw, (max-width: 991px) 50vw, 25vw"
                        class="card-img-top"
                        alt="{{ item.name }}"
+                       loading="lazy" decoding="async"
                        style="height: 180px; object-fit: cover;">
                   {% else %}
                   <div class="card-img-top bg-light d-flex align-items-center justify-content-center"
@@ -59,16 +55,16 @@
         </div>
         {% endfor %}
       </div>
-      {% if settings['items']|length > 4 %}
+      {% if settings.get('items')|length > 4 %}
       <button class="carousel-control-prev" type="button"
               data-bs-target="#product-carousel-{{ section_id }}" data-bs-slide="prev">
         <span class="carousel-control-prev-icon bg-dark rounded-circle p-3" aria-hidden="true"></span>
-        <span class="visually-hidden">Previous</span>
+        <span class="visually-hidden">{{ t('Previous') }}</span>
       </button>
       <button class="carousel-control-next" type="button"
               data-bs-target="#product-carousel-{{ section_id }}" data-bs-slide="next">
         <span class="carousel-control-next-icon bg-dark rounded-circle p-3" aria-hidden="true"></span>
-        <span class="visually-hidden">Next</span>
+        <span class="visually-hidden">{{ t('Next') }}</span>
       </button>
       {% endif %}
     </div>

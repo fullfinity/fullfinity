@@ -1,0 +1,94 @@
+- data_type: UiView
+  name: time_off_ledger_search_view
+  identifier: time_off_ledger_search_view
+  type: Search
+  model: TimeOffLedger
+  # The ledger is opened to explain a balance, so the cut that matters is what MOVED it:
+  # what was granted versus what the employee actually took. (Accrual is never in the
+  # ledger: it is computed continuously — see Time Off → Balances.)
+  arch:
+  - type: filter
+    identifier: time_off_ledger_accruals
+    description: Allocations
+    filter: (Q(source='Allocation'))
+  - type: filter
+    identifier: time_off_ledger_taken
+    description: Taken
+    filter: (Q(source='Request'))
+  - type: filter
+    identifier: time_off_ledger_adjustments
+    description: Manual Adjustments
+    filter: (Q(source='Adjustment'))
+  - type: filter
+    identifier: time_off_ledger_this_year
+    description: This Year
+    filter: (Q(date__gte=D('start_of_year', 0)) & Q(date__lt=D('start_of_year', 1)))
+  - type: group
+    identifier: group_time_off_ledger_employee
+    name: employee
+    description: Employee
+  - type: group
+    identifier: group_time_off_ledger_type
+    name: time_off_type
+    description: Time Off Type
+  - type: group
+    identifier: group_time_off_ledger_source
+    name: source
+    description: Source
+
+- data_type: UiView
+  name: time_off_type_search_view
+  identifier: time_off_type_search_view
+  type: Search
+  model: TimeOffType
+  arch:
+  - type: filter
+    identifier: time_off_type_day
+    description: Day
+    filter: (Q(unit='Day'))
+  - type: filter
+    identifier: time_off_type_hour
+    description: Hour
+    filter: (Q(unit='Hour'))
+  - type: filter
+    identifier: time_off_type_requires_approval
+    description: Requires Approval
+    filter: (Q(requires_approval=True))
+  - type: filter
+    identifier: time_off_type_requires_hr_approval
+    description: Requires HR Approval
+    filter: (Q(requires_hr_approval=True))
+  - type: group
+    identifier: group_time_off_type_unit
+    name: unit
+    description: Unit
+  - type: group
+    identifier: group_time_off_type_accrual_plan
+    name: accrual_plan
+    description: Accrual Plan
+- data_type: UiView
+  name: accrual_plan_search_view
+  identifier: accrual_plan_search_view
+  type: Search
+  model: AccrualPlan
+  arch:
+  - type: filter
+    identifier: accrual_plan_worked_day
+    description: Worked Day
+    filter: (Q(accrual_method='Worked Day'))
+  - type: filter
+    identifier: accrual_plan_calendar_day
+    description: Calendar Day
+    filter: (Q(accrual_method='Calendar Day'))
+  - type: filter
+    identifier: accrual_plan_monthly
+    description: Monthly
+    filter: (Q(accrual_method='Monthly'))
+  - type: filter
+    identifier: accrual_plan_anniversary
+    description: Anniversary
+    filter: (Q(accrual_method='Anniversary'))
+  - type: group
+    identifier: group_accrual_plan_accrual_method
+    name: accrual_method
+    description: Accrual Method

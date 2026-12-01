@@ -1,0 +1,44 @@
+# Website lead ownership — a domain panel on the CRM tab, inserted before the
+# tab's Setup panel so navigation stays last.
+- data_type: UiView
+  name: configuration_form_view_website_crm
+  identifier: configuration_form_view_website_crm
+  inherited_view: configuration_form_view
+  type: Form
+  model: Configuration
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: crm_setup
+      position: before
+      value:
+        type: settingsPanel
+        anchor: website_crm_leads
+        properties:
+          title: Website Leads
+        content:
+        - type: settingsRow
+          properties:
+            label: Salesperson
+            description: Who picks up leads raised by the website contact form
+          content:
+          - type: field
+            name: website_crm_default_user
+            properties:
+              # Not "Resolves automatically — X": that wording belongs to a resolver, which
+              # fills the picker with the real record. This one has no single answer to show —
+              # blank means round-robin when auto-assign is on, and the first salesperson when
+              # it is off (see WebsiteCrm._resolve_lead_owner). Describe blank instead.
+              placeholder: Leave blank to assign automatically
+        - type: settingsRow
+          properties:
+            label: Sales Team
+            description: Team credited with leads raised by the website contact form
+          content:
+          - type: field
+            name: website_crm_default_team
+            properties:
+              # Follows whichever salesperson the lead lands on, so there is no record to
+              # name here either.
+              placeholder: Leave blank to follow the salesperson's own team

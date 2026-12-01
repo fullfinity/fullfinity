@@ -23,14 +23,16 @@
       name: capacity
     - type: field
       name: schedule
-      properties:
-        widget: DataCombo
     - type: field
       name: hours_per_day
     - type: field
       name: cost_per_hour
+      properties:
+        groups: [mrp_manager_group]
     - type: field
       name: work_order_count
+    - type: field
+      name: oee
 
 # Work Center - Form View
 - data_type: UiView
@@ -39,86 +41,108 @@
   type: Form
   model: WorkCenter
   arch:
-  - type: row
+  - type: statusbar
+    name: is_down
+    properties:
+      labels:
+        'true': Down
+        'false': Running
+      colors:
+        'true': red
+        'false': green
+  - type: actionButton
+    anchor: action_report_downtime
+    properties:
+      label: Report a Stop
+      icon: OctagonPause
+      method: action_report_downtime
+      groups: [mrp_user_group]
+  - type: propertiesPanel
     content:
+    - type: field
+      name: name
+      properties:
+        size: lg
+        nolabel: true
+        placeholder: e.g. Assembly Line 1
     - type: column
-      span: 8
-      content:
-      - type: field
-        name: name
-        properties:
-          widget: TextInput
-          size: lg
-          placeholder: e.g. Assembly Line 1
-  - type: row
-    content:
-    - type: column
-      span: 6
       title: General
+      anchor: general
       content:
       - type: field
         name: code
-        properties:
-          widget: TextInput
       - type: field
         name: resource_type
-        properties:
-          widget: SelectCombo
       - type: field
         name: warehouse
         properties:
-          widget: DataCombo
+          visible_setting: Q(inventory_use_multi_warehouses=True)
     - type: column
-      span: 6
-      title: Capacity & Timing
+      title: Company
+      anchor: company
       content:
       - type: field
-        name: capacity
-        properties:
-          widget: NumberInput
-      - type: field
-        name: time_efficiency
-        properties:
-          widget: NumberInput
-      - type: field
-        name: schedule
-        properties:
-          widget: DataCombo
-      - type: field
-        name: hours_per_day
-        properties:
-          widget: NumberInput
-      - type: field
-        name: setup_time
-        properties:
-          widget: NumberInput
-      - type: field
-        name: cleanup_time
-        properties:
-          widget: NumberInput
+        name: company
   - type: row
     content:
     - type: column
       span: 6
+      title: Capacity & Timing
+      anchor: capacity_timing
+      content:
+      - type: field
+        name: capacity
+      - type: field
+        name: time_efficiency
+      - type: field
+        name: schedule
+      - type: field
+        name: hours_per_day
+      - type: field
+        name: setup_time
+      - type: field
+        name: cleanup_time
+    - type: column
+      span: 6
       title: Costing
+      anchor: costing
       content:
       - type: field
         name: cost_per_hour
         properties:
           widget: NumberInput
+          groups: [mrp_manager_group]
       - type: field
         name: currency
         properties:
-          widget: DataCombo
+          visible_setting: Q(enable_multi_currency=True)
+  - type: row
+    content:
     - type: column
       span: 6
-      title: Company
+      title: Effectiveness
+      anchor: effectiveness
       content:
       - type: field
-        name: company
+        name: oee
         properties:
-          widget: DataCombo
+          readonly: true
+      - type: field
+        name: oee_availability
+        properties:
+          readonly: true
+    - type: column
+      span: 6
+      title: Of Which
+      anchor: effectiveness_detail
+      content:
+      - type: field
+        name: oee_performance
+        properties:
+          readonly: true
+      - type: field
+        name: oee_quality
+        properties:
+          readonly: true
   - type: field
     name: note
-    properties:
-      widget: TextArea

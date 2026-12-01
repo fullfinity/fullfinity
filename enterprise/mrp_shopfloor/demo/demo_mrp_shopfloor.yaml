@@ -1,0 +1,148 @@
+# Shop Floor demo — a manufacturing order in progress with work orders at each
+# kiosk state (Done / In Progress / Pending) and work-order time logs (closed
+# clock-in/out intervals plus one open interval), so the operator kiosk and the
+# work-order time tracking both show realistic activity. The Shopfloor model itself
+# is transient (no records); the kiosk reads these WorkOrder / WorkOrderTimeLog rows.
+# Kit variant↔kit BoM pair and work centers come from the mrp module demo. Confirmed
+# MOs do not auto-create work orders via the loader, so each WorkOrder is explicit.
+
+# ── MO in progress: 4 workstation kits ───────────────────────────────────────
+- data_type: ManufacturingOrder
+  identifier: demo_sf_mo_workstation
+  product_variant: demo_variant_workstation_kit
+  bom: demo_bom_workstation_kit
+  quantity: 4.0
+  uom: uom_unit
+  warehouse: demo_warehouse_main
+  priority: 1
+  state: In Progress
+  scheduled_start: "2026-06-29T08:00:00"
+  actual_start: "2026-06-29T08:05:00"
+  origin: "SO-DEMO-SF-WS"
+  apply_once: true
+
+# Operation 1 — finished (Done), with two closed time-log intervals.
+- data_type: WorkOrder
+  identifier: demo_sf_wo_ws_assemble
+  manufacturing_order: demo_sf_mo_workstation
+  name: Assemble workstation components
+  sequence: 10
+  work_center: demo_wc_assembly
+  bom_operation: demo_bomop_ws_assemble
+  quantity: 4.0
+  qty_produced: 4.0
+  expected_duration: 195.0
+  state: Done
+  scheduled_start: "2026-06-29T08:00:00"
+  scheduled_end: "2026-06-29T11:15:00"
+  actual_start: "2026-06-29T08:05:00"
+  actual_end: "2026-06-29T11:40:00"
+  apply_once: true
+
+- data_type: WorkOrderTimeLog
+  identifier: demo_sf_tl_assemble_1
+  work_order: demo_sf_wo_ws_assemble
+  user: core_system_user
+  date_start: "2026-06-29T08:05:00"
+  date_end: "2026-06-29T10:00:00"
+  apply_once: true
+
+- data_type: WorkOrderTimeLog
+  identifier: demo_sf_tl_assemble_2
+  work_order: demo_sf_wo_ws_assemble
+  user: core_system_user
+  date_start: "2026-06-29T10:20:00"
+  date_end: "2026-06-29T11:40:00"
+  apply_once: true
+
+# Operation 2 — currently being worked (In Progress), with one OPEN time log
+# (no date_end) so the kiosk shows the operator actively clocked in.
+- data_type: WorkOrder
+  identifier: demo_sf_wo_ws_quality
+  manufacturing_order: demo_sf_mo_workstation
+  name: Quality inspection
+  sequence: 20
+  work_center: demo_wc_quality
+  bom_operation: demo_bomop_ws_quality
+  quantity: 4.0
+  expected_duration: 75.0
+  state: In Progress
+  scheduled_start: "2026-06-29T11:15:00"
+  scheduled_end: "2026-06-29T12:30:00"
+  actual_start: "2026-06-29T11:50:00"
+  apply_once: true
+
+- data_type: WorkOrderTimeLog
+  identifier: demo_sf_tl_quality_open
+  work_order: demo_sf_wo_ws_quality
+  user: core_system_user
+  date_start: "2026-06-29T11:50:00"
+  apply_once: true
+
+# Operation 3 — waiting (Pending), no time logs yet.
+- data_type: WorkOrder
+  identifier: demo_sf_wo_ws_package
+  manufacturing_order: demo_sf_mo_workstation
+  name: Package for delivery
+  sequence: 30
+  work_center: demo_wc_packaging
+  bom_operation: demo_bomop_ws_package
+  quantity: 4.0
+  expected_duration: 95.0
+  state: Pending
+  scheduled_start: "2026-06-29T12:30:00"
+  scheduled_end: "2026-06-29T14:05:00"
+  apply_once: true
+
+# ── A confirmed (not yet started) MO so the kiosk chooser shows waiting work ──
+- data_type: ManufacturingOrder
+  identifier: demo_sf_mo_it_desk
+  product_variant: demo_variant_it_desk_kit
+  bom: demo_bom_it_desk_kit
+  quantity: 5.0
+  uom: uom_unit
+  warehouse: demo_warehouse_main
+  priority: 0
+  state: Confirmed
+  scheduled_start: "2026-06-30T08:00:00"
+  origin: "SO-DEMO-SF-IT"
+  apply_once: true
+
+- data_type: WorkOrder
+  identifier: demo_sf_wo_it_build
+  manufacturing_order: demo_sf_mo_it_desk
+  name: Build & configure desk setup
+  sequence: 10
+  work_center: demo_wc_electronics_bench
+  quantity: 5.0
+  expected_duration: 180.0
+  state: Ready
+  scheduled_start: "2026-06-30T08:00:00"
+  scheduled_end: "2026-06-30T11:00:00"
+  apply_once: true
+
+- data_type: WorkOrder
+  identifier: demo_sf_wo_it_quality
+  manufacturing_order: demo_sf_mo_it_desk
+  name: Functional test
+  sequence: 20
+  work_center: demo_wc_quality
+  quantity: 5.0
+  expected_duration: 75.0
+  state: Pending
+  scheduled_start: "2026-06-30T11:00:00"
+  scheduled_end: "2026-06-30T12:15:00"
+  apply_once: true
+
+- data_type: WorkOrder
+  identifier: demo_sf_wo_it_package
+  manufacturing_order: demo_sf_mo_it_desk
+  name: Package for delivery
+  sequence: 30
+  work_center: demo_wc_packaging
+  quantity: 5.0
+  expected_duration: 100.0
+  state: Pending
+  scheduled_start: "2026-06-30T13:00:00"
+  scheduled_end: "2026-06-30T14:40:00"
+  apply_once: true

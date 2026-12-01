@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 
 
@@ -6,6 +7,11 @@ class JobPositionRecruitment(Model):
     recruits/interviews for it, and its applicant pipeline."""
 
     __inherit__ = "JobPosition"
+
+    # Declared here rather than on the base, with the field it names — a follow path may
+    # only reference relations the declaring module can guarantee exist. The engine unions
+    # this onto whatever the base declares.
+    _follow_fields = ["recruiter.work_contact"]
 
     is_published = Boolean(default=False, description="Published", hint="Show on the careers page.")
     recruiter = ManyToOne(
@@ -29,16 +35,50 @@ class JobPositionRecruitment(Model):
     )
     applicants = OneToMany("Applicant", related_name="job_position", description="Applicants")
     applicant_count = Integer(
-        calculate="compute_applicant_count",
+        aggregate=Count("applicants"),
         store=False,
         description="Applicants",
     )
+    email_alias = Char(
+        max_length=100,
+        description="Email Alias",
+        hint="Email to it becomes an applicant for this position, the CV attached. 'careers' takes "
+        "careers@ any domain your mailboxes receive; write a full address (careers@acme.com) when "
+        "several companies share one mailbox.",
+    )
+    # The EmailRoute kept in sync with email_alias (EmailRoute.sync_alias).
+    email_route = ManyToOne(
+        "EmailRoute",
+        related_name="job_positions",
+        description="Email Route",
+        on_delete="SET NULL",
+    )
 
-    @Model.calculate("applicants")
-    async def compute_applicant_count(self):
-        for record in self:
-            await record.fetch_related("applicants")
-            record.applicant_count = len(record.applicants or [])
+    async def create(cls, records):
+        result = await super().create(records)
+        for owner in result:
+            if owner.email_alias:
+                await owner._sync_job_position_alias()
+        return result
+
+    async def update(cls, records, **vals):
+        result = await super().update(records, **vals)
+        if "email_alias" in vals:
+            for owner in records:
+                await owner._sync_job_position_alias()
+        return result
+
+    async def _sync_job_position_alias(self):
+        """Mail to the alias creates an applicant for this position, read from the email itself (EmailRoute.sync_alias)."""
+        await get_model("EmailRoute").sync_alias(self, "Applicant", {"job_position": self.id}, read_attachments=True)
+
+
+    async def action_view_applicants(self):
+        """View all applicants for this job position."""
+        return await get_action(
+            identifier="hr_applicant_action",
+            global_filter=f"Q(job_position__eq={self.id})",
+        )
 
 
 class FkJobPositionInterviewer(Model):

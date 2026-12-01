@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 
 
@@ -10,9 +11,11 @@ class ConfigurationProjects(Model):
         default=False,
         description="Sub-tasks",
         hint="Allow breaking a task into sub-tasks (parent/child).",
+        groups=["projects_manager_group"],
     )
     projects_use_milestones = Boolean(
         default=False,
         description="Milestones",
         hint="Group tasks under project milestones with target dates.",
+        groups=["projects_manager_group"],
     )

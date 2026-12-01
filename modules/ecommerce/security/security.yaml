@@ -2,27 +2,30 @@
 - data_type: Group
   name: Ecommerce User
   identifier: ecommerce_user_group
+  description: "Sales and website staff who read online store categories, product links and reviews and manage their own wishlists and recently-viewed items."
   category: Ecommerce
   implied_groups:
-  - - L
+  - - link
     - sales_user_group
-  - - L
+  - - link
     - website_user
 
 - data_type: Group
   name: Ecommerce Manager
   identifier: ecommerce_manager_group
+  description: "Everything an Ecommerce User can do, plus full management of store categories, product links, images and reviews."
   category: Ecommerce
   implied_groups:
-  - - L
+  - - link
     - ecommerce_user_group
-  - - L
+  - - link
     - website_admin
 
 - data_type: Group
   identifier: core_admin
+  description: "Full system administrator: configures all settings, reference data, mail, sequences, modules, views, security and multi-company."
   implied_groups:
-  - - L
+  - - link
     - ecommerce_manager_group
 
 # === EcommerceCategory ===
@@ -47,10 +50,15 @@
   group: ecommerce_manager_group
 
 # === FkEcommerceCategoryProduct ===
+
+
+# === CatalogPrice ===
+# An index of prices the storefront already shows, so a shop user reads it; only the
+# builder (running elevated) ever writes it.
 - data_type: ModelAccess
-  identifier: fk_ecommerce_category_product_access_user
-  name: Ecommerce Category Product Link Access (User)
-  model: FkEcommerceCategoryProduct
+  identifier: catalog_price_access_user
+  name: Catalogue Price Access (User)
+  model: CatalogPrice
   read_perm: true
   write_perm: false
   create_perm: false
@@ -58,14 +66,17 @@
   group: ecommerce_user_group
 
 - data_type: ModelAccess
-  identifier: fk_ecommerce_category_product_access_manager
-  name: Ecommerce Category Product Link Access (Manager)
-  model: FkEcommerceCategoryProduct
+  identifier: catalog_price_access_manager
+  name: Catalogue Price Access (Manager)
+  model: CatalogPrice
   read_perm: true
   write_perm: true
   create_perm: true
   delete_perm: true
   group: ecommerce_manager_group
+
+# === FkWebsiteSelectablePricelist ===
+
 
 # === ProductEcommerceImage ===
 - data_type: ModelAccess
@@ -129,6 +140,29 @@
   delete_perm: true
   group: ecommerce_manager_group
 
+# === ProductReviewVote ===
+# Shoppers vote through the storefront route, which runs elevated — no group needs create
+# rights. A manager can read the votes behind a count and delete an abusive one.
+- data_type: ModelAccess
+  identifier: product_review_vote_access_user
+  name: Review Helpful Vote Access (User)
+  model: ProductReviewVote
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: ecommerce_user_group
+
+- data_type: ModelAccess
+  identifier: product_review_vote_access_manager
+  name: Review Helpful Vote Access (Manager)
+  model: ProductReviewVote
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: true
+  group: ecommerce_manager_group
+
 # === Wishlist ===
 - data_type: ModelAccess
   identifier: wishlist_access_user
@@ -171,3 +205,22 @@
   create_perm: true
   delete_perm: true
   group: ecommerce_manager_group
+
+# === Pricelist (storefront) ===
+# The lists a shopper may switch between in the site header are deliberately public — that
+# selector is how they choose their buying currency. Sales scopes portal pricelist reads to
+# the customer's own documents; this adds the storefront's offered set on top (rules for a
+# model OR together), so the selector keeps working without reopening the whole catalog of
+# negotiated lists.
+- data_type: RecordRule
+  identifier: pricelist_storefront_portal_rule
+  name: 'Pricelist: Storefront Selectable (Portal)'
+  model: Pricelist
+  groups:
+  - - set
+    - - core_portal
+  rule: Q(selectable_websites__id__gte=0) | Q(ecommerce_websites__id__gte=0)
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false

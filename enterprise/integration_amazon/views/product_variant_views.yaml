@@ -1,0 +1,170 @@
+# Amazon status column on the product list, an "Amazon" tab on the product form
+# (with the Publish button), and search filters for the listings that need attention.
+
+# --- list: an Amazon status badge column ---
+- data_type: UiView
+  name: Product Variant List (Amazon)
+  identifier: product_variant_list_view_amazon
+  type: List
+  model: ProductVariant
+  inherited_view: product_variant_list_view
+  arch:
+    operations:
+    - action: add
+      target:
+        field: barcode
+      position: after
+      value:
+        type: field
+        name: amazon_state
+        properties:
+          widget: Badge
+          colors:
+            Listed: green
+            Needs ID: orange
+            Error: red
+            Not Listed: grey
+            Inactive: grey
+
+# --- form: the Amazon tab ---
+- data_type: UiView
+  name: Product Variant Form (Amazon)
+  identifier: product_variant_form_view_amazon
+  type: Form
+  model: ProductVariant
+  inherited_view: product_variant_form_view
+  arch:
+    operations:
+    # Whether the listing is live is a status, so it rides the ribbon — visible only once
+    # the variant is actually sold on Amazon, so a product nobody listed doesn't carry a
+    # permanent "Not Listed" chip.
+    - action: add
+      target:
+        anchor: type_flags
+      position: before
+      value:
+        type: statusbar
+        name: amazon_state
+        properties:
+          visible: Q(amazon_publish=True)
+          colors:
+            Listed: green
+            Needs ID: orange
+            Error: red
+            Not Listed: gray
+            Inactive: gray
+    - action: add
+      target:
+        anchor: description
+      position: after
+      value:
+        type: tab
+        title: Amazon
+        anchor: amazon
+        properties:
+          icon: ShoppingBag
+        content:
+        - type: row
+          content:
+          - type: column
+            span: 6
+            title: Sell on Amazon
+            anchor: sell_on_amazon
+            content:
+            - type: field
+              name: amazon_publish
+            - type: field
+              name: amazon_price
+            - type: field
+              name: amazon_asin
+          - type: column
+            span: 6
+            title: Listing status
+            anchor: listing_status
+            content:
+            # The state itself is on the ribbon — the tab carries what Amazon told us
+            # about the listing, which the ribbon has no room for.
+            - type: field
+              name: amazon_fulfillment
+              properties:
+                widget: Text
+                readonly: true
+            - type: field
+              name: amazon_synced_qty
+              properties:
+                readonly: true
+            - type: field
+              name: amazon_last_synced
+              properties:
+                widget: DatePickerInput
+                readonly: true
+        - type: row
+          content:
+          - type: column
+            span: 12
+            content:
+            - type: field
+              name: amazon_issue
+              properties:
+                widget: Text
+                readonly: true
+                visible: Q(amazon_issue__neq='') & Q(amazon_issue__isnull=False)
+    # The listing actions belong to the Amazon tab, but a view's action bar is collected from
+    # the arch root — a button authored inside the tab is never rendered.
+    - action: add
+      target:
+        root: true
+      position: first
+      value:
+        type: actionButton
+        anchor: publish_to_amazon
+        properties:
+          icon: Upload
+          primary: true
+          method: publish_to_amazon
+          auto_refetch: true
+          visible: Q(amazon_state__in=['Not Listed', 'Error', 'Needs ID', 'Inactive'])
+    - action: add
+      target:
+        anchor: publish_to_amazon
+      position: after
+      value:
+        type: actionButton
+        anchor: unpublish_from_amazon
+        properties:
+          label: Stop selling on Amazon
+          icon: Ban
+          color: red
+          method: unpublish_from_amazon
+          auto_refetch: true
+          visible: Q(amazon_state='Listed')
+
+# --- search: filters for the day-to-day surface ---
+- data_type: UiView
+  name: Product Variant Search (Amazon)
+  identifier: product_variant_search_view_amazon
+  type: Search
+  model: ProductVariant
+  inherited_view: product_variant_search_view
+  arch:
+    operations:
+    - action: add
+      target:
+        type: group
+        identifier: group_product
+      position: before
+      value:
+        type: filter
+        identifier: amazon_listed
+        description: On Amazon
+        filter: Q(amazon_state='Listed')
+    - action: add
+      target:
+        type: group
+        identifier: group_product
+      position: before
+      value:
+        type: filter
+        identifier: amazon_needs_attention
+        description: Amazon — Needs attention
+        filter: Q(amazon_state__in=['Needs ID', 'Error'])

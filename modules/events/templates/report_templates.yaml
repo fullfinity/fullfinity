@@ -1,0 +1,41 @@
+# Badge stock: A6 portrait (105 x 148mm) is the standard lanyard-insert size, so one
+# page IS one badge — no crop marks, no 4-up sheet to cut. Symmetric 6mm margins and no
+# header/footer reserve, because a badge owns its whole page (the report engine builds
+# its @page CSS from these margins, and the template's card sits on that margin edge).
+- data_type: PaperFormat
+  name: Badge A6
+  identifier: paper_badge_a6
+  paper_size: A6
+  orientation: Portrait
+  margin_top: 6.0
+  margin_bottom: 6.0
+  margin_left: 6.0
+  margin_right: 6.0
+  header_spacing: 0.0
+  footer_spacing: 0.0
+  footer_height: 0.0
+  apply_once: true
+
+- data_type: ReportTemplate
+  identifier: event_badge_template
+  name: Event Badge
+  content: event_badge_report.jinja
+  template_type: Report
+  module: events
+
+- data_type: ReportAction
+  identifier: event_badge_report
+  name: Print Badge
+  model: Registration
+  template: event_badge_template
+  # A badge is the whole card — it must NOT be wrapped in the company letterhead layout,
+  # which would print a header band above it and shrink the card off the stock.
+  layout_template: layout_standalone
+  paper_format: paper_badge_a6
+  report_type: PDF
+  data_method: report_badge_data
+  filename_pattern: "Badge {{ attendee_name }}"
+  # Deliberately NOT stored: a badge is reprinted (a corrected name, a lost lanyard, the
+  # whole event re-run from the Print Badges button) and must re-render each time.
+  store_copy: false
+  module: events

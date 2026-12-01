@@ -1,0 +1,244 @@
+# Groups
+- data_type: Group
+  name: User
+  identifier: maintenance_user_group
+  description: "Log equipment and meter readings, create and edit maintenance requests and plans for their teams (no delete)."
+  category: Maintenance
+  implied_groups:
+  - - link
+    - core_internal
+- data_type: Group
+  name: Manager
+  identifier: maintenance_manager_group
+  description: "Everything a maintenance user can do, plus delete records and manage teams, categories, stages and configuration."
+  category: Maintenance
+  implied_groups:
+  - - link
+    - maintenance_user_group
+- data_type: Group
+  identifier: core_admin
+  description: "Full system administrator: configures all settings, reference data, mail, sequences, modules, views, security and multi-company."
+  implied_groups:
+  - - link
+    - maintenance_manager_group
+
+# Equipment — users create/edit (no delete); managers full
+- data_type: ModelAccess
+  name: Equipment Access (User)
+  identifier: equipment_access_user
+  model: Equipment
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: maintenance_user_group
+- data_type: ModelAccess
+  name: Equipment Access (Manager)
+  identifier: equipment_access_manager
+  model: Equipment
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: maintenance_manager_group
+
+# Equipment Meter Reading
+- data_type: ModelAccess
+  name: Equipment Meter Reading Access (User)
+  identifier: equipment_meter_reading_access_user
+  model: EquipmentMeterReading
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: maintenance_user_group
+- data_type: ModelAccess
+  name: Equipment Meter Reading Access (Manager)
+  identifier: equipment_meter_reading_access_manager
+  model: EquipmentMeterReading
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: maintenance_manager_group
+
+# Maintenance Requests
+- data_type: ModelAccess
+  name: Maintenance Request Access (User)
+  identifier: maintenance_request_access_user
+  model: MaintenanceRequest
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: maintenance_user_group
+- data_type: ModelAccess
+  name: Maintenance Request Access (Manager)
+  identifier: maintenance_request_access_manager
+  model: MaintenanceRequest
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: maintenance_manager_group
+
+# Preventive Plans
+- data_type: ModelAccess
+  name: Maintenance Plan Access (User)
+  identifier: maintenance_plan_access_user
+  model: MaintenancePlan
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: maintenance_user_group
+- data_type: ModelAccess
+  name: Maintenance Plan Access (Manager)
+  identifier: maintenance_plan_access_manager
+  model: MaintenancePlan
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: maintenance_manager_group
+
+# Preventive plan units (each equipment's schedule on a plan) — same rights as the plan
+- data_type: ModelAccess
+  name: Maintenance Plan Line Access (User)
+  identifier: maintenance_plan_line_access_user
+  model: MaintenancePlanLine
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: maintenance_user_group
+- data_type: ModelAccess
+  name: Maintenance Plan Line Access (Manager)
+  identifier: maintenance_plan_line_access_manager
+  model: MaintenancePlanLine
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: maintenance_manager_group
+
+# Teams
+- data_type: ModelAccess
+  name: Maintenance Team Access (User)
+  identifier: maintenance_team_access_user
+  model: MaintenanceTeam
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: maintenance_user_group
+- data_type: ModelAccess
+  name: Maintenance Team Access (Manager)
+  identifier: maintenance_team_access_manager
+  model: MaintenanceTeam
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: maintenance_manager_group
+
+# Equipment Categories — read-only for users, managed by managers
+- data_type: ModelAccess
+  name: Equipment Category Access (User)
+  identifier: equipment_category_access_user
+  model: EquipmentCategory
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: maintenance_user_group
+- data_type: ModelAccess
+  name: Equipment Category Access (Manager)
+  identifier: equipment_category_access_manager
+  model: EquipmentCategory
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: maintenance_manager_group
+
+# Stages — read-only for users, managed by managers
+- data_type: ModelAccess
+  name: Maintenance Stage Access (User)
+  identifier: maintenance_stage_access_user
+  model: MaintenanceStage
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: maintenance_user_group
+- data_type: ModelAccess
+  name: Maintenance Stage Access (Manager)
+  identifier: maintenance_stage_access_manager
+  model: MaintenanceStage
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: maintenance_manager_group
+
+# Team-isolation record rules: users see their teams' requests/equipment,
+# managers see all company records. OR-combined, so a manager (in both groups)
+# sees everything.
+- data_type: RecordRule
+  identifier: maintenance_request_team_rule
+  name: 'Maintenance Request: Team Requests'
+  model: MaintenanceRequest
+  groups:
+  - - set
+    - - maintenance_user_group
+  rule: Q(team__members__id__eq=uid) | Q(technician__id__eq=uid)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+- data_type: RecordRule
+  identifier: maintenance_request_all_company_rule
+  name: 'Maintenance Request: All Company Requests'
+  model: MaintenanceRequest
+  groups:
+  - - set
+    - - maintenance_manager_group
+  rule: Q(company__id__in=cids)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+- data_type: RecordRule
+  identifier: equipment_company_rule
+  name: 'Equipment: Company Equipment'
+  model: Equipment
+  groups:
+  - - set
+    - - maintenance_user_group
+  rule: Q(company__id__in=cids)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+- data_type: RecordRule
+  identifier: equipment_manager_company_rule
+  name: 'Equipment: Manager Company Equipment'
+  model: Equipment
+  groups:
+  - - set
+    - - maintenance_manager_group
+  rule: Q(company__id__in=cids)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+- data_type: ModelAccess
+  name: MaintenanceOverview Access (maintenance_user_group)
+  identifier: maintenance_overview_read_access
+  model: MaintenanceOverview
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: maintenance_user_group

@@ -1,0 +1,81 @@
+# Sales+Inventory bridge grants: the sales order form (this bridge's extension)
+# lets a salesperson pick a delivery Warehouse and a per-line Route override. Both
+# are inventory-owned models a pure Sales User has no access to, so the pickers —
+# and the default-warehouse resolver — would 403 without these read grants.
+#
+# Read-only, and only these two picker models: a salesperson selects a warehouse
+# and (optionally) a route, but never edits inventory config, and the stock-
+# availability preview reads its internals elevated rather than through a grant.
+# sales_manager_group implies sales_user_group, so granting the user group covers both.
+- data_type: ModelAccess
+  name: Warehouse Read (Sales)
+  identifier: sale_inventory_warehouse_read
+  model: Warehouse
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: sales_user_group
+- data_type: ModelAccess
+  name: Route Read (Sales)
+  identifier: sale_inventory_route_read
+  model: Route
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: sales_user_group
+# A return of tracked goods names the lots/serials coming back. The salesperson running
+# the Return Items wizard writes those rows (they are children of the return line they
+# already own), and reads the Lot records to pick them — so the grant follows the return
+# itself, not inventory config: read-only on Lot, full on the return's own lot rows.
+- data_type: ModelAccess
+  name: Lot Read (Sales)
+  identifier: sale_inventory_lot_read
+  model: Lot
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: sales_user_group
+- data_type: ModelAccess
+  name: Returned Lot/Serial Access (Sales)
+  identifier: sale_inventory_return_line_lot_access
+  model: SaleReturnLineLot
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: sales_user_group
+- data_type: ModelAccess
+  name: Returned Lot/Serial Access (Inventory)
+  identifier: sale_inventory_return_line_lot_access_inventory
+  model: SaleReturnLineLot
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: inventory_user_group
+
+# === Portal — a customer sees the serial numbers delivered to them (My Products) ===
+- data_type: ModelAccess
+  name: Lot/Serial (Portal)
+  identifier: sale_inventory_lot_portal_access
+  model: Lot
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: core_portal
+- data_type: RecordRule
+  name: 'Lot/Serial: Portal Own Products'
+  identifier: sale_inventory_lot_portal_rule
+  model: Lot
+  groups:
+  - - set
+    - - core_portal
+  rule: Q(delivered_to__user__id__eq=uid) | Q(delivered_to__contacts__user__id__eq=uid)
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false

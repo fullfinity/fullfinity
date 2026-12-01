@@ -35,12 +35,11 @@
   - type: row
     content:
     - type: column
-      span: 8
+      span: 6
       content:
       - type: field
         name: name
         properties:
-          widget: TextInput
           size: lg
           placeholder: e.g. Urgent — 2h first response
   - type: row
@@ -48,39 +47,29 @@
     - type: column
       span: 6
       title: Applies To
+      anchor: applies_to
       content:
       - type: field
         name: team
-        properties:
-          widget: DataCombo
       - type: field
         name: priority
-        properties:
-          widget: SelectCombo
       - type: field
         name: ticket_type
-        properties:
-          widget: DataCombo
     - type: column
       span: 6
       title: Target
+      anchor: target
       content:
       - type: field
         name: target_kind
         properties:
-          widget: SelectCombo
+          widget: Radio
       - type: field
         name: time_hours
-        properties:
-          widget: NumberInput
       - type: field
         name: target_stage
-        properties:
-          widget: DataCombo
       - type: field
         name: work_schedule
-        properties:
-          widget: DataCombo
 
 # Helpdesk SLA Status - Inline List (embedded on the ticket form)
 - data_type: UiView
@@ -106,3 +95,15 @@
           Ongoing: blue
           Reached: green
           Breached: red
+
+# The action the ticket's SLA smart button drills to. Not on a menu — a clock is read against
+# the ticket it is running on; the cross-ticket view is the SLA Performance report. Declared
+# AFTER the list it names: records load in file order.
+- data_type: WindowAction
+  name: SLA
+  identifier: helpdesk_sla_status_action
+  model: HelpdeskSLAStatus
+  modes: List
+  views:
+  - - set
+    - - helpdesk_sla_status_inline_list

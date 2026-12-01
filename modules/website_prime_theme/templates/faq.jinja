@@ -1,0 +1,37 @@
+{#- Prime: FAQ — the questions asked on the phone, answered before the call.
+
+    "Do you charge a call-out fee?", "Are you insured?", "How soon can you come?". Open
+    accordion rows on a hairline rather than boxed cards: this is a list to skim, and a
+    visitor is looking for one line in it.
+
+    Vocabulary is the base module's (questions[].question/answer, heading, subheading). -#}
+<section>
+  <div class="container">
+    {% if settings.heading or settings.subheading %}
+    <div class="prime-section-head">
+      {% if settings.heading %}<h2>{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="lead">{{ t(settings.subheading) }}</p>{% endif %}
+    </div>
+    {% endif %}
+
+    <div class="prime-measure mx-auto">
+      <div class="accordion prime-faq" id="faq-{{ section_id }}">
+        {% for item in settings.questions or [] %}
+        <div class="accordion-item">
+          <h3 class="accordion-header">
+            <button class="accordion-button{% if not loop.first %} collapsed{% endif %}" type="button"
+                    data-bs-toggle="collapse" data-bs-target="#faq-{{ section_id }}-{{ loop.index }}">
+              {{ t(item.question or '') }}
+            </button>
+          </h3>
+          <div id="faq-{{ section_id }}-{{ loop.index }}"
+               class="accordion-collapse collapse{% if loop.first %} show{% endif %}"
+               data-bs-parent="#faq-{{ section_id }}">
+            <div class="accordion-body">{{ t(item.answer or '') }}</div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</section>

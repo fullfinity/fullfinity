@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 
 
@@ -22,13 +23,19 @@ class TransferLineMrp(Model):
         suffix_field="uom",
     )
 
+    async def demand_link_vals(self):
+        """Report this move's manufacturing-order link (see TransferLine.demand_link_vals)."""
+        vals = await super().demand_link_vals()
+        if self.manufacturing_order_id:
+            vals["manufacturing_order"] = self.manufacturing_order_id
+        return vals
+
     @Model.calculate("transfer_plan", "planned_qty")
     async def compute_demand_qty(self):
         """Get demand from the transfer plan (BOM quantity)."""
         for record in self:
             if record.transfer_plan:
-                await record.fetch_related("transfer_plan")
-                record.demand_qty = record.transfer_plan.quantity or 0
+                record.demand_qty = record.transfer_plan.quantity
             else:
                 # Fallback: use planned_qty (for manually added lines)
-                record.demand_qty = record.planned_qty or 0
+                record.demand_qty = record.planned_qty

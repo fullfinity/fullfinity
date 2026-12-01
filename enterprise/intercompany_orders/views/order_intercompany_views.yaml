@@ -1,0 +1,80 @@
+# An order shows the order on the other side of the same deal, in another company; the
+# button opens it.
+- data_type: UiView
+  name: sale_order_form_view_intercompany
+  identifier: sale_order_form_view_intercompany
+  type: Form
+  model: SaleOrder
+  inherited_view: sale_order_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        linkButton: returns_count
+      position: after
+      value:
+        type: linkButton
+        anchor: open_intercompany_order
+        properties:
+          label: Inter-Company
+          icon: ArrowLeftRight
+          method: action_open_intercompany_order
+          visible: Q(intercompany_order__isnull=False)
+    - action: add
+      target:
+        field: delivery_address
+      position: after
+      value:
+        type: field
+        name: intercompany_order
+        properties:
+          widget: Text
+          readonly: true
+          visible: Q(intercompany_order__isnull=False)
+- data_type: UiView
+  name: purchase_order_form_view_intercompany
+  identifier: purchase_order_form_view_intercompany
+  type: Form
+  model: PurchaseOrder
+  inherited_view: purchase_order_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        linkButton: bills_count
+      position: after
+      value:
+        type: linkButton
+        anchor: open_intercompany_order
+        properties:
+          label: Inter-Company
+          icon: ArrowLeftRight
+          method: action_open_intercompany_order
+          visible: Q(intercompany_order__isnull=False)
+    - action: add
+      target:
+        field: vendor_reference
+      position: after
+      value:
+        type: field
+        name: intercompany_order
+        properties:
+          widget: Text
+          readonly: true
+          visible: Q(intercompany_order__isnull=False)
+- data_type: UiView
+  name: company_form_view_intercompany_orders
+  identifier: company_form_view_intercompany_orders
+  type: Form
+  model: Company
+  inherited_view: company_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: intercompany
+        field: intercompany_receive_bills
+      position: after
+      value:
+        type: field
+        name: intercompany_receive_orders

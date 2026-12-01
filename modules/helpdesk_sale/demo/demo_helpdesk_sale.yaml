@@ -1,0 +1,143 @@
+# Billable support demo — prepaid support contracts, ticket billing config, and
+# logged timesheets drawing down those contracts.
+# References demo customers (modules/core/demo), the demo tickets (demo_ticket_*,
+# modules/helpdesk/demo) and the consulting-hour service product
+# (demo_variant_consulting_hour, modules/product/demo).
+# Timesheet.user is left unset (no demo Users exist; the field is SET NULL / optional).
+
+# ── Prepaid support contracts (hours packs) ──
+
+- data_type: HelpdeskContract
+  identifier: demo_helpdesk_contract_northwind
+  name: Northwind — Premium Support 2026
+  contact: demo_customer_northwind_traders
+  hours_purchased: 40
+  active: true
+  apply_once: true
+
+- data_type: HelpdeskContract
+  identifier: demo_helpdesk_contract_aurora
+  name: Aurora — Support Retainer
+  contact: demo_customer_aurora_consulting
+  hours_purchased: 24
+  active: true
+  apply_once: true
+
+- data_type: HelpdeskContract
+  identifier: demo_helpdesk_contract_tanaka
+  name: Tanaka — Enterprise Support Pack
+  contact: demo_customer_tanaka_electronics
+  hours_purchased: 60
+  active: true
+  apply_once: true
+
+# ── Ticket billing config (link contract + service product + rate to tickets) ──
+# These updates land on existing demo tickets via their stable identifiers.
+
+- data_type: HelpdeskTicket
+  identifier: demo_ticket_login_loop
+  contract: demo_helpdesk_contract_northwind
+  service_product: demo_variant_consulting_hour
+  rate_per_hour: 150
+  apply_once: true
+
+- data_type: HelpdeskTicket
+  identifier: demo_ticket_api_500
+  contract: demo_helpdesk_contract_tanaka
+  service_product: demo_variant_consulting_hour
+  rate_per_hour: 175
+  apply_once: true
+
+- data_type: HelpdeskTicket
+  identifier: demo_ticket_seat_upgrade
+  contract: demo_helpdesk_contract_aurora
+  service_product: demo_variant_consulting_hour
+  rate_per_hour: 150
+  apply_once: true
+
+- data_type: HelpdeskTicket
+  identifier: demo_ticket_sso_setup
+  contract: demo_helpdesk_contract_aurora
+  service_product: demo_variant_consulting_hour
+  rate_per_hour: 150
+  apply_once: true
+
+- data_type: HelpdeskTicket
+  identifier: demo_ticket_slow_reports
+  service_product: demo_variant_consulting_hour
+  rate_per_hour: 160
+  apply_once: true
+
+# ── Logged timesheets (draw down contracts / billable effort) ──
+
+- data_type: Timesheet
+  identifier: demo_helpdesk_ts_login_1
+  ticket: demo_ticket_login_loop
+  date: "@today-9d"
+  hours: 1.5
+  description: "Reproduced redirect loop, traced to stale session cookie."
+  is_billable: true
+  apply_once: true
+
+- data_type: Timesheet
+  identifier: demo_helpdesk_ts_api_1
+  ticket: demo_ticket_api_500
+  date: "@today-11d"
+  hours: 3.0
+  description: "Investigated intermittent 500s on bulk sync endpoint."
+  is_billable: true
+  apply_once: true
+
+- data_type: Timesheet
+  identifier: demo_helpdesk_ts_api_2
+  ticket: demo_ticket_api_500
+  date: "@today-10d"
+  hours: 2.5
+  description: "Patched batch handler, ran load test against staging."
+  is_billable: true
+  apply_once: true
+
+- data_type: Timesheet
+  identifier: demo_helpdesk_ts_seat_1
+  ticket: demo_ticket_seat_upgrade
+  date: "@today-12d"
+  hours: 0.5
+  description: "Prepared prorated quote for 10 additional seats."
+  is_billable: true
+  apply_once: true
+
+- data_type: Timesheet
+  identifier: demo_helpdesk_ts_sso_1
+  ticket: demo_ticket_sso_setup
+  date: "@today-13d"
+  hours: 2.0
+  description: "Walked customer through Okta SAML metadata configuration."
+  is_billable: true
+  apply_once: true
+
+- data_type: Timesheet
+  identifier: demo_helpdesk_ts_sso_2
+  ticket: demo_ticket_sso_setup
+  date: "@today-9d"
+  hours: 1.0
+  description: "Follow-up call to confirm SSO working for all staff."
+  is_billable: true
+  apply_once: true
+
+- data_type: Timesheet
+  identifier: demo_helpdesk_ts_reports_1
+  ticket: demo_ticket_slow_reports
+  date: "@today-10d"
+  hours: 4.0
+  description: "Profiled analytics query, added index, verified render time."
+  is_billable: true
+  apply_once: true
+
+- data_type: Timesheet
+  identifier: demo_helpdesk_ts_reports_internal
+  ticket: demo_ticket_slow_reports
+  date: "@today-8d"
+  hours: 0.5
+  description: "Internal write-up of root cause (non-billable)."
+  is_billable: false
+  apply_once: true

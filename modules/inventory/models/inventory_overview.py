@@ -1,7 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
+from fullfinity.engine.jinja_filters import format_localized
 from fullfinity.engine.context import env_ctx
-from fullfinity.engine.core.models.action_builder import get_action
-from datetime import datetime, timedelta
+from fullfinity.engine.action_builder import get_action
+from fullfinity.engine.currency_convert import amount_in
+from fullfinity.engine.Q import Count, DateTrunc, Sum
+from collections import defaultdict
+from datetime import datetime, time, timedelta
 
 
 class InventoryOverview(Model):
@@ -25,6 +30,9 @@ class InventoryOverview(Model):
         description="Currency",
         store=False,
         on_delete="SET NULL",
+        # The company being acted for — the one answer to "which company?", so the
+        # figures read in its currency wherever the overview is opened.
+        default=lambda self: get_user_company_currency(self),
     )
 
     # Warehouse filter (optional - when set, filters all KPIs)
@@ -69,14 +77,6 @@ class InventoryOverview(Model):
 
         env = env_ctx.get()
         company_ids = env.active_company_ids
-        default_company_id = env.default_company_id
-
-        # Currency always from default company
-        Company = get_model("Company")
-        if default_company_id:
-            company = await Company.filter(id=default_company_id).prefetch_related("currency").first()
-            if company and company.currency:
-                defaults["currency"] = company.currency
 
         # Compute KPIs directly - queries are optimized
         kpis = await cls._compute_all_kpis(env, warehouse_id=None, company_ids=company_ids)
@@ -132,6 +132,7 @@ class InventoryOverview(Model):
         Location = get_model("Location")
         Warehouse = get_model("Warehouse")
 
+        currency = await get_user_company_currency(None)
         today = datetime.today().date()
         pending_states = ["Draft", "Waiting", "Ready", "In Progress"]
 
@@ -197,7 +198,19 @@ class InventoryOverview(Model):
         else:
             stocklevels = []
 
-        kpis["total_stock_value"] = sum((sl.quantity or 0) * (sl.unit_cost or 0) for sl in stocklevels)
+        # The value of the stock is its BOOK value: what the cost layers at these locations
+        # hold (Σ total_cost — receipts in, issues out, value adjustments), the figure the
+        # stock valuation accounts carry. A stock level's own `unit_cost` is not maintained
+        # by the stock moves, so reading it showed a value of zero for every unit received.
+        # Each layer is in its company's currency: add each currency up, then put every
+        # subtotal in the overview's currency before they are added together.
+        book_values = await cls._book_values(storage_loc_ids)
+        value_by_currency = defaultdict(float)
+        for (_variant_id, currency_id), value in book_values.items():
+            value_by_currency[currency_id] += value
+        kpis["total_stock_value"] = 0.0
+        for currency_id, value in value_by_currency.items():
+            kpis["total_stock_value"] += await amount_in(value, currency_id, currency, required=False)
 
         # Products in Stock - count unique product variants with positive stock
         if storage_loc_ids:
@@ -266,65 +279,47 @@ class InventoryOverview(Model):
 
         # === LISTS ===
 
-        kpis["top_products"] = await cls._compute_top_products(stocklevels)
+        kpis["top_products"] = await cls._compute_top_products(stocklevels, currency, book_values)
         kpis["replenishment_needed"] = await cls._compute_replenishment_needed(env, warehouse_id, company_ids)
 
         return kpis
 
     async def _compute_movement_trends(cls, env, today, location_ids=None, company_ids=None):
-        """Compute stock movement trends for last 30 days using single GROUP BY query."""
+        """Stock movement trends for the last 30 days, summed per day and move type.
+
+        Read through the ORM so a user sees the moves they may read: record rules and
+        company isolation apply, which a raw query skipped.
+        """
         start_date = today - timedelta(days=29)
 
-        # Build location filter clause
-        location_filter = ""
-        params = [start_date, today]
+        filter_q = Q(move_type__in=["Receipt", "Delivery"])
         if location_ids:
-            # First set of placeholders for Receipt condition
-            placeholders1 = ", ".join(f"${i + 3}" for i in range(len(location_ids)))
-            # Second set of placeholders for Delivery condition
-            offset = 3 + len(location_ids)
-            placeholders2 = ", ".join(f"${i + offset}" for i in range(len(location_ids)))
-            location_filter = f"""
-                AND (
-                    (move_type = 'Receipt' AND location_to_id IN ({placeholders1}))
-                    OR (move_type = 'Delivery' AND location_from_id IN ({placeholders2}))
-                )
-            """
-            params.extend(location_ids)
-            params.extend(location_ids)  # Need twice for both conditions
-
-        # Build company filter clause
-        company_clause = ""
+            filter_q &= (Q(move_type="Receipt") & Q(location_to__id__in=location_ids)) | (
+                Q(move_type="Delivery") & Q(location_from__id__in=location_ids)
+            )
         if company_ids:
-            placeholders = ", ".join(f"${i + len(params) + 1}" for i in range(len(company_ids)))
-            company_clause = f"AND company_id IN ({placeholders})"
-            params.extend(company_ids)
+            filter_q &= Q(company__id__in=company_ids)
+        # A move's moment is stored in UTC and bucketed on the READER's calendar day, so the
+        # window is read a day wider on each side; only the 30 days drawn below are kept.
+        filter_q &= Q(move_date__gte=datetime.combine(start_date - timedelta(days=1), time.min))
+        filter_q &= Q(move_date__lt=datetime.combine(today + timedelta(days=2), time.min))
 
-        query = f"""
-            SELECT
-                DATE(move_date) as day,
-                move_type,
-                COALESCE(SUM(quantity), 0) as total
-            FROM transfermove
-            WHERE move_date >= $1::date AND move_date < ($2::date + INTERVAL '1 day')
-            {location_filter}
-            {company_clause}
-            GROUP BY DATE(move_date), move_type
-            ORDER BY day
-        """
-
-        rows = await env.execute_sql(query, *params)
+        totals = await (
+            get_model("TransferMove")
+            .filter(filter_q)
+            .annotate(day=DateTrunc("day", "move_date"))
+            .sum_by("quantity", "day", "move_type")
+        )
 
         # Build lookup from results
         day_data = {}
-        for row in rows:
-            day = row["day"]
-            if day not in day_data:
-                day_data[day] = {"Receipts": 0, "Deliveries": 0}
-            if row["move_type"] == "Receipt":
-                day_data[day]["Receipts"] = float(row["total"])
-            elif row["move_type"] == "Delivery":
-                day_data[day]["Deliveries"] = float(row["total"])
+        for (day, move_type), total in totals.items():
+            day = day.date() if isinstance(day, datetime) else day
+            values = day_data.setdefault(day, {"Receipts": 0, "Deliveries": 0})
+            if move_type == "Receipt":
+                values["Receipts"] = float(total)
+            elif move_type == "Delivery":
+                values["Deliveries"] = float(total)
 
         # Generate all 30 days with data (fill in zeros for missing days)
         data = []
@@ -333,7 +328,7 @@ class InventoryOverview(Model):
             day_values = day_data.get(day, {"Receipts": 0, "Deliveries": 0})
             data.append(
                 {
-                    "day": day.strftime("%d %b"),
+                    "day": format_localized(day, "%d %b"),
                     "Receipts": day_values["Receipts"],
                     "Deliveries": day_values["Deliveries"],
                 }
@@ -342,54 +337,59 @@ class InventoryOverview(Model):
         return data
 
     async def _compute_transfers_by_state(cls, env, warehouse_id=None, company_ids=None):
-        """Compute transfers grouped by state using single GROUP BY query."""
-        # Build filters
-        conditions = []
-        params = []
+        """Transfers counted per state, in workflow order."""
+        filter_q = Q()
         if warehouse_id:
-            params.append(warehouse_id)
-            conditions.append(f"warehouse_id = ${len(params)}")
+            filter_q &= Q(warehouse__id=warehouse_id)
         if company_ids:
-            placeholders = ", ".join(f"${i + len(params) + 1}" for i in range(len(company_ids)))
-            conditions.append(f"company_id IN ({placeholders})")
-            params.extend(company_ids)
-        where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
+            filter_q &= Q(company__id__in=company_ids)
 
-        query = f"""
-            SELECT state, COUNT(*) as count
-            FROM transfer
-            {where_clause}
-            GROUP BY state
-            ORDER BY CASE state
-                WHEN 'Draft' THEN 1
-                WHEN 'Waiting' THEN 2
-                WHEN 'Ready' THEN 3
-                WHEN 'In Progress' THEN 4
-                WHEN 'Done' THEN 5
-                ELSE 6
-            END
-        """
+        rows = await (
+            get_model("Transfer")
+            .filter(filter_q)
+            .order_by()
+            .annotate(count=Count("id"))
+            .group_by("state")
+            .all()
+        )
 
-        rows = await env.execute_sql(query, *params)
+        order = ["Draft", "Waiting", "Ready", "In Progress", "Done"]
+        rows = sorted(
+            rows, key=lambda row: order.index(row["state"]) if row["state"] in order else len(order)
+        )
+        return [{"state": row["state"], "Count": int(row["count"])} for row in rows if row["count"]]
 
-        data = []
-        for row in rows:
-            if row["count"] > 0:
-                data.append(
-                    {
-                        "state": row["state"],
-                        "Count": row["count"],
-                    }
-                )
+    async def _book_values(cls, location_ids):
+        """{(variant id, currency id): book value} of the stock at ``location_ids`` — the
+        cost layers' Σ total_cost there. An issue is written at the location it leaves and
+        a relocation mirrors its value onto the destination, so the sum at a location is
+        exactly the value still held there."""
+        if not location_ids:
+            return {}
+        rows = await (
+            get_model("CostLayer")
+            .filter(Q(location__id__in=list(location_ids)))
+            .order_by()
+            .annotate(value=Sum("total_cost"))
+            .group_by("product_variant__id", "currency__id")
+            .all()
+        )
+        return {
+            (row["product_variant__id"], row["currency__id"]): float(row["value"] or 0.0)
+            for row in rows
+        }
 
-        return data
-
-    async def _compute_top_products(cls, stocklevels):
+    async def _compute_top_products(cls, stocklevels, currency, book_values):
         """Compute top 5 products by stock value.
 
-        Uses product_variant which should already be prefetched.
+        Uses product_variant which should already be prefetched. Quantities come from the
+        stock levels, values from ``book_values`` (`_book_values`), each in its own
+        currency, so each product's value is added up per currency and converted into the
+        overview's before the products are ranked.
         """
         product_values = {}
+        values_by_currency = defaultdict(float)
+        variant_of = {}
 
         for sl in stocklevels:
             if not sl.quantity or sl.quantity <= 0:
@@ -406,100 +406,95 @@ class InventoryOverview(Model):
                 continue
 
             pid = product.id
-            pname = product.name
-            uom_name = product.uom.name if product.uom else ""
-            value = (sl.quantity or 0) * (sl.unit_cost or 0)
-            qty = sl.quantity or 0
-
             if pid not in product_values:
-                product_values[pid] = {"id": pid, "name": pname, "qty": 0, "value": 0, "uom": uom_name}
-            product_values[pid]["qty"] += qty
-            product_values[pid]["value"] += value
+                product_values[pid] = {
+                    "id": pid,
+                    "name": product.name,
+                    "qty": 0,
+                    "value": 0,
+                    "uom": product.uom.name if product.uom else "",
+                }
+            product_values[pid]["qty"] += sl.quantity
+            variant_of[sl.product_variant.id] = pid
+
+        for (variant_id, currency_id), value in book_values.items():
+            if variant_id in variant_of:
+                values_by_currency[(variant_of[variant_id], currency_id)] += value
+
+        for (pid, currency_id), value in values_by_currency.items():
+            product_values[pid]["value"] += await amount_in(value, currency_id, currency, required=False)
 
         sorted_products = sorted(product_values.values(), key=lambda x: x["value"], reverse=True)[:5]
 
         return sorted_products
 
-    async def _compute_replenishment_needed(cls, env, warehouse_id=None, company_ids=None):
-        """Get items needing replenishment using single JOIN query."""
-        # Build filters
-        extra_clauses = ""
-        params = []
-        if warehouse_id:
-            params.append(warehouse_id)
-            extra_clauses += f" AND r.warehouse_id = ${len(params)}"
-        if company_ids:
-            placeholders = ", ".join(f"${i + len(params) + 1}" for i in range(len(company_ids)))
-            extra_clauses += f" AND w.company_id IN ({placeholders})"
-            params.extend(company_ids)
+    async def _low_stock_rules(cls, warehouse_id=None, company_ids=None):
+        """Active replenishment rules whose location holds less than their minimum, as
+        (rule, on-hand) pairs, the largest shortfall first.
 
-        query = f"""
-            SELECT
-                r.id,
-                p.name as product_name,
-                COALESCE(sl.quantity, 0) as current_qty,
-                r.minimum_qty,
-                r.maximum_qty
-            FROM replenishmentrule r
-            LEFT JOIN warehouse w ON w.id = r.warehouse_id
-            LEFT JOIN stocklevel sl
-                ON sl.product_variant_id = r.product_variant_id
-                AND sl.location_id = r.location_id
-            LEFT JOIN productvariant pv ON pv.id = r.product_variant_id
-            LEFT JOIN product p ON p.id = pv.product_id
-            WHERE r.active = true
-            {extra_clauses}
-            AND COALESCE(sl.quantity, 0) < r.minimum_qty
-            ORDER BY (r.minimum_qty - COALESCE(sl.quantity, 0)) DESC
-            LIMIT 10
+        On-hand is the location's whole stock of the variant — every lot, owner and
+        package row summed — which is what the rule itself reports as its current
+        quantity (`StockLevel.get_quantity`). One grouped query serves every rule.
         """
+        filter_q = Q(active=True)
+        if warehouse_id:
+            filter_q &= Q(warehouse__id=warehouse_id)
+        if company_ids:
+            filter_q &= Q(warehouse__company__id__in=company_ids)
+        rules = await get_model("ReplenishmentRule").filter(filter_q).prefetch_related("product_variant", "product_variant__product").all()
+        if not rules:
+            return []
 
-        rows = await env.execute_sql(query, *params)
+        on_hand = await (
+            get_model("StockLevel")
+            .filter(
+                Q(product_variant__id__in=list({rule.product_variant_id for rule in rules}))
+                & Q(location__id__in=list({rule.location_id for rule in rules}))
+            )
+            .sum_by("quantity", "product_variant__id", "location__id")
+        )
 
+        short = []
+        for rule in rules:
+            current = float(on_hand.get((rule.product_variant_id, rule.location_id), 0.0))
+            if current < rule.minimum_qty:
+                short.append((rule, current))
+        short.sort(key=lambda pair: pair[0].minimum_qty - pair[1], reverse=True)
+        return short
+
+    async def _compute_replenishment_needed(cls, env, warehouse_id=None, company_ids=None):
+        """The ten replenishment rules furthest below their minimum."""
         items = []
-        for row in rows:
-            current = float(row["current_qty"]) if row["current_qty"] else 0
-            suggested = float(row["maximum_qty"]) - current if row["maximum_qty"] else 0
+        for rule, current in (await cls._low_stock_rules(warehouse_id, company_ids))[:10]:
+            variant = rule.product_variant
             items.append(
                 {
-                    "id": row["id"],
-                    "product": row["product_name"] or "Unknown",
+                    "id": rule.id,
+                    "product": (variant.product.name if variant and variant.product else None) or "Unknown",
                     "current": current,
-                    "min": float(row["minimum_qty"]) if row["minimum_qty"] else 0,
-                    "suggested": suggested,
+                    "min": float(rule.minimum_qty),
+                    "suggested": float(rule.maximum_qty) - current if rule.maximum_qty else 0,
                 }
             )
-
         return items
 
     async def _count_low_stock(cls, env, warehouse_id=None, company_ids=None):
-        """Count low stock items using single JOIN query instead of N queries."""
-        # Build filters
-        extra_clauses = ""
-        params = []
-        if warehouse_id:
-            params.append(warehouse_id)
-            extra_clauses += f" AND r.warehouse_id = ${len(params)}"
-        if company_ids:
-            placeholders = ", ".join(f"${i + len(params) + 1}" for i in range(len(company_ids)))
-            extra_clauses += f" AND w.company_id IN ({placeholders})"
-            params.extend(company_ids)
-
-        query = f"""
-            SELECT COUNT(*)
-            FROM replenishmentrule r
-            LEFT JOIN warehouse w ON w.id = r.warehouse_id
-            LEFT JOIN stocklevel sl
-                ON sl.product_variant_id = r.product_variant_id
-                AND sl.location_id = r.location_id
-            WHERE r.active = true
-            {extra_clauses}
-            AND COALESCE(sl.quantity, 0) < r.minimum_qty
-        """
-
-        return await env.execute_sql_scalar(query, *params) or 0
+        """Count the replenishment rules below their minimum."""
+        return len(await cls._low_stock_rules(warehouse_id, company_ids))
 
     # === QUICK ACTIONS ===
+
+    async def action_open_product(self, item_id=None, **kwargs):
+        """Open the product behind a row of the overview lists."""
+        if not item_id:
+            raise UserError("No product specified.")
+        return await get_action(identifier="product_action", model="Product", record_id=item_id)
+
+    async def action_open_replenishment_rule(self, item_id=None, **kwargs):
+        """Open the replenishment rule behind a row of the overview lists."""
+        if not item_id:
+            raise UserError("No replenishment rule specified.")
+        return await get_action(identifier="replenishmentrule_action", model="ReplenishmentRule", record_id=item_id)
 
     async def action_new_receipt(self):
         """Create a new receipt transfer."""

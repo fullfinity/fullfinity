@@ -1,0 +1,257 @@
+# The assistants allowed to ask people for access, and the tokens those people granted.
+
+- data_type: UiView
+  name: mcp_client_list_view
+  identifier: mcp_client_list_view
+  type: List
+  model: McpClient
+  arch:
+  - type: row
+    content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+        fw: '600'
+    - type: field
+      name: client_id
+      properties:
+        widget: Text
+        c: dimmed
+    - type: field
+      name: secret_hint
+      properties:
+        widget: Text
+        c: dimmed
+    - type: field
+      name: is_public
+    - type: field
+      name: active
+      properties:
+        widget: Badge
+  # The only way to register one: the secret's stored form is a hash of a value only `issue()`
+  # ever holds, so a hand-filled form could not produce working credentials.
+  - type: actionButton
+    anchor: new_mcp_client
+    properties:
+      label: Register Client
+      icon: Plus
+      primary: true
+      method: action_new_client
+
+- data_type: UiView
+  name: mcp_client_form_view
+  identifier: mcp_client_form_view
+  type: Form
+  model: McpClient
+  arch:
+  - type: statusbar
+    name: active
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: name
+        properties:
+          size: lg
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Credentials
+      anchor: mcp_client_credentials
+      content:
+      - type: field
+        name: client_id
+        properties:
+          widget: Text
+          readonly: true
+      - type: field
+        name: secret_hint
+        properties:
+          widget: Text
+          readonly: true
+      - type: field
+        name: is_public
+    - type: column
+      span: 6
+      title: Activity
+      anchor: mcp_client_activity
+      content:
+      - type: field
+        name: created_date
+        properties:
+          widget: Text
+          readonly: true
+      - type: field
+        name: created_by
+        properties:
+          readonly: true
+  - type: row
+    content:
+    - type: column
+      span: 12
+      title: Redirect Addresses
+      anchor: mcp_client_redirects
+      content:
+      - type: field
+        name: redirect_uris
+
+- data_type: UiView
+  name: mcp_client_new_wizard_view
+  identifier: mcp_client_new_wizard_view
+  type: Wizard
+  model: McpClientNewWizard
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: name
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: is_public
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: redirect_uris
+  - type: footer
+    buttons:
+    - label: Register
+      method: action_create
+      variant: filled
+
+- data_type: UiView
+  name: mcp_client_secret_wizard_view
+  identifier: mcp_client_secret_wizard_view
+  type: Wizard
+  model: McpClientSecretWizard
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: alert
+        properties:
+          color: orange
+          variant: light
+          icon: TriangleAlert
+          text: This is the only time the secret is shown. It is stored hashed and cannot be retrieved again — by you, by an administrator, or by support. Lost it? Register a new client and archive this one.
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: client_id
+        properties:
+          readonly: true
+      - type: field
+        name: client_secret
+        properties:
+          readonly: true
+  - type: footer
+    buttons:
+    - label: Done
+      method: action_done
+      variant: filled
+
+- data_type: WindowAction
+  name: MCP Clients
+  identifier: mcp_client_action
+  model: McpClient
+  help_icon: Plug
+  help_message: >-
+    The assistants allowed to ask people here for access. Register one, hand its Client ID and
+    secret to whoever is connecting, and each person then signs in as themselves — so what the
+    assistant can see and do is exactly what that person can.
+  modes: List, Form
+  views:
+  - - set
+    - - mcp_client_list_view
+      - mcp_client_form_view
+
+- data_type: UiView
+  name: mcp_access_token_list_view
+  identifier: mcp_access_token_list_view
+  type: List
+  model: McpAccessToken
+  arch:
+  - type: row
+    content:
+    - type: field
+      name: user
+    - type: field
+      name: client
+    - type: field
+      name: last_used
+      properties:
+        widget: Text
+    - type: field
+      name: expires_at
+      properties:
+        widget: Text
+    - type: field
+      name: active
+      properties:
+        widget: Badge
+
+- data_type: UiView
+  name: mcp_access_token_search_view
+  identifier: mcp_access_token_search_view
+  type: Search
+  model: McpAccessToken
+  arch:
+  - type: filter
+    identifier: mcp_access_token_mine
+    description: My Connections
+    filter: (Q(user__id=uid))
+  - type: filter
+    identifier: mcp_access_token_unused_30_days
+    description: Unused for 30 Days
+    filter: (Q(last_used__isnull=True) | Q(last_used__lt=D('today', days=-30)))
+  - type: browsepanel
+    name: client
+    description: Client
+  - type: browsepanel
+    name: user
+    description: Account
+  - type: group
+    identifier: mcp_access_token_group_client
+    name: client
+    description: Client
+  - type: group
+    identifier: mcp_access_token_group_user
+    name: user
+    description: Account
+  - type: group
+    identifier: mcp_access_token_group_last_used
+    name: last_used
+    description: Last Used
+
+- data_type: WindowAction
+  name: Assistant Connections
+  identifier: mcp_access_token_action
+  model: McpAccessToken
+  help_icon: Plug
+  help_message: >-
+    Who has connected an assistant to this workspace, and through which client. Archive one to
+    cut it off immediately — tokens are checked on every call, so there is no window where a
+    revoked connection still works.
+  modes: List
+  views:
+  - - set
+    - - mcp_access_token_list_view
+  search_view: mcp_access_token_search_view

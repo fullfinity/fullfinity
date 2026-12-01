@@ -1,13 +1,14 @@
+# Copyright (C) 2026 Fullfinity Inc. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 """CSAT behaviour re-attached to the free `HelpdeskTicket` via __inherit__.
 
 CSAT is an enterprise add-on, so the rating field, the close-hook, and the rating helpers
-live here, not in base helpdesk. The hook runs directly (fail-loud): post-grace, a gated
-`HelpdeskRating`/PortalAccess write would raise `LicenseError` and the close fails — acceptable
-given the 7-day grace + uninstall path. The `update()` override re-detects the stage close
-itself (base `update()` only stamps the core `closed_at`)."""
+live here, not in base helpdesk. The hook runs directly and is never guarded by a licence check
+of its own: an install past its grace refuses the agent closing the ticket long before this runs,
+and one whose licence is fine reaches the `HelpdeskRating` write normally. The `update()`
+override re-detects the stage close itself (base `update()` only stamps the core `closed_at`)."""
 
 from fullfinity.engine.base import *
-from fullfinity.engine.config import get_config
 
 
 class HelpdeskTicketCsat(Model):
@@ -21,14 +22,44 @@ class HelpdeskTicketCsat(Model):
         hint="Most recent CSAT score (0 = not yet rated).",
     )
 
+    rating_count = Integer(
+        default=0,
+        description="Ratings",
+        aggregate=Count("ratings"),
+        store=False,
+        hint="How many times this ticket has been rated.",
+    )
+
+    async def action_view_ratings(self):
+        """Drill from the smart button to this ticket's ratings."""
+        return await get_action(
+            identifier="helpdesk_rating_action", global_filter=f"Q(ticket={self.id})"
+        )
+
     @Model.calculate("ratings", "ratings__score")
     async def compute_rating_score(self):
-        for record in self:
-            if not record.id:
-                record.rating_score = 0
-                continue
-            latest = await get_model("HelpdeskRating").filter(ticket=record).order_by("submitted_at DESC").first()
-            record.rating_score = latest.score if latest else 0
+        """The most recent rating's score per ticket — ONE query for the page.
+
+        Not a `Max()` aggregate: this is the score of the LATEST rating, not the highest one
+        ever given. Read newest-first and keep the first seen per ticket.
+        """
+        records = [record for record in self]
+        for record in records:
+            record.rating_score = 0
+        ids = [record.id for record in records if record.id]
+        if not ids:
+            return
+
+        latest = {}
+        for row in (
+            await get_model("HelpdeskRating")
+            .filter(ticket__in=ids)
+            .order_by("submitted_at DESC")
+            .all()
+        ):
+            latest.setdefault(row.ticket_id, row.score)
+        for record in records:
+            record.rating_score = latest.get(record.id, 0)
 
     async def update(cls, records, **vals):
         # Re-detect the close transition (base update() only stamps closed_at).
@@ -67,7 +98,7 @@ class HelpdeskTicketCsat(Model):
         access = await get_model("PortalAccess").generate_token(
             model="HelpdeskTicket", record_id=self.id, contact=self.contact, expires_days=30
         )
-        base_url = get_config("BASE_URL", "") or ""
+        base_url = await get_base_url()
         return f"{base_url}/support/rate/{access.token}"
 
     async def _maybe_request_rating(self):
@@ -80,10 +111,13 @@ class HelpdeskTicketCsat(Model):
         link = await self._rating_link()
         if not link:
             return
+        # Templates through t(), not f-strings: a composed sentence can never match a
+        # catalogue entry, so the invitation went out in English to every customer.
         await self._send_customer_email(
-            subject=f"How did we do? — {self.name}",
-            body=(
-                "Your support ticket has been resolved. We'd love your feedback — "
-                f'please rate your experience here: <a href="{link}">{link}</a>'
+            subject=t("How did we do? — {subject}", subject=self.name),
+            body=t(
+                "Your support ticket has been resolved. We'd love your feedback — please rate "
+                "your experience here: {link}",
+                link=f'<a href="{link}">{link}</a>',
             ),
         )

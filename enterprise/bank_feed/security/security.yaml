@@ -1,0 +1,63 @@
+# Bank Feeds access. Connections and their accounts are company-scoped setup managed by
+# accounting admins; ordinary accounting users get read-only visibility (so they can trace a
+# bank statement back to its feed). BankFeedConnection carries a `company` field and
+# BankFeedAccount inherits it via related_field="connection__company", so multi-company read
+# isolation is automatic — no company RecordRule is needed here. BankFeedInstitution is a
+# shared provider catalog (no company) synced by the aggregator; it stays group-scoped only.
+
+- data_type: ModelAccess
+  identifier: bank_feed_connection_access_admin
+  name: Bank Connection Access (Admin)
+  model: BankFeedConnection
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: invoicing_admin
+- data_type: ModelAccess
+  identifier: bank_feed_connection_access_user
+  name: Bank Connection Access (User)
+  model: BankFeedConnection
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: invoicing_user
+
+- data_type: ModelAccess
+  identifier: bank_feed_account_access_admin
+  name: Bank Feed Account Access (Admin)
+  model: BankFeedAccount
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: invoicing_admin
+- data_type: ModelAccess
+  identifier: bank_feed_account_access_user
+  name: Bank Feed Account Access (User)
+  model: BankFeedAccount
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: invoicing_user
+
+- data_type: ModelAccess
+  identifier: bank_feed_institution_access_admin
+  name: Bank (Institution) Access (Admin)
+  model: BankFeedInstitution
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: invoicing_admin
+- data_type: ModelAccess
+  identifier: bank_feed_institution_access_user
+  name: Bank (Institution) Access (User)
+  model: BankFeedInstitution
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: invoicing_user

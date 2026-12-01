@@ -1,0 +1,80 @@
+- data_type: Group
+  name: User
+  identifier: marketing_user_group
+  description: "Builds and runs marketing automations, editing steps, participants and runs; cannot delete automations."
+  category: Marketing
+  implied_groups:
+  - - link
+    - core_internal
+- data_type: Group
+  name: Manager
+  identifier: marketing_manager_group
+  description: "Everything a Marketing User can do, plus deleting marketing automations."
+  category: Marketing
+  implied_groups:
+  - - link
+    - marketing_user_group
+- data_type: Group
+  identifier: core_admin
+  description: "Full system administrator: configures all settings, reference data, mail, sequences, modules, views, security and multi-company."
+  implied_groups:
+  - - link
+    - marketing_manager_group
+
+- data_type: ModelAccess
+  name: Automation Access (User)
+  identifier: automation_access_user
+  model: Automation
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: marketing_user_group
+- data_type: ModelAccess
+  name: Automation Access (Manager)
+  identifier: automation_access_manager
+  model: Automation
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: marketing_manager_group
+
+- data_type: ModelAccess
+  name: Automation Step Access (User)
+  identifier: automation_step_access_user
+  model: AutomationStep
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: marketing_user_group
+
+- data_type: ModelAccess
+  name: Automation Participant Access (User)
+  identifier: automation_participant_access_user
+  model: AutomationParticipant
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: marketing_user_group
+
+- data_type: ModelAccess
+  name: Automation Run Access (User)
+  identifier: automation_run_access_user
+  model: AutomationRun
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: marketing_user_group
+- data_type: ModelAccess
+  name: AutomationOverview Access (marketing_user_group)
+  identifier: automation_overview_read_access
+  model: AutomationOverview
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: marketing_user_group

@@ -1,0 +1,54 @@
+# Demo commission plans for the sales team. Commissions themselves are never written
+# here: the commission engine creates them when an invoice is posted or paid, and
+# accounting's post_install posts and pays demo invoices so it does exactly that.
+#
+# Marcus Webb (core demo, Account Executive) is the salesperson on the demo customer
+# invoices (invoicing/demo/demo_invoices.yaml).
+
+# ── Account Executive plan: earned when the invoice is posted ─────────────────────
+- data_type: CommissionPlan
+  identifier: demo_commission_plan_account_exec
+  name: Account Executive Plan
+  trigger_on: Invoice Posted
+  users: [["link", ["demo_staff_marcus"]]]
+  apply_once: true
+
+- data_type: CommissionRule
+  identifier: demo_commission_rule_standard
+  plan: demo_commission_plan_account_exec
+  name: Standard Rate
+  sequence: 10
+  commission_type: Percentage
+  rate: 5.0
+  based_on: Line Subtotal
+  apply_once: true
+
+- data_type: CommissionRule
+  identifier: demo_commission_rule_installation
+  plan: demo_commission_plan_account_exec
+  name: Installation Services
+  sequence: 20
+  commission_type: Fixed Per Unit
+  rate: 2.0
+  based_on: Line Subtotal
+  products: [["link", ["demo_variant_installation_service"]]]
+  apply_once: true
+
+# ── Collections bonus: earned once the customer has paid in full ──────────────────
+- data_type: CommissionPlan
+  identifier: demo_commission_plan_collections
+  name: Collections Bonus
+  trigger_on: Invoice Paid
+  users: [["link", ["demo_staff_marcus"]]]
+  apply_once: true
+
+- data_type: CommissionRule
+  identifier: demo_commission_rule_collections
+  plan: demo_commission_plan_collections
+  name: Paid Invoice Bonus
+  sequence: 10
+  commission_type: Percentage
+  rate: 1.0
+  based_on: Subtotal
+  min_amount: 1000.0
+  apply_once: true

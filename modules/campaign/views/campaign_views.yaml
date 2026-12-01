@@ -1,0 +1,413 @@
+- data_type: UiView
+  name: campaign_list_view
+  identifier: campaign_list_view
+  type: List
+  model: Campaign
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties: {widget: Text, fw: 600, label: Campaign}
+    - type: field
+      name: channel
+      properties: {widget: Badge}
+    - type: field
+      name: subject
+      properties: {widget: Text}
+    - type: field
+      name: sent_count
+      properties: {widget: Text}
+    - type: field
+      name: open_rate
+      properties: {widget: Text, label: Open %}
+    - type: field
+      name: click_rate
+      properties: {widget: Text, label: Click %}
+    - type: field
+      name: sent_at
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        colors:
+          Draft: gray
+          Scheduled: blue
+          Testing: violet
+          Sending: orange
+          Sent: green
+          Failed: red
+    - type: field
+      name: company
+
+- data_type: UiView
+  name: campaign_variant_list_view
+  identifier: campaign_variant_list_view
+  type: List
+  model: CampaignVariant
+  arch:
+  - editable: true
+    create: true
+    content:
+    - type: field
+      name: name
+      properties: {fw: 600, label: Variant}
+    - type: field
+      name: subject
+    - type: field
+      name: percentage
+      properties: {label: Share %}
+    - type: field
+      name: sent_count
+      properties: {widget: Text, readonly: true}
+    - type: field
+      name: open_rate
+      properties: {widget: Text, label: Open %, readonly: true}
+    - type: field
+      name: click_rate
+      properties: {widget: Text, label: Click %, readonly: true}
+    - type: field
+      name: is_winner
+      properties: {readonly: true}
+
+- data_type: UiView
+  name: campaign_recipient_list_view
+  identifier: campaign_recipient_list_view
+  type: List
+  model: CampaignRecipient
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: contact
+    - type: field
+      name: email
+      properties: {widget: Text}
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        colors:
+          Outgoing: gray
+          Sent: blue
+          Delivered: cyan
+          Opened: teal
+          Clicked: green
+          Bounced: red
+          Unsubscribed: orange
+          Failed: red
+          Suppressed: orange
+          Cancelled: gray
+    - type: field
+      name: opened
+    - type: field
+      name: clicked
+    - type: field
+      name: bounced
+
+- data_type: UiView
+  name: campaign_form_view
+  identifier: campaign_form_view
+  type: Form
+  model: Campaign
+  arch:
+  # Buttons are status-driven: each carries a per-state `visible`, and `primary` is a
+  # Q-expression so exactly one button is the hero for the current state (the rest fall into
+  # the overflow) — Draft leads with Design, Scheduled with Send Now, Testing with Send Winner.
+  - type: actionButton
+    anchor: action_open_email_builder
+    properties:
+      label: Design Email
+      icon: PencilRuler
+      hint: Click on Design Email to lay out this campaign's email in the drag-and-drop block editor.
+      method: action_open_email_builder
+      visible: Q(state__in=['Draft', 'Scheduled']) & Q(channel='Email')
+      primary: Q(state='Draft')
+  - type: actionButton
+    anchor: action_send_now
+    properties:
+      icon: Send
+      hint: Click on Send Now to queue every eligible recipient for immediate delivery.
+      method: action_send_now
+      visible: Q(state__in=['Draft', 'Scheduled'])
+      primary: Q(state='Scheduled')
+  # Schedule: hands the campaign to the scheduled-send job for its Schedule For time. Offered
+  # once a time is set — without this button a campaign with a time stayed a Draft and the
+  # time was never acted on.
+  - type: actionButton
+    anchor: action_schedule
+    properties:
+      icon: CalendarClock
+      hint: Click on Schedule to send this campaign automatically at its Schedule For time.
+      method: action_schedule
+      visible: Q(state='Draft') & Q(scheduled_at__isnull=False)
+  - type: actionButton
+    anchor: action_test_send
+    properties:
+      label: Send Test
+      icon: Mail
+      hint: Click on Send Test to preview the real rendered email in your own inbox without touching the audience.
+      method: action_test_send
+      visible: Q(state='Draft')
+  - type: actionButton
+    anchor: action_send_winner
+    properties:
+      icon: Trophy
+      hint: Click on Send Winner to conclude the A/B test and deliver the best-performing variant to everyone left.
+      method: action_send_winner
+      visible: Q(state='Testing')
+      primary: true
+  - type: actionButton
+    anchor: action_cancel
+    properties:
+      icon: X
+      color: red
+      hint: Click on Cancel to stop this campaign and withhold any messages still waiting in the queue.
+      method: action_cancel
+      visible: Q(state__in=['Scheduled', 'Sending', 'Testing'])
+  # Stats as smart buttons (click through to the filtered recipient ledger), shown once sending.
+  - type: linkButton
+    name: sent_count
+    properties:
+      label: Recipients
+      icon: Users
+      method: action_view_recipients
+      visible: Q(state__in=['Sending', 'Sent'])
+  - type: linkButton
+    name: opened_count
+    properties:
+      label: Opened
+      icon: Eye
+      method: action_view_opened
+      visible: Q(state__in=['Sending', 'Sent'])
+  - type: linkButton
+    name: clicked_count
+    properties:
+      label: Clicked
+      icon: MousePointerClick
+      method: action_view_clicked
+      visible: Q(state__in=['Sending', 'Sent'])
+  # Recipients who opted out between queuing and sending: withheld, not sent and not failed.
+  - type: linkButton
+    name: suppressed_count
+    properties:
+      label: Suppressed
+      icon: ShieldOff
+      method: action_view_suppressed
+      visible: Q(state__in=['Sending', 'Sent']) & Q(suppressed_count__gt=0)
+  # The lifecycle indicator — a clear "where is this campaign" state flow. Testing/Failed are
+  # branch states, hidden unless the campaign is actually in them.
+  - type: statusbar
+    name: state
+    properties:
+      colors:
+        Draft: gray
+        Scheduled: blue
+        Testing: orange
+        Sending: orange
+        Sent: teal
+        Failed: red
+  - type: propertiesPanel
+    content:
+    - type: field
+      name: name
+      properties:
+        size: lg
+        placeholder: Campaign Name
+        required: true
+        nolabel: true
+    - type: column
+      title: Message
+      anchor: message
+      content:
+      - type: field
+        name: subject
+      - type: field
+        name: preview_text
+        properties: {hint: Inbox preheader shown after the subject}
+    - type: column
+      title: Audience
+      anchor: audience
+      content:
+      - type: field
+        name: channel
+      - type: field
+        name: audience_mode
+        properties: {label: Send to}
+      - type: field
+        name: audience_lists
+        properties:
+          visible: Q(audience_mode='Audience Lists')
+      - type: field
+        name: target_model
+        properties:
+          visible: Q(audience_mode='Filtered Records')
+  - type: tabs
+    content:
+    - type: tab
+      title: Message
+      anchor: content
+      properties:
+        icon: Mail
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: text
+            properties:
+              text: Email content is designed in the visual builder — click “Design Email”. SMS and WhatsApp message settings appear here.
+              size: xs
+              c: dimmed
+              visible: Q(channel='Email')
+    - type: tab
+      title: Settings
+      anchor: settings
+      properties:
+        icon: Settings
+      content:
+      # Who a Filtered Records campaign goes to. Without it on the form the filter could not
+      # be set, and a Filtered Records campaign went to every record of its model.
+      - type: row
+        content:
+        - type: column
+          span: 12
+          title: Recipient Filter
+          anchor: recipient_filter
+          properties:
+            visible: Q(audience_mode='Filtered Records')
+          content:
+          - type: field
+            name: recipient_filter
+            properties:
+              widget: FilterBuilder
+              modelField: target_model
+              nolabel: true
+      - type: row
+        content:
+        - type: column
+          span: 6
+          title: Sender
+          anchor: sender
+          content:
+          - type: field
+            name: from_name
+          - type: field
+            name: from_email
+          - type: field
+            name: reply_to
+        - type: column
+          span: 6
+          title: Schedule
+          anchor: schedule
+          content:
+          - type: field
+            name: scheduled_at
+            properties: {widget: DatePickerInput, label: Schedule For}
+          - type: field
+            name: stagger_per_hour
+            properties: {label: Max Sends / Hour, hint: '0 = no limit'}
+          - type: field
+            name: company
+    - type: tab
+      title: A/B Test
+      anchor: ab_test
+      properties:
+        icon: FlaskConical
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          title: Test Setup
+          anchor: test_setup
+          content:
+          - type: field
+            name: ab_testing
+            properties: {label: Enable A/B Test}
+          - type: field
+            name: ab_sample_percentage
+            properties:
+              visible: Q(ab_testing=True)
+          - type: field
+            name: ab_winner_metric
+            properties:
+              widget: Radio
+              visible: Q(ab_testing=True)
+          - type: field
+            name: ab_winner_selection
+            properties:
+              widget: Radio
+              visible: Q(ab_testing=True)
+          - type: field
+            name: ab_test_after_hours
+            properties:
+              label: Decide After (hours)
+              visible: Q(ab_testing=True)
+        - type: column
+          span: 6
+          title: Outcome
+          anchor: outcome
+          properties:
+            visible: Q(state__in=['Testing', 'Sending', 'Sent'])
+          content:
+          - type: field
+            name: ab_winner_variant
+            properties: {label: Winner, readonly: true}
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: ab_variants
+            properties:
+              view: campaign_variant_list_view
+              visible: Q(ab_testing=True)
+    - type: tab
+      title: Recipients
+      anchor: recipients
+      properties:
+        icon: Users
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: recipients
+            properties:
+              view: campaign_recipient_list_view
+
+# One recipient of a sent campaign, opened from the campaign: who it went to, which variant, what
+# they did with it, and the message itself. Written by sending and tracking, so read-only.
+- data_type: UiView
+  name: campaign_recipient_form_view
+  identifier: campaign_recipient_form_view
+  type: Form
+  model: CampaignRecipient
+  arch:
+  - type: statusbar
+    name: state
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Recipient
+      anchor: recipient
+      content:
+      - {type: field, name: contact, properties: {readonly: true}}
+      - {type: field, name: email, properties: {readonly: true}}
+      - {type: field, name: number, properties: {readonly: true}}
+      - {type: field, name: variant, properties: {readonly: true}}
+      - {type: field, name: message, properties: {readonly: true}}
+    - type: column
+      span: 6
+      title: Engagement
+      anchor: engagement
+      content:
+      - {type: field, name: opened, properties: {readonly: true}}
+      - {type: field, name: clicked, properties: {readonly: true}}
+      - {type: field, name: bounced, properties: {readonly: true}}
+      - {type: field, name: unsubscribed, properties: {readonly: true}}

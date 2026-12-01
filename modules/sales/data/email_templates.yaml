@@ -3,7 +3,16 @@
   depends:
   - ../templates/report_templates
   name: Send Quote/Sales Order
-  subject: '{{ type }} {{ name }} from {{ company.name }}'
+  # Three moments, one template. `state` separates a quotation from an order; `origin`
+  # separates a webshop order (which the buyer just paid for, and expects a
+  # confirmation) from one a salesperson is sending out — a distinction `state` cannot
+  # make, since both are simply "Confirmed".
+  subject: >-
+    {%- if origin == "Ecommerce" -%}
+    Order {{ name }} confirmed - {{ company.name }}
+    {%- else -%}
+    {{ "Quote" if state in ["Quote", "Sent"] else "Sales Order" }} {{ name }} from {{ company.name }}
+    {%- endif -%}
   content: ../templates/email_sale_order.jinja
   model: SaleOrder
   module: sales

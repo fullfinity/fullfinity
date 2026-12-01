@@ -2,21 +2,24 @@
 - data_type: Group
   name: User
   identifier: mrp_user_group
+  description: "Everything an Inventory User can do, plus running production: create and process manufacturing/work orders, log work time, and record unbuild and scrap orders."
   category: Manufacturing
   implied_groups:
-  - - L
+  - - link
     - inventory_user_group
 - data_type: Group
   name: Manager
   identifier: mrp_manager_group
+  description: "Everything a Manufacturing User can do, plus configuring work centers and deleting manufacturing, work, unbuild and scrap orders."
   category: Manufacturing
   implied_groups:
-  - - L
+  - - link
     - mrp_user_group
 - data_type: Group
   identifier: core_admin
+  description: "Full system administrator: configures all settings, reference data, mail, sequences, modules, views, security and multi-company."
   implied_groups:
-  - - L
+  - - link
     - mrp_manager_group
 
 # WorkCenter
@@ -144,7 +147,7 @@
 # ScrapOrder
 - data_type: ModelAccess
   name: Scrap Order Access (User)
-  identifier: scrap_order_user_access
+  identifier: mrp_scrap_order_user_access
   model: ScrapOrder
   read_perm: true
   write_perm: true
@@ -153,10 +156,58 @@
   group: mrp_user_group
 - data_type: ModelAccess
   name: Scrap Order Access (Manager)
-  identifier: scrap_order_manager_access
+  identifier: mrp_scrap_order_manager_access
   model: ScrapOrder
   read_perm: true
   write_perm: true
   create_perm: true
   delete_perm: true
   group: mrp_manager_group
+
+# WorkCenterDowntime — the floor reports a stop, so an operator writes; a manager also
+# curates the shared list of reasons everyone picks from.
+- data_type: ModelAccess
+  name: Work Centre Downtime Access (User)
+  identifier: work_center_downtime_user_access
+  model: WorkCenterDowntime
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: mrp_user_group
+- data_type: ModelAccess
+  name: Work Centre Downtime Access (Manager)
+  identifier: work_center_downtime_manager_access
+  model: WorkCenterDowntime
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: mrp_manager_group
+- data_type: ModelAccess
+  name: Downtime Reason Access (User)
+  identifier: work_center_downtime_reason_user_access
+  model: WorkCenterDowntimeReason
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: mrp_user_group
+- data_type: ModelAccess
+  name: Downtime Reason Access (Manager)
+  identifier: work_center_downtime_reason_manager_access
+  model: WorkCenterDowntimeReason
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: mrp_manager_group
+- data_type: ModelAccess
+  name: MrpOverview Access (mrp_user_group)
+  identifier: mrp_overview_read_access
+  model: MrpOverview
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: mrp_user_group

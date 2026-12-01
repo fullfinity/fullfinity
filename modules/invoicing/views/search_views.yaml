@@ -1,95 +1,286 @@
+# Accounting reference data is small but genuinely multi-dimensional: a chart carries
+# dozens of taxes across sale/purchase and many VAT treatments, and rate history grows
+# without bound. Those earn presets; payment terms and incoterms (a handful of rows
+# each) deliberately do not.
 - data_type: UiView
-  name: Financial Document Search View
+  name: journal_search_view
+  identifier: journal_search_view
+  type: Search
+  model: Journal
+  arch:
+  - type: filter
+    identifier: journal_sale
+    description: Sales
+    filter: (Q(type='Sale'))
+  - type: filter
+    identifier: journal_purchase
+    description: Purchases
+    filter: (Q(type='Purchase'))
+  - type: filter
+    identifier: journal_bank_cash
+    description: Bank & Cash
+    filter: (Q(type__in=['Bank', 'Cash']))
+  - type: group
+    identifier: group_journal_type
+    name: type
+    description: Type
+
+- data_type: UiView
+  name: tax_search_view
+  identifier: tax_search_view
+  type: Search
+  model: Tax
+  arch:
+  - type: filter
+    identifier: tax_on_sales
+    description: On Sales
+    filter: (Q(applies_on__in=['Sale', 'Both']))
+  - type: filter
+    identifier: tax_on_purchases
+    description: On Purchases
+    filter: (Q(applies_on__in=['Purchase', 'Both']))
+  - type: filter
+    identifier: tax_reverse_charge
+    description: Reverse Charge
+    filter: (Q(vat_category='Reverse Charge'))
+  - type: filter
+    identifier: tax_zero_or_exempt
+    description: Zero Rated & Exempt
+    filter: (Q(vat_category__in=['Zero Rated', 'Exempt']))
+  - type: group
+    identifier: group_tax_applies_on
+    name: applies_on
+    description: Applies On
+  - type: group
+    identifier: group_tax_computation
+    name: computation_method
+    description: Computation
+  - type: group
+    identifier: group_tax_vat_category
+    name: vat_category
+    description: Tax Treatment
+
+- data_type: UiView
+  name: currency_rate_search_view
+  identifier: currency_rate_search_view
+  type: Search
+  model: CurrencyRate
+  # Rate history only ever grows, so recency is the cut that makes the list usable.
+  arch:
+  - type: filter
+    identifier: rate_this_month
+    description: This Month
+    filter: (Q(date__gte=D('start_of_month', 0)) & Q(date__lt=D('start_of_month', 1)))
+  - type: filter
+    identifier: rate_this_year
+    description: This Year
+    filter: (Q(date__gte=D('start_of_year', 0)) & Q(date__lt=D('start_of_year', 1)))
+  - type: group
+    identifier: group_rate_currency
+    name: currency
+    description: Currency
+  - type: group
+    identifier: group_rate_date
+    name: date
+    description: Date
+
+# ---------------------------------------------------------------------------
+# Three views that six actions have always referenced but which were never
+# defined — the invoice/bill lists, payments, and journal entries. A missing
+# search view is not a cosmetic gap here: `search_view` is an FK, so the
+# reference resolved to nothing on every one of those actions.
+#
+# `global_filter` on the actions already narrows each list to its own document
+# type (customer invoices vs vendor bills), so these presets deliberately cut
+# along the axes that remain: settlement, lifecycle and time.
+# ---------------------------------------------------------------------------
+- data_type: UiView
+  name: financial_document_search_view
   identifier: financial_document_search_view
   type: Search
   model: FinancialDocument
   arch:
+  # What is owed, and what is late — the two questions an AR/AP list exists to
+  # answer. "Overdue" is deliberately payment_status-aware: a paid invoice past
+  # its due date is not overdue, it is done.
   - type: filter
-    identifier: draft_filter
+    identifier: fd_overdue
+    description: Overdue
+    filter: (Q(due_date__lt=D('today')) & Q(payment_status__in=['Unpaid', 'Partially Paid']) & Q(state='Posted'))
+  - type: filter
+    identifier: fd_unpaid
+    description: Unpaid
+    filter: (Q(payment_status__in=['Unpaid', 'Partially Paid']) & Q(state='Posted'))
+  - type: filter
+    identifier: fd_paid
+    description: Paid
+    filter: (Q(payment_status='Paid'))
+  - type: filter
+    identifier: fd_draft
     description: Draft
     filter: (Q(state='Draft'))
   - type: filter
-    identifier: posted_filter
+    identifier: fd_posted
     description: Posted
     filter: (Q(state='Posted'))
   - type: filter
-    identifier: paid_filter
-    description: Paid
-    filter: (Q(state='Paid'))
-  - type: filter
-    identifier: overdue_filter
-    description: Overdue
-    filter: (Q(state='Posted') & Q(due_date__lt=D('today')))
-  - type: browsepanel
+    identifier: fd_this_month
+    description: This Month
+    filter: (Q(date__gte=D('start_of_month', 0)) & Q(date__lt=D('start_of_month', 1)))
+  - type: group
+    identifier: group_fd_state
     name: state
     description: Status
-  - type: browsepanel
+  - type: group
+    identifier: group_fd_payment_status
+    name: payment_status
+    description: Payment Status
+  - type: group
+    identifier: group_fd_contact
+    name: contact
+    description: Contact
+  - type: group
+    identifier: group_fd_journal
     name: journal
     description: Journal
   - type: group
-    identifier: group_state
-    name: state
-    description: Status
-  - type: group
-    identifier: group_contact
-    name: contact
-    description: Contact
+    identifier: group_fd_date
+    name: date
+    description: Date
+
 - data_type: UiView
-  name: Payment Search View
+  name: payment_search_view
   identifier: payment_search_view
   type: Search
   model: Payment
   arch:
   - type: filter
-    identifier: payment_draft_filter
+    identifier: payment_received
+    description: Received
+    filter: (Q(type='Receive'))
+  - type: filter
+    identifier: payment_sent
+    description: Sent
+    filter: (Q(type='Send'))
+  - type: filter
+    identifier: payment_draft
     description: Draft
     filter: (Q(state='Draft'))
   - type: filter
-    identifier: payment_posted_filter
-    description: Posted
-    filter: (Q(state='Posted'))
-  - type: browsepanel
+    identifier: payment_this_month
+    description: This Month
+    filter: (Q(date__gte=D('start_of_month', 0)) & Q(date__lt=D('start_of_month', 1)))
+  - type: group
+    identifier: group_payment_type
+    name: type
+    description: Direction
+  - type: group
+    identifier: group_payment_state
     name: state
     description: Status
-  - type: browsepanel
+  - type: group
+    identifier: group_payment_contact
+    name: contact
+    description: Contact
+  - type: group
+    identifier: group_payment_journal
     name: journal
-    description: Payment Method
-  - type: browsepanel
-    name: contact
-    description: Contact
+    description: Journal
   - type: group
-    identifier: payment_group_contact
-    name: contact
-    description: Contact
-  - type: group
-    identifier: payment_group_state
-    name: state
-    description: Status
+    identifier: group_payment_date
+    name: date
+    description: Date
+
 - data_type: UiView
-  name: Journal Entry Search View
+  name: journal_entry_search_view
   identifier: journal_entry_search_view
   type: Search
   model: JournalEntry
   arch:
+  # Unposted entries are the working set — everything else is history, read by
+  # period.
   - type: filter
-    identifier: journal_entry_draft_filter
-    description: Draft
+    identifier: je_draft
+    description: Unposted
     filter: (Q(state='Draft'))
   - type: filter
-    identifier: journal_entry_posted_filter
+    identifier: je_posted
     description: Posted
     filter: (Q(state='Posted'))
-  - type: browsepanel
+  - type: filter
+    identifier: je_this_month
+    description: This Month
+    filter: (Q(date__gte=D('start_of_month', 0)) & Q(date__lt=D('start_of_month', 1)))
+  - type: filter
+    identifier: je_this_year
+    description: This Year
+    filter: (Q(date__gte=D('start_of_year', 0)) & Q(date__lt=D('start_of_year', 1)))
+  - type: group
+    identifier: group_je_state
     name: state
     description: Status
-  - type: browsepanel
+  - type: group
+    identifier: group_je_journal
     name: journal
     description: Journal
   - type: group
-    identifier: journal_entry_group_journal
-    name: journal
-    description: Journal
+    identifier: group_je_contact
+    name: contact
+    description: Contact
   - type: group
-    identifier: journal_entry_group_state
-    name: state
-    description: Status
+    identifier: group_je_date
+    name: date
+    description: Date
+
+- data_type: UiView
+  name: tax_rule_search_view
+  identifier: tax_rule_search_view
+  type: Search
+  model: TaxRule
+  arch:
+  - type: filter
+    identifier: tax_rule_auto_apply
+    description: Auto Apply
+    filter: (Q(auto_apply=True))
+  - type: filter
+    identifier: tax_rule_tax_id_required
+    description: Tax ID Required
+    filter: (Q(tax_id_required=True))
+  - type: group
+    identifier: group_tax_rule_country
+    name: country
+    description: Country
+  - type: group
+    identifier: group_tax_rule_country_group
+    name: country_group
+    description: Country Group
+- data_type: UiView
+  name: account_role_mapping_search_view
+  identifier: account_role_mapping_search_view
+  type: Search
+  model: AccountRoleMapping
+  arch:
+  # Category first: it turns 30-odd rows into the labelled sections an accountant reads
+  # (Receivables & Payables, Sales, Payments, Taxes …) instead of one flat list.
+  - type: group
+    identifier: group_account_role_mapping_category
+    name: role_category
+    description: Category
+  # With two companies selected the list shows both companies' rows, which look like
+  # duplicate pairs until you can group or filter by company.
+  - type: group
+    identifier: group_account_role_mapping_company
+    name: company
+    description: Company
+  - type: group
+    identifier: group_account_role_mapping_account
+    name: account
+    description: Account
+  - type: filter
+    identifier: filter_account_role_mapping_unmapped
+    description: Not Mapped
+    filter: (Q(account__isnull=True))
+  - type: filter
+    identifier: filter_account_role_mapping_required
+    description: Required
+    filter: (Q(role__required=True))

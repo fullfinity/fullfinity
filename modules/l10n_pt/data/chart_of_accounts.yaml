@@ -1,0 +1,404 @@
+# Chart of accounts for Portugal — Sistema de Normalização Contabilística (SNC).
+#
+# The SNC numbers accounts by class: 1 liquid funds, 2 receivables and payables, 3 inventories,
+# 4 investments, 5 capital, 6 expenses, 7 income, 8 result. Codes follow that structure so a
+# Portuguese accountant recognises the ledger; the `type` is ours, and maps the SNC class onto
+# the behaviour the engine needs (what reconciles, what is a receivable, what closes to result).
+#
+# IDENTIFIERS ARE THE CANONICAL ENGLISH ONES, NOT PORTUGUESE. `code` and `name` are local — a
+# Portuguese accountant reads "211 Clientes c/c" — but the identifier is the key the rest of the
+# product resolves against: `Account.resolve_role("accounts_receivable", ...)` is how invoicing,
+# inventory valuation, payroll and the payment flows find a posting account when a company has
+# configured nothing. A locally-named identifier (`pt_clientes`) matches no role, so every one
+# of those lookups falls through and a fresh Portuguese company cannot post. Every other
+# localization does it this way — see `l10n_fr`, whose "4110 Clients" carries
+# `identifier: accounts_receivable`.
+#
+# `invoicing/data/account_roles.yaml` names the identifier each role needs, and
+# `AccountRoleChartCompletenessTest` fails the build if a chart is missing one. Keep them in step.
+#
+# A starting chart, not an exhaustive one: the accounts a trading company needs on day one.
+
+# --- Classe 1: Meios financeiros líquidos ---
+- data_type: Account
+  code: '11'
+  name: Caixa
+  type: Bank and Cash
+  reconcile: false
+  identifier: cash_in_hand
+  apply_once: true
+- data_type: Account
+  code: '12'
+  name: Depósitos à ordem
+  type: Bank and Cash
+  reconcile: false
+  identifier: checking_account
+  apply_once: true
+# Transit accounts: money that has left the customer but not yet cleared the bank, and the
+# mirror on the payment side. The payment flows post here and reconcile against the statement,
+# which is why both reconcile.
+- data_type: Account
+  code: '121'
+  name: Recebimentos em trânsito
+  type: Current Assets
+  reconcile: true
+  identifier: outstanding_receipts
+  apply_once: true
+- data_type: Account
+  code: '122'
+  name: Pagamentos em trânsito
+  type: Current Assets
+  reconcile: true
+  identifier: outstanding_payments
+  apply_once: true
+- data_type: Account
+  code: '13'
+  name: Outros depósitos bancários
+  type: Bank and Cash
+  reconcile: false
+  identifier: other_bank_deposits
+  apply_once: true
+- data_type: Account
+  code: '14'
+  name: Outros instrumentos financeiros
+  type: Current Assets
+  reconcile: false
+  identifier: other_financial_instruments
+  apply_once: true
+
+# --- Classe 2: Contas a receber e a pagar ---
+- data_type: Account
+  code: '211'
+  name: Clientes c/c
+  type: Receivable
+  reconcile: true
+  identifier: accounts_receivable
+  apply_once: true
+- data_type: Account
+  code: '218'
+  name: Adiantamentos de clientes
+  type: Current Liability
+  reconcile: false
+  identifier: customer_down_payments
+  apply_once: true
+- data_type: Account
+  code: '219'
+  name: Perdas por imparidade acumuladas (clientes)
+  type: Current Assets
+  reconcile: false
+  identifier: allowance_doubtful_accounts
+  apply_once: true
+- data_type: Account
+  code: '221'
+  name: Fornecedores c/c
+  type: Payable
+  reconcile: true
+  identifier: accounts_payable
+  apply_once: true
+# Goods received but not yet invoiced — the receipt posts here and the vendor bill clears it.
+- data_type: Account
+  code: '2711'
+  name: Fornecedores — faturas em receção e conferência
+  type: Current Assets
+  reconcile: true
+  identifier: grni
+  apply_once: true
+- data_type: Account
+  code: '231'
+  name: Remunerações a pagar
+  type: Payable
+  reconcile: true
+  identifier: net_pay_payable
+  apply_once: true
+- data_type: Account
+  code: '238'
+  name: Outras operações com o pessoal
+  type: Payable
+  reconcile: true
+  identifier: employee_payable
+  apply_once: true
+- data_type: Account
+  code: '2384'
+  name: Gorjetas a pagar
+  type: Current Liability
+  reconcile: true
+  identifier: tip_liability
+  apply_once: true
+- data_type: Account
+  code: '242'
+  name: Estado — retenções de impostos sobre rendimentos
+  type: Current Liability
+  reconcile: true
+  identifier: deduction_payable
+  apply_once: true
+# The tax roles are the VAT movement accounts, not the settlement ones. The role's own
+# description is "Sales/VAT/GST collected and owed to the tax authority" — that is IVA
+# liquidado, the account a sales tax distribution actually posts to, and IVA dedutível on the
+# purchase side. 2436/2437 below are where the period is SETTLED, which is a different moment
+# and not what e-invoicing or a tax report asks for.
+- data_type: Account
+  code: '2432'
+  name: IVA dedutível
+  type: Current Assets
+  reconcile: true
+  identifier: tax_refund
+  apply_once: true
+- data_type: Account
+  code: '2433'
+  name: IVA liquidado
+  type: Current Liability
+  reconcile: true
+  identifier: tax_payable
+  apply_once: true
+- data_type: Account
+  code: '2436'
+  name: IVA a pagar
+  type: Current Liability
+  reconcile: true
+  identifier: vat_settlement_payable
+  apply_once: true
+- data_type: Account
+  code: '2437'
+  name: IVA a recuperar
+  type: Current Assets
+  reconcile: true
+  identifier: vat_settlement_refund
+  apply_once: true
+# IRC — corporate income tax. Not a role account: the `tax_payable` role is VAT, per its
+# description. A Portuguese company still needs somewhere to book the charge.
+- data_type: Account
+  code: '2413'
+  name: Estado — imposto sobre o rendimento (IRC)
+  type: Current Liability
+  reconcile: true
+  identifier: income_tax_payable
+  apply_once: true
+- data_type: Account
+  code: '245'
+  name: Segurança Social — contribuições a pagar
+  type: Current Liability
+  reconcile: true
+  identifier: contribution_payable
+  apply_once: true
+- data_type: Account
+  code: '2762'
+  name: Vales de oferta por regularizar
+  type: Current Liability
+  reconcile: true
+  identifier: gift_card_liability
+  apply_once: true
+- data_type: Account
+  code: '278'
+  name: Outros devedores e credores
+  type: Current Assets
+  reconcile: false
+  identifier: other_debtors_creditors
+  apply_once: true
+# Where a posting goes when the correct account is not yet known — it must reconcile, because
+# clearing it is the whole point.
+- data_type: Account
+  code: '2789'
+  name: Conta transitória
+  type: Current Liability
+  reconcile: true
+  identifier: suspense_account
+  apply_once: true
+- data_type: Account
+  code: '281'
+  name: Gastos a reconhecer
+  type: Current Assets
+  reconcile: true
+  identifier: deferred_cogs
+  apply_once: true
+
+# --- Classe 3: Inventários ---
+- data_type: Account
+  code: '32'
+  name: Mercadorias
+  type: Current Assets
+  reconcile: false
+  identifier: stock_valuation
+  apply_once: true
+- data_type: Account
+  code: '33'
+  name: Matérias-primas, subsidiárias e de consumo
+  type: Current Assets
+  reconcile: false
+  identifier: raw_materials
+  apply_once: true
+- data_type: Account
+  code: '34'
+  name: Produtos acabados e intermédios
+  type: Current Assets
+  reconcile: false
+  identifier: finished_goods
+  apply_once: true
+- data_type: Account
+  code: '384'
+  name: Regularização de inventários
+  type: Expense
+  reconcile: false
+  identifier: stock_adjustment
+  apply_once: true
+- data_type: Account
+  code: '6129'
+  name: Desvios de produção (custo padrão)
+  type: Cost of Revenue
+  reconcile: false
+  identifier: production_variance
+  apply_once: true
+- data_type: Account
+  code: '6128'
+  name: Desvios de preço de compra (custo padrão)
+  type: Cost of Revenue
+  reconcile: false
+  identifier: purchase_price_variance
+  apply_once: true
+
+# --- Classe 4: Investimentos ---
+- data_type: Account
+  code: '43'
+  name: Ativos fixos tangíveis
+  type: Fixed Assets
+  reconcile: false
+  identifier: property_plant_equipment
+  apply_once: true
+- data_type: Account
+  code: '438'
+  name: Depreciações acumuladas
+  type: Fixed Assets
+  reconcile: false
+  identifier: accumulated_depreciation
+  apply_once: true
+- data_type: Account
+  code: '44'
+  name: Ativos intangíveis
+  type: Non-Current Assets
+  reconcile: false
+  identifier: intangible_assets
+  apply_once: true
+
+# --- Classe 5: Capital ---
+- data_type: Account
+  code: '51'
+  name: Capital subscrito
+  type: Equity
+  reconcile: false
+  identifier: share_capital
+  apply_once: true
+- data_type: Account
+  code: '56'
+  name: Resultados transitados
+  type: Equity
+  reconcile: false
+  identifier: retained_earnings
+  apply_once: true
+
+# --- Classe 6: Gastos ---
+- data_type: Account
+  code: '611'
+  name: Custo das mercadorias vendidas
+  type: Cost of Revenue
+  reconcile: false
+  identifier: cost_of_goods_sold
+  apply_once: true
+- data_type: Account
+  code: '62'
+  name: Fornecimentos e serviços externos
+  type: Expense
+  reconcile: false
+  identifier: default_expense
+  apply_once: true
+- data_type: Account
+  code: '6288'
+  name: Serviços bancários
+  type: Expense
+  reconcile: false
+  identifier: bank_charges
+  apply_once: true
+- data_type: Account
+  code: '63'
+  name: Gastos com o pessoal
+  type: Expense
+  reconcile: false
+  identifier: salaries_wages
+  apply_once: true
+- data_type: Account
+  code: '642'
+  name: Gastos de depreciação e de amortização
+  type: Depreciation
+  reconcile: false
+  identifier: depreciation_expense
+  apply_once: true
+- data_type: Account
+  code: '6511'
+  name: Perdas por imparidade em dívidas a receber
+  type: Expense
+  reconcile: false
+  identifier: write_off
+  apply_once: true
+- data_type: Account
+  code: '68'
+  name: Outros gastos
+  type: Expense
+  reconcile: false
+  identifier: other_expenses
+  apply_once: true
+- data_type: Account
+  code: '6888'
+  name: Diferenças de câmbio desfavoráveis
+  type: Expense
+  reconcile: false
+  identifier: currency_exchange_loss
+  apply_once: true
+- data_type: Account
+  code: '6889'
+  name: Diferenças de caixa
+  type: Expense
+  reconcile: false
+  identifier: cash_difference
+  apply_once: true
+- data_type: Account
+  code: '69'
+  name: Gastos de financiamento
+  type: Expense
+  reconcile: false
+  identifier: finance_costs
+  apply_once: true
+
+# --- Classe 7: Rendimentos ---
+- data_type: Account
+  code: '711'
+  name: Vendas de mercadorias
+  type: Income
+  reconcile: false
+  identifier: revenue_product_sales
+  apply_once: true
+- data_type: Account
+  code: '718'
+  name: Descontos e abatimentos em vendas
+  type: Income
+  reconcile: false
+  identifier: sales_discount
+  apply_once: true
+- data_type: Account
+  code: '72'
+  name: Prestações de serviços
+  type: Income
+  reconcile: false
+  identifier: revenue_services
+  apply_once: true
+- data_type: Account
+  code: '78'
+  name: Outros rendimentos
+  type: Other Income
+  reconcile: false
+  identifier: other_income
+  apply_once: true
+- data_type: Account
+  code: '7888'
+  name: Diferenças de câmbio favoráveis
+  type: Other Income
+  reconcile: false
+  identifier: currency_exchange_gain
+  apply_once: true

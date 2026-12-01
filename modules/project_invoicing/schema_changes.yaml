@@ -1,0 +1,41 @@
+# schema_changes.yaml — this module's append-only, ordered ledger of sanctioned
+# breaking schema changes. Appended by `fullfinity-server --resolve-schema`. DO NOT
+# reorder entries or reuse/edit ids — ids are the replay clock, monotonic within this
+# module. Replayed by `-u all` against each DB's per-module high-water mark.
+changes:
+- id: 3
+  module: project_invoicing
+  model: ProjectTimesheet
+  action: delete
+  field: invoice_line
+- id: 4
+  module: project_invoicing
+  model: ProjectTimesheet
+  action: delete
+  field: invoiced
+- id: 5
+  module: project_invoicing
+  model: Project
+  action: delete
+  field: billable
+- id: 6
+  module: project_invoicing
+  model: Project
+  action: delete
+  field: service_product
+- id: 7
+  module: project_invoicing
+  model: Project
+  action: delete
+  field: timesheet_rate
+# The Billing TAB is gone; its two columns now sit in the base form's Details tab. A bridge
+# that adds a whole page for a cost rate and four figures left the project form reading as two
+# half-empty tabs, and the tab has to be the base module's anyway — schedule and colour are
+# base Project fields, so a tab owned by this bridge would take them off the form entirely on a
+# plain Projects install. The columns keep their own anchors; only the page is removed.
+- id: 8
+  module: project_invoicing
+  model: Project
+  action: remove_anchor
+  anchor: billing
+  rehome_to: billing_2

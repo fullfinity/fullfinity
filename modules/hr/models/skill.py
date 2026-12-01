@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 
 
@@ -11,7 +12,7 @@ class SkillType(Model):
     name = Char(max_length=255, required=True, description="Skill Type")
     active = Boolean(default=True, description="Active")
     color = Char(max_length=32, description="Color")
-    levels = OneToMany("SkillLevel", related_name="skill_type", description="Levels")
+    levels = OneToMany("SkillLevel", related_name="skill_type", description="Levels", clone=True)
 
 
 class SkillLevel(Model):
@@ -38,6 +39,7 @@ class EmployeeSkill(Model):
     dates drive an expiry reminder (added with the reminder cron later)."""
 
     _verbose_name = "Employee Skill"
+    _name_field = "skill_type"
     _order_by = ["skill_type ASC"]
 
     employee = ManyToOne(
@@ -60,6 +62,7 @@ class EmployeeSkill(Model):
         required=True,
         on_delete="RESTRICT",
         description="Level",
+        filter="Q(skill_type=skill_type)",
     )
     certified_on = Date(description="Certified On")
     expires_on = Date(description="Expires On")

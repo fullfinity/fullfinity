@@ -7,6 +7,7 @@
   model: Module
   arch:
   - type: actionButton
+    anchor: update_module_list
     properties:
       label: Refresh Modules
       auto_refetch: true
@@ -16,30 +17,33 @@
       groups:
       - core_admin
   - type: inlineButton
-    label: Install
-    auto_refresh: true
-    icon: Download
-    method: immediate_install
+    anchor: module_install
     properties:
+      label: Install
+      auto_refetch: true
+      icon: Download
+      method: immediate_install
       visible: Q(state='Not Installed')
       groups:
       - core_admin
   - type: inlineButton
-    label: Update
-    auto_refresh: true
-    icon: Palette
-    method: immediate_update
+    anchor: module_update
     properties:
+      label: Update
+      auto_refetch: true
+      icon: Palette
+      method: immediate_update
       visible: Q(state='Installed')
       groups:
       - core_admin
+  # Opens the removal preview (which apps come down with this one), not the removal —
+  # see Module.action_uninstall. No `auto_refetch`: the wizard's own confirmation reloads.
   - type: inlineButton
-    label: Uninstall
-    icon: Trash2
-    color: red
-    auto_refresh: true
-    method: immediate_uninstall
+    anchor: module_uninstall
     properties:
+      icon: Trash2
+      color: red
+      method: action_uninstall
       visible: Q(state='Installed')
       groups:
       - core_admin
@@ -75,23 +79,88 @@
           size: sm
           c: dimmed
           style: {}
-      - type: field
-        name: state
-        properties:
-          widget: Badge
-          variant: light
-          size: sm
-          style: {}
-          colors:
-            installed: green
-            not installed: grey
+      - type: group
+        content:
+        - type: field
+          name: state
+          properties:
+            widget: Badge
+            variant: light
+            size: sm
+            style: {}
+            colors:
+              installed: green
+              not installed: grey
+        - type: field
+          name: enterprise_label
+          properties:
+            widget: Badge
+            variant: light
+            size: sm
+            color: yellow
+            style: {}
+# The app detail screen. Entirely READ-ONLY: a Module row is written by the loader scanning
+# manifest.yaml, and install/update/uninstall are actions (they write `state` under elevate),
+# never form edits — which is also why the ACLs grant no create/write/delete to any group.
+# Every row therefore carries `readonly: true`, and the buttons below are the only way to
+# change anything on this screen.
 - data_type: UiView
   name: module_form_view
   identifier: module_form_view
   type: Form
-  model: Group
+  model: Module
   arch:
+  - type: statusbar
+    name: state
+    properties:
+      colors:
+        Installed: green
+        Not Installed: grey
+        To Install: blue
+        To Uninstall: orange
+  # Licensing standing, shown only on the apps that carry it (blank on a free module).
+  - type: statusbar
+    name: enterprise_label
+    properties:
+      color: yellow
+      visible: Q(enterprise_label='Enterprise')
+  - type: actionButton
+    anchor: module_install
+    properties:
+      label: Install
+      icon: Download
+      method: immediate_install
+      auto_refetch: true
+      visible: Q(state='Not Installed')
+      groups:
+      - core_admin
+  - type: actionButton
+    anchor: module_update
+    properties:
+      label: Update
+      icon: RotateCw
+      method: immediate_update
+      auto_refetch: true
+      visible: Q(state='Installed')
+      groups:
+      - core_admin
+  # Opens the removal preview (which apps come down with this one), not the removal —
+  # see Module.action_uninstall. No `auto_refetch`: the wizard's own confirmation reloads.
+  - type: actionButton
+    anchor: module_uninstall
+    properties:
+      icon: Trash2
+      color: red
+      method: action_uninstall
+      visible: Q(state='Installed')
+      groups:
+      - core_admin
+  # Identity header: name at the left, app tile docked to the card's right edge. `align: end`
+  # on the tile's column is what puts it there — a column stacks its children flush left
+  # otherwise, however much of a grid fraction the column holds.
   - type: row
+    properties:
+      readonly: true
     content:
     - type: column
       span: 6
@@ -99,12 +168,220 @@
       - type: field
         name: name
         properties:
-          widget: TextInput
           size: lg
           placeholder: Name
       - type: field
+        name: identifier
+        properties:
+          label: Technical Name
+          # Read, never retyped. A module's tables and the enterprise licence gate both key
+          # on this string, so renaming it here would orphan its data and un-gate it — with
+          # nothing raising at the time of the edit.
+          readonly: true
+    - type: column
+      span: 6
+      properties:
+        align: end
+      content:
+      - type: field
+        name: icon
+        properties:
+          widget: BoxedIcon
+          h: 72
+          w: 72
+          size: 32
+          borderRadius: 14px
+          nolabel: true
+          background_field: color
+      # Drives the tile's background; never shown on its own.
+      - type: field
+        name: color
+        properties:
+          visible: false
+  - type: row
+    properties:
+      readonly: true
+    content:
+    - type: column
+      span: 6
+      title: About
+      anchor: about
+      content:
+      - type: field
         name: category
         properties:
-          widget: DataCombo
-          size: md
           placeholder: Category
+      - type: field
+        name: publisher
+      - type: field
+        name: license
+      - type: field
+        name: application
+    - type: column
+      span: 6
+      title: Installation
+      anchor: installation
+      content:
+      - type: field
+        name: implicit
+        properties:
+          label: Installs Automatically
+      - type: field
+        name: auto_install_declined
+        properties:
+          label: Removed On Purpose
+      - type: field
+        name: requires_engine
+      - type: field
+        name: schema_applied_id
+      - type: field
+        name: path
+        properties:
+          label: Source Path
+  - type: row
+    properties:
+      readonly: true
+    content:
+    - type: column
+      span: 12
+      title: Description
+      anchor: description
+      content:
+      - type: field
+        name: description
+        properties:
+          autosize: true
+          minRows: 3
+          nolabel: true
+  - type: row
+    properties:
+      readonly: true
+    content:
+    - type: column
+      span: 12
+      title: Dependencies
+      anchor: dependencies
+      content:
+      # A JSON list of module identifiers — one tag each, rather than raw JSON.
+      - type: field
+        name: dependencies
+        properties:
+          widget: Tags
+          nolabel: true
+# The bulk face of the Apps screen. The kanban browses one app at a time; this is where an
+# admin filters to a set (a category, "Not Installed", a search) and acts on all of it at
+# once. Both selection buttons are declared over the recordset, so ticking five apps and
+# pressing Install is ONE module operation — one migration, one cache rebuild — not five.
+# Read-only grid (`editable: false`): a Module row is written by the loader scanning
+# manifest.yaml, never typed in, which is also why the ACLs grant no write to any group.
+- data_type: UiView
+  name: module_list_view
+  identifier: module_list_view
+  type: List
+  model: Module
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+        fw: '600'
+    - type: field
+      name: identifier
+      properties:
+        widget: Text
+        label: Technical Name
+        c: dimmed
+    - type: field
+      name: category
+    - type: field
+      name: publisher
+      properties:
+        widget: Text
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        variant: light
+        colors:
+          Installed: green
+          Not Installed: grey
+          To Install: blue
+          To Uninstall: orange
+    - type: field
+      name: enterprise_label
+      properties:
+        widget: Badge
+        variant: light
+        color: yellow
+  - type: actionButton
+    anchor: update_module_list
+    properties:
+      label: Refresh Modules
+      icon: RotateCw
+      instance: false
+      auto_refetch: true
+      method: update_module_list
+      groups:
+      - core_admin
+  - type: actionButton
+    anchor: module_install_selected
+    properties:
+      label: Install
+      icon: Download
+      primary: true
+      instance: true
+      auto_refetch: true
+      method: action_install_selected
+      # Deliberately count-free: the client substitutes {count} literally with no
+      # pluralization, so any phrasing built around it reads wrong for a single row —
+      # and the list already shows how many are ticked. The toast afterwards reports the
+      # exact numbers, pluralized properly, including the dependencies pulled in.
+      confirm:
+        title: Install selected apps
+        message: Install the selected apps? Anything they depend on is installed with
+          them.
+        label: Install
+      groups:
+      - core_admin
+  # No `confirm:` here on purpose — a static "are you sure?" cannot name the apps that
+  # come down with the selection, which is precisely what the user needs to see. The
+  # wizard this opens is the confirmation.
+  - type: actionButton
+    anchor: module_uninstall_selected
+    properties:
+      icon: Trash2
+      color: red
+      instance: true
+      method: action_uninstall
+      groups:
+      - core_admin
+- data_type: UiView
+  name: module_search_view
+  identifier: module_search_view
+  type: Search
+  model: Module
+  arch:
+  - type: filter
+    identifier: module_apps_filter
+    description: Apps
+    filter: (Q(application=True))
+  - type: browsepanel
+    name: category
+    description: Category
+  - type: browsepanel
+    name: state
+    description: Status
+  - type: group
+    identifier: core_module_group_category
+    name: category
+    description: Category
+  - type: group
+    identifier: core_module_group_state
+    name: state
+    description: Status
+  - type: group
+    identifier: core_module_group_publisher
+    name: publisher
+    description: Publisher

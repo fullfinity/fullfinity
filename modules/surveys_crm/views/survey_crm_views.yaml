@@ -1,0 +1,65 @@
+# Add the lead-generation toggle to the survey form's right panel, and the
+# per-question lead-field mapping to the question editor's Logic tab.
+- data_type: UiView
+  name: survey_form_view_crm
+  identifier: survey_form_view_crm
+  inherited_view: survey_form_view
+  type: Form
+  model: Survey
+  arch:
+    operations:
+    - action: add
+      target:
+        field: randomize_questions
+      position: after
+      value:
+        type: field
+        name: create_lead
+        properties:
+          label: Create CRM lead from responses
+
+- data_type: UiView
+  name: survey_question_form_view_crm
+  identifier: survey_question_form_view_crm
+  inherited_view: survey_question_form_view
+  type: Form
+  model: SurveyQuestion
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: logic
+      position: inside
+      value:
+        type: row
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: lead_field
+            properties:
+              label: Map answer to CRM lead field
+
+# The lead a response created, on the response itself — the only way back from an answer to
+# the lead it became.
+- data_type: UiView
+  name: survey_response_form_view_crm
+  identifier: survey_response_form_view_crm
+  inherited_view: survey_response_form_view
+  type: Form
+  model: SurveyResponse
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: respondent
+        field: survey
+      position: after
+      value:
+        type: field
+        name: lead
+        properties:
+          readonly: true
+          visible: Q(lead__neq=None)
+          groups: [sales_user_group]

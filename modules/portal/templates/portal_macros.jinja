@@ -1,51 +1,203 @@
-{% macro status_badge(status, size='normal') %}
-{% set status_lower = status|lower|replace(' ', '-') %}
-{% set badge_map = {
-  'draft': ('draft', 'bi-pencil'),
-  'sent': ('sent', 'bi-send'),
-  'confirmed': ('confirmed', 'bi-check-circle'),
-  'done': ('done', 'bi-check-circle-fill'),
-  'posted': ('posted', 'bi-check-circle-fill'),
-  'paid': ('paid', 'bi-check-circle-fill'),
-  'partially-paid': ('partial', 'bi-clock-history'),
-  'partial': ('partial', 'bi-clock-history'),
-  'cancelled': ('cancelled', 'bi-x-circle'),
-  'expired': ('expired', 'bi-clock'),
-  'unpaid': ('draft', 'bi-clock')
+{# The portal's ONE status vocabulary: status -> one of the six badge colours declared
+   in portal_styles.jinja. This is the FALLBACK, not the authority — a view's own
+   `colors:` map wins wherever one is declared. It exists so an unmapped value still
+   reads as its standing rather than a neutral grey: `colors:` maps are hand-written per
+   view and are routinely incomplete (the sale order list shipped one naming a `Draft`
+   state the model does not have, and omitting the two states the Quotes tab actually
+   lists), and a Badge with no map at all is legitimate (a helpdesk stage is user-defined,
+   so no view can enumerate it).
+
+   Keys are the label lower-cased with spaces hyphenated, so "Partially Paid" matches. #}
+{% set STATUS_COLORS = {
+  'draft': 'gray', 'quote': 'gray', 'rfq': 'gray', 'new': 'gray', 'closed': 'gray',
+  'enrolled': 'gray', 'not-started': 'gray',
+  'sent': 'blue', 'trial': 'blue', 'in-progress': 'blue', 'in-review': 'blue',
+  'confirmed': 'green', 'posted': 'green', 'paid': 'green', 'active': 'green',
+  'purchase-order': 'green', 'certified': 'green', 'completed': 'green',
+  'done': 'teal', 'delivered': 'teal',
+  'partially-paid': 'orange', 'partial': 'orange', 'paused': 'orange', 'pending': 'orange',
+  'cancelled': 'red', 'expired': 'red', 'unpaid': 'red', 'churned': 'red', 'overdue': 'red'
 } %}
-{% set badge_class, badge_icon = badge_map.get(status_lower, ('draft', 'bi-circle')) %}
-<span class="portal-badge portal-badge-{{ badge_class }}"><i class="bi {{ badge_icon }}"></i> {{ status }}</span>
+
+{# Single source of truth for rendering ONE status/selection pill, on EVERY portal
+   surface — the list's cells, the detail body, the info-panel rail.
+
+   It used to be two macros resolving two different vocabularies, and they disagreed on
+   screen: the list hardcoded the status map (so the arch's `colors:` was dead config
+   there, silently ignored) while the detail honoured `colors:`, landing the same
+   Confirmed order blue-with-a-tick in the list and green-without in the document.
+   One macro, one resolution order: the view's declared colour, then the status
+   vocabulary, then grey.
+
+   No icon. The detail never drew one, so the tick the list added was itself half of
+   what made the two surfaces read as different components. #}
+{% macro badge(label, colors={}) %}
+{%- if label -%}
+{%- set color = (colors or {}).get(label) or STATUS_COLORS.get(label|lower|replace(' ', '-'), 'gray') -%}
+<span data-anchor="portal_badge" class="portal-badge portal-badge-{{ color }}">{{ label }}</span>
+{%- else -%}<span data-anchor="portal_field_empty" class="portal-field-empty">-</span>{%- endif -%}
 {% endmacro %}
 
+{# Colored initials avatar. Derives 1-2 initials and a stable hue from the name/email
+   (no external service, no stored color) and hands the hue to CSS via --h so the chip
+   tints correctly in both light and dark themes. #}
+{% macro avatar(name, email=none, size=36) %}
+{%- set label = (name or email or '')|trim -%}
+{#- The one avatar rule (engine/initials.py), shared with the back office and the kiosk. -#}
+{%- set initials = label|initials or '?' -%}
+{%- set key = (label or '?')|lower -%}
+{%- set alphabet = 'abcdefghijklmnopqrstuvwxyz0123456789' -%}
+{%- set i0 = alphabet.find(key[0]) -%}
+{%- set i1 = alphabet.find(key[-1]) if key|length > 1 else 0 -%}
+{# Weight the two letter positions differently (and fold in length) so names like
+   "Jane"/"Admin"/"Bob" don't collapse onto one hue the way a plain sum would. #}
+{%- set hue = ((i0 if i0 >= 0 else 0) * 17 + (i1 if i1 >= 0 else 0) * 43 + (key|length) * 11) % 360 -%}
+<span data-anchor="portal_avatar" class="portal-avatar portal-avatar-initials" style="--h: {{ hue }}; width: {{ size }}px; height: {{ size }}px; font-size: {{ (size * 0.4)|round|int }}px;">{{ initials }}</span>
+{%- endmacro %}
+
+{# Money is formatted by the ENGINE's formatter (`portal_money`), the same one the report
+   `|money` filter uses — decimals derived from the currency's rounding step (0.01 → 2,
+   0.001 → 3, 1 → 0), thousands grouped, symbol placed per the currency's position.
+
+   This macro used to build the string itself with `'%.Nf'`, which has no grouping: the
+   portal showed $1993.50 for an order whose own PDF said $1,993.50. Formatting money is
+   not a per-surface decision — keep it in one place. #}
 {% macro currency_value(amount, currency=none) %}
-{%- set symbol = currency.symbol if currency else '$' -%}
-{%- set position = currency.position if currency else 'before' -%}
-{%- set decimals = currency.decimal_places if currency and currency.decimal_places is defined else 2 -%}
-{%- set format_str = '%.' ~ decimals|string ~ 'f' -%}
-{%- if position == 'after' -%}
-{{ format_str|format(amount or 0) }}{{ symbol }}
+{{- portal_money(amount, currency) -}}
+{% endmacro %}
+
+{# Group thousands here too — a quantity or a plain numeric field reads the same way as
+   money. Jinja's own `|format` is printf-style and cannot group, which is how the portal
+   ended up without separators anywhere; `portal_number` does it in Python. #}
+{% macro format_number(value, precision=2) %}
+{{- portal_number(value, precision) -}}
+{% endmacro %}
+
+{# Single source of truth for rendering ONE resolved field value in the portal.
+   Used by the detail body, the sidebar info-panel AND embedded list cells so
+   widget formatting + prefix/suffix/precision behave identically everywhere
+   (previously each surface had its own ad-hoc, divergent formatting). `field`
+   is the processed node dict: {value, widget, field_type, precision, properties}. #}
+{% macro portal_value(field, doc=none) %}
+{%- set value = field.value -%}
+{%- set widget = field.widget or 'Text' -%}
+{%- set props = field.properties or {} -%}
+{%- set prefix = props.get('prefix', '') -%}
+{# The unit comes from the model (`suffix_field`, resolved per record) and outranks a
+   static view suffix — same precedence the rest of the product applies. #}
+{%- set suffix = field.suffix if field.suffix else props.get('suffix', '') -%}
+{# An explicit `precision` in the view props wins over the model field's default. #}
+{%- set prec = props.get('precision') if props.get('precision') is not none else field.precision -%}
+{# A whole number has no decimals to show; without this an Integer under a Number widget
+   fell through to the two-place default and read "5.00". #}
+{%- if prec is none and field.field_type == 'Integer' -%}{%- set prec = 0 -%}{%- endif -%}
+{%- if widget == 'Monetary' -%}
+  {%- if value is not none -%}{{ currency_value(value, doc.currency if doc else none) }}{%- else -%}<span data-anchor="portal_field_empty_2" class="portal-field-empty">-</span>{%- endif -%}
+{%- elif widget in ('Date', 'DateTime') or field.field_type in ('Date', 'Datetime') -%}
+  {# Every portal date goes through `portal_datetime` — the reader's own locale and time
+     zone. Keyed on the field TYPE too, so a date under a Text widget is still a date
+     rather than an ISO string. A Date field is a day; a Datetime keeps its time unless the
+     widget asks for the day alone. #}
+  {{ value | portal_datetime('Date' if widget == 'Date' or field.field_type == 'Date' else 'DateTime') }}
+{%- elif widget == 'Badge' -%}
+  {# A Badge binds a Selection (scalar) or a relation (serialized to a dict) —
+     use the relation's display_name as the label/color key. #}
+  {%- set label = (value.display_name or value.name) if value is mapping else value -%}
+  {{- badge(label, props.get('colors', {})) -}}
+{%- elif widget in ('Html', 'RichText') -%}
+  {%- if value -%}<div data-anchor="portal_html_content" class="portal-html-content">{{ value|sanitize_html }}</div>{%- else -%}<span data-anchor="portal_field_empty_3" class="portal-field-empty">-</span>{%- endif -%}
+{%- elif widget == 'ProgressBar' -%}
+  {%- set pct = (value or 0)|float -%}
+  {%- set shown = pct if pct <= 100 else 100 -%}
+  <div data-anchor="portal_progress" class="portal-progress"><div data-anchor="portal_progress_bar" class="portal-progress-bar" style="width: {{ shown }}%;"></div></div>
+  <span data-anchor="portal_progress_label" class="portal-progress-label">{{ format_number(pct, prec if prec is not none else 0) }}{{ suffix or '%' }}</span>
+{%- elif value is none or value == '' -%}
+  <span data-anchor="portal_field_empty_4" class="portal-field-empty">-</span>
+{%- elif value is mapping -%}
+  {# A serialized relation (ManyToOne/OneToOne): its display label is display_name,
+     NOT `name` (a model whose name-field is e.g. `title` has an empty `name`). #}
+  {{ value.display_name or value.name or '-' }}
+{%- elif field.field_type == 'Float' or widget in ('Number', 'NumberInput', 'Float') -%}
+  {# Affixes are printed verbatim: a model-resolved unit already carries its space
+     ("16 Units"), an authored suffix is exactly as typed ("85%"). #}
+  {{ prefix }}{{ format_number(value, prec) }}{{ suffix }}
 {%- else -%}
-{{ symbol }}{{ format_str|format(amount or 0) }}
+  {%- set size = props.get('size', 'md') -%}
+  {%- set fw = props.get('fw', 400) -%}
+  <span data-anchor="portal_text" class="portal-text portal-text-{{ size }}" style="font-weight: {{ fw }};">{{ prefix }}{{ value }}{{ suffix }}</span>
 {%- endif -%}
 {% endmacro %}
 
-{% macro format_number(value, precision=2) %}
-{%- set decimals = precision if precision is not none else 2 -%}
-{%- set format_str = '%.' ~ decimals|int|string ~ 'f' -%}
-{{ format_str|format(value or 0) }}
-{%- endmacro %}
+{# Every action a portal document offers, rendered once, wherever they're placed.
+
+   Each kind of action needs its own markup — a signature opens a modal, a report is a link
+   to a PDF route, a payment mounts an island that owns the gateway sheet, everything else
+   posts through the PortalAction island — and that knowledge has to live in ONE place. It
+   used to sit inline in the layout's rail, which is why moving the actions into the
+   document header (where the decision belongs) had to start here.
+
+   The HERO comes first regardless of the order the view declared them in: a view naturally
+   declares the utility it added first, which put a filled primary button after an outlined
+   secondary one. Order within each group is still the view's.
+
+   `block=true` gives full-width stacked buttons (the old rail); the header uses inline.
+
+   `base` is the document's own URL prefix that every action posts under — the signed-in
+   `/portal/<type>/<id>`, or `/portal/access/<token>` for a customer who opened the emailed
+   link (authorised by its token, no login). `initiate_url` is where the payment picker
+   starts a chosen method on that token surface; signed-in pages leave it to the API. #}
+{% macro portal_actions(actions, current_template, doc, block=false, base=none, initiate_url=none) %}
+{% set base = base or ("/portal/" ~ current_template.identifier ~ "/" ~ doc.id) %}
+{% set hero_actions = actions | selectattr('primary') | list %}
+{% set other_actions = actions | rejectattr('primary') | list %}
+{% set block_class = ' portal-btn-block' if block else '' %}
+{% for action in hero_actions + other_actions %}
+{% set btn_class = 'portal-btn-primary' if action.primary else 'portal-btn-secondary' %}
+{% if action.properties.get('modal') == 'signature' %}
+<button data-anchor="portal_btn" type="button" class="portal-btn {{ btn_class }}{{ block_class }}" onclick="openSignModal('{{ action.method }}')">
+  {% if action.icon %}<i class="bi {{ action.icon }}"></i>{% endif %}
+  {{ action.label }}
+</button>
+{% elif action.properties.get('report') %}
+<a data-anchor="portal_btn_2" href="{{ base }}/report/{{ action.properties.report }}" class="portal-btn {{ btn_class }}{{ block_class }}" target="_blank">
+  {% if action.icon %}<i class="bi {{ action.icon }}"></i>{% endif %}
+  {{ action.label }}
+</a>
+{% elif action.link %}
+{# Link button — navigates to a resolved URL (e.g. into the course player). #}
+<a data-anchor="portal_btn_3" href="{{ action.link }}" class="portal-btn {{ btn_class }}{{ block_class }}">
+  {% if action.icon %}<i class="bi {{ action.icon }}"></i>{% endif %}
+  {{ action.label }}
+</a>
+{% elif action.method == 'action_pay_online' %}
+{# Payment button - uses PaymentButton component for modal support #}
+<div data-anchor="portal_div" data-component="PaymentButton"
+     data-props='{"documentId": {{ doc.id }}, "documentType": "{{ current_template.identifier }}", "documentModel": "{{ current_template.model }}", "amount": {{ doc.total_due or doc.total or 0 }}, "currency": "{{ doc.currency.name if doc.currency else '' }}", "currencyFormat": {{ currency_display(doc.currency) | tojson }}, "label": "{{ action.label }}", "buttonClass": "portal-btn {{ btn_class }}{{ block_class }}", "actionUrl": {{ (base ~ '/action/' ~ action.method) | tojson }}, "initiateUrl": {{ initiate_url | tojson }}}'
+></div>
+{% else %}
+{% set action_props = {
+  "url": base ~ "/action/" ~ action.method,
+  "label": action.label,
+  "icon": action.icon or none,
+  "buttonClass": "portal-btn " ~ btn_class ~ block_class,
+  "confirm": action.confirm or none
+} %}
+<div data-anchor="portal_div_2" data-component="PortalAction" data-props='{{ action_props | tojson }}'></div>
+{% endif %}
+{% endfor %}
+{% endmacro %}
 
 {% macro action_button(action, btn_class='portal-btn-secondary', doc_type=none, doc_id=none) %}
 {% set label = action.label or action.name %}
 {% set icon = action.icon %}
 {% if action.type == 'modal' and action.modal == 'signature' %}
-<button type="button" class="portal-btn {{ btn_class }}" onclick="openSignModal()">
+<button data-anchor="portal_btn_4" type="button" class="portal-btn {{ btn_class }}" onclick="openSignModal()">
   {% if icon %}<i class="bi {{ icon }}"></i>{% endif %}
   {{ label }}
 </button>
 {% elif action.type == 'modal' %}
 {# Other modal types can be added here #}
-<button type="button" class="portal-btn {{ btn_class }}" data-modal="{{ action.modal }}">
+<button data-anchor="portal_btn_5" type="button" class="portal-btn {{ btn_class }}" data-modal="{{ action.modal }}">
   {% if icon %}<i class="bi {{ icon }}"></i>{% endif %}
   {{ label }}
 </button>
@@ -57,7 +209,7 @@
   "buttonClass": "portal-btn " ~ btn_class,
   "confirm": action.confirm or none
 } %}
-<div data-component="PortalAction" data-props='{{ action_props | tojson }}' style="display: inline-block;"></div>
+<div data-anchor="portal_div_3" data-component="PortalAction" data-props='{{ action_props | tojson }}' style="display: inline-block;"></div>
 {% endif %}
 {% endmacro %}
 

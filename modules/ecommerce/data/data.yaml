@@ -7,3 +7,19 @@
   frequency_unit: Hours
   active: true
   module: ecommerce
+
+# Repairs the catalogue price index: rows flagged by a rule edit, rows that expired at
+# midnight because their pricelist has dated rules, and pricelists that have no index yet.
+# Product-side edits repair themselves on write, so this is here for the wide invalidations
+# — one "All Products" rule can reprice the whole catalogue, and making the merchant's save
+# wait for that is not the trade to make. Displayed prices stay correct throughout; only
+# the grid's ordering and the slider's scale lag until this runs.
+- data_type: CronJob
+  identifier: ecommerce_catalog_price_refresh
+  name: Catalogue Price Refresh
+  model: CatalogPrice
+  method: refresh_stale
+  frequency: 15
+  frequency_unit: Minutes
+  active: true
+  module: ecommerce

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.testing import TestCase
 from fullfinity.engine.base import get_model
 
@@ -43,7 +44,6 @@ class TestRoute(TestCase):
             name="Test Route",
             code="TEST-RT",
             route_type="Reception",
-            applies_to_warehouse=True,
         )
 
         self.assertIsNotNone(route.id)
@@ -71,7 +71,6 @@ class TestRoute(TestCase):
             name="Two-Step Reception",
             code="2STEP-RECV",
             route_type="Reception",
-            applies_to_warehouse=True,
         )
 
         # Create steps
@@ -184,6 +183,64 @@ class TestRoute(TestCase):
         self.assertFalse(internal_route.is_pull_route())
         self.assertTrue(internal_route.is_push_route())
 
+    async def test_variant_qty_incoming_outgoing(self):
+        """Pending receipt/delivery transfers surface as variant qty_incoming/qty_outgoing,
+        and an empty variant reports a real 0 (not undefined) for the stat buttons."""
+        Warehouse = get_model("Warehouse")
+        TransferType = get_model("TransferType")
+        Transfer = get_model("Transfer")
+        TransferPlan = get_model("TransferPlan")
+        Product = get_model("Product")
+        ProductVariant = get_model("ProductVariant")
+
+        warehouse = await Warehouse.create(
+            name="Qty WH",
+            code="QTY-WH",
+            company=self.company,
+            reception_steps="Direct",
+            delivery_steps="Direct",
+        )
+
+        product = await Product.create(name="Qty Product", track_inventory=True)
+        variant = await ProductVariant.filter(product=product).first()
+
+        # Baseline: nothing pending → a real 0, so the button renders "0" rather than blank.
+        await variant.compute_stock_quantities()
+        self.assertEqual(variant.qty_incoming, 0)
+        self.assertEqual(variant.qty_outgoing, 0)
+
+        await warehouse.fetch_related("location_stock")
+
+        # A confirmed receipt of 5 units → qty_incoming = 5.
+        receipt_type = await TransferType.filter(warehouse=warehouse, move_type="Receipt").first()
+        receipt = await Transfer.create(
+            transfer_type=receipt_type,
+            warehouse=warehouse,
+            source_location=self.supplier_loc,
+            dest_location=warehouse.location_stock,
+        )
+        await TransferPlan.create(transfer=receipt, product_variant=variant, quantity=5)
+        await receipt.action_confirm()
+
+        await variant.compute_stock_quantities()
+        self.assertEqual(variant.qty_incoming, 5)
+        self.assertEqual(variant.qty_outgoing, 0)
+
+        # A confirmed delivery of 2 units → qty_outgoing = 2 (incoming unchanged).
+        delivery_type = await TransferType.filter(warehouse=warehouse, move_type="Delivery").first()
+        delivery = await Transfer.create(
+            transfer_type=delivery_type,
+            warehouse=warehouse,
+            source_location=warehouse.location_stock,
+            dest_location=self.customer_loc,
+        )
+        await TransferPlan.create(transfer=delivery, product_variant=variant, quantity=2)
+        await delivery.action_confirm()
+
+        await variant.compute_stock_quantities()
+        self.assertEqual(variant.qty_incoming, 5)
+        self.assertEqual(variant.qty_outgoing, 2)
+
 
 class TestRouteStep(TestCase):
     """Test RouteStep model."""
@@ -284,7 +341,7 @@ class TestRouteStep(TestCase):
             sequence=10,
             name="Category Conditions",
             action="Pull",
-            cond_product_categories=[["L", self.category.id]],
+            cond_product_categories=[["link", self.category.id]],
         )
 
         # Matching category
@@ -536,7 +593,7 @@ class TestTransferGroup(TestCase):
             name="TG Route",
             code="TG-ROUTE",
             route_type="Internal",
-            applies_to_warehouse=True,
+            warehouse=warehouse,
         )
 
         step = await RouteStep.create(
@@ -567,7 +624,7 @@ class TestTransferGroup(TestCase):
 
 
 class TestProcurementTrigger(TestCase):
-    """Test On Order procurement trigger during transfer confirmation."""
+    """Test On Demand procurement trigger during transfer confirmation."""
 
     async def setUp(self):
         Location = get_model("Location")
@@ -610,8 +667,9 @@ class TestProcurementTrigger(TestCase):
             default_dest_location=self.stock_loc,
         )
 
-        # Created as "To Stock" so it saves cleanly; individual tests switch it
-        # to "On Order" (which now requires an active Supply route at save time).
+        # "On Demand" is contributed by the supply modules (purchase_inventory / mrp)
+        # via `_selection_add`; with only `inventory` installed it is not an available
+        # procurement mode, so these tests cover the To-Stock path and the gating.
         self.product = await Product.create(
             name="PT Product",
             track_inventory=True,
@@ -619,71 +677,60 @@ class TestProcurementTrigger(TestCase):
         )
         self.variant = await ProductVariant.filter(product=self.product).first()
 
-    async def _make_supply_route(self):
-        """Create an active Supply route attached to the product.
+    async def test_on_order_unavailable_without_supply_module(self):
+        """'On Demand' is a supply-module capability, not a base-inventory one.
 
-        Uses a base-valid "Pull" step: the On Order validation only requires an
-        active Supply route, and supply *actions* like "Buy"/"Manufacture" are
-        owned by other modules (added to RouteStep.action via `_selection_add`)
-        and aren't registered when only the `inventory` module is under test.
+        With only `inventory` installed, procure-on-demand cannot be fulfilled
+        (no Buy/Manufacture action exists), so "On Demand" is not a valid
+        `procurement_trigger` choice — setting it is rejected at write time. It
+        becomes available only once purchase_inventory or mrp is installed.
+
+        This is a base-only assertion, so it is meaningless once a supply module
+        is present: mrp/purchase_inventory contribute "On Demand" as a valid choice
+        (via `_selection_add`) AND a Manufacture/Buy Supply route, so the create
+        succeeds. Detect that from the field's own choices — the exact signal the
+        docstring describes — and skip rather than assert the opposite.
         """
-        Route = get_model("Route")
-        RouteStep = get_model("RouteStep")
-
-        route = await Route.create(
-            name="PT Supply",
-            code="PT-SUP",
-            route_type="Supply",
-            active=True,
-            applies_to_product=True,
-        )
-        await RouteStep.create(
-            route=route,
-            sequence=10,
-            name="Supply Step",
-            action="Pull",
-        )
-        await self.product.update(routes=[["L", route.id]])
-        return route
-
-    async def _create_outbound_and_confirm(self):
-        """Create an outbound transfer with a plan and confirm it."""
-        Transfer = get_model("Transfer")
-        TransferPlan = get_model("TransferPlan")
-
-        transfer = await Transfer.create(
-            transfer_type=self.outbound_tt,
-            warehouse=self.warehouse,
-            source_location=self.stock_loc,
-            dest_location=self.customer_loc,
-        )
-
-        await TransferPlan.create(
-            transfer=transfer,
-            product_variant=self.variant,
-            quantity=5,
-        )
-
-        await transfer.action_confirm()
-        return transfer
-
-    async def test_on_order_without_supply_method_raises(self):
-        """On Order product with no Supply route is rejected at save time."""
-        from fullfinity.engine.base import UserError
+        from fullfinity.engine.base import FullfinityError
 
         Product = get_model("Product")
+        if "On Demand" in Product._fields["procurement_trigger"].choices:
+            self.skipTest("a supply module (mrp/purchase_inventory) contributes 'On Demand'")
 
-        # Creating a product as "On Order" with no active Supply route must raise —
-        # the misconfiguration is caught at save time (product validation),
-        # not deferred to transfer confirmation.
-        with self.assertRaises(UserError) as ctx:
+        with self.assertRaises(FullfinityError) as ctx:
             await Product.create(
-                name="PT On Order No Supply",
+                name="PT On Demand",
                 track_inventory=True,
-                procurement_trigger="On Order",
+                procurement_trigger="On Demand",
             )
+        self.assertIn("On Demand", str(ctx.exception))
 
-        self.assertIn("Supply route", str(ctx.exception))
+    async def test_variant_procurement_accepts_every_offered_choice(self):
+        """Every mode the variant's Procurement picker offers must be writable on it.
+
+        The variant field mirrors the template's and writes through to it, so a mode a
+        supply module contributes via `_selection_add` ("On Demand", 9 chars) has to fit
+        the variant field's width too. Derived from base's own "To Stock" that width was
+        8, and the write died at validation — after the picker had already offered it.
+        """
+        Product = get_model("Product")
+        ProductVariant = get_model("ProductVariant")
+
+        # A demand-driven mode is refused on a product no Supply route can procure — the
+        # validator's job, not this test's. So give it one the installed supply module
+        # ships (Buy, Manufacture, …), or the loop dies on the rule instead of the width.
+        procuring = None
+        for route in await get_model("Route").filter(route_type="Supply", active=True).prefetch_related("steps").all():
+            if any(step.action not in ("Pull", "Push") for step in route.steps or []):
+                procuring = route
+                break
+        if procuring:
+            await self.product.update(routes=[["link", [procuring.id]]])
+
+        for choice in ProductVariant._fields["procurement_trigger"].choices:
+            await self.variant.update(procurement_trigger=choice)
+            product = await Product.filter(id=self.product.id).first()
+            self.assertEqual(product.procurement_trigger, choice)
 
     async def test_to_stock_does_not_trigger_procurement(self):
         """To Stock product should not trigger any procurement on confirm."""
@@ -711,30 +758,8 @@ class TestProcurementTrigger(TestCase):
         transfer = await Transfer.filter(id=transfer.id).first()
         self.assertIn(transfer.state, ["Waiting", "Ready"])
 
-    async def test_inbound_does_not_trigger_procurement(self):
-        """Inbound transfer (receipt) should never trigger procurement even for On Order products."""
-        Transfer = get_model("Transfer")
-        TransferPlan = get_model("TransferPlan")
-
-        # Make the product a valid "On Order" product (with a Supply route) so
-        # that the only reason procurement does NOT fire is the inbound direction.
-        await self._make_supply_route()
-        await self.product.update(procurement_trigger="On Order")
-
-        transfer = await Transfer.create(
-            transfer_type=self.inbound_tt,
-            warehouse=self.warehouse,
-            source_location=self.supplier_loc,
-            dest_location=self.stock_loc,
-        )
-
-        await TransferPlan.create(
-            transfer=transfer,
-            product_variant=self.variant,
-            quantity=5,
-        )
-
-        # Should confirm without raising even though product is On Order
-        await transfer.action_confirm()
-        transfer = await Transfer.filter(id=transfer.id).first()
-        self.assertIn(transfer.state, ["Waiting", "Ready"])
+    # NOTE: the "inbound receipts never trigger procurement even for On-Demand
+    # products" guard lives in Transfer._execute_supply_procurement, but it can
+    # only be exercised with an On-Demand product — which now requires a supply
+    # module. It is therefore covered by the mrp/purchase On-Demand test flows,
+    # not here (pure inventory can no longer create an On-Demand product).

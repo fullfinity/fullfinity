@@ -1,29 +1,55 @@
-<p style="margin: 0 0 16px 0;">Dear {{ contact.name }},</p>
+<p style="margin: 0 0 16px 0;" data-anchor="eso_greeting">{{ t('Dear {name},', name=contact.name) }}</p>
 
-{% if type == "Quote" %}
-<p style="margin: 0 0 16px 0;">Thank you for your interest. Please find attached quotation <strong>{{ name }}</strong> dated {{ date|date }}.</p>
+{% if state in ("Quote", "Sent") %}
+<p style="margin: 0 0 16px 0;" data-anchor="eso_quote_intro">{{ t('Thank you for your interest. Please find attached quotation {name} dated {date}.', name=name, date=(date | date)) }}</p>
 
-<p style="margin: 0 0 16px 0;">
-<strong>Quote Number:</strong> {{ name }}<br>
-<strong>Date:</strong> {{ date|date }}<br>
-{% if validity_date %}<strong>Valid Until:</strong> {{ validity_date|date }}<br>{% endif %}
-<strong>Total Amount:</strong> {{ currency.symbol }} {{ "%.2f"|format(total) }}
+<p style="margin: 0 0 16px 0;" data-anchor="eso_quote_details">
+<strong>{{ t('Quote Number:') }}</strong> {{ name }}<br>
+<strong>{{ t('Date:') }}</strong> {{ date|date }}<br>
+{% if validity_date %}<strong>{{ t('Valid Until:') }}</strong> {{ validity_date|date }}<br>{% endif %}
+<strong>{{ t('Total Amount:') }}</strong> {{ total|money(currency) }}
 </p>
 
-<p style="margin: 0 0 16px 0;">Please review the quotation and let us know if you have any questions or would like to proceed.</p>
+<p style="margin: 0 0 16px 0;" data-anchor="eso_quote_note">{{ t('Please review the quotation and let us know if you have any questions or would like to proceed.') }}</p>
 {% else %}
-<p style="margin: 0 0 16px 0;">Thank you for your order. Please find attached sales order <strong>{{ name }}</strong> dated {{ date|date }}.</p>
+<p style="margin: 0 0 16px 0;" data-anchor="eso_order_intro">{{ t('Thank you for your order. Please find attached sales order {name} dated {date}.', name=name, date=(date | date)) }}</p>
 
-<p style="margin: 0 0 16px 0;">
-<strong>Order Number:</strong> {{ name }}<br>
-<strong>Order Date:</strong> {{ date|date }}<br>
-{% if commitment_date %}<strong>Expected Delivery:</strong> {{ commitment_date|date }}<br>{% endif %}
-<strong>Total Amount:</strong> {{ currency.symbol }} {{ "%.2f"|format(total) }}
+<p style="margin: 0 0 16px 0;" data-anchor="eso_order_details">
+<strong>{{ t('Order Number:') }}</strong> {{ name }}<br>
+<strong>{{ t('Order Date:') }}</strong> {{ date|date }}<br>
+{% if commitment_date %}<strong>{{ t('Expected Delivery:') }}</strong> {{ commitment_date|date }}<br>{% endif %}
+<strong>{{ t('Total Amount:') }}</strong> {{ total|money(currency) }}
 </p>
 
-<p style="margin: 0 0 16px 0;">We will keep you updated on the status of your order.</p>
+<p style="margin: 0 0 16px 0;" data-anchor="eso_order_note">{{ t('We will keep you updated on the status of your order.') }}</p>
 {% endif %}
 
-<p style="margin: 0 0 16px 0;">If you have any questions, please don't hesitate to contact us.</p>
+{# What was actually ordered, in the body. The PDF carries the full document, but a
+   customer reading on a phone should not have to open an attachment to check that the
+   right things are on their order. Shared by both branches — a quotation is as worth
+   itemising as a confirmation. #}
+<table style="width: 100%; border-collapse: collapse; margin: 0 0 16px 0;" data-anchor="eso_lines_table">
+<thead>
+<tr style="background: #f8f9fa;" data-anchor="eso_lines_head">
+<th style="padding: 8px; text-align: left; border-bottom: 1px solid #dee2e6;" data-anchor="eso_col_product">{{ t('Product') }}</th>
+<th style="padding: 8px; text-align: center; border-bottom: 1px solid #dee2e6;" data-anchor="eso_col_qty">{{ t('Qty') }}</th>
+<th style="padding: 8px; text-align: right; border-bottom: 1px solid #dee2e6;" data-anchor="eso_col_subtotal">{{ t('Subtotal') }}</th>
+</tr>
+</thead>
+<tbody data-anchor="eso_lines_body">
+{% for line in lines %}
+<tr>
+<td style="padding: 8px; border-bottom: 1px solid #eee;">{{ line.description }}</td>
+<td style="padding: 8px; text-align: center; border-bottom: 1px solid #eee;">{{ line.quantity | number(rounding=(line.uom and line.uom.rounding)) }}{% if line.uom %} {{ line.uom.display_name }}{% endif %}</td>
+<td style="padding: 8px; text-align: right; border-bottom: 1px solid #eee;">{{ line.subtotal|money(currency) }}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
 
-<p style="margin: 0;">{{ company.name }}</p>
+{% if origin == "Ecommerce" %}
+<p style="margin: 0 0 16px 0;" data-anchor="eso_portal_note">{{ t('You can track your order any time in your account portal.') }}</p>
+{% endif %}
+
+<p style="margin: 0 0 16px 0;" data-anchor="eso_contact">{{ t("If you have any questions, please don't hesitate to contact us.") }}</p>
+

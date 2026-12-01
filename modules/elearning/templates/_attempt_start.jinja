@@ -1,0 +1,21 @@
+{# The rules of a quiz or exam and the button that starts an attempt — or why one cannot start.
+   Expects `start` (from the controller's `_attempt_panel`) and `course`. #}
+<div class="card"><div class="card-body py-5 text-center">
+  <i class="bi bi-ui-checks fs-1 text-primary mb-3 d-block"></i>
+  <h4 class="fw-bold">{{ start.survey.title }}</h4>
+  {% if start.survey.description %}<p class="text-muted">{{ start.survey.description }}</p>{% endif %}
+  <ul class="list-unstyled text-muted small mb-4">
+    {% if start.question_count %}<li>{{ t('Questions drawn for you: {count}.', count=start.question_count) }}</li>{% endif %}
+    {% if start.time_limit %}<li>{{ t('Time limit: {minutes} min. The clock starts when you press Start.', minutes=start.time_limit) }}</li>{% endif %}
+    {% if start.passing_score %}<li>{{ t('{score}% to pass.', score='%g'|format(start.passing_score)) }}</li>{% endif %}
+    {% if start.max_attempts %}<li>{{ t('Attempts used: {used} of {allowed}.', used=start.attempts_used, allowed=start.max_attempts) }}</li>{% endif %}
+  </ul>
+  {% if start.refusal %}
+  <p class="mb-0">{{ start.refusal }}</p>
+  {% else %}
+  <form method="post" action="/courses/{{ course.slug }}/start">
+    <input type="hidden" name="survey" value="{{ start.survey.id }}">
+    <button type="submit" class="btn btn-primary btn-lg">{{ t('Start') }}</button>
+  </form>
+  {% endif %}
+</div></div>

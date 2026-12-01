@@ -1,8 +1,10 @@
 name: Adyen Payments
 identifier: payment_adyen
 version: '1.0'
+requires_engine: 1
 category: module_category_integrations
 integration_category: Online Payment
+provides: [payments]
 description: Accept payments via Adyen
 dependencies:
 - online_payment
@@ -10,3 +12,21 @@ icon: CreditCard
 image: /static/img/adyen_logo.png
 static_paths:
 - img
+publisher: 'Fullfinity, Inc.'
+integration_release:
+  status: Ready
+  verified_on: '2026-11-23'
+  api: Adyen Checkout API v72 (payment links, refunds), Cloud device API v1 (Terminal API), Management API v3
+  docs: https://docs.adyen.com/api-explorer/Checkout/72/overview
+  inbound: [Signed webhook]
+  tests:
+    happy_path: tests/test_adyen_against_mock.py::AdyenAgainstMockTest::test_a_paid_link_reads_as_captured
+    inbound_verification:
+    - tests/test_adyen_provider.py::TestAdyenWebhookSignature::test_tampered_payload_rejected
+    - tests/test_adyen_provider.py::TestAdyenWebhookSignature::test_wrong_key_rejected
+    - tests/test_adyen_provider.py::TestAdyenWebhookSignature::test_missing_hmac_key_rejected
+    - tests/test_adyen_provider.py::TestAdyenBatchSignature::test_a_forged_item_behind_a_genuine_one_is_rejected
+    failure_modes:
+    - tests/test_adyen_against_mock.py::AdyenAgainstMockTest::test_an_expired_link_is_not_captured
+    - tests/test_adyen_against_mock.py::AdyenAgainstMockTest::test_a_refused_refund_names_adyens_reason
+    - tests/test_adyen_against_mock.py::AdyenAgainstMockTest::test_a_declined_terminal_payment_is_failed

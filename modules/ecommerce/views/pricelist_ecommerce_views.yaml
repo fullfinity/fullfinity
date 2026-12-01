@@ -1,0 +1,60 @@
+# The pricelist's side of the storefront relationship.
+#
+# `shop_selectable_pricelists` is declared on Website, so until now it could only be read
+# and edited from one end: you could see which pricelists a storefront offers, never which
+# storefronts offer a given pricelist. The relation is a symmetric ManyToMany, so the
+# reverse accessor edits the same junction rows — the same answer, asked from the side the
+# person happens to be standing on.
+#
+# The two index flags are the catalogue builder's bookkeeping, shown read-only. They are
+# the answer to "why doesn't my shop sort by price" (an unbuilt index falls back to list
+# price), which was previously visible nowhere at all.
+- data_type: UiView
+  name: pricelist_form_view_ecommerce
+  identifier: pricelist_form_view_ecommerce
+  inherited_view: pricelist_form_view
+  type: Form
+  model: Pricelist
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: price_rules
+      position: after
+      value:
+        type: tab
+        name: online_store
+        title: Online Store
+        anchor: ecommerce_online_store
+        properties:
+          icon: Store
+          groups: [ecommerce_manager_group]
+        content:
+        - type: row
+          content:
+          - type: column
+            span: 6
+            title: Storefronts
+            anchor: ecommerce_storefronts
+            content:
+            - type: field
+              name: selectable_websites
+              properties:
+                label: Selectable on Websites
+                hint: >-
+                  Storefronts that let a shopper switch to this pricelist. Because a
+                  pricelist carries its own currency, listing it here is also what offers
+                  its currency at checkout.
+          - type: column
+            span: 6
+            title: Catalogue Index
+            anchor: ecommerce_catalog_index
+            content:
+            - type: field
+              name: catalog_indexed
+              properties:
+                readonly: true
+            - type: field
+              name: date_sensitive
+              properties:
+                readonly: true

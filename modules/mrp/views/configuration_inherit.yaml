@@ -15,14 +15,40 @@
         type: tab
         name: manufacturing
         title: Manufacturing
+        anchor: manufacturing
         properties:
           icon: Factory
           groups: [mrp_manager_group]
         content:
         - type: settingsPanel
+          anchor: manufacturing_lead_times
           properties:
-            title: Operations
+            title: Lead Times
           content:
+          - type: settingsRow
+            properties:
+              label: Production Start Buffer
+              description: Start manufacturing orders this many days earlier than the demand date requires, on top of the product's own manufacturing lead time
+            content:
+            - type: field
+              name: manufacturing_start_buffer_days
+          - type: settingsRow
+            properties:
+              label: OEE Window
+              description: How many days of history the availability, performance and quality figures on a work centre are measured over
+            content:
+            - type: field
+              name: mrp_oee_window_days
+        # One 'Features' panel for all capability toggles, sub-grouped with settingsDivider (F1).
+        # Add-ons (quality, etc.) route their toggles in via {anchor: manufacturing_features}.
+        - type: settingsPanel
+          anchor: manufacturing_features
+          properties:
+            title: Features
+          content:
+          - type: settingsDivider
+            properties:
+              title: Operations
           - type: settingsRow
             properties:
               label: Work Orders
@@ -30,9 +56,6 @@
             content:
             - type: field
               name: mrp_use_work_orders
-              properties:
-                widget: Switch
-                nolabel: true
           - type: settingsRow
             properties:
               label: Unbuild Orders
@@ -40,9 +63,6 @@
             content:
             - type: field
               name: mrp_use_unbuild
-              properties:
-                widget: Switch
-                nolabel: true
           - type: settingsRow
             properties:
               label: By-Products
@@ -50,20 +70,46 @@
             content:
             - type: field
               name: mrp_use_byproducts
-              properties:
-                widget: Switch
-                nolabel: true
           - type: settingsRow
             properties:
-              label: Check Material Availability
-              description: Block producing an order until its components are fully reserved
+              label: Block Production When Short
+              description: Block producing until components are in stock; off defers to per-product negative-stock rules
             content:
             - type: field
               name: mrp_check_material_availability
-              properties:
-                widget: Switch
-                nolabel: true
+          - type: settingsDivider
+            properties:
+              title: Advanced
+          - type: settingsRow
+            properties:
+              label: Capacity Planning
+              description: Show the work-center load board and warn when planned orders would overload capacity
+            content:
+            - type: field
+              name: enable_capacity_planning
+          - type: settingsRow
+            properties:
+              label: Engineering Changes
+              description: Version BOMs and route changes through Engineering Change Orders (ECO)
+            content:
+            - type: field
+              name: enable_engineering_changes
+          - type: settingsRow
+            properties:
+              label: Advanced Scheduling
+              description: Optimize and propose a leveled finite-capacity schedule (planner applies)
+            content:
+            - type: field
+              name: enable_advanced_scheduling
+          - type: settingsRow
+            properties:
+              label: Shop Floor
+              description: Show the fullscreen operator kiosk for driving work orders at a work center
+            content:
+            - type: field
+              name: enable_shop_floor
         - type: settingsPanel
+          anchor: manufacturing_setup
           properties:
             title: Setup
           content:
@@ -72,3 +118,13 @@
               label: Work Centers
               description: Configure manufacturing work centers
               action: work_center_action
+          - type: settingsLink
+            properties:
+              label: Downtime
+              description: Record and review the time work centers could not run
+              action: work_center_downtime_action
+          - type: settingsLink
+            properties:
+              label: Downtime Reasons
+              description: The shared list of reasons a work center stops
+              action: work_center_downtime_reason_action

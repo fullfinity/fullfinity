@@ -1,3 +1,5 @@
+# Copyright (C) 2026 Fullfinity Inc. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 from collections import defaultdict
 from datetime import date
 
@@ -5,15 +7,16 @@ from fullfinity.engine.base import *
 
 from fullfinity.enterprise.inventory_planning.models.bucketing import (
     MONTH,
+    add_months,
     bucket_index,
     build_forward_buckets,
     build_history_buckets,
 )
+from fullfinity.enterprise.inventory_planning.models._planned import PLANNED_PRODUCTS
 from fullfinity.enterprise.inventory_planning.models.forecasting import (
     METHODS,
     forecast_bias,
     generate_forecast,
-    mape,
 )
 
 _PENDING_HISTORY_STATES = ["Confirmed", "Done"]
@@ -99,6 +102,7 @@ class ForecastProfile(Model):
         on_delete="CASCADE",
         default=lambda self: get_user_company(self),
         description="Company",
+        required=True,
     )
 
     @Model.validate("history_periods", "horizon_periods", "season_length")
@@ -138,7 +142,7 @@ class ForecastProfile(Model):
         if not forward_buckets:
             return 0
 
-        series, meta = await self._collect_history(history_buckets[0][0], today, history_buckets)
+        series, meta, run_rate = await self._collect_history(history_buckets[0][0], today, history_buckets)
 
         params = dict(
             ma_window=self.ma_window or 3,
@@ -150,18 +154,57 @@ class ForecastProfile(Model):
         )
 
         written = 0
-        # Deterministic iteration order -> reproducible runs.
-        for key in sorted(series.keys()):
-            history = series[key]
+        # Deterministic iteration order -> reproducible runs. A product may appear in the
+        # run-rate map only (all of its demand sits in the current, still-open bucket), so
+        # iterate the union rather than the fitted series alone.
+        for key in sorted(set(series) | set(run_rate)):
+            history = series.get(key)
             variant, warehouse = meta[key]
-            forecast = generate_forecast(self.forecast_method, history, len(forward_buckets), **params)
+            if history and any(history):
+                # A product's history starts at its first sale. The months before it
+                # existed are not months of zero demand: averaged in, they understated a
+                # new product's forecast, and they hid how short its history really is
+                # from the Minimum History fallback.
+                first_sale = next(i for i, qty in enumerate(history) if qty)
+                history = history[first_sale:]
+                forecast = generate_forecast(self.forecast_method, history, len(forward_buckets), **params)
+            else:
+                # Nothing in any *complete* bucket — the product only started selling in the
+                # current, still-open one. Forecasting zero would be wrong (and leaves a fresh
+                # install with an empty plan), so carry the observed run rate forward flat
+                # until a real period closes and the statistical fit takes over.
+                rate = run_rate.get(key) or 0.0
+                if rate <= 0:
+                    continue
+                forecast = [rate] * len(forward_buckets)
             for (period_start, period_end), qty in zip(forward_buckets, forecast):
                 await self._upsert_statistical(variant, warehouse, period_start, period_end, qty)
                 written += 1
         return written
 
+    def _open_bucket(self, today):
+        """The current, still-open bucket as ``(start, end)`` — or ``None``.
+
+        Only Month histories have one: `build_history_buckets` anchors Week buckets on
+        `today`, so the newest complete week already runs right up to it, whereas monthly
+        history stops at the 1st of the current month and leaves up to a month of the most
+        recent demand unseen.
+        """
+        if self.bucket != MONTH:
+            return None
+        start = today.replace(day=1)
+        return start, add_months(start, 1).replace(day=1)
+
     async def _collect_history(self, oldest, today, history_buckets):
-        """Aggregate confirmed sales demand into (variant, warehouse) bucket series."""
+        """Aggregate confirmed sales demand into (variant, warehouse) bucket series.
+
+        Returns ``(series, meta, run_rate)``. `series` holds demand per *complete* history
+        bucket — the statistical fit deliberately never sees the current, half-finished one,
+        which would understate demand and poison the forecast. `run_rate` holds that open
+        bucket's demand scaled to a whole period (units so far / days elapsed x days in the
+        bucket); it is the only demand signal a young database has, and `action_generate`
+        falls back to it for products with no closed history yet.
+        """
         SaleOrderLine = get_model("SaleOrderLine")
 
         qs = SaleOrderLine.filter(
@@ -169,29 +212,99 @@ class ForecastProfile(Model):
             order__date__gte=oldest,
             order__date__lt=today,
             display_type="Product",
-        )
+        ).filter(PLANNED_PRODUCTS)
+        # A forecast profile belongs to a company and must forecast only from that
+        # company's sales — otherwise a multi-company DB cross-contaminates one company's
+        # demand with another's (and picks up demo sales in tests).
+        if self.company_id:
+            qs = qs.filter(order__company=self.company_id)
         if self.product_id:
             qs = qs.filter(product_variant__product=self.product_id)
         elif self.product_category_id:
             qs = qs.filter(product_variant__product__category=self.product_category_id)
+        outranked = await self._outranked_scope()
+        if outranked is None:
+            return {}, {}, {}  # another default forecasts everything this one would
+        products, categories = outranked
+        if products:
+            qs = qs.exclude(product_variant__product__in=products)
+        if categories:
+            qs = qs.exclude(product_variant__product__category__in=categories)
 
-        lines = await qs.prefetch_related("order", "order__warehouse", "product_variant").all()
+        # Elevated: sales history is the demand signal a planner forecasts from, and an
+        # inventory manager need hold no Sales rights to plan stock. Only quantities, dates,
+        # warehouses and variants leave this method — never an order's customer or prices.
+        with elevate():
+            lines = await qs.prefetch_related("order", "order__warehouse", "product_variant").all()
 
         n = len(history_buckets)
         series = defaultdict(lambda: [0.0] * n)
+        open_bucket = self._open_bucket(today)
+        open_qty = defaultdict(float)
         meta = {}
         for line in lines:
             order = line.order
             if not order or not order.warehouse_id or not line.product_variant_id:
                 continue
-            idx = bucket_index(order.date, history_buckets)
-            if idx is None:
-                continue
             key = (line.product_variant_id, order.warehouse_id)
-            series[key][idx] += line.quantity or 0.0
+            # Record the product before the bucket test: a line in the open bucket still
+            # names a (variant, warehouse) the run-rate fallback needs to emit rows for.
             if key not in meta:
                 meta[key] = (line.product_variant, order.warehouse)
-        return series, meta
+            idx = bucket_index(order.date, history_buckets)
+            if idx is not None:
+                series[key][idx] += line.quantity
+            elif open_bucket and open_bucket[0] <= order.date < open_bucket[1]:
+                open_qty[key] += line.quantity
+
+        run_rate = {}
+        if open_bucket:
+            start, end = open_bucket
+            # The query stops at `today`, so only whole elapsed days carry demand. On the
+            # 1st of a month that is zero — no run rate, and none is needed (last month's
+            # bucket just closed and the statistical fit has it).
+            elapsed = (today - start).days
+            if elapsed > 0:
+                period_days = (end - start).days
+                run_rate = {key: qty / elapsed * period_days for key, qty in open_qty.items() if qty > 0}
+        return series, meta, run_rate
+
+    def _rank(self):
+        """How specific this profile is, and its place among profiles of the same scope.
+
+        A product profile outranks a category profile, which outranks one with neither
+        (the default). Two of the same scope are ordered by Default Profile, then by age.
+        """
+        specificity = 2 if self.product_id else 1 if self.product_category_id else 0
+        return (specificity, bool(self.is_default), -self.id)
+
+    async def _outranked_scope(self):
+        """Products and categories another active profile of this company forecasts instead
+        — or None when a higher-ranked default leaves this one nothing to forecast.
+
+        Each product is forecast by ONE profile — the most specific that covers it. Left to
+        every profile in scope, a product with its own profile was also forecast by its
+        category's and the default's: with the same bucket the last writer won by run
+        order, and with a different bucket both forecasts were planned.
+        """
+        mine = self._rank()
+        others = await type(self).filter(active=True, company=self.company_id).exclude(id=self.id).all()
+        products, categories = [], []
+        for other in others:
+            if other._rank() < mine:
+                continue
+            if other.product_id:
+                if not self.product_id or other.product_id == self.product_id:
+                    products.append(other.product_id)
+            elif other.product_category_id:
+                if not self.product_id and (
+                    not self.product_category_id or other.product_category_id == self.product_category_id
+                ):
+                    categories.append(other.product_category_id)
+            elif not self.product_id and not self.product_category_id:
+                # A higher-ranked default: it forecasts everything this one would.
+                return None
+        return products, categories
 
     async def _upsert_statistical(self, variant, warehouse, period_start, period_end, qty):
         """Create or refresh a Statistical forecast row, preserving overrides."""
@@ -224,8 +337,8 @@ class ForecastProfile(Model):
             await existing.update(statistical_qty=qty)
             return
 
-        prev_stat = existing.statistical_qty or 0.0
-        prev_qty = existing.quantity or 0.0
+        prev_stat = existing.statistical_qty
+        prev_qty = existing.quantity
         overridden = abs(prev_qty - prev_stat) > 1e-9
         vals = {
             "statistical_qty": qty,

@@ -1,0 +1,124 @@
+{# One forum: its topics, with search, a tag filter, sorting and pages. #}
+{% import 'forum_macros.jinja' as m %}
+<style>
+  /* One grid for the header and every row, so the number columns always line up and the
+     title column is the one that gives way (min-width: 0 lets it shrink and truncate). */
+  .forum-topic-row { display: grid; grid-template-columns: minmax(0, 1fr) 72px 80px 72px 110px; align-items: center; column-gap: .75rem; }
+  .forum-shrink { min-width: 0; }
+  .forum-stat { text-align: center; }
+  .forum-stat-date { text-align: end; }
+  .forum-stat-label { display: none; }
+  @media (max-width: 767.98px) {
+    .forum-topic-row { grid-template-columns: repeat(4, auto); justify-content: start; column-gap: 1rem; row-gap: .5rem; }
+    .forum-topic-row > :first-child { grid-column: 1 / -1; }
+    .forum-topic-head { display: none; }
+    .forum-stat, .forum-stat-date { text-align: start; font-size: .875rem; color: var(--bs-secondary-color); }
+    .forum-stat-label { display: inline; }
+  }
+</style>
+<section class="py-5 bg-body-tertiary">
+  <div class="container">
+    {{ m.breadcrumb(forum) }}
+    <div class="d-flex flex-wrap align-items-start justify-content-between gap-3">
+      <div>
+        <h1 class="display-6 fw-bold mb-2">{{ current_tag.name if current_tag else forum.name }}</h1>
+        {% if forum.description and not current_tag %}<p class="lead text-body-secondary mb-0">{{ forum.description }}</p>{% endif %}
+      </div>
+      <div class="d-flex gap-2">
+        {% if member %}
+        <form method="post" action="/forum/{{ forum.slug }}/follow">
+          <button type="submit" class="btn btn-outline-secondary">
+            {% if following %}<i class="bi bi-bell-slash me-1"></i>{{ t('Unfollow') }}{% else %}<i class="bi bi-bell me-1"></i>{{ t('Follow') }}{% endif %}
+          </button>
+        </form>
+        {% endif %}
+        {% if can_start_topic %}
+        <a href="{{ '/forum/' ~ forum.slug ~ '/new' if member else login_url }}" class="btn btn-primary">
+          <i class="bi bi-plus-lg me-1"></i>{{ t('Ask a question') if is_qa else t('New topic') }}
+        </a>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="py-4">
+  <div class="container">
+
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
+      <ul class="nav nav-pills small">
+        <li class="nav-item"><a class="nav-link{{ ' active' if sort == 'latest' }}" href="{{ sort_url('latest') }}">{{ t('Latest') }}</a></li>
+        <li class="nav-item"><a class="nav-link{{ ' active' if sort == 'newest' }}" href="{{ sort_url('newest') }}">{{ t('Newest') }}</a></li>
+        <li class="nav-item"><a class="nav-link{{ ' active' if sort == 'top' }}" href="{{ sort_url('top') }}">{{ t('Top') }}</a></li>
+        <li class="nav-item"><a class="nav-link{{ ' active' if sort == 'unanswered' }}" href="{{ sort_url('unanswered') }}">{{ t('Unanswered') }}</a></li>
+      </ul>
+      <form method="get" action="/forum/{{ forum.slug }}" class="d-flex gap-2" role="search">
+        {% if current_tag %}<input type="hidden" name="tag" value="{{ current_tag.slug }}">{% endif %}
+        {% if sort != 'latest' %}<input type="hidden" name="sort" value="{{ sort }}">{% endif %}
+        <input type="search" name="q" value="{{ search }}" class="form-control form-control-sm" placeholder="{{ t('Search this forum') }}" aria-label="{{ t('Search this forum') }}">
+        <button type="submit" class="btn btn-sm btn-outline-secondary" aria-label="{{ t('Search') }}"><i class="bi bi-search" aria-hidden="true"></i></button>
+      </form>
+    </div>
+
+    {% if tags %}
+    <div class="d-flex flex-wrap gap-2 mb-4">
+      <a href="{{ sort_url(sort) if not current_tag else '/forum/' ~ forum.slug }}" class="badge rounded-pill text-decoration-none {{ 'bg-primary' if not current_tag else 'bg-body-secondary text-body' }}">{{ t('All') }}</a>
+      {% for tag in tags %}
+      <a href="/forum/{{ forum.slug }}?tag={{ tag.slug }}" class="badge rounded-pill text-decoration-none {{ 'bg-primary' if current_tag and current_tag.id == tag.id else 'bg-body-secondary text-body' }}">#{{ tag.name }}</a>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if search %}
+    <p class="text-body-secondary small">{{ t('Results for “{query}”', query=search) }} · <a href="/forum/{{ forum.slug }}">{{ t('Clear search') }}</a></p>
+    {% endif %}
+
+    {% if rows %}
+    <div class="list-group shadow-sm">
+      <div class="list-group-item bg-body-tertiary small text-body-secondary forum-topic-row forum-topic-head">
+        <div>{{ t('Topic') }}</div>
+        <div class="text-center">{{ t('Votes') if is_qa else t('Likes') }}</div>
+        <div class="text-center">{{ t('Answers') if is_qa else t('Replies') }}</div>
+        <div class="text-center">{{ t('Views') }}</div>
+        <div class="text-end">{{ t('Activity') }}</div>
+      </div>
+      {% for row in rows %}
+      {% set topic = row.topic %}
+      <div class="list-group-item py-3 forum-topic-row">
+        <div class="d-flex gap-3 forum-shrink">
+          {{ m.avatar(topic.author, 36) }}
+          <div class="forum-shrink">
+            <div class="fw-semibold">
+              {% if topic.pinned %}<i class="bi bi-pin-angle-fill text-primary me-1" title="{{ t('Pinned') }}"></i>{% endif %}
+              {% if topic.state == 'Closed' %}<i class="bi bi-lock-fill text-body-secondary me-1" title="{{ t('Closed') }}"></i>{% endif %}
+              <a href="{{ row.path }}" class="text-reset text-decoration-none">{{ topic.title }}</a>
+              {% if is_qa and topic.is_solved %}<span class="badge bg-success-subtle text-success-emphasis ms-1"><i class="bi bi-check2 me-1"></i>{{ t('Solved') }}</span>{% endif %}
+              {% if topic.status == 'Pending' %}<span class="badge bg-warning-subtle text-warning-emphasis ms-1">{{ t('Awaiting review') }}</span>{% endif %}
+            </div>
+            {% if row.excerpt %}<div class="text-body-secondary small text-truncate">{{ row.excerpt }}</div>{% endif %}
+            <div class="small text-body-secondary mt-1">
+              {{ topic.author.name if topic.author else t('Former member') }}
+              {% for tag in topic.tags %}<a href="/forum/{{ forum.slug }}?tag={{ tag.slug }}" class="ms-2 text-decoration-none">#{{ tag.name }}</a>{% endfor %}
+            </div>
+          </div>
+        </div>
+        <div class="forum-stat"><span class="fw-semibold">{{ topic.score or 0 }}</span><span class="forum-stat-label"> {{ t('Votes') if is_qa else t('Likes') }}</span></div>
+        <div class="forum-stat"><span class="fw-semibold {{ 'text-success' if is_qa and topic.is_solved }}">{{ topic.reply_count or 0 }}</span><span class="forum-stat-label"> {{ t('Answers') if is_qa else t('Replies') }}</span></div>
+        <div class="forum-stat"><span class="fw-semibold">{{ topic.view_count or 0 }}</span><span class="forum-stat-label"> {{ t('Views') }}</span></div>
+        <div class="forum-stat forum-stat-date small text-body-secondary">{{ topic.last_activity_date|relative_date if topic.last_activity_date else '' }}</div>
+      </div>
+      {% endfor %}
+    </div>
+    {{ m.pager(pagination) }}
+    {% else %}
+    <div class="text-center py-5 text-body-secondary">
+      <i class="bi bi-chat-square-dots display-4 d-block mb-3"></i>
+      {% if search or current_tag or sort == 'unanswered' %}
+      <p>{{ t('No topics match.') }}</p>
+      {% else %}
+      <p>{{ t('No one has posted here yet. Be the first!') }}</p>
+      {% endif %}
+    </div>
+    {% endif %}
+  </div>
+</section>

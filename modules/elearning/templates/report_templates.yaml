@@ -1,0 +1,24 @@
+- data_type: ReportTemplate
+  identifier: course_certificate_template
+  name: Course Certificate
+  content: course_certificate.jinja
+  template_type: Report
+  module: elearning
+
+- data_type: ReportAction
+  identifier: course_certificate_report
+  name: Certificate of Completion
+  model: Enrollment
+  template: course_certificate_template
+  # Full-bleed: the certificate is the whole page (own border + @page margin:0),
+  # so it must NOT be wrapped in the company letterhead layout (which added a
+  # blank letterhead page in front of it).
+  layout_template: layout_standalone
+  # Zero-margin format so the engine's @page CSS doesn't re-inset the full-bleed frame.
+  paper_format: paper_a4_full_bleed
+  orientation: Landscape
+  report_type: PDF
+  data_method: report_certificate_data
+  filename_pattern: "Certificate {{ id }}"
+  store_copy: true
+  module: elearning

@@ -1,0 +1,34 @@
+# An engineer uploading a drawing has to be able to put it in the hub — otherwise the
+# bridge would have to elevate() on every upload, which would hand PLM users a blanket
+# write into Documents rather than the narrow one they actually need. Explicit grants
+# instead: create and write, never delete (removing a filed document is a Documents
+# decision, made in Documents).
+- data_type: ModelAccess
+  name: Document Access (Engineering)
+  identifier: plm_document_access
+  model: Document
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: plm_user_group
+- data_type: ModelAccess
+  name: Document Version Access (Engineering)
+  identifier: plm_document_version_access
+  model: DocumentVersion
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: plm_user_group
+# Read-only on folders — an engineer files into the Engineering folder, they don't
+# reorganize the company's document tree.
+- data_type: ModelAccess
+  name: Document Folder Read (Engineering)
+  identifier: plm_document_folder_read_access
+  model: DocumentFolder
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: plm_user_group

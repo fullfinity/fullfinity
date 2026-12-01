@@ -1,0 +1,126 @@
+- data_type: UiView
+  name: Invoicing Regime List View
+  identifier: invoice_regime_list_view
+  type: List
+  model: InvoiceRegime
+  arch:
+  - content:
+    - type: field
+      name: country
+    - type: field
+      name: invoice_title
+    - type: field
+      name: tax_id_label
+    - type: field
+      name: show_supply_date
+    - type: field
+      name: hs_code_on_lines
+- data_type: UiView
+  name: Invoicing Regime Form View
+  identifier: invoice_regime_form_view
+  type: Form
+  model: InvoiceRegime
+  arch:
+  # The country and how its invoices name things sit in the rail; what the invoices must
+  # state and what is checked before posting are the canvas.
+  - type: propertiesPanel
+    content:
+    - type: field
+      name: country
+      properties:
+        size: lg
+        nolabel: true
+        placeholder: Country
+        required: true
+    - type: column
+      title: Headings
+      anchor: headings
+      content:
+      - type: field
+        name: invoice_title
+        properties:
+          placeholder: Invoice
+      - type: field
+        name: credit_note_title
+        properties:
+          placeholder: Credit Note
+      - type: field
+        name: second_language
+    - type: column
+      title: Identifier Names
+      anchor: identifier_names
+      content:
+      - type: field
+        name: tax_id_label
+        properties:
+          placeholder: Tax ID
+      - type: field
+        name: local_tax_id_label
+      - type: field
+        name: registry_label
+        properties:
+          placeholder: Company Registry
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: What Invoices State
+      anchor: statements
+      content:
+      - type: field
+        name: show_legal_form
+      - type: field
+        name: show_share_capital
+      - type: field
+        name: show_registry_authority
+      - type: field
+        name: show_managing_directors
+      - type: field
+        name: show_supply_date
+      - type: field
+        name: company_currency_amounts
+      - type: field
+        name: credit_note_cites_invoice
+      - type: field
+        name: credit_note_states_reason
+      - type: field
+        name: credit_note_states_correction
+      - type: field
+        name: hs_code_on_lines
+      - type: field
+        name: hs_code_label
+        properties:
+          placeholder: HS Code
+          visible: Q(hs_code_on_lines__neq='Not Shown')
+      - type: field
+        name: copy_label
+        properties:
+          placeholder: None
+      - type: field
+        name: show_signatory
+      - type: field
+        name: place_of_supply_by_delivery
+      - type: field
+        name: show_place_of_supply
+      - type: field
+        name: foreign_place_of_supply
+        properties:
+          visible: Q(show_place_of_supply=True)
+      - type: field
+        name: show_reverse_charge
+    - type: column
+      span: 6
+      title: Checked Before Posting
+      anchor: posting_checks
+      content:
+      - type: field
+        name: require_seller_tax_id
+      - type: field
+        name: require_company_registry
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: legal_notice

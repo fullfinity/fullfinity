@@ -1,0 +1,102 @@
+# Gantt timeline view for project tasks (enterprise). Ships here — not in the free
+# `projects` module — so the Gantt view is genuinely enterprise-only.
+- data_type: UiView
+  name: project_task_gantt_view
+  identifier: project_task_gantt_view
+  type: Gantt
+  model: ProjectTask
+  arch:
+  - default_scale: week
+    # Dependency authoring: drag a bar's connector to another to link them
+    # (FS by default), click an arrow to change the type (FS/SS/FF/SF) or remove.
+    dependency_create_method: gantt_add_dependency
+    dependency_remove_method: gantt_remove_dependency
+    # A drag is handed to the model so dependents move with it: the board draws typed
+    # arrows, and writing only the task that was dragged breaks the constraint it is
+    # displaying — silently, since a dependent may not even be loaded.
+    reschedule_method: gantt_reschedule
+    # What the planner may choose to happen downstream. English on the wire — these are
+    # the values gantt_reschedule dispatches on, translated at display time — and pinned
+    # against ProjectTask.RESCHEDULE_MODES by this module's tests.
+    reschedule_modes:
+    - Shift the Chain
+    - Re-plan What Follows
+    - Move Only This
+    content:
+    - type: field
+      name: name
+      display_mode: title
+    - type: field
+      name: planned_start
+      display_mode: start
+    - type: field
+      name: planned_end
+      display_mode: end
+    - type: field
+      name: progress
+      display_mode: progress
+    # Typed dependency arrows (FS/SS/FF/SF) — sourced from the through records via
+    # the computed gantt_dependencies, since the M2M alone has no link type.
+    - type: field
+      name: gantt_dependencies
+      display_mode: dependency
+    - type: field
+      name: color
+      display_mode: color
+    # Sub-tasks drawn indented under their parent task, foldable from the parent's row —
+    # only with Sub-tasks on; with it off this node arrives hidden and the chart is flat.
+    - type: field
+      name: parent_task
+      display_mode: parent
+      properties:
+        visible_setting: Q(projects_use_subtasks=True)
+
+# Add the Gantt tab to the existing Tasks action by partial update (matched on
+# identifier). Only `modes` and `views` are supplied, so the rest of the base action
+# is untouched. `views` uses L (Link) to *add* the Gantt view without clobbering the
+# base set — if `projects` later adds a base view it survives here; tab order is driven
+# by `modes`, not link order. On uninstall, `projects` is re-upgraded and its own R
+# replaces the set back to the base views, dropping Gantt cleanly.
+- data_type: WindowAction
+  identifier: project_task_action
+  modes: Kanban, List, Gantt, Form
+  views:
+  - - link
+    - - project_task_gantt_view
+
+# The dependency surface, contributed by the module that acts on it. In the free product
+# a task shows dates and no dependencies at all; with the timeline installed the links
+# appear alongside the dates they constrain.
+- data_type: UiView
+  name: Task Form (Timeline)
+  identifier: project_task_form_view_project_advanced_ext
+  type: Form
+  model: ProjectTask
+  inherited_view: project_task_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: schedule
+      position: inside
+      value:
+        type: field
+        name: depends_on
+        properties:
+          label: Depends On
+          hint: >-
+            Tasks this one waits for. It cannot be closed until they are finished, and
+            moving one of them carries this task — and everything waiting on it — along
+            the timeline.
+    - action: add
+      target:
+        anchor: action_mark_done
+      position: after
+      value:
+        type: linkButton
+        name: dependent_count
+        properties:
+          label: Dependent Tasks
+          icon: GitBranch
+          method: action_view_dependents
+          visible: Q(dependent_count__gt=0)

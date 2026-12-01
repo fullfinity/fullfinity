@@ -1,0 +1,57 @@
+# Demo debit notes — what a business raises against a supplier's bill when goods go back
+# or a bill overcharged. Two of them, so the Debit Notes screen shows both states:
+#
+# - Shenzhen Components: 20 of the 200 Dock Pro enclosures arrived with anodising defects
+#   and were shipped back. Posted by invoicing's post_install once the bill it corrects is
+#   posted — that is when the bill has a number to name as the Source.
+# - Ironbark Supply: the second furniture batch billed the chairs above the agreed price.
+#   The bill itself is still a draft, so the debit note waits as a draft beside it.
+
+- depends:
+  - demo_invoices
+  data_type: FinancialDocument
+  identifier: demo_debit_note_shenzhen_001
+  date: "@today-90d"
+  type: Debit Note
+  contact: demo_vendor_shenzhen_components
+  journal: purchase_journal
+  state: Draft
+  reference: "SZ-RMA-2026-0112"
+  credit_reason: "Returned 20 enclosures with anodising defects"
+  apply_once: true
+
+- data_type: FinancialDocumentLine
+  identifier: demo_dnline_shenzhen_enclosure
+  financial_document: demo_debit_note_shenzhen_001
+  sequence: 10
+  display_type: Product
+  description: "Dock Pro aluminium enclosure - returned, anodising defects"
+  quantity: 20
+  unit_price: 18.00
+  account: cost_of_goods_sold
+  taxes: [["link", ["demo_tax_purchase_15"]]]
+  apply_once: true
+
+- data_type: FinancialDocument
+  identifier: demo_debit_note_ironbark_002
+  date: "@today-10d"
+  type: Debit Note
+  contact: demo_vendor_ironbark_supply
+  journal: purchase_journal
+  state: Draft
+  reference: "IB-INV-2026-122"
+  credit_reason: "Chairs billed above the agreed wholesale price"
+  apply_once: true
+
+- data_type: FinancialDocumentLine
+  identifier: demo_dnline_ironbark_chair_price
+  financial_document: demo_debit_note_ironbark_002
+  product: demo_variant_ergo_chair
+  sequence: 10
+  display_type: Product
+  description: "Ergo chair units - price correction to agreed wholesale rate"
+  quantity: 10
+  unit_price: 15.00
+  account: cost_of_goods_sold
+  taxes: [["link", ["demo_tax_purchase_15"]]]
+  apply_once: true

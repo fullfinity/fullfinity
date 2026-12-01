@@ -1,5 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
 """
-Messaging & Chatter Tests
+Messaging & Collaboration Tests
 
 Tests for:
 - Message creation (Message, Note, Tracking types)
@@ -11,7 +12,7 @@ Tests for:
 """
 
 from fullfinity.engine.testing import TestCase
-from fullfinity.engine.base import get_model, UserError
+from fullfinity.engine.base import get_model, UserError, ValidationError
 
 
 class MessagingTestBase(TestCase):
@@ -48,6 +49,37 @@ class TestMessageCreation(MessagingTestBase):
             attachments=[],
         )
         self.assertIsNotNone(msg)
+
+    async def test_linking_an_existing_attachment(self):
+        """`["link", id]` links a file that already exists — how a generated document
+        (a shipping label, a report) is filed onto the record it belongs to.
+
+        This branch raised AttributeError for every caller until it had a test:
+        `get()` is a QuerySet method, not a Model one.
+        """
+        import base64
+
+        Attachment = get_model("Attachment")
+        Contact = get_model("Contact")
+        Message = get_model("Message")
+        if not self.author:
+            self.skipTest("admin contact (author) not found")
+
+        contact = await Contact.create(name="Attachment Link Contact")
+        attachment_id = await Attachment.create_from_file(
+            base64.b64encode(b"a generated document"), "generated.pdf",
+            model="Contact", record=contact.id,
+        )
+
+        msg = await Message.create_message(
+            body="Document attached", subject="Document", author=self.author,
+            message_type="Note", model="Contact", document=contact.id,
+            contacts=[], attachments=[["link", attachment_id]],
+        )
+
+        self.assertIsNotNone(msg)
+        message = await Message.filter(id=msg.id).prefetch_related("attachments").first()
+        self.assertEqual([a.id for a in (message.attachments or [])], [attachment_id])
 
     async def test_create_note(self):
         """Test creating an internal note."""
@@ -140,7 +172,7 @@ class TestMentionParsing(TestCase):
 
     async def test_parse_mentions_at_username(self):
         """Test parsing @username mentions."""
-        from fullfinity.engine.core.models.collaborate import parse_mentions
+        from fullfinity.modules.core.models.collaborate import parse_mentions
 
         admin = await self.ensure_admin_user()
         await admin.fetch_related("contact")
@@ -152,42 +184,98 @@ class TestMentionParsing(TestCase):
 
 
 class TestFollowers(TestCase):
-    """Test follower management."""
+    """Followers are the record's navigable `followers` M2M(Contact), injected on every
+    _collaborate model; `Message.record_followers` is the one resolver every caller uses."""
 
-    async def test_create_follower(self):
-        """Test adding a follower to a document."""
-        Followers = get_model("Followers")
+    async def test_add_follower(self):
+        """Adding a contact to a record's `followers` makes it a follower."""
         Contact = get_model("Contact")
+        Message = get_model("Message")
 
-        contact = await Contact.create(name="Follower Doc Contact")
+        doc = await Contact.create(name="Follower Doc Contact")
         follower_contact = await Contact.create(name="Follower Person")
 
-        follower = await Followers.create(
-            document=contact.id,
-            model="Contact",
-            contact=follower_contact,
-        )
-        self.assertIsNotNone(follower.id)
-        self.assertEqual(follower.document, contact.id)
-        self.assertEqual(follower.model, "Contact")
+        await doc.update(followers=[["link", follower_contact.id]])
+
+        resolved = await Message.record_followers("Contact", doc.id)
+        self.assertEqual({c.id for c in resolved}, {follower_contact.id})
 
     async def test_multiple_followers(self):
-        """Test adding multiple followers to same document."""
-        Followers = get_model("Followers")
+        """A record can have multiple followers, and re-linking is additive (the way
+        _apply_auto_follow adds a new follower without dropping the prior one)."""
         Contact = get_model("Contact")
+        Message = get_model("Message")
 
-        doc_contact = await Contact.create(name="Multi Follower Doc")
-        follower1 = await Contact.create(name="Follower One")
-        follower2 = await Contact.create(name="Follower Two")
+        doc = await Contact.create(name="Multi Follower Doc")
+        f1 = await Contact.create(name="Follower One")
+        f2 = await Contact.create(name="Follower Two")
 
-        await Followers.create(document=doc_contact.id, model="Contact", contact=follower1)
-        await Followers.create(document=doc_contact.id, model="Contact", contact=follower2)
+        await doc.update(followers=[["link", [f1.id, f2.id]]])
+        resolved = await Message.record_followers("Contact", doc.id)
+        self.assertEqual({c.id for c in resolved}, {f1.id, f2.id})
 
-        followers = await Followers.filter(
-            model__eq="Contact",
-            document__eq=doc_contact.id,
-        ).all()
-        self.assertEqual(len(followers), 2)
+        # A later single-link update is additive when the relation is loaded first —
+        # exactly the contract _apply_auto_follow and the manage_followers route use.
+        again = await Contact.filter(id=doc.id).first()
+        await again.fetch_related("followers")
+        f3 = await Contact.create(name="Follower Three")
+        await again.update(followers=[["link", f3.id]])
+        resolved = await Message.record_followers("Contact", doc.id)
+        self.assertEqual({c.id for c in resolved}, {f1.id, f2.id, f3.id})
+
+
+class TestNotificationReadTracking(MessagingTestBase):
+    """Per-recipient read state for document messages — the FkMessageNotifiedContact.read junction
+    is the notification inbox; the badge count and the popover list read from it."""
+
+    async def _reader(self):
+        import uuid
+
+        User = get_model("User")
+        em = f"reader-{uuid.uuid4().hex[:6]}@x.com"
+        await User.create(name="Reader", email=em)
+        reader = await User.filter(email=em).prefetch_related("contact").first()
+        return reader, reader.contact
+
+    async def test_read_roundtrip_and_count(self):
+        from fullfinity.modules.core.routes.activity_stream import ActivityStreamController, MarkReadPayload
+
+        Message = get_model("Message")
+        Contact = get_model("Contact")
+        Notified = get_model("FkMessageNotifiedContact")
+
+        reader, rc = await self._reader()
+        doc = await Contact.create(name="Followed Doc")
+        await doc.update(followers=[["link", rc.id]])
+
+        # Author posts with send=True → the follower (reader) gets a notified row, unread.
+        await Message.create_message(
+            body="hi reader", subject="", author=self.author,
+            message_type="Message", model="Contact", document=doc.id,
+            contacts=[], attachments=[], send=True,
+        )
+        self.assertEqual(await Notified.filter(contact=rc.id, read=False).count(), 1)
+
+        # Badge count (the endpoint) sees the same unread.
+        self.act_as(reader)
+        ctrl = ActivityStreamController(request=None)
+        before = await ctrl.get_unread_count(None)
+        self.assertEqual(before["breakdown"]["messages"], 1)
+
+        # Mark read by record (the Form-dwell scope) → unread clears.
+        res = await ctrl.mark_read(None, MarkReadPayload(model="Contact", document=doc.id))
+        self.assertEqual(res["updated"], 1)
+        self.assertEqual(await Notified.filter(contact=rc.id, read=False).count(), 0)
+        after = await ctrl.get_unread_count(None)
+        self.assertEqual(after["breakdown"]["messages"], 0)
+
+    async def test_mark_read_no_scope_is_noop(self):
+        from fullfinity.modules.core.routes.activity_stream import ActivityStreamController, MarkReadPayload
+
+        reader, rc = await self._reader()
+        self.act_as(reader)
+        res = await ActivityStreamController(request=None).mark_read(None, MarkReadPayload())
+        self.assertEqual(res["updated"], 0)  # no message_id/model+document/all → never blanket-wipe
 
 
 class TestChannel(TestCase):
@@ -225,6 +313,53 @@ class TestActivity(TestCase):
         )
         self.assertIsNotNone(activity.id)
         self.assertFalse(activity.done)
+
+    async def test_activity_refuses_an_unsaved_placement(self):
+        """An activity cannot be scheduled on a row that has no record behind it.
+
+        The client mints a temporary id for a row the user is still filling in — an
+        embedded board's new child, held on the parent form as a pending create — and it
+        is always zero or negative. One of those reaching the server used to be written
+        straight into `record`, producing an activity pointed at an id nothing will ever
+        have: the row is saved under a real one, and the activity is left attached to
+        nothing and visible nowhere.
+        """
+        Activity = get_model("Activity")
+        ActivityType = get_model("ActivityType")
+
+        admin = await self.ensure_admin_user()
+        activity_type = await ActivityType.filter().first()
+        if not activity_type:
+            self.skipTest("no activity type fixture")
+
+        base = {
+            "name": "Scheduled too early",
+            "activity_type": activity_type,
+            "assigned_to": admin,
+        }
+
+        # A client temp id, and the absent halves of a placement.
+        for placement in (
+            {"model": "Contact", "record": -1},
+            {"model": "Contact", "record": 0},
+            {"model": "Contact", "record": None},
+            {"model": None, "record": 5},
+        ):
+            try:
+                await Activity.create([{**base, **placement}])
+            except ValidationError:
+                continue
+            # Named, so a regression says WHICH shape got through.
+            raise AssertionError(f"accepted an activity placed on {placement}")
+
+        # And it cannot be MOVED onto one either.
+        activity = await Activity.create([{**base, "model": "Contact", "record": 1}])
+        with self.assertRaises(ValidationError):
+            await activity.update(record=-2)
+        # The half not being written still counts: clearing the model alone is as broken
+        # as clearing the record.
+        with self.assertRaises(ValidationError):
+            await activity.update(model="")
 
     async def test_activity_mark_done(self):
         """Test marking an activity as done."""
@@ -299,5 +434,10 @@ class TestActivity(TestCase):
             name="Deadline Default Test",
             activity_type=activity_type,
             assigned_to=admin,
+            # Every activity is about a record — there is no surface that schedules one
+            # without saying where it sits, and the create path now says so. This test only
+            # ever cared about the deadline, so it states a placement and moves on.
+            model="Contact",
+            record=1,
         )
         self.assertIsNotNone(activity.deadline)

@@ -1,46 +1,174 @@
-# Singapore GST return (Form F5) boxes, owned by the l10n_sg fiscal localization.
-# Core boxes the standard GST data supports; reverse-charge / imports (Boxes 9-15)
-# are out of scope for this reference layout.
+# Singapore GST F5, owned by the l10n_sg fiscal localization — the 21 boxes as IRAS lays them
+# out (e-Tax Guide "How do I prepare my GST return?", 11th ed., and the box map of its ASR+
+# guide, Appendix 2, both 30 Jan 2026). Boxes 14-17 are parts of Box 1 ("to be included in both
+# Box 1 and Box 14"), and Boxes 9 and 21 parts of Box 5, so each amount is reported in both.
+# Box 3 adds the net realised exchange gain or loss, as an absolute value; Box 13 is the period's
+# revenue from the books. Boxes 10-12 (tourist refunds, bad debt relief, pre-registration
+# claims) have no source in the books and are answered No unless entered on the filing.
 - data_type: TaxReportBox
   identifier: sg_box_1
+  is_system: true
   localization: l10n_sg
   code: "1"
-  name: Total value of standard-rated supplies
+  name: "Total value of standard-rated supplies"
   sequence: 10
 - data_type: TaxReportBox
+  identifier: sg_box_14
+  is_system: true
+  localization: l10n_sg
+  code: "14"
+  name: "Did you import services and/or low-value goods subject to GST under Reverse Charge?"
+  sequence: 11
+  parent: sg_box_1
+  yes_no: true
+- data_type: TaxReportBox
+  identifier: sg_box_15
+  is_system: true
+  localization: l10n_sg
+  code: "15"
+  name: "Did you operate an electronic marketplace to supply remote services (includes digital and non-digital services) subject to GST on behalf of third-party suppliers?"
+  sequence: 12
+  parent: sg_box_1
+  yes_no: true
+- data_type: TaxReportBox
+  identifier: sg_box_16
+  is_system: true
+  localization: l10n_sg
+  code: "16"
+  name: "Did you operate as a redeliverer, or an electronic marketplace to supply imported low-value goods subject to GST on behalf of third-party suppliers?"
+  sequence: 13
+  parent: sg_box_1
+  yes_no: true
+- data_type: TaxReportBox
+  identifier: sg_box_17
+  is_system: true
+  localization: l10n_sg
+  code: "17"
+  name: "Did you make your own supply of imported low-value goods that is subject to GST?"
+  sequence: 14
+  parent: sg_box_1
+  yes_no: true
+- data_type: TaxReportBox
   identifier: sg_box_2
+  is_system: true
   localization: l10n_sg
   code: "2"
-  name: Total value of zero-rated supplies
+  name: "Total value of zero-rated supplies"
   sequence: 20
 - data_type: TaxReportBox
   identifier: sg_box_3
+  is_system: true
   localization: l10n_sg
   code: "3"
-  name: Total value of exempt supplies
+  name: "Total value of exempt supplies"
   sequence: 30
+  balance_account_roles: "currency_exchange_gain, currency_exchange_loss"
+  balance_absolute: true
+- data_type: TaxReportBox
+  identifier: sg_box_4
+  is_system: true
+  localization: l10n_sg
+  code: "4"
+  name: "Total value of (1) + (2) + (3)"
+  sequence: 40
+  formula: "B1 + B2 + B3"
 - data_type: TaxReportBox
   identifier: sg_box_5
+  is_system: true
   localization: l10n_sg
   code: "5"
-  name: Total value of taxable purchases
+  name: "Total value of taxable purchases (exclude purchases where input tax is disallowed)"
   sequence: 50
 - data_type: TaxReportBox
+  identifier: sg_box_9
+  is_system: true
+  localization: l10n_sg
+  code: "9"
+  name: "Total value of goods imported under import GST suspension schemes (e.g. Major Exporter Scheme / Approved Third Party Logistics Company Scheme)"
+  sequence: 51
+  parent: sg_box_5
+- data_type: TaxReportBox
+  identifier: sg_box_21
+  is_system: true
+  localization: l10n_sg
+  code: "21"
+  name: "Total value of goods imported under the Import GST Deferment Scheme"
+  sequence: 52
+  parent: sg_box_5
+- data_type: TaxReportBox
   identifier: sg_box_6
+  is_system: true
   localization: l10n_sg
   code: "6"
-  name: Output tax due
+  name: "Output tax due"
   sequence: 60
 - data_type: TaxReportBox
   identifier: sg_box_7
+  is_system: true
   localization: l10n_sg
   code: "7"
-  name: Input tax and refunds claimed
+  name: "Less: Input tax and refunds claimed (exclude disallowed input tax)"
   sequence: 70
 - data_type: TaxReportBox
   identifier: sg_box_8
+  is_system: true
   localization: l10n_sg
   code: "8"
-  name: Net GST to be paid to / claimed from IRAS
+  name: "Equals: Net GST to be paid to / claimed from IRAS"
   sequence: 80
   formula: "B6 - B7"
+- data_type: TaxReportBox
+  identifier: sg_box_10
+  is_system: true
+  localization: l10n_sg
+  code: "10"
+  name: "Did you claim for GST you had refunded to tourists?"
+  sequence: 100
+  yes_no: true
+- data_type: TaxReportBox
+  identifier: sg_box_11
+  is_system: true
+  localization: l10n_sg
+  code: "11"
+  name: "Did you make any bad debt relief claims and/or refund claims for reverse charge transactions?"
+  sequence: 110
+  yes_no: true
+- data_type: TaxReportBox
+  identifier: sg_box_12
+  is_system: true
+  localization: l10n_sg
+  code: "12"
+  name: "Did you make any pre-registration input tax claims?"
+  sequence: 120
+  yes_no: true
+- data_type: TaxReportBox
+  identifier: sg_box_13
+  is_system: true
+  localization: l10n_sg
+  code: "13"
+  name: "Revenue for the accounting period"
+  sequence: 130
+  balance_account_types: "Income"
+- data_type: TaxReportBox
+  identifier: sg_box_18
+  is_system: true
+  localization: l10n_sg
+  code: "18"
+  name: "Net GST per box 8 above"
+  sequence: 180
+  formula: "B8"
+- data_type: TaxReportBox
+  identifier: sg_box_19
+  is_system: true
+  localization: l10n_sg
+  code: "19"
+  name: "Add: Deferred import GST payable"
+  sequence: 190
+- data_type: TaxReportBox
+  identifier: sg_box_20
+  is_system: true
+  localization: l10n_sg
+  code: "20"
+  name: "Equals: Total tax to be paid to / claimed from IRAS"
+  sequence: 200
+  formula: "B18 + B19"

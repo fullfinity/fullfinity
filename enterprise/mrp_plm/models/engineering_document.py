@@ -1,3 +1,5 @@
+# Copyright (C) 2026 Fullfinity Inc. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 from datetime import date
 
 from fullfinity.engine.base import *
@@ -32,7 +34,7 @@ class EngineeringDocument(Model):
         choices=["Draft", "Active", "Superseded"],
         default="Draft",
         description="Revision",
-        hint="Draft: not yet released. Active: current. Superseded: replaced.",
+        hint="Draft: not yet released.\nActive: current.\nSuperseded: replaced.",
     )
     effective_from = Date(description="Effective From")
     effective_to = Date(description="Effective To")
@@ -44,7 +46,7 @@ class EngineeringDocument(Model):
         description="Bill of Materials",
         hint="The BOM revision this document belongs to.",
     )
-    bom_version = Integer(readonly=True, description="BOM Version")
+    bom_version = Integer(nullable=True, readonly=True, description="BOM Version")
     previous_version = ManyToOne(
         "EngineeringDocument",
         related_name="next_versions",
@@ -65,6 +67,7 @@ class EngineeringDocument(Model):
         description="Company",
         default=lambda self: get_user_company(self),
         on_delete="CASCADE",
+        required=True,
     )
 
     async def _supersede_previous(self, on_date):
@@ -77,8 +80,9 @@ class EngineeringDocument(Model):
 
     async def action_release(self):
         """Release this document — Draft → Active — superseding the prior revision.
-        Configure an ApprovalRule with blocking_actions: ["action_release"] to gate
-        it; the framework enforces the sign-off at the API layer."""
+        Optionally, install the approvals app and configure an ApprovalRule with
+        blocking_actions: ["action_release"]; the engine's generic gate then enforces
+        the sign-off at the execute endpoint. Not required to run PLM."""
         if self.revision_state != "Draft":
             raise UserError("Only draft documents can be released.")
         eff = self.effective_from or date.today()

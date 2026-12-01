@@ -1,0 +1,38 @@
+- data_type: UiView
+  name: configuration_form_view_inventory_accounting
+  identifier: configuration_form_view_inventory_accounting
+  inherited_view: configuration_form_view
+  type: Form
+  model: Configuration
+  arch:
+    operations:
+    # Insert the valuation settings before the Inventory 'Setup' panel so navigation links stay
+    # last in the tab (S2).
+    - action: add
+      target:
+        anchor: inventory_setup
+      position: before
+      value:
+        type: settingsPanel
+        anchor: inventory_valuation
+        properties:
+          title: Inventory Valuation
+        content:
+        - type: settingsRow
+          properties:
+            label: Automated Inventory Valuation
+            description: Post a journal entry for every stock value movement (receipts,
+              deliveries, scrap, adjustments) and for landed costs
+          content:
+          - type: field
+            name: perpetual_inventory
+        - type: settingsRow
+          properties:
+            label: Inventory Journal
+            description: Journal used for automated inventory valuation entries
+            visible: Q(perpetual_inventory=True)
+          content:
+          - type: field
+            name: inventory_journal
+            properties:
+              placeholder: Resolves automatically — the company's Miscellaneous journal

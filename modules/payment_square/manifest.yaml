@@ -1,8 +1,10 @@
 name: Square Payments
 identifier: payment_square
 version: '1.0'
+requires_engine: 1
 category: module_category_integrations
 integration_category: Online Payment
+provides: [payments]
 description: Accept payments via Square
 dependencies:
 - online_payment
@@ -10,3 +12,21 @@ icon: CreditCard
 image: /static/img/square_logo.png
 static_paths:
 - img
+publisher: 'Fullfinity, Inc.'
+integration_release:
+  status: Ready
+  verified_on: '2026-11-23'
+  api: Square Connect API (Square-Version 2026-11-18) — Checkout payment links, Orders, Payments, Refunds, Terminal checkouts
+  docs: https://developer.squareup.com/reference/square
+  inbound: [Signed webhook]
+  tests:
+    happy_path: tests/test_square_against_mock.py::SquareAgainstMockTest::test_a_paid_order_resolves_to_captured
+    inbound_verification:
+    - tests/test_square_provider.py::TestSquareWebhookSignature::test_wrong_key_rejected
+    - tests/test_square_provider.py::TestSquareWebhookSignature::test_tampered_payload_rejected
+    - tests/test_square_provider.py::TestSquareWebhookSignature::test_missing_signature_key_rejected
+    - tests/test_square_provider.py::TestSquareWebhookUrlDefaultsToOwnEndpoint::test_signed_for_another_address_is_rejected
+    failure_modes:
+    - tests/test_square_against_mock.py::SquareAgainstMockTest::test_an_unpaid_order_is_not_captured
+    - tests/test_square_against_mock.py::SquareAgainstMockTest::test_a_refused_refund_names_squares_reason
+    - tests/test_square_against_mock.py::SquareAgainstMockTest::test_a_rejected_refund_on_a_200_is_not_success

@@ -1,0 +1,60 @@
+# Getting Started onboarding for Inventory — the journey from an empty warehouse to stock
+# moving in and out. Locations ship seeded, so setup starts at the first thing a user must
+# actually do: create a stockable product. Each step self-ticks off real records.
+- data_type: OnboardingStep
+  identifier: onboarding_inventory_first_product
+  apply_once: true
+  title: Add a product you stock
+  description: Create a storable product so you have something to receive, count and ship.
+  icon: Package
+  app: inventory_menu
+  action: product_action
+  sequence: 10
+  check_model: Product
+  check_filter: Q(track_inventory=True)
+
+- data_type: OnboardingStep
+  identifier: onboarding_inventory_first_receipt
+  apply_once: true
+  title: Receive your first stock
+  description: Log a receipt to bring inventory in and watch stock on hand update.
+  icon: PackagePlus
+  app: inventory_menu
+  action: receipt_transfer_action
+  sequence: 20
+  check_model: Transfer
+  check_filter: Q(transfer_type__direction="Inbound")
+
+- data_type: OnboardingStep
+  identifier: onboarding_inventory_reorder_rules
+  apply_once: true
+  title: Set reorder rules so stock replenishes itself
+  description: Add a min/max rule and low stock reorders automatically — no manual watching.
+  icon: Repeat
+  app: inventory_menu
+  action: replenishment_rule_action
+  sequence: 30
+  check_model: ReplenishmentRule
+
+- data_type: OnboardingStep
+  identifier: onboarding_inventory_first_delivery
+  apply_once: true
+  title: Ship your first delivery
+  description: Pick and dispatch an order to a customer, and watch stock draw down.
+  icon: Truck
+  app: inventory_menu
+  action: delivery_transfer_action
+  sequence: 40
+  check_model: Transfer
+  check_filter: Q(transfer_type__direction="Outbound")
+
+- data_type: OnboardingStep
+  identifier: onboarding_inventory_first_count
+  apply_once: true
+  title: Count your stock
+  description: Run an inventory count to reconcile the system with what's actually on the shelf.
+  icon: ClipboardCheck
+  app: inventory_menu
+  action: inventory_count_action
+  sequence: 50
+  check_model: InventoryCount

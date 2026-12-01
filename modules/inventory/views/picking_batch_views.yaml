@@ -44,18 +44,87 @@
   type: Kanban
   model: PickingBatch
   arch:
-  - group_by: state
-    type: row
+  - type: row
     content:
     - type: column
       span: 12
       content:
+      # Reference + status on one line — a `group` so the badge centres against the title.
+      - type: group
+        properties:
+          justify: space-between
+        content:
+        - type: field
+          name: name
+          properties:
+            widget: Text
+            size: sm
+            fw: '600'
+        - type: field
+          name: state
+          properties:
+            widget: Badge
+            size: sm
+            colors:
+              Draft: gray
+              Waiting: blue
+              In Progress: orange
+              Done: green
+              Cancelled: red
+      # A bare number reads as nothing at all — each metric carries its own word.
+      - type: group
+        properties:
+          gap: xs
+        content:
+        - type: field
+          name: transfer_count
+          properties:
+            widget: Text
+            size: xs
+            fw: '600'
+        - type: text
+          properties:
+            text: transfers
+            size: xs
+            c: dimmed
+        - type: field
+          name: done_line_count
+          properties:
+            widget: Text
+            size: xs
+            fw: '600'
+        - type: text
+          properties:
+            text: of
+            size: xs
+            c: dimmed
+        - type: field
+          name: line_count
+          properties:
+            widget: Text
+            size: xs
+            fw: '600'
+        - type: text
+          properties:
+            text: lines picked
+            size: xs
+            c: dimmed
       - type: field
-        name: name
+        name: progress
+        properties:
+          widget: ProgressBar
+      - type: field
+        name: scheduled_date
         properties:
           widget: Text
-          size: sm
-          fw: '600'
+          size: xs
+          c: dimmed
+      - type: field
+        name: picker
+        properties:
+          widget: Text
+          size: xs
+          c: dimmed
       - type: field
         name: warehouse
         properties:
@@ -63,21 +132,6 @@
           size: xs
           c: dimmed
           visible_setting: Q(inventory_use_multi_warehouses=True)
-      - type: field
-        name: picker
-        properties:
-          widget: Text
-          size: xs
-      - type: field
-        name: transfer_count
-        properties:
-          widget: Text
-          size: xs
-          label: Transfers
-      - type: field
-        name: progress
-        properties:
-          widget: ProgressBar
 - data_type: UiView
   name: picking_batch_form_view
   identifier: picking_batch_form_view
@@ -85,148 +139,211 @@
   model: PickingBatch
   arch:
   - type: actionButton
+    anchor: action_add_ready_transfers
     properties:
-      label: Add Ready Transfers
       icon: Plus
-      variant: default
+      hint: Click on Add Ready Transfers to pull in transfers waiting to be picked so you work them as one batch.
       method: action_add_ready_transfers
       visible: Q(state='Draft')
   - type: actionButton
+    anchor: action_confirm
     properties:
-      label: Confirm
       icon: Check
-      variant: primary
+      hint: Click on Confirm to lock in its transfers and get the batch ready to pick.
       method: action_confirm
       visible: Q(state='Draft')
+      primary: true
   - type: actionButton
+    anchor: action_start
     properties:
       label: Start Picking
       icon: Play
-      variant: primary
+      hint: Click on Start Picking to begin working through the goods for every transfer in this batch.
       method: action_start
       visible: Q(state='Waiting')
+      primary: true
   - type: actionButton
+    anchor: action_assign_totes
+    properties:
+      icon: Package
+      hint: Click on Assign Totes to give every order in this batch its own tote, so items are sorted into orders while picking instead of at a bench afterwards.
+      method: action_assign_totes
+      visible: Q(use_totes=True) & Q(state__in=['Waiting','In Progress'])
+  - type: actionButton
+    anchor: action_pick_all
+    properties:
+      icon: ListChecks
+      hint: Click on Pick All when the whole list was collected as reserved — it confirms every remaining line in full, so correct any short line on its own row first.
+      method: action_pick_all
+      visible: Q(state='In Progress')
+      confirm:
+        title: Pick All
+        message: Record every remaining line as picked in full? Lines you already resolved are left as they are.
+        label: Pick All
+  - type: actionButton
+    anchor: action_done
     properties:
       label: Complete Batch
       icon: CheckCheck
-      variant: primary
+      hint: Click on Complete Batch to validate all its transfers and update on-hand stock.
       method: action_done
       visible: Q(state='In Progress')
+      primary: true
   - type: actionButton
+    anchor: action_cancel
     properties:
-      label: Cancel
       icon: X
-      variant: default
+      hint: Click on Cancel to void this batch and hand its transfers back to be worked on their own.
       method: action_cancel
       visible: Q(state__nin=['Done','Cancelled'])
   - type: statusbar
     name: state
     properties:
-      widget: Badge
-      variant: dot
       colors:
         Draft: gray
         Waiting: blue
         In Progress: orange
         Done: green
         Cancelled: red
-  - type: row
+  # Identity/summary in the right-hand Properties rail so the canvas stays on the
+  # pick-line grid. Narrow rail — fields stack in one column.
+  - type: propertiesPanel
     content:
-    - type: column
-      span: 8
-      content:
-      - type: field
-        name: name
-        properties:
-          widget: TextInput
-          size: lg
-          readonly: true
-  - type: row
-    content:
-    - type: column
-      span: 6
-      content:
-      - type: field
-        name: batch_type
-        properties:
-          widget: SelectCombo
-          readonly: Q(state__neq='Draft')
-      - type: field
-        name: warehouse
-        properties:
-          visible_setting: Q(inventory_use_multi_warehouses=True)
-          widget: DataCombo
-          readonly: Q(state__neq='Draft')
-      - type: field
-        name: transfer_type
-        properties:
-          widget: DataCombo
-          readonly: Q(state__neq='Draft')
-    - type: column
-      span: 6
-      content:
-      - type: field
-        name: scheduled_date
-        properties:
-          widget: DateTimePicker
-      - type: field
-        name: picker
-        properties:
-          widget: DataCombo
-      - type: field
-        name: zone
-        properties:
-          widget: DataCombo
-          readonly: Q(state__neq='Draft')
+    # `name` is deliberately absent: the batch reference already leads the form header and
+    # the breadcrumb, so repeating it here is the same string three times on one screen.
+    - type: field
+      name: batch_type
+      properties:
+        widget: Radio
+        readonly: Q(state__neq='Draft')
+    - type: field
+      name: warehouse
+      properties:
+        visible_setting: Q(inventory_use_multi_warehouses=True)
+        readonly: Q(state__neq='Draft')
+    - type: field
+      name: transfer_type
+      properties:
+        readonly: Q(state__neq='Draft')
+    # Unlike the scope fields above, these two stay editable for the whole working life of
+    # the batch — a wave can hand you the wrong picker, and a batch can slip a day. They
+    # lock at the end of it: rescheduling or reassigning a batch that is finished or called
+    # off changes nothing about the work, and an input that accepts a value it cannot act on
+    # reads as a live control on a dead record.
+    - type: field
+      name: scheduled_date
+      properties:
+        readonly: Q(state__in=['Done','Cancelled'])
+    - type: field
+      name: picker
+      properties:
+        readonly: Q(state__in=['Done','Cancelled'])
+    - type: field
+      name: zone
+      properties:
+        readonly: Q(state__neq='Draft')
+        # A zone is somewhere inside the warehouse you pick FROM — a bin or the group
+        # holding them. External locations (customer, supplier, transit, scrap) are not
+        # places a picker walks to.
+    - type: field
+      name: use_totes
+      properties:
+        readonly: Q(state__in=['Done','Cancelled'])
+    - type: field
+      name: current_tote
+      properties:
+        readonly: true
+        # Only meaningful mid-walk, and only when the batch sorts as it picks.
+        visible: Q(use_totes=True) & Q(state='In Progress')
+    # Two read-only stamps the batch writes itself. They had a whole tab to themselves,
+    # which put a permanently-half-empty page next to the two that do the work; here they
+    # sit with the rest of the record's facts and appear only once there is one to show.
+    - type: field
+      name: start_date
+      properties:
+        readonly: true
+        visible: Q(start_date__isnull=False)
+    - type: field
+      name: done_date
+      properties:
+        readonly: true
+        visible: Q(done_date__isnull=False)
+  # Tab order follows the batch's life: you fill it with transfers, THEN it explodes into
+  # a pick list. A new batch therefore opens on the step it is actually at, rather than on
+  # an empty pick grid it cannot have rows in yet.
   - type: tabs
     content:
     - type: tab
-      title: Pick Lines
-      properties:
-        icon: List
-      content:
-      - type: field
-        name: pick_lines
-        properties:
-          widget: List
-          editable: false
-          view: batch_pick_line_inline_view
-    - type: tab
       title: Transfers
+      anchor: transfers
       properties:
         icon: Truck
       content:
+      # Self-hiding: `setup_notice` computes to "" once both scope fields are set, and an
+      # Alert bound to an empty field renders nothing.
+      - type: field
+        name: setup_notice
+        properties:
+          widget: Alert
+          title: Set up this batch first
+          color: blue
+          variant: light
+          icon: Info
+          mb: sm
       - type: field
         name: transfers
         properties:
-          widget: MultiCombo
+          widget: List
+          editable: false
+          visible: Q(warehouse__isnull=False) & Q(transfer_type__isnull=False)
+          # A link set: Add opens a picker of existing transfers (it never creates one).
+          # `create: false` would take that picker away — leaving a draft batch with no way
+          # to be filled at all — so the gate here is the batch's own state.
+          readonly: Q(state__neq='Draft')
+          # Only work that is still outstanding can be batched: a Done transfer has already
+          # moved its stock and a Cancelled one never will.
+          #
+          # A transfer held by a LIVE batch is excluded — two batches picking the same lines
+          # would each write their own done quantity over the other's. "Live" and not merely
+          # "any", because a cancelled batch hands its transfers back: the work still has to
+          # happen, just not as that batch. Negating the whole set (NOT EXISTS a batch in a
+          # live state) rather than testing for a cancelled one, since a transfer can sit in
+          # several batches and one of them being cancelled says nothing about the others.
+          # This also covers transfers stranded by a cancel that predates the release, with
+          # no upgrade needed.
+          #
+          # The last two clauses hold the picker to the scope THIS batch declares. Both
+          # fields are required and defaulted, so they carry a value before the form
+          # renders; if one were somehow blank the picker would offer nothing, which is the
+          # safe way to fail — better than inviting a transfer from the wrong warehouse.
+          filter: Q(state__nin=['Done','Cancelled']) & ~Q(picking_batches__state__in=['Draft','Waiting','In Progress','Done']) & Q(warehouse=_parent.warehouse) & Q(transfer_type=_parent.transfer_type)
+          view: batch_transfer_inline_view
+          hint: Add the transfers this batch should collect in one trip, or use Add Ready Transfers to pull in everything waiting in this warehouse.
     - type: tab
-      title: Timing
+      title: Pick Lines
+      anchor: pick_lines
       properties:
-        icon: Clock
+        icon: List
       content:
-      - type: row
-        content:
-        - type: column
-          span: 4
-          content:
-          - type: field
-            name: start_date
-            properties:
-              widget: DateTimePicker
-              readonly: true
-        - type: column
-          span: 4
-          content:
-          - type: field
-            name: done_date
-            properties:
-              widget: DateTimePicker
-              readonly: true
+      # Self-hiding: `setup_notice` computes to "" once both scope fields are set, and an
+      # Alert bound to an empty field renders nothing.
       - type: field
-        name: note
+        name: setup_notice
         properties:
-          widget: TextArea
+          widget: Alert
+          title: Set up this batch first
+          color: blue
+          variant: light
+          icon: Info
+          mb: sm
+      - type: field
+        name: pick_lines
+        properties:
+          editable: true
+          create: false
+          visible: Q(warehouse__isnull=False) & Q(transfer_type__isnull=False)
+          view: batch_pick_line_inline_view
+          hint: Confirm the batch to build this pick list from its reserved transfer lines. Done starts at the reserved quantity — change it only where you collected something different, add a Shortage Reason if it is less, then press Pick.
 - data_type: UiView
   name: picking_batch_search_view
   identifier: picking_batch_search_view
@@ -265,7 +382,8 @@
     identifier: group_warehouse
     name: warehouse
     description: Warehouse
-    visible_setting: Q(inventory_use_multi_warehouses=True)
+    properties:
+      visible_setting: Q(inventory_use_multi_warehouses=True)
   - type: group
     identifier: group_picker
     name: picker
@@ -284,28 +402,73 @@
     content:
     - type: field
       name: transfer
+      properties:
+        readonly: true
     - type: field
       name: product_variant
+      properties:
+        readonly: true
     - type: field
       name: lot
       properties:
         visible_setting: Q(inventory_use_lots=True)
+        readonly: true
     - type: field
       name: source_location
       properties:
         visible_setting: Q(inventory_use_multi_locations=True)
+        readonly: true
+    - type: field
+      name: tote
+      properties:
+        readonly: true
+        # Only a cluster-picked batch sorts into totes; on any other batch the column
+        # would be permanently blank. Read off the parent form rather than this row's
+        # own `batch` relation, which the list doesn't carry as a column.
+        visible: Q(_parent.use_totes=True)
     - type: field
       name: planned_qty
+      properties:
+        readonly: true
     - type: field
       name: done_qty
+      properties:
+        readonly: Q(state__in=['Done','Cancelled'])
+    - type: field
+      name: shortage_reason
+      properties:
+        widget: SelectCombo
+        readonly: Q(state__in=['Done','Cancelled'])
     - type: field
       name: state
       properties:
         widget: Badge
-    - type: field
-      name: shortage_reason
+    - type: button
       properties:
-        visible: Q(shortage_reason__neq='None')
+        label: Pick
+        variant: subtle
+        size: compact-sm
+        method: action_pick_line
+        visible: Q(state__nin=['Done','Cancelled'])
+- data_type: UiView
+  name: batch_transfer_inline_view
+  identifier: batch_transfer_inline_view
+  type: List
+  model: Transfer
+  arch:
+  - content:
+    - type: field
+      name: name
+    - type: field
+      name: transfer_type
+    - type: field
+      name: contact
+    - type: field
+      name: scheduled_date
+    - type: field
+      name: state
+      properties:
+        widget: Badge
 - data_type: UiView
   name: batch_pick_line_list_view
   identifier: batch_pick_line_list_view
@@ -339,17 +502,31 @@
       name: state
       properties:
         widget: Badge
+    - type: button
+      properties:
+        label: Pick
+        variant: subtle
+        size: compact-sm
+        method: action_pick_line
+        visible: Q(state__nin=['Done','Cancelled'])
 - data_type: UiView
   name: batch_pick_line_form_view
   identifier: batch_pick_line_form_view
   type: Form
   model: BatchPickLine
   arch:
+  - type: actionButton
+    anchor: action_pick_line
+    properties:
+      label: Pick
+      icon: Check
+      hint: Click on Pick to record this line as collected, for whatever quantity is in Done. Less than reserved needs a Shortage Reason.
+      method: action_pick_line
+      visible: Q(state__nin=['Done','Cancelled'])
+      primary: true
   - type: statusbar
     name: state
     properties:
-      widget: Badge
-      variant: dot
       colors:
         Pending: blue
         In Progress: orange
@@ -363,7 +540,6 @@
       - type: field
         name: batch
         properties:
-          widget: DataCombo
           readonly: true
     - type: column
       span: 6
@@ -371,7 +547,6 @@
       - type: field
         name: transfer
         properties:
-          widget: DataCombo
           readonly: true
   - type: row
     content:
@@ -381,7 +556,6 @@
       - type: field
         name: product_variant
         properties:
-          widget: DataCombo
           readonly: true
     - type: column
       span: 6
@@ -390,7 +564,6 @@
         name: lot
         properties:
           visible_setting: Q(inventory_use_lots=True)
-          widget: DataCombo
           readonly: true
   - type: row
     content:
@@ -401,7 +574,6 @@
         name: source_location
         properties:
           visible_setting: Q(inventory_use_multi_locations=True)
-          widget: DataCombo
           readonly: true
     - type: column
       span: 3
@@ -409,53 +581,53 @@
       - type: field
         name: pick_sequence
         properties:
-          widget: NumberInput
           readonly: true
   - type: row
     content:
     - type: column
       span: 6
       title: Quantities
+      anchor: quantities
       content:
       - type: field
         name: planned_qty
         properties:
-          widget: NumberInput
           readonly: true
       - type: field
         name: done_qty
         properties:
-          widget: NumberInput
+          readonly: Q(state__in=['Done','Cancelled'])
     - type: column
       span: 6
       title: Tracking
+      anchor: tracking
       content:
       - type: field
         name: picked_by
         properties:
-          widget: DataCombo
           readonly: true
       - type: field
         name: picked_at
         properties:
-          widget: DateTimePicker
           readonly: true
   - type: row
-    properties:
-      visible: Q(shortage_reason__neq='None')
     content:
     - type: column
-      span: 12
+      span: 6
       title: Shortage
+      anchor: shortage
       content:
       - type: field
         name: shortage_reason
         properties:
-          widget: SelectCombo
+          readonly: Q(state__in=['Done','Cancelled'])
+    - type: column
+      span: 6
+      content:
       - type: field
         name: shortage_note
         properties:
-          widget: TextArea
+          readonly: Q(state__in=['Done','Cancelled'])
 - data_type: UiView
   name: batch_pick_line_search_view
   identifier: batch_pick_line_search_view
@@ -486,6 +658,16 @@
     identifier: group_product
     name: product_variant
     description: Product
+  # Grouping by bin is what turns a flat run of picks into stop-by-stop work: every line
+  # for one location lands together, so the picker clears a stop before moving on.
+  - type: group
+    identifier: group_location
+    name: source_location
+    description: Location
+  - type: group
+    identifier: group_tote
+    name: tote
+    description: Tote
 - data_type: UiView
   name: wave_schedule_list_view
   identifier: wave_schedule_list_view
@@ -501,17 +683,13 @@
       properties:
         visible_setting: Q(inventory_use_multi_warehouses=True)
     - type: field
-      name: cutoff_hour
-    - type: field
-      name: cutoff_minute
+      name: release_time
     - type: field
       name: next_run
     - type: field
       name: last_run
     - type: field
       name: active
-      properties:
-        widget: Checkbox
 - data_type: UiView
   name: wave_schedule_form_view
   identifier: wave_schedule_form_view
@@ -519,114 +697,95 @@
   model: WaveSchedule
   arch:
   - type: actionButton
+    anchor: action_run_now
     properties:
-      label: Run Now
       icon: Play
-      variant: primary
+      hint: Click on Run Now to build a picking batch from matching ready transfers straight away.
       method: action_run_now
-  - type: row
+      primary: true
+  # When the wave releases sits in the rail; what goes into it and what happens on
+  # release are the canvas.
+  - type: propertiesPanel
     content:
+    - type: field
+      name: name
+      properties:
+        size: lg
+        nolabel: true
     - type: column
-      span: 8
+      title: Release
+      anchor: release
       content:
       - type: field
-        name: name
+        name: release_time
         properties:
-          widget: TextInput
-          size: lg
+          widget: TimeInput
+      - type: field
+        name: next_run
+        properties:
+          readonly: true
+      - type: field
+        name: last_run
+        properties:
+          readonly: true
+    - type: column
+      title: Runs On
+      anchor: runs_on
+      content:
+      - type: field
+        name: runs_monday
+      - type: field
+        name: runs_tuesday
+      - type: field
+        name: runs_wednesday
+      - type: field
+        name: runs_thursday
+      - type: field
+        name: runs_friday
+      - type: field
+        name: runs_saturday
+      - type: field
+        name: runs_sunday
   - type: row
     content:
     - type: column
       span: 6
-      title: Timing
-      content:
-      - type: field
-        name: sequence
-        properties:
-          widget: NumberInput
-      - type: field
-        name: cutoff_hour
-        properties:
-          widget: NumberInput
-      - type: field
-        name: cutoff_minute
-        properties:
-          widget: NumberInput
-      - type: field
-        name: process_delay_minutes
-        properties:
-          widget: NumberInput
-      - type: field
-        name: weekdays
-        properties:
-          widget: JSONInput
-          hint: '[0,1,2,3,4] = Mon-Fri'
-    - type: column
-      span: 6
-      title: Scope
+      title: What Goes In The Wave
+      anchor: what_goes_in_the_wave
       content:
       - type: field
         name: warehouse
         properties:
           visible_setting: Q(inventory_use_multi_warehouses=True)
-          widget: DataCombo
       - type: field
         name: transfer_type
-        properties:
-          widget: DataCombo
       - type: field
         name: zone
-        properties:
-          widget: DataCombo
-  - type: row
-    content:
-    - type: column
-      span: 6
-      title: Batch Settings
-      content:
+          # Same rule as a batch's zone: somewhere inside the warehouse you pick FROM.
       - type: field
         name: max_transfers_per_batch
-        properties:
-          widget: NumberInput
+    - type: column
+      span: 6
+      title: What Happens On Release
+      anchor: what_happens_on_release
+      content:
       - type: field
         name: auto_confirm
-        properties:
-          widget: Switch
       - type: field
         name: auto_assign_picker
-        properties:
-          widget: Switch
       - type: field
         name: default_picker
         properties:
-          widget: DataCombo
           visible: Q(auto_assign_picker=True)
-    - type: column
-      span: 6
-      title: Schedule Status
-      content:
-      - type: field
-        name: last_run
-        properties:
-          widget: DateTimePicker
-          readonly: true
-      - type: field
-        name: next_run
-        properties:
-          widget: DateTimePicker
-          readonly: true
 - data_type: UiView
   name: wave_schedule_search_view
   identifier: wave_schedule_search_view
   type: Search
   model: WaveSchedule
   arch:
-  - type: filter
-    identifier: active_schedules
-    description: Active
-    filter: (Q(active=True))
   - type: group
     identifier: group_warehouse
     name: warehouse
     description: Warehouse
-    visible_setting: Q(inventory_use_multi_warehouses=True)
+    properties:
+      visible_setting: Q(inventory_use_multi_warehouses=True)

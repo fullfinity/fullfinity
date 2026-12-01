@@ -1,0 +1,170 @@
+# ===== Loyalty Program =====
+- data_type: UiView
+  name: loyalty_program_list_view
+  identifier: loyalty_program_list_view
+  type: List
+  model: LoyaltyProgram
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties:
+        fw: 600
+    - type: field
+      name: points_per_unit
+    - type: field
+      name: currency_per_point
+    - type: field
+      name: min_redeem_points
+    - type: field
+      name: active
+
+- data_type: UiView
+  name: loyalty_program_form_view
+  identifier: loyalty_program_form_view
+  type: Form
+  model: LoyaltyProgram
+  arch:
+  - type: statusbar
+    name: active
+    properties:
+      colors:
+        'true': green
+        'false': red
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: name
+        properties:
+          size: lg
+          placeholder: Program name
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Earning
+      anchor: earning
+      content:
+      - type: field
+        name: points_per_unit
+      - type: field
+        name: company
+
+    - type: column
+      span: 6
+      title: Redemption
+      anchor: redemption
+      content:
+      - type: field
+        name: currency_per_point
+      - type: field
+        name: min_redeem_points
+
+# ===== Loyalty Card =====
+- data_type: UiView
+  name: loyalty_card_list_view
+  identifier: loyalty_card_list_view
+  type: List
+  model: LoyaltyCard
+  arch:
+  - content:
+    - type: field
+      name: code
+      properties:
+        fw: 600
+    - type: field
+      name: contact
+    - type: field
+      name: program
+    - type: field
+      name: points
+    - type: field
+      name: active
+
+- data_type: UiView
+  name: loyalty_card_form_view
+  identifier: loyalty_card_form_view
+  type: Form
+  model: LoyaltyCard
+  arch:
+  - type: statusbar
+    name: active
+    properties:
+      colors:
+        'true': green
+        'false': red
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: contact
+      - type: field
+        name: program
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: points
+        properties:
+          readonly: true
+      - type: field
+        name: company
+
+  - type: tabs
+    content:
+    - type: tab
+      title: Transactions
+      anchor: transactions
+      properties:
+        icon: ArrowLeftRight
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: transactions
+            properties:
+              opensRecord: false
+              view: loyalty_transaction_list_view
+              create: false
+              nolabel: true
+
+- data_type: UiView
+  name: loyalty_transaction_list_view
+  identifier: loyalty_transaction_list_view
+  type: List
+  model: LoyaltyTransaction
+  arch:
+  - content:
+    - type: field
+      name: date
+      properties:
+        readonly: true
+    - type: field
+      name: type
+      properties:
+        widget: Badge
+        colors:
+          Earn: green
+          Redeem: orange
+          Adjustment: blue
+          Expiry: red
+    - type: field
+      name: points
+      properties:
+        readonly: true
+    - type: field
+      name: description
+      properties:
+        readonly: true
+    - type: field
+      name: contact
+      properties:
+        readonly: true

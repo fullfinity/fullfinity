@@ -1,8 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 from fullfinity.engine.context import env_ctx
 from fullfinity.engine.exceptions import ValidationError
+from fullfinity.engine.safe_eval import extract_names, _DEFAULT_FUNCTIONS
 from fullfinity.engine.utils import round_float
 from datetime import date
+
+# Variables always available to a Formula rule's expression. `base` is added only
+# when the rule derives from another pricelist (see PricelistItem.base_pricelist).
+FORMULA_VARS = {"list_price", "cost", "qty"}
 
 
 class PricelistItem(Model):
@@ -57,6 +63,18 @@ class PricelistItem(Model):
         default=0.0,
         description="Min. Quantity",
         hint="Minimum quantity to apply this rule",
+        precision="product_uom__rounding",
+        suffix_field="product_uom",
+    )
+    # Surfaced for the unit scope below to compare against — a Q reaches two relations deep
+    # from the record, and the category sits three away through the product.
+    product_uom_category = ManyToOne(
+        "UoMCategory",
+        related_name="pricelist_items_product_uom_cat",
+        description="Product UoM Category",
+        related_field="product__uom__category",
+        store=False,
+        on_delete="SET NULL",
     )
     product_uom = ManyToOne(
         "UoM",
@@ -64,6 +82,14 @@ class PricelistItem(Model):
         description="Unit of Measure",
         on_delete="SET NULL",
         hint="UoM for the price and min. quantity. Defaults to the product's UoM.",
+        # Units the product is measured in. A rule that targets a whole category, or every
+        # product, has no product to take a category from — the condition then has no
+        # subject and drops, leaving the full list rather than an empty picker.
+        filter="Q(category=product_uom_category)",
+        # The targeted product's own unit — see `compute_product_uom`.
+        calculate="compute_product_uom",
+        store=True,
+        readonly=False,
     )
     date_start = Date(
         description="Start Date",
@@ -96,42 +122,23 @@ class PricelistItem(Model):
     )
 
     # Formula-based pricing
-    base = Selection(
-        choices=["List Price", "Cost Price", "Other Pricelist"],
-        default="List Price",
-        description="Based on",
-        hint="Base price to apply the formula to",
-    )
     base_pricelist = ManyToOne(
         "Pricelist",
         related_name="based_items",
-        description="Other Pricelist",
+        description="Derive From Pricelist",
         on_delete="SET NULL",
-        hint="Pricelist to get base price from",
+        hint="Optional — exposes that pricelist's price to the formula as `base`",
     )
-    formula_discount_pct = Float(
-        description="Discount %",
-        default=0.0,
-        hint="Percentage discount to apply to the base price",
-    )
-    surcharge = Monetary(
-        description="Surcharge",
-        currency_field="currency",
-        hint="Fixed amount to add to the price",
+    formula = Text(
+        description="Formula",
+        hint=(
+            "Expression over base, list_price, cost, qty — e.g. "
+            "max(cost * 1.3, list_price * 0.8). Helpers: min, max, abs, round."
+        ),
     )
     rounding = Float(
         description="Rounding",
         hint="Round price to nearest value (e.g., 0.99 for psychological pricing)",
-    )
-    min_margin = Monetary(
-        description="Min. Margin",
-        currency_field="currency",
-        hint="Minimum margin over cost price",
-    )
-    max_margin = Monetary(
-        description="Max. Margin",
-        currency_field="currency",
-        hint="Maximum margin over cost price",
     )
 
     # === Computed ===
@@ -160,9 +167,7 @@ class PricelistItem(Model):
         "rule_type",
         "fixed_price",
         "discount_pct",
-        "base",
-        "formula_discount_pct",
-        "surcharge",
+        "formula",
         "applied_on",
         "product",
         "product_variant",
@@ -175,36 +180,25 @@ class PricelistItem(Model):
             # UoM suffix
             uom_suffix = ""
             if record.product_uom:
-                await record.fetch_related("product_uom")
                 if record.product_uom.name:
                     uom_suffix = f" per {record.product_uom.name}"
 
             # Pricing part
             if record.rule_type == "Fixed Price":
-                pricing = f"Fixed Price: {record.fixed_price or 0:.2f}{uom_suffix}"
+                pricing = f"Fixed Price: {record.fixed_price:.2f}{uom_suffix}"
             elif record.rule_type == "Discount":
-                pricing = f"{record.discount_pct or 0}% Discount"
+                pricing = f"{record.discount_pct}% Discount"
             elif record.rule_type == "Formula":
-                parts = []
-                if record.formula_discount_pct:
-                    parts.append(f"{record.formula_discount_pct}% off {record.base or 'List Price'}")
-                else:
-                    parts.append(f"Based on {record.base or 'List Price'}")
-                if record.surcharge:
-                    parts.append(f"+ {record.surcharge:.2f} surcharge")
-                pricing = "Formula: " + " ".join(parts)
+                pricing = f"Formula: {record.formula or '—'}"
             else:
                 pricing = "No rule type"
 
             # Scope part
             if record.applied_on == "Product" and record.product:
-                await record.fetch_related("product")
                 scope = f" on {record.product.name}"
             elif record.applied_on == "Variant" and record.product_variant:
-                await record.fetch_related("product_variant")
                 scope = f" on {record.product_variant.name}"
             elif record.applied_on == "Product Category" and record.category:
-                await record.fetch_related("category")
                 scope = f" on {record.category.name}"
             else:
                 scope = ""
@@ -234,7 +228,12 @@ class PricelistItem(Model):
         # Check minimum quantity (convert to item's UoM if needed)
         if self.min_quantity:
             check_qty = quantity
-            if self.product_uom and uom and self.product_uom.id != uom.id:
+            if (
+                self.product_uom
+                and uom
+                and self.product_uom.id != uom.id
+                and self._uom_same_category(uom)
+            ):
                 # Convert requested qty from line UoM to item's UoM
                 item_factor = self.product_uom.factor or 1.0
                 requested_factor = uom.factor or 1.0
@@ -287,65 +286,103 @@ class PricelistItem(Model):
         quantity: float,
         pricelist: "Pricelist",
         uom=None,
+        list_price: float = None,
+        as_of_date=None,
+        company_id: int = None,
+        required_rate: bool = True,
     ) -> float:
-        """Calculate the price according to this rule.
+        """Calculate the price according to this rule, in the pricelist's currency.
 
-        If this rule has a product_uom set and the requested uom differs,
-        the price is converted using UoM factors.
+        UoM handling depends on the rule type. A Fixed Price is quoted per this rule's
+        `product_uom`, so it converts by product_uom. Discount/Formula prices derive
+        from list_price/cost, which are quoted per the product's OWN unit, so they
+        convert against the product's base unit instead.
+
+        Currency splits the same way, and for the same reason. A **Fixed Price is
+        authored** on this rule, in the pricelist's own currency — nothing to convert.
+        Everything else is **derived from the product**: `list_price` and `cost` are
+        Monetary fields denominated in the product's currency, so they are converted into
+        the pricelist's before the rule's arithmetic runs. Converting first (rather than
+        the result afterwards) is what makes a rule mean what it reads: 10% off a euro
+        list price, and `rounding` — a psychological ending like .99 — applied to the
+        figure the customer is actually quoted.
         """
-        await self.fetch_related("pricelist", "pricelist__currency", "base_pricelist", "product_uom")
+        await self.fetch_related(
+            "pricelist", "pricelist__currency", "base_pricelist", "product_uom", "product_uom__category"
+        )
+        if uom is not None:
+            await uom.fetch_related("category")
 
         currency_rounding = 0.01
         if pricelist and pricelist.currency:
             currency_rounding = pricelist.currency.rounding or 0.01
 
-        # Fixed price
+        # Fixed price — authored in the pricelist's currency, so no conversion.
         if self.rule_type == "Fixed Price":
-            price = self.fixed_price or 0.0
+            price = self.fixed_price
             price = self._convert_price_by_uom(price, uom)
             return round_float(price, rounding=currency_rounding)
 
-        # Get base price (always in product's base UoM)
-        base_price = await self._get_base_price(product_variant, quantity, pricelist)
+        await product_variant.fetch_related("product", "product__uom")
+        product = product_variant.product
+        # A caller pricing a combination with no variant row supplies the list price itself;
+        # there is no row to read it off. See Pricelist.get_product_price.
+        if list_price is None:
+            list_price = await self._get_list_price(product_variant)
+        product_currency_id = product.currency_id if product else None
+        list_price = await pricelist.convert_from(
+            list_price, product_currency_id, company_id, as_of_date, required_rate=required_rate
+        )
 
-        # Discount
+        # Discount — a straight percentage off the list price. list_price is quoted
+        # per the product's OWN unit, not this rule's product_uom, so the result
+        # converts against the product's base unit (like the no-rule fallback), NOT
+        # by product_uom — otherwise a Dozen-unit rule would divide a per-Unit price
+        # by 12.
         if self.rule_type == "Discount":
-            discount = self.discount_pct or 0.0
-            price = base_price * (1 - discount / 100)
-            price = self._convert_price_by_uom(price, uom)
+            discount = self.discount_pct
+            price = list_price * (1 - discount / 100)
+            price = self._convert_list_price_to_uom(price, product, uom)
             return round_float(price, rounding=currency_rounding)
 
-        # Formula
+        # Formula — evaluate the user-authored expression over the pricing namespace.
+        # list_price/cost are per the product's own unit, so the result converts the
+        # same way (against the product's base unit, not product_uom).
         if self.rule_type == "Formula":
-            price = base_price
-
-            # Apply percentage discount
-            if self.formula_discount_pct:
-                price = price * (1 - self.formula_discount_pct / 100)
-
-            # Apply surcharge
-            if self.surcharge:
-                price = price + self.surcharge
-
-            # Apply margin constraints
-            cost_price = await self._get_cost_price(product_variant)
-            if cost_price:
-                margin = price - cost_price
-
-                if self.min_margin and margin < self.min_margin:
-                    price = cost_price + self.min_margin
-
-                if self.max_margin and margin > self.max_margin:
-                    price = cost_price + self.max_margin
+            ns = {
+                "list_price": list_price,
+                "cost": await pricelist.convert_from(
+                    await self._get_cost_price(product_variant), product_currency_id, company_id,
+                    as_of_date, required_rate=required_rate,
+                ),
+                "qty": quantity,
+            }
+            # `base` exists only when this rule derives from another pricelist. It comes
+            # back in THAT pricelist's currency, which need not be this one's — a euro
+            # trade list built as "5% off the retail list" reads a sterling base.
+            if self.base_pricelist:
+                await self.base_pricelist.fetch_related("currency")
+                base = await self.base_pricelist.get_product_price(
+                    product_variant, quantity=quantity, as_of_date=as_of_date, company_id=company_id,
+                    required_rate=required_rate,
+                )
+                ns["base"] = await pricelist.convert_from(
+                    base, self.base_pricelist.currency_id, company_id, as_of_date,
+                    required_rate=required_rate,
+                )
+            try:
+                price = float(safe_eval(self.formula, ns))
+            except FormulaError as e:
+                raise UserError(t("Pricelist rule formula is invalid: {error}", error=e))
 
             # Apply rounding
             if self.rounding:
                 price = self._apply_rounding(price, self.rounding)
 
-            price = self._convert_price_by_uom(price, uom)
+            price = self._convert_list_price_to_uom(price, product, uom)
             return round_float(price, rounding=currency_rounding)
 
-        price = self._convert_price_by_uom(base_price, uom)
+        price = self._convert_list_price_to_uom(list_price, product, uom)
         return round_float(price, rounding=currency_rounding)
 
     def _convert_price_by_uom(self, price: float, uom=None) -> float:
@@ -359,33 +396,47 @@ class PricelistItem(Model):
         """
         if not self.product_uom or not uom or self.product_uom.id == uom.id:
             return price
+        # A factor ratio is only meaningful within one UoM category. Mismatched
+        # categories are blocked at save for a Product/Variant rule; for the
+        # All-Products / Category paths (no single product to validate against) we
+        # skip the conversion rather than produce a nonsensical scaled price.
+        if not self._uom_same_category(uom):
+            return price
         item_factor = self.product_uom.factor or 1.0
         requested_factor = uom.factor or 1.0
         return price * (requested_factor / item_factor)
 
-    async def _get_base_price(
-        self,
-        product_variant,
-        quantity: float,
-        pricelist: "Pricelist",
-    ) -> float:
-        """Get the base price based on the 'base' field."""
-        await product_variant.fetch_related("product")
+    def _uom_same_category(self, uom) -> bool:
+        """Whether this rule's UoM and the given line UoM share a category.
 
-        if self.base == "Cost Price":
-            return await self._get_cost_price(product_variant)
+        Both UoMs' `category` must already be prefetched (get_product_price and
+        calculate_price do so); a factor-ratio conversion between them is only valid
+        when this returns True.
+        """
+        if not self.product_uom or not uom:
+            return False
+        rule_cat = self.product_uom.category
+        line_cat = uom.category
+        rule_cat_id = rule_cat.id if rule_cat else None
+        line_cat_id = line_cat.id if line_cat else None
+        return rule_cat_id == line_cat_id
 
-        elif self.base == "Other Pricelist":
-            if self.base_pricelist:
-                return await self.base_pricelist.get_product_price(
-                    product_variant,
-                    quantity=quantity,
-                )
-            # Fall back to list price
-            return await self._get_list_price(product_variant)
+    def _convert_list_price_to_uom(self, price: float, product, uom=None) -> float:
+        """Convert a per-product-base-unit price (list/cost derived) to the line UoM.
 
-        else:  # List Price (default)
-            return await self._get_list_price(product_variant)
+        Mirrors the no-rule fallback in Pricelist.get_product_price: list_price and
+        cost are expressed in the product's OWN unit, so a Discount/Formula result is
+        scaled against that base unit — never against the rule's product_uom.
+
+        Example: list-derived $45/Unit, line UoM Dozen (factor 12)
+                 → $45 * (12/1) = $540/Dozen. Same unit → unchanged.
+        """
+        base_uom = product.uom if product else None
+        if not base_uom or not uom or base_uom.id == uom.id:
+            return price
+        base_factor = base_uom.factor or 1.0
+        line_factor = uom.factor or 1.0
+        return price * (line_factor / base_factor)
 
     async def _get_list_price(self, product_variant) -> float:
         """Get the product's list/sale price."""
@@ -434,21 +485,44 @@ class PricelistItem(Model):
         elif self.applied_on == "Variant":
             self.product = None
             self.category = None
+        # (The unit follows the scope on its own — compute_product_uom.)
+
+    @Model.calculate("applied_on", "product", "product_variant")
+    async def compute_product_uom(self):
+        """The rule's unit: the targeted product's own.
+
+        The unit qualifies the rule's price and min. quantity against ONE product's unit —
+        a scope spanning many products (a category, every product) has no single unit to
+        qualify it by, so it has none; and emptying the product takes its unit with it,
+        rather than pricing the next pick per the last product's unit.
+        """
+        await self.fetch_related(
+            "product", "product__uom", "product_variant", "product_variant__product",
+            "product_variant__product__uom",
+        )
+        for record in self:
+            if record.applied_on == "Product" and record.product:
+                product = record.product
+            elif record.applied_on == "Variant" and record.product_variant:
+                product = record.product_variant.product
+            else:
+                product = None
+            record.product_uom = product.uom if product else None
 
     @Model.ui_effect("rule_type")
     async def on_rule_type_change(self):
         """Clear irrelevant fields when rule_type changes."""
         if self.rule_type == "Fixed Price":
             self.discount_pct = None
-            self.base = "List Price"
-            self.formula_discount_pct = 0.0
-            self.surcharge = None
+            self.formula = None
+            self.base_pricelist = None
         elif self.rule_type == "Discount":
             self.fixed_price = None
-            self.base = "List Price"
-            self.formula_discount_pct = 0.0
-            self.surcharge = None
-        # Formula keeps all fields
+            self.formula = None
+            self.base_pricelist = None
+        elif self.rule_type == "Formula":
+            self.fixed_price = None
+            self.discount_pct = None
 
     # =========================================================================
     # VALIDATION
@@ -464,6 +538,55 @@ class PricelistItem(Model):
         if self.applied_on == "Product Category" and not self.category:
             raise ValidationError("Product Category is required when Apply On is 'Product Category'.")
 
+    @Model.validate("product_uom", "product", "product_variant", "applied_on")
+    async def validate_product_uom_category(self):
+        """A rule's UoM must be convertible to the product's own UoM.
+
+        The rule's price and min. quantity are expressed in `product_uom` and are
+        converted to the ordering line's UoM by factor ratio at pricing time — a
+        conversion only meaningful within one UoM category. Picking a UoM from a
+        different category than the product's (e.g. Kilogram for a product sold in
+        Units) would silently produce a nonsensical price, so reject it here. Only
+        Product/Variant rules bind to a single product whose category we can check;
+        All-Products / Category rules drop their UoM (see on_applied_on_change).
+        """
+        if not self.product_uom:
+            return
+
+        if self.applied_on == "Product" and self.product:
+            await self.fetch_related("product", "product__uom", "product__uom__category")
+            product = self.product
+        elif self.applied_on == "Variant" and self.product_variant:
+            await self.fetch_related(
+                "product_variant",
+                "product_variant__product",
+                "product_variant__product__uom",
+                "product_variant__product__uom__category",
+            )
+            product = self.product_variant.product
+        else:
+            return
+
+        product_uom = product.uom if product else None
+        if not product_uom:
+            return
+
+        await self.fetch_related("product_uom", "product_uom__category")
+        rule_cat = self.product_uom.category
+        prod_cat = product_uom.category
+        rule_cat_id = rule_cat.id if rule_cat else None
+        prod_cat_id = prod_cat.id if prod_cat else None
+        if rule_cat_id != prod_cat_id:
+            raise ValidationError(
+                t(
+                    "Unit of Measure '{rule_uom}' is not in the same category as the "
+                    "product's unit '{prod_uom}', so its price cannot be converted. "
+                    "Pick a UoM in the '{prod_uom}' category.",
+                    rule_uom=self.product_uom.name,
+                    prod_uom=product_uom.name,
+                )
+            )
+
     @Model.validate("rule_type", "fixed_price", "discount_pct")
     def validate_rule_type(self):
         """Ensure required price fields are set."""
@@ -471,6 +594,42 @@ class PricelistItem(Model):
             raise ValidationError("Fixed Price is required when Rule Type is 'Fixed Price'.")
         if self.rule_type == "Discount" and self.discount_pct is None:
             raise ValidationError("Discount % is required when Rule Type is 'Discount'.")
+
+    @Model.validate("rule_type", "formula", "base_pricelist")
+    def validate_formula(self):
+        """Validate a Formula rule's expression before it is ever priced."""
+        if self.rule_type != "Formula":
+            return
+        if not self.formula or not self.formula.strip():
+            raise ValidationError("Formula is required when Rule Type is 'Formula'.")
+        # `base` is only in scope when the rule derives from another pricelist.
+        allowed = set(FORMULA_VARS)
+        if self.base_pricelist:
+            allowed.add("base")
+        try:
+            # extract_names also returns helper call names (min/max/…); exclude them.
+            used = extract_names(self.formula) - set(_DEFAULT_FUNCTIONS)
+            unknown = used - allowed
+            if unknown:
+                if "base" in unknown and not self.base_pricelist:
+                    raise ValidationError(
+                        "Formula uses `base`; set 'Derive From Pricelist' to define it."
+                    )
+                raise ValidationError(
+                    t_plural(
+                        "Formula uses unknown variable: {unknown}. "
+                        "Available: {available}.",
+                        "Formula uses unknown variables: {unknown}. "
+                        "Available: {available}.",
+                        count=len(unknown),
+                        unknown=", ".join(sorted(unknown)),
+                        available=", ".join(sorted(allowed)),
+                    )
+                )
+            # Dry-run to reject disallowed operators/functions up front.
+            safe_eval(self.formula, {n: 1.0 for n in allowed})
+        except FormulaError as e:
+            raise ValidationError(str(e))
 
     @Model.validate("date_start", "date_end")
     def validate_dates(self):

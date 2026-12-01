@@ -35,6 +35,16 @@
         widget: Monetary
         label: Total
         fw: 600
+    # Whether an invoice is settled is the one thing a customer scans this list for.
+    - type: field
+      name: payment_status
+      properties:
+        widget: Badge
+        label: Payment
+        colors:
+          Unpaid: red
+          Partially Paid: orange
+          Paid: green
 
 # Portal Detail View for Financial Documents (Invoices)
 - data_type: UiView
@@ -43,13 +53,21 @@
   type: PortalDetail
   model: FinancialDocument
   arch:
-  # Info panel fields (displayed in left sidebar)
+  # Info panel fields — rendered in the document header (amount beside the actions,
+  # everything else as the meta line beneath the title).
   - type: field
     name: total_amount
     properties:
       display_mode: info_panel
       label: Total Amount
       widget: Monetary
+  - type: field
+    name: amount_paid
+    properties:
+      display_mode: info_panel
+      label: Amount Paid
+      widget: Monetary
+      visible: Q(state='Posted') & Q(payment_status__in=['Partially Paid', 'Paid'])
   - type: field
     name: total_due
     properties:
@@ -58,13 +76,14 @@
       widget: Monetary
       visible: Q(state='Posted')
 
-  # Actions (displayed in left sidebar)
+  # Actions — rendered in the document header, primary first.
   - type: actionButton
+    anchor: download_pdf
     properties:
       label: Download PDF
       icon: bi-download
       report: financial_document_print
-      variant: secondary
+      primary: true
 
   # Document Header
   - type: row
@@ -78,21 +97,34 @@
           widget: Text
           size: xl
           fw: 700
-          noLabel: true
+          nolabel: true
     - type: column
       span: 4
       properties:
-        style: "text-align: right;"
+        className: portal-inline-fields
+        style: "justify-content: flex-end;"
       content:
       - type: field
         name: state
         properties:
           widget: Badge
-          noLabel: true
+          nolabel: true
           colors:
             Draft: gray
             Posted: green
             Cancelled: red
+      # "Posted" is a bookkeeping state and tells a customer nothing about whether
+      # they still owe money — a paid invoice looked identical to an unpaid one.
+      - type: field
+        name: payment_status
+        properties:
+          widget: Badge
+          nolabel: true
+          visible: Q(state='Posted')
+          colors:
+            Unpaid: red
+            Partially Paid: orange
+            Paid: green
 
   # Meta Information
   - type: card
@@ -144,16 +176,16 @@
       title: Invoice Lines
       icon: bi-receipt
       totals:
-        - name: subtotal
-          label: Subtotal
-          widget: Monetary
-        - name: total_tax
-          label: Tax
-          widget: Monetary
-        - name: total_amount
-          label: Total
-          widget: Monetary
-          fw: 600
+      - name: subtotal
+        label: Subtotal
+        widget: Monetary
+      - name: tax_breakdown
+        breakdown: true
+        widget: Monetary
+      - name: total_amount
+        label: Total
+        widget: Monetary
+        fw: 600
 
   # Terms & Conditions
   - type: card
@@ -166,7 +198,7 @@
       name: terms_conditions
       properties:
         widget: Html
-        noLabel: true
+        nolabel: true
 
   # Messages
   - type: messages

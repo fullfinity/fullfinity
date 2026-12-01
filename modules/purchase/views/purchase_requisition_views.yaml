@@ -7,21 +7,19 @@
   - content:
     - type: field
       name: name
-      properties: {widget: Text, fw: 600, label: Reference}
+      properties: {widget: Text, fw: 600}
     - type: field
       name: requester
-      properties: {widget: DataCombo, label: Requested By}
     - type: field
       name: vendor
-      properties: {widget: DataCombo, label: Vendor}
+      properties: {label: Vendor}
     - type: field
       name: state
       properties:
         widget: Badge
-        label: Status
         colors:
           Draft: gray
-          Done: green
+          Done: teal
           Cancelled: red
 
 - data_type: UiView
@@ -33,16 +31,25 @@
   - content:
     - type: field
       name: product_variant
-      properties: {widget: DataCombo, label: Product}
+    # Under the product, as prose — not a column of its own. As a column it was clipped
+    # to an ellipsis; as the product's sub-line it wraps under the name it describes, and
+    # is left out at rest when it only restates that name (hide_if_same_as).
     - type: field
       name: description
-      properties: {widget: TextInput, label: Description}
+      properties:
+        widget: TextArea
+        under: product_variant
+        autosize: true
+        minRows: 1
+        hide_if_same_as: product_variant
     - type: field
       name: quantity
-      properties: {widget: NumberInput, label: Quantity}
+      properties: {suffix_field: false}
+    - type: field
+      name: uom
     - type: field
       name: estimated_price
-      properties: {widget: Monetary, label: Est. Price}
+      properties: {label: Est. Price}
 
 - data_type: UiView
   name: purchase_requisition_form_view
@@ -51,33 +58,44 @@
   model: PurchaseRequisition
   arch:
   - type: actionButton
+    anchor: action_create_order
     properties:
-      label: Create Order
       icon: ShoppingCart
-      variant: primary
       method: action_create_order
+      hint: Click on Create Order to raise a purchase order for the requested items.
       visible: Q(state='Draft')
+      primary: true
   - type: actionButton
+    anchor: action_cancel
     properties:
-      label: Cancel
       icon: X
-      variant: secondary
       color: red
       method: action_cancel
+      hint: Click on Cancel to drop this request when it's no longer needed.
       visible: Q(state='Draft')
-  - type: stepflow
+  - type: actionButton
+    anchor: action_reset_to_draft
+    properties:
+      icon: RotateCcw
+      method: action_reset_to_draft
+      hint: Click on Reset to Draft to reopen this cancelled request so it can be ordered after all.
+      visible: Q(state='Cancelled')
+      primary: true
+  - type: statusbar
     name: state
     properties:
-      hideInactive:
-      - Cancelled
+      colors:
+        Draft: gray
+        Done: teal
+        Cancelled: red
   - type: row
     content:
     - type: column
-      span: 8
+      span: 6
       content:
       - type: field
         name: name
-        properties: {widget: TextInput, size: lg, placeholder: Requisition Reference, required: true}
+        properties: {size: lg, placeholder: Requisition Reference, required: true}
   - type: row
     content:
     - type: column
@@ -85,20 +103,26 @@
       content:
       - type: field
         name: requester
-        properties: {widget: DataCombo, label: Requested By}
     - type: column
       span: 6
       content:
       - type: field
         name: vendor
-        properties: {widget: DataCombo, label: Preferred Vendor}
+        properties: {placeholder: Optional}
       - type: field
         name: notes
-        properties: {widget: TextArea, label: Justification}
-  - type: field
-    name: lines
-    properties:
-      widget: List
-      editable: true
-      create: true
-      view: purchase_requisition_line_list_view
+        properties: {placeholder: Optional — why this is needed}
+  - type: tabs
+    content:
+    - type: tab
+      title: Requested Items
+      anchor: requested_items
+      properties:
+        icon: List
+      content:
+      - type: field
+        name: lines
+        properties:
+          editable: true
+          create: true
+          view: purchase_requisition_line_list_view

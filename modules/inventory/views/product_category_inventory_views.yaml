@@ -8,26 +8,51 @@
     operations:
     - action: add
       target:
-        type: row
+        anchor: category_settings
+      position: inside
+      value:
+        type: column
+        span: 6
+        title: Inventory
+        anchor: inventory
+        content:
+        - type: field
+          name: costing_method
+          properties:
+            # Vertical radio, not a dropdown: two mutually-exclusive costing policies
+            # whose difference matters — showing both at once beats hiding one behind
+            # a picker, and the column has the room.
+            widget: Radio
+            orientation: vertical
+            hint: 'Standard: the cost set on each product. Average: the weighted average of what was paid. FIFO: first-in, first-out consumption of what was paid.'
+            # Stock on hand: the method changes only through Change Costing Method, which
+            # re-values that stock — so it is not offered as an edit the save would refuse.
+            readonly: Q(holds_stock=True)
+        - type: field
+          name: holds_stock
+          properties:
+            visible: false
+        - type: field
+          name: inventory_valuation
+    # Editable while the category has no stock — setting the method before a category is
+    # used is the normal case. Once stock is on hand the field refuses a bare write
+    # (ProductCategory.update), because the stock already on the shelf has to be re-valued
+    # at the same time and that may post to the books. This button is that operation.
+    - action: add
+      target:
+        anchor: category_settings
       position: after
       value:
-        type: accordion
-        title: Inventory
-        defaultOpen: true
+        type: actionButton
+        anchor: category_change_costing_method
         properties:
-          icon: Package
-        content:
-        - type: row
-          content:
-          - type: column
-            span: 6
-            content:
-            - type: field
-              name: costing_method
-              properties:
-                widget: SelectCombo
-                label: Costing Method
-                hint: 'Standard: Use product cost_price. Average: Use weighted average of receipts.'
+          method: action_change_costing_method
+          icon: ArrowLeftRight
+          # Re-valuing stock is a stock manager's decision, and its preview reads the cost
+          # layers. Other apps' managers edit categories too (for their own settings) and
+          # were shown a button whose dialog refused to open.
+          groups:
+          - inventory_manager_group
 - data_type: UiView
   name: product_category_list_view_inventory
   identifier: product_category_list_view_inventory

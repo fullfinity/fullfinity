@@ -43,10 +43,10 @@
       content:
       - type: field
         name: rating
-        properties: {widget: Rating, label: Rating, visible: Q(item_type__neq='Text')}
+        properties: {widget: Rating, visible: Q(item_type__neq='Text')}
       - type: field
         name: text_answer
-        properties: {widget: TextArea, label: Answer, visible: Q(item_type__eq='Text')}
+        properties: {visible: Q(item_type__eq='Text')}
   - type: footer
     buttons:
     - label: Back
@@ -73,13 +73,11 @@
     content:
     - type: field
       name: item
-      properties: {label: Item}
     - type: field
       name: rating
-      properties: {widget: Rating, label: Rating}
+      properties: {widget: Rating}
     - type: field
       name: text_answer
-      properties: {label: Answer}
 
 - data_type: UiView
   name: interview_scorecard_list_view
@@ -91,13 +89,21 @@
     content:
     - type: field
       name: interviewer
-      properties: {label: Interviewer}
     - type: field
       name: overall_score
-      properties: {label: Score}
     - type: field
       name: state
-      properties: {widget: Badge, label: Status}
+      properties: {widget: Badge}
+    # Scoring starts from the applicant's Scorecards tab, on the interviewer's own row — a
+    # scorecard opened from there is a dialog, and a dialog carries no header buttons, so
+    # the form's Fill Scorecard alone left an interviewer with no way to score at all.
+    - type: button
+      properties:
+        label: Fill In
+        variant: subtle
+        size: compact-sm
+        method: action_fill
+        visible: Q(state='Pending')
 
 - data_type: UiView
   name: interview_scorecard_form_view
@@ -106,35 +112,39 @@
   model: InterviewScorecard
   arch:
   - type: actionButton
+    anchor: action_fill
     properties:
       label: Fill Scorecard
       icon: ClipboardPen
-      variant: primary
       method: action_fill
       visible: Q(state='Pending')
+      primary: true
+      hint: Click on Fill Scorecard to score this interview one item at a time and submit your ratings.
   - type: statusbar
     name: state
-    properties: {widget: Badge}
   - type: row
     content:
     - type: column
       span: 6
       title: Scorecard
+      anchor: scorecard
       content:
       - type: field
         name: interviewer
-        properties: {widget: DataCombo, label: Interviewer}
       - type: field
         name: template
-        properties: {widget: DataCombo, label: Template, required: true}
+        properties: {required: true}
       - type: field
         name: overall_score
-        properties: {widget: NumberInput, label: Score, readonly: true}
+        properties: {readonly: true}
   - type: tabs
     content:
     - type: tab
       title: Answers
+      anchor: answers
+      properties:
+        icon: MessageSquare
       content:
       - type: field
         name: answers
-        properties: {widget: List, view: scorecard_answer_list_view}
+        properties: {view: scorecard_answer_list_view, opensRecord: false}

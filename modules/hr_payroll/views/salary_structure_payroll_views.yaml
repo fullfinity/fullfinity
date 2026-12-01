@@ -6,26 +6,96 @@
   model: SalaryStructure
   arch:
     operations:
+    # A standard structure is the law, kept current by its localization: it says so, and
+    # what to do instead of editing it.
     - action: add
-      target:
-        type: tabs
-      position: before
+      target: {statusbar: active}
+      position: after
       value:
-        type: row
+        type: statusbar
+        name: is_system
+        properties:
+          visible: Q(is_system=True)
+          labels: {'true': Standard}
+          colors: {'true': blue}
+    - action: add
+      target: {statusbar: is_system}
+      position: after
+      value:
+        type: alert
+        properties:
+          visible: Q(is_system=True)
+          color: blue
+          variant: light
+          icon: Info
+          text: This standard structure is kept up to date with the law by your payroll localization, so it can't be edited. To pay differently, duplicate it from the ⋯ menu and use your copy — or add your own components to this one.
+    # Into the Properties rail, under the structure's name: the canvas is the components.
+    - action: add
+      target: {field: name}
+      position: after
+      value:
+        type: column
+        title: Verification
+        anchor: verification
         content:
-        - type: column
-          span: 6
-          title: Verification
-          content:
-          - type: field
-            name: verified
-            properties:
-              widget: Switch
-              label: Verified
-              hint: Rates confirmed against the authority. Unverified = testing/demo only; the GL bridge will not post it.
-          - type: field
-            name: tax_year
-            properties: {widget: TextInput, label: Tax Year}
-          - type: field
-            name: source
-            properties: {widget: TextInput, label: Source}
+        - type: field
+          name: verified
+          properties:
+            hint: Turn on once the rates have been checked against the tax authority. Payslips on an unverified structure are for testing only, and can't be posted to your accounts.
+        - type: field
+          name: tax_year
+        - type: field
+          name: source
+    - action: add
+      target: {anchor: verification}
+      position: after
+      value:
+        type: column
+        title: Benefit Obligations
+        anchor: benefit_obligations
+        content:
+        - type: field
+          name: end_of_service_structure
+        - type: field
+          name: leave_salary_structure
+          properties:
+            placeholder: Leave Encashment
+        - type: field
+          name: leave_advance_structure
+          properties:
+            placeholder: Leave Salary (Advance)
+        - type: field
+          name: basic_wage_components
+          properties:
+            readonly: true
+            visible: Q(is_system=True)
+        - type: field
+          name: extra_basic_wage_components
+# The list is where a payroll admin checks which structures are current: say which tax year
+# each covers, where its rates came from, and whether someone verified them.
+- data_type: UiView
+  name: salary_structure_list_view_payroll
+  identifier: salary_structure_list_view_payroll
+  inherited_view: salary_structure_list_view
+  type: List
+  model: SalaryStructure
+  arch:
+    operations:
+    - action: add
+      target: {field: name}
+      position: after
+      value:
+        type: field
+        name: tax_year
+    - action: add
+      target: {field: tax_year}
+      position: after
+      value:
+        type: field
+        name: source
+    - action: add
+      target: {field: source}
+      position: after
+      value:
+        type: field
+        name: verified

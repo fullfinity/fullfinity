@@ -1,0 +1,48 @@
+# Getting Started onboarding for Point of Sale — the daily till journey: group products for
+# the grid, open a session, ring a sale, then close and settle. A "Main Register" is created
+# automatically on install, so setup starts at the till grid rather than the register. Each
+# step self-ticks off real records.
+- data_type: OnboardingStep
+  identifier: onboarding_pos_first_category
+  apply_once: true
+  title: Group products with POS categories
+  description: Sort your products into categories so the register grid is fast to shop.
+  icon: LayoutGrid
+  app: pos_menu
+  action: pos_category_action
+  sequence: 10
+  check_model: PosCategory
+
+- data_type: OnboardingStep
+  identifier: onboarding_pos_open_session
+  apply_once: true
+  title: Open a register session
+  description: Start a session with an opening float so cashiers can begin selling.
+  icon: DoorOpen
+  app: pos_menu
+  action: pos_session_action
+  sequence: 20
+  check_model: RegisterSession
+
+- data_type: OnboardingStep
+  identifier: onboarding_pos_first_sale
+  apply_once: true
+  title: Ring up your first sale
+  description: Take an order through the register to see it land in your POS figures.
+  icon: ShoppingCart
+  app: pos_menu
+  action: pos_sale_action
+  sequence: 30
+  check_model: PosSale
+
+- data_type: OnboardingStep
+  identifier: onboarding_pos_close_session
+  apply_once: true
+  title: Close and settle a session
+  description: Count the drawer and close the session to reconcile the day's takings.
+  icon: Lock
+  app: pos_menu
+  action: pos_session_action
+  sequence: 40
+  check_model: RegisterSession
+  check_filter: Q(state='Closed')

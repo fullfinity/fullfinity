@@ -3,10 +3,10 @@
     {% if settings.heading or settings.subheading %}
     <div class="text-center mb-5">
       {% if settings.heading %}
-      <h2 class="display-5 fw-bold mb-3">{{ settings.heading }}</h2>
+      <h2 class="display-5 fw-bold mb-3">{{ t(settings.heading) }}</h2>
       {% endif %}
       {% if settings.subheading %}
-      <p class="lead text-muted">{{ settings.subheading }}</p>
+      <p class="lead text-muted">{{ t(settings.subheading) }}</p>
       {% endif %}
     </div>
     {% endif %}
@@ -14,12 +14,12 @@
     <div class="mx-auto" style="max-width: {{ settings.max_width or '960px' }};">
       <div class="position-relative rounded overflow-hidden shadow cursor-pointer"
            data-bs-toggle="modal"
-           data-bs-target="#videoModal-{{ section.id }}"
+           data-bs-target="#videoModal-{{ section_id }}"
            style="aspect-ratio: 16/9;">
         <!-- Thumbnail -->
         {% if settings.thumbnail %}
         <img src="{{ settings.thumbnail }}"
-             alt="{{ settings.thumbnail_alt or 'Video thumbnail' }}"
+             alt="{{ t(settings.thumbnail_alt or 'Video thumbnail') }}"
              class="w-100 h-100 object-fit-cover">
         {% else %}
         <div class="w-100 h-100 bg-dark"></div>
@@ -37,13 +37,13 @@
       </div>
 
       {% if settings.caption %}
-      <p class="text-center text-muted mt-3">{{ settings.caption }}</p>
+      <p class="text-center text-muted mt-3">{{ t(settings.caption) }}</p>
       {% endif %}
     </div>
   </div>
 
   <!-- Video Modal -->
-  <div class="modal fade" id="videoModal-{{ section.id }}" tabindex="-1" aria-hidden="true">
+  <div class="modal fade" id="videoModal-{{ section_id }}" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-xl">
       <div class="modal-content bg-black border-0">
         <div class="modal-header border-0 pb-0">
@@ -51,31 +51,11 @@
         </div>
         <div class="modal-body p-0">
           <div class="ratio ratio-16x9">
-            {% if settings.video_type == 'youtube' %}
-            <iframe
-              class="video-iframe"
-              data-src="https://www.youtube.com/embed/{{ settings.video_id }}?autoplay=1"
-              title="{{ settings.heading or 'Video' }}"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-              allowfullscreen>
-            </iframe>
-            {% elif settings.video_type == 'vimeo' %}
-            <iframe
-              class="video-iframe"
-              data-src="https://player.vimeo.com/video/{{ settings.video_id }}?autoplay=1"
-              title="{{ settings.heading or 'Video' }}"
-              allow="autoplay; fullscreen; picture-in-picture"
-              allowfullscreen>
-            </iframe>
-            {% else %}
-            <video
-              class="video-element"
-              controls
-              playsinline>
-              <source src="{{ settings.video_url }}" type="video/mp4">
-              Your browser does not support the video tag.
-            </video>
-            {% endif %}
+            {#- Opening the modal IS the intent to play, so autoplay is forced here rather
+                than being a setting. `data-src` keeps the video unfetched until then — the
+                page's own JS promotes it to `src` on show. -#}
+            {{ video_player(settings, src_attr='data-src', force_autoplay=true,
+                            iframe_class='video-iframe', video_class='video-element') }}
           </div>
         </div>
       </div>

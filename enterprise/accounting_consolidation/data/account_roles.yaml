@@ -1,0 +1,71 @@
+# Consolidation account roles — chart-independent handles the consolidation engine
+# resolves via Account.resolve_role("<identifier>"). Each binds to a real account per
+# company through AccountRoleMapping (materialized on install, re-pointable in
+# Setup -> Key Accounts). They are not required at post time, so an unmapped role only
+# errors if a run actually needs it, with a message routing to Setup.
+
+- data_type: AccountRole
+  identifier: cta
+  apply_once: true
+  name: Cumulative Translation Adjustment
+  description: Equity reserve that absorbs the foreign-currency translation difference (CTA) on consolidation.
+  account_type: Equity
+  fallback_type: Equity
+  required: false
+  category: Consolidation
+  sequence: 210
+
+- data_type: AccountRole
+  identifier: non_controlling_interest
+  apply_once: true
+  name: Non-Controlling Interest
+  description: Equity attributable to minority owners of partially-owned subsidiaries.
+  account_type: Equity
+  fallback_type: Equity
+  required: false
+  category: Consolidation
+  sequence: 220
+
+- data_type: AccountRole
+  identifier: nci_share_of_profit
+  apply_once: true
+  name: NCI Share of Profit
+  description: Equity account taking the minority owners' share of a partly-owned subsidiary's profit for the period, out of the owners' share.
+  account_type: Equity
+  fallback_type: Equity
+  required: false
+  category: Consolidation
+  sequence: 225
+
+- data_type: AccountRole
+  identifier: intercompany_difference
+  apply_once: true
+  name: Intercompany Elimination Difference
+  description: Absorbs the residual when intercompany balances don't fully agree between entities.
+  account_type: Equity
+  fallback_type: Equity
+  required: false
+  category: Consolidation
+  sequence: 230
+
+- data_type: AccountRole
+  identifier: investment_in_associates
+  apply_once: true
+  name: Investment in Associates
+  description: Carrying value of equity-method investments (associates and joint ventures).
+  account_type: Non-Current Assets
+  fallback_type: Non-Current Assets
+  required: false
+  category: Consolidation
+  sequence: 240
+
+- data_type: AccountRole
+  identifier: share_of_associate_profit
+  apply_once: true
+  name: Share of Associate Profit
+  description: The group's share of post-acquisition profit of equity-method investees.
+  account_type: Other Income
+  fallback_type: Other Income
+  required: false
+  category: Consolidation
+  sequence: 250

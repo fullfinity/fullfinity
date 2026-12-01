@@ -1,0 +1,52 @@
+{# A folder shared with the signed-in contact: its files to download, and an upload form when
+   the folder accepts uploads (DocumentsPortalController.portal_shared_folder). #}
+<div data-anchor="documents_portal_header" class="portal-list-header">
+  <h1 class="portal-title"><i class="bi {{ current_template.icon or 'bi-folder2-open' }}" style="opacity: 0.5; margin-right: 0.5rem;"></i>{{ folder.name }}</h1>
+  <div data-anchor="documents_portal_tools" class="portal-list-tools">
+    <a href="/portal/{{ current_template.identifier }}" class="portal-btn portal-btn-secondary">
+      <i class="bi bi-arrow-left"></i> {{ current_template.name }}
+    </a>
+  </div>
+</div>
+
+{% if can_upload %}
+<div data-anchor="documents_portal_upload" class="portal-card">
+  <form method="POST" action="{{ upload_url }}" enctype="multipart/form-data" class="portal-form">
+    <label data-anchor="documents_form_label" for="documents-portal-file" class="form-label"><strong>{{ t('Upload a file') }}</strong></label>
+    <input id="documents-portal-file" type="file" name="file" class="form-control" required>
+    {% if max_upload_mb %}<p class="portal-subtitle">{{ t('Files up to {limit} MB.', limit=max_upload_mb) }}</p>{% endif %}
+    <p data-anchor="documents_p" style="margin-top: 0.75rem;"><button type="submit" class="portal-btn portal-btn-primary"><i class="bi bi-upload"></i> {{ t('Upload') }}</button></p>
+  </form>
+</div>
+{% endif %}
+
+{% if files %}
+<div data-anchor="documents_portal_files" class="portal-list-card">
+  <div data-anchor="documents_portal_table_scroll" class="portal-table-scroll">
+  <table data-anchor="documents_portal_table" class="portal-table">
+    <thead data-anchor="documents_thead">
+      <tr data-anchor="documents_tr"><th>{{ t('Name') }}</th><th>{{ t('Updated') }}</th><th data-anchor="documents_th"></th></tr>
+    </thead>
+    <tbody data-anchor="documents_tbody">
+      {% for file in files %}
+      <tr data-anchor="documents_tr_2">
+        <td data-label="{{ t('Name') }}"><i class="bi {{ 'bi-link-45deg' if file.is_link else 'bi-file-earmark' }}" style="opacity: 0.5; margin-right: 0.375rem;"></i>{{ file.name }}</td>
+        <td data-label="{{ t('Updated') }}">{{ file.updated | portal_datetime('Date') }}</td>
+        <td data-anchor="documents_td" class="text-end">
+          <a href="{{ file.url }}" class="portal-view-btn"{% if file.is_link %} target="_blank" rel="noopener"{% endif %}>{{ t('Open') if file.is_link else t('Download') }}</a>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% else %}
+<div data-anchor="documents_portal_empty" class="portal-card portal-card-flush">
+  <div data-anchor="documents_portal_empty_2" class="portal-empty">
+    <div data-anchor="documents_portal_empty_icon" class="portal-empty-icon"><i class="bi bi-folder2-open"></i></div>
+    <p class="portal-empty-title">{{ t('This folder is empty') }}</p>
+    {% if can_upload %}<p class="portal-empty-text">{{ t('Upload a file above to share it with us.') }}</p>{% endif %}
+  </div>
+</div>
+{% endif %}

@@ -1,0 +1,31 @@
+# schema_changes.yaml — this module's append-only, ordered ledger of sanctioned
+# breaking schema changes. Appended by `fullfinity-server resolve`. DO NOT
+# reorder entries or reuse/edit ids — ids are the replay clock, monotonic within this
+# module. Replayed by `-u all` against each DB's per-module high-water mark.
+changes:
+- id: 1
+  module: events
+  model: Event
+  action: complex
+  field: timezone
+  hook: fullfinity.modules.events.migrations:event_timezone_to_selection
+  fixture: fullfinity/modules/events/tests/test_schema_replay.py
+- id: 2
+  module: events
+  model: EventType
+  action: complex
+  field: default_timezone
+  hook: fullfinity.modules.events.migrations:event_type_timezone_to_selection
+  fixture: fullfinity/modules/events/tests/test_schema_replay.py
+- id: 3
+  module: events
+  model: EventCheckinWizard
+  action: remove_anchor
+  anchor: action_scan
+  rehome_to: null
+- id: 4
+  module: events
+  model: EventRegisterWizard
+  action: remove_anchor
+  anchor: action_register
+  rehome_to: null

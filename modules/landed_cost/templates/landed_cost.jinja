@@ -1,0 +1,164 @@
+<!-- Document Header -->
+<div class="d-flex justify-content-between align-items-start mb-4" data-anchor="lc_header">
+  <div data-anchor="landed_cost_div">
+    <h1 class="h1 mb-1">{{ t('Landed Cost') }}</h1>
+    <p class="h5 mb-0"># {{ name }}</p>
+  </div>
+  <div data-anchor="landed_cost_div_2" class="text-end">
+    {% if name %}
+    <img data-anchor="landed_cost_img" src="{{ name | barcode('code128') }}" style="height: 14mm; max-width: 60mm; object-fit: contain;" alt="{{ name }}">
+    <div class="small text-muted mb-1" style="letter-spacing: 1px;">{{ name }}</div>
+    {% endif %}
+    <table style="margin-left: auto;" data-anchor="lc_meta">
+      {% if state %}
+      <tr data-anchor="landed_cost_tr">
+        <td class="text-muted pe-3">{{ t('Status') }}:</td>
+        <td data-anchor="landed_cost_td" class="fw-semibold text-end">
+          <span class="badge {% if state == 'Posted' %}bg-success{% elif state == 'Cancelled' %}bg-danger{% else %}bg-secondary{% endif %}">{{ state }}</span>
+        </td>
+      </tr>
+      {% endif %}
+      {% if date %}
+      <tr data-anchor="landed_cost_tr_2">
+        <td class="text-muted pe-3">{{ t('Date') }}:</td>
+        <td class="fw-semibold text-end">{{ date | date }}</td>
+      </tr>
+      {% endif %}
+    </table>
+  </div>
+</div>
+
+<!-- Summary Panel -->
+<div class="d-flex gap-5 mb-4" data-anchor="lc_summary">
+  <div style="flex: 1;" data-anchor="lc_target_receipts">
+    <h6 class="section-heading">{{ t('Target Receipts') }}</h6>
+    {% if transfers %}
+    {% for transfer in transfers %}
+    <p class="small mb-1 fw-semibold">{{ transfer.display_name }}</p>
+    {% endfor %}
+    {% else %}
+    <p class="small text-muted mb-0">{{ t('No receipts linked') }}</p>
+    {% endif %}
+    {% set methods = cost_lines | map(attribute='split_method') | select | list | unique | list %}
+    {% if methods %}
+    <dl data-anchor="landed_cost_p" class="field small mb-0 mt-2"><dt>{{ t('Allocation Method') }}</dt><dd>{{ methods | join(', ') }}</dd></dl>
+    {% endif %}
+  </div>
+  <div data-anchor="landed_cost_div_3" style="flex: 1;">
+    <h6 class="section-heading">{{ t('Accounting') }}</h6>
+    {% if company and company.display_name %}<dl data-anchor="landed_cost_p_2" class="field small mb-1"><dt>{{ t('Company') }}</dt><dd>{{ company.display_name }}</dd></dl>{% endif %}
+    {% if currency and currency.display_name %}<dl data-anchor="landed_cost_p_3" class="field small mb-1"><dt>{{ t('Currency') }}</dt><dd>{{ currency.display_name }}</dd></dl>{% endif %}
+    {% if journal and journal.display_name %}<dl data-anchor="landed_cost_p_4" class="field small mb-1"><dt>{{ t('Journal') }}</dt><dd>{{ journal.display_name }}</dd></dl>{% endif %}
+    {% if journal_entry and journal_entry.display_name %}<dl data-anchor="landed_cost_p_5" class="field small mb-1"><dt>{{ t('Journal Entry') }}</dt><dd>{{ journal_entry.display_name }}</dd></dl>{% endif %}
+    {% if vendor_bill and vendor_bill.display_name %}<dl data-anchor="landed_cost_p_6" class="field small mb-0"><dt>{{ t('Vendor Bill') }}</dt><dd>{{ vendor_bill.display_name }}</dd></dl>{% endif %}
+  </div>
+</div>
+
+<!-- Cost Lines -->
+<h6 class="section-heading" data-anchor="lc_costs_heading">{{ t('Additional Costs') }}</h6>
+<table class="table table-striped" data-anchor="lc_costs_table">
+  <thead data-anchor="landed_cost_thead">
+    <tr data-anchor="lc_costs_head">
+      <th style="width: 5%;" data-anchor="lc_col_cost_seq">#</th>
+      <th style="width: 37%;" data-anchor="lc_col_cost_charge">{{ t('Charge') }}</th>
+      <th style="width: 28%;" data-anchor="lc_col_cost_account">{{ t('Account') }}</th>
+      <th class="text-center" style="width: 15%;" data-anchor="lc_col_cost_split">{{ t('Split Method') }}</th>
+      <th class="text-end" style="width: 15%;" data-anchor="lc_col_cost_amount">{{ t('Amount') }}</th>
+    </tr>
+  </thead>
+  <tbody data-anchor="lc_costs_body">
+    {% if cost_lines %}
+    {% for line in cost_lines %}
+    <tr data-anchor="landed_cost_tr_3">
+      <td class="text-center">{{ loop.index }}</td>
+      <td data-anchor="landed_cost_td_2">
+        <span class="fw-semibold">{% if line.product and line.product.display_name %}{{ line.product.display_name }}{% elif line.description %}{{ line.description }}{% else %}-{% endif %}</span>
+        {% if line.product and line.product.display_name and line.description %}<br><small class="text-muted">{{ line.description }}</small>{% endif %}
+      </td>
+      <td class="small">{% if line.account and line.account.display_name %}{{ line.account.display_name }}{% else %}-{% endif %}</td>
+      <td class="text-center">{{ line.split_method or '-' }}</td>
+      <td class="text-end">{{ line.amount | money }}</td>
+    </tr>
+    {% endfor %}
+    {% else %}
+    <tr data-anchor="landed_cost_tr_4"><td colspan="5" class="text-center text-muted p-4">{{ t('No cost lines') }}</td></tr>
+    {% endif %}
+  </tbody>
+  <tfoot data-anchor="landed_cost_tfoot">
+    <tr data-anchor="lc_costs_total">
+      <td colspan="4" class="text-end fw-bold pt-2 border-top border-2" data-anchor="lc_costs_total_label">{{ t('Total Additional Cost') }}</td>
+      <td class="text-end fw-bold pt-2 border-top border-2" data-anchor="lc_costs_total_amount">{{ amount_total | money }}</td>
+    </tr>
+  </tfoot>
+</table>
+
+<!-- Valuation Adjustments -->
+<h6 class="section-heading mt-4" data-anchor="lc_valuation_heading">{{ t('Valuation Adjustments') }}</h6>
+<table class="table table-striped" data-anchor="lc_valuation_table">
+  <thead data-anchor="landed_cost_thead_2">
+    <tr data-anchor="lc_valuation_head">
+      <th style="width: 26%;" data-anchor="lc_col_val_product">{{ t('Product') }}</th>
+      <th style="width: 22%;" data-anchor="lc_col_val_receipt">{{ t('Receipt') }}</th>
+      <th class="text-end" style="width: 10%;" data-anchor="lc_col_val_qty">{{ t('Quantity') }}</th>
+      <th class="text-end" style="width: 14%;" data-anchor="lc_col_val_orig">{{ t('Original Cost') }}</th>
+      <th class="text-end" style="width: 14%;" data-anchor="lc_col_val_added">{{ t('Added Cost') }}</th>
+      <th class="text-end" style="width: 14%;" data-anchor="lc_col_val_new">{{ t('New Unit Cost') }}</th>
+    </tr>
+  </thead>
+  <tbody data-anchor="lc_valuation_body">
+    {% set allocs = allocations | selectattr('product_variant') | list %}
+    {% if allocs %}
+    {% for product_name, prod_rows in allocs | groupby('product_variant.display_name') %}
+    {% for receipt_name, base_rows in prod_rows | groupby('transfer.display_name') %}
+    {% set first_row = base_rows | first %}
+    {% set qty = first_row.quantity or 0 %}
+    {% set orig = first_row.prev_value or 0 %}
+    {% set added = base_rows | sum(attribute='additional_cost') %}
+    {% set new_total = orig + added %}
+    <tr data-anchor="landed_cost_tr_5">
+      <td class="fw-semibold">{{ product_name or '-' }}</td>
+      <td class="small">{{ receipt_name or '-' }}</td>
+      <td class="text-end">{{ qty | number }}</td>
+      <td class="text-end">{{ orig | money }}</td>
+      <td class="text-end fw-semibold">{{ added | money }}</td>
+      <td class="text-end">{% if qty %}{{ (new_total / qty) | money }}{% else %}-{% endif %}</td>
+    </tr>
+    {% endfor %}
+    {% endfor %}
+    <tr data-anchor="lc_valuation_total">
+      <td colspan="4" class="text-end fw-bold pt-2 border-top border-2" data-anchor="lc_valuation_total_label">{{ t('Total Capitalized') }}</td>
+      <td class="text-end fw-bold pt-2 border-top border-2" data-anchor="lc_valuation_total_amount">{{ (allocs | sum(attribute='additional_cost')) | money }}</td>
+      <td data-anchor="landed_cost_td_3" class="border-top border-2"></td>
+    </tr>
+    {% else %}
+    <tr data-anchor="landed_cost_tr_6"><td colspan="6" class="text-center text-muted p-4">{{ t('No valuation adjustments — recompute or validate to allocate costs across received goods.') }}</td></tr>
+    {% endif %}
+  </tbody>
+</table>
+
+<!-- Detailed Allocation Breakdown -->
+{% if allocs %}
+<h6 class="section-heading mt-4" data-anchor="lc_alloc_heading">{{ t('Allocation Detail') }}</h6>
+<table class="table table-striped small" data-anchor="lc_alloc_table">
+  <thead data-anchor="landed_cost_thead_3">
+    <tr data-anchor="lc_alloc_head">
+      <th style="width: 26%;" data-anchor="lc_col_alloc_charge">{{ t('Charge') }}</th>
+      <th style="width: 26%;" data-anchor="lc_col_alloc_product">{{ t('Product') }}</th>
+      <th style="width: 22%;" data-anchor="lc_col_alloc_receipt">{{ t('Receipt') }}</th>
+      <th class="text-end" style="width: 12%;" data-anchor="lc_col_alloc_qty">{{ t('Quantity') }}</th>
+      <th class="text-end" style="width: 14%;" data-anchor="lc_col_alloc_added">{{ t('Added Cost') }}</th>
+    </tr>
+  </thead>
+  <tbody data-anchor="lc_alloc_body">
+    {% for alloc in allocs %}
+    <tr data-anchor="landed_cost_tr_7">
+      <td>{% if alloc.cost_line and alloc.cost_line.display_name %}{{ alloc.cost_line.display_name }}{% else %}-{% endif %}</td>
+      <td>{% if alloc.product_variant and alloc.product_variant.display_name %}{{ alloc.product_variant.display_name }}{% else %}-{% endif %}</td>
+      <td>{% if alloc.transfer and alloc.transfer.display_name %}{{ alloc.transfer.display_name }}{% else %}-{% endif %}</td>
+      <td class="text-end">{{ (alloc.quantity or 0) | number }}</td>
+      <td class="text-end">{{ alloc.additional_cost | money }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}

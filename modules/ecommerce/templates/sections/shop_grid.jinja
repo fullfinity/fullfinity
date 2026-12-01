@@ -1,0 +1,682 @@
+{# Shop Grid — the shop page's dynamic core section. This is a locked WebsiteSectionTemplate
+   placed on the "Shop Page" storefront template. It renders the live product catalog (sidebar
+   filters + grid + pagination) and reads the same route context as before, plus a `settings`
+   dict from the page builder: columns - products per row on desktop (2–5); show_breadcrumb -
+   show the Home / Shop breadcrumb + heading; show_filters - show the sidebar at all (master
+   switch); show_categories / show_price_filter / show_attribute_filters / show_rating_filter -
+   per-facet toggles within the sidebar (only apply when show_filters); show_search - show the
+   search box in the topbar; show_sort - show the sort dropdown; promo_enabled - inject a promo
+   card into the grid; promo_after - insert the promo after every N products; promo_heading /
+   promo_text / promo_image / promo_link - promo content.
+
+   Route context (unchanged): products, categories, current_category, search_term, current_sort,
+   website, pagination, currency_symbol, base_url, build_qs, facets, active_attr_filters,
+   active_filter_labels, min_rating, price_range, is_internal_user, is_authenticated,
+   product_price_display, show_prices, sign_in_url, total_product_count.
+
+   The facet sidebar is authored ONCE, as a macro, and called twice — desktop aside and mobile
+   offcanvas. It used to be copy-pasted, and the copies had already drifted: the mobile one had
+   lost the per-child product counts. #}
+{# --- Product card ---------------------------------------------------------------
+   Defined locally. A section template is a row in the database rendered on its own, so
+   it cannot import from another template; the markup lives wherever it is used.
+   Keep this block in step with the copy in the other product-grid sections. #}
+{% macro stars(value, size=14) %}
+<span class="shop-stars" style="--star-size: {{ size }}px" aria-hidden="true">
+  {%- for i in range(1, 6) %}
+  <svg viewBox="0 0 24 24" width="{{ size }}" height="{{ size }}"
+       class="{% if value >= i - 0.25 %}is-full{% elif value >= i - 0.75 %}is-half{% else %}is-empty{% endif %}"
+       fill="currentColor">
+    {%- if value >= i - 0.25 %}
+    <path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.9L12 17.8 5.8 21l1.2-6.9-5-4.9 6.9-1z"/>
+    {%- elif value >= i - 0.75 %}
+    <defs><linearGradient id="half{{ i }}-{{ size }}"><stop offset="50%" stop-color="currentColor"/><stop offset="50%" stop-color="transparent"/></linearGradient></defs>
+    <path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.9L12 17.8 5.8 21l1.2-6.9-5-4.9 6.9-1z"
+          fill="url(#half{{ i }}-{{ size }})" stroke="currentColor" stroke-width="1.5"/>
+    {%- else %}
+    <path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.9L12 17.8 5.8 21l1.2-6.9-5-4.9 6.9-1z"
+          fill="none" stroke="currentColor" stroke-width="1.5"/>
+    {%- endif %}
+  </svg>
+  {%- endfor %}
+</span>
+{% endmacro %}
+
+
+{# The price a card shows: the figure, plus what it was reduced FROM when it was reduced.
+
+   `price` is card_price_range's dict. `discounted` is decided server-side at the currency's
+   own precision, so this never strikes through a figure that renders identically to the one
+   beside it. #}
+{# `currency` is passed in and handed to `money` EXPLICITLY rather than left to the filter's
+   context lookup. `money` is a @pass_context filter that falls back to `context.get("currency")`,
+   and a macro does not resolve that the way a template body does — the symbol silently
+   disappeared and every card rendered a bare "450.00". An explicit argument cannot be lost. #}
+{% macro price_pair(price, show_prices=True, sign_in_url='', size='', currency=None) %}
+{%- if not show_prices %}
+<a class="price-locked{% if size == 'lg' %} price-locked-lg{% endif %}" href="{{ sign_in_url }}">
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+  {{ t('Sign in to see price') }}
+</a>
+{%- elif price %}
+<span class="product-price{% if size == 'lg' %} product-price-lg{% endif %}">
+  {%- if price.varies %}<span class="product-price-from">{{ t('From') }}</span> {% endif -%}
+  {{ price['from'] | money(currency) }}
+</span>
+{%- if price.discounted %}
+<span class="product-price-original">{{ price.list_from | money(currency) }}</span>
+{%- endif %}
+{%- endif %}
+{% endmacro %}
+
+
+{# The saving as a percentage, for the badge over the image. Only ever called behind
+   `price.discounted`, so it cannot render "-0%". #}
+{% macro discount_pct(price) -%}
+{{ (((price.list_from - price['from']) / price.list_from) * 100) | round | int }}
+{%- endmacro %}
+
+
+{# The card.
+
+   `price`         card_price_range dict, or None when prices are withheld
+   `quick_add`     render the add-to-cart affordance over the image
+   `show_rating`   storefront-level setting, not a per-card decision
+   `is_internal`   staff previewing unpublished products get the marker badge #}
+{# `alt_image` is passed IN rather than read off the product. `additional_images` is a relation,
+   and a template that touches an unfetched one either raises or silently reads as empty — the
+   grid query prefetches `variants` and nothing else. Making it a parameter means the hover
+   swap appears exactly where a caller has actually loaded the data, and a caller that hasn't
+   simply gets a card with one image. #}
+{# `image_sizes` is the CSS width the card occupies, handed to the browser so it can pick a
+   candidate from the srcset. It MUST be passed by any caller whose layout differs from the
+   shop grid (a carousel, a two-up block): with no `sizes` the browser assumes the image
+   fills the viewport and always takes the largest candidate, which is worse than shipping
+   no srcset at all. The default describes the grid — 2 up on phones, 3 on tablets, 4 on
+   desktop. #}
+{% macro product_card(product, price=None, show_prices=True, sign_in_url='',
+                      show_rating=False, quick_add=False, is_internal=False,
+                      currency_symbol='', alt_image=None, quick_add_variant=None, currency=None,
+                      image_sizes='(max-width: 767px) 50vw, (max-width: 1023px) 33vw, 25vw') %}
+{% set url = '/shop/product/' ~ (product.website_slug or product.id) %}
+{# An <article>, NOT an <a>. The card holds a wishlist button, a quick-add control and — when
+   prices are withheld — a sign-in link, and none of those may legally sit inside an anchor.
+   The parser does not merely warn: it closes the outer <a> at the first nested interactive
+   element, so one card became three sibling fragments and the grid dealt them into separate
+   cells. Twelve products rendered as thirty-six broken cards.
+   The whole image stays clickable via a stretched overlay link, and the name is a real link,
+   so nothing is lost — the controls simply sit above it. #}
+<article class="product-card">
+  <div class="product-card-image">
+    {% if product.image %}
+    {# A card renders at roughly 240 CSS px, so the `src` fallback asks for the 512 rendition
+       (2x density) rather than the source image — product photography is routinely 2000px
+       wide, i.e. two orders of magnitude more bytes than the slot displays. The srcset lets
+       a phone take 256 and a 3x screen take 1024. #}
+    <img src="{{ product.image|image(512) }}"
+         srcset="{{ product.image|image_srcset(256, 512, 1024) }}"
+         sizes="{{ image_sizes }}"
+         alt="{{ t(product.name) }}" loading="lazy" decoding="async">
+      {%- if alt_image %}
+      <img class="product-card-img-alt"
+           src="{{ alt_image|image(512) }}"
+           srcset="{{ alt_image|image_srcset(256, 512, 1024) }}"
+           sizes="{{ image_sizes }}"
+           alt="" loading="lazy" decoding="async" aria-hidden="true">
+      {%- endif %}
+    {% else %}
+    <div class="product-card-placeholder">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+    </div>
+    {% endif %}
+
+    {# Covers the image only. `tabindex="-1"` and `aria-hidden` keep it out of the tab order and
+       off a screen reader, which reach the product through the name link below instead of
+       hearing the same destination twice. #}
+    <a class="product-card-link" href="{{ url }}" tabindex="-1" aria-hidden="true"></a>
+
+    <div class="product-badges">
+      {% if is_internal and not product.website_published %}
+      <span class="product-badge product-badge-unpublished">{{ t('Not Published') }}</span>
+      {% else %}
+        {% if show_prices and price and price.discounted %}
+        <span class="product-badge product-badge-sale">{{ t('Save {percent}%', percent=discount_pct(price)) }}</span>
+        {% endif %}
+        {% if product.is_new %}
+        <span class="product-badge product-badge-new">{{ t('New') }}</span>
+        {% endif %}
+        {% if product.is_bestseller %}
+        <span class="product-badge product-badge-bestseller">{{ t('Best Seller') }}</span>
+        {% endif %}
+      {% endif %}
+    </div>
+
+    <div class="product-card-actions">
+      <div data-component="WishlistButton" data-props='{"productId": {{ product.id }}}'></div>
+    </div>
+
+    {% if quick_add and show_prices %}
+    {# Adds straight from the grid when the product offers no choice. `quick_add_variant` is
+       the route's judgement of that — a product with a size, a colour or a configurator sends
+       the shopper to the page instead, because silently adding one variant puts something
+       nobody picked into the basket. #}
+    <div class="product-card-quickadd">
+      <div data-component="QuickAdd"
+           data-props='{"variantId": {{ quick_add_variant or 'null' }}, "url": "{{ url }}"}'>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="product-card-body">
+    <h3 class="product-card-name"><a href="{{ url }}">{{ t(product.name) }}</a></h3>
+    {% if product.website_short_description %}
+    <p class="product-card-desc">{{ t(product.website_short_description) }}</p>
+    {% endif %}
+    {% if show_rating and product.avg_rating %}
+    <div class="product-card-rating">
+      {{ stars(product.avg_rating, 13) }}
+      {%- if product.review_count %}
+      <span class="shop-checkbox-count">({{ product.review_count }})</span>
+      {%- endif %}
+    </div>
+    {% endif %}
+    <div class="product-card-price-row">
+      {{ price_pair(price, show_prices=show_prices, sign_in_url=sign_in_url, currency=currency) }}
+    </div>
+  </div>
+</article>
+{% endmacro %}
+
+{% set cols = (settings.get('columns', 4) | int) or 4 %}
+{% set show_breadcrumb = settings.get('show_breadcrumb', True) %}
+{% set show_filters = settings.get('show_filters', True) %}
+{# Per-facet sidebar toggles — only meaningful when the sidebar (show_filters) is on. #}
+{% set show_categories = settings.get('show_categories', True) %}
+{% set show_price_filter = settings.get('show_price_filter', True) %}
+{% set show_attribute_filters = settings.get('show_attribute_filters', True) %}
+{% set show_rating_filter = settings.get('show_rating_filter', True) %}
+{% set show_search = settings.get('show_search', True) %}
+{% set show_sort = settings.get('show_sort', True) %}
+{% set promo_after = settings.get('promo_after', 0) | int %}
+{% set promo_enabled = settings.get('promo_enabled', False) and promo_after > 0 %}
+{% set prices_shown = show_prices is not defined or show_prices %}
+
+{# Count active filters for the mobile badge #}
+{% set active_filter_count = namespace(n=0) %}
+{% if search_term %}{% set active_filter_count.n = active_filter_count.n + 1 %}{% endif %}
+{% if current_category %}{% set active_filter_count.n = active_filter_count.n + 1 %}{% endif %}
+{% if price_range.current_min is not none or price_range.current_max is not none %}{% set active_filter_count.n = active_filter_count.n + 1 %}{% endif %}
+{% if min_rating %}{% set active_filter_count.n = active_filter_count.n + 1 %}{% endif %}
+{% for _aid, _vids in active_attr_filters.items() %}{% set active_filter_count.n = active_filter_count.n + 1 %}{% endfor %}
+
+
+{# ============================================================================
+   The facet sidebar, authored once.
+   `idp` prefixes the <details> ids so the desktop and mobile copies don't collide.
+   ============================================================================ #}
+{% macro facet_panel(idp) %}
+
+  {% if show_categories and categories %}
+  <div class="shop-sidebar-section">
+    <div class="shop-sidebar-title">{{ t('Categories') }}</div>
+    <ul class="shop-category-tree">
+      <li>
+        <a href="/shop" class="{% if not current_category %}active{% endif %}">
+          <span>{{ t('All Products') }}</span>
+          {% if total_product_count %}<span class="shop-category-count">{{ total_product_count }}</span>{% endif %}
+        </a>
+      </li>
+      {% for cat in categories %}
+      <li>
+        <a href="/shop/category/{{ cat.slug }}"
+           class="{% if current_category and current_category.id == cat.id %}active{% endif %}">
+          <span>{{ t(cat.name) }}</span>
+          {% if cat.product_count %}<span class="shop-category-count">{{ cat.product_count }}</span>{% endif %}
+        </a>
+        {% if cat.children %}
+        <ul class="shop-category-children">
+          {% for child in cat.children %}
+          <li>
+            <a href="/shop/category/{{ child.slug }}"
+               class="{% if current_category and current_category.id == child.id %}active{% endif %}">
+              <span>{{ t(child.name) }}</span>
+              {% if child.product_count %}<span class="shop-category-count">{{ child.product_count }}</span>{% endif %}
+            </a>
+          </li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+
+  {% if show_price_filter and price_range.min < price_range.max %}
+  {% set price_filtered = price_range.current_min is not none or price_range.current_max is not none %}
+  <details class="shop-sidebar-section shop-facet" id="{{ idp }}-price" {% if price_filtered %}open{% endif %}>
+    <summary>{{ t('Price') }}</summary>
+    <div data-component="PriceRangeSlider"
+         data-props='{"min": {{ price_range.min }}, "max": {{ price_range.max }}, "currentMin": {{ price_range.current_min if price_range.current_min is not none else 'null' }}, "currentMax": {{ price_range.current_max if price_range.current_max is not none else 'null' }}, "currencySymbol": "{{ currency_symbol }}", "baseUrl": "{{ base_url }}", "queryString": "{{ build_qs(min_price='', max_price='', page='') }}"}'>
+    </div>
+  </details>
+  {% endif %}
+
+  {% if show_attribute_filters %}
+  {# Attribute facets collapse. The old sidebar rendered every one expanded — seventeen
+     sections on the demo catalogue, most matching a single product — which pushed the
+     products themselves below the fold.
+
+     Exactly one rule decides what starts open: a facet this visitor has already filtered on,
+     so their own selection is never hidden behind a closed summary. An earlier version also
+     opened "the first two" to make the mechanism discoverable, which just made two facets
+     behave differently from the rest for no reason a shopper could see. #}
+  {% for attr_id, attr in facets.items() %}
+  {% set is_filtered = attr_id in active_attr_filters %}
+  <details class="shop-sidebar-section shop-facet" id="{{ idp }}-attr-{{ attr_id }}"
+           {% if is_filtered %}open{% endif %}>
+    <summary>
+      {{ t(attr.name) }}
+      {%- if is_filtered %} <span class="shop-filter-badge">{{ active_attr_filters[attr_id] | length }}</span>{% endif %}
+    </summary>
+    {% if attr.display_type == 'Color' %}
+    <div class="shop-color-swatches">
+      {% for val in attr["values"] %}
+      {% set is_active = attr_id in active_attr_filters and val.id in active_attr_filters[attr_id] %}
+      {% if is_active %}
+        {% set remaining = active_attr_filters[attr_id] | reject("equalto", val.id) | list %}
+        {% set new_val = (remaining | join(",")) if remaining else "" %}
+      {% else %}
+        {% set new_val = ((active_attr_filters[attr_id] + [val.id]) | join(",")) if attr_id in active_attr_filters else (val.id | string) %}
+      {% endif %}
+      <a href="{{ base_url }}{{ build_qs(page='', **{'attr_' ~ attr_id: new_val}) }}"
+         class="shop-color-swatch{% if is_active %} active{% endif %}"
+         style="background-color: {{ val.html_color or '#ccc' }}"
+         title="{{ t(val.name) }}"
+         aria-label="{{ t(val.name) }}"></a>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="shop-checkbox-list">
+      {% for val in attr["values"] %}
+      {% set is_active = attr_id in active_attr_filters and val.id in active_attr_filters[attr_id] %}
+      {% if is_active %}
+        {% set remaining = active_attr_filters[attr_id] | reject("equalto", val.id) | list %}
+        {% set new_val = (remaining | join(",")) if remaining else "" %}
+      {% else %}
+        {% set new_val = ((active_attr_filters[attr_id] + [val.id]) | join(",")) if attr_id in active_attr_filters else (val.id | string) %}
+      {% endif %}
+      <a href="{{ base_url }}{{ build_qs(page='', **{'attr_' ~ attr_id: new_val}) }}"
+         class="shop-checkbox{% if is_active %} checked{% endif %}">
+        <span class="shop-checkbox-box">
+          {% if is_active %}
+          <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+          {% endif %}
+        </span>
+        <span class="shop-checkbox-label">{{ t(val.name) }}</span>
+        <span class="shop-checkbox-count">{{ val.count }}</span>
+      </a>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </details>
+  {% endfor %}
+  {% endif %}
+
+  {% if show_rating_filter and website.show_product_ratings %}
+  <details class="shop-sidebar-section shop-facet" id="{{ idp }}-rating" {% if min_rating %}open{% endif %}>
+    <summary>{{ t('Rating') }}</summary>
+    <div class="shop-rating-filter">
+      {% for n in [4, 3, 2, 1] %}
+      <a href="{{ base_url }}{{ build_qs(page='', rating=n if min_rating != n|string else '') }}"
+         class="shop-rating-row{% if min_rating == n|string %} active{% endif %}">
+        {{ stars(n, 13) }}
+        <span class="shop-rating-label">{{ t('& up') }}</span>
+      </a>
+      {% endfor %}
+    </div>
+  </details>
+  {% endif %}
+
+{% endmacro %}
+
+
+{# The trail as DATA. This is what a search engine reads for the breadcrumb shown under a
+   result, so removing the visible one on the plain index costs nothing here. #}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    { "@type": "ListItem", "position": 1, "name": {{ t('Home') | tojson }}, "item": {{ ((seo_base_url or '') ~ '/') | tojson }} },
+    { "@type": "ListItem", "position": 2, "name": {{ t('Shop') | tojson }}, "item": {{ ((seo_base_url or '') ~ '/shop') | tojson }} }{% if current_category %},
+    { "@type": "ListItem", "position": 3, "name": {{ t(current_category.name) | tojson }}, "item": {{ ((seo_base_url or '') ~ '/shop/category/' ~ current_category.slug) | tojson }} }{% endif %}
+  ]
+}
+</script>
+
+{% if show_breadcrumb and (current_category or search_term) %}
+{# The heading block earns its place only when there is somewhere to be.
+
+   On /shop it said nothing a shopper could not see — a large "Shop" over a grid of products,
+   above a breadcrumb whose single working link is Home, which the logo already is. It cost
+   about 150px before the first product and pushed the catalogue below the fold.
+
+   On a category or a search it does real work: the trail says where you are and gets you back
+   up a level, and the heading carries the category's own name and description. So the block is
+   kept for those and the plain index gets a compact heading in the toolbar instead.
+
+   The SEO is NOT lost with the visible trail — search engines read the BreadcrumbList below,
+   which costs no pixels, and the <h1> still exists either way. #}
+<div class="shop-header">
+  <div class="container">
+    <ul class="shop-breadcrumb">
+      <li><a href="/">{{ t('Home') }}</a></li>
+      <li><a href="/shop">{{ t('Shop') }}</a></li>
+      {% if current_category and current_category.parent %}
+      <li><a href="/shop/category/{{ current_category.parent.slug }}">{{ t(current_category.parent.name) }}</a></li>
+      {% endif %}
+      {% if current_category %}
+      <li class="active">{{ t(current_category.name) }}</li>
+      {% endif %}
+    </ul>
+    <h1>
+      {% if search_term %}
+        {{ t('Results for "{term}"', term=search_term) }}
+      {% else %}
+        {{ t(current_category.name) }}
+      {% endif %}
+    </h1>
+    {% if current_category and current_category.description %}
+    <p class="shop-subtitle">{{ current_category.description }}</p>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+
+<div class="container">
+  <div class="shop-catalog-layout{% if not show_filters %} no-sidebar{% endif %}">
+
+    {% if show_filters %}
+    <aside class="shop-sidebar ff-sticky">
+      {{ facet_panel('d') }}
+    </aside>
+    {% endif %}
+
+    <div class="shop-main">
+
+      <div class="shop-topbar">
+        <div class="shop-topbar-left">
+          {% if show_filters %}
+          <button type="button" class="shop-mobile-filter-btn" data-shop-filters-open
+                  aria-controls="shopMobileOverlay" aria-expanded="false">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" x2="4" y1="21" y2="14"/><line x1="4" x2="4" y1="10" y2="3"/><line x1="12" x2="12" y1="21" y2="12"/><line x1="12" x2="12" y1="8" y2="3"/><line x1="20" x2="20" y1="21" y2="16"/><line x1="20" x2="20" y1="12" y2="3"/><line x1="2" x2="6" y1="14" y2="14"/><line x1="10" x2="14" y1="8" y2="8"/><line x1="18" x2="22" y1="16" y2="16"/></svg>
+            {{ t('Filters') }}
+            {% if active_filter_count.n > 0 %}
+            <span class="shop-filter-badge">{{ active_filter_count.n }}</span>
+            {% endif %}
+          </button>
+          {% endif %}
+
+          {# Whole strings per plural form. This used to be `t('product')` with a literal 's'
+             appended in the template, which glues an English plural onto a translated noun —
+             Arabic rendered "منتجs" — and never presented the plural form to the translator
+             at all. #}
+          {% if not (current_category or search_term) %}
+          <h1 class="shop-inline-title">{{ t('Shop') }}</h1>
+          {% endif %}
+          <span class="shop-result-count" data-shop-count>
+            {%- if pagination.total_products == 1 -%}
+              {{ t('1 product') }}
+            {%- else -%}
+              {{ t('{count} products', count=pagination.total_products) }}
+            {%- endif -%}
+          </span>
+
+          {% if active_filter_count.n > 0 %}
+          <div class="shop-active-filters">
+            {% if search_term %}
+            <a href="{{ base_url }}{{ build_qs(search='', page='') }}" class="shop-filter-chip">
+              "{{ search_term }}"
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+            </a>
+            {% endif %}
+            {% if current_category %}
+            <a href="/shop{{ build_qs(page='') }}" class="shop-filter-chip">
+              {{ t(current_category.name) }}
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+            </a>
+            {% endif %}
+            {% if price_range.current_min is not none or price_range.current_max is not none %}
+            <a href="{{ base_url }}{{ build_qs(min_price='', max_price='', page='') }}" class="shop-filter-chip">
+              {{ currency_symbol }}{{ price_range.current_min|default(price_range.min, true)|int }} - {{ currency_symbol }}{{ price_range.current_max|default(price_range.max, true)|int }}
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+            </a>
+            {% endif %}
+            {# Active attribute chips render from active_filter_labels (not facets), so they
+               stay visible and removable even when the current combination yields 0 results. #}
+            {% for attr_id, attr in active_filter_labels.items() %}
+              {% for val in attr["values"] %}
+                {% set remaining = active_attr_filters[attr_id] | reject("equalto", val.id) | list %}
+                <a href="{{ base_url }}{{ build_qs(page='', **{'attr_' ~ attr_id: remaining | join(',') if remaining else ''}) }}" class="shop-filter-chip">
+                  {{ t(attr.name) }}: {{ t(val.name) }}
+                  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                </a>
+              {% endfor %}
+            {% endfor %}
+            {% if min_rating %}
+            <a href="{{ base_url }}{{ build_qs(rating='', page='') }}" class="shop-filter-chip">
+              {{ t('{n}+ Stars', n=min_rating) }}
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+            </a>
+            {% endif %}
+            <a href="/shop" class="shop-clear-all">{{ t('Clear all') }}</a>
+          </div>
+          {% endif %}
+        </div>
+
+        {% if show_search or show_sort %}
+        <div class="shop-topbar-right">
+          {% if show_search %}
+          <form method="GET" action="/shop" class="shop-topbar-search">
+            {% if current_sort and current_sort != 'sequence' %}
+            <input type="hidden" name="sort" value="{{ current_sort }}">
+            {% endif %}
+            <div class="shop-search">
+              <svg class="shop-search-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              <input type="search" class="shop-control" name="search"
+                     placeholder="{{ t('Search products...') }}" value="{{ search_term or '' }}"
+                     aria-label="{{ t('Search products') }}">
+            </div>
+          </form>
+          {% endif %}
+          {% if show_sort %}
+          <span class="shop-select">
+            {# Each option's value is the URL that sort leads to; the enhancement in
+               components.js navigates on change. With no JS the control is inert rather
+               than wrong — the same orderings are reachable as ordinary URLs. #}
+            <select class="shop-control" data-shop-sort
+                    aria-label="{{ t('Sort products') }}">
+              <option value="{{ base_url }}{{ build_qs(sort='', page='') }}" {% if current_sort == 'sequence' %}selected{% endif %}>{{ t('Featured') }}</option>
+              <option value="{{ base_url }}{{ build_qs(sort='newest', page='') }}" {% if current_sort == 'newest' %}selected{% endif %}>{{ t('Newest') }}</option>
+              {# Sorting by a price the visitor may not see would rank the withheld figures
+                 for them; the route refuses these values too, so the option is not offered. #}
+              {% if prices_shown %}
+              <option value="{{ base_url }}{{ build_qs(sort='price_asc', page='') }}" {% if current_sort == 'price_asc' %}selected{% endif %}>{{ t('Price: Low to High') }}</option>
+              <option value="{{ base_url }}{{ build_qs(sort='price_desc', page='') }}" {% if current_sort == 'price_desc' %}selected{% endif %}>{{ t('Price: High to Low') }}</option>
+              {% endif %}
+              <option value="{{ base_url }}{{ build_qs(sort='name', page='') }}" {% if current_sort == 'name' %}selected{% endif %}>{{ t('Name') }}</option>
+              <option value="{{ base_url }}{{ build_qs(sort='rating', page='') }}" {% if current_sort == 'rating' %}selected{% endif %}>{{ t('Top Rated') }}</option>
+            </select>
+          </span>
+          {% endif %}
+        </div>
+        {% endif %}
+      </div>
+
+      {% if products %}
+      {# `data-shop-browse` marks the region the ShopBrowse island enhances: facet links become
+         in-place fetches that push history, and pagination becomes Load More. Without JS every
+         link and the numbered pager below still work exactly as they always did — the whole
+         catalogue stays navigable, which is why the enhancement is layered on top of working
+         markup rather than replacing it. #}
+      <div data-shop-browse data-total-pages="{{ pagination.total_pages }}" data-page="{{ pagination.page }}">
+        <div class="shop-grid" style="--shop-cols: {{ cols }}" data-shop-results>
+          {% for product in products %}
+            {{ product_card(
+                 product,
+                 price=(product_price_display or {}).get(product.id),
+                 show_prices=prices_shown,
+                 sign_in_url=sign_in_url or '',
+                 show_rating=website.show_product_ratings,
+                 currency=currency,
+                 quick_add=True,
+                 quick_add_variant=(quick_add_variants or {}).get(product.id),
+                 is_internal=is_internal_user,
+                 currency_symbol=currency_symbol) }}
+
+            {# Promo slot: inject a merchant-configured card into the grid every N products #}
+            {% if promo_enabled and not loop.last and loop.index % promo_after == 0 %}
+            <a href="{{ settings.get('promo_link') or '#' }}" class="product-promo-card{% if settings.get('promo_image') %} has-image{% endif %}"
+               {% if settings.get('promo_image') %}style="background-image: linear-gradient(rgba(0,0,0,0.35), rgba(0,0,0,0.45)), url('{{ settings.get('promo_image') }}')"{% endif %}>
+              <div class="product-promo-inner">
+                {% if settings.get('promo_heading') %}<h3 class="product-promo-heading">{{ settings.get('promo_heading') }}</h3>{% endif %}
+                {% if settings.get('promo_text') %}<p class="product-promo-text">{{ settings.get('promo_text') }}</p>{% endif %}
+              </div>
+            </a>
+            {% endif %}
+          {% endfor %}
+        </div>
+
+        {# The container is rendered whether or not there is anything to page through, because
+           it is a SWAP TARGET. Instant filtering replaces it in place; an element that drops out
+           of the markup the moment a filter narrows the result to one page leaves nothing to
+           replace when the filter is cleared again, and the pager stayed gone for the rest of
+           the session. Present-and-empty is swappable; absent is not. #}
+        <nav class="shop-pagination{% if pagination.total_pages <= 1 %} is-empty{% endif %}"
+             aria-label="{{ t('Shop pagination') }}" data-shop-pagination>
+          {% if pagination.total_pages > 1 %}
+          {% if pagination.has_prev %}
+          <a href="{{ pagination.prev_url }}" aria-label="{{ t('Previous page') }}" rel="prev">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg>
+          </a>
+          {% else %}
+          <span class="disabled">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg>
+          </span>
+          {% endif %}
+
+          {% for p in range(1, pagination.total_pages + 1) %}
+            {% if p == pagination.page %}
+            <span class="active" aria-current="page">{{ p }}</span>
+            {% elif p == 1 or p == pagination.total_pages or (p >= pagination.page - 2 and p <= pagination.page + 2) %}
+            <a href="{{ base_url }}{{ build_qs(page=p) }}">{{ p }}</a>
+            {% elif p == pagination.page - 3 or p == pagination.page + 3 %}
+            <span class="ellipsis">…</span>
+            {% endif %}
+          {% endfor %}
+
+          {% if pagination.has_next %}
+          <a href="{{ pagination.next_url }}" aria-label="{{ t('Next page') }}" rel="next">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
+          </a>
+          {% else %}
+          <span class="disabled">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
+          </span>
+          {% endif %}
+        {% endif %}
+        </nav>
+      </div>
+
+      {% else %}
+      <div class="shop-empty">
+        <div class="shop-empty-icon">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+        </div>
+        <h3>{{ t('No products found') }}</h3>
+        {% if search_term %}
+        <p>{{ t('Try a different search term or browse our categories.') }}</p>
+        <a href="/shop" class="btn-add-cart">{{ t('Browse All Products') }}</a>
+        {% elif current_category %}
+        <p>{{ t('No products in this category yet.') }}</p>
+        <a href="/shop" class="btn-add-cart">{{ t('Browse All Products') }}</a>
+        {% elif active_filter_count.n > 0 %}
+        <p>{{ t('No products match your filters.') }}</p>
+        <a href="/shop" class="btn-add-cart">{{ t('Clear Filters') }}</a>
+        {% else %}
+        <p>{{ t('Check back soon for new products.') }}</p>
+        {% endif %}
+      </div>
+      {% endif %}
+
+    </div>
+  </div>
+</div>
+
+{% if show_filters %}
+<div id="shopMobileOverlay" class="shop-mobile-overlay" data-shop-filters-overlay>
+  <div class="shop-mobile-sidebar" role="dialog" aria-modal="true" aria-label="{{ t('Filters') }}">
+    <div class="shop-mobile-sidebar-header">
+      <h3>{{ t('Filters') }}</h3>
+      <button type="button" class="shop-mobile-close" aria-label="{{ t('Close') }}"
+              data-shop-filters-close>
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+    </div>
+
+    {# Search is NOT repeated here. It is already the full-width control in the toolbar on this
+       breakpoint, and the copy in the drawer put the shop's most-used control behind a button
+       labelled "Filters" — searching is not filtering, and a shopper who wants it should not
+       have to guess that it is in there. One search box, on the page, where it can be seen. #}
+    <div class="shop-mobile-sidebar-body">
+      {{ facet_panel('m') }}
+    </div>
+
+    {# The drawer stays open as facets are ticked — that is what a multi-select panel is for,
+       and closing on each tap would make picking two attributes impossible. What it owes the
+       shopper in return is the RESULT of what they just ticked, so the count is live and doubles
+       as the way out: the button both reports and dismisses. #}
+    <div class="shop-mobile-sidebar-footer">
+      {% if active_filter_count.n > 0 %}
+      <a href="{{ base_url }}" class="shop-mobile-clear">{{ t('Clear all') }}</a>
+      {% endif %}
+      <button type="button" class="shop-mobile-apply" data-shop-filters-close>
+        {%- if pagination.total_products == 1 -%}
+          {{ t('Show 1 product') }}
+        {%- else -%}
+          {{ t('Show {count} products', count=pagination.total_products) }}
+        {%- endif -%}
+      </button>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{% if show_filters %}
+<script>
+  (function () {
+    // The facet panel bounds itself to the space actually below it, recomputed as the page
+    // scrolls. A pure-CSS cap can only be written against the PINNED offset, so before the
+    // panel sticks — at the top of the page, under the breadcrumb and heading — it hangs past
+    // the fold and the end of its own scrollbar cannot be reached. That is the state a
+    // shopper lands in, so it is the one that has to work.
+    var panel = document.querySelector('.shop-sidebar');
+    if (!panel) return;
+    var fit = function () {
+      // `visualViewport` tracks the address bar collapsing on a phone; innerHeight does not.
+      var vh = (window.visualViewport && window.visualViewport.height) || window.innerHeight;
+      var top = panel.getBoundingClientRect().top;
+      panel.style.maxHeight = Math.max(220, vh - Math.max(top, 0) - 16) + 'px';
+    };
+    fit();
+    addEventListener('scroll', fit, { passive: true });
+    addEventListener('resize', fit);
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', fit);
+    // Opening an accordion changes the content height, not the panel's, but re-measuring
+    // keeps the cap honest if the sticky offset shifts with a collapsing header.
+    panel.addEventListener('toggle', fit, true);
+  })();
+</script>
+{% endif %}

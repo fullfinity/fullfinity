@@ -40,99 +40,76 @@
   type: Form
   model: Location
   arch:
-  - type: row
+  - type: propertiesPanel
     content:
-    - type: column
-      span: 10
+    - type: field
+      name: name
       properties:
-        style:
-          width: 75%
-          maxWidth: 600px
-      content:
-      - type: field
-        name: name
-        properties:
-          widget: TextInput
-          size: lg
-          placeholder: Location Name
-          required: true
+        size: lg
+        nolabel: true
+        placeholder: Location Name
+        required: true
     - type: column
-      span: 2
-      properties:
-        style:
-          marginLeft: auto
-          justifyItems: end
-        mobileStyle:
-          order: -1
-      content: []
-  - type: row
-    content:
-    - type: column
-      span: 6
       title: Location Details
+      anchor: location_details
       content:
       - type: field
         name: warehouse
         properties:
           visible_setting: Q(inventory_use_multi_warehouses=True)
-          widget: DataCombo
       - type: field
         name: parent
-        properties:
-          widget: DataCombo
+      - type: field
+        name: location_type
       - type: field
         name: barcode
-        properties:
-          widget: TextInput
+  - type: row
+    content:
     - type: column
       span: 6
       title: Settings
+      anchor: settings
       content:
       - type: field
-        name: location_type
-        properties:
-          widget: SelectCombo
-      - type: field
         name: removal_strategy
+      - type: field
+        name: capacity_qty
         properties:
-          widget: SelectCombo
+          visible: Q(location_type='Storage')
       - type: field
         name: is_scrap
-        properties:
-          widget: Switch
   - type: tabs
     content:
     - type: tab
       title: Position
+      anchor: position
+      properties:
+        icon: MapPin
       content:
       - type: row
-        properties:
-          gutter: 16
         content:
         - type: column
           span: 4
           content:
           - type: field
             name: posx
-            properties:
-              widget: NumberInput
-              label: Corridor (X)
         - type: column
           span: 4
           content:
           - type: field
             name: posy
-            properties:
-              widget: NumberInput
-              label: Shelves (Y)
         - type: column
           span: 4
           content:
           - type: field
             name: posz
-            properties:
-              widget: NumberInput
-              label: Height (Z)
+      - type: row
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: pick_sequence
 - data_type: UiView
   name: location_search_view
   identifier: location_search_view
@@ -155,7 +132,8 @@
     identifier: group_warehouse
     name: warehouse
     description: Warehouse
-    visible_setting: Q(inventory_use_multi_warehouses=True)
+    properties:
+      visible_setting: Q(inventory_use_multi_warehouses=True)
   - type: group
     identifier: group_location_type
     name: location_type

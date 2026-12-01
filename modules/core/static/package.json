@@ -3,10 +3,12 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
+  "//": "build:bootstrap-css copies Bootstrap's CSS from node_modules the way the JS is copied. It used to be a hand-copy and silently fell four patch versions behind the bundle shipping beside it. BOTH directions are copied: Bootstrap compiles its directional utilities (me-*, ms-*, text-start, float-*, border-start) to PHYSICAL sides, so an RTL page needs the mirrored build or every one of them lands on the wrong side; web_base_template.jinja picks between them on dir. After a Bootstrap upgrade also run python3 scripts/generate_theme_bridge.py.",
   "scripts": {
     "build": "npm run build:vendor && npm run build:bootstrap",
     "build:vendor": "esbuild src/js/vendor.js --bundle --format=esm --outfile=dist/js/vendor.bundle.js --minify",
-    "build:bootstrap": "cp node_modules/bootstrap/dist/js/bootstrap.bundle.min.js dist/js/ && cp -r node_modules/bootstrap-icons/font dist/bootstrap-icons"
+    "build:bootstrap": "cp node_modules/bootstrap/dist/js/bootstrap.bundle.min.js dist/js/ && cp -r node_modules/bootstrap-icons/font dist/bootstrap-icons && npm run build:bootstrap-css",
+    "build:bootstrap-css": "cp node_modules/bootstrap/dist/css/bootstrap.min.css node_modules/bootstrap/dist/css/bootstrap.rtl.min.css src/css/"
   },
   "dependencies": {
     "preact": "^10.25.4",

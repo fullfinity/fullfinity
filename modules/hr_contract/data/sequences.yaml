@@ -1,7 +1,14 @@
+# The year belongs in the PATTERN because the counter resets on it. A Yearly reset keeps a
+# separate counter per year, so without %(year)s the first contract of every year renders
+# the same string — CON-00001 for 2018, 2019, 2020 — and contract_ref is unique.
+# apply_once because a sequence is the customer's numbering scheme the moment it exists: a
+# re-appliable seed would revert their prefix (and reset frequency, and size) on every module
+# update. Corrections to what we shipped travel by ledger hook instead — see migrations.py.
 - data_type: Sequence
   identifier: hr_contract_sequence
+  apply_once: true
   name: Contract Reference Sequence
-  prefix: CON/
+  prefix: CON-%(year)s-
   next_number: 1
   size: 5
   reset_frequency: Yearly

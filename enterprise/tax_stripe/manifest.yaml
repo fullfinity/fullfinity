@@ -1,0 +1,31 @@
+name: Stripe Tax
+identifier: tax_stripe
+version: '1.0'
+requires_engine: 1
+category: module_category_integrations
+integration_category: Accounting
+description: Sales tax calculated per invoice by Stripe Tax from your own Stripe account — every state, county, city and district rate from the delivery address and the kind of product — with each posted invoice and credit note reported back to Stripe for filing.
+dependencies:
+- invoicing
+- integrations
+icon: Receipt
+image: /static/img/stripe_tax_logo.png
+static_paths:
+- img
+cron_sync_method: sync_stripe_tax
+publisher: 'Fullfinity, Inc.'
+integration_release:
+  status: Ready
+  verified_on: '2026-11-25'
+  api: Stripe Tax API (Stripe-Version 2026-11-18.endive) — tax/calculations, tax/transactions (create_from_calculation, create_reversal), tax/settings, tax/registrations, tax_codes
+  docs: https://docs.stripe.com/api/tax/calculations
+  inbound: [Polled]
+  tests:
+    happy_path:
+    - tests/test_stripe_tax_against_mock.py::StripeTaxAgainstMockTest::test_posting_an_invoice_charges_and_records_stripes_tax
+    - tests/test_stripe_tax_against_mock.py::StripeTaxAgainstMockTest::test_a_credit_note_reverses_the_lines_it_refunds
+    - tests/test_stripe_tax_against_mock.py::StripeTaxAgainstMockTest::test_cancelling_a_recorded_invoice_reverses_it
+    failure_modes:
+    - tests/test_stripe_tax_against_mock.py::StripeTaxAgainstMockTest::test_stripe_down_at_reporting_leaves_the_invoice_posted_and_failed
+    - tests/test_stripe_tax_against_mock.py::StripeTaxAgainstMockTest::test_an_inactive_account_is_named
+    - tests/test_stripe_tax_against_mock.py::StripeTaxAgainstMockTest::test_a_key_for_the_wrong_mode_is_refused

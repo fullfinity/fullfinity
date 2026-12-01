@@ -1,0 +1,108 @@
+# Qatar's WPS Salary Information File: the employer's identifiers, the employee's bank
+# code and visa ID, and the buttons that generate the file.
+- data_type: UiView
+  name: configuration_form_view_qatar_wps
+  identifier: configuration_form_view_qatar_wps
+  inherited_view: configuration_form_view
+  type: Form
+  model: Configuration
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: payroll_setup
+      position: before
+      value:
+        type: settingsPanel
+        anchor: qatar_wps
+        properties:
+          title: Qatar Wage Protection System
+        content:
+        - type: settingsRow
+          properties: {label: Establishment ID, description: The company's establishment ID from its Computer Card}
+          content:
+          - type: field
+            name: qa_wps_employer_eid
+        - type: settingsRow
+          properties: {label: Bank Code, description: The WPS short code of the bank the salaries are paid from}
+          content:
+          - type: field
+            name: qa_wps_bank
+        - type: settingsRow
+          properties: {label: Account IBAN, description: The account the salaries are paid from}
+          content:
+          - type: field
+            name: qa_wps_iban
+
+- data_type: UiView
+  name: employee_form_view_qatar_wps
+  identifier: employee_form_view_qatar_wps
+  inherited_view: employee_form_view
+  type: Form
+  model: Employee
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: emergency_sensitive
+        field: bank_account
+      position: after
+      value:
+        type: field
+        name: qa_wps_bank
+        properties: {groups: [hr_manager]}
+    - action: add
+      target:
+        anchor: emergency_sensitive
+        field: qa_wps_bank
+      position: after
+      value:
+        type: field
+        name: qa_visa_id
+        properties: {groups: [hr_manager]}
+
+- data_type: UiView
+  name: payslip_run_form_view_qatar_wps
+  identifier: payslip_run_form_view_qatar_wps
+  inherited_view: payslip_run_form_view
+  type: Form
+  model: PayslipRun
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: action_mark_paid
+      position: after
+      value:
+        type: actionButton
+        anchor: action_generate_qatar_wps
+        properties:
+          label: Generate WPS File
+          icon: FileDown
+          method: action_generate_qatar_wps
+          hint: Click on Generate WPS File to file this batch's salaries with the bank —
+            the payslips it covers are recorded as paid.
+          visible: Q(state='Locked')
+
+- data_type: UiView
+  name: payslip_form_view_qatar_wps
+  identifier: payslip_form_view_qatar_wps
+  inherited_view: payslip_form_view
+  type: Form
+  model: Payslip
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: action_mark_paid
+      position: after
+      value:
+        type: actionButton
+        anchor: action_generate_qatar_wps
+        properties:
+          label: Generate WPS File
+          icon: FileDown
+          method: action_generate_qatar_wps
+          hint: Click on Generate WPS File to pay this settlement through the bank — the
+            payslip is recorded as paid.
+          visible: Q(state='Locked') & Q(settlement_type__neq='Regular')

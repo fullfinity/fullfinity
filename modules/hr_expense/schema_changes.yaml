@@ -1,0 +1,27 @@
+# schema_changes.yaml — this module's append-only, ordered ledger of sanctioned
+# breaking schema changes. Appended by `fullfinity-server resolve`. DO NOT
+# reorder entries or reuse/edit ids — ids are the replay clock, monotonic within this
+# module. Replayed by `-u all` against each DB's per-module high-water mark.
+changes:
+- id: 1
+  module: hr_expense
+  model: ExpenseReport
+  action: remove_anchor
+  anchor: accounting
+  rehome_to: null
+# The expense report sequence reset Yearly with no year in its pattern, so every January
+# re-issued EXP/00001 against a unique column. The seed is apply_once (a numbering scheme
+# belongs to the customer), so existing databases need the hook.
+- id: 2
+  module: hr_expense
+  action: data
+  hook: fullfinity.modules.hr_expense.migrations:add_year_to_expense_report_pattern
+  fixture: fullfinity/modules/hr_expense/tests/test_sequence_pattern_migration.py
+# Expenses gained an exchange rate (posting used to book a foreign receipt at par). Drafts
+# re-read theirs on edit/submit; reports already submitted or approved are frozen, so their
+# foreign lines are rated once here from their own date.
+- id: 3
+  module: hr_expense
+  action: data
+  hook: fullfinity.modules.hr_expense.migrations:rate_open_foreign_expenses
+  fixture: fullfinity/modules/hr_expense/tests/test_expense_rate_migration.py

@@ -25,9 +25,11 @@
       properties:
         widget: Badge
         colors:
-          Pending: gray
-          Ready: blue
+          Draft: gray
+          Pending: blue
+          Ready: green
           In Progress: orange
+          Paused: yellow
           Done: green
           Cancelled: red
 
@@ -38,8 +40,13 @@
   type: Kanban
   model: WorkOrder
   arch:
-  - group_by: state
-    type: row
+  # The board reads in the order the work is planned to run — scheduled start, which the
+  # scheduler already sets highest priority first — not the model's routing order (order,
+  # then operation), which suits an order's own operations tab but scatters a shop's board.
+  # A card keeps its place however often it is touched; unscheduled work sorts last. A card
+  # a button just moved is followed into its new column by the board itself.
+  - type: row
+    order_by: [scheduled_start ASC, manufacturing_order ASC, sequence ASC]
     content:
     - type: column
       span: 12
@@ -61,12 +68,97 @@
         properties:
           widget: Text
           size: xs
+      # "60.00" on its own says nothing: the field is minutes, and a card draws no label
+      # to say so. The unit is the fix — the decimals are left alone deliberately, because
+      # a duration built from a setup time plus per-unit time is genuinely fractional and
+      # declaring it whole would be a claim about the data, not a display choice.
       - type: field
         name: expected_duration
         properties:
           widget: Text
           size: xs
           c: dimmed
+          suffix: ' min'
+      # Declared so the buttons' `visible` rules have a value to read — a Q is evaluated
+      # against the fields the VIEW carries, not the model's.
+      - type: field
+        name: state
+        properties:
+          visible: false
+      # The work itself, on the face of the card. NOT in the ⋮ menu: starting and
+      # finishing an operation IS what this board is for, and a shop-floor board whose
+      # primary action is two clicks deep behind a kebab is a board you have to be taught
+      # to use. At most two ever show at once — the states are exclusive — so the card
+      # stays a card. Same methods and the same state rules as the form's buttons, so a
+      # card and a record can never offer different work.
+      # Colour says DIRECTION, not identity: green moves the operation forward (start it,
+      # pick it back up, finish it), orange holds it. Two greens never share a card — the
+      # states are exclusive — so the pairing a reader actually sees is always one green
+      # against one orange. Mantine's named colours resolve per scheme, so this stays
+      # legible in dark mode; a hex would not.
+      - type: group
+        content:
+        - type: button
+          properties:
+            widget: Button
+            size: compact-sm
+            variant: filled
+            color: green
+            leftSection:
+              icon: Play
+              size: '14'
+            method: action_start
+            visible: Q(state__in=['Pending','Ready'])
+        - type: button
+          properties:
+            widget: Button
+            size: compact-sm
+            variant: filled
+            color: green
+            leftSection:
+              icon: Play
+              size: '14'
+            method: action_resume
+            visible: Q(state='Paused')
+        - type: button
+          properties:
+            widget: Button
+            size: compact-sm
+            variant: light
+            color: orange
+            leftSection:
+              icon: Pause
+              size: '14'
+            method: action_pause
+            visible: Q(state='In Progress')
+        - type: button
+          properties:
+            widget: Button
+            size: compact-sm
+            variant: light
+            color: green
+            leftSection:
+              icon: CircleCheck
+              size: '14'
+            method: action_done
+            visible: Q(state__in=['In Progress','Paused'])
+
+# Work Order - Time Log List View (embedded in the form's Timing tab)
+- data_type: UiView
+  name: work_order_time_log_list_view
+  identifier: work_order_time_log_list_view
+  type: List
+  model: WorkOrderTimeLog
+  arch:
+  - content:
+    - type: field
+      name: user
+    - type: field
+      name: date_start
+    - type: field
+      name: date_end
+    - type: field
+      name: duration
 
 # Work Order - Form View
 - data_type: UiView
@@ -76,119 +168,193 @@
   model: WorkOrder
   arch:
   - type: actionButton
+    anchor: action_start
     properties:
-      label: Start
       icon: Play
-      variant: primary
       method: action_start
       visible: Q(state__in=['Pending','Ready'])
+      primary: true
+      hint: Click on Start to begin this operation and log time at its work center.
   - type: actionButton
+    anchor: action_pause
     properties:
-      label: Pause
       icon: Pause
-      variant: default
       method: action_pause
       visible: Q(state='In Progress')
+      hint: Click on Pause to stop the clock while work is on hold.
   - type: actionButton
+    anchor: action_resume
     properties:
-      label: Resume
       icon: Play
-      variant: primary
       method: action_resume
       visible: Q(state='Paused')
+      primary: true
+      hint: Click on Resume to pick this operation back up and log time again.
   - type: actionButton
+    anchor: action_done
     properties:
-      label: Done
       icon: CircleCheck
-      variant: primary
       method: action_done
       visible: Q(state__in=['In Progress','Paused'])
+      primary: Q(state='In Progress')
+      hint: Click on Done to finish this operation so the next step can begin.
   - type: actionButton
+    anchor: action_cancel
     properties:
-      label: Cancel
       icon: X
-      variant: default
       method: action_cancel
       visible: Q(state__nin=['Done','Cancelled'])
-  - type: stepflow
+      hint: Click on Cancel to drop this operation so it won't be carried out.
+  - type: statusbar
     name: state
     properties:
-      hideInactive:
-      - Cancelled
-  - type: row
+      colors:
+        Draft: gray
+        Pending: blue
+        Ready: green
+        In Progress: orange
+        Paused: yellow
+        Done: teal
+        Cancelled: red
+  # The rail carries only what an operator glances at while working the station —
+  # what is being made, where, and how much of it. Everything with a date, a
+  # duration or a rate is planning/audit detail and lives in the Timing tab, so
+  # the rail stays a short, scan-able block instead of a scrolling column of
+  # pickers. The auto-generated WO name is already in the title bar.
+  - type: propertiesPanel
     content:
     - type: column
-      span: 8
-      content:
-      - type: field
-        name: name
-        properties:
-          widget: TextInput
-          size: lg
-          placeholder: Work Order
-          readonly: true
-  - type: row
-    content:
-    - type: column
-      span: 6
-      title: Operation Details
+      title: Operation
+      anchor: operation
       content:
       - type: field
         name: manufacturing_order
         properties:
-          widget: DataCombo
+          readonly: true
+      - type: field
+        name: product
+        properties:
           readonly: true
       - type: field
         name: work_center
         properties:
-          widget: DataCombo
-          readonly: Q(state__nin=['Pending','Ready'])
+          readonly: Q(state__nin=['Draft','Pending','Ready'])
+      # What this operation is waiting for, as the routing drew it. Empty on a
+      # sequential routing, where the order of work is the sequence.
+      - type: field
+        name: blocked_by
+        properties:
+          readonly: true
+          visible: Q(blocked_by__isnotnull=True)
+    - type: column
+      title: Progress
+      anchor: progress
+      content:
       - type: field
         name: quantity
         properties:
-          widget: NumberInput
+          readonly: true
+      - type: field
+        name: qty_produced
+        properties:
           readonly: true
     - type: column
-      span: 6
-      title: Timing
+      title: Document
+      anchor: document
       content:
       - type: field
-        name: expected_duration
+        name: worksheet_document
         properties:
-          widget: NumberInput
-          readonly: true
-      - type: field
-        name: actual_duration
-        properties:
-          widget: NumberInput
-          readonly: true
-      - type: field
-        name: scheduled_start
-        properties:
-          widget: DateTimePicker
-      - type: field
-        name: scheduled_end
-        properties:
-          widget: DateTimePicker
-      - type: field
-        name: actual_start
-        properties:
-          widget: DateTimePicker
-          readonly: true
-      - type: field
-        name: actual_end
-        properties:
-          widget: DateTimePicker
-          readonly: true
-      - type: field
-        name: cost
-        properties:
-          widget: NumberInput
-          readonly: true
+          nolabel: true
+  # Carry the currency and unit of measure into the form payload: the client resolves
+  # `currency_field` (the manager-only Cost) and `precision` (the quantities above)
+  # against the form's own values, so both must be present to format correctly.
   - type: field
-    name: note
+    name: currency
     properties:
-      widget: TextArea
+      visible: false
+  - type: field
+    name: uom
+    properties:
+      visible: false
+  - type: tabs
+    content:
+    - type: tab
+      title: Work Instructions
+      anchor: instructions
+      properties:
+        icon: FileText
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: worksheet
+            properties:
+              widget: RichTextEditor
+              nolabel: true
+              placeholder: Describe the steps the operator follows at this station…
+    - type: tab
+      title: Timing
+      anchor: timing
+      properties:
+        icon: Timer
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          title: Planned
+          anchor: planned
+          content:
+          - type: field
+            name: scheduled_start
+          - type: field
+            name: scheduled_end
+          - type: field
+            name: expected_duration
+            properties:
+              readonly: true
+        - type: column
+          span: 6
+          title: Actual
+          anchor: actual
+          content:
+          - type: field
+            name: actual_start
+            properties:
+              readonly: true
+          - type: field
+            name: actual_end
+            properties:
+              readonly: true
+          - type: field
+            name: actual_duration
+            properties:
+              readonly: true
+          # Actual duration priced at the work center's rate — the same
+          # manager-only figure the order's total cost rolls up (the gate that
+          # enforces it is `groups=` on the field itself).
+          - type: field
+            name: cost
+            properties:
+              readonly: true
+              groups: [mrp_manager_group]
+      - type: row
+        content:
+        - type: column
+          span: 12
+          title: Time Logs
+          anchor: time_logs
+          content:
+          - type: field
+            name: time_logs
+            properties:
+              opensRecord: false
+              view: work_order_time_log_list_view
+              create: false
 
 # Work Order - Inline List View (for MO form tab)
 - data_type: UiView
@@ -207,14 +373,32 @@
       name: expected_duration
     - type: field
       name: actual_duration
+    # Carried, not shown: a draft order's routing is planned into this grid before it is
+    # saved, and a row persists only what the view serializes — without these the plan
+    # lands in the database having lost the operation it came from (so confirm can no
+    # longer snapshot that operation's worksheet) and the quantity it was scaled for.
+    - type: field
+      name: bom_operation
+      properties:
+        visible: false
+    - type: field
+      name: quantity
+      properties:
+        visible: false
+    - type: field
+      name: worksheet
+      properties:
+        visible: false
     - type: field
       name: state
       properties:
         widget: Badge
         colors:
-          Pending: gray
-          Ready: blue
+          Draft: gray
+          Pending: blue
+          Ready: green
           In Progress: orange
+          Paused: yellow
           Done: green
           Cancelled: red
 
@@ -225,6 +409,14 @@
   type: Search
   model: WorkOrder
   arch:
+  # On by default (the action's view.filters). Finished and cancelled work otherwise piles
+  # up in its columns forever: a year on, Done holds thousands of cards, the oldest first,
+  # and the job just finished is the one furthest from view. Open work always shows; work
+  # that ended stays for a week, then leaves the board — untick this to see all of it.
+  - type: filter
+    identifier: current_wo
+    description: Current Work
+    filter: (Q(state__nin=['Done', 'Cancelled']) | Q(updated_date__gte=D('today', days=-7)))
   - type: filter
     identifier: pending_wo
     description: Pending
@@ -241,12 +433,21 @@
     identifier: done_wo
     description: Done
     filter: (Q(state='Done'))
+  # Browse facets: the two questions a shop floor asks of this board — "what is on my
+  # machine" and "what state is it in". A facet has to name a STORED field (a search view
+  # is grouped in SQL; `UiView._validate_view` refuses a computed one), which both are.
+  - type: browsepanel
+    name: work_center
+    description: Work Center
+  - type: browsepanel
+    name: state
+    description: Status
   - type: group
     identifier: group_wo_state
     name: state
     description: Status
   # Listed MO before Work Center so the default grouping (set on the action via
-  # default_groups, by identifier) nests Manufacturing Order -> Work Center.
+  # action_ctx.view.groups, by identifier) nests Manufacturing Order -> Work Center.
   - type: group
     identifier: group_wo_mo
     name: manufacturing_order

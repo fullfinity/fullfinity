@@ -1,0 +1,61 @@
+# schema_changes.yaml — this module's append-only, ordered ledger of sanctioned
+# breaking schema changes. Appended by `fullfinity-server resolve`. DO NOT
+# reorder entries or reuse/edit ids — ids are the replay clock, monotonic within this
+# module. Replayed by `-u all` against each DB's per-module high-water mark.
+changes:
+- id: 1
+  module: surveys
+  model: SurveyQuestion
+  action: delete
+  field: page
+- id: 2
+  module: surveys
+  model: SurveyQuestion
+  action: clear_selection
+  field: question_type
+  value: Section
+- id: 3
+  module: surveys
+  model: SurveyQuestion
+  action: clear_selection
+  field: question_type
+  value: Description
+- id: 4
+  module: surveys
+  model: SurveyPage
+  action: delete_model
+  table: surveypage
+- id: 5
+  module: surveys
+  model: SurveyInvite
+  action: rename
+  from: is_active
+  to: active
+- id: 6
+  module: surveys
+  model: SurveyQuestion
+  action: rename_selection
+  field: trigger_operator
+  from: is
+  to: Is
+- id: 7
+  module: surveys
+  model: SurveyQuestion
+  action: rename_selection
+  field: trigger_operator
+  from: is not
+  to: Is Not
+- id: 8
+  module: surveys
+  model: SurveyQuestion
+  action: rename_selection
+  field: trigger_operator
+  from: contains
+  to: Contains
+- id: 9
+  module: surveys
+  model: SurveyQuestion
+  action: rename_selection
+  field: trigger_operator
+  from: is empty
+  to: Is Empty

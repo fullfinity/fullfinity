@@ -1,0 +1,60 @@
+<!-- Document Header -->
+<div class="d-flex justify-content-between align-items-start mb-4" data-anchor="bom_header">
+  <div data-anchor="inventory_div">
+    <h1 class="h1 mb-1">{{ t('Bill of Materials') }}</h1>
+    <p class="h5 mb-0"># {{ display_name }}</p>
+  </div>
+  <div data-anchor="inventory_div_2" class="text-end">
+    {% if display_name %}
+    <img data-anchor="inventory_img" src="{{ display_name | barcode('code128') }}" style="height: 14mm; max-width: 60mm; object-fit: contain;" alt="{{ display_name }}">
+    <div class="small text-muted" style="letter-spacing: 1px;">{{ display_name }}</div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Summary -->
+<div class="mb-4" data-anchor="bom_summary">
+  <h6 class="section-heading">{{ t('Summary') }}</h6>
+  <table class="small" style="width: 100%; border-collapse: collapse;" data-anchor="bom_meta">
+    <tr data-anchor="inventory_tr">
+      <td data-anchor="inventory_td" class="pb-2 pe-4" style="width: 50%;"><dl data-anchor="inventory_field" class="field"><dt>{{ t('Finished Product') }}</dt><dd>{% if product and product.display_name %}{{ product.display_name }}{% else %}&mdash;{% endif %}</dd></dl></td>
+      <td data-anchor="inventory_td_2" class="pb-2 pe-4" style="width: 50%;"><dl data-anchor="inventory_field_2" class="field"><dt>{{ t('Kind') }}</dt><dd>{% if is_kit %}{{ t('Kit — explodes into these components') }}{% else %}{{ t('Built from these components') }}{% endif %}</dd></dl></td>
+    </tr>
+    <tr data-anchor="inventory_tr_2">
+      <td data-anchor="inventory_td_3" class="pb-2 pe-4"><dl data-anchor="inventory_field_3" class="field"><dt>{{ t('Output Quantity') }}</dt><dd>{{ quantity | number(rounding=(uom and uom.rounding)) }}{% if uom and uom.display_name %} {{ uom.display_name }}{% endif %}</dd></dl></td>
+      <td data-anchor="inventory_td_4" class="pb-2 pe-4">{% if product_variant and product_variant.display_name %}<dl data-anchor="inventory_field_4" class="field"><dt>{{ t('Variant') }}</dt><dd>{{ product_variant.display_name }}</dd></dl>{% endif %}</td>
+    </tr>
+  </table>
+</div>
+
+<!-- Components -->
+<h6 class="section-heading" data-anchor="bom_components">{{ t('Components') }}</h6>
+<table class="table table-striped" data-anchor="bom_components_table">
+  <thead data-anchor="inventory_thead">
+    <tr data-anchor="bom_components_head">
+      <th style="width: 5%;" data-anchor="bom_col_seq">#</th>
+      <th data-anchor="bom_col_component">{{ t('Component') }}</th>
+      <th class="text-end" style="width: 18%;" data-anchor="bom_col_qty">{{ t('Quantity') }}</th>
+      <th style="width: 18%;" data-anchor="bom_col_uom">UoM</th>
+    </tr>
+  </thead>
+  <tbody data-anchor="bom_components_body">
+    {% if lines %}
+    {% for line in lines %}
+    <tr data-anchor="inventory_tr_3">
+      <td class="text-center">{{ loop.index }}</td>
+      <td data-anchor="inventory_td_5"><span class="fw-semibold">{% if line.component_variant and line.component_variant.display_name %}{{ line.component_variant.display_name }}{% else %}&mdash;{% endif %}</span></td>
+      <td class="text-end">{{ line.quantity | number }}</td>
+      <td>{% if line.uom and line.uom.display_name %}{{ line.uom.display_name }}{% else %}&mdash;{% endif %}</td>
+    </tr>
+    {% endfor %}
+    {% else %}
+    <tr data-anchor="inventory_tr_4"><td colspan="4" class="text-center text-muted p-4">{{ t('No components defined for this Bill of Materials.') }}</td></tr>
+    {% endif %}
+  </tbody>
+</table>
+
+<!-- Operations (routing): a BoM's routing is an MRP concept, so `operations` lives on the
+     model only when MRP is installed. MRP injects the operations table here via a report-template
+     extension (bom_operations_ext) targeting this anchor; empty otherwise. -->
+<div data-anchor="bom_operations"></div>

@@ -1,0 +1,72 @@
+# Landed cost access — created/edited by inventory users, deletable by managers.
+- data_type: ModelAccess
+  identifier: landed_cost_access_user
+  name: Landed Cost Access (User)
+  model: LandedCost
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: inventory_user_group
+- data_type: ModelAccess
+  identifier: landed_cost_access_manager
+  name: Landed Cost Access (Manager)
+  model: LandedCost
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: inventory_manager_group
+
+- data_type: ModelAccess
+  identifier: landed_cost_line_access_user
+  name: Landed Cost Line Access (User)
+  model: LandedCostLine
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: inventory_user_group
+
+- data_type: ModelAccess
+  identifier: landed_cost_allocation_access_user
+  name: Landed Cost Allocation Access (User)
+  model: LandedCostAllocation
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: inventory_user_group
+
+
+# A landed cost's lines/allocations may be freely added, edited and deleted while the
+# document is Draft, but once it is Posted (or Cancelled) they must not change — deleting a
+# line of a posted landed cost would break the applied inventory revaluation vs its GL entry.
+# The children carry no state of their own, so this is scoped by the PARENT's state via a
+# record rule (a real SQL join, unlike the sync freeze evaluator which can't traverse a
+# relation). Read is left unrestricted (read_perm: false on the rule) so posted lines stay
+# visible; only write/create/delete are gated to a Draft parent. core_admin bypasses rules.
+- data_type: RecordRule
+  identifier: landed_cost_line_draft_only_rule
+  name: 'Landed cost lines: edit/delete only while Draft'
+  model: LandedCostLine
+  groups:
+  - - set
+    - - inventory_user_group
+  rule: (Q(landed_cost__state__eq='Draft'))
+  read_perm: false
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+- data_type: RecordRule
+  identifier: landed_cost_allocation_draft_only_rule
+  name: 'Landed cost allocations: edit/delete only while Draft'
+  model: LandedCostAllocation
+  groups:
+  - - set
+    - - inventory_user_group
+  rule: (Q(landed_cost__state__eq='Draft'))
+  read_perm: false
+  write_perm: true
+  create_perm: true
+  delete_perm: true

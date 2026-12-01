@@ -7,16 +7,17 @@
   - content:
     - type: field
       name: address
-      properties: {widget: Text, fw: 600, label: Address}
+      properties: {widget: Text, fw: 600}
     - type: field
       name: target_model
-      properties: {widget: Text, label: Creates}
     - type: field
       name: company
-      properties: {widget: DataCombo, label: Company}
+    - type: field
+      name: conflict
+      properties: {widget: Text, c: red}
     - type: field
       name: active
-      properties: {widget: Switch, label: Active}
+      properties: {widget: Switch}
 
 - data_type: UiView
   name: email_route_form_view
@@ -24,6 +25,20 @@
   type: Form
   model: EmailRoute
   arch:
+  - type: alert
+    properties:
+      color: blue
+      variant: light
+      icon: Info
+      text: This route belongs to an Email Alias. Change the alias on that record — this route follows it, and edits made here are replaced the next time the alias is saved.
+      visible: Q(managed_by__isnotnull=True) & ~Q(managed_by='')
+  - type: alert
+    properties:
+      color: orange
+      variant: light
+      icon: TriangleAlert
+      text: This route will not receive all the mail it is written for — see Conflict below.
+      visible: ~Q(conflict='') & Q(conflict__isnotnull=True)
   - type: row
     content:
     - type: column
@@ -31,19 +46,27 @@
       content:
       - type: field
         name: address
-        properties: {widget: TextInput, label: Address (local-part), placeholder: leads}
+        properties: {label: Address (local-part), placeholder: leads}
       - type: field
         name: target_model
-        properties: {widget: TextInput, label: Creates (model), placeholder: CrmLead}
       - type: field
         name: target_name_field
-        properties: {widget: TextInput, label: Subject Field}
+        properties:
+          widget: ModelFieldSelect
+          modelField: target_model
+          fieldTypes: ["Char", "Text"]
     - type: column
       span: 6
       content:
       - type: field
         name: company
-        properties: {widget: DataCombo, label: Company}
+      - type: field
+        name: read_attachments
       - type: field
         name: defaults
-        properties: {widget: JSONInput, label: Default Values}
+      - type: field
+        name: managed_by
+        properties: {widget: Text, readonly: true}
+      - type: field
+        name: conflict
+        properties: {widget: Text, readonly: true, c: red}

@@ -1,0 +1,190 @@
+{# Post List — the blog index's dynamic core section.
+
+   Locked, and placed on the "Blog Page" template page: it is what makes /blog the blog. The
+   posts, pagination, categories and recent-post rail come from the route's render context
+   (or, in the builder's live preview, from this section's context_provider); everything the
+   site owner arranges above and below it is ordinary sections on the same page.
+
+   Settings: columns (posts per row), show_header (title + breadcrumb), heading, subheading,
+   show_sidebar, show_categories, show_recent_posts, show_excerpt, show_author, show_date. #}
+{% set cols = (settings.get('columns', 2) | int) or 2 %}
+{% set show_header = settings.get('show_header', True) %}
+{% set show_sidebar = settings.get('show_sidebar', True) %}
+{% set show_categories = settings.get('show_categories', True) %}
+{% set show_recent_posts = settings.get('show_recent_posts', True) %}
+{% set show_excerpt = settings.get('show_excerpt', True) %}
+{% set show_author = settings.get('show_author', True) %}
+{% set show_date = settings.get('show_date', True) %}
+{% set body_span = 8 if show_sidebar else 12 %}
+
+{% if show_header %}
+<section class="py-5 bg-light">
+  <div class="container">
+    <div class="row">
+      <div class="col-lg-8">
+        <nav aria-label="breadcrumb">
+          <ol class="breadcrumb mb-2">
+            <li class="breadcrumb-item"><a href="/">{{ t('Home') }}</a></li>
+            <li class="breadcrumb-item"><a href="/blog">{{ t('Blog') }}</a></li>
+            {% if current_category %}
+            <li class="breadcrumb-item active">{{ current_category.name }}</li>
+            {% endif %}
+          </ol>
+        </nav>
+        <h1 class="display-5 fw-bold mb-3">
+          {% if current_category %}{{ current_category.name }}{% else %}{{ t(settings.get('heading') or 'Blog') }}{% endif %}
+        </h1>
+        {% if current_category and current_category.description %}
+        <p class="lead text-muted">{{ current_category.description }}</p>
+        {% elif settings.get('subheading') %}
+        <p class="lead text-muted">{{ t(settings.subheading) }}</p>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</section>
+{% endif %}
+
+<section class="py-5">
+  <div class="container">
+    <div class="row">
+      <div class="col-lg-{{ body_span }}">
+        {% if posts %}
+        <div class="row g-4">
+          {% for post in posts %}
+          <div class="col-md-{{ (12 // cols) if cols in [2, 3, 4] else 6 }}">
+            <article class="card h-100 border-0 shadow-sm">
+              {% if post.featured_image %}
+              <a href="/blog/{{ post.slug }}">
+                <img src="{{ post.featured_image|image(512) }}"
+                     srcset="{{ post.featured_image|image_srcset(256, 512, 1024) }}"
+                     sizes="(max-width: 767px) 100vw, 33vw"
+                     class="card-img-top"
+                     alt="{{ post.title }}"
+                     loading="lazy" decoding="async"
+                     style="height: 200px; object-fit: cover;">
+              </a>
+              {% endif %}
+              <div class="card-body">
+                {# A draft reaches this list only for someone who edits the site (the route
+                   filters it out for everyone else), and it has to say so on the card —
+                   unlabelled, an editor reads their own unfinished post as live. #}
+                {% if post.status != 'Published' %}
+                <span class="badge bg-warning-subtle text-warning-emphasis mb-2 me-1">
+                  <i class="bi bi-pencil-square me-1"></i>{{ t('Draft') }}
+                </span>
+                {% endif %}
+                {% if post.category %}
+                <a href="/blog/category/{{ post.category.slug }}" class="badge bg-primary-subtle text-primary text-decoration-none mb-2">
+                  {{ post.category.name }}
+                </a>
+                {% endif %}
+                <h5 class="card-title">
+                  <a href="/blog/{{ post.slug }}" class="text-decoration-none text-dark">{{ post.title }}</a>
+                </h5>
+                {% if show_excerpt and post.excerpt %}
+                <p class="card-text text-muted">{{ post.excerpt[:150] }}{% if post.excerpt|length > 150 %}...{% endif %}</p>
+                {% endif %}
+              </div>
+              {% if (show_author and post.author) or (show_date and post.published_date) %}
+              <div class="card-footer bg-transparent border-0 pt-0">
+                <div class="d-flex align-items-center text-muted small">
+                  {% if show_author and post.author %}
+                  <span class="me-3"><i class="bi bi-person me-1"></i>{{ post.author.name }}</span>
+                  {% endif %}
+                  {% if show_date and post.published_date %}
+                  <span><i class="bi bi-calendar3 me-1"></i>{{ post.published_date|date }}</span>
+                  {% endif %}
+                </div>
+              </div>
+              {% endif %}
+            </article>
+          </div>
+          {% endfor %}
+        </div>
+
+        {% if pagination and pagination.total_pages > 1 %}
+        <nav class="mt-5" aria-label="Blog pagination">
+          <ul class="pagination justify-content-center">
+            <li class="page-item{% if not pagination.has_prev %} disabled{% endif %}">
+              <a class="page-link" href="{{ pagination.prev_url or '#' }}" aria-label="Previous">
+                <i class="bi bi-chevron-left"></i> {{ t('Previous') }}
+              </a>
+            </li>
+            <li class="page-item disabled">
+              <span class="page-link">
+                {{ t('Page {page} of {total}', page=pagination.page, total=pagination.total_pages) }}
+              </span>
+            </li>
+            <li class="page-item{% if not pagination.has_next %} disabled{% endif %}">
+              <a class="page-link" href="{{ pagination.next_url or '#' }}" aria-label="Next">
+                {{ t('Next') }} <i class="bi bi-chevron-right"></i>
+              </a>
+            </li>
+          </ul>
+        </nav>
+        {% endif %}
+
+        {% else %}
+        <div class="text-center py-5">
+          <i class="bi bi-journal-text display-1 text-muted mb-3"></i>
+          <h3 class="text-muted">{{ t('No posts yet') }}</h3>
+          <p class="text-muted">{{ t('Check back soon for new content.') }}</p>
+        </div>
+        {% endif %}
+      </div>
+
+      {% if show_sidebar %}
+      <div class="col-lg-4">
+        {% if show_categories and categories %}
+        <div class="card border-0 shadow-sm mb-4">
+          <div class="card-body">
+            <h5 class="card-title fw-bold mb-3">{{ t('Categories') }}</h5>
+            <ul class="list-unstyled mb-0">
+              {% for category in categories %}
+              <li class="mb-2">
+                <a href="/blog/category/{{ category.slug }}"
+                   class="text-decoration-none d-flex justify-content-between align-items-center {% if current_category and current_category.id == category.id %}fw-bold text-primary{% else %}text-dark{% endif %}">
+                  {{ category.name }}
+                  {% if category.post_count %}
+                  <span class="badge bg-secondary-subtle text-secondary-emphasis">{{ category.post_count }}</span>
+                  {% endif %}
+                </a>
+              </li>
+              {% endfor %}
+            </ul>
+          </div>
+        </div>
+        {% endif %}
+
+        {% if show_recent_posts and recent_posts %}
+        <div class="card border-0 shadow-sm">
+          <div class="card-body">
+            <h5 class="card-title fw-bold mb-3">{{ t('Recent Posts') }}</h5>
+            <ul class="list-unstyled mb-0">
+              {% for post in recent_posts %}
+              <li class="{% if not loop.last %}mb-3 pb-3 border-bottom{% endif %}">
+                <a href="/blog/{{ post.slug }}" class="text-decoration-none text-dark">
+                  <h6 class="mb-1">
+                    {% if post.status != 'Published' %}
+                    <span class="badge bg-warning-subtle text-warning-emphasis align-middle me-1">{{ t('Draft') }}</span>
+                    {% endif %}
+                    {{ post.title }}
+                  </h6>
+                </a>
+                {% if post.published_date %}
+                <small class="text-muted">
+                  <i class="bi bi-calendar3 me-1"></i>{{ post.published_date|date }}
+                </small>
+                {% endif %}
+              </li>
+              {% endfor %}
+            </ul>
+          </div>
+        </div>
+        {% endif %}
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</section>

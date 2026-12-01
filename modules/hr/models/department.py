@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 
 
@@ -35,7 +36,7 @@ class Department(Model):
     )
     employees = OneToMany("Employee", related_name="department", description="Members")
     member_count = Integer(
-        calculate="compute_member_count",
+        aggregate=Count("employees"),
         store=False,
         description="Members",
     )
@@ -45,20 +46,14 @@ class Department(Model):
         on_delete="CASCADE",
         default=lambda self: get_user_company(self),
         description="Company",
+        required=True,
     )
 
     @Model.calculate("name", "parent", "parent__complete_name")
     async def compute_complete_name(self):
         for record in self:
-            await record.fetch_related("parent")
             if record.parent:
                 parent_name = record.parent.complete_name or record.parent.name or ""
                 record.complete_name = f"{parent_name} / {record.name}" if parent_name else record.name
             else:
                 record.complete_name = record.name or ""
-
-    @Model.calculate("employees")
-    async def compute_member_count(self):
-        for record in self:
-            await record.fetch_related("employees")
-            record.member_count = len(record.employees or [])

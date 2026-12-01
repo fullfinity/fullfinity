@@ -23,89 +23,102 @@
   model: WebPage
   arch:
   - type: actionButton
+    anchor: action_open_page_builder
     properties:
-      label: Open Page Builder
       icon: PencilRuler
       method: action_open_page_builder
+      primary: true
+      hint: Click on Open Page Builder to design this page's layout and publish its content in the visual builder.
   - type: actionButton
+    anchor: action_translate_content
     properties:
-      label: Translate Content
       icon: Languages
       method: action_translate_content
-  - type: row
+      hint: Click on Translate Content to render this page's content in every language you have enabled.
+      groups: [website_admin]
+  # The page's identity and publishing state sit in the Properties rail; the canvas is
+  # the page itself — its sections, SEO and scripts.
+  - type: propertiesPanel
     content:
+    - type: field
+      name: name
+      properties:
+        size: lg
+        nolabel: true
+        placeholder: Page Title
+    - type: field
+      name: slug
     - type: column
-      span: 8
-      content:
-      - type: field
-        name: name
-        properties:
-          widget: TextInput
-          size: lg
-          placeholder: Page Title
-  - type: row
-    content:
-    - type: column
-      span: 6
-      content:
-      - type: field
-        name: slug
-        properties:
-          widget: TextInput
-    - type: column
-      span: 6
       title: Publishing
+      anchor: publishing
       content:
       - type: field
         name: website
-        properties:
-          widget: DataCombo
       - type: field
         name: published
-        properties:
-          widget: Switch
+      - type: field
+        name: standalone
   - type: tabs
     content:
     - type: tab
       title: Sections
+      anchor: sections
+      properties:
+        icon: LayoutList
       content:
+      # The sections, in page order. Named columns from a view of their own — without one the
+      # list fell back to every field under its raw caption ("The page this block belongs
+      # to", "Template identifier"). Sections are designed in the page builder.
       - type: field
         name: page_blocks
         properties:
-          widget: List
+          view: website_page_section_list_view
           editable: modal
     - type: tab
       title: SEO
+      anchor: seo
+      properties:
+        icon: Search
       content:
       - type: field
         name: meta_title
-        properties:
-          widget: TextInput
       - type: field
         name: meta_description
         properties:
-          widget: TextArea
+          counter: characters
+          counterLimit: 160
       - type: field
         name: og_image
-        properties:
-          widget: TextInput
       - type: field
         name: meta_keywords
-        properties:
-          widget: TextInput
       - type: field
         name: canonical_url
-        properties:
-          widget: TextInput
       - type: field
         name: seo_noindex
-        properties:
-          widget: Switch
     - type: tab
       title: Scripts
+      anchor: scripts
+      properties:
+        icon: Code
       content:
       - type: field
         name: custom_js
         properties:
           widget: CodeEditor
           language: javascript
+
+- data_type: UiView
+  name: website_page_section_list_view
+  identifier: website_page_section_list_view
+  type: List
+  model: WebPageLayout
+  arch:
+  - content:
+    - type: field
+      name: order
+      properties:
+        visible: false
+    - type: field
+      name: name
+    - type: field
+      name: category

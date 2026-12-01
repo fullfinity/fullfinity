@@ -8,8 +8,6 @@
     content:
     - type: field
       name: language
-      properties:
-        widget: DataCombo
     - type: field
       name: module
       properties:
@@ -20,8 +18,6 @@
         widget: Text
     - type: field
       name: value
-      properties:
-        widget: TextInput
 - data_type: UiView
   name: translation_form_view
   identifier: translation_form_view
@@ -33,37 +29,34 @@
     - type: column
       span: 6
       title: Translation Info
+      anchor: translation_info
       content:
       - type: field
         name: language
-        properties:
-          widget: DataCombo
-          label: Language
       - type: field
         name: module
         properties:
-          widget: TextInput
           label: Module
   - type: row
     content:
     - type: column
       span: 6
       title: Source Text
+      anchor: source_text
       content:
       - type: field
         name: source
         properties:
-          widget: TextArea
           rows: 3
           label: Source Text (English)
     - type: column
       span: 6
       title: Translation
+      anchor: translation
       content:
       - type: field
         name: value
         properties:
-          widget: TextArea
           rows: 3
           label: Translated Text
 - data_type: UiView
@@ -84,12 +77,16 @@
   name: Translations
   identifier: translation_action
   model: Translation
-  default_view: translation_list_view
   modes: List, Form
   views:
-  - translation_list_view
-  - translation_form_view
+  - - set
+    - - translation_list_view
+      - translation_form_view
   search_view: translation_search_view
-  ctx:
-    default_groups:
-    - language
+  # `action_ctx`, not `ctx`: the field is called action_ctx, and `ctx` is also the name of
+  # the record importer's own context argument — so this key was absorbed as that argument
+  # and silently discarded, and the default grouping it asks for has never been applied.
+  action_ctx:
+    view:
+      groups:
+      - language

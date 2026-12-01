@@ -1,0 +1,47 @@
+- data_type: UiView
+  name: tax_audit_export_wizard_form_view
+  identifier: tax_audit_export_wizard_form_view
+  type: Form
+  model: TaxAuditExportWizard
+  arch:
+  - type: actionButton
+    anchor: action_download_export
+    properties:
+      icon: Download
+      method: action_download_export
+      hint: Click on Download Export to get the period's books as the ZIP a tax auditor imports (index.xml, the GDPdU DTD and one CSV file per table).
+      refetch: false
+      primary: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: date_from
+      - type: field
+        name: date_to
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: company
+- data_type: WindowAction
+  name: Tax Audit Export (GoBD)
+  identifier: tax_audit_export_wizard_action
+  model: TaxAuditExportWizard
+  help_icon: FileArchive
+  help_message: >-
+    The company's books for a period — journal entries, accounts, customers and vendors,
+    invoices and bills, payments and taxes — as the data carrier a German tax auditor asks
+    for (§ 147 Abs. 6 AO), in the GDPdU description standard their software imports.
+  modes: Form
+  views:
+  - - set
+    - - tax_audit_export_wizard_form_view
+- data_type: UiMenu
+  name: Tax Audit Export (GoBD)
+  identifier: tax_audit_export_menu
+  parent: invoicing_reports_menu
+  action: tax_audit_export_wizard_action
+  sequence: 66

@@ -2,24 +2,109 @@
   name: CRM Setup
   identifier: configuration_crm_setup_action
   model: Configuration
-  default_view: configuration_form_view
   modes: Form
   action_ctx:
     default_tab: crm
   views:
-  - - R
+  - - set
     - - configuration_form_view
+- depends: crm_overview_views
+  data_type: WindowAction
+  name: Overview
+  identifier: crm_overview_action
+  model: CrmOverview
+  help_icon: LayoutDashboard
+  help_message: >-
+    Your sales pipeline at a glance. Track open opportunities, weighted value, recent
+    wins and the activities that need attention — and jump straight into a new opportunity.
+  modes: Form
+  action_ctx:
+    editable: false
+    pagination: false
+  views:
+  - - set
+    - - crm_overview_form_view
+- depends: pipeline_views
+  data_type: WindowAction
+  name: My Focus
+  identifier: crm_focus_action
+  model: CrmLead
+  help_icon: Target
+  help_message: >-
+    Your deals, bucketed by what needs doing. Work the "Overdue" group and the deals with no
+    next step first — every deal should always have a scheduled next step.
+  modes: List, Kanban, Form
+  action_ctx:
+    default_type: Opportunity
+    view:
+      groups:
+      - pipeline_activity_status
+      filters:
+      - my_opportunities
+    stats:
+    - type: stat
+      properties:
+        widget: trend
+        label: Needs Attention
+        aggregate: count
+        filter: (Q(user__id=uid) & (Q(next_activity_date__isnull=True) | Q(next_activity_date__lt=D('today'))))
+        color: red
+    - type: stat
+      properties:
+        widget: trend
+        label: Due Today
+        aggregate: count
+        filter: (Q(user__id=uid) & Q(next_activity_date=D('today')))
+    - type: stat
+      name: opportunity_amount
+      properties:
+        widget: trend
+        label: My Pipeline
+        aggregate: sum
+        format: currency
+        filter: (Q(user__id=uid))
+  views:
+  - - set
+    - - pipeline_list_view
+      - pipeline_kanban_view
+      - pipeline_form_view
+  search_view: pipeline_search_view
+  global_filter: (Q(type='Opportunity'))
+- data_type: WindowAction
+  name: Customers
+  identifier: crm_customers_action
+  model: Contact
+  help_icon: Users
+  help_message: >-
+    See the people and businesses you sell to. Open a customer to view their details and
+    history, or add a new one.
+  modes: Kanban,List, Form
+  action_ctx:
+    default_is_customer: true
+    view:
+      filters:
+      - customer_filter
+  views:
+  - - set
+    - - contact_kanban_view
+      - contact_list_view
+      - contact_form_view
+  search_view: contact_search_view
+  global_filter: null
 - depends: pipeline_views
   data_type: WindowAction
   name: Pipeline
   identifier: pipeline_action
   model: CrmLead
-  default_view: pipeline_kanban_view
+  help_icon: Sparkles
+  help_message: >-
+    Track opportunities through your sales stages. Drag cards between stages, log activities,
+    and convert a won opportunity into a quotation.
   modes: Kanban, Form, List, Chart, Pivot, Calendar
   action_ctx:
-    form_identifier: pipeline_form_view
-    default_groups:
-    - pipeline_stage
+    view:
+      groups:
+      - pipeline_stage
     default_type: Opportunity
     stats:
     - type: stat
@@ -53,7 +138,7 @@
         date_field: date_closed
         months: 6
   views:
-  - - R
+  - - set
     - - pipeline_kanban_view
       - pipeline_form_view
       - pipeline_list_view
@@ -67,13 +152,15 @@
   name: Leads
   identifier: crm_leads_action
   model: CrmLead
-  default_view: leads_list_view
+  help_icon: Sparkles
+  help_message: >-
+    Capture incoming leads before they're qualified. Review each one and promote the
+    promising ones into your opportunity pipeline.
   modes: List, Form, Pivot, Chart, Calendar
   action_ctx:
-    form_identifier: pipeline_form_view
     default_type: Lead
   views:
-  - - R
+  - - set
     - - leads_list_view
       - pipeline_form_view
       - pipeline_pivot_view
@@ -86,13 +173,13 @@
   name: CRM Reports
   identifier: crm_reports_action
   model: CrmLead
-  default_view: crm_reports_pivot_view
   modes: Pivot, Chart
   action_ctx:
-    default_groups:
-    - reports_stage
+    view:
+      groups:
+      - reports_stage
   views:
-  - - R
+  - - set
     - - crm_reports_pivot_view
       - crm_reports_chart_view
   search_view: crm_reports_search_view
@@ -100,13 +187,11 @@
   data_type: WindowAction
   name: Stages
   identifier: crm_stage_action
+  search_view: crm_stage_search_view
   model: CrmStage
-  default_view: crm_stage_list_view
   modes: List, Form
-  action_ctx:
-    form_identifier: crm_stage_form_view
   views:
-  - - R
+  - - set
     - - crm_stage_list_view
       - crm_stage_form_view
 - depends: crm_config_views
@@ -114,12 +199,9 @@
   name: Sources
   identifier: crm_source_action
   model: CrmSource
-  default_view: crm_source_list_view
   modes: List, Form
-  action_ctx:
-    form_identifier: crm_source_form_view
   views:
-  - - R
+  - - set
     - - crm_source_list_view
       - crm_source_form_view
 - depends: crm_config_views
@@ -127,12 +209,9 @@
   name: Campaigns
   identifier: crm_campaign_action
   model: CrmCampaign
-  default_view: crm_campaign_list_view
   modes: List, Form
-  action_ctx:
-    form_identifier: crm_campaign_form_view
   views:
-  - - R
+  - - set
     - - crm_campaign_list_view
       - crm_campaign_form_view
 - depends: crm_config_views
@@ -140,12 +219,9 @@
   name: Lost Reasons
   identifier: lost_reason_action
   model: LostReason
-  default_view: lost_reason_list_view
   modes: List, Form
-  action_ctx:
-    form_identifier: lost_reason_form_view
   views:
-  - - R
+  - - set
     - - lost_reason_list_view
       - lost_reason_form_view
 - depends: crm_config_views
@@ -153,11 +229,33 @@
   name: Sales Teams
   identifier: sales_team_action
   model: SalesTeam
-  default_view: sales_team_list_view
   modes: List, Form
-  action_ctx:
-    form_identifier: sales_team_form_view
   views:
-  - - R
+  - - set
     - - sales_team_list_view
       - sales_team_form_view
+- depends: crm_config_views
+  data_type: WindowAction
+  name: Tags
+  identifier: crm_tag_action
+  model: CrmTag
+  modes: List, Form
+  views:
+  - - set
+    - - crm_tag_list_view
+      - crm_tag_form_view
+- depends: activity_plan_views
+  data_type: WindowAction
+  name: Activity Plans
+  identifier: activity_plan_action
+  model: ActivityPlan
+  help_icon: ListChecks
+  help_message: >-
+    A plan is a sequence of activities you schedule on a lead in one go — call today,
+    send the proposal in three days, follow up in ten. Launch one from a lead, or on
+    several leads at once from the pipeline list.
+  modes: List, Form
+  views:
+  - - set
+    - - activity_plan_list_view
+      - activity_plan_form_view

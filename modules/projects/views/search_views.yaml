@@ -1,0 +1,28 @@
+- data_type: UiView
+  name: project_milestone_search_view
+  identifier: project_milestone_search_view
+  type: Search
+  model: ProjectMilestone
+  # The only questions asked of a milestone list: what has slipped, what is coming, and
+  # what is already behind us.
+  arch:
+  - type: filter
+    identifier: milestone_overdue
+    description: Overdue
+    filter: (Q(deadline__lt=D('today')) & Q(is_reached=False))
+  - type: filter
+    identifier: milestone_upcoming
+    description: Upcoming
+    filter: (Q(deadline__gte=D('today')) & Q(is_reached=False))
+  - type: filter
+    identifier: milestone_reached
+    description: Reached
+    filter: (Q(is_reached=True))
+  - type: group
+    identifier: group_milestone_project
+    name: project
+    description: Project
+  - type: group
+    identifier: group_milestone_deadline
+    name: deadline
+    description: Deadline

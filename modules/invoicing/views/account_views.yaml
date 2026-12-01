@@ -6,15 +6,13 @@
   arch:
   - content:
     - type: field
-      name: code
+      name: display_code
       properties:
         widget: Text
-        label: Code
     - type: field
-      name: name
+      name: display_name
       properties:
         widget: Text
-        label: Name
     - type: field
       name: type
       properties:
@@ -22,15 +20,27 @@
         label: Type
     - type: field
       name: balance
-      properties:
-        widget: NumberInput
-        label: Balance
     - type: field
       name: companies
-      properties:
-        label: Companies
-        groups:
-        - core_multi_company
+
+- data_type: UiView
+  name: account_search_view
+  identifier: account_search_view
+  type: Search
+  model: Account
+  arch:
+  - type: filter
+    identifier: invoicing_account_reconcilable
+    description: Reconcilable
+    filter: (Q(reconcile=True))
+  - type: group
+    identifier: invoicing_account_group_type
+    name: type
+    description: Account Type
+  - type: browsepanel
+    name: type
+    description: Account Type
+
 - data_type: UiView
   name: account_form_view
   identifier: account_form_view
@@ -42,19 +52,24 @@
     - type: column
       span: 6
       title: Account Details
+      anchor: account_details
       content:
+      # `code`/`name` are the shared TEMPLATE every company falls back to when it has no
+      # number of its own, so editing them here changes what all of those companies see.
+      # Say so, rather than locking the fields: renaming group-wide is a legitimate thing
+      # for an administrator to do, and per-company numbering has its own list below.
       - type: field
         name: code
         properties:
-          widget: TextInput
           label: Code
           required: true
+          hint: Shared by every company that has no number of its own for this account. To renumber one company only, use Per-Company Numbering below.
       - type: field
         name: name
         properties:
-          widget: TextInput
           label: Name
           required: true
+          hint: Shared by every company that has no label of its own for this account. To rename for one company only, use Per-Company Numbering below.
       - type: field
         name: type
         properties:
@@ -64,17 +79,44 @@
     - type: column
       span: 6
       title: Additional Settings
+      anchor: additional_settings
       content:
+      - type: field
+        name: company_currency
+        properties:
+          visible: false
       - type: field
         name: balance
         properties:
-          widget: NumberInput
-          label: Balance
           readonly: true
+  - type: row
+    content:
+    - type: column
+      span: 12
+      title: Per-Company Numbering
+      anchor: per_company_numbering
+      content:
       - type: field
-        name: companies
+        name: account_companies
         properties:
-          widget: MultiCombo
-          label: Companies
-          groups:
-          - core_multi_company
+          opensRecord: false
+          view: account_company_overlay_list_view
+          label: Per-Company Numbering
+          hint: This account is shared across companies; each company below uses its own code and label.
+- data_type: UiView
+  name: account_company_overlay_list_view
+  identifier: account_company_overlay_list_view
+  type: List
+  model: FkAccountCompany
+  arch:
+  - content:
+    - type: field
+      name: company
+    - type: field
+      name: code
+      properties:
+        label: Code
+    - type: field
+      name: name
+      properties:
+        label: Name

@@ -4,6 +4,13 @@
   type: List
   model: BankStatement
   arch:
+  - type: actionButton
+    anchor: action_import
+    properties:
+      icon: Upload
+      method: action_import
+      hint: Click on Import to load a statement file from your bank and open it for reconciling.
+      groups: [invoicing_bookkeeper]
   - editable: false
     content:
     - type: field
@@ -37,26 +44,28 @@
   model: BankStatement
   arch:
   - type: actionButton
+    anchor: action_start_processing
     properties:
-      label: Start Processing
       icon: Play
-      variant: primary
       method: action_start_processing
       visible: "Q(state='Draft')"
+      hint: Click on Start Processing to open this statement for matching its lines against your records.
+      primary: true
   - type: actionButton
+    anchor: action_mark_reconciled
     properties:
-      label: Mark Reconciled
       icon: Check
-      variant: primary
       method: action_mark_reconciled
       visible: "Q(state='Processing')"
+      hint: Click on Mark Reconciled to close out this statement once every line has been matched.
+      primary: true
   - type: actionButton
+    anchor: action_reset_to_draft
     properties:
-      label: Reset to Draft
       icon: RefreshCw
-      variant: secondary
       method: action_reset_to_draft
       visible: "Q(state__neq='Draft')"
+      hint: Click on Reset to Draft to reopen this statement for more changes before reconciling.
   - type: statusbar
     name: state
     properties:
@@ -64,102 +73,76 @@
         Draft: orange
         Processing: blue
         Reconciled: green
-      widget: Badge
-      variant: dot
-  - type: row
+  # Identity + period + balances live in the Properties rail so the canvas stays
+  # on the statement lines. Narrow rail — fields stack in one column.
+  - type: propertiesPanel
     content:
+    - type: field
+      name: name
+      properties:
+        nolabel: true
+        size: lg
+        placeholder: Statement Reference
+        readonly: "Q(state__neq='Draft')"
+    - type: field
+      name: journal
+      properties:
+        required: true
+        readonly: "Q(state__neq='Draft')"
+    - type: field
+      name: currency
+      properties:
+        readonly: "Q(state__neq='Draft')"
+        visible_setting: Q(enable_multi_currency=True)
+    - type: field
+      name: company
+      properties:
+        readonly: "Q(state__neq='Draft')"
     - type: column
-      span: 8
-      content:
-      - type: field
-        name: name
-        properties:
-          widget: TextInput
-          nolabel: true
-          size: xl
-          placeholder: Statement Reference
-          readonly: "Q(state__neq='Draft')"
-  - type: row
-    content:
-    - type: column
-      span: 6
-      content:
-      - type: field
-        name: journal
-        properties:
-          widget: DataCombo
-          label: Bank/Cash Account
-          required: true
-          readonly: "Q(state__neq='Draft')"
-      - type: field
-        name: currency
-        properties:
-          widget: DataCombo
-          label: Currency
-          readonly: "Q(state__neq='Draft')"
-      - type: field
-        name: company
-        properties:
-          widget: DataCombo
-          label: Company
-          groups:
-          - core_multi_company
-          readonly: "Q(state__neq='Draft')"
-    - type: column
-      span: 6
+      title: Period
+      anchor: period
       content:
       - type: field
         name: date_from
         properties:
-          widget: DatePickerInput
-          label: Start Date
           required: true
           readonly: "Q(state__neq='Draft')"
       - type: field
         name: date_to
         properties:
-          widget: DatePickerInput
-          label: End Date
           required: true
           readonly: "Q(state__neq='Draft')"
-  - type: row
-    content:
     - type: column
-      span: 4
+      title: Balances
+      anchor: balances
       content:
       - type: field
         name: opening_balance
         properties:
-          widget: Monetary
-          label: Opening Balance
           readonly: "Q(state__neq='Draft')"
-    - type: column
-      span: 4
-      content:
       - type: field
         name: closing_balance
         properties:
-          widget: Monetary
-          label: Closing Balance
           readonly: "Q(state__neq='Draft')"
-    - type: column
-      span: 4
-      content:
       - type: field
         name: computed_balance
         properties:
-          widget: Monetary
-          label: Computed Balance
+          readonly: true
+      - type: field
+        name: gl_balance
+        properties:
           readonly: true
   - type: tabs
     content:
     - type: tab
       title: Statement Lines
+      anchor: statement_lines
+      properties:
+        icon: List
       content:
       - type: field
         name: lines
         properties:
-          widget: List
           editable: true
           view: bank_statement_line_embedded_list_view
 
@@ -173,30 +156,18 @@
     content:
     - type: field
       name: date
-      properties:
-        widget: DatePickerInput
     - type: field
       name: description
-      properties:
-        widget: TextInput
     - type: field
       name: reference
-      properties:
-        widget: TextInput
     - type: field
       name: amount
       properties:
-        widget: Monetary
         fw: 600
     - type: field
       name: contact
-      properties:
-        widget: DataCombo
     - type: field
       name: account
-      properties:
-        widget: DataCombo
-        label: Category
     - type: field
       name: status
       properties:
@@ -248,19 +219,20 @@
   model: BankStatementLine
   arch:
   - type: actionButton
+    anchor: action_post
     properties:
-      label: Post
       icon: Check
-      variant: primary
       method: action_post
       visible: "Q(status='Unmatched')"
+      hint: Click on Post to record this line in your ledger under the account you categorized it to.
+      primary: true
   - type: actionButton
+    anchor: action_unmatch
     properties:
-      label: Unmatch
       icon: X
-      variant: secondary
       color: red
       method: action_unmatch
+      hint: Click on Unmatch to undo this pairing so you can link the line to a different record.
       visible: "Q(status='Matched')"
   - type: statusbar
     name: status
@@ -268,8 +240,6 @@
       colors:
         Unmatched: orange
         Matched: green
-      widget: Badge
-      variant: dot
   - type: row
     content:
     - type: column
@@ -278,49 +248,30 @@
       - type: field
         name: statement
         properties:
-          widget: DataCombo
-          label: Statement
           required: true
       - type: field
         name: date
         properties:
-          widget: DatePickerInput
-          label: Date
           required: true
       - type: field
         name: description
-        properties:
-          widget: TextInput
-          label: Description
       - type: field
         name: reference
-        properties:
-          widget: TextInput
-          label: Reference
     - type: column
       span: 6
       content:
       - type: field
         name: amount
         properties:
-          widget: Monetary
-          label: Amount
           required: true
       - type: field
         name: currency
         properties:
-          widget: DataCombo
-          label: Currency
+          visible_setting: Q(enable_multi_currency=True)
       - type: field
         name: contact
-        properties:
-          widget: DataCombo
-          label: Contact
       - type: field
         name: account
-        properties:
-          widget: DataCombo
-          label: Category
   - type: row
     content:
     - type: column
@@ -329,8 +280,6 @@
       - type: field
         name: payment
         properties:
-          widget: DataCombo
-          label: Matched Payment
           readonly: true
     - type: column
       span: 6
@@ -338,6 +287,8 @@
       - type: field
         name: entry
         properties:
-          widget: DataCombo
-          label: Journal Entry
+          readonly: true
+      - type: field
+        name: matched_entry
+        properties:
           readonly: true

@@ -2,13 +2,28 @@
   name: Projects Setup
   identifier: configuration_projects_setup_action
   model: Configuration
-  default_view: configuration_form_view
   modes: Form
   action_ctx:
     default_tab: projects
   views:
-  - - R
+  - - set
     - - configuration_form_view
+- depends: projects_overview_views
+  data_type: WindowAction
+  name: Overview
+  identifier: projects_overview_action
+  model: ProjectsOverview
+  help_icon: LayoutDashboard
+  help_message: >-
+    Your projects at a glance. Track active projects, the open task load, what's overdue
+    and upcoming milestones — and jump straight into a new project.
+  modes: Form
+  action_ctx:
+    editable: false
+    pagination: false
+  views:
+  - - set
+    - - projects_overview_form_view
 - data_type: WindowAction
   depends:
   - project_views
@@ -16,65 +31,69 @@
   name: Projects
   identifier: project_action
   model: Project
-  default_view: project_list_view
-  modes: List, Kanban, Form
+  help_icon: FolderKanban
+  help_message: >-
+    Organize your work into projects. Create a project, give it a manager and team,
+    then track its tasks and progress through to completion.
+  modes: Kanban, List, Form
   views:
-  - project_list_view
-  - project_kanban_view
-  - project_form_view
+  - - set
+    - - project_kanban_view
+      - project_list_view
+      - project_form_view
   search_view: project_search_view
-  action_ctx:
-    form_identifier: project_form_view
 - data_type: WindowAction
   name: Tasks
   identifier: project_task_action
   model: ProjectTask
-  default_view: project_task_kanban_view
-  modes: Kanban, List, Gantt, Form
+  help_icon: ListChecks
+  help_message: >-
+    Track the work that needs doing. Create a task, assign it to someone, set a due
+    date, and drag it across stages until it's done.
+  modes: Kanban, List, Form
   views:
-  - project_task_kanban_view
-  - project_task_list_view
-  - project_task_gantt_view
-  - project_task_form_view
+  - - set
+    - - project_task_kanban_view
+      - project_task_list_view
+      - project_task_form_view
   search_view: project_task_search_view
   action_ctx:
-    form_identifier: project_task_form_view
+    # A task board IS its stages — the lanes, drag, "+ Add column" and per-column "Add New"
+    # are all gated on the board being grouped, and the kanban arch's own `group_by`/
+    # `drag_fields` do NOT switch that on: the grouping comes from the action, naming a group
+    # in the search view. Grouping by project instead left the arch's `group_by: stage` and
+    # `drag_fields: [stage]` decorative, and made the kanban's `group_scope: project` resolve
+    # `Q(project__id=N)` against Project itself, which cannot parse.
     # Group identifiers (matched by identifier, not field name) from
     # project_task_search_view.
-    default_groups:
-    - group_project
+    view:
+      groups:
+      - group_stage
 - data_type: WindowAction
   depends:
+  - search_views
   - milestone_views
   name: Milestones
   identifier: project_milestone_action
+  search_view: project_milestone_search_view
   model: ProjectMilestone
-  default_view: project_milestone_list_view
+  help_icon: Flag
+  help_message: >-
+    Mark the key checkpoints in a project. Set a target date, tie tasks to it, and
+    mark it reached once the goal is met.
   modes: List, Form
-  action_ctx:
-    form_identifier: project_milestone_form_view
   views:
-  - - R
+  - - set
     - - project_milestone_list_view
       - project_milestone_form_view
 - data_type: WindowAction
-  depends:
-  - timesheet_views
-  name: Timesheets
-  identifier: project_timesheet_action
-  model: ProjectTimesheet
-  default_view: project_timesheet_list_view
-  modes: List, Form
-  views:
-  - project_timesheet_list_view
-  - project_timesheet_form_view
-  search_view: project_timesheet_search_view
-  action_ctx:
-    form_identifier: project_timesheet_form_view
-    default_groups:
-    - project
-- data_type: WindowAction
+  depends: project_task_stage_views
   name: Task Stages
   identifier: project_task_stage_action
   model: ProjectTaskStage
+  search_view: project_task_stage_search_view
   modes: List, Form
+  views:
+  - - set
+    - - project_task_stage_list_view
+      - project_task_stage_form_view

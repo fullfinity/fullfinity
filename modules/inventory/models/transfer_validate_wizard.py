@@ -1,4 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
+
+from ._validation_result import forward_validation_result
 
 
 class TransferValidateWizard(Model):
@@ -27,6 +30,19 @@ class TransferValidateWizard(Model):
         description="Lines",
         readonly=True,
     )
+    is_partial = Boolean(
+        description="Is Partial",
+        readonly=True,
+        default=False,
+        hint="True when marking every line done would still leave undelivered demand "
+        "(an unreserved shortfall) that can flow into a backorder.",
+    )
+    create_backorder = Boolean(
+        description="Create Backorder",
+        default=True,
+        hint="Create a backorder for the remaining quantity. Only applies when the "
+        "transfer is partial.",
+    )
 
     async def _default_get(cls, context: dict = None) -> dict:
         """Populate defaults from the active transfer."""
@@ -39,8 +55,12 @@ class TransferValidateWizard(Model):
         if not transfer_id:
             return defaults
 
-        env = env_ctx.get()
-        transfer = await get_model("Transfer").filter(id=transfer_id).prefetch_related("lines").first()
+        transfer = (
+            await get_model("Transfer")
+            .filter(id=transfer_id)
+            .prefetch_related("lines", "transfer_type", "plans")
+            .first()
+        )
         if not transfer:
             return defaults
 
@@ -48,25 +68,53 @@ class TransferValidateWizard(Model):
         defaults["transfer_name"] = transfer.name or ""
         defaults["lines_count"] = len(transfer.lines) if transfer.lines else 0
 
+        # Show the backorder toggle only when the type's policy leaves the choice to
+        # the user ("Ask") AND marking-all-done would leave a remainder. "Always"
+        # auto-creates it and "Never" drops it, so neither needs a toggle here.
+        policy = transfer.transfer_type.backorder_policy or "Ask"
+        defaults["is_partial"] = policy == "Ask" and await transfer._shortfall_after_mark_all_done()
+
         return defaults
 
     async def action_mark_all_done(self):
-        """Set done_qty = planned_qty for all lines and validate the transfer."""
+        """Ship what is actually held, and validate the transfer.
+
+        "All" means every line the warehouse can hand over: one holding a reservation, or
+        one on a transfer that reserves nothing by policy and is picked directly. A line
+        with no reservation on a RESERVING transfer is demand still waiting for stock —
+        filling it in would tell the warehouse to ship goods it does not have, which fails
+        at the move with "Insufficient stock". Left at zero it flows into the backorder,
+        exactly as the same demand did when it had no row at all.
+        """
         if not self.transfer:
             raise UserError("No transfer selected.")
 
         await self.fetch_related("transfer")
         transfer = self.transfer
-        await transfer.fetch_related("lines")
+        await transfer.fetch_related("lines", "transfer_type")
+        # A transfer that never reserves has no claims to read — every line on it is the
+        # pick list, and always was.
+        #
+        # Asked of the LINE, never restated here. Spelled out inline this missed receipts —
+        # a receipt has a reservation policy like any other type and never reserves against
+        # it, so every one of its lines looked like demand still waiting and Mark All Done
+        # filled none of them, turning a fully received delivery into a backorder.
+        lines = list(transfer.lines or [])
+        reserves = lines[0]._holds_reserved_stock(transfer) if lines else False
 
         # Mark all lines as done
-        for line in transfer.lines or []:
+        for line in lines:
+            if reserves and not line.reservation_id:
+                continue
             if line.done_qty < line.planned_qty:
                 line.done_qty = line.planned_qty
                 await line.save()
 
-        # Now call the original validate action
-        # Use context flag to skip the wizard check
-        await transfer.with_ctx(skip_validate_wizard=True).action_validate()
+        # Validate, carrying the backorder decision so action_validate does not
+        # re-prompt. skip_validate_wizard guards the "nothing done" path.
+        result = await transfer.with_ctx(
+            skip_validate_wizard=True,
+            create_backorder=bool(self.create_backorder),
+        ).action_validate()
 
-        return {"type": "close", "reload": True}
+        return forward_validation_result(result)

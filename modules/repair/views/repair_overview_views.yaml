@@ -1,0 +1,143 @@
+- data_type: UiView
+  name: repair_overview_form_view
+  identifier: repair_overview_form_view
+  type: Form
+  model: RepairOverview
+  arch:
+  - type: actionButton
+    anchor: action_new_repair
+    properties:
+      label: New Repair Order
+      icon: Plus
+      hint: Click on New Repair Order to log a new repair.
+      method: action_new_repair
+      primary: true
+  # --- Workshop KPI row ---
+  - type: row
+    content:
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: to_repair
+        properties:
+          widget: Card
+          icon: ClipboardList
+          color: blue
+          format: integer
+          method: action_view_to_repair
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: under_repair
+        properties:
+          widget: Card
+          icon: Wrench
+          color: violet
+          format: integer
+          method: action_view_under_repair
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: ready
+        properties:
+          widget: Card
+          icon: CircleCheck
+          color: teal
+          format: integer
+          method: action_view_ready
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: overdue
+        properties:
+          widget: Card
+          icon: CalendarClock
+          color: red
+          format: integer
+          method: action_view_overdue
+  # --- Charts ---
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: paper
+        title: Repairs Created (30 Days)
+        anchor: repairs_created_30_days
+        content:
+        - type: field
+          name: repairs_trend
+          properties:
+            widget: AreaChart
+            dataKey: day
+            h: 250
+            nolabel: true
+    - type: column
+      span: 4
+      content:
+      - type: paper
+        title: Orders by Status
+        anchor: orders_by_status
+        content:
+        - type: field
+          name: orders_by_state
+          properties:
+            widget: BarChart
+            dataKey: state
+            h: 250
+            nolabel: true
+  # --- Lists ---
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: paper
+        title: On the Bench
+        anchor: on_the_bench
+        content:
+        - type: field
+          name: in_progress_list
+          properties:
+            widget: CompactList
+            method: action_open_order
+            nolabel: true
+            columns:
+            - field: name
+              label: Reference
+              flex: 1
+              bold: true
+            - field: product
+              label: Product
+              flex: 2
+            - field: customer
+              label: Customer
+              flex: 2
+    - type: column
+      span: 6
+      content:
+      - type: paper
+        title: Waiting to Start
+        anchor: waiting_to_start
+        content:
+        - type: field
+          name: to_repair_list
+          properties:
+            widget: CompactList
+            method: action_open_order
+            nolabel: true
+            columns:
+            - field: name
+              label: Reference
+              flex: 1
+              bold: true
+            - field: product
+              label: Product
+              flex: 2
+            - field: customer
+              label: Customer
+              flex: 2

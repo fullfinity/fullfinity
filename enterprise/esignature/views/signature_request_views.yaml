@@ -1,0 +1,500 @@
+# ============================ Documents list ============================
+- data_type: UiView
+  name: signature_request_list_view
+  identifier: signature_request_list_view
+  type: List
+  model: SignatureRequest
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+        fw: 600
+    - type: field
+      name: code
+      properties:
+        widget: Text
+        c: dimmed
+    - type: field
+      name: signed_count
+      properties:
+        widget: Text
+    - type: field
+      name: signer_count
+      properties:
+        widget: Text
+    - type: activities
+    - type: field
+      name: expiration_date
+      properties:
+        widget: Text
+        label: Expires
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        colors:
+          Draft: gray
+          Sent: blue
+          Partially Signed: indigo
+          Completed: green
+          Declined: red
+          Cancelled: gray
+          Expired: orange
+
+# ============================ Templates list ============================
+- data_type: UiView
+  name: signature_template_list_view
+  identifier: signature_template_list_view
+  type: List
+  model: SignatureRequest
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+        label: Template
+        fw: 600
+    - type: field
+      name: signing_mode
+      properties:
+        widget: Text
+        c: dimmed
+    - type: field
+      name: page_count
+      properties:
+        widget: Text
+    - type: field
+      name: user
+
+# ============================ Kanban ============================
+- data_type: UiView
+  name: signature_request_kanban_view
+  identifier: signature_request_kanban_view
+  type: Kanban
+  model: SignatureRequest
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: Text
+          size: sm
+          fw: '600'
+      - type: field
+        name: code
+        properties:
+          widget: Text
+          size: xs
+          c: dimmed
+      - type: group
+        properties:
+          justify: space-between
+        content:
+        - type: field
+          name: signed_count
+          properties:
+            widget: Text
+            size: xs
+        - type: field
+          name: expiration_date
+          properties:
+            widget: Text
+            size: xs
+            c: dimmed
+      - type: activities
+
+# ============================ Form (document-centric) ============================
+- data_type: UiView
+  name: signature_request_form_view
+  identifier: signature_request_form_view
+  type: Form
+  model: SignatureRequest
+  arch:
+  - type: actionButton
+    anchor: action_prepare
+    properties:
+      icon: LayoutTemplate
+      method: action_prepare
+      hint: Click on Prepare to drag signature and text fields onto the document.
+      visible: Q(state='Draft')
+      primary: true
+  - type: actionButton
+    anchor: action_send
+    properties:
+      icon: Send
+      method: action_send
+      hint: Click on Send to email each signer their signing link.
+      visible: Q(state__eq='Draft') & Q(is_template__eq=False)
+  - type: actionButton
+    anchor: action_remind_all
+    properties:
+      label: Send Reminder
+      icon: BellRing
+      method: action_remind_all
+      visible: Q(state__in=['Sent','Partially Signed'])
+  - type: actionButton
+    anchor: action_use_template
+    properties:
+      icon: Copy
+      method: action_use_template
+      visible: Q(is_template__eq=True)
+      primary: true
+  - type: actionButton
+    anchor: action_save_as_template
+    properties:
+      icon: Files
+      method: action_save_as_template
+      visible: Q(state__in=['Draft','Completed']) & Q(is_template__eq=False)
+  - type: actionButton
+    anchor: action_cancel
+    properties:
+      icon: Ban
+      method: action_cancel
+      visible: Q(state__in=['Sent','Partially Signed','Draft'])
+  - type: actionButton
+    anchor: action_reset_to_draft
+    properties:
+      icon: Undo2
+      method: action_reset_to_draft
+      visible: Q(state__in=['Cancelled','Declined','Expired'])
+  - type: statusbar
+    name: state
+    properties:
+      colors:
+        Draft: gray
+        Sent: blue
+        Partially Signed: indigo
+        Completed: green
+        Declined: red
+        Cancelled: gray
+        Expired: orange
+  # ---- Canvas header: title + setup fields in two balanced columns ----
+  - type: field
+    name: name
+    properties:
+      size: lg
+      placeholder: Document title
+      required: true
+  - type: field
+    name: is_template
+    properties:
+      visible: false
+  - type: field
+    name: state
+    properties:
+      visible: false
+  - type: field
+    name: document
+    properties:
+      widget: Dropzone
+      label: PDF
+      accept: application/pdf
+      placeholder: Drag a PDF here or click to upload
+      visible: Q(state__eq='Draft')
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Details
+      anchor: details
+      content:
+      - type: field
+        name: code
+        properties:
+          readonly: true
+          visible: Q(is_template__eq=False)
+      - type: field
+        name: expiration_date
+        properties:
+          visible: Q(is_template__eq=False)
+      - type: field
+        name: company
+    - type: column
+      span: 6
+      title: Signing
+      anchor: signing
+      content:
+      - type: field
+        name: signing_mode
+        properties:
+          widget: Radio
+          orientation: vertical
+      - type: field
+        name: sealed
+        properties:
+          readonly: true
+          visible: Q(state__eq='Completed')
+  # ---- Workflow tabs: top-level, so they render as the record-form TOC bar ----
+  - type: tabs
+    content:
+    - type: tab
+      title: Signers
+      anchor: signers
+      properties:
+        icon: Users
+        visible: Q(is_template__eq=False)
+      content:
+      # Carried so a signer's Role picker can scope to this document (`_parent.id`).
+      - type: field
+        name: id
+        properties:
+          visible: false
+      - type: field
+        name: signers
+        properties:
+          editable: true
+          create: true
+          view: signature_signer_list_view
+    - type: tab
+      title: Roles
+      anchor: roles
+      properties:
+        icon: UserCog
+      content:
+      - type: field
+        name: roles
+        properties:
+          editable: true
+          create: true
+          view: signature_role_list_view
+    - type: tab
+      title: Message
+      anchor: message
+      properties:
+        icon: MessageSquare
+        visible: Q(is_template__eq=False)
+      content:
+      - type: field
+        name: message
+        properties:
+          rows: 4
+    - type: tab
+      title: Audit Trail
+      anchor: history
+      properties:
+        icon: History
+        visible: Q(is_template__eq=False)
+      content:
+      - type: field
+        name: logs
+        properties:
+          view: signature_log_list_view
+      - type: field
+        name: document_hash
+        properties:
+          widget: Text
+          label: Original SHA-256
+          readonly: true
+          visible: Q(state__eq='Completed')
+      - type: field
+        name: signed_hash
+        properties:
+          widget: Text
+          label: Signed SHA-256
+          readonly: true
+          visible: Q(state__eq='Completed')
+  # ---- Right pane: always-visible document preview, its OWN scroll column ----
+  - type: propertiesPanel
+    properties:
+      side: right
+      width: clamp(340px, 40%, 560px)
+    content:
+    - type: field
+      name: document
+      properties:
+        widget: PdfViewer
+        nolabel: true
+        sticky: false
+        height: 82vh
+        visible: Q(state__in=['Draft','Sent','Partially Signed','Declined','Cancelled','Expired'])
+    - type: field
+      name: signed_document
+      properties:
+        widget: PdfViewer
+        nolabel: true
+        sticky: false
+        height: 82vh
+        visible: Q(state__eq='Completed')
+
+# ============================ Search ============================
+- data_type: UiView
+  name: signature_request_search_view
+  identifier: signature_request_search_view
+  type: Search
+  model: SignatureRequest
+  arch:
+  - type: filter
+    identifier: my_documents
+    description: My Documents
+    filter: Q(user=_user)
+  - type: filter
+    identifier: awaiting
+    description: Awaiting Signature
+    filter: Q(state__in=['Sent','Partially Signed'])
+  - type: filter
+    identifier: completed
+    description: Completed
+    filter: Q(state='Completed')
+  - type: group
+    identifier: group_state
+    name: state
+    description: Status
+  - type: browsepanel
+    name: state
+    description: Status
+
+# ============================ Embedded: Signers ============================
+- data_type: UiView
+  name: signature_signer_list_view
+  identifier: signature_signer_list_view
+  type: List
+  model: SignatureSigner
+  arch:
+  - editable: true
+    reorderable: signing_order
+    # Pick signers from the contacts, as cards. No quantity (a person signs once: Add, then
+    # Added) and nothing of the line shown on the card — the contacts' own card and Search
+    # view, reused as they are.
+    catalog:
+      item: contact
+      view: contact_kanban_view
+      label: Add Signers
+      icon: Users
+    content:
+    - type: field
+      name: contact
+    - type: field
+      name: name
+    - type: field
+      name: email
+    # The picker offers this document's roles (the field's own scope); a role created from
+    # it belongs to this document without the user being asked which one.
+    - type: field
+      name: role
+      properties:
+        ctx:
+          default_request: _parent.id
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        colors:
+          Pending: gray
+          Sent: blue
+          Viewed: indigo
+          Signed: green
+          Declined: red
+
+# ============================ Embedded: Roles ============================
+# Colour defaults automatically (see SignatureRole.create) and is picked from a
+# swatch selector — never typed.
+- data_type: UiView
+  name: signature_role_list_view
+  identifier: signature_role_list_view
+  type: List
+  model: SignatureRole
+  arch:
+  - editable: true
+    reorderable: sequence
+    content:
+    - type: field
+      name: sequence
+      properties:
+        visible: false
+    - type: field
+      name: name
+    - type: field
+      name: color
+      properties:
+        widget: ColorInput
+
+# The short form "Create & Edit" opens from a signer's Role picker. The document it
+# belongs to arrives from the picker (default_request), so it is never asked for.
+- data_type: UiView
+  name: signature_role_form_view
+  identifier: signature_role_form_view
+  type: Form
+  model: SignatureRole
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: name
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: color
+        properties:
+          widget: ColorInput
+
+# ============================ Embedded: Audit log ============================
+- data_type: UiView
+  name: signature_log_list_view
+  identifier: signature_log_list_view
+  type: List
+  model: SignatureLog
+  arch:
+  - content:
+    - type: field
+      name: timestamp
+      properties:
+        widget: Text
+    - type: field
+      name: event
+      properties:
+        widget: Badge
+        colors:
+          Created: gray
+          Sent: blue
+          Viewed: indigo
+          Signed: green
+          Completed: teal
+          Declined: red
+          Reminded: orange
+          Expired: gray
+    - type: field
+      name: actor
+      properties:
+        widget: Text
+    - type: field
+      name: detail
+      properties:
+        widget: Text
+
+# One event in a signature request's audit trail, opened from the request. Read-only: the trail
+# is the evidence of who did what, and nobody edits evidence.
+- data_type: UiView
+  name: signature_log_form_view
+  identifier: signature_log_form_view
+  type: Form
+  model: SignatureLog
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Event
+      anchor: event
+      content:
+      - {type: field, name: event, properties: {widget: Text, readonly: true}}
+      - {type: field, name: timestamp, properties: {readonly: true}}
+      - {type: field, name: detail, properties: {readonly: true}}
+    - type: column
+      span: 6
+      title: Who
+      anchor: who
+      content:
+      - {type: field, name: signer, properties: {readonly: true}}
+      - {type: field, name: actor, properties: {readonly: true}}
+      - {type: field, name: ip, properties: {readonly: true}}

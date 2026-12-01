@@ -1,0 +1,60 @@
+# Getting Started onboarding for Learning — empty catalog to learners earning
+# certificates: build a course with lessons, add a quiz, publish, enroll, then watch
+# someone finish.
+- data_type: OnboardingStep
+  identifier: onboarding_elearning_course_content
+  apply_once: true
+  title: Build a course with lessons
+  description: Create a course and add lessons so learners have real content to work through.
+  icon: GraduationCap
+  app: elearning_root_menu
+  action: courses_action
+  sequence: 10
+  check_model: Lesson
+
+- data_type: OnboardingStep
+  identifier: onboarding_elearning_add_quiz
+  apply_once: true
+  title: Add a quiz to test learners
+  description: Attach a graded quiz to a lesson so completion means they actually learned it.
+  icon: FileQuestion
+  app: elearning_root_menu
+  action: courses_action
+  sequence: 20
+  check_model: Lesson
+  check_filter: Q(quiz__isnull=False)
+
+- data_type: OnboardingStep
+  identifier: onboarding_elearning_publish
+  apply_once: true
+  title: Publish your course
+  description: Publishing makes the course visible so learners can enroll and start.
+  icon: BookOpenCheck
+  app: elearning_root_menu
+  action: courses_action
+  sequence: 30
+  check_model: Course
+  check_filter: Q(state="Published")
+
+- data_type: OnboardingStep
+  identifier: onboarding_elearning_first_enrollment
+  apply_once: true
+  title: Enroll your first learner
+  description: Add someone to a course to start tracking their progress.
+  icon: UserPlus
+  app: elearning_root_menu
+  action: enrollments_action
+  sequence: 40
+  check_model: Enrollment
+
+- data_type: OnboardingStep
+  identifier: onboarding_elearning_completion
+  apply_once: true
+  title: See a learner complete a course
+  description: Watch an enrollment reach completion and issue a certificate.
+  icon: Award
+  app: elearning_root_menu
+  action: enrollments_action
+  sequence: 50
+  check_model: Enrollment
+  check_filter: Q(state__in=["Completed", "Certified"])

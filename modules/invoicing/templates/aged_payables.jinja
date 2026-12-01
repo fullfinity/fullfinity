@@ -1,51 +1,50 @@
 {% block content %}
-<div class="report-content">
-  <h2 class="text-center mb-4">Aged Payables Report</h2>
-
-  <div class="row mb-4">
-    <div class="col-6">
-      <p><strong>Company:</strong> {{ report_data.company_name }}</p>
+<div class="report-content" data-anchor="ap_report">
+  <div class="d-flex justify-content-between align-items-start mb-4" data-anchor="invoicing_div">
+    <div data-anchor="invoicing_div_2">
+      <h1 class="h1 mb-1" data-anchor="ap_title">{{ t('Aged Payables') }}</h1>
+      <dl data-anchor="invoicing_field" class="field"><dt>{{ t('Company') }}</dt><dd>{{ report_data.company_name }}</dd></dl>
     </div>
-    <div class="col-6 text-end">
-      <p><strong>As of Date:</strong> {{ report_data.as_of_date | date }}</p>
-      <p><strong>Aging Method:</strong> {{ report_data.aging_periods }}</p>
+    <div data-anchor="invoicing_div_3" class="text-end">
+      <dl data-anchor="invoicing_field_2" class="field"><dt>{{ t('As of Date') }}</dt><dd>{{ report_data.as_of_date | date }}</dd></dl>
+      <dl data-anchor="invoicing_field_3" class="field"><dt>{{ t('Aging Method') }}</dt><dd>{{ report_data.aging_periods }}</dd></dl>
     </div>
   </div>
 
-  <table class="table table-bordered table-striped table-sm">
-    <thead class="table-light">
-      <tr>
-        <th>Vendor</th>
+  <table class="table table-bordered table-striped table-sm" data-anchor="ap_aging_table">
+    <thead data-anchor="invoicing_thead" class="table-light">
+      <tr data-anchor="ap_aging_head">
+        <th data-anchor="ap_col_vendor">{{ t('Vendor') }}</th>
         {% for bucket in report_data.bucket_names %}
         <th class="text-end">{{ bucket }}</th>
         {% endfor %}
-        <th class="text-end"><strong>Total</strong></th>
+        <th class="text-end" data-anchor="ap_col_total">{{ t('Total') }}</th>
       </tr>
     </thead>
-    <tbody>
+    <tbody data-anchor="ap_aging_body">
       {% for contact in report_data.contacts %}
-      <tr>
+      <tr data-anchor="ap_row">
         <td>{{ contact.contact_name }}</td>
         {% for bucket in report_data.bucket_names %}
         <td class="text-end">{{ contact.buckets[bucket] | money }}</td>
         {% endfor %}
-        <td class="text-end"><strong>{{ contact.total | money }}</strong></td>
+        <td data-anchor="invoicing_td" class="text-end"><span class="fw-semibold">{{ contact.total | money }}</span></td>
       </tr>
       {% endfor %}
     </tbody>
-    <tfoot class="table-light fw-bold">
-      <tr>
-        <td><strong>Total</strong></td>
+    <tfoot data-anchor="invoicing_tfoot">
+      <tr data-anchor="ap_totals_row" class="grand">
+        <td data-anchor="invoicing_td_2">{{ t('Total') }}</td>
         {% for bucket in report_data.bucket_names %}
-        <td class="text-end"><strong>{{ report_data.bucket_totals[bucket] | money }}</strong></td>
+        <td data-anchor="invoicing_td_3" class="text-end">{{ report_data.bucket_totals[bucket] | money }}</td>
         {% endfor %}
-        <td class="text-end"><strong>{{ report_data.grand_total | money }}</strong></td>
+        <td data-anchor="invoicing_td_4" class="text-end">{{ report_data.grand_total | money }}</td>
       </tr>
     </tfoot>
   </table>
 
   {% if not report_data.contacts %}
-  <p class="text-center text-muted mt-4">No outstanding payables found.</p>
+  <p class="text-center text-muted mt-4">{{ t('No outstanding payables found.') }}</p>
   {% endif %}
 </div>
 {% endblock %}

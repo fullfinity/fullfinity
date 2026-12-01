@@ -1,72 +1,42 @@
-{#- Crisp Theme: Hero Split - Stripe-Inspired Minimal Design -#}
-{%- set tv = theme_variables or {} -%}
-{%- set primary = tv.primary or '#0a2540' -%}
-{%- set secondary = tv.secondary or '#635bff' -%}
-{%- set accent = tv.accent or '#00d4ff' -%}
-{%- set heading_color = settings.heading_color or tv.heading_color or primary -%}
-{%- set text_color = settings.subheading_color or tv.text_color or '#425466' -%}
+{#- Crisp Theme: Split hero — asymmetric, the picture given the wider half.
 
-{%- set image_position = settings.image_position or 'right' -%}
-{%- set image_first = image_position == 'left' -%}
+    Base splits 6/6, which reads as a slide: two equal halves, neither leading. Here the copy
+    takes five columns at a comfortable measure and the product shot takes seven, lifted onto
+    the pack's soft panel so it reads as a screen rather than a decorative photo. Nothing is
+    centred and nothing is boxed except the image.
 
-<section class="section-hero py-5 py-lg-6" style="background: linear-gradient(180deg, #ffffff 0%, #fafafa 100%); position: relative; overflow: hidden;">
-    {# Decorative gradient orb - Stripe style #}
-    <div aria-hidden="true" style="position: absolute; top: -20%; right: -15%; width: 500px; height: 500px; background: radial-gradient(circle, color-mix(in srgb, {{ secondary }} 10%, transparent) 0%, transparent 70%); border-radius: 50%; pointer-events: none;"></div>
-
-    <div class="container py-4 py-lg-5">
-        <div class="row align-items-center g-5">
-            {# Content column #}
-            <div class="col-lg-6{% if image_first %} order-lg-2{% endif %}">
-                <div data-animate>
-                    {# Eyebrow badge - matches centered hero #}
-                    {% if settings.eyebrow %}
-                    <div class="d-inline-flex align-items-center gap-2 mb-4" style="background: color-mix(in srgb, {{ secondary }} 8%, transparent); border: 1px solid color-mix(in srgb, {{ secondary }} 15%, transparent); border-radius: 100px; padding: 0.375rem 1rem; font-size: 0.875rem; font-weight: 500; color: {{ secondary }};">
-                        <span style="display: inline-flex; width: 6px; height: 6px; background: {{ secondary }}; border-radius: 50%;"></span>
-                        {{ settings.eyebrow }}
-                    </div>
+    `image_position` flips the row.
+    Vocabulary is the base module's: eyebrow, heading, subheading, image, image_alt,
+    image_position, show_buttons, primary/secondary button text+link. -#}
+{%- set image_left = settings.image_position == 'left' -%}
+{# No py-* utilities on a .section-hero. Bootstrap spacing utilities carry !important, so
+   they beat this pack's first-section rule, which adds the site header's height to the top
+   padding when the page carries an OVERLAY header and the nav floats over this hero.
+   Overriding it puts the hero's first line back under the nav. The .section-hero rule
+   already supplies this section's padding. #}
+<section class="section-hero" style="background: linear-gradient(180deg, var(--theme-band) 0%, var(--theme-background) 100%);">
+    <div class="container py-4">
+        <div class="crisp-hero-split{% if image_left %} crisp-hero-flip{% endif %}">
+            <div data-animate>
+                {% if settings.eyebrow %}<div class="crisp-eyebrow">{{ t(settings.eyebrow) }}</div>{% endif %}
+                {% if settings.heading %}<h1 class="crisp-hero-title">{{ t(settings.heading) }}</h1>{% endif %}
+                {% if settings.subheading %}<p class="crisp-hero-sub">{{ t(settings.subheading) }}</p>{% endif %}
+                {% if settings.show_buttons and (settings.primary_button_text or settings.secondary_button_text) %}
+                <div class="crisp-actions">
+                    {% if settings.primary_button_text %}
+                    <a href="{{ settings.primary_button_link or '#' }}" class="btn btn-primary btn-lg">{{ t(settings.primary_button_text) }}</a>
                     {% endif %}
-
-                    {% if settings.heading %}
-                    <h1 class="display-4 fw-bold mb-4" style="letter-spacing: -0.03em; line-height: 1.15; color: {{ heading_color }};">
-                        {{ settings.heading }}
-                    </h1>
-                    {% endif %}
-
-                    {% if settings.subheading %}
-                    <p class="lead mb-5" style="font-size: 1.125rem; line-height: 1.7; color: {{ text_color }}; max-width: 480px;">
-                        {{ settings.subheading }}
-                    </p>
-                    {% endif %}
-
-                    {% if settings.show_buttons %}
-                    <div class="d-flex gap-3 flex-wrap">
-                        {% if settings.primary_button_text %}
-                        <a href="{{ settings.primary_button_link or '#' }}" class="btn btn-lg px-4 py-2" style="background: {{ secondary }}; color: white; border: none; border-radius: 8px; font-weight: 600; transition: all 0.2s ease;">
-                            {{ settings.primary_button_text }}
-                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" class="ms-2" style="vertical-align: -0.125em;">
-                                <path fill-rule="evenodd" d="M1 8a.5.5 0 0 1 .5-.5h11.793l-3.147-3.146a.5.5 0 0 1 .708-.708l4 4a.5.5 0 0 1 0 .708l-4 4a.5.5 0 0 1-.708-.708L13.293 8.5H1.5A.5.5 0 0 1 1 8z"/>
-                            </svg>
-                        </a>
-                        {% endif %}
-                        {% if settings.secondary_button_text %}
-                        <a href="{{ settings.secondary_button_link or '#' }}" class="btn btn-lg px-4 py-2" style="background: transparent; color: {{ heading_color }}; border: 1px solid color-mix(in srgb, {{ heading_color }} 20%, transparent); border-radius: 8px; font-weight: 500; transition: all 0.2s ease;">
-                            {{ settings.secondary_button_text }}
-                        </a>
-                        {% endif %}
-                    </div>
+                    {% if settings.secondary_button_text %}
+                    <a href="{{ settings.secondary_button_link or '#' }}" class="btn btn-secondary btn-lg">{{ t(settings.secondary_button_text) }}</a>
                     {% endif %}
                 </div>
+                {% endif %}
             </div>
 
-            {# Image column #}
-            <div class="col-lg-6{% if image_first %} order-lg-1{% endif %}">
-                <div data-animate data-animate-delay="100">
-                    {% if settings.image %}
-                    <div style="border-radius: 16px; overflow: hidden; box-shadow: 0 20px 50px rgba(0,0,0,0.08);">
-                        <img src="{{ settings.image }}" alt="{{ settings.image_alt or 'Hero image' }}" class="img-fluid" style="display: block; width: 100%;">
-                    </div>
-                    {% endif %}
-                </div>
+            <div data-animate data-animate-delay="100">
+                {% if settings.image or settings.get('video_url') %}
+                <div class="crisp-panel crisp-hero-figure">{{ media_slot(settings, css_class='') }}</div>
+                {% endif %}
             </div>
         </div>
     </div>

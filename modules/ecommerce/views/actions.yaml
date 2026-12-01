@@ -1,38 +1,72 @@
+# A live storefront cart is not a quotation: nobody drafted it, nobody sent it, and it
+# changes under the salesperson's feet while the shopper browses. Keep them out of the
+# sales pipeline — the Quotes list and the Pipeline Value it totals.
+#
+# Re-declaring the existing identifier updates ONLY the listed field; ownership stays with
+# sales (the loader drops `identifier` and `module` from an update). Sales never declares
+# `global_filter` itself, so re-importing its own actions.yaml leaves this standing.
+- data_type: WindowAction
+  identifier: sale_quote_action
+  global_filter: Q(is_cart=False)
+
 - data_type: WindowAction
   name: Ecommerce Setup
   identifier: configuration_ecommerce_setup_action
   model: Configuration
-  default_view: configuration_form_view
   modes: Form
   action_ctx:
     default_tab: ecommerce
   views:
-  - - R
+  - - set
     - - configuration_form_view
-- depends: ecommerce_category_views
+# The Ecommerce app's own door onto the storefront settings. They live on the Website
+# record (per site — see website_storefront_views), and `default_tab` opens that record
+# straight on its Shop tab so a merchant never has to find it among the site's own tabs.
+- depends: [website_storefront_views, website_ecommerce_views, search_views]
+  data_type: WindowAction
+  name: Storefronts
+  identifier: ecommerce_storefront_action
+  search_view: website_storefront_search_view
+  model: Website
+  help_icon: Store
+  help_message: >-
+    Each website you sell from is a storefront. Open one to set its pricelists and
+    currency, what shoppers see on the catalogue, and how checkout behaves.
+  modes: List, Form
+  action_ctx:
+    default_tab: shop
+  views:
+  - - set
+    - - website_storefront_list_view
+      - website_form_view
+- depends: [ecommerce_category_views, search_views]
   data_type: WindowAction
   name: Ecommerce Categories
   identifier: ecommerce_category_action
+  search_view: ecommerce_category_search_view
   model: EcommerceCategory
-  default_view: ecommerce_category_list_view
+  help_icon: FolderTree
+  help_message: >-
+    Organize your online store into browsable categories. Create a category, give
+    it an image and web address, and pick which products show up inside it.
   modes: List, Form
-  action_ctx:
-    form_identifier: ecommerce_category_form_view
   views:
-  - - R
+  - - set
     - - ecommerce_category_list_view
       - ecommerce_category_form_view
 
-- depends: review_views
+- depends: [review_views, search_views]
   data_type: WindowAction
   name: Product Reviews
   identifier: product_review_action
+  search_view: product_review_search_view
   model: ProductReview
-  default_view: product_review_list_view
+  help_icon: Star
+  help_message: >-
+    See what shoppers are saying about your products. Open a review to read it,
+    then publish it to your store or reject it.
   modes: List, Form
-  action_ctx:
-    form_identifier: product_review_form_view
   views:
-  - - R
+  - - set
     - - product_review_list_view
       - product_review_form_view

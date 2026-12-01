@@ -1,0 +1,64 @@
+{# Course catalog — content only; the website base template supplies chrome. #}
+<section class="py-5 bg-light">
+  <div class="container">
+    <h1 class="display-5 fw-bold mb-2">{{ current_category.name if current_category else t('Courses') }}</h1>
+    <p class="text-muted mb-0">{{ t('Browse our courses and certifications.') }}</p>
+  </div>
+</section>
+
+<section class="py-4">
+  <div class="container">
+    {% if categories %}
+    <div class="mb-4 d-flex flex-wrap gap-2">
+      <a href="/courses" class="badge {{ 'bg-primary' if not current_category else 'bg-primary-subtle text-primary' }} text-decoration-none px-3 py-2">{{ t('All') }}</a>
+      {% for cat in categories %}
+      <a href="/courses/category/{{ cat.slug }}"
+         class="badge {{ 'bg-primary' if current_category and current_category.id == cat.id else 'bg-primary-subtle text-primary' }} text-decoration-none px-3 py-2">{{ cat.name }}</a>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if courses %}
+    <div class="row g-4">
+      {% for course in courses %}
+      <div class="col-md-6 col-lg-4">
+        <a href="/courses/{{ course.slug }}" class="text-decoration-none text-reset">
+          <div class="card h-100 shadow-sm border-0">
+            {% if course.image %}
+            <img src="{{ course.image|image(512) }}"
+                 srcset="{{ course.image|image_srcset(256, 512, 1024) }}"
+                 sizes="(max-width: 767px) 100vw, (max-width: 991px) 50vw, 33vw"
+                 class="card-img-top" alt="{{ course.title }}"
+                 loading="lazy" decoding="async" style="height: 180px; object-fit: cover;">
+            {% else %}
+            <div class="card-img-top d-flex align-items-center justify-content-center bg-primary-subtle" style="height: 180px;">
+              <i class="bi bi-mortarboard fs-1 text-primary"></i>
+            </div>
+            {% endif %}
+            <div class="card-body">
+              {% if course.category %}
+              <span class="badge bg-primary-subtle text-primary mb-2">{{ course.category.name }}</span>
+              {% endif %}
+              {% if course.is_certification %}
+              <span class="badge bg-success-subtle text-success-emphasis mb-2"><i class="bi bi-award me-1"></i>{{ t('Certificate') }}</span>
+              {% endif %}
+              <h5 class="card-title fw-bold">{{ course.title }}</h5>
+              {% if course.subtitle %}<p class="card-text text-muted small">{{ course.subtitle }}</p>{% endif %}
+            </div>
+            <div class="card-footer bg-transparent border-0 text-muted small d-flex justify-content-between">
+              <span><i class="bi bi-collection-play me-1"></i>{{ t('{count} lessons', count=course.lesson_count) }}</span>
+              <span><i class="bi bi-people me-1"></i>{{ t('{count} enrolled', count=course.enrollment_count) }}</span>
+            </div>
+          </div>
+        </a>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="text-center text-muted py-5">
+      <i class="bi bi-mortarboard fs-1 d-block mb-3"></i>
+      <p>{{ t('No courses published yet. Check back soon.') }}</p>
+    </div>
+    {% endif %}
+  </div>
+</section>

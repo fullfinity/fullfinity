@@ -4,23 +4,107 @@
  * Registers core components like LoginForm using the fullfinity framework.
  */
 
-const { registry, html, useState } = window.fullfinity;
+const { registry, html, useState, useEffect, useSlot, api, toast, t, PinInput } = window.fullfinity;
 
 /**
- * Where to send the user after a successful login. Honors a ?next= param (set when
- * an auth-required page bounced them here — e.g. a Web Push deep link clicked while
- * logged out), but ONLY for same-origin paths inside the app shell. Anything else
- * (cross-origin, protocol-relative //evil, outside /app) falls back to /app, so a
- * crafted ?next= can't be used as an open-redirect / phishing vector.
+ * ALTCHA proof-of-work widget.
+ *
+ * Auto-solves a server-issued challenge on mount (via window.FullfinityAltcha,
+ * loaded on every web page) and exposes the solution two ways so it fits any
+ * form: a hidden `<input name=...>` for plain-serialized forms, and an
+ * `onVerified(payload)` callback for controlled islands like LoginForm.
+ * Usable as an island (`<div data-component="Altcha">`) or embedded in JSX.
+ */
+function AltchaWidget({ name = 'altcha', challengeurl = '/altcha/challenge', onVerified, nonce = 0 }) {
+  const [state, setState] = useState('verifying');
+  const [token, setToken] = useState('');
+
+  async function run() {
+    setState('verifying');
+    // Invalidate any prior solution up front. The server treats each proof as
+    // single-use, so once a submit has consumed one, the stale token must not be
+    // reusable while a fresh one is being solved (guards against a re-submit with
+    // a spent token, which fails as "Human verification failed").
+    setToken('');
+    if (onVerified) onVerified('');
+    try {
+      const payload = await window.FullfinityAltcha.solve(challengeurl);
+      setToken(payload);
+      setState('verified');
+      if (onVerified) onVerified(payload);
+    } catch (e) {
+      setToken('');
+      setState('error');
+      if (onVerified) onVerified('');
+    }
+  }
+
+  // Re-solve whenever `nonce` changes — the parent bumps it after any submit that
+  // consumed the previous proof (e.g. a failed login), so the next attempt carries
+  // a fresh single-use solution instead of the spent one.
+  useEffect(() => { run(); }, [nonce]);
+
+  // Island forms (e.g. the website contact form) that submit in-place and don't own a
+  // `nonce` prop signal a re-solve by dispatching `ff-altcha-refresh` after each submit —
+  // same single-use concern, handled without threading React state through the DOM island.
+  useEffect(() => {
+    function onRefresh() { run(); }
+    window.addEventListener('ff-altcha-refresh', onRefresh);
+    return () => window.removeEventListener('ff-altcha-refresh', onRefresh);
+  }, []);
+
+  const box = `
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 12px; margin-bottom: 1rem;
+    border: 1px solid var(--theme-border, #dee2e6); border-radius: 8px;
+    background: var(--theme-surface, #fff);
+    font-size: 13px; color: var(--theme-text_muted, #6c757d);
+  `;
+
+  return html`
+    <div style=${box} role="status" aria-live="polite">
+      <input type="hidden" name=${name} value=${token} />
+      ${state === 'verifying' && html`
+        <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+        <span>${t("Verifying you're human…")}</span>
+      `}
+      ${state === 'verified' && html`
+        <span style="color: var(--theme-success, #067647); font-weight: 700;" aria-hidden="true">✓</span>
+        <span>${t('Verified')}</span>
+      `}
+      ${state === 'error' && html`
+        <span style="color: #e5484d;">
+          ${t('Verification failed.')}${' '}
+          <a href="#" style="color: inherit;" onClick=${(e) => { e.preventDefault(); run(); }}>${t('Retry')}</a>
+        </span>
+      `}
+      <span style="margin-left: auto; font-size: 10.5px; letter-spacing: .06em;">ALTCHA</span>
+    </div>
+  `;
+}
+
+registry.component('Altcha', AltchaWidget);
+
+/**
+ * Where to send the user after a successful login. This is the single sign-in page for
+ * both staff and customers, so it honors a ?next= param (set when any auth-required page —
+ * an /app deep link, a /portal document, a /shop checkout — bounced the visitor here) for
+ * ANY same-origin path. Cross-origin or protocol-relative (//evil) targets are rejected so
+ * a crafted ?next= can't become an open-redirect / phishing vector; those, and the no-next
+ * case, fall back to /app. /app then routes by group: internal users get the backoffice,
+ * non-internal (portal) users are forwarded to the portal home — so this form never has to
+ * know which kind of account just signed in.
  */
 function safeLoginRedirect() {
   try {
     const raw = new URLSearchParams(window.location.search).get('next');
     if (!raw) return '/app';
     const url = new URL(raw, window.location.origin);
+    // Same-origin only (this also rejects protocol-relative //evil, which parses to
+    // a foreign origin). A bare "/login" next would loop, so ignore it.
     if (url.origin !== window.location.origin) return '/app';
-    // Require a real app path (/app or /app/...), not just a /app prefix (/appfoo).
-    if (url.pathname !== '/app' && !url.pathname.startsWith('/app/')) return '/app';
+    if (!url.pathname.startsWith('/') || url.pathname.startsWith('//')) return '/app';
+    if (url.pathname === '/login') return '/app';
     return url.pathname + url.search + url.hash;
   } catch (e) {
     return '/app';
@@ -35,14 +119,38 @@ function safeLoginRedirect() {
  * 1. Website theme (if installed) - uses --theme-* CSS variables
  * 2. App-like styling (fallback) - matches React app's monochrome theme
  */
-registry.component('LoginForm', function({ logo, currentDb }) {
+registry.component('LoginForm', function({ currentDb }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [altchaToken, setAltchaToken] = useState('');
+  // Bumped after any submit that consumed the ALTCHA proof, to force a fresh solve
+  // (the server treats each proof as single-use — see AltchaWidget).
+  const [altchaNonce, setAltchaNonce] = useState(0);
+  // Two-factor state. `twofaStep` is '' | 'enroll' | 'verify' | 'backup'.
+  const [twofaStep, setTwofaStep] = useState('');
+  const [pendingToken, setPendingToken] = useState('');
+  const [code, setCode] = useState('');
+  const [qr, setQr] = useState('');
+  const [secret, setSecret] = useState('');
+  const [backupCodes, setBackupCodes] = useState([]);
+  // A backup code is `xxxx-xxxx`, not six digits, so it cannot go in the pin boxes —
+  // the challenge step offers a plain field for it instead. (Enrollment has no backup
+  // codes yet, so that step is authenticator-only.)
+  const [useBackupCode, setUseBackupCode] = useState(false);
+  // Generic extension point: other modules register alternate sign-in actions here (e.g. an SSO
+  // "Continue with…" button). Core stays agnostic — it just renders whatever's in the slot.
+  const altActions = useSlot('LoginForm:altActions');
 
   async function authenticate(e) {
     e.preventDefault();
+
+    if (!altchaToken) {
+      setErrorMessage(t('Please wait for the verification to complete.'));
+      return;
+    }
+
     setIsLoading(true);
     setErrorMessage('');
 
@@ -52,20 +160,105 @@ registry.component('LoginForm', function({ logo, currentDb }) {
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email, password, altcha: altchaToken }),
       });
 
+      const data = await response.json().catch(() => ({}));
+
       if (!response.ok) {
-        const error = await response.json();
-        setErrorMessage(error.detail || 'Invalid credentials');
+        setErrorMessage(data.detail || t('Invalid credentials'));
+        // The server consumed the single-use ALTCHA proof on this attempt, so a
+        // retry needs a new one — re-solve before the user submits again.
+        setAltchaNonce((n) => n + 1);
+        return;
+      }
+
+      // Password OK but a second factor is required — switch to the 2FA step instead of
+      // redirecting. `enroll` means the org mandates 2FA and this user must set it up now.
+      if (data['2fa_required']) {
+        setPendingToken(data.pending_token || '');
+        if (data.enroll) {
+          await startEnrollment(data.pending_token);
+        } else {
+          setTwofaStep('verify');
+        }
         return;
       }
 
       // Redirect on success — to ?next= if it's a safe in-app path, else /app.
       window.location.href = safeLoginRedirect();
     } catch (error) {
-      setErrorMessage('An error occurred while logging in.');
+      setErrorMessage(t('An error occurred while logging in.'));
       console.error('Login error:', error);
+      // The proof may have been consumed before the failure — re-solve to be safe.
+      setAltchaNonce((n) => n + 1);
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
+  async function startEnrollment(token) {
+    setErrorMessage('');
+    try {
+      const res = await fetch('/auth/2fa/setup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pending_token: token }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorMessage(data.detail || t('Could not start two-factor setup.'));
+        return;
+      }
+      setQr(data.qr || '');
+      setSecret(data.secret || '');
+      setTwofaStep('enroll');
+    } catch (e) {
+      setErrorMessage(t('Could not start two-factor setup.'));
+    }
+  }
+
+  // `submitted` is passed by the pin boxes on their last keystroke — the `code` state
+  // has not re-rendered yet at that point, so the completed value comes in directly.
+  async function verify2fa(e, submitted) {
+    if (e) e.preventDefault();
+    if (isLoading) return;  // the pin boxes auto-submit; don't race the Verify button
+    const entered = (submitted !== undefined ? submitted : code).trim();
+    setIsLoading(true);
+    setErrorMessage('');
+    try {
+      const res = await fetch('/auth/2fa/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: entered, pending_token: pendingToken }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        // The pending sign-in lives five minutes. Past that no code can ever verify, so go
+        // back to the password instead of leaving a code screen that refuses every code — the
+        // same answer the in-app re-sign-in gives.
+        if (res.status === 401 && data.detail === 'Not authenticated') {
+          setTwofaStep('');
+          setPendingToken('');
+          setUseBackupCode(false);
+          setCode('');
+          setAltchaNonce((n) => n + 1);
+          setErrorMessage(t('That took too long. Please enter your password again.'));
+          return;
+        }
+        setErrorMessage(data.detail || t('Invalid verification code'));
+        setCode('');  // clear the boxes so the next attempt starts from the first one
+        return;
+      }
+      // First-time enrollment returns one-time backup codes — show them once before entering.
+      if (data.backup_codes && data.backup_codes.length) {
+        setBackupCodes(data.backup_codes);
+        setTwofaStep('backup');
+        return;
+      }
+      window.location.href = safeLoginRedirect();
+    } catch (err) {
+      setErrorMessage(t('An error occurred verifying the code.'));
     } finally {
       setIsLoading(false);
     }
@@ -91,11 +284,6 @@ registry.component('LoginForm', function({ logo, currentDb }) {
       border-radius: 8px;
       padding: 2.5rem 3rem;
       box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px -1px rgba(0, 0, 0, 0.1);
-    `,
-    logo: `
-      max-height: 20px;
-      width: auto;
-      filter: var(--theme-login-logo-filter, none);
     `,
     label: `
       display: block;
@@ -167,10 +355,10 @@ registry.component('LoginForm', function({ logo, currentDb }) {
   return html`
     <div style=${styles.container}>
       <div style=${styles.card}>
-        <!-- Logo -->
-        <div style="text-align: center; margin-bottom: 2rem;">
-          <img src="${logo}" alt="Logo" style=${styles.logo} />
-        </div>
+        <!-- No logo: every public page draws the site's header, which already carries its
+             brand directly above this card. A second copy here repeated it, fell back to the
+             platform's own wordmark on a site with no logo uploaded, and was dark artwork on a
+             dark card in a dark theme. -->
 
         ${currentDb && html`
           <!-- Current Database -->
@@ -186,16 +374,75 @@ registry.component('LoginForm', function({ logo, currentDb }) {
           </div>
         `}
 
+        ${twofaStep && html`
+          <div>
+            ${twofaStep === 'enroll' && html`
+              <p style="font-size:14px;color:var(--theme-text,#212529);margin:0 0 1rem;">${t('Two-factor authentication is required. Scan this QR code with an authenticator app (Google Authenticator, Authy, 1Password), then enter the 6-digit code.')}</p>
+              ${qr && html`<div style="text-align:center;margin-bottom:1rem;"><img src=${qr} alt=${t('Two-factor authentication QR code')} style="width:180px;height:180px;" /></div>`}
+              ${secret && html`<p style="font-size:12px;color:var(--theme-text_muted,#6c757d);text-align:center;word-break:break-all;margin:0 0 1rem;">${t('Or enter this key manually:')} <code>${secret}</code></p>`}
+            `}
+            ${twofaStep === 'verify' && html`
+              <p style="font-size:14px;color:var(--theme-text,#212529);margin:0 0 1rem;">${useBackupCode ? t('Enter one of the backup codes you saved when you turned on two-factor authentication.') : t('Enter the 6-digit code from your authenticator app.')}</p>
+            `}
+            ${twofaStep !== 'backup' && html`
+              <form onSubmit=${verify2fa}>
+                <div style="margin-bottom:1rem;">
+                  ${useBackupCode ? html`
+                    <label for="twofa-backup-code" style=${styles.label}>${t('Backup code')}</label>
+                    <input type="text" id="twofa-backup-code" autocomplete="off" autocapitalize="off" spellcheck="false" style=${styles.input} placeholder="xxxx-xxxx" value=${code} onInput=${(e) => setCode(e.target.value)} />
+                  ` : html`
+                    <${PinInput}
+                      id="twofa-code"
+                      label=${t('Verification code')}
+                      length=${6}
+                      value=${code}
+                      disabled=${isLoading}
+                      onInput=${setCode}
+                      onComplete=${(entered) => verify2fa(null, entered)}
+                    />
+                  `}
+                </div>
+                <button type="submit" style=${styles.button + (isLoading ? styles.buttonDisabled : '')} disabled=${isLoading}>
+                  ${isLoading ? t('Verifying…') : t('Verify')}
+                </button>
+                ${twofaStep === 'verify' && html`
+                  <div style="text-align:center;margin-top:0.75rem;">
+                    <button type="button" style="background:none;border:none;padding:0;cursor:pointer;${styles.link}" onClick=${() => { setUseBackupCode((on) => !on); setCode(''); setErrorMessage(''); }}>
+                      ${useBackupCode ? t('Use your authenticator app instead') : t('Use a backup code instead')}
+                    </button>
+                  </div>
+                `}
+              </form>
+            `}
+            ${twofaStep === 'backup' && html`
+              <p style="font-size:14px;color:var(--theme-text,#212529);margin:0 0 .5rem;font-weight:600;">${t('Save your backup codes')}</p>
+              <p style="font-size:13px;color:var(--theme-text_muted,#6c757d);margin:0 0 1rem;">${t("Each code works once if you lose access to your authenticator. They won't be shown again.")}</p>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:1rem;font-family:monospace;font-size:14px;">
+                ${backupCodes.map((c) => html`<div style="padding:6px 8px;border:1px solid var(--theme-border,#dee2e6);border-radius:4px;text-align:center;">${c}</div>`)}
+              </div>
+              <button type="button" style=${styles.button} onClick=${() => { window.location.href = safeLoginRedirect(); }}>
+                ${t("I've saved them — continue")}
+              </button>
+            `}
+            ${errorMessage && html`<div style=${styles.error} role="alert">${errorMessage}</div>`}
+          </div>
+        `}
+
+        ${!twofaStep && html`
         <!-- Login Form -->
         <form onSubmit=${authenticate}>
           <div style="margin-bottom: 1rem;">
-            <label for="username" style=${styles.label}>Username or Email</label>
+            <label for="username" style=${styles.label}>${t('Username or Email')}</label>
             <input
               type="text"
               id="username"
               name="username"
+              aria-invalid=${errorMessage ? 'true' : undefined}
+              aria-describedby=${errorMessage ? 'login-error' : undefined}
+              autocomplete="username"
+              dir="auto"
               style=${styles.input}
-              placeholder="Enter your username or email"
+              placeholder=${t('Enter your username or email')}
               required
               value=${email}
               onInput=${(e) => setEmail(e.target.value)}
@@ -211,13 +458,17 @@ registry.component('LoginForm', function({ logo, currentDb }) {
           </div>
 
           <div style="margin-bottom: 1.5rem;">
-            <label for="password" style=${styles.label}>Password</label>
+            <label for="password" style=${styles.label}>${t('Password')}</label>
             <input
               type="password"
               id="password"
               name="password"
+              aria-invalid=${errorMessage ? 'true' : undefined}
+              aria-describedby=${errorMessage ? 'login-error' : undefined}
+              autocomplete="current-password"
+              dir="auto"
               style=${styles.input}
-              placeholder="Enter your password"
+              placeholder=${t('Enter your password')}
               required
               value=${password}
               onInput=${(e) => setPassword(e.target.value)}
@@ -232,6 +483,8 @@ registry.component('LoginForm', function({ logo, currentDb }) {
             />
           </div>
 
+          <${AltchaWidget} onVerified=${setAltchaToken} nonce=${altchaNonce} />
+
           <button
             type="submit"
             style=${styles.button + (isLoading ? styles.buttonDisabled : '')}
@@ -240,11 +493,11 @@ registry.component('LoginForm', function({ logo, currentDb }) {
             onMouseOut=${(e) => e.target.style.background = 'var(--theme-primary, #1a1a1a)'}
           >
             ${!isLoading
-              ? 'Sign in'
+              ? t('Sign in')
               : html`
                   <span style="display: flex; align-items: center; justify-content: center; gap: 8px;">
                     <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
-                    Signing in...
+                    ${t('Signing in…')}
                   </span>
                 `
             }
@@ -253,16 +506,118 @@ registry.component('LoginForm', function({ logo, currentDb }) {
 
         <!-- Error Message -->
         ${errorMessage && html`
-          <div style=${styles.error} role="alert">
+          <div id="login-error" style=${styles.error} role="alert">
             ${errorMessage}
           </div>
         `}
 
         <!-- Forgot Password Link -->
         <p style="text-align: center; margin: 1.5rem 0 0;">
-          <a href="/forgot-password" style=${styles.link}>Forgot your password?</a>
+          <a href="/forgot-password" style=${styles.link}>${t('Forgot your password?')}</a>
         </p>
+
+        <!-- Extension slot: alternate sign-in actions (SSO, etc.) contributed by other modules -->
+        ${altActions.length > 0 && html`
+          <div style="margin-top: 1.25rem;">
+            ${altActions.map((Comp) => html`<${Comp} />`)}
+          </div>
+        `}
+        `}
       </div>
     </div>
   `;
+});
+
+// =============================================================================
+// Password recovery islands (moved from the portal module — these are core auth
+// pages so they work on any instance, incl. without portal installed).
+// =============================================================================
+
+// Pre-login "request a password-reset link" form. Posts to /auth/request-password-reset
+// through the framework `api`; always reports the same generic outcome so the response
+// can't reveal whether an email is registered.
+registry.component('PasswordReset', function () {
+  const [email, setEmail] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
+
+  async function onSubmit(e) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      await api.request('/auth/request-password-reset', { method: 'POST', body: { email } });
+    } catch (err) {
+      // Deliberately swallowed — the outcome is intentionally indistinguishable.
+    }
+    setBusy(false);
+    setSent(true);
+    toast.success(t('If that email is registered, a reset link has been sent.'));
+  }
+
+  if (sent) {
+    return html`<div class="msg ok">${t('If that email is registered, a reset link has been sent.')}</div>`;
+  }
+
+  return html`
+    <form onSubmit=${onSubmit}>
+      <label for="email">${t('Email')}</label>
+      <input id="email" type="email" autocomplete="username" required
+             value=${email} onInput=${(e) => setEmail(e.target.value)} />
+      <button type="submit" disabled=${busy}>${busy ? t('Sending…') : t('Send reset link')}</button>
+    </form>
+  `;
+});
+
+// Pre-login "set a new password" form (from an invite/reset link). Reads the token from the
+// URL (?token=…) so the page needs no server-injected props; posts to /auth/reset-password.
+registry.component('SetPassword', function () {
+  const token = new URLSearchParams(window.location.search).get('token') || '';
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function onSubmit(e) {
+    e.preventDefault();
+    if (password !== confirm) {
+      toast.error(t('Passwords do not match.'));
+      return;
+    }
+    setBusy(true);
+    try {
+      await api.request('/auth/reset-password', {
+        method: 'POST',
+        body: { token, password },
+      });
+      toast.success(t('Your password has been set. Redirecting to sign in…'));
+      setTimeout(() => { window.location.href = '/login'; }, 1500);
+    } catch (err) {
+      toast.error(err.message || t('Could not set password.'));
+      setBusy(false);
+    }
+  }
+
+  return html`
+    <form onSubmit=${onSubmit}>
+      <label for="password">${t('New password')}</label>
+      <input id="password" type="password" autocomplete="new-password" minlength="8" required
+             value=${password} onInput=${(e) => setPassword(e.target.value)} />
+      <label for="confirm">${t('Confirm password')}</label>
+      <input id="confirm" type="password" autocomplete="new-password" minlength="8" required
+             value=${confirm} onInput=${(e) => setConfirm(e.target.value)} />
+      <button type="submit" disabled=${busy}>${busy ? t('Setting…') : t('Set password')}</button>
+    </form>
+  `;
+});
+
+
+/**
+ * PageToast — shows the message a form's redirect queued for this page, through the
+ * framework's toast. Headless: the server mounts it last in <body> (engine/page_toast.py)
+ * and it draws nothing itself.
+ */
+registry.component('PageToast', function ({ type = 'info', message = '' }) {
+  useEffect(() => {
+    if (message) toast.show({ type, message });
+  }, []);
+  return null;
 });

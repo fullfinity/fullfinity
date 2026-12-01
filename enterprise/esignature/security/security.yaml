@@ -1,0 +1,165 @@
+# === Groups ===
+- data_type: Group
+  name: User
+  identifier: esignature_user
+  description: "Creates and sends signature requests, building roles, fields and signers, but sees and edits only their own; every internal user has this."
+  category: Sign
+  implied_groups:
+  - - link
+    - core_internal
+- data_type: Group
+  name: Manager
+  identifier: esignature_manager
+  description: "Everything a Sign user can do, plus deleting signature requests and full access to all requests and audit logs across users."
+  category: Sign
+  implied_groups:
+  - - link
+    - esignature_user
+
+# Give every internal user the sender role, and admins the manager role.
+- data_type: Group
+  identifier: core_admin
+  description: "Full system administrator: configures all settings, reference data, mail, sequences, modules, views, security and multi-company."
+  implied_groups:
+  - - link
+    - esignature_manager
+
+# === Model access ===
+# SignatureRequest
+- data_type: ModelAccess
+  name: Signature Request User Access
+  identifier: signature_request_user_access
+  model: SignatureRequest
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: esignature_user
+- data_type: ModelAccess
+  name: Signature Request Manager Access
+  identifier: signature_request_manager_access
+  model: SignatureRequest
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: esignature_manager
+
+# SignatureRole
+- data_type: ModelAccess
+  name: Signature Role User Access
+  identifier: signature_role_user_access
+  model: SignatureRole
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: esignature_user
+
+# SignatureField
+- data_type: ModelAccess
+  name: Signature Field User Access
+  identifier: signature_field_user_access
+  model: SignatureField
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: esignature_user
+
+# SignatureSigner
+- data_type: ModelAccess
+  name: Signature Signer User Access
+  identifier: signature_signer_user_access
+  model: SignatureSigner
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: esignature_user
+
+# SignatureLog (append-only — users read/create, never edit/delete)
+- data_type: ModelAccess
+  name: Signature Log User Access
+  identifier: signature_log_user_access
+  model: SignatureLog
+  read_perm: true
+  write_perm: false
+  create_perm: true
+  delete_perm: false
+  group: esignature_user
+- data_type: ModelAccess
+  name: Signature Log Manager Access
+  identifier: signature_log_manager_access
+  model: SignatureLog
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: esignature_manager
+
+# === Record rules ===
+# A sender sees and edits only their own requests; managers see everything.
+- data_type: RecordRule
+  identifier: signature_request_own_rule
+  name: 'Signature Request: Own Requests'
+  model: SignatureRequest
+  groups:
+  - - set
+    - - esignature_user
+  rule: Q(user__id__eq=uid) | Q(is_template=True)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+
+# Child records inherit the owner scope via their request (managers, not being
+# listed, keep full ACL access; portal signing runs elevated and is unaffected).
+- data_type: RecordRule
+  identifier: signature_field_own_rule
+  name: 'Signature Field: Own'
+  model: SignatureField
+  groups:
+  - - set
+    - - esignature_user
+  rule: Q(request__user__id__eq=uid) | Q(request__is_template=True)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+- data_type: RecordRule
+  identifier: signature_role_own_rule
+  name: 'Signature Role: Own'
+  model: SignatureRole
+  groups:
+  - - set
+    - - esignature_user
+  rule: Q(request__user__id__eq=uid) | Q(request__is_template=True)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+- data_type: RecordRule
+  identifier: signature_signer_own_rule
+  name: 'Signature Signer: Own'
+  model: SignatureSigner
+  groups:
+  - - set
+    - - esignature_user
+  rule: Q(request__user__id__eq=uid)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+- data_type: RecordRule
+  identifier: signature_log_own_rule
+  name: 'Signature Log: Own'
+  model: SignatureLog
+  groups:
+  - - set
+    - - esignature_user
+  rule: Q(request__user__id__eq=uid)
+  read_perm: true
+  write_perm: false
+  create_perm: true
+  delete_perm: false

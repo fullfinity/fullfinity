@@ -1,0 +1,162 @@
+{% set contract_type = t('Fixed-Term') if date_end else t('Permanent') %}
+{% if wage_type == 'Hourly' %}{% set wage_period = t('per hour') %}
+{% elif wage_type == 'Annual' %}{% set wage_period = t('per annum') %}
+{% else %}{% set wage_period = t('per month') %}{% endif %}
+
+<!-- Document Header -->
+<div class="d-flex justify-content-between align-items-start mb-4" data-anchor="ctr_header">
+  <div data-anchor="hr_contract_div">
+    <h1 class="h1 mb-1">{{ t('Employment Contract') }}</h1>
+    {% if name %}<p class="h5 mb-0"># {{ name }}</p>{% endif %}
+  </div>
+  <div data-anchor="hr_contract_div_2" class="text-end">
+    <table style="margin-left: auto;" data-anchor="ctr_meta">
+      {% if contract_ref %}
+      <tr data-anchor="hr_contract_tr">
+        <td class="text-muted pe-3">{{ t('Reference') }}:</td>
+        <td class="fw-semibold text-end">{{ contract_ref }}</td>
+      </tr>
+      {% endif %}
+      {% if state %}
+      <tr data-anchor="hr_contract_tr_2">
+        <td class="text-muted pe-3">{{ t('Status') }}:</td>
+        <td class="fw-semibold text-end">{{ t(state) }}</td>
+      </tr>
+      {% endif %}
+      {% if date_start %}
+      <tr data-anchor="hr_contract_tr_3">
+        <td class="text-muted pe-3">{{ t('Date') }}:</td>
+        <td class="fw-semibold text-end">{{ date_start | date }}</td>
+      </tr>
+      {% endif %}
+    </table>
+  </div>
+</div>
+
+<!-- Parties -->
+<p class="mb-3" data-anchor="ctr_parties_intro">
+  {{ t('This Employment Contract is made between') }}
+  <span class="fw-semibold">{{ company.name if company else '' }}</span>
+  ({{ t("the 'Employer'") }})
+  {{ t('and') }}
+  <span class="fw-semibold">{% if employee %}{{ employee.display_name }}{% endif %}</span>
+  ({{ t("the 'Employee'") }}){% if job_position and job_position.display_name %},
+  {{ t('for the position of') }}
+  <span class="fw-semibold">{{ job_position.display_name }}</span>{% endif %}.
+</p>
+
+<div class="d-flex gap-5 mb-4" data-anchor="ctr_parties">
+  <div data-anchor="hr_contract_div_3" style="flex: 1;">
+    <h6 class="section-heading">{{ t('Employer') }}</h6>
+    {% if company %}
+    <p class="fw-semibold mb-1">{{ company.name }}</p>
+    {% if company.street %}<p class="small mb-0">{{ company.street }}</p>{% endif %}
+    {% if company.city or company.zip %}<p class="small mb-0">{{ company.city }}{% if company.city and company.zip %}, {% endif %}{{ company.zip }}</p>{% endif %}
+    {% if company.phone %}<p class="small text-muted mb-0">{{ company.phone }}</p>{% endif %}
+    {% if company.email %}<p class="small text-muted mb-0">{{ company.email }}</p>{% endif %}
+    {% endif %}
+  </div>
+  <div data-anchor="hr_contract_div_4" style="flex: 1;">
+    <h6 class="section-heading">{{ t('Employee') }}</h6>
+    {% if employee %}
+    <p class="fw-semibold mb-1">{{ employee.display_name }}</p>
+    {% if job_position and job_position.display_name %}<p class="small mb-0">{{ job_position.display_name }}</p>{% endif %}
+    {% if department and department.display_name %}<p class="small text-muted mb-0">{{ department.display_name }}</p>{% endif %}
+    {% endif %}
+  </div>
+</div>
+
+<!-- Terms of Employment -->
+<h6 class="section-heading" data-anchor="ctr_terms_heading">{{ t('Terms of Employment') }}</h6>
+<div class="d-flex gap-5 mb-4" data-anchor="ctr_terms">
+  <table class="small" style="flex: 1;" data-anchor="ctr_terms_position_table">
+    <tr data-anchor="hr_contract_tr_4">
+      <td class="text-muted pe-3 pb-1" style="width: 45%;">{{ t('Position') }}</td>
+      <td class="fw-semibold pb-1">{% if job_position and job_position.display_name %}{{ job_position.display_name }}{% else %}-{% endif %}</td>
+    </tr>
+    <tr data-anchor="hr_contract_tr_5">
+      <td class="text-muted pe-3 pb-1">{{ t('Department') }}</td>
+      <td class="fw-semibold pb-1">{% if department and department.display_name %}{{ department.display_name }}{% else %}-{% endif %}</td>
+    </tr>
+    <tr data-anchor="hr_contract_tr_6">
+      <td class="text-muted pe-3 pb-1">{{ t('Contract Type') }}</td>
+      <td class="fw-semibold pb-1">{{ contract_type }}</td>
+    </tr>
+  </table>
+  <table class="small" style="flex: 1;" data-anchor="ctr_terms_dates_table">
+    <tr data-anchor="hr_contract_tr_7">
+      <td class="text-muted pe-3 pb-1" style="width: 45%;">{{ t('Start Date') }}</td>
+      <td class="fw-semibold pb-1">{% if date_start %}{{ date_start | date }}{% else %}-{% endif %}</td>
+    </tr>
+    <tr data-anchor="hr_contract_tr_8">
+      <td class="text-muted pe-3 pb-1">{{ t('End Date') }}</td>
+      <td class="fw-semibold pb-1">{% if date_end %}{{ date_end | date }}{% else %}{{ t('Open-ended') }}{% endif %}</td>
+    </tr>
+    <tr data-anchor="hr_contract_tr_9">
+      <td class="text-muted pe-3 pb-1">{{ t('Working Schedule') }}</td>
+      <td class="fw-semibold pb-1">{% if work_schedule and work_schedule.display_name %}{{ work_schedule.display_name }}{% else %}-{% endif %}</td>
+    </tr>
+  </table>
+</div>
+
+<!-- Compensation -->
+<h6 class="section-heading" data-anchor="ctr_compensation_heading">{{ t('Compensation') }}</h6>
+<p class="mb-3" data-anchor="ctr_compensation_intro">
+  {{ t('The Employee shall be paid a gross wage of') }}
+  <span class="fw-semibold">{{ wage | money }}</span> {{ wage_period }}{% if salary_structure and salary_structure.display_name %},
+  {{ t('under the') }} <span class="fw-semibold">{{ salary_structure.display_name }}</span> {{ t('salary structure') }}{% endif %}.
+</p>
+
+{% set salary_lines = salary_lines | rejectattr('amount', 'equalto', 0) | list %}
+{% if salary_lines %}
+<table class="table mb-4" data-anchor="ctr_salary_table">
+  <thead data-anchor="hr_contract_thead">
+    <tr data-anchor="ctr_salary_head">
+      <th data-anchor="ctr_col_component">{{ t('Component') }}</th>
+      <th data-anchor="ctr_col_type">{{ t('Type') }}</th>
+      <th class="text-end" style="width: 25%;" data-anchor="ctr_col_amount">{{ t('Amount') }}</th>
+    </tr>
+  </thead>
+  <tbody data-anchor="ctr_salary_body">
+    {% for line in salary_lines %}
+    <tr data-anchor="hr_contract_tr_10">
+      <td class="fw-semibold">{% if line.component and line.component.display_name %}{{ line.component.display_name }}{% else %}-{% endif %}</td>
+      <td>{% if line.component_type %}{{ t(line.component_type) }}{% else %}-{% endif %}</td>
+      <td class="text-end">{% if line.amount is not none %}{{ line.amount | money }}{% else %}-{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+<!-- General Terms -->
+<h6 class="section-heading" data-anchor="ctr_general_heading">{{ t('General Terms & Conditions') }}</h6>
+<ol class="small mb-4" style="padding-left: 1.1rem;" data-anchor="ctr_general_terms">
+  <li class="mb-1">{{ t('The Employee shall perform the duties of the position diligently and in accordance with the reasonable instructions and policies of the Employer.') }}</li>
+  <li class="mb-1">{{ t('Working hours follow the working schedule stated above; any overtime is governed by the Employer\'s policies and applicable law.') }}</li>
+  <li class="mb-1">{{ t('The wage stated above is gross and subject to statutory deductions, taxes and contributions as required by law.') }}</li>
+  <li class="mb-1">{{ t('The Employee is entitled to leave and benefits in accordance with the Employer\'s policies and applicable labour regulations.') }}</li>
+  <li class="mb-1">{{ t('Either party may terminate this contract by giving notice in accordance with the applicable law and the Employer\'s policies.') }}</li>
+  <li class="mb-1">{{ t('This document constitutes the agreement between the parties and supersedes any prior understanding relating to the employment.') }}</li>
+</ol>
+
+<!-- Signatures -->
+<div class="mt-5 pt-3" data-anchor="ctr_signatures">
+  <p class="small mb-4">{{ t('Signed in agreement by both parties:') }}</p>
+  <div data-anchor="hr_contract_div_5" class="d-flex gap-5">
+    <div data-anchor="hr_contract_div_6" style="flex: 1;">
+      <div data-anchor="hr_contract_div_7" class="border-top pt-1">
+        <p class="small fw-semibold mb-0">{{ t('For the Employer') }}</p>
+        <p class="small text-muted mb-0">{{ company.name if company else '' }}</p>
+        <p class="small text-muted mt-4 mb-0">{{ t('Name & Signature') }} &nbsp;&middot;&nbsp; {{ t('Date') }}</p>
+      </div>
+    </div>
+    <div data-anchor="hr_contract_div_8" style="flex: 1;">
+      <div data-anchor="hr_contract_div_9" class="border-top pt-1">
+        <p class="small fw-semibold mb-0">{{ t('The Employee') }}</p>
+        <p class="small text-muted mb-0">{% if employee %}{{ employee.display_name }}{% endif %}</p>
+        <p class="small text-muted mt-4 mb-0">{{ t('Name & Signature') }} &nbsp;&middot;&nbsp; {{ t('Date') }}</p>
+      </div>
+    </div>
+  </div>
+</div>

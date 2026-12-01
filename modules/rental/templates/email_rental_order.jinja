@@ -1,0 +1,48 @@
+<p style="margin: 0 0 16px 0;" data-anchor="ero_greeting">{{ t('Dear {name},', name=contact.name) }}</p>
+
+{% if state in ("Quote", "Sent") %}
+<p style="margin: 0 0 16px 0;" data-anchor="ero_quote_intro">{{ t('Thank you for your enquiry. Please find attached rental quote {name} dated {date}.', name=name, date=(date | date)) }}</p>
+{% else %}
+<p style="margin: 0 0 16px 0;" data-anchor="ero_agreement_intro">{{ t('Please find attached rental agreement {name} dated {date}.', name=name, date=(date | date)) }}</p>
+{% endif %}
+
+{# The window first, in both branches. A rental customer's two questions are "when do I
+   collect" and "when is it due back", and the second is the one that costs them money if
+   they miss it — so it is in the body, not only in the attachment. #}
+<p style="margin: 0 0 16px 0;" data-anchor="ero_details">
+<strong>{{ t('Reference:') }}</strong> {{ name }}<br>
+<strong>{{ t('Rental Start:') }}</strong> {{ rental_start|datetime }}<br>
+<strong>{{ t('Due Back:') }}</strong> {% if rental_end %}{{ rental_end|datetime }}{% else %}{{ t('Open-ended') }}{% endif %}<br>
+{% if duration_display %}<strong>{{ t('Duration:') }}</strong> {{ duration_display }}<br>{% endif %}
+{% if is_periodic %}<strong>{{ t('Charge per Billing Period:') }}</strong> {{ total|money(currency) }}{% else %}<strong>{{ t('Total Amount:') }}</strong> {{ total|money(currency) }}{% endif %}
+{% if deposit_total %}<br><strong>{{ t('Refundable Deposit:') }}</strong> {{ deposit_total|money(currency) }}{% endif %}
+</p>
+
+{# What they are taking, in the body. The PDF carries the full agreement, but a customer
+   reading on a phone should not have to open an attachment to check the list is right. #}
+<table style="width: 100%; border-collapse: collapse; margin: 0 0 16px 0;" data-anchor="ero_lines_table">
+<thead>
+<tr style="background: #f8f9fa;" data-anchor="ero_lines_head">
+<th style="padding: 8px; text-align: left; border-bottom: 1px solid #dee2e6;" data-anchor="ero_col_item">{{ t('Item') }}</th>
+<th style="padding: 8px; text-align: center; border-bottom: 1px solid #dee2e6;" data-anchor="ero_col_qty">{{ t('Qty') }}</th>
+<th style="padding: 8px; text-align: right; border-bottom: 1px solid #dee2e6;" data-anchor="ero_col_subtotal">{{ t('Subtotal') }}</th>
+</tr>
+</thead>
+<tbody data-anchor="ero_lines_body">
+{% for line in lines %}
+<tr>
+<td style="padding: 8px; border-bottom: 1px solid #eee;">{{ line.description }}</td>
+<td style="padding: 8px; text-align: center; border-bottom: 1px solid #eee;">{{ line.quantity | number(rounding=(line.uom and line.uom.rounding)) }}{% if line.uom %} {{ line.uom.display_name }}{% endif %}</td>
+<td style="padding: 8px; text-align: right; border-bottom: 1px solid #eee;">{{ line.subtotal|money(currency) }}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+
+{% if state in ("Quote", "Sent") %}
+<p style="margin: 0 0 16px 0;" data-anchor="ero_quote_note">{{ t('Please review the quote and let us know if you would like to go ahead — the items are not held until the rental is confirmed.') }}</p>
+{% else %}
+<p style="margin: 0 0 16px 0;" data-anchor="ero_agreement_note">{{ t('Please bring the goods back by the date above. Late returns accrue charges until they are returned.') }}</p>
+{% endif %}
+
+<p style="margin: 0 0 16px 0;" data-anchor="ero_contact">{{ t("If you have any questions, please don't hesitate to contact us.") }}</p>

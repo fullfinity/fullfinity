@@ -1,0 +1,318 @@
+# eLearning security — two staff tiers (User authors & reads; Manager has full
+# control) plus portal-learner access (read published courses/lessons, read own
+# enrollments/progress, post comments). Public catalog browsing does NOT rely on
+# these ACLs: the public controller loads under elevate(). Multi-company READ
+# isolation on Course is automatic (stored `company` field); child records inherit
+# scope through their CASCADE parent.
+
+# ------------------------------------------------------------------ Groups
+- data_type: Group
+  name: User
+  identifier: elearning_user_group
+  description: "Authors courses, sections, lessons, categories and tags, tracks enrollments and progress, and posts comments; cannot delete courses/enrollments/progress."
+  category: eLearning
+  implied_groups:
+  - - link
+    - core_internal
+
+- data_type: Group
+  name: Manager
+  identifier: elearning_manager_group
+  description: "Everything an eLearning User can do, plus deleting courses, enrollments and lesson-progress records."
+  category: eLearning
+  implied_groups:
+  - - link
+    - elearning_user_group
+
+- data_type: Group
+  identifier: core_admin
+  description: "Full system administrator: configures all settings, reference data, mail, sequences, modules, views, security and multi-company."
+  implied_groups:
+  - - link
+    - elearning_manager_group
+
+# ================================================================== Course
+- data_type: ModelAccess
+  name: Course Access (User)
+  identifier: elearning_course_access_user
+  model: Course
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: elearning_user_group
+- data_type: ModelAccess
+  name: Course Access (Manager)
+  identifier: elearning_course_access_manager
+  model: Course
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: elearning_manager_group
+- data_type: ModelAccess
+  name: Course Access (Portal)
+  identifier: elearning_course_access_portal
+  model: Course
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: core_portal
+# The catalog a learner may browse, plus anything they're actually enrolled in. Without
+# this the grant reaches every course row directly from the data API, so an Invite-only
+# or unpublished course is only hidden by the page that happens not to link it.
+# Enrollment wins over state: a learner keeps access to a course after it's retired.
+- data_type: RecordRule
+  name: Course — catalog or enrolled (Portal)
+  identifier: elearning_course_rule_portal
+  model: Course
+  groups:
+  - - link
+    - core_portal
+  rule: (Q(state='Published') & Q(access_mode__in=['Public', 'Enrolled only'])) | Q(enrollments__student__user__id__eq=uid)
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+
+# ================================================================== CourseSection
+- data_type: ModelAccess
+  name: Course Section Access (User)
+  identifier: elearning_section_access_user
+  model: CourseSection
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: elearning_user_group
+- data_type: ModelAccess
+  name: Course Section Access (Portal)
+  identifier: elearning_section_access_portal
+  model: CourseSection
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: core_portal
+# Sections are the syllabus — visible wherever the course itself is (a catalog listing
+# shows its outline). The parent rule does not cascade, so it is restated on the child.
+- data_type: RecordRule
+  name: Course Section — catalog or enrolled (Portal)
+  identifier: elearning_section_rule_portal
+  model: CourseSection
+  groups:
+  - - link
+    - core_portal
+  rule: (Q(course__state='Published') & Q(course__access_mode__in=['Public', 'Enrolled only'])) | Q(course__enrollments__student__user__id__eq=uid)
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+
+# ================================================================== Lesson
+- data_type: ModelAccess
+  name: Lesson Access (User)
+  identifier: elearning_lesson_access_user
+  model: Lesson
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: elearning_user_group
+- data_type: ModelAccess
+  name: Lesson Access (Portal)
+  identifier: elearning_lesson_access_portal
+  model: Lesson
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: core_portal
+# This is where the course's paid content actually lives — video_url, the document file
+# and the linked quiz all hang off the Lesson row. `access_mode` and `is_preview` are the
+# product's own gate on that content, so they have to be enforced on the data, not just by
+# the page that renders it. Three ways in: enrolled, a Public course (its hint says anyone
+# may view lessons), or a lesson explicitly flagged as a free taster.
+- data_type: RecordRule
+  name: Lesson — enrolled, public or preview (Portal)
+  identifier: elearning_lesson_rule_portal
+  model: Lesson
+  groups:
+  - - link
+    - core_portal
+  rule: Q(course__enrollments__student__user__id__eq=uid) | (Q(course__state='Published') & Q(course__access_mode='Public')) | (Q(is_preview=True) & Q(course__state='Published') & Q(course__access_mode__in=['Public', 'Enrolled only']))
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+
+# ================================================================== CourseCategory
+- data_type: ModelAccess
+  name: Course Category Access (User)
+  identifier: elearning_category_access_user
+  model: CourseCategory
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: elearning_user_group
+- data_type: ModelAccess
+  name: Course Category Access (Portal)
+  identifier: elearning_category_access_portal
+  model: CourseCategory
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: core_portal
+
+# ================================================================== CourseTag
+- data_type: ModelAccess
+  name: Course Tag Access (User)
+  identifier: elearning_tag_access_user
+  model: CourseTag
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: elearning_user_group
+- data_type: ModelAccess
+  name: Course Tag Access (Portal)
+  identifier: elearning_tag_access_portal
+  model: CourseTag
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: core_portal
+
+# ================================================================== CourseCourseTag (through)
+
+# ================================================================== Enrollment
+- data_type: ModelAccess
+  name: Enrollment Access (User)
+  identifier: elearning_enrollment_access_user
+  model: Enrollment
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: elearning_user_group
+- data_type: ModelAccess
+  name: Enrollment Access (Manager)
+  identifier: elearning_enrollment_access_manager
+  model: Enrollment
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: elearning_manager_group
+- data_type: ModelAccess
+  name: Enrollment Access (Portal)
+  identifier: elearning_enrollment_access_portal
+  model: Enrollment
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: core_portal
+# A portal learner sees only their own enrollments (scoped to their contact).
+- data_type: RecordRule
+  name: Enrollment — own only (Portal)
+  identifier: elearning_enrollment_rule_portal
+  model: Enrollment
+  groups:
+  - - link
+    - core_portal
+  rule: Q(student__user__id__eq=uid)
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+
+# ================================================================== LessonProgress
+- data_type: ModelAccess
+  name: Lesson Progress Access (User)
+  identifier: elearning_progress_access_user
+  model: LessonProgress
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: elearning_user_group
+- data_type: ModelAccess
+  name: Lesson Progress Access (Manager)
+  identifier: elearning_progress_access_manager
+  model: LessonProgress
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: elearning_manager_group
+- data_type: ModelAccess
+  name: Lesson Progress Access (Portal)
+  identifier: elearning_progress_access_portal
+  model: LessonProgress
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: core_portal
+- data_type: RecordRule
+  name: Lesson Progress — own only (Portal)
+  identifier: elearning_progress_rule_portal
+  model: LessonProgress
+  groups:
+  - - link
+    - core_portal
+  rule: Q(enrollment__student__user__id__eq=uid)
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+
+# ================================================================== CourseComment
+- data_type: ModelAccess
+  name: Course Comment Access (User)
+  identifier: elearning_comment_access_user
+  model: CourseComment
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: elearning_user_group
+- data_type: ModelAccess
+  name: Course Comment Access (Portal)
+  identifier: elearning_comment_access_portal
+  model: CourseComment
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: core_portal
+# Approved discussion on a course the learner can reach — plus their own comments while
+# those still sit in moderation. Every comment carries the author's email, so an
+# unscoped grant hands one learner the address book of every other learner, and lets
+# them read what moderation is still holding back.
+- data_type: RecordRule
+  name: Course Comment — approved, on a reachable course (Portal)
+  identifier: elearning_comment_rule_portal
+  model: CourseComment
+  groups:
+  - - link
+    - core_portal
+  rule: (Q(status='Approved') & (Q(course__enrollments__student__user__id__eq=uid) | (Q(course__state='Published') & Q(course__access_mode='Public')))) | Q(student__user__id__eq=uid)
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+- data_type: ModelAccess
+  name: CourseOverview Access (elearning_user_group)
+  identifier: course_overview_read_access
+  model: CourseOverview
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: elearning_user_group

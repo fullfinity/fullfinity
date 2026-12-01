@@ -7,21 +7,17 @@
   - content:
     - type: field
       name: name
-      properties: {widget: Text, fw: 600, label: Reference}
+      properties: {widget: Text, fw: 600}
     - type: field
       name: vendor
-      properties: {widget: DataCombo, label: Vendor}
     - type: field
       name: date_start
-      properties: {widget: DatePickerInput, label: Valid From}
     - type: field
       name: date_end
-      properties: {widget: DatePickerInput, label: Valid To}
     - type: field
       name: state
       properties:
         widget: Badge
-        label: Status
         colors:
           Draft: gray
           Confirmed: green
@@ -33,16 +29,34 @@
   type: List
   model: PurchaseAgreementLine
   arch:
-  - content:
+  - editable: true
+    reorderable: sequence
+    content:
+    - type: field
+      name: sequence
+      properties:
+        visible: false
     - type: field
       name: product_variant
-      properties: {widget: DataCombo, label: Product}
+      properties: {required: true}
+    # The unit is its own column below, so the quantities carry no suffix — with both, a
+    # row read "600 Units | Units".
     - type: field
       name: quantity
-      properties: {widget: NumberInput, label: Agreed Quantity}
+      properties: {label: Agreed, required: true, suffix_field: false}
+    # What the agreement has been drawn down by, and what is left to call off — the two
+    # numbers a buyer opens an agreement to read.
+    - type: field
+      name: qty_ordered
+      properties: {readonly: true, suffix_field: false}
+    - type: field
+      name: qty_remaining
+      properties: {readonly: true, suffix_field: false}
+    - type: field
+      name: uom
+      properties: {label: Unit, readonly: true}
     - type: field
       name: unit_price
-      properties: {widget: Monetary, label: Agreed Price}
 
 - data_type: UiView
   name: purchase_agreement_form_view
@@ -51,70 +65,98 @@
   model: PurchaseAgreement
   arch:
   - type: actionButton
+    anchor: action_confirm
     properties:
-      label: Confirm
       icon: Check
-      variant: primary
       method: action_confirm
+      hint: Click on Confirm to activate this agreement so purchase orders can be drawn against it.
       visible: Q(state='Draft')
+      primary: true
   - type: actionButton
+    anchor: action_create_order
     properties:
       label: New Order
       icon: ShoppingCart
-      variant: primary
       method: action_create_order
+      hint: Click on New Order to raise an RFQ for everything still to be ordered on this agreement, at the agreed prices. Trim it to what this delivery needs before confirming.
       visible: Q(state='Confirmed')
+      primary: true
   - type: actionButton
+    anchor: action_close
     properties:
-      label: Close
       icon: X
-      variant: secondary
       method: action_close
+      hint: Click on Close to retire this agreement so it no longer prices new orders.
       visible: Q(state='Confirmed')
   - type: actionButton
+    anchor: action_reset_to_draft
     properties:
-      label: Reset to Draft
       icon: RotateCcw
-      variant: secondary
       method: action_reset_to_draft
-      visible: Q(state='Closed')
-  - type: stepflow
-    name: state
-  - type: row
-    content:
-    - type: column
-      span: 8
-      content:
-      - type: field
-        name: name
-        properties: {widget: TextInput, size: lg, placeholder: Agreement Reference, required: true}
-  - type: row
-    content:
-    - type: column
-      span: 6
-      content:
-      - type: field
-        name: vendor
-        properties: {widget: DataCombo, label: Vendor, required: true, readonly: "Q(state__neq='Draft')"}
-      - type: field
-        name: currency
-        properties: {widget: DataCombo, label: Currency}
-    - type: column
-      span: 6
-      content:
-      - type: field
-        name: date_start
-        properties: {widget: DatePickerInput, label: Valid From}
-      - type: field
-        name: date_end
-        properties: {widget: DatePickerInput, label: Valid To}
-      - type: field
-        name: notes
-        properties: {widget: TextArea, label: Terms}
-  - type: field
-    name: lines
+      hint: Click on Reset to Draft to revise this agreement. While it is a draft it prices no new orders; confirm it again to resume.
+      visible: Q(state__in=['Confirmed', 'Closed'])
+      primary: Q(state='Closed')
+  - type: linkButton
+    name: order_count
     properties:
-      widget: List
-      editable: true
-      create: true
-      view: purchase_agreement_line_list_view
+      label: Orders
+      icon: ShoppingCart
+      method: action_view_orders
+      visible: Q(order_count__gt=0)
+  - type: statusbar
+    name: state
+    properties:
+      colors:
+        Draft: gray
+        Confirmed: green
+        Closed: teal
+  - type: propertiesPanel
+    content:
+    - type: field
+      name: name
+      properties: {size: lg, nolabel: true, placeholder: Agreement Reference, required: true}
+    - type: field
+      name: vendor
+      properties: {required: true, readonly: "Q(state__neq='Draft')"}
+    - type: field
+      name: currency
+      properties: {visible_setting: Q(enable_multi_currency=True)}
+    - type: field
+      name: date_start
+    - type: field
+      name: date_end
+    - type: field
+      name: company
+  - type: tabs
+    content:
+    - type: tab
+      title: Agreed Items
+      anchor: agreement_lines
+      properties:
+        icon: Handshake
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: lines
+            properties:
+              editable: true
+              create: true
+              view: purchase_agreement_line_list_view
+    - type: tab
+      title: Terms
+      anchor: agreement_terms
+      properties:
+        icon: FileText
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: notes
+            properties: {widget: RichTextEditor}

@@ -1,9 +1,19 @@
 <!DOCTYPE html>
-<html lang="en">
+{# `document_lang`/`document_dir` are the language this email is rendered in — the same one
+   `t()` below resolves against. Declaring them lets a mail client lay an Arabic or Hebrew
+   message out right-to-left instead of running it inside an English frame. Defaults keep a
+   caller that renders this template without them on English/LTR rather than emitting an
+   empty `dir=""`. #}
+<html lang="{{ document_lang|default('en', true) }}" dir="{{ document_dir|default('ltr', true) }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    {# Declared light-only: the card is a white document, and a client that "helpfully" inverts
+       part of it (the frame but not the logo, the text but not the button) is worse than a
+       white page inside a dark inbox. #}
+    <meta name="color-scheme" content="light only">
+    <meta name="supported-color-schemes" content="light">
     <title>{{ subject }}</title>
     <!--[if mso]>
     <noscript>
@@ -24,6 +34,24 @@
             mso-table-lspace: 0pt;
             mso-table-rspace: 0pt;
         }
+        /* One rhythm for every body, whoever wrote it: a template, the composer, a module
+           building its own HTML. Paragraphs are spaced evenly and the last one doesn't push
+           the card open. */
+        .email-content p {
+            margin: 0 0 16px;
+        }
+        .email-content p:last-child {
+            margin-bottom: 0;
+        }
+        /* A body edited in the composer comes back with each cell's text wrapped in a
+           paragraph — that is how a rich-text editor stores block content. Left with the
+           spacing above it doubles the height of every row, so a table that has been
+           through the composer reads differently from one that hasn't. Scoped away from the
+           layout tables below (all role="presentation"), whose cells hold the body itself. */
+        table:not([role="presentation"]) td p,
+        table:not([role="presentation"]) th p {
+            margin: 0;
+        }
         img {
             -ms-interpolation-mode: bicubic;
             border: 0;
@@ -36,7 +64,7 @@
             margin: 0 !important;
             padding: 0 !important;
             width: 100% !important;
-            background-color: #f4f4f4;
+            background-color: #f4f4f5;
         }
         /* Responsive styles */
         @media screen and (max-width: 600px) {
@@ -44,114 +72,109 @@
                 width: 100% !important;
             }
             .content-padding {
-                padding: 20px !important;
+                padding-left: 20px !important;
+                padding-right: 20px !important;
             }
         }
     </style>
 </head>
-<body style="margin: 0; padding: 0; background-color: #f4f4f4; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+{# Repeated on <body> and on the wrapper table below, not just on <html>: several major mail
+   clients render only the body's inner markup and drop the <html>/<head> wrapper entirely, so
+   a direction declared once at the top would be thrown away before the message is displayed. #}
+<body dir="{{ document_dir|default('ltr', true) }}" style="margin: 0; padding: 0; background-color: #f4f4f5; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
     <!-- Preview text (hidden) -->
     <div style="display: none; max-height: 0; overflow: hidden;">
         {{ preview_text|default('', true) }}
     </div>
 
     <!-- Email wrapper -->
-    <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="background-color: #f4f4f4;">
+    <table role="presentation" dir="{{ document_dir|default('ltr', true) }}" cellspacing="0" cellpadding="0" border="0" width="100%" style="background-color: #f4f4f5;">
         <tr>
-            <td align="center" style="padding: 20px 10px;">
+            <td align="center" style="padding: 32px 12px;">
                 <!-- Email container -->
-                <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="600" class="email-container" style="background-color: #ffffff; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
+                <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="600" class="email-container" style="background-color: #ffffff; border: 1px solid #e4e4e7; border-radius: 8px;">
+
+                    {# The brand shows as a thin accent along the top and nowhere else. A solid
+                       banner in the brand colour was the loudest thing in every email while saying
+                       the least, and a light brand colour made the name on it unreadable. #}
+                    <tr>
+                        <td height="4" style="height: 4px; line-height: 4px; font-size: 0; background-color: {{ brand_color|default('#1a1a1a', true) }}; border-radius: 8px 8px 0 0;">&nbsp;</td>
+                    </tr>
 
                     <!-- Header -->
                     <tr>
-                        <td style="background-color: #2c3e50; padding: 20px 30px; border-radius: 8px 8px 0 0;">
-                            <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%">
-                                <tr>
-                                    <td>
-                                        {% if company.image %}
-                                        <img src="{{ company.logo_url }}" alt="{{ company.name }}" height="40" style="display: block; max-height: 40px; width: auto;">
-                                        {% else %}
-                                        <span style="color: #ffffff; font-size: 20px; font-weight: 600;">{{ company.name }}</span>
-                                        {% endif %}
-                                    </td>
-                                </tr>
-                            </table>
+                        <td class="content-padding" style="padding: 28px 40px 0;">
+                            {# Gate on the URL, not on `image`: a company can have a logo whose
+                               URL cannot be built (no base URL configured, attachment deleted),
+                               and an <img> with an empty src is worse than the company name. #}
+                            {% if company.logo_url %}
+                            <img src="{{ company.logo_url }}" alt="{{ company.name }}" height="36" style="display: block; max-height: 36px; width: auto;">
+                            {% else %}
+                            <span style="color: #18181b; font-size: 18px; font-weight: 600; letter-spacing: -0.01em;">{{ company.name }}</span>
+                            {% endif %}
                         </td>
                     </tr>
 
                     <!-- Body content -->
                     <tr>
-                        <td class="content-padding" style="padding: 30px;">
+                        <td class="content-padding email-content" style="padding: 28px 40px 36px; font-size: 15px; line-height: 1.6; color: #18181b;">
                             {{ content|safe }}
-                        </td>
-                    </tr>
-
-                    <!-- Footer -->
-                    <tr>
-                        <td style="padding: 20px 30px; background-color: #f8f9fa; border-top: 1px solid #e9ecef; border-radius: 0 0 8px 8px;">
-                            <!-- Social links -->
-                            {% if company.social_facebook or company.social_linkedin or company.social_twitter or company.social_youtube or company.social_instagram %}
-                            <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="margin-bottom: 15px;">
-                                <tr>
-                                    <td align="center">
-                                        {% if company.social_facebook %}
-                                        <a href="{{ company.social_facebook }}" style="display: inline-block; margin: 0 5px;">
-                                            <img src="https://cdn-icons-png.flaticon.com/24/733/733547.png" alt="Facebook" width="24" height="24">
-                                        </a>
-                                        {% endif %}
-                                        {% if company.social_linkedin %}
-                                        <a href="{{ company.social_linkedin }}" style="display: inline-block; margin: 0 5px;">
-                                            <img src="https://cdn-icons-png.flaticon.com/24/733/733561.png" alt="LinkedIn" width="24" height="24">
-                                        </a>
-                                        {% endif %}
-                                        {% if company.social_twitter %}
-                                        <a href="{{ company.social_twitter }}" style="display: inline-block; margin: 0 5px;">
-                                            <img src="https://cdn-icons-png.flaticon.com/24/733/733579.png" alt="Twitter" width="24" height="24">
-                                        </a>
-                                        {% endif %}
-                                        {% if company.social_youtube %}
-                                        <a href="{{ company.social_youtube }}" style="display: inline-block; margin: 0 5px;">
-                                            <img src="https://cdn-icons-png.flaticon.com/24/733/733646.png" alt="YouTube" width="24" height="24">
-                                        </a>
-                                        {% endif %}
-                                        {% if company.social_instagram %}
-                                        <a href="{{ company.social_instagram }}" style="display: inline-block; margin: 0 5px;">
-                                            <img src="https://cdn-icons-png.flaticon.com/24/733/733558.png" alt="Instagram" width="24" height="24">
-                                        </a>
-                                        {% endif %}
-                                    </td>
-                                </tr>
-                            </table>
-                            {% endif %}
-
-                            <!-- Company info -->
-                            <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%">
-                                <tr>
-                                    <td align="center" style="font-size: 12px; color: #6c757d; line-height: 1.6;">
-                                        <strong>{{ company.name }}</strong><br>
-                                        {% if company.street %}{{ company.street }}{% if company.street2 %}, {{ company.street2 }}{% endif %}<br>{% endif %}
-                                        {% if company.city %}{{ company.city }}{% if company.state %}, {{ company.state.name }}{% endif %} {{ company.zip|default('', true) }}{% if company.country %}, {{ company.country.name }}{% endif %}<br>{% endif %}
-                                        {% if company.phone %}Phone: {{ company.phone }}<br>{% endif %}
-                                        {% if company.website %}<a href="{{ company.website }}" style="color: #1a1a1a;">{{ company.website }}</a><br>{% endif %}
-                                    </td>
-                                </tr>
-                            </table>
-
-                            {% if not is_enterprise %}
-                            <!-- Powered by Fullfinity (non-enterprise) -->
-                            <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="margin-top: 15px; border-top: 1px solid #e9ecef; padding-top: 15px;">
-                                <tr>
-                                    <td align="center" style="font-size: 11px; color: #adb5bd;">
-                                        Powered by <a href="https://fullfinity.com" style="color: #1a1a1a; text-decoration: none;">Fullfinity</a>
-                                    </td>
-                                </tr>
-                            </table>
-                            {% endif %}
                         </td>
                     </tr>
 
                 </table>
                 <!-- End email container -->
+
+                <!-- Footer -->
+                {# Outside the card, in small grey type on the page: who sent this and where they
+                   are, read only by someone looking for it. The company's name appears here only
+                   when the header shows a logo — otherwise the header has already said it, and a
+                   name printed twice (it used to be three times) is noise. #}
+                {% set place = [] %}
+                {% if company.street %}{% set _ = place.append(company.street) %}{% endif %}
+                {% if company.street2 %}{% set _ = place.append(company.street2) %}{% endif %}
+                {% if company.city %}{% set _ = place.append(company.city ~ ((' ' ~ company.zip) if company.zip else '')) %}{% elif company.zip %}{% set _ = place.append(company.zip) %}{% endif %}
+                {% if company.state %}{% set _ = place.append(company.state.name) %}{% endif %}
+                {% if company.country %}{% set _ = place.append(company.country.name) %}{% endif %}
+                {% set socials = [] %}
+                {% if company.social_linkedin %}{% set _ = socials.append(('LinkedIn', company.social_linkedin)) %}{% endif %}
+                {% if company.social_twitter %}{% set _ = socials.append(('X', company.social_twitter)) %}{% endif %}
+                {% if company.social_facebook %}{% set _ = socials.append(('Facebook', company.social_facebook)) %}{% endif %}
+                {% if company.social_instagram %}{% set _ = socials.append(('Instagram', company.social_instagram)) %}{% endif %}
+                {% if company.social_youtube %}{% set _ = socials.append(('YouTube', company.social_youtube)) %}{% endif %}
+                <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="600" class="email-container">
+                    <tr>
+                        <td class="content-padding" align="center" style="padding: 20px 40px 0; font-size: 12px; line-height: 1.6; color: #71717a;">
+                            {% if company.logo_url %}<span style="color: #3f3f46; font-weight: 600;">{{ company.name }}</span>{% if place %}<br>{% endif %}{% endif %}
+                            {% if place %}{{ place|join(', ') }}{% endif %}
+                            {% if company.phone or company.website %}
+                            <br>
+                            {% if company.phone %}{{ t('Phone:') }} {{ company.phone }}{% endif %}
+                            {% if company.phone and company.website %} &middot; {% endif %}
+                            {% if company.website %}<a href="{{ company.website }}" style="color: #71717a; text-decoration: underline;">{{ company.website|replace('https://', '')|replace('http://', '')|trim('/') }}</a>{% endif %}
+                            {% endif %}
+                            {# Text links, not icon images: an image a mail client blocks by
+                               default shows as a broken box until the reader opts in, and every
+                               one of them was fetched from a third-party icon host. #}
+                            {% if socials %}
+                            <br>
+                            {% for label, url in socials %}<a href="{{ url }}" style="color: #71717a; text-decoration: underline;">{{ label }}</a>{% if not loop.last %} &middot; {% endif %}{% endfor %}
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% if not is_enterprise %}
+                    <!-- Powered by Fullfinity (non-enterprise) -->
+                    <tr>
+                        <td align="center" style="padding: 12px 40px 0; font-size: 11px; color: #a1a1aa;">
+                            {# The product name is a proper noun and sits OUTSIDE t(): wrapping it
+                               offers translators a string to render, and a brand transliterated
+                               into another script is no longer the brand. Only the surrounding
+                               phrase is translatable. #}
+                            {{ t('Powered by') }} <a href="https://fullfinity.com" style="color: #71717a; text-decoration: none;">Fullfinity</a>
+                        </td>
+                    </tr>
+                    {% endif %}
+                </table>
 
             </td>
         </tr>

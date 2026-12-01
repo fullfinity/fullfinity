@@ -1,0 +1,50 @@
+# schema_changes.yaml — this module's append-only, ordered ledger of sanctioned
+# breaking schema changes. Appended by `fullfinity-server resolve`. DO NOT
+# reorder entries or reuse/edit ids — ids are the replay clock, monotonic within this
+# module. Replayed by `-u all` against each DB's per-module high-water mark.
+changes:
+- id: 1
+  module: website
+  action: data
+  hook: fullfinity.modules.website.migrations:remove_shipped_signin_menu_item
+  fixture: fullfinity/modules/website/tests/test_signin_menu_migration.py
+- id: 2
+  module: website
+  action: data
+  hook: fullfinity.modules.website.migrations:restore_stranded_faq_items
+  fixture: fullfinity/modules/website/tests/test_faq_key_migration.py
+- id: 3
+  module: website
+  action: data
+  hook: fullfinity.modules.website.migrations:rename_font_settings_to_their_variables
+  fixture: fullfinity/modules/website/tests/test_font_setting_migration.py
+- id: 4
+  module: website
+  action: data
+  hook: fullfinity.modules.website.migrations:backfill_inherited_section_defaults
+  fixture: fullfinity/modules/website/tests/test_section_defaults_inherit.py
+- id: 5
+  module: website
+  action: data
+  hook: fullfinity.modules.website.migrations:resync_inherited_section_defaults
+  fixture: fullfinity/modules/website/tests/test_section_defaults_inherit.py
+- id: 6
+  module: website
+  action: data
+  hook: fullfinity.modules.website.migrations:adopt_base_mega_menu_settings
+  fixture: fullfinity/modules/website/tests/test_mega_menu_settings.py
+- id: 7
+  module: website
+  action: data
+  hook: fullfinity.modules.website.migrations:compose_video_links_from_type_and_id
+  fixture: fullfinity/modules/website/tests/test_video_link_migration.py
+- id: 8
+  module: website
+  action: data
+  hook: fullfinity.modules.website.migrations:adopt_orphaned_website_content
+  fixture: fullfinity/modules/website/tests/test_orphaned_content_migration.py
+- id: 9
+  module: website
+  model: WebPageLayout
+  action: delete
+  field: position

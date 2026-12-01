@@ -1,3 +1,5 @@
+# Copyright (C) 2026 Fullfinity Inc. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 from datetime import datetime
 
 from fullfinity.engine.base import *
@@ -78,6 +80,11 @@ class HelpdeskSLAStatus(Model):
     slices on it directly and breach alerts read stamped state."""
 
     _verbose_name = "Helpdesk SLA Status"
+    # Nothing locks: the status is a clock the system stamps (Reached on the ticket's
+    # response or close, Breached by the cron, back to Ongoing on reopen); agents cannot write
+    # it at all, and managers keep write access precisely to correct a mis-stamped clock.
+    _controlled_edits = []
+    _name_field = "sla"
     _order_by = ["deadline ASC"]
 
     ticket = ManyToOne(
@@ -86,12 +93,16 @@ class HelpdeskSLAStatus(Model):
         required=True,
         index=True,
         on_delete="CASCADE",
+        description="Ticket",
     )
+    # Labelled: the ticket's SLA Targets list heads its first column with this, and with no
+    # description it read "Sla".
     sla = ManyToOne(
         "HelpdeskSLA",
         related_name="statuses",
         required=True,
         on_delete="CASCADE",
+        description="SLA Policy",
     )
     target_kind = Selection(
         choices=["First Response", "Resolution"],
@@ -110,7 +121,7 @@ class HelpdeskSLAStatus(Model):
     async def cron_check_sla_breaches(cls):
         """Mark Ongoing statuses whose deadline has passed as Breached. Reporting and
         escalation read the stamped status rather than recomputing business hours."""
-        now = datetime.now()
+        now = utc_now()
         overdue = await cls.filter(
             status="Ongoing", deadline__isnotnull=True, deadline__lte=now
         ).all()

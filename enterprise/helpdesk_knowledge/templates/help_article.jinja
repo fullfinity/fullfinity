@@ -1,0 +1,71 @@
+{% import "_help_shell.jinja" as hc %}
+{{ hc.head() }}
+
+{% set trail = [{"name": t('Help Center'), "url": "/help"}] %}
+{% if category_crumb %}{% set _ = trail.append(category_crumb) %}{% endif %}
+{% set _ = trail.append({"name": article.title}) %}
+
+<div class="hc">
+  <div class="hc-body">
+    <div class="hc-container hc-narrow hc-article">
+      {{ hc.breadcrumb(trail) }}
+
+      <h1>{{ article.title }}</h1>
+      {% if article.summary %}<p class="hc-lead">{{ article.summary }}</p>{% endif %}
+
+      <div class="hc-prose">{{ article.content | safe }}</div>
+
+      <div class="hc-helpful" data-article-id="{{ article.id }}">
+        <strong>{{ t('Was this article helpful?') }}</strong>
+        <div class="hc-vote">
+          <button type="button" data-vote="yes"><i class="bi bi-hand-thumbs-up"></i>&nbsp; {{ t('Yes') }}</button>
+          <button type="button" data-vote="no"><i class="bi bi-hand-thumbs-down"></i>&nbsp; {{ t('No') }}</button>
+        </div>
+      </div>
+
+      {% if related %}
+      <div class="hc-related">
+        <h3>{{ t('Related articles') }}</h3>
+        <div class="hc-rows">
+          {% for a in related %}{{ hc.article_row(a) }}{% endfor %}
+        </div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var box = document.querySelector('.hc-helpful[data-article-id]');
+  if (!box) return;
+  var id = box.getAttribute('data-article-id');
+  box.querySelectorAll('[data-vote]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var helpful = btn.getAttribute('data-vote') === 'yes';
+      var ff = window.fullfinity;
+      box.querySelectorAll('[data-vote]').forEach(function (b) { b.disabled = true; });
+      // The route requires a single-use proof of work per vote — solved here, on the click,
+      // by the shared solver. Then post to the help center's own access-controlled route
+      // (not the generic data API) via the framework request primitive — credentials
+      // omitted because it's a public route — and confirm via the built-in toast channel.
+      window.FullfinityAltcha.solve('/altcha/challenge').then(function (altcha) {
+        return ff.api.request('/help/article/' + id + '/helpful', {
+          method: 'POST',
+          credentials: 'omit',
+          body: { helpful: helpful, altcha: altcha }
+        });
+      }).then(function () {
+        var thanks = {{ t('Thanks for your feedback!') | tojson }};
+        box.innerHTML = '<span class="hc-thanks"><i class="bi bi-check-circle-fill"></i>&nbsp; ' + thanks + '</span>';
+        if (ff.toast) ff.toast.success(thanks);
+      }).catch(function () {
+        box.querySelectorAll('[data-vote]').forEach(function (b) { b.disabled = false; });
+        if (ff.toast) ff.toast.error({{ t('Could not record your feedback. Please try again.') | tojson }});
+      });
+    });
+  });
+})();
+</script>
+
+{{ hc.scripts() }}

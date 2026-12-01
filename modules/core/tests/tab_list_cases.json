@@ -1,0 +1,86 @@
+{
+  "_comment": "ONE set of answers for 'is this form tab exactly one embedded list, and which?', read by BOTH sides: the browser's soleEmbeddedList (app/src/utils/tabRowCount.agreement.test.js), which puts the list's row count on the tab label, and the engine's sole_embedded_list (core/tests/test_tab_count_agreement.py), which the duplicated-count gate uses to know the tab already shows a number. `kinds` is each field's type on the model; `expect` is the list field's name, or null for a tab that is anything else. Add a case here and both are held to it.",
+  "kinds": {
+    "memberships": "OneToMany",
+    "invitations": "OneToMany",
+    "tags": "ManyToMany",
+    "notes": "Text"
+  },
+  "cases": [
+    {
+      "name": "one list inside layout scaffolding",
+      "tab": {"type": "tab", "content": [{"type": "row", "content": [{"type": "column", "span": 12, "content": [{"type": "field", "name": "memberships"}]}]}]},
+      "expect": "memberships"
+    },
+    {
+      "name": "one list inside a paper and a fieldset",
+      "tab": {"type": "tab", "content": [{"type": "paper", "content": [{"type": "fieldset", "content": [{"type": "field", "name": "memberships", "properties": {"view": "membership_list_view"}}]}]}]},
+      "expect": "memberships"
+    },
+    {
+      "name": "two lists: no single answer",
+      "tab": {"type": "tab", "content": [{"type": "field", "name": "memberships"}, {"type": "field", "name": "invitations"}]},
+      "expect": null
+    },
+    {
+      "name": "a list beside a plain field",
+      "tab": {"type": "tab", "content": [{"type": "field", "name": "memberships"}, {"type": "field", "name": "notes"}]},
+      "expect": null
+    },
+    {
+      "name": "a list beside a text note",
+      "tab": {"type": "tab", "content": [{"type": "text", "properties": {"text": "Who can sign in"}}, {"type": "field", "name": "memberships"}]},
+      "expect": null
+    },
+    {
+      "name": "a hidden helper field (invisible) is not content",
+      "tab": {"type": "tab", "content": [{"type": "field", "name": "notes", "properties": {"invisible": true}}, {"type": "field", "name": "memberships"}]},
+      "expect": "memberships"
+    },
+    {
+      "name": "a hidden helper field (visible: false) is not content",
+      "tab": {"type": "tab", "content": [{"type": "field", "name": "notes", "properties": {"visible": false}}, {"type": "field", "name": "memberships"}]},
+      "expect": "memberships"
+    },
+    {
+      "name": "a ManyToMany with no widget is a picker, not a list",
+      "tab": {"type": "tab", "content": [{"type": "field", "name": "tags"}]},
+      "expect": null
+    },
+    {
+      "name": "a ManyToMany drawn as a List",
+      "tab": {"type": "tab", "content": [{"type": "field", "name": "tags", "properties": {"widget": "List"}}]},
+      "expect": "tags"
+    },
+    {
+      "name": "a OneToMany drawn as tags",
+      "tab": {"type": "tab", "content": [{"type": "field", "name": "memberships", "properties": {"widget": "Tags"}}]},
+      "expect": null
+    },
+    {
+      "name": "a tab of plain fields",
+      "tab": {"type": "tab", "content": [{"type": "field", "name": "notes"}]},
+      "expect": null
+    },
+    {
+      "name": "one list with its summary (totals) column under it",
+      "tab": {"type": "tab", "content": [{"type": "row", "content": [{"type": "column", "span": 12, "content": [{"type": "field", "name": "memberships"}]}]}, {"type": "row", "content": [{"type": "column", "variant": "summary", "content": [{"type": "field", "name": "notes"}, {"type": "divider"}, {"type": "field", "name": "notes"}]}]}]},
+      "expect": "memberships"
+    },
+    {
+      "name": "a summary column alone is not a list",
+      "tab": {"type": "tab", "content": [{"type": "column", "variant": "summary", "content": [{"type": "field", "name": "memberships"}]}]},
+      "expect": null
+    },
+    {
+      "name": "a summary column does not make two lists one",
+      "tab": {"type": "tab", "content": [{"type": "field", "name": "memberships"}, {"type": "field", "name": "invitations"}, {"type": "column", "variant": "summary", "content": [{"type": "field", "name": "notes"}]}]},
+      "expect": null
+    },
+    {
+      "name": "node types match case-insensitively",
+      "tab": {"type": "tab", "content": [{"type": "Row", "content": [{"type": "Field", "name": "memberships"}]}]},
+      "expect": "memberships"
+    }
+  ]
+}

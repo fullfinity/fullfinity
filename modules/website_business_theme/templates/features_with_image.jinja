@@ -1,57 +1,33 @@
-{# Features with Image - Business Theme #}
-{%- set tv = theme_variables or {} -%}
-{%- set primary = tv.primary or '#4f46e5' -%}
-{%- set secondary = tv.secondary or '#7c3aed' -%}
-{%- set heading_color = tv.heading_color or '#1f2937' -%}
-{%- set text_muted = tv.text_muted or '#6b7280' -%}
-<section class="section-features py-5 py-lg-6" style="background: #fff;">
+{#- Business Theme: Features with image — numbered rows beside raised media.
+
+    The features reuse the numbered STACK row from the process section rather than inventing a
+    third way to present a list, with the picture opposite on this pack's elevation. -#}
+{%- set image_left = settings.image_position == 'left' -%}
+<section class="section-features py-5">
     <div class="container py-4">
-        <div class="row align-items-center g-5 {% if settings.image_position == 'left' %}flex-row-reverse{% endif %}">
-            <div class="col-lg-6">
-                {% if settings.eyebrow %}
-                <p class="text-uppercase fw-semibold small mb-3" style="color: {{ primary }}; letter-spacing: 0.1em;">{{ settings.eyebrow }}</p>
-                {% endif %}
-                {% if settings.heading %}
-                <h2 class="display-5 fw-bold mb-4" style="color: {{ heading_color }};">{{ settings.heading }}</h2>
-                {% endif %}
-                {% if settings.subheading %}
-                <p class="lead mb-5" style="color: {{ text_muted }}; line-height: 1.8;">{{ settings.subheading }}</p>
-                {% endif %}
-
-                <ul class="list-unstyled">
-                    {% for feature in settings.features or [] %}
-                    <li class="d-flex mb-4">
-                        {% if feature.icon %}
-                        <div class="me-4 flex-shrink-0" style="width: 56px; height: 56px; background: linear-gradient(135deg, {{ primary }} 0%, {{ secondary }} 100%); border-radius: 16px; display: flex; align-items: center; justify-content: center;">
-                            <i class="bi bi-{{ feature.icon }}" style="color: #fff; font-size: 1.125rem;"></i>
-                        </div>
-                        {% endif %}
+        <div class="biz-split{% if image_left %} biz-split-flip{% endif %}">
+            <div data-animate>
+                {% if settings.eyebrow %}<div class="biz-eyebrow">{{ t(settings.eyebrow) }}</div>{% endif %}
+                {% if settings.heading %}<h2 class="biz-title">{{ t(settings.heading) }}</h2>{% endif %}
+                {% if settings.subheading %}<p class="biz-sub mb-4">{{ t(settings.subheading) }}</p>{% endif %}
+                <div class="biz-stack">
+                    {% for f in settings.features or [] %}
+                    <div class="biz-row">
                         <div>
-                            <strong class="d-block mb-2" style="color: {{ heading_color }}; font-size: 1.1rem;">{{ feature.title }}</strong>
-                            {% if feature.description %}
-                            <span style="color: {{ text_muted }}; line-height: 1.7;">{{ feature.description }}</span>
-                            {% endif %}
+                            {% if f.icon %}<div class="biz-tile-icon"><i class="bi bi-{{ f.icon }}" aria-hidden="true"></i></div>
+                            {% else %}<div class="biz-row-number">{{ '%02d' % loop.index }}</div>{% endif %}
                         </div>
-                    </li>
+                        <div>
+                            <h3 class="biz-tile-title">{{ t(f.title) }}</h3>
+                            {% if f.description %}<p class="biz-tile-text">{{ t(f.description) }}</p>{% endif %}
+                        </div>
+                    </div>
                     {% endfor %}
-                </ul>
-
-                {% if settings.button_text %}
-                <div class="mt-4">
-                    <a href="{{ settings.button_link or '#' }}" class="btn btn-lg px-4 py-2" style="background: linear-gradient(135deg, {{ primary }} 0%, {{ secondary }} 100%); color: #fff; border: none; border-radius: 8px; font-weight: 600;">
-                        {{ settings.button_text }}
-                        <i class="bi bi-arrow-right ms-2"></i>
-                    </a>
                 </div>
-                {% endif %}
             </div>
-            <div class="col-lg-6">
+            <div data-animate data-animate-delay="100">
                 {% if settings.image %}
-                <div class="position-relative">
-                    <img src="{{ settings.image }}" alt="{{ settings.image_alt or '' }}" class="img-fluid" style="border-radius: 24px; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.15);">
-                    {# Decorative frame #}
-                    <div class="position-absolute" style="top: 20px; left: 20px; right: 20px; bottom: 20px; border: 3px solid {{ primary }}33; border-radius: 24px; pointer-events: none;"></div>
-                </div>
+                <div class="biz-figure"><img src="{{ settings.image }}" alt="{{ t(settings.image_alt or settings.heading or '') }}"></div>
                 {% endif %}
             </div>
         </div>

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """
 Tests for the Razorpay payment provider (RazorpayIntegration).
 
@@ -29,7 +30,7 @@ class RazorpayProviderTestBase(TestCase):
         Company = get_model("Company")
         Currency = get_model("Currency")
 
-        cls.inr = await Currency.filter(name="INR").first()
+        cls.inr = await Currency.filter(name="INR").include_archived().first()
         if not cls.inr:
             cls.inr = await Currency.create(name="INR", symbol="₹", rounding=0.01, active=True)
 
@@ -41,7 +42,7 @@ class RazorpayProviderTestBase(TestCase):
         cls.integration = await Integration.create(
             name="Razorpay Test Gateway",
             integration_category="Online Payment",
-            company=cls.company.id,
+            provides=await get_model("Integration").provides_commands("payments"),
             module=cls.module.id,
         )
         await cls.integration.update(
@@ -78,12 +79,27 @@ class TestRazorpayWebhookSignature(RazorpayProviderTestBase):
         result = await integration.verify_webhook_signature(b'{"amount":999}', sig)
         self.assertFalse(result)
 
+    async def test_unsigned_webhook_rejected(self):
+        integration = await self.get_integration()
+        payload = b'{"event":"payment.captured"}'
+        self.assertFalse(await integration.verify_webhook_signature(payload, "", headers={}))
+
+    async def test_razorpay_header_is_the_one_checked(self):
+        """The route hands over whichever signature-like header it met first; the provider
+        reads X-Razorpay-Signature itself."""
+        integration = await self.get_integration()
+        payload = b'{"event":"payment.captured"}'
+        self.assertTrue(await integration.verify_webhook_signature(
+            payload, "unrelated", headers={"x-razorpay-signature": self.sign(payload)}))
+        self.assertFalse(await integration.verify_webhook_signature(
+            payload, self.sign(payload), headers={"x-razorpay-signature": "forged"}))
+
     async def test_missing_webhook_secret_rejected(self):
         Integration = get_model("Integration")
         integration = await Integration.create(
             name="Razorpay No Secret",
             integration_category="Online Payment",
-            company=self.company.id,
+            provides=await get_model("Integration").provides_commands("payments"),
             module=self.module.id,
         )
         integration = await Integration.filter(id=integration.id).prefetch_related("module").first()
@@ -100,18 +116,56 @@ class TestRazorpayProcessWebhook(RazorpayProviderTestBase):
             "payment.captured": "captured",
             "payment.failed": "failed",
             "order.paid": "captured",
-            "refund.processed": "refunded",
-            "refund.created": "refunded",
+            "payment_link.paid": "captured",
         }
         for event_type, expected in cases.items():
             payload = {"payload": {"payment": {"entity": {"id": "pay_1"}}}}
             result = await integration.process_webhook(event_type, payload)
             self.assertEqual(result["status"], expected, msg=f"event {event_type}")
 
-    async def test_unknown_event_defaults_pending(self):
+    async def test_only_a_full_refund_is_reported_as_refunded(self):
+        """"refunded" reverses the whole sale — a partial Dashboard refund must not."""
+        integration = await self.get_integration()
+        for event_type in ("refund.processed", "refund.created"):
+            full = await integration.process_webhook(event_type, {"payload": {
+                "refund": {"entity": {"id": "rfnd_1", "payment_id": "pay_1"}},
+                "payment": {"entity": {"id": "pay_1", "refund_status": "full"}}}})
+            self.assertEqual(full["status"], "refunded")
+            partial = await integration.process_webhook(event_type, {"payload": {
+                "refund": {"entity": {"id": "rfnd_2", "payment_id": "pay_1"}},
+                "payment": {"entity": {"id": "pay_1", "refund_status": "partial"}}}})
+            self.assertEqual(partial["status"], "unhandled")
+
+    async def test_unknown_event_changes_nothing(self):
+        """It used to default to "pending", which knocked a captured payment back."""
         integration = await self.get_integration()
         result = await integration.process_webhook("unknown.event", {"payload": {}})
-        self.assertEqual(result["status"], "pending")
+        self.assertEqual(result["status"], "unhandled")
+
+    async def test_an_order_payment_matches_the_stored_order(self):
+        """Embedded Checkout stores the ORDER id; payment.captured names the payment and
+        its order, and must match the order — reporting the payment id matched nothing."""
+        await get_model("PaymentTransaction").create(
+            integration=self.integration.id, amount=20.0, currency=self.inr.id,
+            company=self.company.id, state="Pending", gateway_reference="order_stored1",
+        )
+        integration = await self.get_integration()
+        result = await integration.process_webhook("payment.captured", {"payload": {"payment": {
+            "entity": {"id": "pay_x1", "order_id": "order_stored1", "method": "upi"}}}})
+        self.assertEqual(result["transaction_reference"], "order_stored1")
+        self.assertEqual(result["payment_method_details"]["payment_id"], "pay_x1")
+
+    async def test_a_payment_link_event_matches_the_stored_link(self):
+        await get_model("PaymentTransaction").create(
+            integration=self.integration.id, amount=20.0, currency=self.inr.id,
+            company=self.company.id, state="Pending", gateway_reference="plink_stored1",
+        )
+        integration = await self.get_integration()
+        result = await integration.process_webhook("payment_link.paid", {"payload": {
+            "payment_link": {"entity": {"id": "plink_stored1", "order_id": "order_y"}},
+            "payment": {"entity": {"id": "pay_y1", "order_id": "order_y", "method": "card"}}}})
+        self.assertEqual(result["status"], "captured")
+        self.assertEqual(result["transaction_reference"], "plink_stored1")
 
     async def test_card_details_extracted(self):
         integration = await self.get_integration()
@@ -150,7 +204,7 @@ class TestRazorpayMisc(RazorpayProviderTestBase):
         integration = await Integration.create(
             name="Razorpay Unconfigured",
             integration_category="Online Payment",
-            company=self.company.id,
+            provides=await get_model("Integration").provides_commands("payments"),
             module=self.module.id,
         )
         integration = await Integration.filter(id=integration.id).prefetch_related("module").first()
@@ -167,6 +221,10 @@ class TestRazorpayQr(RazorpayProviderTestBase):
     """Dynamic UPI QR for the POS / account-to-account path."""
 
     async def test_qr_credited_maps_to_captured_with_qr_id(self):
+        await get_model("PaymentTransaction").create(
+            integration=self.integration.id, amount=20.0, currency=self.inr.id,
+            company=self.company.id, state="Pending", gateway_reference="qr_test123",
+        )
         integration = await self.get_integration()
         payload = {
             "event": "qr_code.credited",
@@ -201,3 +259,108 @@ class TestRazorpayQr(RazorpayProviderTestBase):
         self.assertEqual(res["qr_image_url"], "https://img/qr.png")
         txn = await PaymentTransaction.filter(id=txn.id).first()
         self.assertEqual(txn.gateway_reference, "qr_made")
+
+
+class TestRazorpayReturnReadsTheStoredLink(RazorpayProviderTestBase):
+    """A signed callback proves Razorpay signed it, not that it is about THIS attempt: any
+    paid link's genuine callback, replayed onto this attempt's return, read as paid."""
+
+    async def test_a_replayed_signed_callback_is_not_trusted(self):
+        PaymentTransaction = get_model("PaymentTransaction")
+        txn = (await PaymentTransaction.create(
+            integration=self.integration.id, amount=5000.0, currency=self.inr.id,
+            company=self.company.id, state="Pending", gateway_reference="plink_ours",
+        ))[0]
+        integration = await self.get_integration()
+
+        # A genuine callback for SOMEONE ELSE's paid link, correctly signed.
+        params = {
+            "razorpay_payment_id": "pay_other",
+            "razorpay_payment_link_id": "plink_other",
+            "razorpay_payment_link_reference_id": "TXN-OTHER",
+            "razorpay_payment_link_status": "paid",
+        }
+        message = "plink_other|TXN-OTHER|paid|pay_other"
+        params["razorpay_signature"] = hmac.new(
+            b"rzp_test_secret", message.encode(), hashlib.sha256
+        ).hexdigest()
+
+        async def fake(self, method, path, **kwargs):
+            self_link = path.rsplit("/", 1)[-1]
+            assert self_link == "plink_ours", path
+            return {"id": "plink_ours", "status": "created", "amount": 500000,
+                    "amount_paid": 0, "currency": "INR", "reference_id": txn.reference,
+                    "payments": None}
+
+        with patch.object(get_model("Integration"), "_razorpay_request", fake):
+            result = await integration.process_return(params, txn)
+        self.assertNotEqual(result["status"], "captured")
+
+    async def test_a_paid_link_is_reported_with_what_it_holds(self):
+        PaymentTransaction = get_model("PaymentTransaction")
+        txn = (await PaymentTransaction.create(
+            integration=self.integration.id, amount=5000.0, currency=self.inr.id,
+            company=self.company.id, state="Pending", gateway_reference="plink_paid",
+        ))[0]
+        integration = await self.get_integration()
+
+        async def fake(self, method, path, **kwargs):
+            return {"id": "plink_paid", "status": "paid", "amount": 500000, "amount_paid": 500000,
+                    "currency": "INR", "reference_id": txn.reference,
+                    "payments": [{"payment_id": "pay_ok", "status": "captured", "method": "upi"}]}
+
+        with patch.object(get_model("Integration"), "_razorpay_request", fake):
+            result = await integration.resolve_return({}, txn)
+        self.assertEqual(result["status"], "captured")
+        self.assertEqual(result["gateway_reference"], "pay_ok")
+
+
+class TestRazorpayAmounts(RazorpayProviderTestBase):
+    """Razorpay takes the smallest sub-unit: paise for INR, the yen itself for JPY, and
+    thousandths for KWD/BHD/OMR — whose last digit must be 0. Every amount used to be
+    multiplied by 100, charging JPY a hundred times over and KWD a tenth."""
+
+    async def _sent(self, currency_name, amount):
+        """The `amount` an Embedded Checkout order put on the wire, and what came back."""
+        currency = await get_model("Currency").filter(name=currency_name).include_archived().first()
+        txn = (await get_model("PaymentTransaction").create(
+            integration=self.integration.id, amount=amount, currency=currency.id,
+            company=self.company.id, state="Pending",
+        ))[0]
+        txn = await get_model("PaymentTransaction").filter(id=txn.id).first()
+        integration = await self.get_integration()
+        sent = []
+
+        async def fake(self, method, path, **kwargs):
+            sent.append(kwargs["json"]["amount"])
+            return {"id": "order_amt"}
+
+        with patch.object(get_model("Integration"), "_razorpay_request", fake):
+            await integration.create_payment_session(txn, "Embedded JS")
+        return sent[0]
+
+    async def test_minor_units_follow_the_currency(self):
+        self.assertEqual(await self._sent("INR", 20.0), 2000)
+        self.assertEqual(await self._sent("JPY", 2000), 2000)
+        self.assertEqual(await self._sent("KWD", 99.99), 99990)
+
+    async def test_a_three_decimal_amount_not_ending_in_zero_is_refused(self):
+        with self.assertRaises(UserError):
+            await self._sent("KWD", 99.991)
+
+    async def test_what_the_gateway_holds_is_read_back_in_the_major_unit(self):
+        kwd = await get_model("Currency").filter(name="KWD").include_archived().first()
+        txn = (await get_model("PaymentTransaction").create(
+            integration=self.integration.id, amount=99.99, currency=kwd.id,
+            company=self.company.id, state="Pending", gateway_reference="order_kwd",
+        ))[0]
+        txn = await get_model("PaymentTransaction").filter(id=txn.id).first()
+        integration = await self.get_integration()
+
+        async def fake(self, method, path, **kwargs):
+            return {"items": [{"id": "pay_kwd", "status": "captured", "order_id": "order_kwd",
+                               "amount": 99990, "currency": "KWD", "method": "card"}]}
+
+        with patch.object(get_model("Integration"), "_razorpay_request", fake):
+            result = await integration.process_return({}, txn)
+        self.assertEqual(result["amount"], 99.99)

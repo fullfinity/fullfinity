@@ -1,28 +1,41 @@
 - data_type: Group
   name: User
   identifier: invoicing_user
+  description: "Bill and collect: create, edit and post customer/vendor invoices and record payments, with read-only access to the ledger, taxes and configuration."
   category: Invoicing
   implied_groups:
-  - - L
+  - - link
     - core_internal
+- data_type: Group
+  name: Costs & Margins
+  identifier: invoicing_costs_margins
+  description: "Sees what products cost and the margin earned on quotes, orders, invoices and credit notes, and may correct a line's cost while it is still a draft."
+  category: Others
+  exclusive: false
 - data_type: Group
   name: Bookkeeper
   identifier: invoicing_bookkeeper
+  description: "Everything a billing user can do, plus full accounting: reconciliation, manual journal entries and deleting or resetting posted documents."
   category: Invoicing
   implied_groups:
-  - - L
+  - - link
     - invoicing_user
+  # The ledger already shows a bookkeeper the cost of every sale it books.
+  - - link
+    - invoicing_costs_margins
 - data_type: Group
   name: Administrator
   identifier: invoicing_admin
+  description: "Everything a bookkeeper can do, plus full invoicing configuration: chart of accounts, journals, taxes, terms, currencies, account roles and online payments."
   category: Invoicing
   implied_groups:
-  - - L
+  - - link
     - invoicing_bookkeeper
 - data_type: Group
   identifier: core_admin
+  description: "Full system administrator: configures all settings, reference data, mail, sequences, modules, views, security and multi-company."
   implied_groups:
-  - - L
+  - - link
     - invoicing_admin
 - data_type: ModelAccess
   name: Account Access
@@ -33,6 +46,46 @@
   create_perm: true
   delete_perm: true
   group: invoicing_admin
+# Account-role catalog is reference data: everyone with invoicing read sees it (so the
+# Key Accounts combos resolve role names); only admins edit it.
+- data_type: ModelAccess
+  name: Account Role Access (Admin)
+  identifier: account_role_access_admin
+  model: AccountRole
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: invoicing_admin
+- data_type: ModelAccess
+  name: Account Role Access (User)
+  identifier: account_role_access_user
+  model: AccountRole
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: invoicing_user
+# Per-company role→account bindings (the Key Accounts screen). Admins manage; company
+# isolation is automatic via the stored `company` field.
+- data_type: ModelAccess
+  name: Account Role Mapping Access
+  identifier: account_role_mapping_access
+  model: AccountRoleMapping
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: invoicing_admin
+- data_type: ModelAccess
+  name: Account Role Mapping Access (User)
+  identifier: account_role_mapping_access_user
+  model: AccountRoleMapping
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: invoicing_user
 - data_type: ModelAccess
   name: Financial Document Access
   identifier: financial_document_access
@@ -105,6 +158,18 @@
   create_perm: true
   delete_perm: true
   group: invoicing_admin
+# Posting reads each tax's distribution lines (where the tax is booked) for the person who
+# posts: without this a billing user could not post any taxed invoice. Read only — the
+# lines are tax configuration, kept by administrators.
+- data_type: ModelAccess
+  name: Tax Distribution Line Access (User)
+  identifier: tax_distribution_line_access_user
+  model: TaxDistribution
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: invoicing_user
 - data_type: ModelAccess
   name: Tax Access
   identifier: tax_access
@@ -133,60 +198,6 @@
   delete_perm: true
   group: invoicing_admin
 - data_type: ModelAccess
-  name: Record Payment Wizard Access
-  identifier: record_payment_wizard_access
-  model: RecordPaymentWizard
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: invoicing_admin
-- data_type: ModelAccess
-  name: Aged Receivables Wizard Access
-  identifier: aged_receivables_wizard_access
-  model: AgedReceivablesWizard
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: invoicing_user
-- data_type: ModelAccess
-  name: Aged Payables Wizard Access
-  identifier: aged_payables_wizard_access
-  model: AgedPayablesWizard
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: invoicing_user
-- data_type: ModelAccess
-  name: Profit Loss Wizard Access
-  identifier: profit_loss_wizard_access
-  model: ProfitLossWizard
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: invoicing_user
-- data_type: ModelAccess
-  name: Trial Balance Wizard Access
-  identifier: trial_balance_wizard_access
-  model: TrialBalanceWizard
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: invoicing_user
-- data_type: ModelAccess
-  name: General Ledger Wizard Access
-  identifier: general_ledger_wizard_access
-  model: GeneralLedgerWizard
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: invoicing_user
-- data_type: ModelAccess
   name: Currency Access (Invoicing Admin)
   identifier: currency_invoicing_admin_access
   model: Currency
@@ -214,36 +225,36 @@
   delete_perm: false
   group: invoicing_user
 - data_type: ModelAccess
-  name: Recurring Invoice Access (Admin)
-  identifier: recurring_invoice_access_admin
-  model: RecurringInvoice
+  name: Recurring Entry Access (Admin)
+  identifier: recurring_entry_access_admin
+  model: RecurringEntry
   read_perm: true
   write_perm: true
   create_perm: true
   delete_perm: true
   group: invoicing_admin
 - data_type: ModelAccess
-  name: Recurring Invoice Access (User)
-  identifier: recurring_invoice_access_user
-  model: RecurringInvoice
+  name: Recurring Entry Access (User)
+  identifier: recurring_entry_access_user
+  model: RecurringEntry
   read_perm: true
   write_perm: true
   create_perm: true
   delete_perm: false
   group: invoicing_user
 - data_type: ModelAccess
-  name: Recurring Invoice Line Access (Admin)
-  identifier: recurring_invoice_line_access_admin
-  model: RecurringInvoiceLine
+  name: Recurring Entry Line Access (Admin)
+  identifier: recurring_entry_line_access_admin
+  model: RecurringEntryLine
   read_perm: true
   write_perm: true
   create_perm: true
   delete_perm: true
   group: invoicing_admin
 - data_type: ModelAccess
-  name: Recurring Invoice Line Access (User)
-  identifier: recurring_invoice_line_access_user
-  model: RecurringInvoiceLine
+  name: Recurring Entry Line Access (User)
+  identifier: recurring_entry_line_access_user
+  model: RecurringEntryLine
   read_perm: true
   write_perm: true
   create_perm: true
@@ -304,13 +315,33 @@
   delete_perm: false
   group: invoicing_user
 - data_type: ModelAccess
-  name: Customer Statement Wizard Access
-  identifier: customer_statement_wizard_access
-  model: CustomerStatementWizard
+  name: Invoicing Regime Access (Admin)
+  identifier: invoice_regime_access_admin
+  model: InvoiceRegime
   read_perm: true
   write_perm: true
   create_perm: true
   delete_perm: true
+  group: invoicing_admin
+- data_type: ModelAccess
+  name: Invoicing Regime Access (User)
+  identifier: invoice_regime_access_user
+  model: InvoiceRegime
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: invoicing_user
+# A localization's charts are what its module ships: readable, picked on the settings form,
+# never edited (the numbers and names live in the module's chart file).
+- data_type: ModelAccess
+  name: Chart of Accounts Access
+  identifier: account_chart_access_user
+  model: AccountChart
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
   group: invoicing_user
 # Portal access rules for financial documents
 - data_type: ModelAccess
@@ -331,13 +362,34 @@
   create_perm: false
   delete_perm: false
   group: core_portal
+# Portal users see only their own documents, and only once finalized: a Draft
+# document is not a real invoice yet (no journal entry, amounts/lines still editable)
+# and must never be exposed to the customer. Restricting state here (ORM layer) rather
+# than in the portal list's global_filter guards every query path for core_portal.
 - data_type: RecordRule
   name: 'Financial Document: Portal Access'
   identifier: financial_document_portal_rule
   model: FinancialDocument
   groups:
-  - core_portal
-  rule: Q(contact__user__id__eq=uid) | Q(contact__contacts__user__id__eq=uid)
+  - - set
+    - - core_portal
+  rule: (Q(contact__user__id__eq=uid) | Q(contact__contacts__user__id__eq=uid)) & Q(state__in=['Posted', 'Cancelled'])
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+# Portal users must only see the lines of their own finalized documents.
+# FinancialDocumentLine has portal read (above), and the parent FinancialDocument rule
+# does NOT cascade to the child — without this a portal user could query every invoice's
+# lines directly, including Draft ones. Mirror both the contact scope and the state gate.
+- data_type: RecordRule
+  name: 'Financial Document Line: Portal Access'
+  identifier: financial_document_line_portal_rule
+  model: FinancialDocumentLine
+  groups:
+  - - set
+    - - core_portal
+  rule: (Q(financial_document__contact__user__id__eq=uid) | Q(financial_document__contact__contacts__user__id__eq=uid)) & Q(financial_document__state__in=['Posted', 'Cancelled'])
   read_perm: true
   write_perm: false
   create_perm: false
@@ -355,6 +407,324 @@
   identifier: tax_report_box_user_access
   name: Tax Report Box Access (User)
   model: TaxReportBox
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: invoicing_user
+
+# === Separation-of-duties tiers: Billing user / Bookkeeper (Administrator already has all) ===
+# invoicing_user = "Bill & collect": create/edit/POST customer & vendor documents and
+# record payments; READ-ONLY on the GL (journals/entries) and configuration. GL postings
+# are elevated in code (financial_document.post / record_payment_wizard), so posting works
+# without granting the user GL write. invoicing_bookkeeper adds full accounting operations
+# (reconciliation, manual journal entries, delete/reset posted docs). Configuration
+# (accounts, journals, taxes, terms, currencies) stays invoicing_admin-only.
+- data_type: ModelAccess
+  identifier: financial_document_access_user
+  name: Financial Document Access (User)
+  model: FinancialDocument
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: invoicing_user
+- data_type: ModelAccess
+  identifier: financial_document_line_access_user
+  name: Financial Document Line Access (User)
+  model: FinancialDocumentLine
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: invoicing_user
+- data_type: ModelAccess
+  identifier: payment_access_user
+  name: Payment Access (User)
+  model: Payment
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: invoicing_user
+- data_type: ModelAccess
+  identifier: journal_access_user
+  name: Journal Access (User)
+  model: Journal
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: invoicing_user
+- data_type: ModelAccess
+  identifier: account_access_user
+  name: Account Access (User)
+  model: Account
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: invoicing_user
+# Accounts are shared records scoped to companies via the `companies` M2M (a company
+# adopts a chart when it picks a fiscal localization). There is no stored `company`
+# field, so the automatic multi-company isolation does not apply — this rule enforces
+# it: a user sees an account only if it belongs to one of their active companies, or
+# it is a global account not yet scoped to any company. core_admin bypasses rules.
+- data_type: RecordRule
+  identifier: account_company_isolation_rule
+  name: 'Account: Company Isolation'
+  model: Account
+  groups:
+  - - set
+    - - invoicing_admin
+      - invoicing_user
+  rule: Q(companies__id__in=cids) | Q(companies__isnull=True)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+# Taxes are shared records scoped to companies via the `companies` M2M (a company
+# adopts its country's taxes when it picks a fiscal localization). Like accounts, Tax
+# has no stored `company` field, so the automatic multi-company isolation does not
+# apply — this rule enforces it: a user sees a tax only if it belongs to one of their
+# active companies, or it is a global tax not yet scoped to any company. This is what
+# stops an Indian company's tax pickers (product taxes, default sale/purchase tax) from
+# listing a US company's taxes and vice-versa. core_admin bypasses rules.
+- data_type: RecordRule
+  identifier: tax_company_isolation_rule
+  name: 'Tax: Company Isolation'
+  model: Tax
+  groups:
+  - - set
+    - - invoicing_admin
+      - invoicing_user
+  rule: Q(companies__id__in=cids) | Q(companies__isnull=True)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+- data_type: ModelAccess
+  identifier: tax_access_user
+  name: Tax Access (User)
+  model: Tax
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: invoicing_user
+- data_type: ModelAccess
+  identifier: payment_terms_access_user
+  name: Payment Terms Access (User)
+  model: PaymentTerm
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: invoicing_user
+- data_type: ModelAccess
+  identifier: currency_user_read_access
+  name: Currency Access (User)
+  model: Currency
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: invoicing_user
+- data_type: ModelAccess
+  identifier: journal_entry_access_user
+  name: Journal Entry Access (User, read-only)
+  model: JournalEntry
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: invoicing_user
+- data_type: ModelAccess
+  identifier: journal_entry_line_access_user
+  name: Journal Entry Line Access (User, read-only)
+  model: JournalEntryLine
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: invoicing_user
+- data_type: ModelAccess
+  identifier: financial_document_access_bookkeeper
+  name: Financial Document Access (Bookkeeper)
+  model: FinancialDocument
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: invoicing_bookkeeper
+- data_type: ModelAccess
+  identifier: financial_document_line_access_bookkeeper
+  name: Financial Document Line Access (Bookkeeper)
+  model: FinancialDocumentLine
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: invoicing_bookkeeper
+- data_type: ModelAccess
+  identifier: payment_access_bookkeeper
+  name: Payment Access (Bookkeeper)
+  model: Payment
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: invoicing_bookkeeper
+- data_type: ModelAccess
+  identifier: reconciliation_access_bookkeeper
+  name: Reconciliation Access (Bookkeeper)
+  model: Reconciliation
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: invoicing_bookkeeper
+- data_type: ModelAccess
+  identifier: journal_entry_access_bookkeeper
+  name: Journal Entry Access (Bookkeeper)
+  model: JournalEntry
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: invoicing_bookkeeper
+- data_type: ModelAccess
+  identifier: journal_entry_line_access_bookkeeper
+  name: Journal Entry Line Access (Bookkeeper)
+  model: JournalEntryLine
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: invoicing_bookkeeper
+# Country groups live in core, but tax rules are what use them — so whoever maintains tax
+# rules maintains the groups they apply to.
+- data_type: ModelAccess
+  identifier: country_group_access_invoicing_admin
+  name: Country Group Access (Invoicing Admin)
+  model: CountryGroup
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: invoicing_admin
+- data_type: ModelAccess
+  name: InvoicingOverview Access (invoicing_user)
+  identifier: invoicing_overview_read_access
+  model: InvoicingOverview
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: invoicing_user
+- data_type: ModelAccess
+  name: CustomerStatementWizard Access (invoicing_bookkeeper)
+  identifier: customer_statement_wizard_read_access
+  model: CustomerStatementWizard
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: invoicing_bookkeeper
+- data_type: ModelAccess
+  name: AgedReceivablesWizard Access (invoicing_bookkeeper)
+  identifier: aged_receivables_wizard_read_access
+  model: AgedReceivablesWizard
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: invoicing_bookkeeper
+- data_type: ModelAccess
+  name: AgedPayablesWizard Access (invoicing_bookkeeper)
+  identifier: aged_payables_wizard_read_access
+  model: AgedPayablesWizard
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: invoicing_bookkeeper
+- data_type: ModelAccess
+  name: ProfitLossWizard Access (invoicing_bookkeeper)
+  identifier: profit_loss_wizard_read_access
+  model: ProfitLossWizard
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: invoicing_bookkeeper
+- data_type: ModelAccess
+  name: TrialBalanceWizard Access (invoicing_bookkeeper)
+  identifier: trial_balance_wizard_read_access
+  model: TrialBalanceWizard
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: invoicing_bookkeeper
+- data_type: ModelAccess
+  name: GeneralLedgerWizard Access (invoicing_bookkeeper)
+  identifier: general_ledger_wizard_read_access
+  model: GeneralLedgerWizard
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: invoicing_bookkeeper
+- data_type: ModelAccess
+  name: BalanceSheetWizard Access (invoicing_bookkeeper)
+  identifier: balance_sheet_wizard_read_access
+  model: BalanceSheetWizard
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: invoicing_bookkeeper
+- data_type: ModelAccess
+  name: LedgerReportWizard Access (invoicing_bookkeeper)
+  identifier: ledger_report_wizard_read_access
+  model: LedgerReportWizard
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: invoicing_bookkeeper
+- data_type: ModelAccess
+  name: EcSalesListWizard Access (invoicing_bookkeeper)
+  identifier: ec_sales_list_wizard_read_access
+  model: EcSalesListWizard
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: invoicing_bookkeeper
+- data_type: ModelAccess
+  name: CashFlowStatementWizard Access (invoicing_bookkeeper)
+  identifier: cash_flow_statement_wizard_read_access
+  model: CashFlowStatementWizard
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: invoicing_bookkeeper
+- data_type: ModelAccess
+  name: Tax Basis Change Access (Admin)
+  identifier: tax_basis_change_access_admin
+  model: TaxBasisChange
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: invoicing_admin
+- data_type: ModelAccess
+  name: Tax Basis Change Access (User)
+  identifier: tax_basis_change_access_user
+  model: TaxBasisChange
   read_perm: true
   write_perm: false
   create_perm: false

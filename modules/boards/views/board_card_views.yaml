@@ -1,0 +1,286 @@
+# The board screen. `group_scope: board` keeps the lanes to this board's own columns —
+# without it every other board's columns arrive as empty lanes — and `group_editable`
+# is what lets a column be invented mid-flight, which is half of using a board.
+- data_type: UiView
+  name: board_card_kanban_view
+  identifier: board_card_kanban_view
+  type: Kanban
+  model: BoardCard
+  arch:
+  # The card's ⋮ menu — at the arch ROOT, beside the container, not inside the card's
+  # content. Clicking a card OPENS it, so throwing one away needs a door of its own.
+  - type: inlineButton
+    anchor: delete_card
+    properties:
+      icon: Trash2
+      color: red
+      method: action_delete_card
+      confirm: This deletes the card. This cannot be undone.
+  - drag_fields:
+    - column
+    group_scope: board
+    group_editable: true
+    # The cover colour a card carries, drawn as a BAND across the top rather than an edge
+    # accent: this is a colour someone picked on purpose, and a wall of cards should be
+    # scannable by it before anything is read. (The edge accent stays the default, and is
+    # what a DERIVED colour like CRM's activity urgency wants — quiet unless looked for.)
+    color_field: cover_color
+    cover: band
+    # Pick it from the card's own menu. The form's ColorInput stays — it is the full
+    # picker, and a card open in the drawer should not have to be closed to be coloured —
+    # but colouring a wall of cards is a board-level gesture, done on the board.
+    color_editable: true
+    # Work-in-progress limits: fields of the GROUP model (the column) holding the limit
+    # the board applies and how many cards the column holds. A column past its limit is
+    # highlighted with "count / limit", and a move that tips it over says so — but the
+    # move still lands: a WIP limit is a signal that work is piling up, not a lock.
+    # `card_limit` is 0 while the Column Card Limits setting is off, so nothing shows.
+    column_limit:
+      limit: card_limit
+      count: card_count
+    # A board is a screen you are in the middle of: reading one card should not cost you
+    # your scroll position and your place among the lanes.
+    open: drawer
+    type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: labels
+        properties:
+          widget: Tags
+          size: xs
+          visible_setting: Q(boards_use_labels=True)
+      - type: field
+        name: name
+        properties:
+          widget: Text
+          size: sm
+          fw: '600'
+          lineClamp: 2
+      # Declared so it is FETCHED. `color_field` names it, but a field no node binds is
+      # not in the view's field list and never reaches the card — the accent silently
+      # never draws. Same shape as the pipeline's hidden activity_color.
+      - type: field
+        name: cover_color
+        properties:
+          visible: false
+      # One row for everything else: on the left what you might ACT on (when it is due,
+      # the next step), on the right who is on it. Nothing else earns a line of its own.
+      - type: group
+        properties:
+          justify: space-between
+          wrap: false
+          style:
+            marginTop: 6px
+        content:
+        - type: group
+          properties:
+            gap: 8
+          content:
+          - type: field
+            name: due_date
+            properties:
+              widget: Badge
+              size: xs
+              variant: light
+              # "in 5 days" / "6 days ago" — a due date's meaning IS its distance from
+              # today, and the reader should not have to do that arithmetic.
+              relative: true
+          # The next step — the one thing on a card that is a prompt rather than a fact.
+          # Same node the pipeline uses, in the same place on the row.
+          - type: activities
+        # Overlapping faces, not a row of spelled-out names.
+        - type: field
+          name: assignees
+          properties:
+            widget: AvatarGroup
+            size: sm
+    # Type a title at the foot of a column and the card is there. The form named here is
+    # only the fallback for a create a title alone cannot make — it is deliberately NOT the
+    # full card form, which is for reading a card, not starting one.
+    - type: QuickCreate
+      field: name
+      ctx:
+        form_identifier: board_card_quick_create_form_view
+
+- data_type: UiView
+  name: board_card_list_view
+  identifier: board_card_list_view
+  type: List
+  model: BoardCard
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+    - type: field
+      name: board
+    - type: field
+      name: column
+      properties:
+        widget: Badge
+    - type: field
+      name: assignees
+      properties:
+        widget: Tags
+    - type: field
+      name: due_date
+      properties:
+        widget: Text
+
+- data_type: UiView
+  name: board_card_form_view
+  identifier: board_card_form_view
+  type: Form
+  model: BoardCard
+  arch:
+  # Standing, not a value: whether this card is finished, and whether it has run late.
+  # Both are derived from the column it sits in, which is what the user actually moves.
+  - type: statusbar
+    name: is_done
+    properties:
+      labels:
+        'true': Done
+        'false': Open
+      colors:
+        'true': green
+        'false': gray
+  - type: statusbar
+    name: is_overdue
+    properties:
+      visible: Q(is_overdue=True)
+      labels:
+        'true': Overdue
+      colors:
+        'true': red
+  # Where the card sits and who is on it go in the Properties rail; the canvas is the
+  # card's description.
+  - type: propertiesPanel
+    content:
+    - type: field
+      name: name
+      properties:
+        size: lg
+        placeholder: Card Title
+        nolabel: true
+    - type: column
+      title: Placement
+      anchor: placement
+      content:
+      - type: field
+        name: board
+      - type: field
+        name: column
+        properties:
+          # Paired with the field's `filter="Q(board=board)"`: a scoped picker has to seed
+          # what it creates, or the new row fails its own filter.
+          ctx:
+            default_board: board
+      - type: field
+        name: due_date
+      - type: field
+        name: cover_color
+        properties:
+          widget: ColorInput
+    - type: column
+      title: People & Labels
+      anchor: people
+      content:
+      - type: field
+        name: assignees
+      - type: field
+        name: labels
+        properties:
+          create: true
+          # Naming the colour field is what turns a chip into a colour picker — click one
+          # and a swatch grid opens. Without it a label's colour can only be changed from
+          # the board's settings, which is two navigations from where you notice it.
+          colorField: color
+          # `default_board: board` carries THIS card's board into a label created from the
+          # picker — the same resolution `filter` uses, so it is the field's value, not the
+          # literal word. Without it a label invented here arrives with no board and the
+          # save is refused, even though the picker was already scoped to one.
+          ctx:
+            default_board: board
+          visible_setting: Q(boards_use_labels=True)
+  - type: tabs
+    content:
+    - type: tab
+      title: Description
+      anchor: description
+      properties:
+        icon: FileText
+      content:
+      - type: field
+        name: description
+        properties:
+          widget: RichTextEditor
+          nolabel: true
+
+- data_type: UiView
+  name: board_card_search_view
+  identifier: board_card_search_view
+  type: Search
+  model: BoardCard
+  arch:
+  - type: filter
+    identifier: my_cards
+    description: Assigned to Me
+    filter: (Q(assignees__id=uid))
+  - type: filter
+    identifier: open_cards
+    description: Open
+    filter: (Q(column__is_done=False))
+  - type: filter
+    identifier: overdue_cards
+    description: Overdue
+    filter: (Q(due_date__lt=D('today')) & Q(column__is_done=False))
+  - type: group
+    identifier: group_column
+    name: column
+    description: Column
+  - type: group
+    identifier: group_board
+    name: board
+    description: Board
+
+# What "add a card" opens when a title alone cannot make one. Deliberately tiny — the full
+# card form (labels, description, discussion) is for a card that exists, not for
+# starting one.
+- data_type: UiView
+  name: board_card_quick_create_form_view
+  identifier: board_card_quick_create_form_view
+  # Not the model's default form — the short create form, not the card. Lowest priority wins.
+  priority: 10
+  type: Form
+  model: BoardCard
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: name
+        properties:
+          size: lg
+          placeholder: Card Title
+          nolabel: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: column
+        properties:
+          ctx:
+            default_board: board
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: due_date

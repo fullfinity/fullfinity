@@ -1,0 +1,70 @@
+<!-- Document Header -->
+<div class="d-flex justify-content-between align-items-start mb-4" data-anchor="scrap_header">
+  <div data-anchor="inventory_div">
+    <h1 class="h1 mb-1">{{ t('Scrap Order') }}</h1>
+    <p class="h5 mb-0"># {{ name }}</p>
+    <div data-anchor="inventory_div_2" class="small text-muted mt-1">
+      {% if state %}<dl data-anchor="inventory_field" class="field"><dt>{{ t('Status') }}</dt><dd>{{ state }}</dd></dl>{% endif %}
+      {% if scrap_date %}&nbsp;&middot;&nbsp;<dl data-anchor="inventory_field_2" class="field"><dt>{{ t('Scrap Date') }}</dt><dd>{{ scrap_date | date }}</dd></dl>{% endif %}
+    </div>
+  </div>
+  <div data-anchor="inventory_div_3" class="text-end">
+    {% if name %}
+    <img data-anchor="inventory_img" src="{{ name | barcode('code128') }}" style="height: 14mm; max-width: 60mm; object-fit: contain;" alt="{{ name }}">
+    <div class="small text-muted" style="letter-spacing: 1px;">{{ name }}</div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Scrap Details -->
+<div class="mb-4" data-anchor="scrap_details">
+  <h6 class="section-heading">{{ t('Scrap Details') }}</h6>
+  <table class="small" style="width: 100%; border-collapse: collapse;" data-anchor="scrap_details_table">
+    <tr data-anchor="inventory_tr">
+      <td data-anchor="inventory_td" class="pb-2 pe-4" style="width: 50%;"><dl data-anchor="inventory_field_3" class="field"><dt>{{ t('Product') }}</dt><dd>{% if product_variant and product_variant.display_name %}{{ product_variant.display_name }}{% else %}&mdash;{% endif %}</dd></dl></td>
+      <td data-anchor="inventory_td_2" class="pb-2 pe-4" style="width: 50%;"><dl data-anchor="inventory_field_4" class="field"><dt>{{ t('Quantity') }}</dt><dd>{{ quantity | number(rounding=(uom and uom.rounding)) }}{% if uom and uom.display_name %} {{ uom.display_name }}{% endif %}</dd></dl></td>
+    </tr>
+    <tr data-anchor="inventory_tr_2">
+      <td data-anchor="inventory_td_3" class="pb-2 pe-4"><dl data-anchor="inventory_field_5" class="field"><dt>{{ t('Lot / Serial') }}</dt><dd>{% if lot and lot.display_name %}{{ lot.display_name }}{% else %}&mdash;{% endif %}</dd></dl></td>
+      <td data-anchor="inventory_td_4" class="pb-2 pe-4"><dl data-anchor="inventory_field_6" class="field"><dt>{{ t('Warehouse') }}</dt><dd>{% if source_location and source_location.warehouse and source_location.warehouse.display_name %}{{ source_location.warehouse.display_name }}{% else %}&mdash;{% endif %}</dd></dl></td>
+    </tr>
+    <tr data-anchor="inventory_tr_3">
+      <td data-anchor="inventory_td_5" class="pb-2 pe-4"><dl data-anchor="inventory_field_7" class="field"><dt>{{ t('Source Location') }}</dt><dd>{% if source_location and source_location.display_name %}{{ source_location.display_name }}{% else %}&mdash;{% endif %}</dd></dl></td>
+      <td data-anchor="inventory_td_6" class="pb-2 pe-4"><dl data-anchor="inventory_field_8" class="field"><dt>{{ t('Scrap Location') }}</dt><dd>{% if scrap_location and scrap_location.display_name %}{{ scrap_location.display_name }}{% else %}&mdash;{% endif %}</dd></dl></td>
+    </tr>
+    {% if total_cost %}
+    <tr data-anchor="inventory_tr_4">
+      <td data-anchor="inventory_td_7" class="pb-2 pe-4"><dl data-anchor="inventory_field_9" class="field"><dt>{{ t('Estimated Value') }}</dt><dd>{{ total_cost | money }}</dd></dl></td>
+      <td data-anchor="inventory_td_8" class="pb-2 pe-4">{% if company and company.display_name %}<dl data-anchor="inventory_field_10" class="field"><dt>{{ t('Company') }}</dt><dd>{{ company.display_name }}</dd></dl>{% endif %}</td>
+    </tr>
+    {% elif company and company.display_name %}
+    <tr data-anchor="inventory_tr_5">
+      <td data-anchor="inventory_td_9" class="pb-2 pe-4" colspan="2"><dl data-anchor="inventory_field_11" class="field"><dt>{{ t('Company') }}</dt><dd>{{ company.display_name }}</dd></dl></td>
+    </tr>
+    {% endif %}
+  </table>
+</div>
+
+<!-- Reason for Write-off -->
+<div class="mb-4 p-3" style="border: 1px solid var(--brand-color, #dee2e6); border-radius: 4px;" data-anchor="scrap_reason">
+  <h6 class="section-heading">{{ t('Reason for Write-off') }}</h6>
+  <p class="h5 mb-0">{% if reason %}{{ reason }}{% else %}&mdash;{% endif %}</p>
+</div>
+
+<!-- Authorisation / Signature -->
+<div class="mt-5 pt-3" data-anchor="scrap_signature">
+  <div data-anchor="inventory_div_4" class="d-flex gap-5">
+    <div data-anchor="inventory_div_5" style="flex: 1;">
+      <p class="small text-muted mb-4">{{ t('Authorised by') }}</p>
+      <div data-anchor="inventory_div_6" class="border-top pt-1"><span class="small text-muted">{{ t('Name & Signature') }}</span></div>
+    </div>
+    <div data-anchor="inventory_div_7" style="flex: 1;">
+      <p class="small text-muted mb-4">{{ t('Executed by') }}</p>
+      <div data-anchor="inventory_div_8" class="border-top pt-1"><span class="small text-muted">{{ t('Name & Signature') }}</span></div>
+    </div>
+    <div data-anchor="inventory_div_9" style="flex: 1;">
+      <p class="small text-muted mb-4">{{ t('Date') }}</p>
+      <div data-anchor="inventory_div_10" class="border-top pt-1"><span data-anchor="inventory_span" class="small text-muted">&nbsp;</span></div>
+    </div>
+  </div>
+</div>

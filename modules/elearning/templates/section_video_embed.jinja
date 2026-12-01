@@ -1,0 +1,38 @@
+{# Embed a YouTube or Vimeo video responsively. The embed URL is derived from the
+   pasted watch/share URL entirely in-template, so no context provider is needed. #}
+{% set url = (settings.video_url or '') | trim %}
+{% set provider = settings.provider or 'YouTube' %}
+{% if provider == 'Vimeo' %}
+  {% set vid = url.split('?')[0].rstrip('/').split('/')[-1] %}
+  {% set embed = 'https://player.vimeo.com/video/' ~ vid %}
+{% else %}
+  {% if 'watch?v=' in url %}
+    {% set vid = url.split('watch?v=')[1].split('&')[0] %}
+  {% elif 'youtu.be/' in url %}
+    {% set vid = url.split('youtu.be/')[1].split('?')[0] %}
+  {% elif 'embed/' in url %}
+    {% set vid = url.split('embed/')[1].split('?')[0] %}
+  {% else %}
+    {% set vid = url %}
+  {% endif %}
+  {% set embed = 'https://www.youtube.com/embed/' ~ vid %}
+{% endif %}
+<section class="el-video-section" style="padding: 24px 0;">
+  <div style="max-width: 880px; margin: 0 auto;">
+    {% if url %}
+    <div style="position: relative; padding-bottom: 56.25%; height: 0; overflow: hidden; border-radius: 8px;">
+      <iframe src="{{ embed }}"
+              style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 0;"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+              allowfullscreen title="{{ t(settings.caption or 'Video') }}"></iframe>
+    </div>
+    {% else %}
+    <div style="padding: 48px; text-align: center; color: #999; border: 1px dashed #ccc; border-radius: 8px;">
+      {{ t('Paste a YouTube or Vimeo URL to embed a video.') }}
+    </div>
+    {% endif %}
+    {% if settings.caption %}
+    <p style="margin-top: 10px; font-size: 14px; color: #666; text-align: center;">{{ settings.caption }}</p>
+    {% endif %}
+  </div>
+</section>

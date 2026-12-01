@@ -1,0 +1,38 @@
+# Technician board: one row per maintenance team member (booked or not), each request a
+# bar from its scheduled start for its estimated hours. Drag along a row to reschedule,
+# onto another row to reassign, out of Unassigned to dispatch; drag the edge to change
+# the estimate (the scheduled end follows it). Off-hours, holidays and leave are shaded.
+- data_type: UiView
+  name: maintenance_request_board_view
+  identifier: maintenance_request_board_view
+  type: ResourceTimeline
+  model: MaintenanceRequest
+  arch:
+  - resource_filter: Q(in_maintenance_teams__id__gt=0)
+    availability_method: board_unavailability
+    prevent_overlap: true
+    content:
+    - type: field
+      name: name
+      display_mode: title
+    - type: field
+      name: stage
+      display_mode: color
+    - type: field
+      name: technician
+      display_mode: resource
+    - type: field
+      name: scheduled_date
+      display_mode: start
+    - type: field
+      name: duration
+      display_mode: duration
+
+# Partial update of the Maintenance Requests action (matched on identifier): `link` ADDS
+# the board without replacing the app's own view set.
+- data_type: WindowAction
+  identifier: maintenance_request_action
+  modes: Kanban, List, Calendar, ResourceTimeline, Form
+  views:
+  - - link
+    - - maintenance_request_board_view

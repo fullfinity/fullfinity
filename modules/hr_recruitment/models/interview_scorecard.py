@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 
 
@@ -8,6 +9,15 @@ class InterviewScorecard(Model):
 
     _verbose_name = "Interview Scorecard"
     _order_by = ["id DESC"]
+    # A submitted scorecard's score already counts toward the applicant's average.
+    _controlled_edits = [{
+        "rows": True,
+        "id": "scorecard_submitted",
+        "condition": "Q(state='Submitted')",
+        "exclusions": ["state"],
+        "message": "This scorecard has been submitted and counts toward the applicant's score. "
+                   "Request a new scorecard to evaluate the applicant again.",
+    }]
 
     applicant = ManyToOne(
         "Applicant",
@@ -15,6 +25,7 @@ class InterviewScorecard(Model):
         required=True,
         on_delete="CASCADE",
         description="Applicant",
+        searchable=True,
     )
     interviewer = ManyToOne(
         "Employee",
@@ -31,13 +42,23 @@ class InterviewScorecard(Model):
     )
     state = Selection(choices=["Pending", "Submitted"], default="Pending", description="Status")
     overall_score = Float(default=0.0, description="Score", hint="Average of the interviewer's ratings (0–5).")
-    answers = OneToMany("InterviewScorecardAnswer", related_name="scorecard", description="Answers")
+
+    async def get_display_name(self):
+        # No name of its own — identify by applicant and interviewer.
+        for record in self:
+            await record.fetch_related("applicant", "interviewer")
+            applicant = record.applicant.name if record.applicant else ""
+            interviewer = record.interviewer.name if record.interviewer else ""
+            record.display_name = " - ".join(p for p in (applicant, interviewer) if p) or str(record.id)
+    # One row per template item, created when the scorecard is; filled through the wizard.
+    answers = OneToMany("InterviewScorecardAnswer", related_name="scorecard", description="Answers", clone=True, readonly=True)
     company = ManyToOne(
         "Company",
         related_name="interview_scorecards",
         on_delete="CASCADE",
         default=lambda self: get_user_company(self),
         description="Company",
+        required=True,
     )
 
     async def _submit(cls, record):
@@ -71,6 +92,7 @@ class InterviewScorecardAnswer(Model):
     """One interviewer's answer to one evaluation item: a 0–5 rating or free text."""
 
     _verbose_name = "Scorecard Answer"
+    _name_field = "item"
     _order_by = ["id ASC"]
 
     scorecard = ManyToOne(

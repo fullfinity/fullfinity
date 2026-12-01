@@ -1,0 +1,61 @@
+- data_type: UiView
+  name: fleet_fuel_log_form_view_hr
+  identifier: fleet_fuel_log_form_view_hr
+  inherited_view: fleet_fuel_log_form_view
+  type: Form
+  model: FuelLog
+  arch:
+    operations:
+    - action: add
+      target:
+        root: true
+      position: first
+      value:
+        type: actionButton
+        anchor: fleet_fuel_reimburse
+        properties:
+          label: Reimburse to Driver
+          icon: Receipt
+          primary: true
+          method: action_reimburse
+          visible: Q(reimbursed=False)
+          groups: [hr_user]
+    # Whether the driver has been paid back is the log's standing, not a value in the
+    # amounts column — it rides the ribbon, where the Reimburse button's own condition
+    # is legible right next to it.
+    - action: add
+      target:
+        field: vehicle
+      position: before
+      value:
+        type: statusbar
+        name: reimbursed
+        properties:
+          labels:
+            'true': Reimbursed
+            'false': Not Reimbursed
+          colors:
+            'true': green
+            'false': gray
+
+# `reimbursed` is added to FuelLog by this bridge (fuel a driver paid for becomes an
+# expense), so the filter for it rides in here rather than in fleet, where the field does
+# not exist without HR expenses installed.
+- data_type: UiView
+  name: fuel_log_search_view_fleet_hr
+  identifier: fuel_log_search_view_fleet_hr
+  inherited_view: fuel_log_search_view
+  type: Search
+  model: FuelLog
+  arch:
+    operations:
+    - action: add
+      target:
+        type: filter
+        identifier: fuel_log_this_month
+      position: before
+      value:
+        type: filter
+        identifier: fuel_log_unreimbursed
+        description: Not Reimbursed
+        filter: (Q(reimbursed=False))

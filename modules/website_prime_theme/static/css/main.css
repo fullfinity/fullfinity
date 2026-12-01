@@ -1,0 +1,627 @@
+/* ============================================================================
+   Prime — photography-led and phone-first.
+
+   The pack for a business a stranger decides to phone: real work in the hero, credentials
+   where a brochure would put features, and a way to make contact on every screen. Its
+   surfaces are photographs with scrims over them, so the palette's job is to stay out of
+   the way of an image and make one button unmissable.
+
+   Every value here is a token. A literal radius, shadow, transition or colour in a rule
+   stops following the theme's settings, which is how a Border Radius control comes to move
+   half a page (see core/tests/test_theme_contract.py).
+   ============================================================================ */
+
+:root {
+    /* --- palette -------------------------------------------------------------------- */
+    --theme-primary: #186145;
+    --theme-primary-hover: color-mix(in srgb, var(--theme-primary) 85%, black);
+    --theme-primary-foreground: #ffffff;
+    /* The warm counterweight. Used for ratings, the eyebrow rule and the "open now" dot —
+       never for a button, so there is exactly one thing on a page that looks clickable. */
+    /* Rating amber. Deliberately fixed: a star is amber by convention, not by
+       palette, and a green or blue star reads as a broken rating. */
+    --theme-secondary: #e8871e;
+    --theme-accent: color-mix(in srgb, var(--theme-secondary) 18%, white);
+
+    --theme-text: #243029;
+    --theme-text_muted: #55665c;
+    --theme-heading_color: #10241b;
+    --theme-subheading_color: #3f5147;
+
+    /* Elevation points one way: the card is lighter than the page it sits on. */
+    --theme-background: #f6f9f6;
+    --theme-surface: #ffffff;
+    --theme-band: #e9f1eb;
+    --theme-hover: color-mix(in srgb, var(--theme-text) 4%, var(--theme-band));
+    --theme-border: #d8e4db;
+    --theme-border-hover: color-mix(in srgb, var(--theme-border) 80%, black);
+
+    /* Layout — full width by default. Photography wants the whole screen; a boxed page is
+       a setting for a site that would rather read as a document. */
+    --theme-content_width: none;
+    --theme-canvas: #dfe8e1;
+    --theme-gutter: 1.5rem;
+
+    --theme-navbar_bg: #ffffff;
+    --theme-navbar_text: #10241b;
+    /* Derived, not fixed: the footer takes the palette's own darkest tone. Hardcoded, it
+       stayed Evergreen's deep green under a Harbour-blue or Clay-terracotta page — a
+       palette switch moved every other surface and left the footer belonging to a
+       different theme. heading_color is the one role every preset sets, and Evergreen's
+       is this exact green, so the default look is unchanged. */
+    --theme-footer_bg: var(--theme-heading_color);
+    --theme-footer_text: color-mix(in srgb, var(--theme-background) 88%, #ffffff);
+    --theme-footer_text_muted: color-mix(in srgb, var(--theme-footer_text) 62%, var(--theme-footer_bg));
+
+    /* --- scales --------------------------------------------------------------------- */
+    /* Soft, and every rung derived: the Border Radius control moves the base and the whole
+       page follows, rather than the four declarations that happen to read it by name. */
+    --theme-border_radius: 0.625rem;
+    --theme-radius-sm: calc(var(--theme-border_radius) * 0.5);
+    --theme-radius: var(--theme-border_radius);
+    --theme-radius-lg: calc(var(--theme-border_radius) * 1.6);
+    --theme-radius-xl: calc(var(--theme-border_radius) * 2.4);
+    --theme-radius-2xl: calc(var(--theme-border_radius) * 3.2);
+    --theme-radius-3xl: calc(var(--theme-border_radius) * 4.8);
+    --theme-radius-full: calc(var(--theme-border_radius) * 16);
+
+    /* Soft and low. Depth here says "card", not "poster". */
+    --theme-shadow-xs: 0 1px 2px rgba(16, 36, 27, 0.05);
+    --theme-shadow-sm: 0 1px 3px rgba(16, 36, 27, 0.07), 0 1px 2px rgba(16, 36, 27, 0.04);
+    --theme-shadow: 0 4px 12px rgba(16, 36, 27, 0.07);
+    --theme-shadow-md: 0 8px 20px rgba(16, 36, 27, 0.09);
+    --theme-shadow-lg: 0 16px 36px rgba(16, 36, 27, 0.12);
+    --theme-shadow-colored: 0 8px 20px color-mix(in srgb, var(--theme-primary) 22%, transparent);
+
+    --theme-transition-fast: 0.1s ease;
+    --theme-transition: 0.16s ease;
+    --theme-transition-slow: 0.24s ease;
+    --theme-transition-smooth: 0.24s cubic-bezier(0.2, 0, 0, 1);
+
+    --theme-rule: 1px solid var(--theme-border);
+}
+
+/* ============================================
+   BASE
+   ============================================ */
+html { scroll-behavior: smooth; }
+
+body {
+    background-color: var(--theme-background);
+    color: var(--theme-text);
+    font-family: var(--theme-body_font);
+    font-size: 1.0625rem;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, h4, h5, h6 {
+    font-family: var(--theme-heading_font);
+    color: var(--theme-heading_color);
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+}
+
+a { color: var(--theme-primary); text-underline-offset: 3px; }
+a:hover { color: var(--theme-primary-hover); }
+
+.text-muted, .text-secondary { color: var(--theme-text_muted) !important; }
+.lead { color: var(--theme-text_muted); font-size: 1.125rem; }
+
+/* Tap targets. Most of the traffic this pack is built for is a thumb on a phone, so the
+   floor is the 44px Apple and WCAG both land on — a 32px button is a missed call. */
+.btn {
+    font-family: var(--theme-heading_font);
+    font-weight: 700;
+    border-radius: var(--theme-radius);
+    padding: 0.75rem 1.5rem;
+    min-height: 2.75rem;
+    transition: var(--theme-transition);
+}
+.btn-lg { padding: 0.9rem 1.9rem; font-size: 1.0625rem; min-height: 3.25rem; }
+.btn-primary {
+    background: var(--theme-primary);
+    border-color: var(--theme-primary);
+    color: var(--theme-primary-foreground);
+    box-shadow: var(--theme-shadow-sm);
+}
+.btn-primary:hover, .btn-primary:focus {
+    background: var(--theme-primary-hover);
+    border-color: var(--theme-primary-hover);
+    color: var(--theme-primary-foreground);
+    box-shadow: var(--theme-shadow-colored);
+}
+.btn-outline-secondary, .btn-secondary {
+    background: var(--theme-surface);
+    border-color: var(--theme-border);
+    color: var(--theme-heading_color);
+}
+.btn-outline-secondary:hover, .btn-secondary:hover {
+    background: var(--theme-hover);
+    border-color: var(--theme-border-hover);
+    color: var(--theme-heading_color);
+}
+
+/* ============================================
+   SECTION RHYTHM
+   ============================================ */
+section { padding: 4.5rem 0; }
+.section-band, .section-stats, .section-logos, .section-faq { background: var(--theme-band); }
+
+/* The eyebrow: small caps under a short accent rule. It is the only place the warm
+   secondary appears in type, which is what keeps it reading as a label. */
+.prime-eyebrow {
+    display: inline-block;
+    font-family: var(--theme-heading_font);
+    font-size: 0.75rem;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    /* The eyebrow is the palette speaking, so it follows the accent. It used to be the
+       fixed amber below, which read as a stray orange label on a petrol-blue site. */
+    color: var(--theme-primary);
+    margin-bottom: 0.75rem;
+}
+.prime-section-head { max-width: 46rem; margin: 0 auto 3rem; text-align: center; }
+.prime-section-head p { color: var(--theme-text_muted); margin-bottom: 0; }
+
+/* ============================================
+   HERO — a photograph with the copy over it
+   ============================================ */
+.section-hero {
+    position: relative;
+    display: flex;
+    align-items: center;
+    padding: 5.5rem 0;
+    background-size: cover;
+    background-position: center;
+    background-color: var(--theme-band);
+}
+/* A first hero HOSTS an overlay header: the nav floats over the photograph, so the hero
+   adds the measured header height to its own top padding and its content clears it. The
+   shell marks the wrapper and publishes the height; nothing here is a fixed number, which
+   is what makes it right at every logo size and every header style. */
+body:has(> header .fixed-top) main > .ff-overlay-host:first-child > .section-hero {
+    padding-top: calc(var(--theme-header_height, 4.5rem) + 5.5rem);
+}
+
+/* The scrim. Black at low alpha rather than a palette colour: it sits over a photograph to
+   buy contrast for white text, and any role that is dark in one preset is light in another. */
+.prime-scrim { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.5); }
+
+/* The poster hero: the photograph gets the frame, the copy gets one corner.
+
+   The ramp is a diagonal gradient rather than a flat wash — an even 50% black over a
+   full-frame photograph turns it into a grey rectangle, while a corner ramp keeps the far
+   side of the image bright and still puts solid darkness under the type. It is anchored
+   bottom-left because that is where the copy sits, and it reaches ~85% black there: white
+   text over a bright sky at 55% was unreadable, which is exactly what shipped.
+
+   The text shadow is the belt to that braces: a photograph can put a white building
+   directly behind a headline at any crop, and no amount of gradient covers every image. */
+/* Left-aligned, vertically centred, and not quite two-thirds of the screen.
+
+   Bottom-aligning the copy looked right in the abstract and wrong on a page: a tall frame
+   with three lines of type in it leaves a void above the copy and crowds it against the
+   fold. Centring keeps the corner composition — the copy is still in the left third, which
+   is what distinguishes this hero from the centred stack every other pack uses — without
+   the text sliding to the floor of the section. */
+/* Only a hero WITH a photograph gets the poster treatment. A hero with no image is a
+   heading on the page background: giving it two-thirds of the screen leaves a void, and the
+   text shadow below — which exists to hold white type against a photograph — renders as a
+   smudge under near-black type on a flat surface. Both are scoped to `.prime-hero-image`. */
+.prime-poster.prime-hero-image { min-height: 62svh; align-items: center; }
+.prime-poster { padding-block: 4.5rem; }
+.prime-ramp {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(105deg,
+        rgba(0, 0, 0, 0.85) 0%,
+        rgba(0, 0, 0, 0.7) 34%,
+        rgba(0, 0, 0, 0.25) 62%,
+        rgba(0, 0, 0, 0.05) 100%);
+}
+.prime-poster-copy { max-width: 44rem; }
+.prime-poster.prime-hero-image .prime-hero-title,
+.prime-poster.prime-hero-image .prime-hero-sub { text-shadow: 0 1px 12px rgba(0, 0, 0, 0.45); }
+
+@supports not (min-height: 62svh) {
+    /* svh is what keeps a phone's shrinking address bar from resizing the hero mid-scroll;
+       vh is the fallback for a browser that has not got it. Not 100 of either — the shell
+       owns page height, and a hero that fills the screen exactly hides everything under it. */
+    .prime-poster.prime-hero-image { min-height: 62vh; }
+}
+.prime-hero-inner { position: relative; z-index: 2; }
+.section-hero.prime-hero-image .prime-hero-inner,
+.section-hero.prime-hero-image .prime-hero-inner h1,
+.section-hero.prime-hero-image .prime-hero-inner p { color: var(--theme-primary-foreground); }
+.section-hero.prime-hero-image .prime-eyebrow { color: var(--theme-accent); }
+.prime-hero-title { font-size: clamp(2.25rem, 5.5vw, 3.75rem); margin-bottom: 1rem; }
+.prime-hero-sub { font-size: 1.1875rem; max-width: 38rem; }
+.prime-hero-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 1.75rem; }
+
+/* The credential chips under a hero — the pack's signature element. A visitor deciding
+   whether to phone is looking for exactly these: licensed, insured, guaranteed. */
+.prime-chips { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; margin-top: 1.75rem; }
+.prime-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: var(--theme-text);
+}
+.prime-chip i { color: var(--theme-primary); }
+.section-hero.prime-hero-image .prime-chip { color: var(--theme-primary-foreground); }
+.section-hero.prime-hero-image .prime-chip i { color: var(--theme-accent); }
+
+.prime-hero-figure {
+    border-radius: var(--theme-radius-xl);
+    overflow: hidden;
+    box-shadow: var(--theme-shadow-lg);
+}
+.prime-hero-figure img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* ============================================
+   CARDS — services, reviews, steps
+   ============================================ */
+.prime-card {
+    background: var(--theme-surface);
+    border: var(--theme-rule);
+    border-radius: var(--theme-radius-lg);
+    padding: 1.75rem;
+    height: 100%;
+    box-shadow: var(--theme-shadow-xs);
+    transition: var(--theme-transition-smooth);
+}
+.prime-card:hover { box-shadow: var(--theme-shadow-md); border-color: var(--theme-border-hover); }
+.prime-card-title { font-size: 1.1875rem; margin-bottom: 0.5rem; }
+.prime-card p { color: var(--theme-text_muted); margin-bottom: 0; }
+
+.prime-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 3rem;
+    height: 3rem;
+    border-radius: var(--theme-radius);
+    background: color-mix(in srgb, var(--theme-primary) 10%, transparent);
+    color: var(--theme-primary);
+    font-size: 1.25rem;
+    margin-bottom: 1.25rem;
+}
+.prime-card-media {
+    border-radius: var(--theme-radius);
+    overflow: hidden;
+    margin: -1.75rem -1.75rem 1.25rem;
+}
+.prime-card-media img { width: 100%; height: 11rem; object-fit: cover; display: block; }
+.prime-card-link { font-weight: 700; text-decoration: none; }
+
+/* Reviews. The star is a convention rather than a theme role, so it keeps the warm accent
+   this pack already carries instead of introducing a colour nothing else uses. */
+.prime-stars { color: var(--theme-secondary); letter-spacing: 0.1em; margin-bottom: 0.75rem; }
+.prime-quote { font-size: 1.0625rem; color: var(--theme-text); margin-bottom: 1.25rem; }
+.prime-reviewer { display: flex; align-items: center; gap: 0.75rem; }
+.prime-reviewer img { width: 2.75rem; height: 2.75rem; border-radius: 50%; object-fit: cover; }
+.prime-reviewer-name { font-weight: 700; color: var(--theme-heading_color); line-height: 1.2; }
+.prime-reviewer-where { font-size: 0.875rem; color: var(--theme-text_muted); }
+
+/* ============================================
+   CREDENTIALS & NUMBERS
+   ============================================ */
+.prime-badge {
+    display: flex;
+    align-items: center;
+    gap: 0.875rem;
+    padding: 1rem 1.25rem;
+    height: 100%;
+}
+/* "Show as cards" draws the chrome. Off, the credentials sit on the page — which is the
+   better read inside a tinted band, where a card is a box drawn around a box. */
+.prime-badge-card {
+    background: var(--theme-surface);
+    border: var(--theme-rule);
+    border-radius: var(--theme-radius-lg);
+}
+/* Logos-only layout: the marks ARE the message, so they get room and no card. */
+.prime-badge-strip i { font-size: 2rem; color: var(--theme-primary); }
+.prime-badge-muted { filter: grayscale(100%); opacity: 0.65; color: var(--theme-text_muted); }
+.prime-badge-muted:hover { filter: none; opacity: 1; }
+.prime-badge i { font-size: 1.5rem; color: var(--theme-primary); }
+.prime-badge-title { font-weight: 700; color: var(--theme-heading_color); line-height: 1.25; }
+.prime-badge-note { font-size: 0.875rem; color: var(--theme-text_muted); }
+.prime-badge img { max-height: 2.5rem; width: auto; }
+
+.prime-stat-value {
+    font-family: var(--theme-heading_font);
+    font-size: clamp(2rem, 4vw, 2.75rem);
+    font-weight: 800;
+    color: var(--theme-primary);
+    line-height: 1;
+}
+.prime-stat-label { color: var(--theme-text_muted); margin-top: 0.5rem; }
+
+/* Numbered steps. The number is the device — a service business explains itself as a
+   sequence ("call, quote, done"), not as a feature list. */
+.prime-step-number {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 50%;
+    background: var(--theme-primary);
+    color: var(--theme-primary-foreground);
+    font-family: var(--theme-heading_font);
+    font-weight: 800;
+    margin-bottom: 1rem;
+}
+.prime-step-rule { height: 1px; background: var(--theme-border); flex: 1; margin: 0 0.75rem; }
+
+/* ============================================
+   ACTION BAND — the recurring call to action
+   ============================================ */
+.prime-action {
+    background: var(--theme-primary);
+    color: var(--theme-primary-foreground);
+    border-radius: var(--theme-radius-xl);
+    padding: 2.5rem;
+}
+.prime-action h2, .prime-action p { color: var(--theme-primary-foreground); }
+.prime-action p { opacity: 0.9; margin-bottom: 0; }
+.prime-action .btn-primary {
+    background: var(--theme-surface);
+    border-color: var(--theme-surface);
+    color: var(--theme-primary);
+}
+.prime-action .btn-primary:hover {
+    background: var(--theme-band);
+    border-color: var(--theme-band);
+    color: var(--theme-primary);
+}
+.prime-action-figure {
+    border-radius: var(--theme-radius-lg);
+    overflow: hidden;
+    box-shadow: var(--theme-shadow);
+}
+.prime-action-figure img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* ============================================
+   CONTACT
+   ============================================ */
+.prime-contact-panel {
+    background: var(--theme-surface);
+    border: var(--theme-rule);
+    border-radius: var(--theme-radius-lg);
+    padding: 1.75rem;
+    height: 100%;
+}
+.prime-contact-line { display: flex; gap: 0.875rem; padding: 0.875rem 0; border-bottom: var(--theme-rule); }
+.prime-contact-line:last-child { border-bottom: 0; padding-bottom: 0; }
+.prime-contact-line i { color: var(--theme-primary); font-size: 1.125rem; }
+.prime-contact-label { font-size: 0.8125rem; color: var(--theme-text_muted); }
+.prime-contact-value { font-weight: 700; color: var(--theme-heading_color); }
+.prime-form .form-control, .prime-form .form-select {
+    background: var(--theme-surface);
+    border: var(--theme-rule);
+    border-radius: var(--theme-radius);
+    color: var(--theme-text);
+    padding: 0.75rem 1rem;
+    min-height: 2.75rem;
+}
+.prime-form .form-control:focus, .prime-form .form-select:focus {
+    border-color: var(--theme-primary);
+    box-shadow: var(--theme-shadow-xs);
+}
+.prime-form label { font-weight: 600; color: var(--theme-heading_color); margin-bottom: 0.375rem; }
+
+/* ============================================
+   RESPONSIVE
+   ============================================ */
+@media (max-width: 767.98px) {
+    section { padding: 3rem 0; }
+    .section-hero { padding: 3.5rem 0; }
+    .prime-action { padding: 1.75rem; }
+    .prime-card-media { margin: -1.25rem -1.25rem 1rem; }
+    .prime-card, .prime-contact-panel { padding: 1.25rem; }
+    /* Both hero buttons go full width: a thumb reaching for "Call now" should not have to
+       aim. */
+    .prime-hero-actions .btn { flex: 1 1 100%; justify-content: center; display: inline-flex; align-items: center; }
+}
+
+/* ============================================
+   REASONS — the ticked lines that replace a feature grid
+   ============================================ */
+.prime-reason { display: flex; gap: 1rem; align-items: flex-start; }
+.prime-reason p { color: var(--theme-text_muted); margin-bottom: 0; }
+.prime-reason-mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--theme-primary) 10%, transparent);
+    color: var(--theme-primary);
+}
+
+/* A readable measure for prose and for anything centred under a heading. */
+.prime-measure { max-width: 42rem; }
+.prime-prose { color: var(--theme-text_muted); }
+.prime-prose p:last-child { margin-bottom: 0; }
+.prime-figure-tall img { min-height: 22rem; }
+
+/* ============================================
+   FAQ — a list to skim, on hairlines
+   ============================================ */
+.prime-faq .accordion-item {
+    background: transparent;
+    border: 0;
+    border-bottom: var(--theme-rule);
+}
+.prime-faq .accordion-button {
+    background: transparent;
+    font-family: var(--theme-heading_font);
+    font-weight: 700;
+    color: var(--theme-heading_color);
+    padding: 1.25rem 0;
+    box-shadow: none;
+}
+.prime-faq .accordion-button:not(.collapsed) { color: var(--theme-primary); }
+.prime-faq .accordion-body { padding: 0 0 1.25rem; color: var(--theme-text_muted); }
+
+/* ============================================
+   ACCREDITATIONS — marks, not client logos
+   ============================================ */
+.prime-accred {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    min-height: 5rem;
+    padding: 1rem;
+    background: var(--theme-surface);
+    border: var(--theme-rule);
+    border-radius: var(--theme-radius);
+}
+.prime-accred img { max-height: 3rem; max-width: 100%; width: auto; }
+.prime-accred-name {
+    font-family: var(--theme-heading_font);
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    color: var(--theme-text_muted);
+    text-align: center;
+}
+
+/* ============================================
+   RECENT WORK
+   ============================================ */
+.prime-shot { margin: 0; }
+.prime-shot img {
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+    border-radius: var(--theme-radius-lg);
+    display: block;
+    transition: var(--theme-transition-smooth);
+}
+.prime-shot a:hover img { box-shadow: var(--theme-shadow-md); }
+.prime-shot figcaption {
+    font-size: 0.9375rem;
+    color: var(--theme-text_muted);
+    padding-top: 0.625rem;
+}
+
+/* ============================================
+   THE PEOPLE
+   ============================================ */
+.prime-person p { color: var(--theme-text_muted); margin-bottom: 0; }
+.prime-person-photo { border-radius: var(--theme-radius-lg); overflow: hidden; }
+.prime-person-photo img { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; display: block; }
+.prime-person-role { color: var(--theme-primary); font-weight: 700; font-size: 0.9375rem; }
+
+/* ============================================
+   RATES & COVER
+   ============================================ */
+.prime-card-raised { box-shadow: var(--theme-shadow-lg); border-color: var(--theme-primary); position: relative; }
+.prime-flag {
+    position: absolute;
+    top: 0;
+    inset-inline-end: 1.25rem;
+    transform: translateY(-50%);
+    background: var(--theme-primary);
+    color: var(--theme-primary-foreground);
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 0.25rem 0.75rem;
+    border-radius: var(--theme-radius-full);
+}
+.prime-price {
+    font-family: var(--theme-heading_font);
+    font-size: 2.25rem;
+    font-weight: 800;
+    color: var(--theme-heading_color);
+    line-height: 1;
+}
+
+/* ============================================
+   MILESTONES
+   ============================================ */
+.prime-timeline { position: relative; }
+.prime-milestone { display: flex; gap: 1.25rem; padding-bottom: 2rem; position: relative; }
+.prime-milestone:last-child { padding-bottom: 0; }
+/* The rule runs between the marks rather than behind them, so a mark never sits on a line. */
+.prime-milestone:not(:last-child)::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: 1.25rem;
+    top: 2.75rem;
+    bottom: 0.5rem;
+    width: 1px;
+    background: var(--theme-border);
+}
+.prime-milestone p { color: var(--theme-text_muted); margin-bottom: 0; }
+.prime-milestone-mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 50%;
+    background: var(--theme-surface);
+    border: var(--theme-rule);
+    color: var(--theme-primary);
+    z-index: 1;
+}
+
+/* ============================================
+   FOOTER
+   ============================================ */
+.prime-footer {
+    background: var(--theme-footer_bg);
+    color: var(--theme-footer_text);
+    padding: 3.5rem 0 1.5rem;
+}
+.prime-footer .prime-footer-title {
+    font-family: var(--theme-heading_font);
+    font-weight: 800;
+    font-size: 0.8125rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--theme-footer_text_muted);
+    margin-bottom: 1rem;
+}
+.prime-footer-note { color: var(--theme-footer_text_muted); }
+.prime-footer-line,
+.prime-footer-link {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    color: var(--theme-footer_text);
+    text-decoration: none;
+    padding: 0.375rem 0;
+}
+.prime-footer-link { display: block; }
+.prime-footer-line:hover, .prime-footer-link:hover { color: var(--theme-primary-foreground); }
+.prime-footer-line i { color: var(--theme-primary-foreground); opacity: 0.7; }
+.prime-footer-social { display: flex; gap: 0.75rem; }
+.prime-footer-social a { color: var(--theme-footer_text_muted); font-size: 1.125rem; }
+.prime-footer-social a:hover { color: var(--theme-footer_text); }
+.prime-footer-legal { display: flex; gap: 1.25rem; }
+.prime-footer-base {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.5rem;
+    justify-content: space-between;
+    border-top: 1px solid color-mix(in srgb, var(--theme-footer_text) 18%, transparent);
+    color: var(--theme-footer_text_muted);
+    margin-top: 2.5rem;
+    padding-top: 1.25rem;
+    font-size: 0.9375rem;
+}

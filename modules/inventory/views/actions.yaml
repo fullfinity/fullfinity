@@ -2,78 +2,68 @@
   name: Inventory Setup
   identifier: configuration_inventory_setup_action
   model: Configuration
-  default_view: configuration_form_view
   modes: Form
   action_ctx:
     default_tab: inventory
   views:
-  - - R
+  - - set
     - - configuration_form_view
 - depends: stock_level_views
   data_type: WindowAction
   name: Stock Levels
   identifier: stock_level_action
   model: StockLevel
-  default_view: stock_level_list_view
+  help_icon: Boxes
+  help_message: >-
+    See how much of each product you have on hand, reserved and available, broken
+    down by location.
   modes: List
+  search_view: stock_level_search_view
+  action_ctx:
+    view:
+      filters:
+      - in_stock
   views:
-  - - R
+  - - set
     - - stock_level_list_view
-- depends: transfer_move_views
+- depends: [transfer_move_views, search_views]
   data_type: WindowAction
   name: Transfer Moves
   identifier: transfer_move_action
+  search_view: transfer_move_search_view
   model: TransferMove
-  default_view: transfer_move_list_view
+  help_icon: ArrowLeftRight
+  help_message: >-
+    Review the individual stock movements behind your transfers — every product,
+    quantity and location that changed hands.
   modes: List
   views:
-  - - R
+  - - set
     - - transfer_move_list_view
-- depends: warehouse_views
+- depends: [warehouse_views, search_views]
   data_type: WindowAction
   name: Warehouses
   identifier: warehouse_action
+  search_view: warehouse_search_view
   model: Warehouse
-  default_view: warehouse_list_view
   modes: List, Form
-  action_ctx:
-    form_identifier: warehouse_form_view
   views:
-  - - R
+  - - set
     - - warehouse_list_view
       - warehouse_form_view
-- data_type: WindowAction
-  name: Units of Measure
-  identifier: uom_action
-  model: UoM
-  default_view: uom_list_view
-  modes: List
-  views:
-  - - R
-    - - uom_list_view
-- data_type: WindowAction
-  name: UoM Categories
-  identifier: uom_category_action
-  model: UoMCategory
-  default_view: uom_category_list_view
-  modes: List
-  views:
-  - - R
-    - - uom_category_list_view
 - depends: location_views
   data_type: WindowAction
   name: Locations
   identifier: location_action
   model: Location
-  default_view: location_list_view
   modes: List, Form
   search_view: location_search_view
   action_ctx:
-    form_identifier: location_form_view
-    default_filters:
-    - storage_locations
+    view:
+      filters:
+      - storage_locations
   views:
-  - - R
+  - - set
     - - location_list_view
       - location_form_view
 - depends: transfer_views
@@ -81,30 +71,33 @@
   name: Transfers
   identifier: transfer_action
   model: Transfer
-  default_view: transfer_kanban_view
-  modes: Kanban, List, Form
+  help_icon: Truck
+  help_message: >-
+    Move stock in, out and between locations. Receive from suppliers, deliver to customers,
+    and run internal transfers — each one updates on-hand quantities when validated.
+  modes: List, Kanban, Form
   search_view: transfer_search_view
-  action_ctx:
-    form_identifier: transfer_form_view
   views:
-  - - R
-    - - transfer_kanban_view
-      - transfer_list_view
+  - - set
+    - - transfer_list_view
+      - transfer_kanban_view
       - transfer_form_view
 - depends: transfer_views
   data_type: WindowAction
   name: Receipts
   identifier: receipt_transfer_action
   model: Transfer
-  default_view: transfer_list_view
+  help_icon: PackagePlus
+  help_message: >-
+    Bring goods in from your suppliers. Create a receipt, check in what arrived and
+    validate it to add the stock to your on-hand.
   modes: List, Kanban, Form
   global_filter: (Q(transfer_type__direction='Inbound'))
   search_view: transfer_search_view
   action_ctx:
-    form_identifier: transfer_form_view
     direction: Inbound
   views:
-  - - R
+  - - set
     - - transfer_list_view
       - transfer_kanban_view
       - transfer_form_view
@@ -113,15 +106,17 @@
   name: Deliveries
   identifier: delivery_transfer_action
   model: Transfer
-  default_view: transfer_list_view
+  help_icon: Truck
+  help_message: >-
+    Ship goods out to your customers. Create a delivery, pick the products and
+    validate it to remove the stock from your on-hand.
   modes: List, Kanban, Form
   global_filter: (Q(transfer_type__direction='Outbound'))
   search_view: transfer_search_view
   action_ctx:
-    form_identifier: transfer_form_view
     direction: Outbound
   views:
-  - - R
+  - - set
     - - transfer_list_view
       - transfer_kanban_view
       - transfer_form_view
@@ -130,29 +125,29 @@
   name: Internal Transfers
   identifier: internal_transfer_action
   model: Transfer
-  default_view: transfer_list_view
+  help_icon: ArrowLeftRight
+  help_message: >-
+    Move stock between your own locations and warehouses. Create an internal
+    transfer and validate it to update where each product sits.
   modes: List, Kanban, Form
   global_filter: (Q(transfer_type__direction='Internal'))
   search_view: transfer_search_view
   action_ctx:
-    form_identifier: transfer_form_view
     direction: Internal
   views:
-  - - R
+  - - set
     - - transfer_list_view
       - transfer_kanban_view
       - transfer_form_view
-- depends: transfer_type_views
+- depends: [transfer_type_views, search_views]
   data_type: WindowAction
   name: Transfer Types
   identifier: transfer_type_action
+  search_view: transfer_type_search_view
   model: TransferType
-  default_view: transfer_type_list_view
   modes: List, Form
-  action_ctx:
-    form_identifier: transfer_type_form_view
   views:
-  - - R
+  - - set
     - - transfer_type_list_view
       - transfer_type_form_view
 - depends: lot_views
@@ -160,13 +155,18 @@
   name: Lots/Serial Numbers
   identifier: lot_action
   model: Lot
-  default_view: lot_list_view
+  help_icon: Hash
+  help_message: >-
+    Track your stock by lot and serial number. Open any lot to see its quantities,
+    expiry dates and full movement history.
   modes: List, Form
   search_view: lot_search_view
   action_ctx:
-    form_identifier: lot_form_view
+    view:
+      filters:
+      - lot_in_stock
   views:
-  - - R
+  - - set
     - - lot_list_view
       - lot_form_view
 - depends: inventory_count_views
@@ -174,13 +174,14 @@
   name: Inventory Counts
   identifier: inventory_count_action
   model: InventoryCount
-  default_view: inventory_count_list_view
+  help_icon: ClipboardCheck
+  help_message: >-
+    Check your records against what's physically on the shelf. Start a count, enter
+    the quantities you find and validate it to correct your stock.
   modes: List, Form
   search_view: inventory_count_search_view
-  action_ctx:
-    form_identifier: inventory_count_form_view
   views:
-  - - R
+  - - set
     - - inventory_count_list_view
       - inventory_count_form_view
 - depends: scrap_order_views
@@ -188,13 +189,14 @@
   name: Scrap Orders
   identifier: scrap_order_action
   model: ScrapOrder
-  default_view: scrap_order_list_view
+  help_icon: Trash2
+  help_message: >-
+    Write off damaged or unusable goods. Create a scrap order to pull them out of
+    stock and keep a record of the loss.
   modes: List, Form
   search_view: scrap_order_search_view
-  action_ctx:
-    form_identifier: scrap_order_form_view
   views:
-  - - R
+  - - set
     - - scrap_order_list_view
       - scrap_order_form_view
 - depends: replenishment_views
@@ -202,13 +204,14 @@
   name: Replenishment Rules
   identifier: replenishment_rule_action
   model: ReplenishmentRule
-  default_view: replenishment_rule_list_view
+  help_icon: RefreshCw
+  help_message: >-
+    Keep products in stock automatically. Set a minimum and maximum for each one so
+    the system reorders when you run low.
   modes: List, Form
   search_view: replenishment_rule_search_view
-  action_ctx:
-    form_identifier: replenishment_rule_form_view
   views:
-  - - R
+  - - set
     - - replenishment_rule_list_view
       - replenishment_rule_form_view
 - depends: stock_ledger_views
@@ -216,13 +219,19 @@
   name: Stock Ledger
   identifier: stock_ledger_action
   model: StockLedger
-  default_view: stock_ledger_list_view
+  help_icon: BookOpen
+  help_message: >-
+    Follow the complete audit trail of your stock. Every quantity and value change
+    is recorded here, entry by entry.
   modes: List, Form
   search_view: stock_ledger_search_view
   action_ctx:
-    form_identifier: stock_ledger_form_view
+    # An audit trail is written by the stock moves it records, never by hand: a row typed
+    # in would be a movement that never happened. No New, no Duplicate, no Import.
+    create: false
+    clone: false
   views:
-  - - R
+  - - set
     - - stock_ledger_list_view
       - stock_ledger_form_view
 - depends: inventory_overview_views
@@ -230,98 +239,117 @@
   name: Overview
   identifier: inventory_overview_action
   model: InventoryOverview
-  default_view: inventory_overview_form_view
+  help_icon: LayoutDashboard
+  help_message: >-
+    Your inventory at a glance. See stock value, pending receipts and deliveries,
+    low stock and more — and jump straight into a new transfer.
   modes: Form
   action_ctx:
-    form_identifier: inventory_overview_form_view
     editable: false
     pagination: false
   views:
-  - - R
+  - - set
     - - inventory_overview_form_view
 - depends: route_views
   data_type: WindowAction
   name: Routes
   identifier: route_action
   model: Route
-  default_view: route_list_view
   modes: List, Form
   search_view: route_search_view
-  action_ctx:
-    form_identifier: route_form_view
-    default_filters:
-    - active_routes
   views:
-  - - R
+  - - set
     - - route_list_view
       - route_form_view
-- depends: transfer_group_views
+- depends: [transfer_group_views, search_views]
   data_type: WindowAction
   name: Transfer Groups
   identifier: transfer_group_action
+  search_view: transfer_group_search_view
   model: TransferGroup
-  default_view: transfer_group_list_view
+  help_icon: Boxes
+  help_message: >-
+    See related transfers grouped together — for example every move raised to fulfil
+    the same order — so you can track them as one.
   modes: List, Form
-  action_ctx:
-    form_identifier: transfer_group_form_view
   views:
-  - - R
+  - - set
     - - transfer_group_list_view
       - transfer_group_form_view
-- depends: traceability_views
+- depends: [traceability_views, search_views]
   data_type: WindowAction
   name: Lot Traceability
   identifier: lot_traceability_action
+  search_view: lot_traceability_search_view
   model: LotTraceability
-  default_view: lot_traceability_list_view
+  help_icon: Route
+  help_message: >-
+    Trace where your lots and serial numbers have been. Follow any batch from receipt
+    through every move to the customer who received it.
   modes: List
   views:
-  - - R
+  - - set
     - - lot_traceability_list_view
-- depends: inventory_reports_views
+- depends: [inventory_reports_views, search_views]
   data_type: WindowAction
   name: Inventory Aging
   identifier: inventory_aging_action
+  search_view: inventory_aging_search_view
   model: InventoryAgingReport
-  default_view: inventory_aging_list_view
+  help_icon: Hourglass
+  help_message: >-
+    See how long your stock has been sitting. Spot older inventory that's tying up
+    cash or heading toward its expiry date.
   modes: List
+  action_ctx:
+    # A snapshot of the stock: rebuilt as the screen opens, or it is never built at all.
+    on_open: InventoryAgingReport.refresh
   views:
-  - - R
+  - - set
     - - inventory_aging_list_view
-- depends: inventory_reports_views
+- depends: [inventory_reports_views, search_views]
   data_type: WindowAction
   name: Inventory Turnover
   identifier: inventory_turnover_action
+  search_view: inventory_turnover_search_view
   model: InventoryTurnoverReport
-  default_view: inventory_turnover_list_view
+  help_icon: Repeat
+  help_message: >-
+    See how quickly each product sells through. Compare turnover to find your fast
+    movers and the stock that's barely shifting.
   modes: List
+  action_ctx:
+    # A snapshot of the stock: rebuilt as the screen opens, or it is never built at all.
+    on_open: InventoryTurnoverReport.refresh
   views:
-  - - R
+  - - set
     - - inventory_turnover_list_view
-- depends: inventory_reports_views
+- depends: [inventory_reports_views, search_views]
   data_type: WindowAction
   name: Dead Stock
   identifier: inventory_dead_stock_action
+  search_view: inventory_dead_stock_search_view
   model: InventoryDeadStockReport
-  default_view: inventory_dead_stock_list_view
+  help_icon: PackageX
+  help_message: >-
+    Find stock that hasn't moved in a long time. Review it to decide what to
+    discount, return or scrap and free up space.
   modes: List
+  action_ctx:
+    # A snapshot of the stock: rebuilt as the screen opens, or it is never built at all.
+    on_open: InventoryDeadStockReport.refresh
   views:
-  - - R
+  - - set
     - - inventory_dead_stock_list_view
 - depends: storage_rule_views
   data_type: WindowAction
   name: Storage Rules
   identifier: storage_rule_action
   model: StorageRule
-  default_view: storage_rule_list_view
   modes: List, Form
   search_view: storage_rule_search_view
-  action_ctx:
-    form_identifier: storage_rule_form_view
-    default_filters:
-    - active_rules
   views:
-  - - R
+  - - set
     - - storage_rule_list_view
       - storage_rule_form_view
 - depends: stock_reservation_views
@@ -329,16 +357,19 @@
   name: Stock Reservations
   identifier: stock_reservation_action
   model: StockReservation
-  default_view: stock_reservation_list_view
+  help_icon: Lock
+  help_message: >-
+    See which stock is set aside for upcoming deliveries and orders, so you know
+    what's truly free to promise elsewhere.
   modes: List, Form
   search_view: stock_reservation_search_view
   action_ctx:
-    form_identifier: stock_reservation_form_view
     editable: false
-    default_filters:
-    - reserved
+    view:
+      filters:
+      - reserved
   views:
-  - - R
+  - - set
     - - stock_reservation_list_view
       - stock_reservation_form_view
 - depends: picking_batch_views
@@ -346,42 +377,30 @@
   name: Batch Picking
   identifier: picking_batch_action
   model: PickingBatch
-  default_view: picking_batch_kanban_view
-  modes: Kanban, List, Form
+  help_icon: ClipboardList
+  help_message: >-
+    Pick several transfers in one trip. Group ready transfers into a batch so your
+    team collects everything together in one pass.
+  modes: List, Kanban, Form
   search_view: picking_batch_search_view
-  action_ctx:
-    form_identifier: picking_batch_form_view
   views:
-  - - R
+  - - set
     - - picking_batch_kanban_view
       - picking_batch_list_view
       - picking_batch_form_view
 - depends: picking_batch_views
   data_type: WindowAction
-  name: Pick Lines
-  identifier: batch_pick_line_action
-  model: BatchPickLine
-  default_view: batch_pick_line_list_view
-  modes: List, Form
-  search_view: batch_pick_line_search_view
-  action_ctx:
-    form_identifier: batch_pick_line_form_view
-  views:
-  - - R
-    - - batch_pick_line_list_view
-      - batch_pick_line_form_view
-- depends: picking_batch_views
-  data_type: WindowAction
   name: Wave Schedules
   identifier: wave_schedule_action
   model: WaveSchedule
-  default_view: wave_schedule_list_view
+  help_icon: CalendarClock
+  help_message: >-
+    Release picking work in planned waves. Set up schedules that automatically gather
+    matching transfers into a batch at the right time.
   modes: List, Form
   search_view: wave_schedule_search_view
-  action_ctx:
-    form_identifier: wave_schedule_form_view
   views:
-  - - R
+  - - set
     - - wave_schedule_list_view
       - wave_schedule_form_view
 - depends: package_views
@@ -389,13 +408,10 @@
   name: Package Types
   identifier: package_type_action
   model: PackageType
-  default_view: package_type_list_view
   modes: List, Form
   search_view: package_type_search_view
-  action_ctx:
-    form_identifier: package_type_form_view
   views:
-  - - R
+  - - set
     - - package_type_list_view
       - package_type_form_view
 - depends: package_views
@@ -403,53 +419,58 @@
   name: Packages
   identifier: package_action
   model: Package
-  default_view: package_list_view
+  help_icon: Package
+  help_message: >-
+    Manage the physical boxes and pallets your goods travel in. See what's inside each
+    package and move it as a single unit.
   modes: List, Form
   search_view: package_search_view
-  action_ctx:
-    form_identifier: package_form_view
   views:
-  - - R
+  - - set
     - - package_list_view
       - package_form_view
-- depends: bom_views
+- depends: [bom_views, search_views]
   data_type: WindowAction
   name: Kits
   identifier: bom_action
+  search_view: bom_search_view
   model: Bom
-  default_view: bom_list_view
+  help_icon: Component
+  help_message: >-
+    Build kits that sell as one product but ship as several. Define the components
+    that make up each kit and their quantities.
   modes: List, Form
-  global_filter: (Q(type='Kit'))
-  action_ctx:
-    form_identifier: bom_form_view
+  global_filter: (Q(product__is_kit=True))
   views:
-  - - R
+  - - set
     - - bom_list_view
-      - bom_form_view
+      - kit_bom_form_view
 - depends: product_packaging_views
   data_type: WindowAction
   name: Product Packaging
   identifier: product_packaging_action
   model: ProductPackaging
-  default_view: product_packaging_list_view
+  help_icon: Boxes
+  help_message: >-
+    Define the pack sizes you buy and sell a product in — a case of 12, a pallet of
+    48 — so quantities round to whole packs.
   modes: List, Form
   search_view: product_packaging_search_view
-  action_ctx:
-    form_identifier: product_packaging_form_view
   views:
-  - - R
+  - - set
     - - product_packaging_list_view
       - product_packaging_form_view
-- depends: landed_cost_views
+- depends: adjustment_reason_views
   data_type: WindowAction
-  name: Landed Costs
-  identifier: landed_cost_action
-  model: LandedCost
-  default_view: landed_cost_list_view
+  name: Adjustment Reasons
+  identifier: adjustment_reason_action
+  model: StockAdjustmentReason
+  help_icon: ClipboardList
+  help_message: >-
+    The reasons offered when someone corrects stock by hand. Rename them, add your own,
+    or archive the ones your team never uses.
   modes: List, Form
-  action_ctx:
-    form_identifier: landed_cost_form_view
   views:
-  - - R
-    - - landed_cost_list_view
-      - landed_cost_form_view
+  - - set
+    - - adjustment_reason_list_view
+      - adjustment_reason_form_view

@@ -1,0 +1,172 @@
+- data_type: UiView
+  name: audience_list_list_view
+  identifier: audience_list_list_view
+  type: List
+  model: AudienceList
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties: {widget: Text, fw: 600, label: List}
+    - type: field
+      name: contact_count
+      properties: {widget: Text, label: Subscribers}
+    - type: field
+      name: opt_out_count
+      properties: {widget: Text}
+    - type: field
+      name: is_public
+    - type: field
+      name: company
+
+- data_type: UiView
+  name: list_subscription_list_view
+  identifier: list_subscription_list_view
+  type: List
+  model: ListSubscription
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: contact
+    - type: field
+      name: opt_in_state
+      properties:
+        widget: Badge
+        label: Opt-in
+        colors:
+          Pending: orange
+          Confirmed: green
+    - type: field
+      name: opt_out
+    - type: field
+      name: subscribed_at
+      properties: {label: Subscribed}
+
+- data_type: UiView
+  name: audience_list_form_view
+  identifier: audience_list_form_view
+  type: Form
+  model: AudienceList
+  arch:
+  - type: statusbar
+    name: active
+    properties:
+      colors:
+        'true': green
+        'false': red
+  # Membership stats as Overview-rail smart buttons. Method-less → non-interactive stat
+  # chips (there is no standalone subscriber window action to drill to, and the full
+  # subscriber list is already embedded in the Subscribers tab below).
+  - type: linkButton
+    name: contact_count
+    properties:
+      label: Subscribers
+      icon: Users
+      visible: Q(contact_count__gt=0)
+  - type: linkButton
+    name: opt_out_count
+    properties:
+      label: Opted Out
+      icon: UserMinus
+      visible: Q(opt_out_count__gt=0)
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: name
+        properties:
+          size: lg
+          placeholder: List Name
+          required: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Details
+      anchor: details
+      content:
+      - type: field
+        name: description
+    - type: column
+      span: 6
+      title: Settings
+      anchor: settings
+      content:
+      - type: field
+        name: is_public
+        properties:
+          hint: Show on the public subscription preferences page
+      - type: field
+        name: company
+  - type: tabs
+    content:
+    - type: tab
+      title: Subscribers
+      anchor: subscribers
+      properties:
+        icon: Users
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: subscriptions
+            properties:
+              opensRecord: false
+              view: list_subscription_list_view
+
+- data_type: UiView
+  name: suppression_list_list_view
+  identifier: suppression_list_list_view
+  type: List
+  model: SuppressionList
+  arch:
+  - content:
+    - type: field
+      name: email
+      properties: {widget: Text, fw: 600}
+    - type: field
+      name: phone
+      properties: {widget: Text}
+    - type: field
+      name: reason
+      properties: {widget: Text}
+    - type: field
+      name: suppressed_at
+      properties: {label: Suppressed}
+    - type: field
+      name: active
+
+- data_type: UiView
+  name: suppression_list_form_view
+  identifier: suppression_list_form_view
+  type: Form
+  model: SuppressionList
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Suppressed Contact
+      anchor: suppressed_contact
+      content:
+      - type: field
+        name: email
+      - type: field
+        name: phone
+        properties: {widget: TextInput}
+    - type: column
+      span: 6
+      title: Details
+      anchor: details
+      content:
+      - type: field
+        name: reason
+      - type: field
+        name: suppressed_at
+        properties: {widget: DatePickerInput, readonly: true}

@@ -7,11 +7,11 @@
   model: Configuration
   arch:
   - type: actionButton
+    anchor: action_save
     properties:
-      label: Save
       icon: Check
-      variant: primary
       method: action_save
+      primary: true
   - type: pageTabs
     properties:
       orientation: vertical
@@ -19,6 +19,7 @@
     - type: tab
       name: general
       title: General
+      anchor: general
       properties:
         icon: DatabaseZap
         groups: [core_admin]
@@ -34,9 +35,6 @@
           content:
           - type: field
             name: system_name
-            properties:
-              widget: TextInput
-              nolabel: true
         - type: settingsRow
           properties:
             label: Default Language
@@ -45,8 +43,7 @@
           - type: field
             name: default_language
             properties:
-              widget: DataCombo
-              nolabel: true
+              placeholder: Leave blank for English (US)
         - type: settingsRow
           properties:
             label: Session Timeout
@@ -55,9 +52,7 @@
           - type: field
             name: session_timeout
             properties:
-              widget: NumberInput
-              suffix: minutes
-              nolabel: true
+              suffix: ' minutes'
         - type: settingsRow
           properties:
             label: Allow User Signup
@@ -65,9 +60,6 @@
           content:
           - type: field
             name: allow_signup
-            properties:
-              widget: Switch
-              nolabel: true
         - type: settingsDivider
           properties:
             title: Reports
@@ -79,9 +71,7 @@
           - type: field
             name: report_layout
             properties:
-              widget: DataCombo
-              filter: (Q(template_type='Layout'))
-              nolabel: true
+              placeholder: "Resolves automatically — the standard company layout"
         - type: settingsRow
           properties:
             label: Report Font
@@ -89,19 +79,15 @@
           content:
           - type: field
             name: report_font
-            properties:
-              widget: SelectCombo
-              nolabel: true
         - type: settingsRow
           properties:
             label: Brand Color
-            description: Primary color used in reports and documents
+            description: Primary color used in emails, reports and documents
           content:
           - type: field
             name: brand_color
             properties:
               widget: ColorInput
-              nolabel: true
         - type: settingsDivider
           properties:
             title: External Links
@@ -113,9 +99,7 @@
           - type: field
             name: base_url
             properties:
-              widget: TextInput
               placeholder: https://erp.example.com
-              nolabel: true
         - type: settingsRow
           properties:
             label: Lock Base URL
@@ -123,9 +107,6 @@
           content:
           - type: field
             name: base_url_locked
-            properties:
-              widget: Switch
-              nolabel: true
         - type: settingsDivider
           properties:
             title: Portal
@@ -136,6 +117,139 @@
           content:
           - type: field
             name: use_portal
-            properties:
-              widget: Switch
-              nolabel: true
+        - type: settingsDivider
+          properties:
+            title: Security
+        - type: settingsRow
+          properties:
+            label: Require Two-Factor Authentication
+            description: Force every user of this company to set up an authenticator app before they can sign in
+          content:
+          - type: field
+            name: require_2fa
+      # One 'Setup' link panel per tab, last, carrying a stable anchor (general_setup) so add-ons
+      # route their links in via `target: {anchor: general_setup}, position: inside`. Domains are
+      # sub-grouped with settingsDivider, not separate panels — the layout contract enforced by
+      # --check-views (see settings_layout_validation.py).
+      - type: settingsPanel
+        anchor: general_setup
+        properties:
+          title: Setup
+        content:
+        - type: settingsDivider
+          properties:
+            title: Email
+        - type: settingsLink
+          properties:
+            label: Outgoing Mail Servers
+            description: SMTP servers used to send email
+            action: outgoing_mail_server_action
+        - type: settingsLink
+          anchor: incoming_mail_servers_link
+          properties:
+            label: Incoming Mail Servers
+            description: IMAP servers polled to route inbound email to records
+            action: incoming_mail_server_action
+        - type: settingsLink
+          properties:
+            label: Email Templates
+            description: Manage templates for automated emails
+            action: email_template_action
+        - type: settingsLink
+          properties:
+            label: Canned Responses
+            description: Reusable text agents insert into messages with a shortcut
+            action: canned_response_action
+        - type: settingsLink
+          properties:
+            label: Email Routes
+            description: Route inbound emails to records
+            action: email_route_action
+        - type: settingsLink
+          properties:
+            label: Message Queue
+            description: Monitor outgoing email, SMS and WhatsApp delivery
+            action: message_queue_action
+        - type: settingsDivider
+          properties:
+            title: Localization
+        - type: settingsLink
+          properties:
+            label: Languages
+            description: Manage available languages
+            action: language_action
+        - type: settingsLink
+          properties:
+            label: Translations
+            description: Edit interface translations
+            action: translation_action
+        - type: settingsDivider
+          properties:
+            title: Activities
+        - type: settingsLink
+          properties:
+            label: Activity Types
+            description: The kinds of activity people schedule, such as calls, meetings and site visits
+            action: activity_type_action
+        - type: settingsDivider
+          properties:
+            title: Contacts
+        - type: settingsLink
+          properties:
+            label: Contact Categories
+            description: Labels for sorting contacts, such as VIP or Wholesale
+            action: contact_category_action
+        - type: settingsLink
+          properties:
+            label: Industries
+            description: The industries a company contact can be classified under
+            action: industry_action
+        - type: settingsDivider
+          properties:
+            title: Working Time
+        - type: settingsLink
+          properties:
+            label: Work Schedules
+            description: Define working hours and calendars
+            action: work_schedule_action
+        - type: settingsLink
+          properties:
+            label: Shifts
+            description: Define work shifts
+            action: shift_action
+        - type: settingsLink
+          properties:
+            label: Holidays
+            description: Manage public holidays
+            action: work_schedule_holiday_action
+        - type: settingsDivider
+          properties:
+            title: Technical
+        - type: settingsLink
+          properties:
+            label: Report Templates
+            description: Manage PDF report layouts
+            action: report_template_action
+        - type: settingsLink
+          properties:
+            label: API Documentation
+            description: Publish a shareable API reference for this workspace
+            action: api_docs_share_action
+        - type: settingsLink
+          properties:
+            label: API Keys
+            description: Let scripts and other systems call this workspace without a person's password
+            action: user_api_key_action
+        - type: settingsDivider
+          properties:
+            title: Automation
+        - type: settingsLink
+          properties:
+            label: Automations
+            description: Rules that react to record changes, time conditions or webhooks
+            action: automation_rule_action
+        - type: settingsLink
+          properties:
+            label: Webhooks
+            description: Outgoing HTTP callbacks that notify external services
+            action: webhook_action

@@ -1,0 +1,781 @@
+# =============================================================================
+# Field Service Order — Kanban (pipeline by status)
+# =============================================================================
+- data_type: UiView
+  name: field_service_order_kanban_view
+  identifier: field_service_order_kanban_view
+  type: Kanban
+  model: FieldServiceOrder
+  arch:
+  # No drag_fields: an order's state moves through its own scheduling/completion
+  # actions, which carry the guards and side effects a raw field write would skip.
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: group
+        properties:
+          justify: space-between
+          wrap: false
+        content:
+        - type: field
+          name: name
+          properties:
+            widget: Text
+            size: sm
+            fw: '600'
+        - type: field
+          name: total
+          properties:
+            widget: Monetary
+            size: sm
+            fw: '600'
+      - type: field
+        name: contact
+        properties:
+          widget: Text
+          size: xs
+          c: dimmed
+      - type: field
+        name: scheduled_date
+        properties:
+          widget: Text
+          size: xs
+          c: dimmed
+      - type: group
+        properties:
+          justify: space-between
+          style:
+            marginTop: 4px
+        content:
+        - type: field
+          name: priority
+          properties:
+            widget: Badge
+            size: xs
+            colors:
+              Low: gray
+              Normal: blue
+              High: orange
+              Urgent: red
+        - type: field
+          name: technician
+          properties:
+            widget: Avatar
+            size: 1.5rem
+            radius: xl
+
+# =============================================================================
+# Field Service Order — List
+# =============================================================================
+- data_type: UiView
+  name: field_service_order_list_view
+  identifier: field_service_order_list_view
+  type: List
+  model: FieldServiceOrder
+  arch:
+  - group_aggregates:
+    - field: total
+      type: sum
+    content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+        fw: 600
+    - type: field
+      name: contact
+    - type: field
+      name: scheduled_date
+      properties:
+        widget: DatePickerInput
+    - type: field
+      name: team
+    - type: field
+      name: technician
+    - type: activities
+    - type: field
+      name: total
+      properties:
+        fw: 600
+    - type: field
+      name: currency
+      properties:
+        visible: false
+    - type: field
+      name: company
+      properties:
+        visible: false
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        colors:
+          Draft: gray
+          Scheduled: blue
+          En Route: cyan
+          On Site: orange
+          Done: green
+          Cancelled: red
+    - type: field
+      name: invoice_status
+      properties:
+        widget: Badge
+        variant: outline
+        label: Invoice
+        colors:
+          Nothing to Invoice: gray
+          To Invoice: orange
+          Fully Invoiced: green
+          No Charge: gray
+        visible: Q(state__in=['On Site', 'Done'])
+
+# =============================================================================
+# Field Service Order — Dispatch board (ResourceTimeline)
+# =============================================================================
+# Dispatch board: one row per technician (everyone in Field Service, booked or not) with
+# the day's jobs as bars, and each technician's off-hours, holidays and leave shaded. Drag a job along a row to reschedule it, onto another row to
+# reassign it, or out of "Unassigned" to dispatch it; drag its edge to change the
+# estimated duration (the end is computed from it). Enterprise ResourceTimeline view.
+- data_type: UiView
+  name: field_service_order_board_view
+  identifier: field_service_order_board_view
+  type: ResourceTimeline
+  model: FieldServiceOrder
+  arch:
+  - resource_filter: Q(groups__identifier='field_service_onsite_group')
+    availability_method: board_unavailability
+    prevent_overlap: true
+    content:
+    - type: field
+      name: name
+      display_mode: title
+    - type: field
+      name: state
+      display_mode: color
+    - type: field
+      name: technician
+      display_mode: resource
+    - type: field
+      name: scheduled_date
+      display_mode: start
+    - type: field
+      name: duration
+      display_mode: duration
+
+# =============================================================================
+# Field Service Order — Calendar (dispatch schedule)
+# =============================================================================
+- data_type: UiView
+  name: field_service_order_calendar_view
+  identifier: field_service_order_calendar_view
+  type: Calendar
+  model: FieldServiceOrder
+  arch:
+  - content:
+    - type: field
+      name: name
+      display_mode: title
+    - type: field
+      name: scheduled_date
+      display_mode: start
+    - type: field
+      name: scheduled_end
+      display_mode: end
+    - type: PopOver
+      content:
+      - type: field
+        name: contact
+        properties:
+          widget: DataCombo
+      - type: field
+        name: technician
+        properties:
+          widget: DataCombo
+      - type: field
+        name: priority
+        properties:
+          widget: Badge
+      - type: field
+        name: state
+        properties:
+          widget: Badge
+
+# =============================================================================
+# Field Service Order — Map (first-class view mode; plots jobs by site coordinates)
+# =============================================================================
+- data_type: UiView
+  name: field_service_order_map_view
+  identifier: field_service_order_map_view
+  type: Map
+  model: FieldServiceOrder
+  arch:
+  - live_channel: fs_location
+    config_method: map_chrome
+    colors:
+      Scheduled: '#228be6'
+      En Route: '#15aabf'
+      On Site: '#fd7e14'
+      Done: '#40c057'
+      Cancelled: '#fa5252'
+    content:
+    - type: field
+      name: service_latitude
+      display_mode: latitude
+    - type: field
+      name: service_longitude
+      display_mode: longitude
+    - type: field
+      name: name
+      display_mode: title
+    - type: field
+      name: state
+      display_mode: color
+    - type: PopOver
+      content:
+      - type: field
+        name: contact
+      - type: field
+        name: technician
+      - type: field
+        name: state
+      - type: field
+        name: scheduled_date
+
+# =============================================================================
+# Field Service Order — Form
+# =============================================================================
+- data_type: UiView
+  name: field_service_order_form_view
+  identifier: field_service_order_form_view
+  type: Form
+  model: FieldServiceOrder
+  arch:
+  - type: actionButton
+    anchor: action_schedule
+    properties:
+      icon: CalendarCheck
+      method: action_schedule
+      hint: Click on Schedule to confirm the technician and date and put this on the schedule.
+      visible: Q(state='Draft')
+      primary: true
+  - type: actionButton
+    anchor: action_en_route
+    properties:
+      icon: Truck
+      method: action_en_route
+      hint: Click on En Route to mark the technician on their way.
+      visible: Q(state='Scheduled')
+      primary: true
+  - type: actionButton
+    anchor: action_arrive
+    properties:
+      label: Arrive On Site
+      icon: MapPin
+      method: action_arrive
+      hint: Click on Arrive On Site to check in at the customer site.
+      visible: Q(state='En Route')
+      primary: true
+  - type: actionButton
+    anchor: action_start_work
+    properties:
+      label: Start Timer
+      icon: Play
+      method: action_start_work
+      hint: Click on Start Timer to start the on-site work timer.
+      visible: Q(state='On Site') & (Q(work_started__isnull=True) | Q(work_ended__isnull=False))
+  - type: actionButton
+    anchor: action_stop_work
+    properties:
+      label: Stop Timer
+      icon: Square
+      method: action_stop_work
+      hint: Click on Stop Timer to stop the timer and book the labor hours.
+      visible: Q(work_started__isnull=False) & Q(work_ended__isnull=True)
+  - type: actionButton
+    anchor: action_done
+    properties:
+      label: Complete Job
+      icon: CircleCheck
+      method: action_done
+      hint: Click on Complete Job to consume parts from stock and close the job.
+      visible: Q(state='On Site')
+      primary: true
+  - type: actionButton
+    anchor: action_create_invoice
+    properties:
+      icon: FileText
+      method: action_create_invoice
+      hint: Click on Create Invoice to bill the customer for billable parts and labor.
+      visible: Q(state__in=['On Site', 'Done']) & Q(invoice_status='To Invoice')
+      primary: true
+  - type: actionButton
+    anchor: action_geocode
+    properties:
+      label: Geocode Site
+      icon: Locate
+      method: action_geocode
+      hint: Click on Geocode Site to resolve the site's map coordinates from its address.
+      visible: Q(state__nin=['Done', 'Cancelled'])
+  - type: actionButton
+    anchor: action_view_sale_order
+    properties:
+      icon: ShoppingCart
+      method: action_view_sale_order
+      hint: Click on View Sale Order to open the sale this item was sold on.
+      visible: Q(sale_order__isnull=False)
+  - type: actionButton
+    anchor: action_cancel
+    properties:
+      icon: X
+      color: red
+      method: action_cancel
+      hint: Click on Cancel to void this job and return any consumed parts to stock.
+      visible: Q(state__nin=['Cancelled']) & Q(invoice_status__nin=['Fully Invoiced'])
+  - type: actionButton
+    anchor: action_reset_draft
+    properties:
+      label: Reset to Draft
+      icon: RotateCcw
+      method: action_reset_draft
+      hint: Click on Reset to Draft to reopen this cancelled job.
+      visible: Q(state='Cancelled')
+      primary: true
+  - type: linkButton
+    name: invoices_count
+    properties:
+      label: Invoices
+      icon: FileText
+      method: action_view_invoices
+      groups:
+      - invoicing_user
+      visible: Q(invoices_count__gt=0)
+  - type: statusbar
+    name: state
+    properties:
+      colors:
+        Draft: gray
+        Scheduled: blue
+        En Route: cyan
+        On Site: orange
+        Done: green
+        Cancelled: red
+  - type: statusbar
+    name: invoice_status
+    properties:
+      visible: Q(state__in=['On Site', 'Done'])
+      colors:
+        Nothing to Invoice: gray
+        To Invoice: orange
+        Fully Invoiced: green
+        No Charge: gray
+  - type: propertiesPanel
+    content:
+    - type: column
+      content:
+      - type: field
+        name: contact
+        properties:
+          description_field: formatted_address
+          filter: Q(is_customer=True) & Q(parent__isnull=True)
+          required: true
+    - type: field
+      name: service_address
+    - type: field
+      name: priority
+    - type: column
+      title: Dispatch
+      anchor: dispatch
+      content:
+      - type: field
+        name: team
+      - type: field
+        name: technician
+    - type: column
+      title: Schedule
+      anchor: schedule
+      content:
+      - type: field
+        name: scheduled_date
+      - type: field
+        name: duration
+        properties:
+          label: Duration
+          suffix: ' h'
+      - type: field
+        name: scheduled_end
+        properties:
+          readonly: true
+    - type: field
+      name: tags
+    - type: field
+      name: currency
+      properties:
+        visible: false
+    - type: field
+      name: work_started
+      properties:
+        visible: false
+    - type: field
+      name: work_ended
+      properties:
+        visible: false
+  - type: tabs
+    content:
+    - type: tab
+      title: Worksheet
+      anchor: worksheet
+      properties:
+        icon: ClipboardList
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          title: Work
+          anchor: work
+          content:
+          - type: field
+            name: service_description
+          - type: field
+            name: resolution
+        - type: column
+          span: 6
+          title: Time & Sign-off
+          anchor: time_sign_off
+          content:
+          - type: field
+            name: worked_hours
+            properties:
+              suffix: ' h'
+              readonly: true
+          - type: field
+            name: signed_by
+          - type: field
+            name: signature
+            properties:
+              widget: Signature
+    - type: tab
+      title: Parts & Labor
+      anchor: lines
+      properties:
+        icon: Wrench
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: lines
+            properties:
+              editable: true
+              create: true
+              view: field_service_order_line_list_view
+              ctx:
+                form_identifier: field_service_order_line_form_view
+      - type: row
+        content:
+        - type: column
+          variant: summary
+          content:
+          - type: field
+            name: untaxed_amount
+          - type: field
+            name: tax_amount
+          - type: divider
+            properties:
+              my: 4px
+          - type: field
+            name: total
+            properties:
+              emphasis: true
+    - type: tab
+      title: Item & Details
+      anchor: details
+      properties:
+        icon: Package
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          title: Serviced Item
+          anchor: serviced_item
+          content:
+          - type: field
+            name: product_variant
+          - type: field
+            name: lot
+            properties:
+              label: Serial / Lot
+              visible: Q(product_variant__isnull=False)
+              visible_setting: Q(inventory_use_lots=True)
+          - type: field
+            name: sale_order
+          - type: field
+            name: under_warranty
+          - type: field
+            name: complaint
+        - type: column
+          span: 6
+          title: Stock & Invoicing
+          anchor: stock_invoicing
+          content:
+          - type: field
+            name: warehouse
+            properties:
+              visible_setting: Q(inventory_use_multi_warehouses=True)
+          - type: field
+            name: source_location
+            properties:
+              visible_setting: Q(inventory_use_multi_locations=True)
+          - type: field
+            name: invoice_address
+            properties:
+              description_field: formatted_address
+              visible_setting: Q(separate_document_addresses=True)
+          - type: field
+            name: payment_terms
+          - type: field
+            name: tax_rule
+          - type: field
+            name: company
+    - type: tab
+      title: Notes
+      anchor: notes
+      properties:
+        icon: StickyNote
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: internal_notes
+
+# =============================================================================
+# Field Service Order Line — embedded editable list
+# =============================================================================
+- data_type: UiView
+  name: field_service_order_line_list_view
+  identifier: field_service_order_line_list_view
+  type: List
+  model: FieldServiceOrderLine
+  arch:
+  - editable: true
+    reorderable: sequence
+    sectionAndNote: description
+    content:
+    # Part or Labor — the one thing that decides whether a line moves stock. Hidden, every
+    # line added in the grid was a Part and there was no way to add labor at all.
+    - type: field
+      name: display_type
+    - type: field
+      name: sequence
+      properties:
+        visible: false
+    - type: field
+      name: operation
+      properties:
+        widget: SelectCombo
+        label: Op
+        visible: Q(display_type='Part')
+    - type: field
+      name: product_variant
+    # Under the product, as prose — not a column of its own. As a column it was clipped
+    # to an ellipsis; as the product's sub-line it wraps under the name it describes, and
+    # is left out at rest when it only restates that name (hide_if_same_as).
+    - type: field
+      name: description
+      properties:
+        widget: TextArea
+        under: product_variant
+        required: true
+        autosize: true
+        minRows: 1
+        hide_if_same_as: product_variant
+    - type: field
+      name: quantity
+      properties:
+        suffix_field: false
+        required: true
+    - type: field
+      name: product_uom_category
+      properties:
+        visible: false
+    - type: field
+      name: qty_invoiced
+      properties:
+        visible: false
+    - type: field
+      name: uom
+      properties:
+        label: UoM
+    - type: field
+      name: lot
+      properties:
+        label: Serial / Lot
+        visible: Q(display_type='Part')
+        visible_setting: Q(inventory_use_lots=True)
+    - type: field
+      name: unit_price
+      properties:
+        readonly: Q(qty_invoiced__gt=0)
+    - type: field
+      name: discount
+      properties:
+        readonly: Q(qty_invoiced__gt=0)
+    - type: field
+      name: taxes
+      properties:
+        widget: MultiCombo
+        readonly: Q(qty_invoiced__gt=0)
+    - type: field
+      name: billable
+    - type: field
+      name: subtotal
+      properties:
+        readonly: true
+
+# =============================================================================
+# Field Service Order Line — dialog form
+# =============================================================================
+- data_type: UiView
+  name: field_service_order_line_form_view
+  identifier: field_service_order_line_form_view
+  type: Form
+  model: FieldServiceOrderLine
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Line
+      anchor: line
+      content:
+      - type: field
+        name: display_type
+      - type: field
+        name: operation
+        properties:
+          widget: Radio
+          visible: Q(display_type='Part')
+      - type: field
+        name: product_variant
+      - type: field
+        name: description
+      - type: field
+        name: billable
+    - type: column
+      span: 6
+      title: Amounts
+      anchor: amounts
+      content:
+      - type: field
+        name: quantity
+        properties:
+          suffix_field: false
+          label: Quantity
+      - type: field
+        name: uom
+        properties:
+          label: UoM
+      - type: field
+        name: lot
+        properties:
+          label: Serial / Lot
+          visible: Q(display_type='Part')
+          visible_setting: Q(inventory_use_lots=True)
+      - type: field
+        name: unit_price
+      - type: field
+        name: discount
+        properties:
+          label: Discount %
+      - type: field
+        name: taxes
+      - type: field
+        name: subtotal
+        properties:
+          readonly: true
+      - type: field
+        name: currency
+        properties:
+          visible: false
+
+# =============================================================================
+# Field Service Order — Search
+# =============================================================================
+- data_type: UiView
+  name: field_service_order_search_view
+  identifier: field_service_order_search_view
+  type: Search
+  model: FieldServiceOrder
+  arch:
+  - type: filter
+    identifier: field_service_my
+    description: My Jobs
+    filter: Q(technician__id=uid)
+  - type: filter
+    identifier: field_service_today
+    description: Today
+    filter: Q(scheduled_date__gte=D('today')) & Q(scheduled_date__lt=D('today', days=1))
+  - type: filter
+    identifier: field_service_overdue
+    description: Overdue
+    filter: Q(state__in=['Scheduled', 'En Route', 'On Site']) & Q(scheduled_date__lt=D('today'))
+  - type: filter
+    identifier: field_service_to_invoice
+    description: To Invoice
+    filter: Q(invoice_status='To Invoice')
+  - type: filter
+    identifier: field_service_open
+    description: Open
+    filter: Q(state__in=['Draft', 'Scheduled', 'En Route', 'On Site'])
+  - type: group
+    identifier: field_service_group_state
+    name: state
+    description: Status
+  - type: group
+    identifier: field_service_group_team
+    name: team
+    description: Team
+  - type: group
+    identifier: field_service_group_technician
+    name: technician
+    description: Technician
+  - type: group
+    identifier: field_service_group_customer
+    name: contact
+    description: Customer
+  - type: browsepanel
+    name: state
+    description: Status
+  - type: browsepanel
+    name: team
+    description: Team
+  - type: browsepanel
+    name: technician
+    description: Technician
+
+# =============================================================================
+# Field Service Order — Pivot
+# =============================================================================
+- data_type: UiView
+  name: field_service_order_pivot_view
+  identifier: field_service_order_pivot_view
+  type: Pivot
+  model: FieldServiceOrder
+  arch:
+  - row_fields:
+    - field: state
+    column_fields:
+    - field: scheduled_date
+      interval: month
+    measures:
+    - Sum_of_total
+    - Count
+    heatmap: false

@@ -1,0 +1,24 @@
+# The cost of the goods an invoice bills is recognized in its own entry on the inventory
+# journal (Dr COGS / Cr Deferred COGS), not on the invoice's entry — it can be posted by a
+# delivery, a recost or a return long after the invoice. The button reaches those entries,
+# so the invoice shows that its cost was booked.
+- data_type: UiView
+  name: Financial Document Form View Sale Inventory Accounting
+  identifier: financial_document_form_view_sale_inventory_accounting
+  type: Form
+  model: FinancialDocument
+  inherited_view: financial_document_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        linkButton: entry
+      position: after
+      value:
+        type: linkButton
+        name: cogs_entry_count
+        properties:
+          label: Cost of Goods Sold
+          icon: PackageCheck
+          method: action_view_cogs_entries
+          visible: Q(type__in=['Customer Invoice', 'Credit Note']) & Q(cogs_entry_count__gt=0)

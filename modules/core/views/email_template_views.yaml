@@ -9,93 +9,93 @@
     - type: column
       span: 6
       title: Template Details
+      anchor: template_details
       content:
       - type: field
         name: name
         properties:
-          widget: TextInput
           size: lg
           placeholder: Name
       - type: field
         name: subject
         properties:
-          widget: TextInput
-          label: Subject
           size: md
           placeholder: Subject
+          insertFieldsFrom: model
     - type: column
       span: 6
       title: Configuration
+      anchor: configuration
       content:
       - type: field
         name: model
         properties:
-          widget: DataCombo
           size: sm
-  - type: accordion
-    title: Content
-    defaultOpen: true
+      - type: field
+        name: system
+  - type: row
     content:
-    - type: Row
+    - type: column
+      span: 12
+      title: Content
+      anchor: content
       content:
-      - type: Column
-        span: 12
-        content:
-        - type: field
-          name: content
-          depends: model
-          properties:
-            widget: FieldPlaceHolder
-            placeholder: Dynamic fields
-      - type: Column
-        span: 12
-        content:
-        - type: field
-          name: content
-          properties:
-            widget: RichTextEditor
-            placeholder: Enter email content
-  - type: accordion
-    title: Email Configuration
-    defaultOpen: false
+      - type: field
+        name: content
+        properties:
+          widget: RichTextEditor
+          placeholder: Enter email content
+          # Show an "Insert field" tool in the editor toolbar, sourcing dynamic fields from the
+          # model chosen in the `model` field. Inserts {{ path }} at the cursor.
+          insertFieldsFrom: model
+  - type: row
     content:
-    - type: row
+    - type: column
+      span: 6
+      title: Email Configuration
+      anchor: email_configuration
       content:
-      - type: column
-        span: 6
-        content:
-        - type: field
-          name: from_email
-          properties:
-            widget: TextInput
-            placeholder: Override default user email address
-            hint: Leave empty to use the sender's email address
-      - type: column
-        span: 6
-        content:
-        - type: field
-          name: to_email
-          properties:
-            widget: TextInput
-            placeholder: Comma seperated receipent email addresses
-    - type: row
+      - type: field
+        name: from_email
+        properties:
+          placeholder: Override default user email address
+          hint: Leave empty to use the sender's email address
+          insertFieldsFrom: model:email
+      - type: field
+        name: cc_email
+        properties:
+          placeholder: Comma-separated CC email addresses
+          insertFieldsFrom: model:email
+    - type: column
+      span: 6
+      title: Recipients
+      anchor: recipients
       content:
-      - type: column
-        span: 6
-        content:
-        - type: field
-          name: cc_email
-          properties:
-            widget: TextInput
-            placeholder: Comma seperated CC email addresses
-      - type: column
-        span: 6
-        content:
-        - type: field
-          name: reply_email
-          properties:
-            widget: TextInput
-            placeholder: Reply to email address
+      - type: field
+        name: to_email
+        properties:
+          placeholder: Comma-separated recipient email addresses
+          insertFieldsFrom: model:email
+      - type: field
+        name: reply_email
+        properties:
+          placeholder: Reply to email address
+          insertFieldsFrom: model:email
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Attachments
+      anchor: attachments
+      content:
+      - type: field
+        name: report
+        properties:
+          filter: Q(model=model)
+      - type: field
+        name: attachments
+        properties:
+          widget: MultiFileUpload
 - data_type: UiView
   name: email_template_list_view
   identifier: email_template_list_view
@@ -107,7 +107,14 @@
       name: name
       properties:
         widget: Text
+    # The rendered preview, not `subject`: the stored subject is Jinja source, which reads as
+    # code in a list someone is scanning for "which template is the invoice one".
     - type: field
-      name: subject
+      name: subject_preview
       properties:
         widget: Text
+        label: Subject
+    - type: field
+      name: model
+    - type: field
+      name: from_email

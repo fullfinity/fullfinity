@@ -1,0 +1,126 @@
+# Demo for the configurable financial-reports feature.
+#
+# The STANDARD reports (Profit & Loss, Balance Sheet) and their type-backed account
+# groups already ship as is_system seed DATA (data/financial_reports.yaml) — those are
+# NOT redefined here. This file adds:
+#   - a couple of finer-grained, non-system AccountGroups a consultant would create,
+#   - a custom user report ("Executive Summary") built from formula/group lines, so the
+#     "Duplicate & Customize / build your own" workflow is populated on a demo DB,
+#   - the per-report Reports-menu auto-generates for this custom (non-system) report.
+#
+# Account anchors referenced (base chart, invoicing/data/accounts.yaml):
+#   revenue_product_sales, cost_of_goods_sold, accounts_receivable, accounts_payable,
+#   checking_account; and the demo Other Income / General Expenses accounts.
+
+# ── Custom (non-system) account groups a customer would add ───────────────────────
+
+- data_type: AccountGroup
+  identifier: demo_acc_group_cash_and_bank
+  name: Cash & Bank
+  code: cash_bank
+  types: ["Bank and Cash"]
+  sequence: 5
+  apply_once: true
+
+- data_type: AccountGroup
+  identifier: demo_acc_group_trade_receivables
+  name: Trade Receivables
+  code: trade_recv
+  types: ["Receivable"]
+  sequence: 6
+  apply_once: true
+
+- data_type: AccountGroup
+  identifier: demo_acc_group_trade_payables
+  name: Trade Payables
+  code: trade_pay
+  types: ["Payable"]
+  sequence: 7
+  apply_once: true
+
+# A group that mixes a type anchor with an explicit extra account — shows that
+# "Extra Accounts" membership works alongside the type-backed anchor.
+- data_type: AccountGroup
+  identifier: demo_acc_group_other_revenue
+  name: Other Revenue
+  code: other_rev
+  types: ["Other Income"]
+  accounts: [[set, [demo_account_other_income]]]
+  sequence: 8
+  apply_once: true
+
+# ── Custom report: Executive Summary (one-page KPI view) ──────────────────────────
+- data_type: FinancialReport
+  identifier: demo_report_exec_summary
+  name: Executive Summary
+  code: exec_summary
+  report_kind: Custom
+  date_mode: Date Range
+  report_format: Tree
+  is_system: false
+  show_in_menu: true
+  sequence: 50
+  apply_once: true
+
+- data_type: FinancialReportLine
+  identifier: demo_exec_line_revenue
+  report: demo_report_exec_summary
+  code: revenue
+  label: Total Revenue
+  engine: Group
+  group: acc_group_revenue
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 10
+  apply_once: true
+
+- data_type: FinancialReportLine
+  identifier: demo_exec_line_other_revenue
+  report: demo_report_exec_summary
+  code: other_revenue
+  label: Other Revenue
+  engine: Group
+  group: demo_acc_group_other_revenue
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 20
+  apply_once: true
+
+- data_type: FinancialReportLine
+  identifier: demo_exec_line_cogs
+  report: demo_report_exec_summary
+  code: cogs
+  label: Cost of Sales
+  engine: Group
+  group: acc_group_cost_of_sales
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 30
+  apply_once: true
+
+- data_type: FinancialReportLine
+  identifier: demo_exec_line_opex
+  report: demo_report_exec_summary
+  code: opex
+  label: Operating Expenses
+  engine: Group
+  group: acc_group_operating_expenses
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 40
+  apply_once: true
+
+- data_type: FinancialReportLine
+  identifier: demo_exec_line_net_result
+  report: demo_report_exec_summary
+  code: net_result
+  label: Net Result
+  engine: Formula
+  formula: revenue + other_revenue - cogs - opex
+  style: Total
+  sequence: 50
+  apply_once: true

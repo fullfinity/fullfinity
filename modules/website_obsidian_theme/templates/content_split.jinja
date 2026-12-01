@@ -1,43 +1,21 @@
-{#- Obsidian Theme: Content Split - Light/Dark mode support -#}
-{%- set image_position = settings.image_position or 'right' -%}
+{#- Obsidian Theme: Content split — prose at a measure, picture unframed.
 
-<section style="background: var(--theme-background); padding: 5rem 0;">
+    Shares the split hero's construction. `content` is richtext from the builder and is emitted
+    with `| sanitize_html`, as base does. -#}
+{%- set image_left = settings.image_position != 'right' -%}
+<section class="section-content" style="background: var(--theme-background); padding: 5rem 0;">
     <div class="container">
-        <div class="row align-items-center g-5{% if image_position == 'left' %} flex-lg-row-reverse{% endif %}">
-            <div class="col-lg-6">
-                <div data-animate>
-                    {% if settings.eyebrow %}
-                    <p style="font-size: 0.75rem; font-weight: 500; letter-spacing: 0.1em; text-transform: uppercase; color: var(--theme-text_muted); margin-bottom: 1rem;">
-                        {{ settings.eyebrow }}
-                    </p>
-                    {% endif %}
-
-                    {% if settings.heading %}
-                    <h2 style="font-size: 2rem; font-weight: 500; letter-spacing: -0.02em; color: var(--theme-heading_color); margin-bottom: 1rem;">
-                        {{ settings.heading }}
-                    </h2>
-                    {% endif %}
-
-                    {% if settings.content %}
-                    <div style="font-size: 0.9375rem; color: var(--theme-text_muted); line-height: 1.7; margin-bottom: 1.5rem;">
-                        {{ settings.content|safe }}
-                    </div>
-                    {% endif %}
-
-                    {% if settings.button_text %}
-                    <a href="{{ settings.button_link or '#' }}" class="btn btn-outline-primary">
-                        {{ settings.button_text }}
-                    </a>
-                    {% endif %}
-                </div>
-            </div>
-
-            <div class="col-lg-6">
-                {% if settings.image %}
-                <div data-animate data-delay="100">
-                    <img src="{{ settings.image }}" alt="{{ settings.image_alt or '' }}" style="width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--theme-border);">
-                </div>
+        <div class="obs-split{% if image_left %} obs-split-flip{% endif %}">
+            <div data-animate>
+                {% if settings.eyebrow %}<div class="obs-label mb-3">{{ t(settings.eyebrow) }}</div>{% endif %}
+                {% if settings.heading %}<h2 class="obs-title">{{ t(settings.heading) }}</h2>{% endif %}
+                {% if settings.content %}<div class="obs-prose">{{ t(settings.content) | sanitize_html }}</div>{% endif %}
+                {% if settings.button_text %}
+                <div class="obs-actions"><a href="{{ settings.button_link or '#' }}" class="btn btn-primary">{{ t(settings.button_text) }}</a></div>
                 {% endif %}
+            </div>
+            <div data-animate data-delay="100">
+                {% if settings.image %}<img src="{{ settings.image }}" alt="{{ t(settings.image_alt or settings.heading or '') }}" class="obs-figure">{% endif %}
             </div>
         </div>
     </div>

@@ -1,0 +1,81 @@
+# Portal quote detail — the online-payment half.
+#
+# `sales` ships Accept & Sign unconditionally, because "can the customer pay online" is not a
+# concept it owns. This bridge adds the payment side: the hidden `can_pay_online` flag and the
+# Accept & Pay button beside it. Uninstall online_payment and the form reverts to plain
+# Accept & Sign on its own.
+#
+# Accept & Sign stays visible whenever a gateway IS configured — it is only demoted from hero
+# to secondary. Hiding it made online payment mandatory: `offer_online_payment_on_quotes`
+# offers a gateway, it does not require prepayment (no such setting exists), and with the
+# button gone a customer who signed and then chose "Pay Later" had no way to accept at all.
+- data_type: UiView
+  name: Sale Order Portal Detail (Online Payment)
+  identifier: sale_order_portal_detail_online_payment_ext
+  type: PortalDetail
+  model: SaleOrder
+  inherited_view: sale_order_portal_detail
+  arch:
+    operations:
+    # The visibility conditions below read this flag, so it has to be fetched. Hidden: it is
+    # a capability probe, not something the customer reads.
+    - action: add
+      target:
+        field: total
+      position: after
+      value:
+        type: field
+        name: can_pay_online
+        properties:
+          visible: false
+    # Accept & Sign yields the hero slot to Accept & Pay — but ONLY where Accept & Pay is
+    # actually offered. This used to downgrade it unconditionally while Accept & Pay was
+    # gated on `can_pay_online`, so on a quote with no gateway (or nothing to charge) the
+    # slot was handed to a button that never rendered: the page showed Download PDF and
+    # Accept & Sign as two identical secondary buttons and led the customer to neither.
+    # Installing this bridge silently removed the hero action from every such quote.
+    #
+    # So the two presentations of signing are declared separately, on complementary
+    # conditions — the grammar has no conditional `variant`, and one button cannot be
+    # primary and secondary at once. Exactly one is ever on screen.
+    #
+    # Every one of them is withheld once the quote has expired (`is_expired`, the same
+    # condition the base Accept & Sign carries): the signing route offers exactly what
+    # these expressions offer, so an expired quote cannot be accepted or paid online.
+    - action: modify
+      target:
+        anchor: action_confirm
+      value:
+        properties:
+          visible: Q(state__in=['Quote', 'Sent']) & Q(is_expired=False) & Q(can_pay_online=False)
+    - action: add
+      target:
+        anchor: action_confirm
+      position: after
+      value:
+        type: actionButton
+        anchor: action_accept_and_pay
+        properties:
+          label: Accept & Pay
+          icon: bi-credit-card
+          method: action_accept_and_pay
+          modal: signature
+          visible: Q(state__in=['Quote', 'Sent']) & Q(is_expired=False) & Q(can_pay_online=True)
+          primary: true
+    # Signing when there IS a gateway: same action, second in the stack, so paying is the
+    # hero and accepting without paying stays one click away (never hidden — offering a
+    # gateway is not requiring prepayment).
+    - action: add
+      target:
+        anchor: action_accept_and_pay
+      position: after
+      value:
+        type: actionButton
+        anchor: action_confirm_alongside_pay
+        properties:
+          label: Accept & Sign
+          icon: bi-pen
+          method: action_confirm
+          modal: signature
+          visible: Q(state__in=['Quote', 'Sent']) & Q(is_expired=False) & Q(can_pay_online=True)
+          primary: false

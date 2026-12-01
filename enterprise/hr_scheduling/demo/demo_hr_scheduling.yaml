@@ -1,0 +1,225 @@
+# Scheduling demo — a handful of roles and a week of shifts across several employees so
+# the board looks alive on first run: assigned shifts (Published), a couple of Drafts,
+# and two open (unassigned) shifts waiting in the board's Unassigned row. Times are
+# anchored to install day at whole hours (@today+9h) so the roster always sits in the current
+# week and every shift starts on the hour.
+# References anchor employees from the hr demo set.
+
+# ── Shift Templates (reusable start/end) ──
+- data_type: ShiftTemplate
+  identifier: demo_shift_tmpl_morning
+  name: Morning
+  start_time: 9.0
+  end_time: 17.0
+  color: '#4C6EF5'
+  apply_once: true
+- data_type: ShiftTemplate
+  identifier: demo_shift_tmpl_evening
+  name: Evening
+  start_time: 15.0
+  end_time: 23.0
+  color: '#7C3AED'
+  apply_once: true
+- data_type: ShiftTemplate
+  identifier: demo_shift_tmpl_night
+  name: Night
+  start_time: 23.0
+  end_time: 7.0
+  color: '#FA5252'
+  apply_once: true
+
+# ── Roles ──
+- data_type: ShiftRole
+  identifier: demo_shift_role_cashier
+  name: Cashier
+  color: '#4C6EF5'
+  apply_once: true
+- data_type: ShiftRole
+  identifier: demo_shift_role_floor
+  name: Floor
+  color: '#12B886'
+  apply_once: true
+- data_type: ShiftRole
+  identifier: demo_shift_role_stockroom
+  name: Stockroom
+  color: '#FA5252'
+  apply_once: true
+- data_type: ShiftRole
+  identifier: demo_shift_role_supervisor
+  name: Supervisor
+  color: '#7C3AED'
+  apply_once: true
+
+# ── This week's shifts (assigned, Published) ──
+- data_type: WorkShift
+  identifier: demo_shift_marcus_mon
+  employee: demo_employee_marcus_chen
+  role: demo_shift_role_supervisor
+  start_datetime: '@today-2d+9h'
+  end_datetime: '@today-2d+17h'
+  state: Published
+  apply_once: true
+- data_type: WorkShift
+  identifier: demo_shift_james_mon
+  employee: demo_employee_james_wright
+  role: demo_shift_role_cashier
+  start_datetime: '@today-2d+9h'
+  end_datetime: '@today-2d+15h'
+  state: Published
+  apply_once: true
+- data_type: WorkShift
+  identifier: demo_shift_daniel_tue
+  employee: demo_employee_daniel_okafor
+  role: demo_shift_role_floor
+  start_datetime: '@today-1d+9h'
+  end_datetime: '@today-1d+17h'
+  state: Published
+  apply_once: true
+- data_type: WorkShift
+  identifier: demo_shift_aisha_tue
+  employee: demo_employee_aisha_khan
+  role: demo_shift_role_stockroom
+  start_datetime: '@today-1d+9h'
+  end_datetime: '@today-1d+14h'
+  state: Published
+  apply_once: true
+- data_type: WorkShift
+  identifier: demo_shift_liam_today
+  employee: demo_employee_liam_nguyen
+  role: demo_shift_role_floor
+  start_datetime: '@today+9h'
+  end_datetime: '@today+17h'
+  state: Published
+  apply_once: true
+- data_type: WorkShift
+  identifier: demo_shift_emma_today
+  employee: demo_employee_emma_rossi
+  role: demo_shift_role_cashier
+  start_datetime: '@today+9h'
+  end_datetime: '@today+15h'
+  state: Published
+  apply_once: true
+
+# ── Next-day shifts still in Draft (planner's working copy) ──
+- data_type: WorkShift
+  identifier: demo_shift_noah_next
+  employee: demo_employee_noah_garcia
+  role: demo_shift_role_stockroom
+  start_datetime: '@today+1d+9h'
+  end_datetime: '@today+1d+17h'
+  state: Draft
+  apply_once: true
+- data_type: WorkShift
+  identifier: demo_shift_james_next
+  employee: demo_employee_james_wright
+  role: demo_shift_role_supervisor
+  start_datetime: '@today+1d+9h'
+  end_datetime: '@today+1d+17h'
+  state: Draft
+  apply_once: true
+
+# ── Open (unassigned) shifts — waiting to be filled ──
+- data_type: WorkShift
+  identifier: demo_shift_open_cashier
+  role: demo_shift_role_cashier
+  start_datetime: '@today+2d+9h'
+  end_datetime: '@today+2d+15h'
+  state: Draft
+  apply_once: true
+- data_type: WorkShift
+  identifier: demo_shift_open_floor
+  role: demo_shift_role_floor
+  start_datetime: '@today+2d+9h'
+  end_datetime: '@today+2d+17h'
+  state: Draft
+  apply_once: true
+
+# ── Open shifts already published to the team — on the employee-facing Open Shifts
+# board, waiting for bids ──
+- data_type: WorkShift
+  identifier: demo_shift_open_pub_cashier
+  role: demo_shift_role_cashier
+  template: demo_shift_tmpl_morning
+  start_datetime: '@today+3d+9h'
+  end_datetime: '@today+3d+17h'
+  state: Published
+  notes: Weekend cover — the regular cashier is on leave.
+  apply_once: true
+- data_type: WorkShift
+  identifier: demo_shift_open_pub_stockroom
+  role: demo_shift_role_stockroom
+  template: demo_shift_tmpl_evening
+  start_datetime: '@today+4d+9h'
+  end_datetime: '@today+4d+17h'
+  state: Published
+  notes: Delivery intake — two pallets expected.
+  apply_once: true
+- data_type: WorkShift
+  identifier: demo_shift_open_pub_floor
+  role: demo_shift_role_floor
+  start_datetime: '@today+5d+9h'
+  end_datetime: '@today+5d+15h'
+  state: Published
+  apply_once: true
+
+# ── Shift swaps ──
+# Daniel's published shift later this week, offered for swap and claimed by Aisha (free
+# that day, no other shift or leave) — awaiting the planner's approval.
+- data_type: WorkShift
+  identifier: demo_shift_daniel_later
+  employee: demo_employee_daniel_okafor
+  role: demo_shift_role_floor
+  start_datetime: '@today+3d+9h'
+  end_datetime: '@today+3d+17h'
+  state: Published
+  apply_once: true
+- data_type: ShiftSwap
+  identifier: demo_swap_daniel_to_aisha
+  shift: demo_shift_daniel_later
+  offered_by: demo_employee_daniel_okafor
+  claimed_by: demo_employee_aisha_khan
+  state: Claimed
+  note: Family commitment that afternoon — happy to pick up one of Aisha's shifts in return.
+  apply_once: true
+# Emma's shift today is on the swap board with no taker yet.
+- data_type: ShiftSwap
+  identifier: demo_swap_emma_offered
+  shift: demo_shift_emma_today
+  offered_by: demo_employee_emma_rossi
+  state: Offered
+  note: Doctor's appointment — can anyone cover?
+  apply_once: true
+
+# ── Availability ──
+# Approved rules are given to employees with no shift on the board, so they introduce no
+# conflict the seed would otherwise have to re-flag; the date-range one is still Requested.
+- data_type: EmployeeAvailability
+  identifier: demo_availability_priya_sundays
+  employee: demo_employee_priya_sharma
+  recurrence: Weekly
+  weekday: Sunday
+  all_day: true
+  state: Approved
+  reason: Family day
+  apply_once: true
+- data_type: EmployeeAvailability
+  identifier: demo_availability_sophie_friday_evenings
+  employee: demo_employee_sophie_laurent
+  recurrence: Weekly
+  weekday: Friday
+  all_day: false
+  start_time: 15.0
+  end_time: 23.0
+  state: Approved
+  reason: Evening classes
+  apply_once: true
+- data_type: EmployeeAvailability
+  identifier: demo_availability_noah_trip
+  employee: demo_employee_noah_garcia
+  recurrence: Date Range
+  date_from: '@today+10d'
+  date_to: '@today+14d'
+  all_day: true
+  state: Requested
+  reason: Out of town for a wedding
+  apply_once: true

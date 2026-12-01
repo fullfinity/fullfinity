@@ -1,0 +1,32 @@
+name: DHL Express
+identifier: shipping_dhl
+version: '1.0'
+requires_engine: 1
+category: module_category_integrations
+integration_category: Shipping
+provides: [shipping]
+description: Ship with DHL Express — live rates, labels, tracking, and address validation via the MyDHL API.
+dependencies:
+- shipping_carrier
+icon: Truck
+image: /static/img/dhl_logo.png
+static_paths:
+- img
+publisher: 'Fullfinity, Inc.'
+integration_release:
+  status: Ready
+  verified_on: '2026-11-23'
+  api: DHL Express MyDHL API REST (OpenAPI dpdhl-express-api 3.3.1) — rates, shipments (with exportDeclaration + commercial invoice), tracking, address-validate; HTTP Basic auth
+  docs: https://developer.dhl.com/api-reference/dhl-express-mydhl-api
+  inbound: [Polled]
+  tests:
+    happy_path:
+    - tests/test_dhl_against_mock.py::DhlAgainstMockTest::test_a_label_round_trip_records_its_cost
+    - tests/test_dhl_against_mock.py::DhlAgainstMockTest::test_rates_quote_the_billing_currency
+    - tests/test_dhl_against_mock.py::DhlAgainstMockTest::test_tracking_reports_the_parcel_not_the_lookup
+    - tests/test_dhl_against_mock.py::DhlAgainstMockTest::test_an_international_label_carries_its_declaration
+    failure_modes:
+    - tests/test_dhl_against_mock.py::DhlAgainstMockTest::test_a_refused_shipment_reads_as_a_message
+    - tests/test_dhl_against_mock.py::DhlAgainstMockTest::test_wrong_credentials_are_named
+    - tests/test_dhl_against_mock.py::DhlAgainstMockTest::test_an_unreachable_carrier_is_a_message
+    - tests/test_dhl_against_mock.py::DhlAgainstMockTest::test_a_line_without_hs_code_or_origin_is_refused_by_name

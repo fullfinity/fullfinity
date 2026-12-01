@@ -3,7 +3,6 @@
   name: TVA 20%
   rate: 20.0
   computation_method: Exclusive
-  label: TVA 20%
   sequence: 10
   applies_on: Sale
   affect_subsequent_taxes: false
@@ -17,7 +16,6 @@
   name: TVA 10%
   rate: 10.0
   computation_method: Exclusive
-  label: TVA 10%
   sequence: 20
   applies_on: Sale
   affect_subsequent_taxes: false
@@ -31,7 +29,6 @@
   name: TVA 5.5%
   rate: 5.5
   computation_method: Exclusive
-  label: TVA 5.5%
   sequence: 30
   applies_on: Sale
   affect_subsequent_taxes: false
@@ -45,7 +42,6 @@
   name: TVA 2.1%
   rate: 2.1
   computation_method: Exclusive
-  label: TVA 2.1%
   sequence: 40
   applies_on: Sale
   affect_subsequent_taxes: false
@@ -59,17 +55,18 @@
   name: TVA 0%
   rate: 0.0
   computation_method: Exclusive
-  label: TVA 0%
   sequence: 50
   applies_on: Sale
   affect_subsequent_taxes: false
+  vat_category: Exempt
+  exemption_reason: TVA non applicable, article 293 B du CGI
+  exemption_reason_code: VATEX-FR-FRANCHISE
   apply_once: true
 - data_type: Tax
   identifier: fr_input_tva_20
   name: TVA déductible 20%
   rate: 20.0
   computation_method: Exclusive
-  label: TVA 20%
   sequence: 110
   applies_on: Purchase
   affect_subsequent_taxes: false
@@ -82,7 +79,6 @@
   name: TVA déductible 10%
   rate: 10.0
   computation_method: Exclusive
-  label: TVA 10%
   sequence: 120
   applies_on: Purchase
   affect_subsequent_taxes: false
@@ -95,7 +91,6 @@
   name: TVA déductible 5.5%
   rate: 5.5
   computation_method: Exclusive
-  label: TVA 5.5%
   sequence: 130
   applies_on: Purchase
   affect_subsequent_taxes: false
@@ -169,6 +164,293 @@
   - chart_of_accounts
   tax: fr_input_tva_55
   sequence: 130
+  account: tva_deductible
+  percentage: 100
+  refund_account: tva_deductible
+  apply_once: true
+
+# A zero-rate tax still needs a distribution line: posting books it as a zero-amount
+# tax line, which is what carries its taxable base onto the tax return.
+- data_type: TaxDistribution
+  identifier: fr_tva_0_distribution
+  depends:
+  - chart_of_accounts
+  tax: fr_tva_0
+  sequence: 50
+  account: tva_collectee
+  percentage: 100
+  refund_account: tva_collectee
+  apply_once: true
+
+# Cross-border supplies (EU). The 0% sale taxes each state the legal reason the invoice
+# must print; the self-assessed purchase taxes book the VAT the buyer owes AND recovers,
+# so nothing is added to the supplier's bill. Picked automatically by the tax rules in
+# tax_rules.yaml (per company), from the contact's country and VAT number and the line's
+# supply type (goods or services).
+- data_type: Tax
+  identifier: fr_tva_lic
+  name: TVA 0% Livraison intracommunautaire
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 61
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  vat_category: Intra-Community Supply
+  exemption_reason: Exonération de TVA, article 262 ter I du CGI
+  exemption_reason_code: VATEX-EU-IC
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  base_box: fr_box_lic
+- data_type: TaxDistribution
+  identifier: fr_tva_lic_distribution
+  depends:
+  - chart_of_accounts
+  tax: fr_tva_lic
+  sequence: 61
+  account: tva_collectee
+  percentage: 100
+  refund_account: tva_collectee
+  apply_once: true
+- data_type: Tax
+  identifier: fr_tva_psi
+  name: TVA 0% Prestation de services intracommunautaire
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 62
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  vat_category: Reverse Charge
+  exemption_reason: Autoliquidation (article 283-2 du CGI)
+  exemption_reason_code: VATEX-EU-AE
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  base_box: fr_box_psi
+- data_type: TaxDistribution
+  identifier: fr_tva_psi_distribution
+  depends:
+  - chart_of_accounts
+  tax: fr_tva_psi
+  sequence: 62
+  account: tva_collectee
+  percentage: 100
+  refund_account: tva_collectee
+  apply_once: true
+- data_type: Tax
+  identifier: fr_tva_export
+  name: TVA 0% Exportation
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 63
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  vat_category: Export (Outside EU)
+  exemption_reason: Exonération de TVA, article 262 I du CGI
+  exemption_reason_code: VATEX-EU-G
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  base_box: fr_box_exp
+- data_type: TaxDistribution
+  identifier: fr_tva_export_distribution
+  depends:
+  - chart_of_accounts
+  tax: fr_tva_export
+  sequence: 63
+  account: tva_collectee
+  percentage: 100
+  refund_account: tva_collectee
+  apply_once: true
+- data_type: Tax
+  identifier: fr_tva_hors_champ
+  name: TVA 0% Prestation hors UE
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 64
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  vat_category: Outside Scope
+  exemption_reason: TVA non applicable, article 259-1 du CGI
+  exemption_reason_code: VATEX-EU-O
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  base_box: fr_box_hc
+- data_type: TaxDistribution
+  identifier: fr_tva_hors_champ_distribution
+  depends:
+  - chart_of_accounts
+  tax: fr_tva_hors_champ
+  sequence: 64
+  account: tva_collectee
+  percentage: 100
+  refund_account: tva_collectee
+  apply_once: true
+- data_type: Tax
+  identifier: fr_input_aic_20
+  name: TVA 20% Acquisition intracommunautaire
+  rate: 20.0
+  computation_method: Exclusive
+  sequence: 170
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  vat_category: Reverse Charge
+  apply_once: true
+  self_assessed: true
+  self_assessed_account: tva_collectee
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  tax_box: fr_box_20
+  self_assessed_box: fr_box_taic
+  self_assessed_base_box: fr_box_aaic
+- data_type: TaxDistribution
+  identifier: fr_input_aic_20_distribution
+  depends:
+  - chart_of_accounts
+  tax: fr_input_aic_20
+  sequence: 170
+  account: tva_deductible
+  percentage: 100
+  refund_account: tva_deductible
+  apply_once: true
+- data_type: Tax
+  identifier: fr_input_autoliq_20
+  name: TVA 20% Autoliquidation (achat de services)
+  rate: 20.0
+  computation_method: Exclusive
+  sequence: 180
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  vat_category: Reverse Charge
+  apply_once: true
+  self_assessed: true
+  self_assessed_account: tva_collectee
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  tax_box: fr_box_20
+  self_assessed_box: fr_box_tas
+  self_assessed_base_box: fr_box_aas
+- data_type: TaxDistribution
+  identifier: fr_input_autoliq_20_distribution
+  depends:
+  - chart_of_accounts
+  tax: fr_input_autoliq_20
+  sequence: 180
+  account: tva_deductible
+  percentage: 100
+  refund_account: tva_deductible
+  apply_once: true
+- data_type: Tax
+  identifier: fr_input_aic_10
+  name: TVA 10% Acquisition intracommunautaire
+  rate: 10.0
+  computation_method: Exclusive
+  sequence: 170
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  vat_category: Reverse Charge
+  apply_once: true
+  self_assessed: true
+  self_assessed_account: tva_collectee
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  tax_box: fr_box_20
+  self_assessed_box: fr_box_taic
+  self_assessed_base_box: fr_box_aaic
+- data_type: TaxDistribution
+  identifier: fr_input_aic_10_distribution
+  depends:
+  - chart_of_accounts
+  tax: fr_input_aic_10
+  sequence: 170
+  account: tva_deductible
+  percentage: 100
+  refund_account: tva_deductible
+  apply_once: true
+- data_type: Tax
+  identifier: fr_input_autoliq_10
+  name: TVA 10% Autoliquidation (achat de services)
+  rate: 10.0
+  computation_method: Exclusive
+  sequence: 180
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  vat_category: Reverse Charge
+  apply_once: true
+  self_assessed: true
+  self_assessed_account: tva_collectee
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  tax_box: fr_box_20
+  self_assessed_box: fr_box_tas
+  self_assessed_base_box: fr_box_aas
+- data_type: TaxDistribution
+  identifier: fr_input_autoliq_10_distribution
+  depends:
+  - chart_of_accounts
+  tax: fr_input_autoliq_10
+  sequence: 180
+  account: tva_deductible
+  percentage: 100
+  refund_account: tva_deductible
+  apply_once: true
+- data_type: Tax
+  identifier: fr_input_aic_55
+  name: TVA 5,5% Acquisition intracommunautaire
+  rate: 5.5
+  computation_method: Exclusive
+  sequence: 170
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  vat_category: Reverse Charge
+  apply_once: true
+  self_assessed: true
+  self_assessed_account: tva_collectee
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  tax_box: fr_box_20
+  self_assessed_box: fr_box_taic
+  self_assessed_base_box: fr_box_aaic
+- data_type: TaxDistribution
+  identifier: fr_input_aic_55_distribution
+  depends:
+  - chart_of_accounts
+  tax: fr_input_aic_55
+  sequence: 170
+  account: tva_deductible
+  percentage: 100
+  refund_account: tva_deductible
+  apply_once: true
+- data_type: Tax
+  identifier: fr_input_autoliq_55
+  name: TVA 5,5% Autoliquidation (achat de services)
+  rate: 5.5
+  computation_method: Exclusive
+  sequence: 180
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  vat_category: Reverse Charge
+  apply_once: true
+  self_assessed: true
+  self_assessed_account: tva_collectee
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  tax_box: fr_box_20
+  self_assessed_box: fr_box_tas
+  self_assessed_base_box: fr_box_aas
+- data_type: TaxDistribution
+  identifier: fr_input_autoliq_55_distribution
+  depends:
+  - chart_of_accounts
+  tax: fr_input_autoliq_55
+  sequence: 180
   account: tva_deductible
   percentage: 100
   refund_account: tva_deductible

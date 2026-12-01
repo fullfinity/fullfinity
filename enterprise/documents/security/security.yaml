@@ -1,0 +1,210 @@
+# === Groups ===
+- data_type: Group
+  name: User
+  identifier: documents_user
+  description: "Uploads, organizes and versions documents, manages folders and tags, and shares them; sees every document in their companies. Multi-company read isolation applies automatically."
+  category: Documents
+  implied_groups:
+  - - link
+    - core_internal
+- data_type: Group
+  name: Manager
+  identifier: documents_manager
+  description: "Everything a Documents user can do, plus deleting documents, versions and folders, and configuring Documents settings."
+  category: Documents
+  implied_groups:
+  - - link
+    - documents_user
+
+# Admins get the manager role.
+- data_type: Group
+  identifier: core_admin
+  description: "Full system administrator: configures all settings, reference data, mail, sequences, modules, views, security and multi-company."
+  implied_groups:
+  - - link
+    - documents_manager
+
+# === Model access ===
+# Document
+- data_type: ModelAccess
+  name: Document User Access
+  identifier: document_user_access
+  model: Document
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: documents_user
+- data_type: ModelAccess
+  name: Document Manager Access
+  identifier: document_manager_access
+  model: Document
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: documents_manager
+
+# DocumentVersion (append-only — users read/create, never edit; managers delete)
+- data_type: ModelAccess
+  name: Document Version User Access
+  identifier: document_version_user_access
+  model: DocumentVersion
+  read_perm: true
+  write_perm: false
+  create_perm: true
+  delete_perm: false
+  group: documents_user
+- data_type: ModelAccess
+  name: Document Version Manager Access
+  identifier: document_version_manager_access
+  model: DocumentVersion
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: documents_manager
+
+# DocumentFolder
+- data_type: ModelAccess
+  name: Document Folder User Access
+  identifier: document_folder_user_access
+  model: DocumentFolder
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: documents_user
+- data_type: ModelAccess
+  name: Document Folder Manager Access
+  identifier: document_folder_manager_access
+  model: DocumentFolder
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: documents_manager
+
+# DocumentTag
+- data_type: ModelAccess
+  name: Document Tag User Access
+  identifier: document_tag_user_access
+  model: DocumentTag
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: documents_user
+- data_type: ModelAccess
+  name: Document Tag Manager Access
+  identifier: document_tag_manager_access
+  model: DocumentTag
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: documents_manager
+
+# DocumentTagCategory (facets — users read, managers curate)
+- data_type: ModelAccess
+  name: Document Tag Category User Access
+  identifier: document_tag_category_user_access
+  model: DocumentTagCategory
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: documents_user
+- data_type: ModelAccess
+  name: Document Tag Category Manager Access
+  identifier: document_tag_category_manager_access
+  model: DocumentTagCategory
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: documents_manager
+
+# === Record rules: enforce folder-level `access_groups` confidentiality ===
+# A folder with `access_groups` set is restricted to those groups (empty = every Documents
+# user). This was documented but never enforced — the ACL above grants read on ALL documents.
+# These rules make the restriction real: a Documents User sees a document/folder only when it
+# is unrestricted, shares one of the user's groups, or they own it. Documents Managers (who
+# administer the DMS) see everything. `gids` = the user's group ids. Company isolation still
+# applies automatically on top of this.
+- data_type: RecordRule
+  name: 'Documents: folder access_groups (user)'
+  identifier: document_folder_reach_user_rule
+  model: Document
+  groups:
+  - - set
+    - - documents_user
+  rule: (Q(folder__isnull=True) | Q(folder__is_restricted=False) | Q(folder__access_groups__id__in=gids) | Q(owner__id__eq=uid))
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+- data_type: RecordRule
+  name: 'Documents: manager sees all'
+  identifier: document_manager_all_rule
+  model: Document
+  groups:
+  - - set
+    - - documents_manager
+  rule: (Q(id__gte=0))
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+- data_type: RecordRule
+  name: 'Folders: access_groups (user)'
+  identifier: document_folder_self_reach_user_rule
+  model: DocumentFolder
+  groups:
+  - - set
+    - - documents_user
+  rule: (Q(is_restricted=False) | Q(access_groups__id__in=gids) | Q(owner__id__eq=uid))
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+- data_type: RecordRule
+  name: 'Folders: manager sees all'
+  identifier: document_folder_manager_all_rule
+  model: DocumentFolder
+  groups:
+  - - set
+    - - documents_manager
+  rule: (Q(id__gte=0))
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+
+# === Portal: Shared Folders ===
+# A portal contact reads the folders shared with them (`portal_contact`) — or with anyone at
+# their company, the commercial-entity scope every portal document uses — and nothing else.
+# Read only: uploads go through the access-checked portal route, and a portal user has no
+# access to Document itself (the folder page reads a shared folder's files for them), so the
+# generic data API exposes no document to a customer.
+- data_type: ModelAccess
+  name: Document Folder (Portal)
+  identifier: document_folder_portal_access
+  model: DocumentFolder
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: core_portal
+- data_type: RecordRule
+  name: 'Folders: shared with the portal contact'
+  identifier: document_folder_portal_rule
+  model: DocumentFolder
+  groups:
+  - - set
+    - - core_portal
+  rule: (Q(portal_contact__user__id__eq=uid) | Q(portal_contact__contacts__user__id__eq=uid) | Q(portal_contact__parent__contacts__user__id__eq=uid))
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false

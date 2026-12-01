@@ -1,3 +1,5 @@
+# Copyright (C) 2026 Fullfinity Inc. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 from fullfinity.engine.base import *
 from datetime import datetime
 
@@ -29,6 +31,8 @@ class ApprovalEntry(Model):
         related_name="approval_entries",
         on_delete="SET NULL",
         description="Approver",
+        filter="Q(groups__identifier='core_internal')",
+        searchable=True,
     )
     action = Selection(
         choices=["Approved", "Rejected"],
@@ -38,13 +42,14 @@ class ApprovalEntry(Model):
     )
     comments = Text(description="Comments")
     action_date = Datetime(
-        default=lambda self: datetime.now(),
+        default=lambda self: utc_now(),
         description="Action Date",
     )
 
     async def get_display_name(self) -> str:
-        if self.approver:
-            await self.fetch_related("approver")
-            self.display_name = f"{self.action} by {self.approver.name}"
-        else:
-            self.display_name = f"{self.action}"
+        await self.fetch_related("approver")
+        for record in self:
+            if record.approver:
+                record.display_name = f"{record.action} by {record.approver.name}"
+            else:
+                record.display_name = f"{record.action}"

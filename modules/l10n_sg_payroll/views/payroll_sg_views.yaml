@@ -1,0 +1,139 @@
+# What CPF needs on the employee, which wages a component is, and what a payslip subjected.
+- data_type: UiView
+  name: employee_form_view_sg_payroll
+  identifier: employee_form_view_sg_payroll
+  inherited_view: employee_form_view
+  type: Form
+  model: Employee
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: emergency_sensitive
+        field: social_insurance_date
+      position: after
+      value:
+        type: field
+        name: sg_pr_date
+        properties: {groups: [hr_manager]}
+    - action: add
+      target:
+        anchor: emergency_sensitive
+        field: sg_pr_date
+      position: after
+      value:
+        type: field
+        name: sg_pr_rates
+        properties: {groups: [hr_manager], visible: Q(sg_pr_date__isnull=False)}
+    - action: add
+      target:
+        anchor: emergency_sensitive
+        field: sg_pr_rates
+      position: after
+      value:
+        type: field
+        name: sg_shg_fund
+        properties: {groups: [hr_manager]}
+
+- data_type: UiView
+  name: salary_component_list_view_sg_payroll
+  identifier: salary_component_list_view_sg_payroll
+  inherited_view: salary_component_list_view
+  type: List
+  model: SalaryComponent
+  arch:
+    operations:
+    - action: add
+      target:
+        field: bracket_table
+      position: after
+      value:
+        type: field
+        name: cpf_wage_class
+
+- data_type: UiView
+  name: payslip_form_view_sg_payroll
+  identifier: payslip_form_view_sg_payroll
+  inherited_view: payslip_form_view
+  type: Form
+  model: Payslip
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: computed_basis
+      position: inside
+      value:
+        type: row
+        properties: {visible: Q(cpf_ordinary_wages__gt=0) | Q(cpf_additional_paid__gt=0)}
+        content:
+        - type: column
+          span: 3
+          content:
+          - type: field
+            name: cpf_ordinary_wages
+        - type: column
+          span: 3
+          content:
+          - type: field
+            name: cpf_additional_wages
+        - type: column
+          span: 3
+          content:
+          - type: field
+            name: cpf_additional_paid
+
+- data_type: UiView
+  name: payslip_run_form_view_cpf
+  identifier: payslip_run_form_view_cpf
+  inherited_view: payslip_run_form_view
+  type: Form
+  model: PayslipRun
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: action_mark_paid
+      position: after
+      value:
+        type: actionButton
+        anchor: action_cpf_file
+        properties:
+          label: Generate CPF File
+          icon: FileDown
+          method: action_cpf_file
+          visible: Q(state='Locked')
+
+- data_type: UiView
+  name: configuration_form_view_cpf
+  identifier: configuration_form_view_cpf
+  inherited_view: configuration_form_view
+  type: Form
+  model: Configuration
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: payroll_setup
+      position: before
+      value:
+        type: settingsPanel
+        anchor: payroll_cpf
+        properties:
+          title: CPF Submission
+        content:
+        - type: settingsRow
+          properties: {label: UEN, description: The company's Unique Entity Number as registered with CPF Board}
+          content:
+          - type: field
+            name: sg_cpf_uen
+        - type: settingsRow
+          properties: {label: Payment Type, description: The payment type of the CPF Submission Number}
+          content:
+          - type: field
+            name: sg_cpf_payment_type
+        - type: settingsRow
+          properties: {label: Serial Number, description: The serial number of the CPF Submission Number}
+          content:
+          - type: field
+            name: sg_cpf_serial

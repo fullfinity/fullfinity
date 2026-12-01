@@ -1,0 +1,41 @@
+# schema_changes.yaml — this module's append-only, ordered ledger of sanctioned
+# breaking schema changes. Appended by `fullfinity-server resolve`. DO NOT
+# reorder entries or reuse/edit ids — ids are the replay clock, monotonic within this
+# module. Replayed by `-u all` against each DB's per-module high-water mark.
+changes:
+- id: 1
+  module: pos_promotions
+  model: PosSale
+  action: rename
+  from: coupon
+  to: promotion
+- id: 2
+  module: pos_promotions
+  model: PosTender
+  action: rename
+  from: coupon
+  to: gift_card
+- id: 3
+  module: pos_promotions
+  model: PosSaleLine
+  action: complex
+  field: gift_card
+  hook: fullfinity.modules.promotions.migrations:split_coupons_into_promotions_and_gift_cards
+  fixture: fullfinity/modules/promotions/tests/test_schema_replay.py
+- id: 4
+  module: pos_promotions
+  model: PosRegister
+  action: delete
+  field: loyalty_program
+- id: 5
+  module: pos_promotions
+  model: null
+  action: data
+  hook: fullfinity.modules.pos_promotions.migrations:provision_promotion_tenders
+  fixture: fullfinity/modules/pos_promotions/tests/test_promotion_tenders.py
+- id: 6
+  module: pos_promotions
+  model: null
+  action: data
+  hook: fullfinity.modules.pos_promotions.migrations:backfill_register_sold_gift_cards
+  fixture: fullfinity/modules/pos_promotions/tests/test_promotion_tenders.py

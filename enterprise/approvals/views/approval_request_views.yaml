@@ -24,8 +24,6 @@
         widget: Text
     - type: field
       name: requestor
-      properties:
-        widget: DataCombo
     - type: field
       name: state
       properties:
@@ -42,8 +40,7 @@
   type: Kanban
   model: ApprovalRequest
   arch:
-  - group_by: state
-    type: row
+  - type: row
     content:
     - type: column
       span: 12
@@ -117,75 +114,57 @@
   type: Form
   model: ApprovalRequest
   arch:
-  - type: field
-    name: can_current_user_approve
-    properties:
-      visible: false
-  - type: field
-    name: can_current_user_cancel
-    properties:
-      visible: false
   - type: actionButton
+    anchor: action_approve
     properties:
-      label: Approve
       icon: Check
-      variant: primary
       method: action_approve
       visible: "Q(can_current_user_approve=True)"
+      primary: true
+      hint: Click on Approve to record your sign-off and advance the request to the next approval level.
   - type: actionButton
+    anchor: action_reject
     properties:
-      label: Reject
       icon: X
-      variant: danger
       method: action_reject
       visible: "Q(can_current_user_approve=True)"
+      hint: Click on Reject to turn down the request and notify the requestor that it will go no further.
   - type: actionButton
+    anchor: action_cancel
     properties:
-      label: Cancel
       icon: Ban
-      variant: secondary
       method: action_cancel
       visible: "Q(can_current_user_cancel=True)"
+      hint: Click on Cancel to withdraw this pending request when it is no longer needed.
   - type: actionButton
+    anchor: action_reset
     properties:
-      label: Reset
       icon: RotateCcw
-      variant: secondary
       method: action_reset
       visible: "Q(state__in=['Rejected', 'Cancelled'])"
+      primary: true
+      hint: Click on Reset to return this closed request to the first level for a fresh review.
       groups:
       - approvals_admin
   - type: actionButton
+    anchor: action_view_record
     properties:
-      label: View Record
       icon: ExternalLink
-      variant: secondary
       method: action_view_record
+      hint: Click on View Record to open the source record this approval is about.
   - type: statusbar
     name: state
     properties:
-      widget: StatusBar
       colors:
         Pending: orange
         Approved: green
         Rejected: red
         Cancelled: gray
-  - type: row
+  - type: propertiesPanel
     content:
     - type: column
-      span: 8
-      content:
-      - type: field
-        name: record_name
-        properties:
-          widget: Text
-          size: lg
-          fw: "600"
-  - type: row
-    content:
-    - type: column
-      span: 6
       title: Request
+      anchor: request
       content:
       - type: field
         name: model
@@ -195,19 +174,26 @@
       - type: field
         name: rule
         properties:
-          widget: DataCombo
           readonly: true
     - type: column
-      span: 6
       title: Requestor
+      anchor: requestor
       content:
       - type: field
         name: requestor
         properties:
-          widget: DataCombo
           readonly: true
+  - type: field
+    name: can_current_user_approve
+    properties:
+      visible: false
+  - type: field
+    name: can_current_user_cancel
+    properties:
+      visible: false
   - type: fieldset
     title: Current Status
+    anchor: current_status
     properties:
       visible: "Q(state='Pending')"
     content:
@@ -227,15 +213,18 @@
           name: approvers_display
           properties:
             widget: Text
-  - type: accordion
-    title: Approval History
-    defaultOpen: true
+  - type: row
     content:
-    - type: field
-      name: entries
-      properties:
-        widget: List
-        editable: false
+    - type: column
+      span: 12
+      title: Approval History
+      anchor: approval_history
+      content:
+      - type: field
+        name: entries
+        properties:
+          editable: false
+          opensRecord: false
 
 - data_type: UiView
   name: approval_entry_list_view
@@ -255,8 +244,6 @@
         widget: Text
     - type: field
       name: approver
-      properties:
-        widget: Text
     - type: field
       name: action
       properties:

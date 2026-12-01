@@ -1,25 +1,42 @@
-<div class="portal-list-header">
+<div data-anchor="portal_list_header" class="portal-list-header">
   <h1 class="portal-title"><i class="bi {{ current_template.icon or 'bi-file-text' }}" style="opacity: 0.5; margin-right: 0.5rem;"></i>{{ current_template.name }}</h1>
-  <div class="portal-list-search">
-    <form method="GET" action="/portal/{{ current_template.identifier }}" class="portal-search-form">
-      <input type="hidden" name="sort" value="{{ sort_by }}">
-      <input type="hidden" name="dir" value="{{ sort_dir }}">
-      <div class="portal-search-input-wrap">
-        <i class="bi bi-search"></i>
-        <input type="text" name="search" value="{{ search }}" placeholder="Search..." class="portal-search-input">
-        {% if search %}
-        <a href="/portal/{{ current_template.identifier }}" class="portal-search-clear"><i class="bi bi-x"></i></a>
-        {% endif %}
-      </div>
-    </form>
+  <div data-anchor="portal_list_tools" class="portal-list-tools">
+    <div data-anchor="portal_list_search" class="portal-list-search">
+      <form method="GET" action="/portal/{{ current_template.identifier }}" class="portal-search-form">
+        <input type="hidden" name="sort" value="{{ sort_by }}">
+        <input type="hidden" name="dir" value="{{ sort_dir }}">
+        <div data-anchor="portal_search_input_wrap" class="portal-search-input-wrap">
+          <i class="bi bi-search"></i>
+          <input type="text" name="search" value="{{ search }}" placeholder="{{ t('Search...') }}" class="portal-search-input">
+          {% if search %}
+          <a data-anchor="portal_search_clear" href="/portal/{{ current_template.identifier }}" class="portal-search-clear" aria-label="{{ t('Clear search') }}"><i class="bi bi-x" aria-hidden="true"></i></a>
+          {% endif %}
+        </div>
+      </form>
+    </div>
+    {# Document types the customer RAISES rather than receives (support requests) declare a
+       create_url; everything else is read-only in the portal and shows no button. #}
+    {% if current_template.create_url %}
+    <a href="{{ current_template.create_url }}" class="portal-btn portal-btn-primary">
+      <i class="bi bi-plus-lg"></i> {{ current_template.create_label or t('New') }}
+    </a>
+    {# A type this customer may not raise says why, where the button would have been. #}
+    {% elif current_template.create_refusal %}
+    <p class="portal-raise-refusal">{{ current_template.create_refusal }}</p>
+    {% endif %}
   </div>
 </div>
 
 {% if records %}
-<div class="portal-list-card">
-  <table class="portal-table">
-    <thead>
-      <tr>
+<div data-anchor="portal_list_card" class="portal-list-card">
+  {# The table scrolls INSIDE the card. Without this it had nowhere to go: the card is
+     `overflow: hidden`, so on a phone the columns compressed until a subject broke one word
+     per line and the last column was clipped off with no way to reach it. The detail page's
+     items table has had this wrapper all along; the list never got one. #}
+  <div data-anchor="portal_table_scroll" class="portal-table-scroll">
+  <table data-anchor="portal_table" class="portal-table">
+    <thead data-anchor="portal_thead">
+      <tr data-anchor="portal_tr">
         {% if view_data and view_data.columns %}
           {% for col in view_data.columns %}
           {% set is_sortable = col.name in ['name', 'date', 'state', 'total', 'number', 'created_date'] %}
@@ -37,40 +54,47 @@
           </th>
           {% endfor %}
         {% else %}
-          <th>Name</th>
-          <th>Date</th>
-          <th>Status</th>
+          <th>{{ t('Name') }}</th>
+          <th>{{ t('Date') }}</th>
+          <th>{{ t('Status') }}</th>
         {% endif %}
-        <th style="width: 100px;"></th>
+        <th data-anchor="portal_th" style="width: 100px;"></th>
       </tr>
     </thead>
-    <tbody>
+    <tbody data-anchor="portal_tbody">
       {% if view_data and view_data.rows %}
         {% for row in view_data.rows %}
-        <tr>
+        <tr data-anchor="portal_tr_2">
           {% for col in view_data.columns %}
-          <td class="{% if col.widget in ['Monetary', 'Number'] %}text-end{% endif %}">
+          <td data-label="{{ col.label }}" class="{% if col.widget in ['Monetary', 'Number'] %}text-end{% endif %}">
             {% set value = row.cells[col.name] %}
             {% if col.widget == 'Badge' %}
-              {{ status_badge(value) if value else '-' }}
+              {{ badge(value, (col.properties or {}).get('colors', {})) }}
             {% elif col.widget == 'Monetary' %}
               {{ currency_value(value, row.record.currency) if value else '-' }}
-            {% elif col.widget == 'Date' and value %}
-              {{ value.strftime('%b %d, %Y') }}
             {% elif value is not none %}
               {% if col.name == view_data.columns[0].name %}
-              <a href="/portal/{{ current_template.identifier }}/{{ row.id }}">
+              <a data-anchor="portal_a" href="/portal/{{ current_template.identifier }}/{{ row.id }}">
                 <strong>{{ value }}</strong>
               </a>
               {% else %}
-              {{ value }}
+              {# The SAME formatter the detail page and its line tables use — precision
+                 (the row's unit rounding, or the view's `precision:`), the model's unit
+                 or the view's `suffix:`, and dates in the reader's locale and zone. This
+                 cell used to format numbers and dates itself and drifted four ways: a
+                 date was an English `strftime` whatever the reader's language, the unit
+                 lost its space ("1Unit"), a column with no unit printed Jinja's "None"
+                 after its value ("KitNone"), and a view's static `suffix`/`precision`
+                 were never read here at all. #}
+              {%- set cell = {'value': value, 'widget': col.widget, 'properties': col.properties, 'field_type': col.field_type, 'precision': row.precisions.get(col.name), 'suffix': row.suffixes.get(col.name, '')} -%}
+              {{- portal_value(cell, row.record) -}}
               {% endif %}
             {% else %}-{% endif %}
           </td>
           {% endfor %}
-          <td class="text-end">
+          <td data-anchor="portal_cell_action" class="text-end portal-cell-action">
             <a href="/portal/{{ current_template.identifier }}/{{ row.id }}" class="portal-view-btn">
-              View <i class="bi bi-arrow-right"></i>
+              {{ t('View') }} <i class="bi bi-arrow-right"></i>
             </a>
           </td>
         </tr>
@@ -78,17 +102,17 @@
       {% else %}
         {# Fallback for views without view_data #}
         {% for record in records %}
-        <tr>
-          <td>
+        <tr data-anchor="portal_tr_3">
+          <td data-anchor="portal_td">
             <a href="/portal/{{ current_template.identifier }}/{{ record.id }}">
-              {{ record.name or record.number or ('Document #' ~ record.id) }}
+              {{ record.name or record.number or t('Document #{id}', id=record.id) }}
             </a>
           </td>
-          <td>{{ record.date.strftime('%b %d, %Y') if record.date else '-' }}</td>
-          <td>{{ status_badge(record.state) if record.state else '-' }}</td>
-          <td class="text-end">
+          <td data-label="{{ t('Date') }}">{{ record.date | portal_datetime('Date') }}</td>
+          <td data-label="{{ t('Status') }}">{{ badge(record.state) }}</td>
+          <td data-anchor="portal_cell_action_2" class="text-end portal-cell-action">
             <a href="/portal/{{ current_template.identifier }}/{{ record.id }}" class="portal-view-btn">
-              View <i class="bi bi-arrow-right"></i>
+              {{ t('View') }} <i class="bi bi-arrow-right"></i>
             </a>
           </td>
         </tr>
@@ -96,36 +120,37 @@
       {% endif %}
     </tbody>
   </table>
+  </div>
 </div>
 
 {# Pagination #}
 {% if total_pages > 1 %}
-<div class="portal-pagination">
+<div data-anchor="portal_pagination" class="portal-pagination">
   <div class="portal-pagination-info">
-    Showing {{ (page - 1) * per_page + 1 }}-{{ [page * per_page, total_count]|min }} of {{ total_count }}
+    {{ t('Showing {start}-{end} of {total}', start=(page - 1) * per_page + 1, end=[page * per_page, total_count]|min, total=total_count) }}
   </div>
-  <div class="portal-pagination-controls">
+  <div data-anchor="portal_pagination_controls" class="portal-pagination-controls">
     {% if page > 1 %}
     <a href="?search={{ search }}&sort={{ sort_by }}&dir={{ sort_dir }}&page={{ page - 1 }}" class="portal-btn portal-btn-secondary portal-btn-sm">
-      <i class="bi bi-chevron-left"></i> Previous
+      <i class="bi bi-chevron-left"></i> {{ t('Previous') }}
     </a>
     {% endif %}
 
-    <div class="portal-pagination-pages">
+    <div data-anchor="portal_pagination_pages" class="portal-pagination-pages">
       {% for p in range(1, total_pages + 1) %}
         {% if p == page %}
         <span class="portal-pagination-page active">{{ p }}</span>
         {% elif p == 1 or p == total_pages or (p >= page - 2 and p <= page + 2) %}
         <a href="?search={{ search }}&sort={{ sort_by }}&dir={{ sort_dir }}&page={{ p }}" class="portal-pagination-page">{{ p }}</a>
         {% elif p == page - 3 or p == page + 3 %}
-        <span class="portal-pagination-ellipsis">...</span>
+        <span data-anchor="portal_pagination_ellipsis" class="portal-pagination-ellipsis">...</span>
         {% endif %}
       {% endfor %}
     </div>
 
     {% if page < total_pages %}
     <a href="?search={{ search }}&sort={{ sort_by }}&dir={{ sort_dir }}&page={{ page + 1 }}" class="portal-btn portal-btn-secondary portal-btn-sm">
-      Next <i class="bi bi-chevron-right"></i>
+      {{ t('Next') }} <i class="bi bi-chevron-right"></i>
     </a>
     {% endif %}
   </div>
@@ -133,24 +158,39 @@
 {% endif %}
 
 {% else %}
-<div class="portal-card">
-  <div class="portal-empty">
+<div data-anchor="portal_card" class="portal-card portal-card-flush">
+  <div data-anchor="portal_empty" class="portal-empty">
     <i class="bi {{ current_template.icon or 'bi-inbox' }} portal-empty-icon"></i>
     {% if search %}
-    <h3 class="portal-empty-title">No results found</h3>
-    <p class="portal-empty-text">No {{ current_template.name|lower }} matching "{{ search }}"</p>
-    <a href="/portal/{{ current_template.identifier }}" class="portal-btn portal-btn-secondary">Clear search</a>
+    <h3 class="portal-empty-title">{{ t('No results found') }}</h3>
+    <p class="portal-empty-text">{{ t('No {type} matching "{query}"', type=current_template.name|lower, query=search) }}</p>
+    <a href="/portal/{{ current_template.identifier }}" class="portal-btn portal-btn-secondary">{{ t('Clear search') }}</a>
     {% else %}
-    <h3 class="portal-empty-title">No {{ current_template.name }}</h3>
-    <p class="portal-empty-text">You don't have any {{ current_template.name|lower }} yet.</p>
+    <h3 class="portal-empty-title">{{ t('No {type}', type=current_template.name) }}</h3>
+    <p class="portal-empty-text">{{ t("You don't have any {type} yet.", type=current_template.name|lower) }}</p>
+    {# Zero records is the state a first-time customer is in, so for a type they can raise
+       this empty state IS the entry point — not a dead end with the button scrolled off
+       above it. #}
+    {% if current_template.create_url %}
+    {# mt-3 rather than a rule in the stylesheet below: .portal-empty-text has no bottom
+       margin, and that <style> block is emitted on EVERY list page — a selector naming
+       .portal-empty in it would put that string into pages that rendered rows. #}
+    <a href="{{ current_template.create_url }}" class="portal-btn portal-btn-primary mt-3">
+      <i class="bi bi-plus-lg"></i> {{ current_template.create_label or t('New') }}
+    </a>
+    {% elif current_template.create_refusal %}
+    <p class="portal-raise-refusal mt-3">{{ current_template.create_refusal }}</p>
+    {% endif %}
     {% endif %}
   </div>
 </div>
 {% endif %}
 
-<style>
+<style data-anchor="portal_list_header_2">
   .portal-list-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; flex-wrap: wrap; gap: 1rem; }
   .portal-title { margin: 0; font-size: 1.25rem; font-weight: 600; color: var(--portal-heading); }
+  .portal-list-tools { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+  .portal-raise-refusal { margin: 0; font-size: 0.875rem; color: var(--portal-text-muted); max-width: 32rem; }
 
   /* Search */
   .portal-search-form { margin: 0; }
@@ -175,7 +215,7 @@
   .portal-pagination-controls { display: flex; align-items: center; gap: 0.5rem; }
   .portal-pagination-pages { display: flex; align-items: center; gap: 0.25rem; }
   .portal-pagination-page { display: inline-flex; align-items: center; justify-content: center; min-width: 2rem; height: 2rem; padding: 0 0.5rem; font-size: 0.8125rem; color: var(--portal-text); text-decoration: none; border-radius: 4px; }
-  .portal-pagination-page:hover { background: var(--portal-background); }
+  .portal-pagination-page:hover { background: var(--theme-background); }
   .portal-pagination-page.active { background: var(--portal-accent); color: white; font-weight: 600; }
   .portal-pagination-ellipsis { color: var(--portal-text-muted); padding: 0 0.25rem; }
 </style>

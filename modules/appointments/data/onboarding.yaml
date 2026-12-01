@@ -1,0 +1,47 @@
+# Getting Started onboarding for Appointments — from no services to bookings landing on your calendar.
+# Nothing is seeded, so the journey starts by defining what people can book. Each step self-ticks.
+- data_type: OnboardingStep
+  identifier: onboarding_appointments_first_type
+  apply_once: true
+  title: Create a bookable service
+  description: Define a service with its duration and availability so people have something to book.
+  icon: CalendarPlus
+  app: appointments_root_menu
+  action: appointment_type_action
+  sequence: 10
+  check_model: AppointmentType
+
+- data_type: OnboardingStep
+  identifier: onboarding_appointments_publish
+  apply_once: true
+  title: Publish your booking page
+  description: Make a service public so customers can pick a slot from your online booking page.
+  icon: Globe
+  app: appointments_root_menu
+  action: appointment_type_action
+  sequence: 20
+  check_model: AppointmentType
+  check_filter: Q(published=True)
+
+- data_type: OnboardingStep
+  identifier: onboarding_appointments_first_booking
+  apply_once: true
+  title: Take your first booking
+  description: Book an appointment to see how a slot gets held on the calendar.
+  icon: CalendarCheck
+  app: appointments_root_menu
+  action: appointment_action
+  sequence: 30
+  check_model: Appointment
+
+- data_type: OnboardingStep
+  identifier: onboarding_appointments_confirm
+  apply_once: true
+  title: Confirm a booking
+  description: Confirm an appointment to lock the slot and create its calendar meeting.
+  icon: CircleCheck
+  app: appointments_root_menu
+  action: appointment_action
+  sequence: 40
+  check_model: Appointment
+  check_filter: Q(state="Confirmed")

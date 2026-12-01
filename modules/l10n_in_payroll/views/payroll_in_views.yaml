@@ -1,0 +1,112 @@
+# What India's rules and returns need on the employee, how a component counts, and what a
+# payslip taxed and charged.
+- data_type: UiView
+  name: employee_form_view_in_payroll
+  identifier: employee_form_view_in_payroll
+  inherited_view: employee_form_view
+  type: Form
+  model: Employee
+  arch:
+    operations:
+    - action: add
+      target: {anchor: emergency_sensitive, field: social_insurance_date}
+      position: after
+      value: {type: field, name: in_uan, properties: {groups: [hr_manager]}}
+    - action: add
+      target: {anchor: emergency_sensitive, field: in_uan}
+      position: after
+      value: {type: field, name: in_pan, properties: {groups: [hr_manager]}}
+    - action: add
+      target: {anchor: emergency_sensitive, field: in_pan}
+      position: after
+      value: {type: field, name: in_esi_number, properties: {groups: [hr_manager]}}
+    - action: add
+      target: {anchor: emergency_sensitive, field: in_esi_number}
+      position: after
+      value: {type: field, name: in_old_tax_regime, properties: {groups: [hr_manager]}}
+    - action: add
+      target: {anchor: emergency_sensitive, field: in_old_tax_regime}
+      position: after
+      value: {type: field, name: in_eps_member, properties: {groups: [hr_manager]}}
+    - action: add
+      target: {anchor: emergency_sensitive, field: in_eps_member}
+      position: after
+      value: {type: field, name: in_pf_full_wages, properties: {groups: [hr_manager]}}
+
+- data_type: UiView
+  name: salary_component_list_view_in_payroll
+  identifier: salary_component_list_view_in_payroll
+  inherited_view: salary_component_list_view
+  type: List
+  model: SalaryComponent
+  arch:
+    operations:
+    - action: add
+      target: {field: bracket_table}
+      position: after
+      value: {type: field, name: in_pf_wage}
+    - action: add
+      target: {field: in_pf_wage}
+      position: after
+      value: {type: field, name: in_one_off}
+
+- data_type: UiView
+  name: payslip_form_view_in_payroll
+  identifier: payslip_form_view_in_payroll
+  inherited_view: payslip_form_view
+  type: Form
+  model: Payslip
+  arch:
+    operations:
+    - action: add
+      target: {anchor: computed_basis}
+      position: inside
+      value:
+        type: row
+        properties: {visible: Q(in_taxable_salary__gt=0)}
+        content:
+        - type: column
+          span: 3
+          content:
+          - {type: field, name: in_taxable_salary}
+        - type: column
+          span: 3
+          content:
+          - {type: field, name: in_epf_wages}
+        - type: column
+          span: 3
+          content:
+          - {type: field, name: in_eps_wages}
+        - type: column
+          span: 3
+          content:
+          - {type: field, name: in_professional_tax}
+    - action: add
+      target: {anchor: computed_basis}
+      position: inside
+      value: {type: field, name: in_pt_not_calculated, properties: {visible: false}}
+    - action: add
+      target: {anchor: computed_basis}
+      position: inside
+      value:
+        type: alert
+        properties:
+          visible: Q(in_pt_not_calculated=True)
+          color: orange
+          text: Professional tax is not calculated for this company's state. Add it as a payslip input if it applies.
+
+- data_type: UiView
+  name: payslip_run_form_view_ecr
+  identifier: payslip_run_form_view_ecr
+  inherited_view: payslip_run_form_view
+  type: Form
+  model: PayslipRun
+  arch:
+    operations:
+    - action: add
+      target: {anchor: action_mark_paid}
+      position: after
+      value:
+        type: actionButton
+        anchor: action_ecr_file
+        properties: {label: Generate ECR File, icon: FileDown, method: action_ecr_file, visible: Q(state='Locked')}

@@ -1,0 +1,76 @@
+- data_type: UiView
+  name: sg_input_tax_apportionment_wizard_form_view
+  identifier: sg_input_tax_apportionment_wizard_form_view
+  type: Form
+  model: SgInputTaxApportionmentWizard
+  arch:
+  - type: actionButton
+    anchor: action_sg_apportion_input_tax
+    properties:
+      icon: Scale
+      method: action_sg_apportion_input_tax
+      label: Apportion Input Tax
+      hint: Click on Apportion Input Tax to book the input tax of these dates that may not be claimed, for a business that also makes exempt supplies — for a quarter, or the whole longer period to make its annual adjustment.
+      primary: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: date_from
+        properties:
+          required: true
+      - type: field
+        name: date_to
+        properties:
+          required: true
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: company
+        properties:
+          required: true
+- data_type: WindowAction
+  name: Apportion Input Tax
+  identifier: sg_input_tax_apportionment_wizard_action
+  model: SgInputTaxApportionmentWizard
+  help_icon: Scale
+  help_message: >-
+    For a business that also makes exempt supplies: work out, under IRAS's partial exemption
+    rules, how much input tax may be claimed, and book the rest out of Box 7.
+  modes: Form
+  views:
+  - - set
+    - - sg_input_tax_apportionment_wizard_form_view
+- data_type: UiMenu
+  name: Apportion Input Tax
+  identifier: sg_input_tax_apportionment_menu
+  parent: invoicing_reports_menu
+  action: sg_input_tax_apportionment_wizard_action
+  sequence: 66
+- data_type: UiView
+  name: configuration_form_view_l10n_sg
+  identifier: configuration_form_view_l10n_sg
+  inherited_view: configuration_form_view
+  model: Configuration
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: invoicing_features
+      position: before
+      value:
+        type: settingsPanel
+        anchor: sg_gst
+        properties:
+          title: Singapore GST
+        content:
+        - type: settingsRow
+          properties:
+            label: Partial Exemption Business Type
+            description: A bank, finance company, insurer, moneylender, pawnbroker or similar business in regulation 34 may not claim input tax for its regulation 33 exempt supplies — read by Apportion Input Tax
+          content:
+          - type: field
+            name: sg_partial_exemption_business

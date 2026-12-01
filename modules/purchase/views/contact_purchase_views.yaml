@@ -1,0 +1,24 @@
+# Purchase's contribution to the contact form: the vendor's price list, beside their bills.
+# It opens Purchase from Contacts, so it names Purchase's group — its count is fetched for
+# every reader otherwise.
+- data_type: UiView
+  name: contact_form_view_purchase
+  identifier: contact_form_view_purchase
+  inherited_view: contact_form_view
+  model: Contact
+  arch:
+    operations:
+    - action: add
+      target:
+        linkButton: total_billed
+      position: after
+      value:
+        type: linkButton
+        name: vendor_price_count
+        properties:
+          label: Vendor Prices
+          icon: Tags
+          method: action_view_vendor_prices
+          groups:
+          - purchase_user_group
+          visible: Q(is_vendor=True) & Q(vendor_price_count__gt=0)

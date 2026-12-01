@@ -1,0 +1,166 @@
+- data_type: UiView
+  name: shipping_method_list_view
+  identifier: shipping_method_list_view
+  type: List
+  model: ShippingMethod
+  arch:
+  - reorderable: sequence
+    content:
+    - type: field
+      name: sequence
+      properties:
+        visible: false
+    - type: field
+      name: name
+      properties:
+        widget: Text
+        label: Name
+        fw: 600
+    - type: field
+      name: delivery_type
+      properties:
+        widget: Badge
+        label: Type
+        colors:
+          Fixed Price: blue
+          Based on Weight: teal
+          Based on Order Total: violet
+          Based on Quantity: orange
+          Free Shipping: green
+    - type: field
+      name: product
+      properties:
+        label: Product
+    - type: field
+      name: fixed_price
+      properties:
+        label: Price
+    - type: field
+      name: free_over
+- data_type: UiView
+  name: shipping_method_form_view
+  identifier: shipping_method_form_view
+  type: Form
+  model: ShippingMethod
+  arch:
+  - type: propertiesPanel
+    content:
+    - type: field
+      name: name
+      properties:
+        nolabel: true
+        size: xl
+        placeholder: Shipping Method Name
+    - type: column
+      title: Pricing
+      anchor: pricing
+      content:
+      - type: field
+        name: delivery_type
+        properties:
+          widget: Radio
+      - type: field
+        name: currency
+        properties:
+          visible: false
+      - type: field
+        name: fixed_price
+        properties:
+          visible: Q(delivery_type='Fixed Price')
+      - type: field
+        name: free_over
+        properties:
+          label: Free Shipping Over
+          hint: Orders above this amount get free shipping (0 = disabled)
+          visible: Q(delivery_type__neq='Free Shipping')
+    - type: column
+      title: Settings
+      anchor: settings
+      content:
+      - type: field
+        name: product
+        properties:
+          required: true
+      - type: field
+        name: company
+  - type: tabs
+    content:
+    - type: tab
+      title: Price Rules
+      anchor: price_rules
+      properties:
+        icon: Tags
+        visible: Q(delivery_type__in=['Based on Weight', 'Based on Order Total', 'Based on Quantity'])
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: price_rules
+            properties:
+              editable: true
+              create: true
+              view: shipping_price_rule_list_view
+    - type: tab
+      title: Availability
+      anchor: availability
+      properties:
+        icon: MapPin
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: countries
+            properties:
+              label: Available Countries
+              hint: Leave empty for all countries
+    - type: tab
+      title: Integration
+      anchor: integration
+      properties:
+        icon: Plug
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          title: Tracking
+          anchor: tracking
+          content:
+          - type: field
+            name: tracking_url_template
+            properties:
+              hint: Use {tracking_number} as placeholder
+- data_type: UiView
+  name: shipping_price_rule_list_view
+  identifier: shipping_price_rule_list_view
+  type: List
+  model: ShippingPriceRule
+  arch:
+  - editable: true
+    reorderable: sequence
+    content:
+    - type: field
+      name: sequence
+      properties:
+        visible: false
+    - type: field
+      name: price_type
+      properties:
+        widget: SelectCombo
+        label: Type
+    - type: field
+      name: min_value
+      properties:
+        label: Min Value
+    - type: field
+      name: max_value
+      properties:
+        label: Max Value
+    - type: field
+      name: price

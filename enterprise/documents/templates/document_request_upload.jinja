@@ -1,0 +1,40 @@
+{# The page a request email links to (/documents/request/<token>). An anonymous visitor: the
+   token is the authorisation, and it opens this one upload slot only. #}
+<style>
+  .doc-request {
+    max-width: 560px;
+    margin: 64px auto;
+    padding: 36px 28px;
+    background: var(--theme-surface, #fff);
+    border: 1px solid var(--theme-border, #e5e7eb);
+    border-radius: var(--theme-border_radius, 10px);
+    color: var(--theme-text, #111);
+  }
+  .doc-request h1 { font-size: 20px; margin: 0 0 8px; }
+  .doc-request p { margin: 0 0 16px; opacity: 0.85; }
+  .doc-request .doc-request-error { color: #b42318; opacity: 1; }
+  .doc-request input[type=file] { display: block; width: 100%; margin: 0 0 16px; }
+  .doc-request button {
+    padding: 10px 20px; border: 0; border-radius: var(--theme-border_radius, 6px);
+    background: var(--theme-primary, #111); color: var(--theme-background, #fff); cursor: pointer;
+  }
+</style>
+
+<div class="doc-request" data-anchor="doc_request_card">
+  {% if state == 'open' %}
+  <h1>{{ t('Upload: {document}', document=document_name) }}</h1>
+  <p>{% if requester_name and company_name %}{{ t('{requester} at {company} has asked you for this document.', requester=requester_name, company=company_name) }}{% elif company_name %}{{ t('{company} has asked you for this document.', company=company_name) }}{% else %}{{ t('You have been asked for this document.') }}{% endif %}</p>
+  {% if error %}<p class="doc-request-error" role="alert">{{ error }}</p>{% endif %}
+  <form method="POST" action="{{ upload_url }}" enctype="multipart/form-data">
+    <input type="file" name="file" required aria-label="{{ t('File') }}">
+    {% if max_upload_mb %}<p>{{ t('Files up to {limit} MB.', limit=max_upload_mb) }}</p>{% endif %}
+    <button type="submit">{{ t('Upload') }}</button>
+  </form>
+  {% elif state == 'received' %}
+  <h1>{{ t('Thank you') }}</h1>
+  <p>{{ t('{file} has been received.', file=file_name) }}</p>
+  {% else %}
+  <h1>{{ t('This link is no longer open') }}</h1>
+  <p>{{ t('The file may already have been received, or the request withdrawn. Please check with whoever sent it to you.') }}</p>
+  {% endif %}
+</div>

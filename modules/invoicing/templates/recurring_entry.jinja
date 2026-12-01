@@ -1,0 +1,182 @@
+<!-- Document Header -->
+{% set unit_singular = {'Days': 'day', 'Weeks': 'week', 'Months': 'month', 'Years': 'year'} %}
+{% set is_journal = (type == 'Journal Entry') %}
+{% if frequency and frequency == 1 %}
+{% set interval_label = 'per ' ~ (unit_singular[frequency_unit] if frequency_unit in unit_singular else (frequency_unit | lower)) %}
+{% set recurrence_summary = 'Every ' ~ (unit_singular[frequency_unit] if frequency_unit in unit_singular else (frequency_unit | lower)) %}
+{% else %}
+{% set interval_label = 'per ' ~ frequency ~ ' ' ~ (frequency_unit | lower) %}
+{% set recurrence_summary = 'Every ' ~ frequency ~ ' ' ~ (frequency_unit | lower) %}
+{% endif %}
+<div class="d-flex justify-content-between align-items-start mb-4" data-anchor="rec_header">
+  <div data-anchor="invoicing_div">
+    <h1 class="h1 mb-1">{{ t('Recurring Schedule') }}</h1>
+    <p class="h5 mb-0"># {{ name }}</p>
+    {% if name %}
+    <img data-anchor="invoicing_img" src="{{ name | barcode('code128') }}" style="height: 12mm; max-width: 55mm; object-fit: contain;" alt="{{ name }}" class="mt-2">
+    {% endif %}
+  </div>
+  <div data-anchor="invoicing_div_2" class="text-end">
+    <table style="margin-left: auto;" data-anchor="rec_meta">
+      {% if state %}
+      <tr data-anchor="invoicing_tr">
+        <td class="text-muted pe-3">{{ t('Status') }}:</td>
+        <td class="fw-semibold text-end">{{ state }}</td>
+      </tr>
+      {% endif %}
+      <tr data-anchor="invoicing_tr_2">
+        <td class="text-muted pe-3">{{ t('Cycle') }}:</td>
+        <td class="fw-semibold text-end">{{ recurrence_summary }}</td>
+      </tr>
+      {% if type %}
+      <tr data-anchor="invoicing_tr_3">
+        <td class="text-muted pe-3">{{ t('Document Type') }}:</td>
+        <td class="fw-semibold text-end">{{ type }}</td>
+      </tr>
+      {% endif %}
+    </table>
+  </div>
+</div>
+
+<!-- Contact -->
+{% if contact %}
+<div class="mb-3" data-anchor="rec_contact">
+  <h6 class="section-heading">{% if type in ['Vendor Bill', 'Debit Note'] %}{{ t('Vendor') }}{% else %}{{ t('Bill To') }}{% endif %}</h6>
+  <p class="fw-semibold mb-1">{{ contact.display_name }}</p>
+  {% if contact.street %}<p class="small mb-0">{{ contact.street }}</p>{% endif %}
+  {% if contact.city or contact.zip %}<p class="small mb-0">{{ contact.city }}{% if contact.city and contact.zip %}, {% endif %}{{ contact.zip }}</p>{% endif %}
+  {% if contact.country and contact.country.display_name %}<p class="small mb-0">{{ contact.country.display_name }}</p>{% endif %}
+  {% if contact.tax_number %}<p class="small mb-0 mt-2">{{ t('Tax ID') }}: {{ contact.tax_number }}</p>{% endif %}
+  {% if contact.email %}<p class="small text-muted mb-0">{{ contact.email }}</p>{% endif %}
+  {% if contact.phone %}<p class="small text-muted mb-0">{{ contact.phone }}</p>{% endif %}
+</div>
+{% endif %}
+
+<!-- Schedule -->
+<div class="mb-4 p-3" style="background: #f8f9fa; border: 1px solid #dee2e6; border-radius: 4px;" data-anchor="rec_schedule">
+  <h6 class="section-heading">{{ t('Schedule') }}</h6>
+  <table class="small" style="width: 100%; border-collapse: collapse;" data-anchor="rec_schedule_table">
+    <tr data-anchor="invoicing_tr_4">
+      <td data-anchor="invoicing_td" class="pb-2 pe-4" style="width: 25%;">
+        <div class="text-muted">{{ t('Frequency') }}</div>
+        <div class="fw-semibold">{{ recurrence_summary }}</div>
+      </td>
+      <td data-anchor="invoicing_td_2" class="pb-2 pe-4" style="width: 25%;">
+        <div class="text-muted">{{ t('Next Date') }}</div>
+        <div class="fw-semibold">{% if next_date %}{{ next_date | date }}{% else %}-{% endif %}</div>
+      </td>
+      <td data-anchor="invoicing_td_3" class="pb-2 pe-4" style="width: 25%;">
+        <div class="text-muted">{{ t('Start Date') }}</div>
+        <div class="fw-semibold">{% if start_date %}{{ start_date | date }}{% else %}-{% endif %}</div>
+      </td>
+      <td data-anchor="invoicing_td_4" class="pb-2" style="width: 25%;">
+        <div class="text-muted">{{ t('End Date') }}</div>
+        <div class="fw-semibold">{% if end_date %}{{ end_date | date }}{% else %}{{ t('No end date') }}{% endif %}</div>
+      </td>
+    </tr>
+    <tr data-anchor="invoicing_tr_5">
+      {% if payment_terms and payment_terms.display_name %}
+      <td data-anchor="invoicing_td_5" class="pt-2 pe-4">
+        <div class="text-muted">{{ t('Payment Terms') }}</div>
+        <div class="fw-semibold">{{ payment_terms.display_name }}</div>
+      </td>
+      {% endif %}
+      <td data-anchor="invoicing_td_6" class="pt-2 pe-4">
+        <div class="text-muted">{{ t('Entries Generated') }}</div>
+        <div class="fw-semibold">{{ entries_count or 0 }}</div>
+      </td>
+      {% if last_date %}
+      <td data-anchor="invoicing_td_7" class="pt-2 pe-4">
+        <div class="text-muted">{{ t('Last Generated') }}</div>
+        <div class="fw-semibold">{{ last_date | date }}</div>
+      </td>
+      {% endif %}
+    </tr>
+  </table>
+</div>
+
+<!-- Line Items -->
+{% if is_journal %}
+<table class="table table-striped" data-anchor="rec_journal_table">
+  <thead data-anchor="invoicing_thead">
+    <tr data-anchor="rec_journal_head">
+      <th style="width: 6%;" data-anchor="rec_col_jseq">#</th>
+      <th style="width: 44%;" data-anchor="rec_col_account">{{ t('Account') }}</th>
+      <th style="width: 26%;" data-anchor="rec_col_label">{{ t('Label') }}</th>
+      <th class="text-end" style="width: 12%;" data-anchor="rec_col_debit">{{ t('Debit') }}</th>
+      <th class="text-end" style="width: 12%;" data-anchor="rec_col_credit">{{ t('Credit') }}</th>
+    </tr>
+  </thead>
+  <tbody data-anchor="rec_journal_body">
+    {% if lines %}
+    {% for line in lines %}
+    <tr data-anchor="invoicing_tr_6">
+      <td class="text-center">{{ loop.index }}</td>
+      <td class="fw-semibold">{% if line.account and line.account.display_name %}{{ line.account.display_name }}{% else %}-{% endif %}</td>
+      <td>{{ line.description or '-' }}</td>
+      <td class="text-end">{% if line.debit %}{{ line.debit | money }}{% else %}-{% endif %}</td>
+      <td class="text-end">{% if line.credit %}{{ line.credit | money }}{% else %}-{% endif %}</td>
+    </tr>
+    {% endfor %}
+    {% else %}
+    <tr data-anchor="invoicing_tr_7"><td colspan="5" class="text-center text-muted p-4">{{ t('No line items') }}</td></tr>
+    {% endif %}
+  </tbody>
+</table>
+{% else %}
+<table class="table table-striped" data-anchor="rec_lines_table">
+  <thead data-anchor="invoicing_thead_2">
+    <tr data-anchor="rec_lines_head">
+      <th style="width: 5%;" data-anchor="rec_col_seq">#</th>
+      <th style="width: 42%;" data-anchor="rec_col_desc">{{ t('Description') }}</th>
+      <th class="text-end" style="width: 12%;" data-anchor="rec_col_qty">{{ t('Qty') }}</th>
+      <th class="text-end" style="width: 16%;" data-anchor="rec_col_price">{{ t('Unit Price') }}</th>
+      <th class="text-center" style="width: 12%;" data-anchor="rec_col_tax">{{ t('Tax') }}</th>
+      <th class="text-end" style="width: 13%;" data-anchor="rec_col_subtotal">{{ t('Subtotal') }}</th>
+    </tr>
+  </thead>
+  <tbody data-anchor="rec_lines_body">
+    {% if lines %}
+    {% for line in lines %}
+    <tr data-anchor="invoicing_tr_8">
+      <td class="text-center">{{ loop.index }}</td>
+      <td data-anchor="invoicing_td_8">
+        <span class="fw-semibold">{% if line.product and line.product.display_name %}{{ line.product.display_name }}{% elif line.description %}{{ line.description }}{% else %}-{% endif %}</span>
+        {% if line.product and line.product.display_name and line.description %}<br><small class="text-muted">{{ line.description }}</small>{% endif %}
+      </td>
+      <td class="text-end">{{ line.quantity | number(rounding=(line.uom and line.uom.rounding)) }}{% if line.uom %} {{ line.uom.display_name }}{% endif %}</td>
+      <td class="text-end">{{ line.unit_price | money }}</td>
+      <td class="text-center" data-anchor="rec_cell_tax">{% if line.taxes %}{% for tax in line.taxes %}{{ tax.display_name or tax.name }}{% if not loop.last %}, {% endif %}{% endfor %}{% else %}-{% endif %}</td>
+      <td class="text-end">{{ line.subtotal | money }}</td>
+    </tr>
+    {% endfor %}
+    {% else %}
+    <tr data-anchor="invoicing_tr_9"><td colspan="6" class="text-center text-muted p-4">{{ t('No line items') }}</td></tr>
+    {% endif %}
+  </tbody>
+</table>
+{% endif %}
+
+<!-- Totals -->
+{% set ns = namespace(period_total=0) %}
+{% if lines %}
+{% for line in lines %}
+{% set ns.period_total = ns.period_total + (line.debit if is_journal else (line.subtotal or 0)) %}
+{% endfor %}
+{% endif %}
+<div class="d-flex justify-content-end mt-3" data-anchor="rec_totals">
+  <div data-anchor="invoicing_div_3" style="width: 300px;">
+    <div data-anchor="invoicing_div_4" class="d-flex justify-content-between py-2 border-top border-2 mt-1" style="background: #f8f9fa; margin: 0 -8px; padding-left: 8px; padding-right: 8px;">
+      <div data-anchor="invoicing_div_5">
+        <span class="h5 mb-0 fw-bold">{{ t('Recurring Amount') }}</span>
+        <div class="small text-muted">{{ interval_label }}</div>
+      </div>
+      <span class="h4 mb-0 fw-bold">{{ ns.period_total | money }}</span>
+    </div>
+  </div>
+</div>
+
+<!-- Terms -->
+<div class="mt-4 pt-3 border-top small text-muted" data-anchor="rec_terms">
+  <p class="mb-0">{{ t('This schedule generates a {type} {interval_label}, beginning {start}.', type=(type or 'document'), interval_label=interval_label, start=(start_date | date if start_date else '')) }}{% if end_date %} {{ t('It ends on {end}.', end=(end_date | date)) }}{% else %} {{ t('It continues until cancelled.') }}{% endif %}{% if auto_post %} {{ t('Generated documents are posted automatically.') }}{% endif %}</p>
+</div>

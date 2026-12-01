@@ -17,6 +17,15 @@
           Lot: blue
           Serial: violet
     - type: field
+      name: lot_state
+      properties:
+        widget: Badge
+        colors:
+          Active: green
+          On Hold: yellow
+          Released: blue
+          Recalled: red
+    - type: field
       name: qty_on_hand
     - type: field
       name: expiration_date
@@ -29,11 +38,104 @@
   model: Lot
   arch:
   - type: actionButton
+    anchor: action_trace_forward
     properties:
-      label: Traceability
       icon: Route
-      variant: default
+      hint: Click on Trace Forward to see where this lot went — every delivery and the customer who received it, and everything made from it.
+      method: action_trace_forward
+      primary: true
+  - type: actionButton
+    anchor: action_trace_backward
+    properties:
+      label: Trace Back
+      icon: History
+      hint: Click on Trace Back to see where this lot came from — its receipts and vendors, and the component lots it was made from.
+      method: action_trace_backward
+  - type: actionButton
+    anchor: action_open_traceability
+    properties:
+      label: Move History
+      icon: ListTree
+      hint: Click on Move History to list every move of this lot or serial number, internal moves included.
       method: action_open_traceability
+  - type: actionButton
+    anchor: action_hold
+    properties:
+      label: Put On Hold
+      icon: PauseCircle
+      hint: Click on Put On Hold to block this lot from being reserved or picked while it is inspected.
+      method: action_hold
+      visible: Q(lot_state__in=['Active', 'Released'])
+  - type: actionButton
+    anchor: action_release
+    properties:
+      icon: PlayCircle
+      hint: Click on Release to clear this lot after inspection and make it available again.
+      method: action_release
+      visible: Q(lot_state='On Hold')
+  - type: actionButton
+    anchor: action_recall
+    properties:
+      icon: AlertTriangle
+      hint: Click on Recall to block this lot, and everything made from it, from picking, and see every customer who received any of it.
+      method: action_recall
+      visible: Q(lot_state__nin=['Recalled'])
+      # A recall takes effect immediately and freezes lot_state — from there only an
+      # Inventory Manager can lift it — so it is worth a deliberate second click.
+      confirm:
+        title: Recall Lot
+        message: Recall this lot or serial number? It and every lot made from it are blocked from reservation and picking straight away, and only an Inventory Manager can lift the recall.
+        label: Recall
+        variant: danger
+  - type: actionButton
+    anchor: action_reinstate
+    properties:
+      label: Lift Recall
+      icon: ShieldCheck
+      hint: Click on Lift Recall to clear this lot after investigation. It returns to On Hold, so it stays unpickable until you Release it.
+      method: action_reinstate
+      visible: Q(lot_state='Recalled')
+      # Hiding the button is client-side only — `action_reinstate` re-checks this group
+      # itself, so a direct API call is refused too.
+      groups: [inventory_manager_group]
+  # On-hand is a rollup of this lot's stock levels, not a value you type — it reads as a
+  # figure with its unit and opens the breakdown by location.
+  - type: linkButton
+    name: qty_on_hand
+    properties:
+      label: On Hand
+      icon: Boxes
+      method: action_view_stock_levels
+  - type: statusbar
+    name: lot_state
+    properties:
+      colors:
+        Active: green
+        On Hold: yellow
+        Released: blue
+        Recalled: red
+  - type: statusbar
+    name: warranty_status
+    properties:
+      visible: Q(warranty_status__isnull=False)
+      colors:
+        Under Warranty: teal
+        Warranty Expired: gray
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      # The lot/serial number itself. It is the record's identity, so it leads the form —
+      # and it is only ever typed here, on create (`_controlled_edits` freezes it after).
+      - type: field
+        name: name
+        properties:
+          size: lg
+          required: true
+          placeholder: e.g. SN-000123
+      - type: field
+        name: reference
   - type: row
     content:
     - type: column
@@ -42,9 +144,9 @@
       - type: field
         name: product
         properties:
-          widget: DataCombo
-          label: Product
           required: true
+      - type: field
+        name: company
     - type: column
       span: 6
       content:
@@ -52,27 +154,44 @@
         name: lot_type
         properties:
           widget: Radio
-          label: Type
           orientation: horizontal
           readonly: true
       - type: field
-        name: qty_on_hand
-        properties:
-          widget: NumberInput
-          label: On Hand
-          readonly: true
+        name: unit_cost
       - type: field
-        name: company
+        name: stock_value
+      - type: field
+        name: currency
         properties:
-          widget: DataCombo
-          label: Company
-          groups:
-          - core_multi_company
+          visible: false
   - type: tabs
     content:
     - type: tab
-      title: Dates
+      title: Customer
+      anchor: customer
       properties:
+        icon: UserCheck
+        visible: Q(delivered_to__isnull=False)
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: delivered_to
+          - type: field
+            name: delivered_on
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: warranty_end
+    - type: tab
+      title: Dates
+      anchor: dates
+      properties:
+        icon: CalendarDays
         visible_setting: Q(inventory_use_expiration_dates=True)
       content:
       - type: row
@@ -82,41 +201,15 @@
           content:
           - type: field
             name: manufacturing_date
-            properties:
-              widget: DatePickerInput
-              label: Manufacturing Date
           - type: field
             name: expiration_date
-            properties:
-              widget: DatePickerInput
-              label: Expiration Date
         - type: column
           span: 6
           content:
           - type: field
             name: alert_date
-            properties:
-              widget: DatePickerInput
-              label: Alert Date
           - type: field
             name: removal_date
-            properties:
-              widget: DatePickerInput
-              label: Removal Date
-    - type: tab
-      title: Notes
-      content:
-      - type: row
-        content:
-        - type: column
-          span: 12
-          content:
-          - type: field
-            name: note
-            properties:
-              widget: TextArea
-              label: Description
-              nolabel: true
 - data_type: UiView
   name: lot_search_view
   identifier: lot_search_view
@@ -131,6 +224,30 @@
     identifier: lot_type_serial
     description: Serial Numbers
     filter: (Q(lot_type='Serial'))
+  # "Has stock" goes through the stock levels, NOT through `qty_on_hand`: that field is
+  # computed (store=False, a SUM over StockLevel) so there is no column to compare against.
+  # The relation predicate compiles to an EXISTS over this lot's levels, which is the same
+  # question asked in a form SQL can answer.
+  #
+  # Applied by DEFAULT (see lot_action) — under serial tracking every unit ever received
+  # leaves a lot record behind forever, so an unfiltered list is mostly numbers that are
+  # gone. Removing the filter is one click, and that is the move when you need the registry
+  # rather than the stock: looking up a shipped serial's history, expiry or recall status.
+  - type: filter
+    identifier: lot_in_stock
+    description: In Stock
+    filter: (Q(stock_levels__quantity__gt=0))
+  # The Status column is the point of the hold/recall workflow — these are the two states
+  # you go looking for (what is blocked, what is recalled), so they get their own filters
+  # rather than only a group-by.
+  - type: filter
+    identifier: lot_state_on_hold
+    description: On Hold
+    filter: (Q(lot_state='On Hold'))
+  - type: filter
+    identifier: lot_state_recalled
+    description: Recalled
+    filter: (Q(lot_state='Recalled'))
   - type: filter
     identifier: expiring_soon
     description: Expiring Soon
@@ -147,3 +264,7 @@
     identifier: group_lot_type
     name: lot_type
     description: Type
+  - type: group
+    identifier: group_lot_state
+    name: lot_state
+    description: Status

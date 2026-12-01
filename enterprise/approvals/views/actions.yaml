@@ -2,26 +2,20 @@
   name: Approvals Setup
   identifier: configuration_approvals_setup_action
   model: Configuration
-  default_view: configuration_form_view
   modes: Form
   action_ctx:
     default_tab: approvals
   views:
-  - - R
+  - - set
     - - configuration_form_view
 - depends: approval_rule_views
   data_type: WindowAction
   name: Approval Rules
   identifier: approval_rules_action
   model: ApprovalRule
-  default_view: approval_rule_list_view
   modes: "List,Form"
-  action_ctx:
-    form_identifier: approval_rule_form_view
-    default_filters:
-    - approval_rule_active
   views:
-  - - R
+  - - set
     - - approval_rule_list_view
       - approval_rule_form_view
   search_view: approval_rule_search_view
@@ -31,14 +25,17 @@
   name: Approval Requests
   identifier: approval_requests_action
   model: ApprovalRequest
-  default_view: approval_request_list_view
+  help_icon: ClipboardCheck
+  help_message: >-
+    Track every approval request across your business. Open a request to review
+    its details and approve, reject, or cancel it.
   modes: "List,Kanban,Form"
   action_ctx:
-    form_identifier: approval_request_form_view
-    default_filters:
-    - approval_request_pending
+    view:
+      filters:
+      - approval_request_pending
   views:
-  - - R
+  - - set
     - - approval_request_list_view
       - approval_request_kanban_view
       - approval_request_form_view
@@ -49,17 +46,22 @@
   name: My Approvals
   identifier: my_approvals_action
   model: ApprovalRequest
-  default_view: approval_request_kanban_view
+  help_icon: UserRoundCheck
+  help_message: >-
+    See the requests waiting on your decision. Open one to approve or reject it
+    and move it along its approval chain.
   modes: "Kanban,List,Form"
   action_ctx:
-    form_identifier: approval_request_form_view
-    default_filters:
-    - approval_request_my_approvals
-    - approval_request_pending
-    default_groups:
-    - state
+    view:
+      filters:
+      - approval_request_my_approvals
+      - approval_request_pending
+      groups:
+      # The search view's group IDENTIFIER, not the field name — a group is matched by its
+      # identifier, so `state` matched nothing and the board rendered ungrouped.
+      - approval_request_group_state
   views:
-  - - R
+  - - set
     - - approval_request_kanban_view
       - approval_request_list_view
       - approval_request_form_view

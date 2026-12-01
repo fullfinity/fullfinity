@@ -1,0 +1,50 @@
+# Search presets for this module's lists. Generated from each model's own fields
+# and restricted to fields this module can see (its own plus its dependencies), so a
+# view can never name a column another module contributes. Reference/lookup tables
+# with nothing to filter or group on are deliberately left without one.
+- data_type: UiView
+  name: landed_cost_search_view
+  identifier: landed_cost_search_view
+  type: Search
+  model: LandedCost
+  arch:
+  - type: filter
+    identifier: landed_cost_draft
+    description: Draft
+    filter: (Q(state='Draft'))
+  - type: filter
+    identifier: landed_cost_posted
+    description: Posted
+    filter: (Q(state='Posted'))
+  - type: filter
+    identifier: landed_cost_cancelled
+    description: Cancelled
+    filter: (Q(state='Cancelled'))
+  - type: filter
+    identifier: landed_cost_this_month
+    description: This Month
+    filter: (Q(date__gte=D('start_of_month', 0)) & Q(date__lt=D('start_of_month', 1)))
+  - type: filter
+    identifier: landed_cost_this_year
+    description: This Year
+    filter: (Q(date__gte=D('start_of_year', 0)) & Q(date__lt=D('start_of_year', 1)))
+  - type: group
+    identifier: group_landed_cost_state
+    name: state
+    description: Status
+  - type: group
+    identifier: group_landed_cost_vendor_bill
+    name: vendor_bill
+    description: Vendor Bill
+  - type: group
+    identifier: group_landed_cost_journal
+    name: journal
+    description: Journal
+  - type: group
+    identifier: group_landed_cost_journal_entry
+    name: journal_entry
+    description: Journal Entry
+  - type: group
+    identifier: group_landed_cost_date
+    name: date
+    description: Date

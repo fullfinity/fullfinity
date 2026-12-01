@@ -1,3 +1,5 @@
+# Copyright (C) 2026 Fullfinity Inc. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 """
 Equivalence test: the seeded, data-defined Profit & Loss (report engine) must produce
 the same subtotals as the legacy ProfitLossWizard for the same postings. This proves
@@ -35,7 +37,7 @@ class TestProfitLossEquivalence(TestCase):
         cls.deprec = await Account.create(name="Depreciation", code=f"6500-{sfx}", type="Depreciation")
         cls.finance = await Account.create(name="Interest Expense", code=f"7000-{sfx}", type="Finance Cost")
 
-        seq = await Sequence.create(identifier=f"equiv_misc_{sfx}", prefix="EQ/", size=4, next_number=1)
+        seq = await Sequence.create(identifier=f"equiv_misc_{sfx}", prefix="EQ-", size=4, next_number=1)
         cls.journal = await Journal.create(
             name=f"Misc {sfx}",
             type="Miscellaneous",
@@ -150,7 +152,7 @@ class TestBalanceSheetEquivalence(TestCase):
         cls.income = await Account.create(name="Sales", code=f"4000-{sfx}", type="Income")
         cls.expense = await Account.create(name="Rent", code=f"6000-{sfx}", type="Expense")
 
-        seq = await Sequence.create(identifier=f"bs_misc_{sfx}", prefix="BS/", size=4, next_number=1)
+        seq = await Sequence.create(identifier=f"bs_misc_{sfx}", prefix="BS-", size=4, next_number=1)
         cls.journal = await Journal.create(
             name=f"Misc {sfx}",
             type="Miscellaneous",

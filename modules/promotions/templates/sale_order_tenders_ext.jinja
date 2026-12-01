@@ -1,0 +1,18 @@
+{# What gift cards and loyalty points paid on the order, under its total — each named by what
+   it is, as on the order form ("Gift Card GIFT-1234", "Loyalty Points (320 pts)"), then what
+   is still to pay. #}
+{% inherit "sale_order_template" %}
+{% add after="[data-anchor=so_total_grand]" %}
+{% if tender_breakdown %}
+{% for tender in tender_breakdown %}
+<div class="d-flex justify-content-between py-1" data-anchor="so_total_tender">
+  <span class="text-muted">{{ tender.name }}</span>
+  <span class="fw-semibold">{{ tender.amount | money }}</span>
+</div>
+{% endfor %}
+<div class="d-flex justify-content-between py-1 border-top mt-1" data-anchor="so_total_amount_due">
+  <span class="fw-bold">{{ t('Amount Due') }}</span>
+  <span class="fw-bold">{{ amount_due | money }}</span>
+</div>
+{% endif %}
+{% endadd %}

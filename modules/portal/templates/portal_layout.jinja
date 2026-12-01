@@ -1,121 +1,54 @@
-<div class="portal-page">
-{# Portal Header - shown when website module is not installed (no website nav) #}
-{% if not nav_items %}
-<header class="portal-header">
-  <div class="portal-header-inner">
-    <div class="portal-header-logo">
-      <img src="{{ company_logo or '/static/img/your_logo.png' }}" alt="Company Logo" class="portal-header-logo-img">
-    </div>
-    <div class="portal-header-actions">
-      <a href="/portal/account" class="portal-btn portal-btn-secondary portal-btn-sm">
-        <i class="bi bi-person"></i> Account
-      </a>
-      <a href="/portal/logout" class="portal-btn portal-btn-secondary portal-btn-sm">
-        <i class="bi bi-box-arrow-right"></i> Logout
-      </a>
-    </div>
-  </div>
-</header>
-{% endif %}
+<div data-anchor="portal_page" class="portal-page">
+{# The page header (brand + account menu + logout) is rendered once by the shared web_base_template (website nav when installed, else the minimal built-in header), so portal never draws its own and there is never a double header. #}
 
-<div class="portal-container container">
-  <div class="portal-layout">
-    <aside class="portal-sidebar">
-      <nav class="portal-nav">
-        <div class="portal-nav-header">My Documents</div>
-        <a href="/portal" class="portal-nav-item {% if not current_template %}active{% endif %}">
-          <i class="bi bi-house"></i><span>Home</span>
+<div data-anchor="portal_container" class="portal-container container">
+  {# The portal saying whose account this is.
+
+     The page deliberately sits inside the site's own header — this IS the customer's
+     supplier's website, and that nav belongs to them — but nothing in the frame then told
+     the customer that everything below it was *their* account: the surface never announced
+     itself. A quiet band does that without competing with the site nav above it.
+
+     Only on the signed-in surface. A magic-link or payment-link visitor has no account to
+     be shown one of, which is the same condition the sidebar keys on. #}
+  {% if portal_documents %}
+  <div data-anchor="portal_account_bar" class="portal-account-bar">
+    <span class="portal-account-name">{{ contact.name if contact else user_display_name }}</span>
+    <a href="/portal/account" class="portal-account-link">{{ t('Account settings') }}</a>
+  </div>
+  {% endif %}
+  <div data-anchor="portal_layout" class="portal-layout">
+    <aside data-anchor="portal_sidebar" class="portal-sidebar ff-sticky">
+      <nav data-anchor="portal_nav" class="portal-nav">
+        <div class="portal-nav-header">{{ t('My Documents') }}</div>
+        <a data-anchor="portal_nav_item" href="/portal" class="portal-nav-item {% if not current_template and not current_section %}active{% endif %}">
+          <i class="bi bi-house"></i><span>{{ t('Home') }}</span>
         </a>
         {% for slug, tpl in portal_documents.items() %}
-        <a href="/portal/{{ slug }}" class="portal-nav-item {% if current_template and current_template.identifier == slug %}active{% endif %}">
+        <a data-anchor="portal_nav_item_2" href="/portal/{{ slug }}" class="portal-nav-item {% if current_template and current_template.identifier == slug %}active{% endif %}">
           <i class="bi {{ tpl.icon or 'bi-file-text' }}"></i><span>{{ tpl.name }}</span>
         </a>
         {% endfor %}
       </nav>
 
-      {# Document Info Panel - shown on detail pages #}
+      {# The rail is NAVIGATION only.
+
+         The document's amount, its actions and its facts used to live here, in a second
+         card under the nav — so the one decision the page exists for (accept this quote)
+         sat in a side column while the document itself filled the page. They now render in
+         the document header, beside the number and the status, which is where the eye
+         lands and where the customer is deciding. See `portal_detail.jinja`. #}
       {% set vd = view_data or {} %}
-      {% if doc and (vd.info_panel or vd.actions) %}
-      <div class="portal-sidebar-info">
-        {# Total Amount - Prominent Display #}
-        {% for field in vd.info_panel or [] %}
-        {% if field.widget == 'Monetary' and field.value is not none %}
-        <div class="portal-sidebar-total">
-          <span class="portal-sidebar-total-label">{{ field.label }}</span>
-          <span class="portal-sidebar-total-value">{{ currency_value(field.value, doc.currency) }}</span>
-        </div>
-        {% endif %}
-        {% endfor %}
-
-        {# Action Buttons #}
-        {% if vd.actions %}
-        <div class="portal-sidebar-actions">
-          {% for action in vd.actions %}
-          {% set btn_class = 'portal-btn-primary' if action.variant == 'primary' else 'portal-btn-secondary' %}
-          {% if action.properties.get('modal') == 'signature' %}
-          <button type="button" class="portal-btn {{ btn_class }} portal-btn-block" onclick="openSignModal('{{ action.method }}')">
-            {% if action.icon %}<i class="bi {{ action.icon }}"></i>{% endif %}
-            {{ action.label }}
-          </button>
-          {% elif action.properties.get('report') %}
-          <a href="/portal/{{ current_template.identifier }}/{{ doc.id }}/report/{{ action.properties.report }}" class="portal-btn {{ btn_class }} portal-btn-block" target="_blank">
-            {% if action.icon %}<i class="bi {{ action.icon }}"></i>{% endif %}
-            {{ action.label }}
-          </a>
-          {% elif action.method == 'action_pay_online' %}
-          {# Payment button - uses PaymentButton component for modal support #}
-          <div data-component="PaymentButton"
-               data-props='{"documentId": {{ doc.id }}, "documentType": "{{ current_template.identifier }}", "documentModel": "{{ current_template.model }}", "amount": {{ doc.total_due or doc.total or 0 }}, "currency": "{{ doc.currency.name if doc.currency else '' }}", "label": "{{ action.label }}", "buttonClass": "portal-btn {{ btn_class }} portal-btn-block"}'
-          ></div>
-          {% else %}
-          {% set action_props = {
-            "url": "/portal/" ~ current_template.identifier ~ "/" ~ doc.id ~ "/action/" ~ action.method,
-            "label": action.label,
-            "icon": action.icon or none,
-            "buttonClass": "portal-btn " ~ btn_class ~ " portal-btn-block",
-            "confirm": action.confirm or none
-          } %}
-          <div data-component="PortalAction" data-props='{{ action_props | tojson }}'></div>
-          {% endif %}
-          {% endfor %}
-        </div>
-        {% endif %}
-
-        {# Contact/Salesperson Info #}
-        {% for field in vd.info_panel or [] %}
-        {% if field.widget != 'Monetary' and field.value %}
-        <div class="portal-sidebar-item">
-          <span class="portal-sidebar-item-label">{{ field.label }}</span>
-          <span class="portal-sidebar-item-value">
-            {% if field.field_type == 'ManyToOne' %}
-              {{ field.value.name if field.value else '-' }}
-            {% else %}
-              {{ field.value }}
-            {% endif %}
-          </span>
-        </div>
-        {% endif %}
-        {% endfor %}
-
-        {# Fallback: Show salesperson if available #}
-        {% if not vd.info_panel and doc.user is defined and doc.user %}
-        <div class="portal-sidebar-item">
-          <span class="portal-sidebar-item-label">Your Contact</span>
-          <span class="portal-sidebar-item-value">{{ doc.user.name }}</span>
-        </div>
-        {% endif %}
-      </div>
-      {% endif %}
     </aside>
     <main class="portal-main">
       {% if current_template %}
-      <nav class="portal-breadcrumb">
-        <a href="/portal">Portal</a>
-        <span class="portal-breadcrumb-separator">/</span>
+      <nav data-anchor="portal_breadcrumb" class="portal-breadcrumb">
+        <a href="/portal">{{ t('Portal') }}</a>
+        <span data-anchor="portal_breadcrumb_separator" class="portal-breadcrumb-separator">/</span>
         {% if doc %}
         <a href="/portal/{{ current_template.identifier }}">{{ current_template.name }}</a>
-        <span class="portal-breadcrumb-separator">/</span>
-        <span class="portal-breadcrumb-current">{{ doc[current_template.name_field or 'name'] or 'Document' }}</span>
+        <span data-anchor="portal_breadcrumb_separator_2" class="portal-breadcrumb-separator">/</span>
+        <span class="portal-breadcrumb-current">{{ doc[current_template.name_field or 'name'] or t('Document') }}</span>
         {% else %}
         <span class="portal-breadcrumb-current">{{ current_template.name }}</span>
         {% endif %}
@@ -127,15 +60,23 @@
 </div>
 </div>
 
-{# Load PaymentButton component if payment action is available #}
-{% set has_payment_action = vd and vd.actions and vd.actions | selectattr('method', 'eq', 'action_pay_online') | list | length > 0 %}
+{# Load the payment island whenever the document offers ANY route to paying — the direct
+   Pay Now button, or an accept-then-pay button whose signature modal hands the resulting
+   payment_selection to `payments.open()`. Keying on action_pay_online alone left quote
+   pages (whose button is action_accept_and_pay) without the island or the provider mounts,
+   so an embedded gateway had nothing to mount into. #}
+{% set payment_methods = ['action_pay_online', 'action_accept_and_pay'] %}
+{% set has_payment_action = vd and vd.actions and vd.actions | selectattr('method', 'in', payment_methods) | list | length > 0 %}
 {% if has_payment_action or is_payment_link %}
-<script type="module" src="/online_payment/static/src/js/payment_form.js"></script>
+<script data-anchor="portal_script" type="module" src="/online_payment/static/src/js/payment_form.js"></script>
+{# Provider embedded-mount registrations. Each gateway module ships its own mount and
+   registers it with the island's window.fullfinity.payments registry; a 404 here (a
+   provider that isn't installed) is harmless — its methods simply won't be offered. #}
+<script data-anchor="portal_script_2" type="module" src="/payment_stripe/static/src/js/stripe_mount.js"></script>
+<script data-anchor="portal_script_3" type="module" src="/payment_razorpay/static/src/js/razorpay_mount.js"></script>
 {% endif %}
 
-{# Async, server-initiated notifications -> window.fullfinity.toast, for
-   authenticated portal pages. Action-result toasts are handled inline by the
-   PortalAction island. Both go through the shared framework toast. #}
+{# Async, server-initiated notifications -> window.fullfinity.toast, for authenticated portal pages (action-result toasts are handled inline by the PortalAction island). Both go through the shared framework toast. #}
 {% if not is_public_access %}
-<div data-component="PortalNotifications"></div>
+<div data-anchor="portal_div" data-component="PortalNotifications" data-headless></div>
 {% endif %}

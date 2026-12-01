@@ -7,7 +7,7 @@
     operations:
     - action: add
       target:
-        type: statusbar
+        statusbar: active
       position: before
       value:
         type: linkButton
@@ -16,10 +16,12 @@
           label: Invoices
           icon: FileText
           method: action_view_invoices
-          visible: Q(is_customer=True)
+          groups:
+          - invoicing_user
+          visible: Q(is_customer=True) & Q(parent__isnull=True)
     - action: add
       target:
-        type: statusbar
+        statusbar: active
       position: before
       value:
         type: linkButton
@@ -28,10 +30,12 @@
           label: Bills
           icon: Receipt
           method: action_view_bills
-          visible: Q(is_vendor=True)
+          groups:
+          - invoicing_user
+          visible: Q(is_vendor=True) & Q(parent__isnull=True)
     - action: add
       target:
-        type: statusbar
+        statusbar: active
       position: before
       value:
         type: linkButton
@@ -40,10 +44,12 @@
           label: Receivables
           icon: ArrowDownRight
           method: action_view_open_invoices
-          visible: Q(is_customer=True)
+          groups:
+          - invoicing_user
+          visible: Q(is_customer=True) & Q(parent__isnull=True)
     - action: add
       target:
-        type: statusbar
+        statusbar: active
       position: before
       value:
         type: linkButton
@@ -52,10 +58,12 @@
           label: Payables
           icon: ArrowUpRight
           method: action_view_open_bills
-          visible: Q(is_vendor=True)
+          groups:
+          - invoicing_user
+          visible: Q(is_vendor=True) & Q(parent__isnull=True)
     - action: add
       target:
-        type: statusbar
+        statusbar: active
       position: before
       value:
         type: linkButton
@@ -63,52 +71,101 @@
         properties:
           label: Credit Available
           icon: CreditCard
-          visible: Q(is_customer=True)
+          visible: Q(is_customer=True) & Q(parent__isnull=True)
     - action: add
       target:
-        tab: Contacts & Addresses
+        anchor: contact_addresses
       position: after
       value:
         type: tab
         title: Invoicing
         anchor: invoicing
+        properties:
+          icon: Receipt
         content:
+        # When this contact belongs to a related company, billing identity lives on the
+        # company: the notice (self-hiding when empty) explains it and the button jumps there.
+        - type: field
+          name: commercial_company_notice
+          properties:
+            widget: Alert
+            title: Managed on the related company
+            color: blue
+            variant: light
+            icon: Building2
+            mb: sm
         - type: row
+          properties:
+            visible: Q(parent__isnull=False)
           content:
           - type: column
+            span: 12
+            content:
+            - type: button
+              properties:
+                label: Manage company billing details
+                icon: Building2
+                variant: subtle
+                size: compact-sm
+                method: action_manage_company_address
+        # Billing fields are only editable on a top-level contact; a child mirrors its company.
+        - type: row
+          properties:
+            visible: Q(parent__isnull=True)
+          content:
+          # Each side's heading is gated with its fields, on the COLUMN. Gating only the
+          # fields left the title behind: a contact that was neither customer nor vendor
+          # still read "Vendor & Tax" above nothing but the tax fields every contact has.
+          - type: column
             span: 6
+            title: Customer
+            anchor: customer
+            properties:
+              visible: Q(is_customer=True)
             content:
             - type: field
               name: customer_payment_terms
               properties:
-                widget: DataCombo
-                visible: Q(is_customer=True)
-                hint: Default payment terms for invoices. Parent company's terms are used if set.
+                hint: Default payment terms for this customer's invoices.
             - type: field
               name: credit_limit
-              properties:
-                widget: Monetary
-                visible: Q(is_customer=True)
             - type: field
               name: credit_limit_on_hold
-              properties:
-                widget: Switch
-                visible: Q(is_customer=True)
           - type: column
             span: 6
+            title: Vendor
+            anchor: vendor
+            properties:
+              visible: Q(is_vendor=True)
             content:
             - type: field
               name: vendor_payment_terms
               properties:
-                widget: DataCombo
-                visible: Q(is_vendor=True)
-                hint: Default payment terms for bills. Parent company's terms are used if set.
+                hint: Default payment terms for this vendor's bills.
+            # Purchase orders take their currency from this; without it on the form the
+            # only way to bill a vendor in their own currency was the API.
+            - type: field
+              name: vendor_currency
+              properties:
+                hint: Currency this vendor bills in. New purchase orders use it.
+        # Tax identity belongs to the contact, not to one side of the trade: a customer is
+        # invoiced under a tax number and a tax rule just as a vendor bills under theirs.
+        # Keeps the `vendor_tax` anchor it has always had — e-invoicing hangs the Peppol
+        # fields off it, and an anchor is a stable handle rather than a description.
+        - type: row
+          properties:
+            visible: Q(parent__isnull=True)
+          content:
+          - type: column
+            span: 6
+            title: Tax
+            anchor: vendor_tax
+            content:
+            - type: field
+              name: tax_number
             - type: field
               name: tax_rule
-              properties:
-                widget: DataCombo
             - type: field
               name: active_currency
               properties:
-                widget: DataCombo
                 visible: false

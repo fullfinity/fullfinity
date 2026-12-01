@@ -1,0 +1,124 @@
+# Demo miscellaneous journal entries — manual GL entries beyond the invoice/bill flow,
+# so the Journal Entries / Journal Items views are populated on a demo DB.
+#
+# Each entry is a parent JournalEntry (balanced: lines created below sum to zero) plus
+# its JournalEntryLine children. They are left in Draft (the safe demo state) — exactly
+# how a draft manual entry looks before an accountant posts it.
+#
+# Journals (invoicing/data/journals.yaml): misc_journal.
+# Accounts (invoicing/data/accounts.yaml + invoicing/demo/demo_accounts.yaml):
+#   checking_account, accounts_receivable, accounts_payable, retained_earnings,
+#   revenue_product_sales, cost_of_goods_sold, demo_account_equity,
+#   demo_account_other_income, demo_account_expense, demo_account_current_assets.
+
+# ── Entry 1: Opening equity / capital injection ───────────────────────────────────
+- data_type: JournalEntry
+  identifier: demo_acc_je_opening_capital
+  date: "@today-187d"
+  journal: misc_journal
+  state: Draft
+  reference: "OPEN-2026"
+  narration: "Opening capital injection by shareholders."
+  apply_once: true
+
+- data_type: JournalEntryLine
+  identifier: demo_acc_jel_opening_bank
+  entry: demo_acc_je_opening_capital
+  account: checking_account
+  label: "Bank — opening balance"
+  debit: 150000.00
+  credit: 0.0
+  apply_once: true
+
+- data_type: JournalEntryLine
+  identifier: demo_acc_jel_opening_equity
+  entry: demo_acc_je_opening_capital
+  account: demo_account_equity
+  label: "Shareholder capital"
+  debit: 0.0
+  credit: 150000.00
+  apply_once: true
+
+# ── Entry 2: Month-end accrued expense (rent) ─────────────────────────────────────
+- data_type: JournalEntry
+  identifier: demo_acc_je_accrued_rent
+  date: "@today-38d"
+  journal: misc_journal
+  state: Draft
+  reference: "ACCR-RENT-05"
+  narration: "Accrued office rent for May 2026."
+  apply_once: true
+
+- data_type: JournalEntryLine
+  identifier: demo_acc_jel_rent_expense
+  entry: demo_acc_je_accrued_rent
+  account: demo_account_expense
+  label: "Office rent — May"
+  debit: 4200.00
+  credit: 0.0
+  apply_once: true
+
+- data_type: JournalEntryLine
+  identifier: demo_acc_jel_rent_payable
+  entry: demo_acc_je_accrued_rent
+  account: accounts_payable
+  label: "Rent payable"
+  debit: 0.0
+  credit: 4200.00
+  apply_once: true
+
+# ── Entry 3: Bank interest received (other income) ────────────────────────────────
+- data_type: JournalEntry
+  identifier: demo_acc_je_bank_interest
+  date: "@today-23d"
+  journal: misc_journal
+  state: Draft
+  reference: "INT-Q2"
+  narration: "Bank interest credited for Q2 2026."
+  apply_once: true
+
+- data_type: JournalEntryLine
+  identifier: demo_acc_jel_interest_bank
+  entry: demo_acc_je_bank_interest
+  account: checking_account
+  label: "Interest received"
+  debit: 312.50
+  credit: 0.0
+  apply_once: true
+
+- data_type: JournalEntryLine
+  identifier: demo_acc_jel_interest_income
+  entry: demo_acc_je_bank_interest
+  account: demo_account_other_income
+  label: "Interest income"
+  debit: 0.0
+  credit: 312.50
+  apply_once: true
+
+# ── Entry 4: Reclassification between asset accounts ──────────────────────────────
+- data_type: JournalEntry
+  identifier: demo_acc_je_reclass
+  date: "@today-18d"
+  journal: misc_journal
+  state: Draft
+  reference: "RECLASS-06"
+  narration: "Reclassify prepaid deposit to current assets."
+  apply_once: true
+
+- data_type: JournalEntryLine
+  identifier: demo_acc_jel_reclass_to
+  entry: demo_acc_je_reclass
+  account: demo_account_current_assets
+  label: "To current assets"
+  debit: 2500.00
+  credit: 0.0
+  apply_once: true
+
+- data_type: JournalEntryLine
+  identifier: demo_acc_jel_reclass_from
+  entry: demo_acc_je_reclass
+  account: checking_account
+  label: "From bank"
+  debit: 0.0
+  credit: 2500.00
+  apply_once: true

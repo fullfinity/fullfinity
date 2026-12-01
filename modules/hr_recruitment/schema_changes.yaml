@@ -1,0 +1,21 @@
+# schema_changes.yaml — this module's append-only, ordered ledger of sanctioned
+# breaking schema changes. Appended by `fullfinity-server resolve`. DO NOT
+# reorder entries or reuse/edit ids — ids are the replay clock, monotonic within this
+# module. Replayed by `-u all` against each DB's per-module high-water mark.
+changes:
+# The CV / Resume tab was dissolved into the properties rail (upload + PDF preview);
+# Builder content that targeted it re-homes onto the new Candidate Details tab.
+- id: 1
+  module: hr_recruitment
+  model: Applicant
+  action: remove_anchor
+  anchor: cv_resume
+  rehome_to: candidate_details
+# The applicant reference sequence reset Yearly with no year in its pattern, so every
+# January re-issued APP/00001 against a unique column. The seed is apply_once (a numbering
+# scheme belongs to the customer), so existing databases need the hook.
+- id: 2
+  module: hr_recruitment
+  action: data
+  hook: fullfinity.modules.hr_recruitment.migrations:add_year_to_applicant_reference_pattern
+  fixture: fullfinity/modules/hr_recruitment/tests/test_sequence_pattern_migration.py

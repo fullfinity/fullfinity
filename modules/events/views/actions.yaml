@@ -1,0 +1,138 @@
+- depends: events_views
+  data_type: WindowAction
+  name: Events
+  identifier: events_action
+  model: Event
+  help_icon: CalendarDays
+  help_message: >-
+    Plan an event — set its dates, mode and venue, add ticket tiers, build an
+    agenda of tracks in rooms delivered by speakers, then publish it to take
+    registrations and check attendees in on the day.
+  modes: Kanban, Calendar, List, Form
+  views:
+  - - set
+    - - event_kanban_view
+      - event_calendar_view
+      - event_list_view
+      - event_form_view
+  search_view: event_search_view
+
+- depends: event_registration_views
+  data_type: WindowAction
+  name: Registrations
+  identifier: registrations_action
+  model: Registration
+  help_icon: Users
+  help_message: >-
+    Everyone registered across your events. Confirm pending registrations, filter
+    by event or ticket, and export attendee lists.
+  modes: List, Form
+  views:
+  - - set
+    - - registration_list_view
+      - registration_form_view
+  search_view: registration_search_view
+
+- depends: [event_registration_views, search_views]
+  data_type: WindowAction
+  name: Check-in
+  identifier: event_checkin_action
+  search_view: event_registration_checkin_search_view
+  model: Registration
+  help_icon: QrCode
+  help_message: >-
+    Check attendees in as they arrive. Confirmed registrations show here — mark
+    them attended, or scan badges from the Scan action.
+  modes: List, Form
+  global_filter: Q(state__in=['Confirmed','Attended'])
+  views:
+  - - set
+    - - registration_checkin_list_view
+      - registration_form_view
+
+- depends: event_track_views
+  data_type: WindowAction
+  name: Agenda
+  identifier: event_track_action
+  model: EventTrack
+  help_icon: Presentation
+  help_message: >-
+    The agenda across your events — talks, workshops, keynotes and panels. Plan
+    them on the board, schedule them into rooms, and publish them to the public
+    agenda.
+  modes: Kanban, List, Calendar, Form
+  views:
+  - - set
+    - - event_track_kanban_view
+      - event_track_list_view
+      - event_track_calendar_view
+      - event_track_form_view
+  search_view: event_track_search_view
+
+- depends: [event_speaker_views, search_views]
+  data_type: WindowAction
+  name: Speakers
+  identifier: event_speaker_action
+  search_view: event_speaker_search_view
+  model: EventSpeaker
+  help_icon: Mic
+  help_message: >-
+    The people presenting at your events. Give each a public bio, headshot and
+    social links for the event page.
+  modes: Kanban, List, Form
+  views:
+  - - set
+    - - event_speaker_kanban_view
+      - event_speaker_list_view
+      - event_speaker_form_view
+
+- depends: event_overview_views
+  data_type: WindowAction
+  name: Overview
+  identifier: events_overview_action
+  model: EventOverview
+  modes: Form
+  views:
+  - - set
+    - - event_overview_form_view
+
+- depends: event_reference_views
+  data_type: WindowAction
+  name: Event Types
+  identifier: event_type_action
+  model: EventType
+  modes: List
+  views:
+  - - set
+    - - event_type_list_view
+
+- depends: event_reference_views
+  data_type: WindowAction
+  name: Event Tags
+  identifier: event_tag_action
+  model: EventTag
+  modes: List
+  views:
+  - - set
+    - - event_tag_list_view
+
+- depends: event_reference_views
+  data_type: WindowAction
+  name: Track Stages
+  identifier: event_stage_action
+  model: EventStage
+  modes: List
+  views:
+  - - set
+    - - event_stage_list_view
+
+- data_type: WindowAction
+  name: Events Setup
+  identifier: configuration_events_setup_action
+  model: Configuration
+  modes: Form
+  action_ctx:
+    default_tab: events
+  views:
+  - - set
+    - - configuration_form_view

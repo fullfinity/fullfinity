@@ -1,0 +1,107 @@
+# Demo bank statements on the Bank journal, written as the bank reported them.
+#
+# The amounts are the bank movements of real demo documents, so reconciliation has
+# something to match:
+#
+# - Last month's statement is closed. Accounting's post_install records the payments it
+#   shows (Tanaka paying its invoice, the Ironbark bill paid out), books the wire fee to
+#   Bank Charges, auto-matches the rest and marks the statement Reconciled.
+# - This month's statement is still open. Aurora's first instalment matches the payment
+#   invoicing's post_install records; the account fee, the software subscription and the
+#   interest have no document behind them and wait to be categorised.
+#
+# Amounts are the documents' totals (invoicing/demo/demo_invoices.yaml, 15% / 5% tax):
+#   Tanaka invoice 28,328.40 · Ironbark bill 8,021.25 · Aurora instalment 10,000.00.
+# If an invoice changes, the closed statement no longer reconciles and the demo install
+# fails loudly in post_install — change the amount here with it.
+
+# ── Statement 1: last month — reconciled ──────────────────────────────────────────
+- data_type: BankStatement
+  identifier: demo_bank_statement_previous
+  name: "Operating Account - Previous Statement"
+  journal: bank_journal
+  date_from: "@today-30d"
+  date_to: "@today-8d"
+  opening_balance: 25000.00
+  closing_balance: 45282.15
+  state: Draft
+  apply_once: true
+
+- data_type: BankStatementLine
+  identifier: demo_bank_line_ironbark_payment
+  statement: demo_bank_statement_previous
+  date: "@today-20d"
+  description: "Outgoing transfer - Ironbark Supply"
+  reference: "IB-INV-2026-089"
+  amount: -8021.25
+  contact: demo_vendor_ironbark_supply
+  apply_once: true
+
+- data_type: BankStatementLine
+  identifier: demo_bank_line_wire_fee
+  statement: demo_bank_statement_previous
+  date: "@today-20d"
+  description: "Outgoing wire fee"
+  reference: "FEE-WIRE-0419"
+  amount: -25.00
+  account: bank_charges
+  apply_once: true
+
+- data_type: BankStatementLine
+  identifier: demo_bank_line_tanaka_receipt
+  statement: demo_bank_statement_previous
+  date: "@today-12d"
+  description: "Incoming transfer - Tanaka Electronics"
+  reference: "TE-PO-2026-334"
+  amount: 28328.40
+  contact: demo_customer_tanaka_electronics
+  apply_once: true
+
+# ── Statement 2: this month — open ────────────────────────────────────────────────
+- data_type: BankStatement
+  identifier: demo_bank_statement_current
+  name: "Operating Account - Current Statement"
+  journal: bank_journal
+  date_from: "@today-7d"
+  date_to: "@today"
+  opening_balance: 45282.15
+  closing_balance: 55137.58
+  state: Draft
+  apply_once: true
+
+- data_type: BankStatementLine
+  identifier: demo_bank_line_account_fee
+  statement: demo_bank_statement_current
+  date: "@today-6d"
+  description: "Monthly account maintenance fee"
+  reference: "FEE-MAINT-1101"
+  amount: -18.00
+  apply_once: true
+
+- data_type: BankStatementLine
+  identifier: demo_bank_line_software
+  statement: demo_bank_statement_current
+  date: "@today-4d"
+  description: "Card purchase - design software subscription"
+  reference: "CARD-4471-0937"
+  amount: -129.99
+  apply_once: true
+
+- data_type: BankStatementLine
+  identifier: demo_bank_line_interest
+  statement: demo_bank_statement_current
+  date: "@today-1d"
+  description: "Credit interest"
+  reference: "INT-1130"
+  amount: 3.42
+  apply_once: true
+
+- data_type: BankStatementLine
+  identifier: demo_bank_line_aurora_receipt
+  statement: demo_bank_statement_current
+  date: "@today"
+  description: "Incoming transfer - Aurora Consulting"
+  reference: "ACG-PO-2026-018"
+  amount: 10000.00
+  contact: demo_customer_aurora_consulting
+  apply_once: true

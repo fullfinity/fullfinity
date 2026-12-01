@@ -1,0 +1,49 @@
+# Getting Started onboarding for Time Off — the journey from an empty app to a running
+# time off workflow: define a type, give people a balance, then run a request through
+# approval, with accrual to keep balances topping up. Annual, Sick and Unpaid types ship
+# with the app (data/time_off_types.yaml), so the first step is reviewing them.
+- data_type: OnboardingStep
+  identifier: onboarding_hr_timeoff_first_type
+  apply_once: true
+  title: Review your time off types
+  description: Annual, Sick and Unpaid leave are ready to use. Adjust them to your policy or add your own.
+  icon: CalendarOff
+  app: hr_timeoff_root_menu
+  action: hr_timeoff_type_action
+  sequence: 10
+  check_model: TimeOffType
+
+- data_type: OnboardingStep
+  identifier: onboarding_hr_timeoff_allocate_balance
+  apply_once: true
+  title: Allocate opening balances
+  description: Grant employees their opening days so they have a balance to book against.
+  icon: CalendarPlus
+  app: hr_timeoff_root_menu
+  action: hr_timeoff_ledger_action
+  sequence: 20
+  check_model: TimeOffLedger
+  check_filter: Q(source="Allocation")
+
+- data_type: OnboardingStep
+  identifier: onboarding_hr_timeoff_approve_request
+  apply_once: true
+  title: Approve a time off request
+  description: Run a request through the approval flow and watch the balance draw down.
+  icon: BadgeCheck
+  app: hr_timeoff_root_menu
+  action: hr_timeoff_request_action
+  sequence: 30
+  check_model: TimeOffRequest
+  check_filter: Q(state="Approved")
+
+- data_type: OnboardingStep
+  identifier: onboarding_hr_timeoff_accrual_plan
+  apply_once: true
+  title: Build an accrual plan
+  description: Automate how days are earned over time so balances top up without manual work.
+  icon: Repeat
+  app: hr_timeoff_root_menu
+  action: hr_accrual_plan_action
+  sequence: 40
+  check_model: AccrualPlan

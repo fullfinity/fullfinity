@@ -1,0 +1,97 @@
+- data_type: UiView
+  name: configuration_form_view_rental
+  identifier: configuration_form_view_rental
+  inherited_view: configuration_form_view
+  type: Form
+  model: Configuration
+  arch:
+    operations:
+    - action: add
+      target:
+        type: pageTabs
+      position: inside
+      value:
+        type: tab
+        name: rental
+        title: Rental
+        anchor: rental
+        properties:
+          icon: CalendarClock
+          groups: [rental_manager_group]
+        content:
+        - type: settingsPanel
+          properties:
+            title: Deposits & Late Fees
+          content:
+          - type: settingsRow
+            properties:
+              label: Security Deposit Account
+              description: Current-liability account that holds customer deposits until refunded
+            content:
+            - type: field
+              name: rental_deposit_account
+              properties:
+                placeholder: "Resolves automatically — the Customer Down Payments account"
+          - type: settingsRow
+            properties:
+              label: Late Fee % of Daily Rate
+              description: Overdue charge per day as a percentage of the daily rate, when a product has no explicit late fee
+            content:
+            - type: field
+              name: rental_late_fee_percent
+              properties:
+                suffix: '%'
+          - type: settingsRow
+            properties:
+              label: Default Rental Days
+              description: Number of days between rental start and end on a new order
+            content:
+            - type: field
+              name: rental_default_days
+        - type: settingsPanel
+          anchor: rental_periodic_billing
+          properties:
+            title: Billing by Period
+          content:
+          - type: settingsRow
+            properties:
+              label: Working Schedule
+              description: The working days charged on a rental that charges only working days. Its holidays, and the company's, are not charged
+            content:
+            - type: field
+              name: rental_work_schedule
+              properties:
+                placeholder: "Resolves automatically — the Rental Working Week (Mon–Fri)"
+          - type: settingsRow
+            properties:
+              label: Post Period Invoices Automatically
+              description: Post the invoices raised each billing period. Turn off to check and post them yourself
+            content:
+            - type: field
+              name: rental_post_period_invoices
+        - type: settingsPanel
+          anchor: rental_features
+          properties:
+            title: Features
+          content:
+          - type: settingsRow
+            properties:
+              label: Allow Overbooking
+              description: Let agents confirm rentals even when not enough units are available for the window
+            content:
+            - type: field
+              name: rental_allow_overbooking
+          - type: settingsRow
+            properties:
+              label: Require Deposit on Pickup
+              description: Block pickup until the security deposit has been collected
+            content:
+            - type: field
+              name: rental_require_deposit
+          - type: settingsRow
+            properties:
+              label: Manage Rental Stock in Warehouse
+              description: Ship rented goods out of and back into warehouse stock, and base availability on on-hand instead of the units-for-rent count. For businesses that rent and sell from one stock pool.
+            content:
+            - type: field
+              name: rental_manage_warehouse_stock

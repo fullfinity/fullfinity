@@ -1,0 +1,35 @@
+# Customer lead time on the VARIANT form — the per-variant override of the product's own
+# setting (`product_views.yaml`), placed in the same section, on the same tab, at the same
+# position, so the two forms do not drift. Blank here inherits the product's.
+#
+# It sits on the SALES tab, not Inventory, because it is a promise rather than a stock
+# setting — and because the Inventory tab is hidden on a kit, which would have buried it.
+# The order's commitment date walks the order's LINES, and a kit line names the bundle's
+# own variant (explosion happens further down), so a kit's lead time is read exactly like
+# any other product's.
+#
+# Its own row, deliberately: nothing else on the tab is the same concern. Filing it beside
+# Invoicing would have paired a delivery promise with a billing rule to fill a row, which
+# is layout convenience reading as a grouping that isn't there.
+- data_type: UiView
+  name: ProductVariant Form (Delivery Lead Time)
+  identifier: product_variant_form_view_sale_inventory_ext
+  type: Form
+  model: ProductVariant
+  inherited_view: product_variant_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: sales_description
+      position: before
+      value:
+        type: row
+        content:
+        - type: column
+          span: 6
+          title: Delivery
+          anchor: sales_lead_times
+          content:
+          - type: field
+            name: customer_lead_time

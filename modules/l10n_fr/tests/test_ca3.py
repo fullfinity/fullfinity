@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """
 French TVA return (CA3) statutory-box reference data + Tax Return integration.
 
@@ -20,7 +21,11 @@ class TestFrCa3Data(TestCase):
         fr = await Module.filter(identifier="l10n_fr").first()
         boxes = await TaxReportBox.filter(localization=fr.id).all()
         codes = sorted(b.code for b in boxes)
-        self.assertEqual(codes, ["16", "20", "28", "A10", "A20", "A21", "A55", "T10", "T20", "T21", "T55"])
+        self.assertEqual(codes, sorted([
+            "16", "20", "28", "A10", "A20", "A21", "A55", "T10", "T20", "T21", "T55",
+            # Cross-border supplies and autoliquidated purchases.
+            "17", "AAIC", "AAS", "EXP", "HC", "LIC", "PSI", "TAIC", "TAS",
+        ]))
 
     async def test_tax_box_mappings(self):
         Tax = get_model("Tax")
@@ -57,7 +62,7 @@ class TestFrCa3Report(TestCase):
         cls.exp = await Account.create(name="Exp", code=f"6-{sfx}", type="Expense")
         cls.tax_acct = await Account.create(name="TVA", code=f"23-{sfx}", type="Current Liability")
 
-        seq = await Sequence.create(identifier=f"fr_misc_{sfx}", prefix="MISC/", size=4, next_number=1)
+        seq = await Sequence.create(identifier=f"fr_misc_{sfx}", prefix="MISC-", size=4, next_number=1)
         cls.journal = await Journal.create(
             name=f"Misc {sfx}",
             type="Miscellaneous",

@@ -1,0 +1,46 @@
+<style>
+  .bk-list { max-width: 920px; margin: 0 auto; padding: 40px 16px 72px; color: var(--theme-text, #1a1a1a); }
+  .bk-list h1 { font-size: 30px; font-weight: 700; margin: 0 0 6px; }
+  .bk-list .lead { opacity: .7; margin: 0 0 28px; font-size: 16px; }
+  .bk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px; }
+  .bk-card { display: flex; flex-direction: column; background: var(--theme-surface, #fff);
+    border: 1px solid var(--theme-border, #e5e7eb); border-radius: var(--theme-border_radius, 12px);
+    overflow: hidden; text-decoration: none; color: inherit; transition: border-color .12s, box-shadow .12s; }
+  .bk-card:hover { border-color: var(--theme-primary, #111); box-shadow: 0 2px 10px rgba(0,0,0,.06); }
+  .bk-card .img { height: 130px; background: var(--theme-border, #eef0f2) center/cover no-repeat; }
+  .bk-card .body { padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+  .bk-card .nm { font-size: 17px; font-weight: 700; }
+  .bk-card .ds { font-size: 14px; opacity: .68; line-height: 1.5; flex: 1;
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .bk-card .meta { display: flex; gap: 10px; align-items: center; font-size: 13px; opacity: .7; }
+  .bk-card .pill { font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px;
+    border: 1px solid var(--theme-border, #ddd); }
+  .bk-card .cta { margin-top: 6px; font-weight: 600; color: var(--theme-primary, #111); font-size: 14px; }
+  .bk-empty { opacity: .72; padding: 40px 0; }
+</style>
+
+<div class="bk-list">
+  <h1>{{ t('Book an appointment') }}</h1>
+  <p class="lead">{{ t('Pick a service to see live availability and reserve a time.') }}</p>
+  {% if services %}
+  <div class="bk-grid">
+    {% for s in services %}
+    <a class="bk-card" href="{{ s.url }}"{% if s.color %} style="border-top: 4px solid {{ s.color }}"{% endif %}>
+      {% if s.image_url %}<div class="img" style="background-image:url('{{ s.image_url }}')"></div>{% endif %}
+      <div class="body">
+        <div class="nm">{{ s.name }}</div>
+        {% if s.description %}<div class="ds">{{ s.description }}</div>{% endif %}
+        <div class="meta">
+          <span class="pill">{{ s.duration }} {{ t('min') }}</span>
+          <span>{{ t(s.location_type) }}</span>
+          {% if s.price and s.price > 0 %}<span class="pill">{{ s.price_label }}</span>{% endif %}
+        </div>
+        <div class="cta">{{ t('Book') }} →</div>
+      </div>
+    </a>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="bk-empty">{{ t('No services are available for booking right now.') }}</div>
+  {% endif %}
+</div>

@@ -7,16 +7,30 @@
   - content:
     - type: field
       name: localization
-      properties: {widget: DataCombo, label: Localization}
+      properties: {label: Localization}
     - type: field
       name: code
-      properties: {widget: Text, fw: 600, label: Box}
+      properties: {widget: Text, fw: 600}
     - type: field
       name: name
-      properties: {widget: Text, label: Label}
+      properties: {widget: Text}
     - type: field
       name: formula
-      properties: {widget: Text, label: Formula}
+      properties: {widget: Text}
+
+- data_type: UiView
+  name: tax_report_box_search_view
+  identifier: tax_report_box_search_view
+  type: Search
+  model: TaxReportBox
+  arch:
+  - type: group
+    identifier: invoicing_tax_report_box_group_localization
+    name: localization
+    description: Fiscal Localization
+  - type: browsepanel
+    name: localization
+    description: Fiscal Localization
 
 - data_type: UiView
   name: tax_report_box_form_view
@@ -24,6 +38,19 @@
   type: Form
   model: TaxReportBox
   arch:
+  - type: statusbar
+    name: is_system
+    properties:
+      visible: Q(is_system=True)
+      labels: {'true': Standard}
+      colors: {'true': blue}
+  - type: alert
+    properties:
+      visible: Q(is_system=True)
+      color: blue
+      variant: light
+      icon: Info
+      text: This box is part of the official return layout and is kept up to date by your fiscal localization, so it can't be changed here. If it looks wrong for your return, tell us.
   - type: row
     content:
     - type: column
@@ -31,20 +58,46 @@
       content:
       - type: field
         name: localization
-        properties: {widget: DataCombo, label: Localization}
+        properties: {label: Localization}
       - type: field
         name: code
-        properties: {widget: TextInput, label: Box}
       - type: field
-        name: sequence
-        properties: {widget: NumberInput, label: Sequence}
+        name: parent
+      - type: field
+        name: region_code
+        properties: {placeholder: "e.g. AE-DU", visible: "Q(parent__isnotnull=True)"}
     - type: column
       span: 6
       content:
       - type: field
         name: name
-        properties: {widget: TextInput, label: Label}
       - type: field
         name: formula
-        properties: {widget: TextInput, label: Formula, placeholder: "e.g. B3-B4"}
-
+        properties: {placeholder: "e.g. B3-B4"}
+      - type: field
+        name: whole_units
+      - type: field
+        name: whole_units_rounding
+        properties: {visible: "Q(whole_units=True)"}
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Balance of Accounts
+      anchor: balance_of_accounts
+      content:
+      - type: field
+        name: balance_account_roles
+      - type: field
+        name: balance_account_types
+      - type: field
+        name: balance_absolute
+    - type: column
+      span: 6
+      title: Reporting
+      anchor: reporting
+      content:
+      - type: field
+        name: negate
+      - type: field
+        name: yes_no

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """
 Comprehensive tests for the purchase module.
 
@@ -15,7 +16,7 @@ Run with:
     ./fullfinity-server -c config.yaml -db testdb test --module purchase
 """
 
-from fullfinity.engine.testing import TestCase
+from fullfinity.engine.testing import TestCase, summary_rows
 from fullfinity.engine.base import get_model
 from fullfinity.engine.exceptions import UserError, ValidationError
 from fullfinity.engine.context import env_ctx
@@ -54,7 +55,7 @@ class PurchaseTestBase(TestCase):
         if not cls.usd:
             cls.usd = await Currency.create(name="USD", symbol="$", rounding=0.01, active=True)
 
-        cls.eur = await Currency.filter(name="EUR").first()
+        cls.eur = await Currency.filter(name="EUR").include_archived().first()
         if not cls.eur:
             cls.eur = await Currency.create(name="EUR", symbol="E", rounding=0.01, active=True)
 
@@ -64,6 +65,18 @@ class PurchaseTestBase(TestCase):
         cls.company = await Company.create(
             name=f"Purchase Test Co {unique}",
             currency=cls.usd.id,
+        )
+
+        # A EUR purchase order becomes a EUR bill, and booking money in a currency the company
+        # does not keep its books in needs a rate — the multi-currency tests below drive exactly
+        # that path. Without this the company traded in a currency it had no rate for, which is
+        # a misconfigured company rather than anything those tests meant to assert.
+        CurrencyRate = get_model("CurrencyRate")
+        await CurrencyRate.create(
+            currency=cls.eur.id,
+            company=cls.company.id,
+            rate=1.10,
+            date=date(2000, 1, 1),
         )
 
         # ==================== Accounts ====================
@@ -87,7 +100,7 @@ class PurchaseTestBase(TestCase):
         # ==================== Sequences ====================
         cls.purchase_sequence = await Sequence.create(
             identifier=f"test_po_seq_{unique}",
-            prefix="PO/TEST/",
+            prefix="PO-TEST-",
             size=4,
             next_number=1,
         )
@@ -152,16 +165,16 @@ class PurchaseTestBase(TestCase):
         # ==================== Products ====================
         cls.product = await Product.create(
             name=f"Widget PurchTest {unique}",
-            product_type="Storable",
+            track_inventory=True,
             cost_price=50.0,
             company=cls.company,
         )
         # Link purchase taxes to product
-        await cls.product.update(purchase_taxes=[["L", cls.tax_10.id]])
+        await cls.product.update(purchase_taxes=[["link", cls.tax_10.id]])
 
         cls.product_consumable = await Product.create(
             name=f"Service PurchTest {unique}",
-            product_type="Consumable",
+            track_inventory=False,
             cost_price=100.0,
             company=cls.company,
         )
@@ -272,7 +285,7 @@ class TestPurchaseOrderLifecycle(PurchaseTestBase):
         self.assertIsNotNone(po.name)
         self.assertNotEqual(po.name, "")
         self.assertNotEqual(po.name, "Draft")
-        self.assertTrue(po.name.startswith("PO/"), f"PO name '{po.name}' should start with 'PO/' prefix")
+        self.assertTrue(po.name.startswith("PO-"), f"PO name '{po.name}' should start with 'PO-' prefix")
         self.assertEqual(po.state, "RFQ")
 
     async def test_confirm_rfq_keeps_name(self):
@@ -367,9 +380,12 @@ class TestPurchaseOrderLifecycle(PurchaseTestBase):
         po = await PurchaseOrder.filter(id=po.id).first()
 
         self.assertEqual(po.state, "Purchase Order")
-        # Vendor confirm returns a success message
+        # Vendor confirm reports through a `notify` payload — the shape BOTH clients read
+        # (the portal route maps its colour onto a level), rather than a `success` type only
+        # the portal understood and the app silently swallowed.
         self.assertIsNotNone(result)
-        self.assertEqual(result.get("type"), "success")
+        self.assertEqual(result.get("type"), "notify")
+        self.assertTrue(result.get("message"))
 
 
 # =============================================================================
@@ -384,8 +400,9 @@ class TestPurchaseTotals(PurchaseTestBase):
         """PO subtotal should equal the sum of line subtotals."""
         po = await self.create_po(
             lines=[
-                {"description": "Item A", "quantity": 2, "unit_price": 100.0},
-                {"description": "Item B", "quantity": 3, "unit_price": 50.0},
+                # Untaxed on purpose: this pins the subtotal arithmetic.
+                {"description": "Item A", "quantity": 2, "unit_price": 100.0, "taxes": []},
+                {"description": "Item B", "quantity": 3, "unit_price": 50.0, "taxes": []},
             ]
         )
 
@@ -409,7 +426,7 @@ class TestPurchaseTotals(PurchaseTestBase):
         # Add tax to the line
         await po.fetch_related("lines")
         line = po.lines[0]
-        await line.update(taxes=[["L", self.tax_10.id]])
+        await line.update(taxes=[["link", self.tax_10.id]])
 
         # Refetch PO to get recomputed totals
         PurchaseOrder = get_model("PurchaseOrder")
@@ -426,7 +443,8 @@ class TestPurchaseTotals(PurchaseTestBase):
 
         po = await self.create_po(
             lines=[
-                {"description": "Real Product", "quantity": 2, "unit_price": 75.0, "display_type": "Product"},
+                # Untaxed on purpose: this pins which lines count, not the tax on them.
+                {"description": "Real Product", "quantity": 2, "unit_price": 75.0, "display_type": "Product", "taxes": []},
             ]
         )
 
@@ -511,80 +529,88 @@ class TestPurchaseOrderLine(PurchaseTestBase):
                 discount=-5.0,
             )
 
-    async def test_product_change_sets_description(self):
-        """on_product_change should set description from product."""
-        PurchaseOrderLine = get_model("PurchaseOrderLine")
-        ProductVariant = get_model("ProductVariant")
-
-        po = await self.create_po()
-
-        # Get variant for our product
-        variant = await ProductVariant.filter(product=self.product.id).first()
+    async def _line_from_product(self, po, **vals):
+        """A line created the way an import or the API creates one — product and
+        quantity, nothing it derives."""
+        variant = await get_model("ProductVariant").filter(product=self.product.id).first()
         self.assertIsNotNone(variant, "Product should have a default variant")
-
-        line = await PurchaseOrderLine.create(
-            order=po.id,
-            display_type="Product",
-            description="placeholder",
-            quantity=1,
-            unit_price=0,
-            product_variant=variant.id,
+        return await get_model("PurchaseOrderLine").create(
+            order=po.id, display_type="Product", quantity=1, product_variant=variant.id, **vals
         )
 
-        await line.on_product_change()
+    async def test_a_line_is_described_from_its_product(self):
+        line = await self._line_from_product(await self.create_po())
+        self.assertTrue(line.description)
+        self.assertIn(self.product.name, line.description)
 
-        # Description should be set from product, not the placeholder
-        self.assertIsNotNone(line.description)
-        self.assertNotEqual(line.description, "")
-        self.assertNotEqual(line.description, "placeholder")
-
-    async def test_product_change_sets_cost_price(self):
-        """on_product_change should set unit_price from product cost_price."""
-        PurchaseOrderLine = get_model("PurchaseOrderLine")
-        ProductVariant = get_model("ProductVariant")
-
-        po = await self.create_po()
-
-        variant = await ProductVariant.filter(product=self.product.id).first()
-        self.assertIsNotNone(variant)
-
-        line = await PurchaseOrderLine.create(
-            order=po.id,
-            display_type="Product",
-            description="placeholder",
-            quantity=1,
-            unit_price=0,
-            product_variant=variant.id,
-        )
-
-        await line.on_product_change()
-
-        # unit_price should be set from product cost_price (50.0 for cls.product)
+    async def test_a_line_is_priced_from_its_product(self):
+        """Seen through MCP: a line created without a price was stored at 0, and the
+        order, its receipt and the bill all followed at 0."""
+        line = await self._line_from_product(await self.create_po())
         self.assertGreater(line.unit_price, 0)
 
-    async def test_product_change_sets_purchase_taxes(self):
-        """on_product_change should set taxes from product's purchase_taxes."""
-        PurchaseOrderLine = get_model("PurchaseOrderLine")
-        ProductVariant = get_model("ProductVariant")
+    async def test_a_line_is_taxed_from_its_product(self):
+        line = await self._line_from_product(await self.create_po())
+        await line.fetch_related("taxes")
+        self.assertTrue(line.taxes, "the product's purchase taxes")
 
-        po = await self.create_po()
-
-        variant = await ProductVariant.filter(product=self.product.id).first()
-        self.assertIsNotNone(variant)
-
-        line = await PurchaseOrderLine.create(
-            order=po.id,
-            display_type="Product",
-            description="placeholder",
-            quantity=1,
-            unit_price=0,
-            product_variant=variant.id,
+    async def test_what_the_caller_gives_is_kept(self):
+        line = await self._line_from_product(
+            await self.create_po(), description="As quoted", unit_price=7.5, taxes=[["set", []]]
         )
+        await line.fetch_related("taxes")
+        self.assertEqual(line.description, "As quoted")
+        self.assertEqual(line.unit_price, 7.5)
+        self.assertEqual(len(line.taxes), 0, "an empty set is an answer: untaxed")
 
-        await line.on_product_change()
+    async def test_a_line_named_by_its_product_alone_lands_on_its_variant(self):
+        """The API, an import or an assistant names the PRODUCT, as a buyer picks it; a
+        product that comes in one form resolves to it, exactly as picking it does."""
+        variant = await get_model("ProductVariant").filter(product=self.product.id).first()
+        line = (await get_model("PurchaseOrderLine").create(
+            order=(await self.create_po()).id, product=self.product.id, quantity=2,
+        ))[0]
+        line = await get_model("PurchaseOrderLine").filter(id=line.id).first()
+        self.assertEqual(line.product_variant_id, variant.id)
+        self.assertIn(self.product.name, line.description)
+        self.assertGreater(line.unit_price, 0)
 
-        # Product has purchase_taxes = [tax_10], so line should have taxes set
-        self.assertIsNotNone(line.taxes)
+    async def test_moving_a_line_to_another_product_moves_its_variant(self):
+        Product = get_model("Product")
+        other = (await Product.create(
+            name="Second Purchase Product", purchase_allowed=True, cost_price=4.0,
+        ))[0]
+        other_variant = await get_model("ProductVariant").filter(product=other.id).first()
+        line = await self._line_from_product(await self.create_po())
+        line = await get_model("PurchaseOrderLine").filter(id=line.id).first()
+
+        await line.update(product=other.id)
+        line = await get_model("PurchaseOrderLine").filter(id=line.id).first()
+        self.assertEqual(line.product_variant_id, other_variant.id)
+        self.assertIn("Second Purchase Product", line.description)
+
+    async def test_clearing_product_resets_what_it_filled_in(self):
+        """Emptying the product picker takes the product's derivation with it — the
+        vendor must not be sent a line describing and pricing a product it no longer
+        names. Driven as the form drives it."""
+        PurchaseOrderLine = get_model("PurchaseOrderLine")
+        po = await self.create_po()
+        line = await self._line_from_product(po)
+        await line.fetch_related("taxes")
+        self.assertNotEqual(line.description, "")
+        self.assertTrue(line.taxes)
+
+        on_form = await PurchaseOrderLine.new(
+            {"id": line.id, "order": po.id, "display_type": "Product",
+             "quantity": 1, "product_variant": None},
+            False,
+        )
+        on_form, _changed = await on_form.trigger_ui_effects("product_variant")
+
+        self.assertEqual(on_form.description, "")
+        self.assertIsNone(on_form.uom)
+        self.assertEqual(on_form.unit_price, 0.0)
+        self.assertEqual(len(on_form.taxes or []), 0)
 
 
 # =============================================================================
@@ -649,7 +675,7 @@ class TestBillStatus(PurchaseTestBase):
         )
 
         # Link the bill line to the purchase line
-        await po_line.update(bill_lines=[["L", bill_lines[0].id]])
+        await po_line.update(bill_lines=[["link", bill_lines[0].id]])
 
         # Post the bill to make qty_billed count
         await bill.post()
@@ -736,7 +762,7 @@ class TestBillStatus(PurchaseTestBase):
                 {"description": "Partial bill 1", "quantity": 4, "unit_price": 25.0},
             ]
         )
-        await po_line.update(bill_lines=[["L", bill_lines1[0].id]])
+        await po_line.update(bill_lines=[["link", bill_lines1[0].id]])
         await bill1.post()
 
         # Create second partial bill (qty=3), post it
@@ -745,7 +771,7 @@ class TestBillStatus(PurchaseTestBase):
                 {"description": "Partial bill 2", "quantity": 3, "unit_price": 25.0},
             ]
         )
-        await po_line.update(bill_lines=[["L", bill_lines2[0].id]])
+        await po_line.update(bill_lines=[["link", bill_lines2[0].id]])
         await bill2.post()
 
         # Refetch the PO line - qty_billed should be 4 + 3 = 7
@@ -776,7 +802,7 @@ class TestBillStatus(PurchaseTestBase):
             ],
             post=False,
         )
-        await po_line.update(bill_lines=[["L", bill_lines[0].id]])
+        await po_line.update(bill_lines=[["link", bill_lines[0].id]])
 
         # Refetch the PO line - draft bill should not contribute to qty_billed
         po_line = await PurchaseOrderLine.filter(id=po_line.id).first()
@@ -788,6 +814,84 @@ class TestBillStatus(PurchaseTestBase):
 # =============================================================================
 # TestPurchaseBillCreation
 # =============================================================================
+
+
+class TestPurchaseOrderLineFulfillmentSummary(PurchaseTestBase):
+    """PurchaseOrderLine.compute_fulfillment_summary — the payload behind the line's
+    fulfillment indicator (one icon in place of a Billed number column). Without
+    inventory the line has one axis, billing, so that is the headline."""
+
+    async def _summary(self, line):
+        PurchaseOrderLine = get_model("PurchaseOrderLine")
+        fresh = await PurchaseOrderLine.filter(id=line.id).first()
+        await fresh.hydrate_calculated_fields(only_fields={"fulfillment_summary"})
+        return fresh.fulfillment_summary
+
+    async def _confirmed_line(self, quantity=10):
+        # The non-inventory product, deliberately: these tests are about the billing indicator, and a
+        # product that tracks inventory gets a receipt headline instead the moment the inventory
+        # bridge is installed — which it is in a full-suite run, so the default (stockable)
+        # fixture made these pass only when purchase was tested on its own.
+        PurchaseOrder = get_model("PurchaseOrder")
+        service_variant = await get_model("ProductVariant").filter(product=self.product_consumable.id).first()
+        po = await self.create_po(
+            lines=[{
+                "description": "Fulfillment test", "quantity": quantity, "unit_price": 25.0,
+                "product_variant": service_variant.id,
+            }]
+        )
+        await po.action_confirm()
+        po = await PurchaseOrder.filter(id=po.id).prefetch_related("lines").first()
+        return po, po.lines[0]
+
+    async def _bill(self, line, quantity):
+        bill, bill_lines = await self.create_vendor_bill(
+            lines=[{"description": "Bill", "quantity": quantity, "unit_price": 25.0}]
+        )
+        await line.update(bill_lines=[["link", bill_lines[0].id]])
+        await bill.post()
+
+    async def test_rfq_line_has_no_summary(self):
+        """Nothing can be billed on an RFQ — the indicator stays blank."""
+        po = await self.create_po(lines=[{"description": "Item", "quantity": 5, "unit_price": 20.0}])
+        PurchaseOrder = get_model("PurchaseOrder")
+        po = await PurchaseOrder.filter(id=po.id).prefetch_related("lines").first()
+        self.assertIsNone(await self._summary(po.lines[0]))
+
+    async def test_section_line_has_no_summary(self):
+        """Sections/notes carry no quantities, so they carry no indicator."""
+        PurchaseOrderLine = get_model("PurchaseOrderLine")
+        po, _ = await self._confirmed_line()
+        section = await PurchaseOrderLine.create(order=po.id, display_type="Section", description="Parts")
+        self.assertIsNone(await self._summary(section))
+
+    async def test_confirmed_unbilled_line_reads_not_billed(self):
+        _, line = await self._confirmed_line()
+        summary = await self._summary(line)
+        self.assertEqual(summary["status"], "Not Billed")
+        self.assertEqual(summary["color"], "gray")
+        rows = summary_rows(summary)
+        self.assertAlmostEqual(float(rows["Ordered"]), 10.0, places=2)
+        self.assertAlmostEqual(float(rows["Billed"]), 0.0, places=2)
+        self.assertAlmostEqual(float(rows["To bill"]), 10.0, places=2)
+
+    async def test_partially_billed_line_reads_orange(self):
+        _, line = await self._confirmed_line()
+        await self._bill(line, 4)
+        summary = await self._summary(line)
+        self.assertEqual(summary["status"], "Partially Billed")
+        self.assertEqual(summary["color"], "orange")
+        rows = summary_rows(summary)
+        self.assertAlmostEqual(float(rows["Billed"]), 4.0, places=2)
+        self.assertAlmostEqual(float(rows["To bill"]), 6.0, places=2)
+
+    async def test_fully_billed_line_reads_green(self):
+        _, line = await self._confirmed_line()
+        await self._bill(line, 10)
+        summary = await self._summary(line)
+        self.assertEqual(summary["status"], "Billed")
+        self.assertEqual(summary["color"], "green")
+        self.assertAlmostEqual(float(summary_rows(summary)["To bill"]), 0.0, places=2)
 
 
 class TestPurchaseBillCreation(PurchaseTestBase):
@@ -860,6 +964,36 @@ class TestPurchaseBillCreation(PurchaseTestBase):
         self.assertIsNotNone(po_line.bill_lines)
         self.assertGreater(len(list(po_line.bill_lines)), 0)
 
+    async def test_bill_line_carries_the_order_line_uom(self):
+        """A line bought by the Box bills by the Box.
+
+        The order line's unit is often the vendor's purchase unit, and both the billed
+        quantity and the unit price are expressed in it — a bill line that drops it
+        records "3" of something the ledger can't name.
+        """
+        PurchaseOrder = get_model("PurchaseOrder")
+        CreateBillWizard = get_model("CreateBillWizard")
+        FinancialDocumentLine = get_model("FinancialDocumentLine")
+        UoM = get_model("UoM")
+        UoMCategory = get_model("UoMCategory")
+
+        units_cat = await UoMCategory.filter(identifier="uom_category_units").first()
+        box = await UoM.create(name="Box of 12 (bill test)", category=units_cat.id, factor=12.0)
+
+        po = await self.create_po(
+            lines=[{"description": "Boxed Item", "quantity": 3, "unit_price": 600.0, "uom": box.id}]
+        )
+        await po.action_confirm()
+        po = await PurchaseOrder.filter(id=po.id).first()
+
+        wizard = await CreateBillWizard.new({"order": po.id, "bill_date": date.today()})
+        await wizard.action_create_bill()
+
+        po = await PurchaseOrder.filter(id=po.id).prefetch_related("lines").first()
+        await po.lines[0].fetch_related("bill_lines")
+        bill_line = await FinancialDocumentLine.filter(id=po.lines[0].bill_lines[0].id).first()
+        self.assertEqual(bill_line.uom_id, box.id)
+
     async def test_bills_count_computed(self):
         """bills_count should reflect the number of related vendor bills."""
         PurchaseOrder = get_model("PurchaseOrder")
@@ -883,7 +1017,7 @@ class TestPurchaseBillCreation(PurchaseTestBase):
                     {"description": f"Bill {i + 1} line", "quantity": 5, "unit_price": 15.0},
                 ]
             )
-            await po_line.update(bill_lines=[["L", bill_lines[0].id]])
+            await po_line.update(bill_lines=[["link", bill_lines[0].id]])
 
         # Refetch and check bills_count
         po = await PurchaseOrder.filter(id=po.id).first()
@@ -913,11 +1047,39 @@ class TestVendorUIEffect(PurchaseTestBase):
             company=self.company,
         )
 
-        po = await self.create_po(vendor=vendor_with_terms)
-        await po.on_vendor_change()
+        po = await self.create_po()
+        # A write, not the form: the vendor's terms follow on every path.
+        await po.update(vendor=vendor_with_terms.id)
 
         self.assertIsNotNone(po.payment_terms)
-        self.assertEqual(po.payment_terms.id, self.payment_term_30.id)
+        self.assertEqual(po.payment_terms_id, self.payment_term_30.id)
+
+    async def test_vendor_change_uses_parent_company_payment_terms(self):
+        """When the vendor has a related company (parent), the parent's payment terms apply."""
+        Contact = get_model("Contact")
+
+        parent = await Contact.create(
+            name=f"Parent Co {uuid.uuid4().hex[:6]}",
+            is_vendor=True,
+            entity_type="Company",
+            vendor_payment_terms=self.payment_term_30.id,
+            company=self.company,
+        )
+        # Child contact has no terms of its own; should inherit the parent's.
+        child = await Contact.create(
+            name=f"Child Contact {uuid.uuid4().hex[:6]}",
+            is_vendor=True,
+            entity_type="Person",
+            parent=parent.id,
+            company=self.company,
+        )
+
+        po = await self.create_po()
+        # A write, not the form: the vendor's terms follow on every path.
+        await po.update(vendor=child.id)
+
+        self.assertIsNotNone(po.payment_terms)
+        self.assertEqual(po.payment_terms_id, self.payment_term_30.id)
 
     async def test_vendor_change_sets_currency(self):
         """Changing vendor should set currency from vendor's vendor_currency."""
@@ -931,19 +1093,25 @@ class TestVendorUIEffect(PurchaseTestBase):
             company=self.company,
         )
 
-        po = await self.create_po(vendor=vendor_eur)
-        await po.on_vendor_change()
+        po = await self.create_po()
+        # A write, not the form: the vendor's terms follow on every path.
+        await po.update(vendor=vendor_eur.id)
 
         self.assertIsNotNone(po.currency)
-        self.assertEqual(po.currency.id, self.eur.id)
+        self.assertEqual(po.currency_id, self.eur.id)
 
     async def test_vendor_change_sets_tax_rule(self):
         """Changing vendor should set tax_rule from vendor's tax_rule."""
         Contact = get_model("Contact")
         TaxRule = get_model("TaxRule")
 
+        # Same company as the vendor below. A tax rule is fiscal configuration and
+        # legitimately belongs to one company; without naming it here it defaulted to the
+        # creating user's, leaving a vendor in this test's company pointing at another
+        # company's rule.
         fp = await TaxRule.create(
             name=f"Test FP PurchTest {uuid.uuid4().hex[:6]}",
+            company=self.company,
         )
 
         vendor_with_fp = await Contact.create(
@@ -954,11 +1122,36 @@ class TestVendorUIEffect(PurchaseTestBase):
             company=self.company,
         )
 
-        po = await self.create_po(vendor=vendor_with_fp)
-        await po.on_vendor_change()
+        po = await self.create_po()
+        # A write, not the form: the vendor's terms follow on every path.
+        await po.update(vendor=vendor_with_fp.id)
 
         self.assertIsNotNone(po.tax_rule)
-        self.assertEqual(po.tax_rule.id, fp.id)
+        self.assertEqual(po.tax_rule_id, fp.id)
+
+    async def test_an_order_raised_without_the_form_carries_the_vendors_terms(self):
+        """Replenishment, a sale order or a tender raises a PO with nothing but the vendor.
+        It used to get the company currency and no terms or tax rule at all — only the
+        form's vendor effect filled those in."""
+        Contact = get_model("Contact")
+        TaxRule = get_model("TaxRule")
+        rule = await TaxRule.create(name=f"Import Rule {uuid.uuid4().hex[:6]}", company=self.company)
+        vendor = await Contact.create(
+            name=f"Overseas Vendor {uuid.uuid4().hex[:6]}",
+            is_vendor=True,
+            entity_type="Company",
+            vendor_currency=self.eur.id,
+            vendor_payment_terms=self.payment_term_30.id,
+            tax_rule=rule.id,
+            company=self.company,
+        )
+
+        po = (await get_model("PurchaseOrder").create(vendor=vendor.id, company=self.company.id))[0]
+
+        self.assertEqual(
+            (po.currency_id, po.payment_terms_id, po.tax_rule_id),
+            (self.eur.id, self.payment_term_30.id, rule.id),
+        )
 
 
 # =============================================================================
@@ -1010,7 +1203,7 @@ class TestPurchaseMultiCompany(PurchaseTestBase):
         # Sequence for company B
         cls.purchase_sequence_b = await Sequence.create(
             identifier=f"test_po_seq_b_{unique}",
-            prefix="PO/B/TEST/",
+            prefix="PO-B-TEST-",
             size=4,
             next_number=1,
         )
@@ -1168,7 +1361,7 @@ class TestPurchaseMultiCurrency(PurchaseTestBase):
     """Test multi-currency handling on purchase orders."""
 
     async def test_po_currency_follows_vendor_currency(self):
-        """PO currency should follow vendor's vendor_currency via on_vendor_change."""
+        """PO currency follows the vendor's vendor_currency when the vendor changes."""
         Contact = get_model("Contact")
 
         vendor_eur = await Contact.create(
@@ -1179,10 +1372,11 @@ class TestPurchaseMultiCurrency(PurchaseTestBase):
             company=self.company,
         )
 
-        po = await self.create_po(vendor=vendor_eur)
-        await po.on_vendor_change()
+        po = await self.create_po()
+        # A write, not the form: the vendor's terms follow on every path.
+        await po.update(vendor=vendor_eur.id)
 
-        self.assertEqual(po.currency.id, self.eur.id)
+        self.assertEqual(po.currency_id, self.eur.id)
 
     async def test_po_totals_in_vendor_currency(self):
         """PO totals should be computed in the PO's currency."""
@@ -1259,7 +1453,7 @@ class TestPurchaseMultiCurrency(PurchaseTestBase):
                 {"description": "Partial EUR bill", "quantity": 5, "unit_price": 25.0},
             ],
         )
-        await po_line.update(bill_lines=[["L", bill_lines[0].id]])
+        await po_line.update(bill_lines=[["link", bill_lines[0].id]])
         await bill.post()
 
         po_line = await PurchaseOrderLine.filter(id=po_line.id).first()
@@ -1291,13 +1485,33 @@ class TestPurchaseMultiCurrency(PurchaseTestBase):
         line = await PurchaseOrderLine.create(
             order=po.id,
             display_type="Product",
-            description="placeholder",
             quantity=1,
-            unit_price=0,
             product_variant=variant.id,
         )
 
-        await line.on_product_change()
-
         # Price should be set (from cost_price or pricelist), should be > 0
         self.assertGreater(line.unit_price, 0)
+
+
+class TestProductPurchaseStatistics(PurchaseTestBase):
+    """The product and variant forms count what was bought, confirmed orders only, and the
+    button opens exactly the orders it counted."""
+
+    async def test_counts_confirmed_purchases_on_variant_and_template(self):
+        Variant = get_model("ProductVariant")
+        Product = get_model("Product")
+        variant = await Variant.filter(product=self.product.id).first()
+        before = (await Variant.filter(id=variant.id).first()).purchase_count
+
+        confirmed = await self.create_po(lines=[{"quantity": 4, "unit_price": 5.0}])
+        await confirmed.action_confirm()
+        await self.create_po(lines=[{"quantity": 9, "unit_price": 5.0}])  # an RFQ: not a purchase
+
+        variant = await Variant.filter(id=variant.id).first()
+        product = await Product.filter(id=self.product.id).first()
+        self.assertEqual(variant.purchase_count, before + 1)
+        self.assertEqual(product.purchase_count, variant.purchase_count)
+        self.assertAlmostEqual(product.total_qty_purchased, variant.total_qty_purchased, places=3)
+
+        action = await product.action_view_purchases()
+        self.assertTrue(action)

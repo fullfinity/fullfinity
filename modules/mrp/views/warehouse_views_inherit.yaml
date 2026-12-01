@@ -10,19 +10,18 @@
     # Add production location after contact field
     - action: add
       target:
+        anchor: contact_information
         field: contact
       position: after
       value:
         type: field
         name: location_production
         properties:
-          widget: DataCombo
-          label: Production Location
           readonly: true
     # Add manufacturing steps to the Shipments tab
     - action: add
       target:
-        tab: Shipments
+        anchor: shipments
       position: inside
       value:
         type: row
@@ -34,7 +33,6 @@
             name: manufacturing_steps
             properties:
               widget: RadioCards
-              label: Manufacturing
               columns: 1
               choices:
               - label: Direct
@@ -49,10 +47,27 @@
                 value: Three-Step
                 description: Pick, QC inspection, then to production
                 icon: GitBranch
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: finished_goods_steps
+            properties:
+              widget: RadioCards
+              columns: 1
+              choices:
+              - label: Direct
+                value: Direct
+                description: Finished goods go straight into stock
+                icon: ArrowRight
+              - label: Two-Step
+                value: Two-Step
+                description: Hold finished goods, then store them into stock
+                icon: ArrowRightCircle
     # Add manufacturing locations to the Locations tab
     - action: add
       target:
-        tab: Locations
+        anchor: locations
       position: inside
       value:
         type: row
@@ -63,12 +78,35 @@
           - type: field
             name: location_pre_production
             properties:
-              widget: DataCombo
               label: Pre-Production
               visible: Q(manufacturing_steps__in=['Two-Step','Three-Step'])
           - type: field
             name: location_pick_qc
             properties:
-              widget: DataCombo
               label: Pick QC
               visible: Q(manufacturing_steps='Three-Step')
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: location_post_production
+            properties:
+              label: Post-Production
+              visible: Q(finished_goods_steps='Two-Step')
+    # The generated manufacturing routes, beside the warehouse's other routes
+    - action: add
+      target:
+        anchor: routes
+        field: internal_route
+      position: after
+      value:
+        type: field
+        name: manufacturing_route
+    - action: add
+      target:
+        anchor: routes
+        field: manufacturing_route
+      position: after
+      value:
+        type: field
+        name: finished_goods_route

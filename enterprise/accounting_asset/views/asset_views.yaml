@@ -10,21 +10,18 @@
       properties: {widget: Text, fw: 600, label: Asset}
     - type: field
       name: acquisition_date
-      properties: {widget: DatePickerInput, label: Acquisition}
+      properties: {label: Acquisition}
     - type: field
       name: original_value
-      properties: {widget: Monetary, label: Original Value}
     - type: field
       name: depreciated_value
-      properties: {widget: Monetary, label: Depreciated}
+      properties: {label: Depreciated}
     - type: field
       name: book_value
-      properties: {widget: Monetary, label: Book Value}
     - type: field
       name: state
       properties:
         widget: Badge
-        label: Status
         colors:
           Draft: gray
           Running: blue
@@ -39,21 +36,19 @@
   - content:
     - type: field
       name: depreciation_date
-      properties: {widget: DatePickerInput, label: Date}
     - type: field
       name: amount
-      properties: {widget: Monetary, label: Depreciation}
     - type: field
       name: cumulative_depreciation
-      properties: {widget: Monetary, label: Cumulative}
     - type: field
       name: remaining_value
-      properties: {widget: Monetary, label: Book Value}
+      properties: {label: Book Value}
+    - type: field
+      name: journal_entry
     - type: field
       name: state
       properties:
         widget: Badge
-        label: Status
         colors:
           Draft: gray
           Posted: green
@@ -65,120 +60,177 @@
   model: Asset
   arch:
   - type: actionButton
+    anchor: action_confirm
     properties:
-      label: Confirm
       icon: Check
-      variant: primary
       method: action_confirm
       visible: Q(state='Draft')
+      primary: true
+      hint: Click on Confirm to lock in this asset and start tracking its depreciation over its life.
   - type: actionButton
+    anchor: action_compute_depreciation
     properties:
-      label: Compute Depreciation
       icon: Calculator
-      variant: secondary
       method: action_compute_depreciation
       visible: Q(state='Draft')
+      hint: Click on Compute Depreciation to build out the depreciation board from the method and dates you set.
   - type: actionButton
+    anchor: action_post_depreciation
     properties:
-      label: Post Depreciation
       icon: BookCheck
-      variant: primary
       method: action_post_depreciation
       visible: Q(state='Running')
+      primary: true
+      hint: Click on Post Depreciation to record this period's expense and lower the asset's book value.
   - type: actionButton
+    anchor: action_dispose
     properties:
-      label: Close
+      icon: PackageX
+      method: action_dispose
+      visible: Q(state='Running')
+      hint: Click on Dispose to sell, scrap or write off this asset on its disposal date — the depreciation owed is posted, the asset leaves the books, and any gain or loss is booked.
+  - type: actionButton
+    anchor: action_close
+    properties:
       icon: Archive
-      variant: secondary
       method: action_close
       visible: Q(state__in=['Running'])
-  - type: stepflow
+      hint: Click on Close to retire a fully depreciated asset that stays in use.
+  - type: linkButton
+    name: entry_count
+    properties:
+      label: Journal Entries
+      icon: BookOpen
+      method: action_view_journal_entries
+      visible: Q(entry_count__gt=0)
+  - type: statusbar
     name: state
-  - type: row
+    properties:
+      colors:
+        Draft: gray
+        Running: green
+        Closed: teal
+  # Identity + method + accounting + values live in the Properties rail so the
+  # canvas stays on the depreciation schedule. Narrow rail — fields stack.
+  - type: propertiesPanel
     content:
+    - type: field
+      name: name
+      properties: {size: lg, nolabel: true, placeholder: Asset Name, readonly: "Q(state__neq='Draft')"}
+    - type: field
+      name: acquisition_date
+      properties: {readonly: "Q(state__neq='Draft')"}
+    - type: field
+      name: original_value
+      properties: {readonly: "Q(state__neq='Draft')"}
+    - type: field
+      name: salvage_value
+      properties: {readonly: "Q(state__neq='Draft')"}
     - type: column
-      span: 8
-      content:
-      - type: field
-        name: name
-        properties: {widget: TextInput, size: lg, placeholder: Asset Name, readonly: "Q(state__neq='Draft')"}
-  - type: row
-    content:
-    - type: column
-      span: 6
-      content:
-      - type: field
-        name: acquisition_date
-        properties: {widget: DatePickerInput, readonly: "Q(state__neq='Draft')"}
-      - type: field
-        name: original_value
-        properties: {widget: Monetary, readonly: "Q(state__neq='Draft')"}
-      - type: field
-        name: salvage_value
-        properties: {widget: Monetary, readonly: "Q(state__neq='Draft')"}
-    - type: column
-      span: 6
+      title: Depreciation Method
+      anchor: depreciation_method
       content:
       - type: field
         name: method
-        properties: {widget: SelectCombo, readonly: "Q(state__neq='Draft')"}
+        properties: {readonly: "Q(state__neq='Draft')"}
       - type: field
         name: method_number
-        properties: {widget: NumberInput, label: Number of Depreciations, readonly: "Q(state__neq='Draft')"}
+        properties: {readonly: "Q(state__neq='Draft')"}
       - type: field
         name: method_period
-        properties: {widget: SelectCombo, readonly: "Q(state__neq='Draft')"}
+        properties: {readonly: "Q(state__neq='Draft')"}
       - type: field
         name: declining_factor
-        properties: {widget: NumberInput, visible: "Q(method__eq='Declining')", readonly: "Q(state__neq='Draft')"}
-  - type: row
-    content:
+        properties: {visible: "Q(method__eq='Declining')", readonly: "Q(state__neq='Draft')"}
     - type: column
-      span: 6
       title: Accounting
+      anchor: accounting
       content:
       - type: field
         name: journal
-        properties: {widget: DataCombo, label: Depreciation Journal, filter: "Q(type__eq='Miscellaneous')"}
       - type: field
         name: asset_account
-        properties: {widget: DataCombo, label: Fixed Asset Account}
-    - type: column
-      span: 6
-      content:
       - type: field
         name: expense_account
-        properties: {widget: DataCombo, label: Depreciation Expense}
+        properties: {label: Depreciation Expense}
       - type: field
         name: depreciation_account
-        properties: {widget: DataCombo, label: Accumulated Depreciation}
+        properties: {label: Accumulated Depreciation}
     - type: column
-      variant: summary
+      title: Values
+      anchor: values
       content:
       - type: field
         name: depreciated_value
-        properties: {widget: Monetary, label: Depreciated, readonly: true}
+        properties: {label: Depreciated, readonly: true}
       - type: field
         name: book_value
-        properties: {widget: Monetary, label: Book Value, readonly: true}
-  - type: field
-    name: lines
-    properties:
-      widget: List
-      view: asset_depreciation_line_list_view
-      editable: false
+        properties: {readonly: true}
+    - type: column
+      title: Disposal
+      anchor: disposal
+      properties:
+        visible: Q(state__neq='Draft')
+      content:
+      - type: field
+        name: disposal_date
+      - type: field
+        name: sale_proceeds
+      - type: field
+        name: buyer
+        properties: {visible: "Q(sale_proceeds__gt=0)"}
+      - type: field
+        name: proceeds_account
+        properties: {visible: "Q(sale_proceeds__gt=0)"}
+      - type: field
+        name: gain_loss_account
+      - type: field
+        name: disposal_entry
+        properties: {readonly: true, visible: "Q(disposal_entry__isnull=False)"}
+    - type: field
+      name: currency
+      properties:
+        visible: false
+  - type: tabs
+    content:
+    - type: tab
+      title: Depreciation Board
+      anchor: depreciation_board
+      properties:
+        icon: TrendingDown
+      content:
+      - type: text
+        properties:
+          text: Confirm or Compute Depreciation builds the board from the method and dates you set. Its rows are never typed in.
+          size: xs
+          c: dimmed
+          visible: Q(state='Draft')
+      - type: field
+        name: lines
+        properties:
+          opensRecord: false
+          view: asset_depreciation_line_list_view
+          # The board is generated by Compute Depreciation and posted by Post Depreciation;
+          # a row typed in by hand would be a schedule line no method produced.
+          create: false
+          delete: false
+          editable: false
 
 - data_type: WindowAction
+  depends:
+  - search_views
+  - asset_views
   name: Assets
   identifier: asset_action
+  search_view: asset_search_view
   model: Asset
-  default_view: asset_list_view
   modes: List, Form
-  depends: asset_views
-  action_ctx:
-    form_identifier: asset_form_view
+  help_icon: Landmark
+  help_message: >-
+    Track your fixed assets and spread their cost across their useful life. Add an
+    asset, set its depreciation method, and post each period's depreciation as it comes due.
   views:
-  - - R
+  - - set
     - - asset_list_view
       - asset_form_view
 

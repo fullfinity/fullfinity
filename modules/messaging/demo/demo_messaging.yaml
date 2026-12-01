@@ -1,0 +1,179 @@
+# Demo SMS / WhatsApp messaging: a provider integration (display-only, no live creds),
+# a couple of approved WhatsApp templates, and a populated outbound/inbound message log
+# (the core Message table scoped to phone channels). Contacts are the demo customers.
+
+# ── Provider integration (display record only — not enabled, no real credentials) ──
+
+- data_type: Integration
+  identifier: demo_messaging_provider
+  name: Demo SMS & WhatsApp Gateway
+  description: "Sample messaging provider for the SMS/WhatsApp demo log. Not connected to a live gateway."
+  integration_category: Communication
+  provides:
+  - - set
+    - - integration_kind_messaging
+  enabled: false
+  apply_once: true
+
+# ── WhatsApp templates (approved, available to the composer) ──
+
+- data_type: WhatsAppTemplate
+  identifier: demo_wa_template_order_ready
+  display_name: Order Ready for Pickup
+  name: order_ready
+  language: en_US
+  category: Utility
+  body: "Hi {{1}}, your order {{2}} is ready for pickup. See you soon!"
+  variable_count: 2
+  status: Approved
+  integration: demo_messaging_provider
+  apply_once: true
+
+- data_type: WhatsAppTemplate
+  identifier: demo_wa_template_appointment
+  display_name: Appointment Reminder
+  name: appointment_reminder
+  language: en_US
+  category: Utility
+  body: "Reminder: your appointment with us is on {{1}} at {{2}}. Reply STOP to cancel."
+  variable_count: 2
+  status: Approved
+  integration: demo_messaging_provider
+  apply_once: true
+
+- data_type: WhatsAppTemplate
+  identifier: demo_wa_template_promo
+  display_name: Spring Promotion
+  name: spring_promo_2026
+  language: en_US
+  category: Marketing
+  body: "{{1}}, enjoy 15% off your next order this spring. Use code SPRING15 at checkout."
+  variable_count: 1
+  status: Pending
+  integration: demo_messaging_provider
+  apply_once: true
+
+# Turned down by WhatsApp's review (marketing copy filed as Utility) — as the provider
+# sync records it. Approval is decided by WhatsApp, so a demo can only mirror the outcome.
+- data_type: WhatsAppTemplate
+  identifier: demo_wa_template_flash_sale
+  display_name: Flash Sale Alert
+  name: flash_sale_alert
+  language: en_US
+  category: Utility
+  body: "{{1}}, 24 hours only: 30% off everything. Shop now before it's gone!"
+  variable_count: 1
+  status: Rejected
+  integration: demo_messaging_provider
+  apply_once: true
+
+# Written here and not yet submitted to the provider for review.
+- data_type: WhatsAppTemplate
+  identifier: demo_wa_template_delivery_delay
+  display_name: Delivery Delay Notice
+  name: delivery_delay
+  language: en_US
+  category: Utility
+  body: "Hi {{1}}, your order {{2}} is running late. New delivery date: {{3}}."
+  variable_count: 3
+  status: Draft
+  integration: demo_messaging_provider
+  apply_once: true
+
+# ── Outbound messages (delivered / read / sent) ──
+
+- data_type: Message
+  identifier: demo_msg_sms_pinnacle_delivered
+  delivery_channel: SMS
+  direction: Outbound
+  message_type: Message
+  send_state: Delivered
+  integration: demo_messaging_provider
+  author: demo_customer_pinnacle_design
+  to_number: "+15551234001"
+  from_number: "+15550000099"
+  content: "Hi Pinnacle Design - your standing desks are out for delivery and should arrive today."
+  apply_once: true
+
+- data_type: Message
+  identifier: demo_msg_wa_aurora_read
+  delivery_channel: WhatsApp
+  direction: Outbound
+  message_type: Message
+  send_state: Read
+  integration: demo_messaging_provider
+  author: demo_customer_aurora_consulting
+  to_number: "+15551234002"
+  from_number: "+15550000099"
+  template_name: appointment_reminder
+  content: "Reminder: your appointment with us is on July 2 at 10:30. Reply STOP to cancel."
+  apply_once: true
+
+- data_type: Message
+  identifier: demo_msg_sms_tanaka_sent
+  delivery_channel: SMS
+  direction: Outbound
+  message_type: Message
+  send_state: Sent
+  integration: demo_messaging_provider
+  author: demo_customer_tanaka_electronics
+  to_number: "+15551234003"
+  from_number: "+15550000099"
+  content: "Your demo is confirmed for July 7 at 16:00. We'll send a join link closer to the time."
+  apply_once: true
+
+- data_type: Message
+  identifier: demo_msg_wa_northwind_delivered
+  delivery_channel: WhatsApp
+  direction: Outbound
+  message_type: Message
+  send_state: Delivered
+  integration: demo_messaging_provider
+  author: demo_customer_northwind_traders
+  to_number: "+15551234004"
+  from_number: "+15550000099"
+  template_name: order_ready
+  content: "Hi Northwind Traders, your order SO-2026-0188 is ready for pickup. See you soon!"
+  apply_once: true
+
+# ── A failed send (so the 'Failed' filter/badge is exercised) ──
+
+- data_type: Message
+  identifier: demo_msg_sms_oasis_failed
+  delivery_channel: SMS
+  direction: Outbound
+  message_type: Message
+  send_state: Failed
+  integration: demo_messaging_provider
+  author: demo_customer_oasis_interiors
+  to_number: "+15551234005"
+  from_number: "+15550000099"
+  content: "Your invoice INV-2026-0042 is now available. Tap the link to pay."
+  error_message: "Carrier rejected: unreachable destination number."
+  apply_once: true
+
+# ── Inbound (customer-initiated) replies ──
+
+- data_type: Message
+  identifier: demo_msg_sms_pinnacle_inbound
+  delivery_channel: SMS
+  direction: Inbound
+  message_type: Message
+  send_state: Received
+  integration: demo_messaging_provider
+  author: demo_customer_pinnacle_design
+  from_number: "+15551234001"
+  content: "Great, thanks! We'll have someone at reception to take delivery."
+  apply_once: true
+
+- data_type: Message
+  identifier: demo_msg_wa_aurora_inbound
+  delivery_channel: WhatsApp
+  direction: Inbound
+  message_type: Message
+  send_state: Received
+  integration: demo_messaging_provider
+  author: demo_customer_aurora_consulting
+  from_number: "+15551234002"
+  content: "Confirmed - see you Thursday at 10:30."
+  apply_once: true

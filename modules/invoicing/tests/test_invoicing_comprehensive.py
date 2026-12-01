@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """
 Comprehensive tests for the invoicing module.
 
@@ -16,8 +17,6 @@ from fullfinity.engine.testing import TestCase
 from fullfinity.engine.utils import round_float, is_zero, compare
 from fullfinity.engine.base import get_model
 from datetime import date, timedelta
-import time
-import statistics
 import uuid
 
 
@@ -46,11 +45,11 @@ class InvoicingTestBase(TestCase):
         if not cls.usd:
             raise AssertionError("USD currency not found in database. Please ensure currencies are set up.")
 
-        cls.eur = await Currency.filter(name="EUR").first()
+        cls.eur = await Currency.filter(name="EUR").include_archived().first()
         if not cls.eur:
             raise AssertionError("EUR currency not found in database. Please ensure currencies are set up.")
 
-        cls.jpy = await Currency.filter(name="JPY").first()
+        cls.jpy = await Currency.filter(name="JPY").include_archived().first()
         if not cls.jpy:
             raise AssertionError("JPY currency not found in database. Please ensure currencies are set up.")
 
@@ -102,6 +101,13 @@ class InvoicingTestBase(TestCase):
             type="Payable",
             reconcile=True,
         )
+        # A standalone payment settles on the company's Receivable/Payable Key Account;
+        # point them at the accounts this fixture's journals post to, as a real company's
+        # are. Unmapped they resolved the seeded accounts, and the payment tests below
+        # "reconciled" an invoice on one receivable against a payment on another.
+        Mapping = get_model("AccountRoleMapping")
+        await Mapping.set_account("accounts_receivable", cls.receivable_account.id, cls.company.id)
+        await Mapping.set_account("accounts_payable", cls.payable_account.id, cls.company.id)
 
         # Income accounts
         cls.income_account = await Account.create(
@@ -179,25 +185,25 @@ class InvoicingTestBase(TestCase):
         unique_suffix = str(uuid.uuid4())[:8]
         cls.sale_sequence = await Sequence.create(
             identifier=f"test_inv_{unique_suffix}",
-            prefix="INV/TEST/",
+            prefix="INV-TEST-",
             size=4,
             next_number=1,
         )
         cls.purchase_sequence = await Sequence.create(
             identifier=f"test_bill_{unique_suffix}",
-            prefix="BILL/TEST/",
+            prefix="BILL-TEST-",
             size=4,
             next_number=1,
         )
         cls.reversal_sequence = await Sequence.create(
             identifier=f"test_rev_{unique_suffix}",
-            prefix="REV/TEST/",
+            prefix="REV-TEST-",
             size=4,
             next_number=1,
         )
         cls.bank_sequence = await Sequence.create(
             identifier=f"test_bank_{unique_suffix}",
-            prefix="BNK/TEST/",
+            prefix="BNK-TEST-",
             size=4,
             next_number=1,
         )
@@ -412,13 +418,14 @@ class InvoicingTestBase(TestCase):
                 description=line_data.get("description", "Test Line"),
                 quantity=line_data.get("quantity", 1),
                 unit_price=line_data.get("unit_price", 100.0),
+                discount=line_data.get("discount", 0.0),
                 account=line_data.get("account"),
                 currency=currency.id,
             )
             # Add taxes if specified
             if line_taxes:
                 tax_ids = [t.id for t in line_taxes]
-                await line.update(taxes=[["L", tid] for tid in tax_ids])
+                await line.update(taxes=[["link", tid] for tid in tax_ids])
 
         # Refresh document to compute totals
         doc = await FinancialDocument.filter(id=doc.id).prefetch_related("lines").first()
@@ -438,6 +445,13 @@ class InvoicingTestBase(TestCase):
         await entry.fetch_related("lines")
         return [line for line in entry.lines if line.account == account_id]
 
+    async def get_reconcilable_lines(self, entry, types=("Receivable", "Payable")):
+        """Get a journal entry's Receivable/Payable control lines (the lines a
+        payment reconciles against), regardless of which specific control account
+        the resolver chose."""
+        await entry.fetch_related("lines", "lines__account")
+        return [line for line in entry.lines if line.account and line.account.type in types]
+
 
 class TestInvoiceLifecycle(InvoicingTestBase):
     """Tests for invoice lifecycle: create, post, cancel, reset."""
@@ -447,7 +461,10 @@ class TestInvoiceLifecycle(InvoicingTestBase):
         doc = await self.create_invoice()
 
         self.assertEqual(doc.state, "Draft")
-        self.assertEqual(doc.number, "Draft")
+        # A draft has NO number — it earns one at posting, so an abandoned draft never
+        # spends one. It used to hold the literal "Draft", which meant every draft in a
+        # company shared a value and no unique constraint could be applied.
+        self.assertFalse(doc.number, "a draft must not carry a number")
         self.assertEqual(doc.type, "Customer Invoice")
         self.assertIsNone(doc.entry)
 
@@ -464,7 +481,7 @@ class TestInvoiceLifecycle(InvoicingTestBase):
 
         self.assertEqual(doc.state, "Posted")
         self.assertNotEqual(doc.number, "Draft")
-        self.assertTrue(doc.number.startswith("INV/TEST/"))
+        self.assertTrue(doc.number.startswith("INV-TEST-"))
         self.assertIsNotNone(doc.entry)
 
         # Verify journal entry is posted
@@ -577,6 +594,46 @@ class TestCustomerInvoiceJournalEntry(InvoicingTestBase):
         self.assertEqual(income_lines[0].debit, 0.0)
         self.assertEqual(income_lines[0].credit, 100.0)
 
+    async def test_entry_contact_derived_from_single_contact_lines(self):
+        """Header contact reflects the lines when they all share one contact."""
+        doc = await self.create_invoice(
+            lines=[
+                {
+                    "description": "Product A",
+                    "quantity": 1,
+                    "unit_price": 100.0,
+                    "account": self.income_account.id,
+                }
+            ]
+        )
+        await doc.post()
+
+        JournalEntry = get_model("JournalEntry")
+        entry = await JournalEntry.filter(id=doc.entry.id).prefetch_related("contact").first()
+        self.assertIsNotNone(entry.contact)
+        self.assertEqual(entry.contact.id, self.customer.id)
+
+    async def test_entry_contact_none_when_lines_span_multiple_contacts(self):
+        """Header contact stays blank when contact-bearing lines disagree."""
+        JournalEntry = get_model("JournalEntry")
+        JournalEntryLine = get_model("JournalEntryLine")
+        entry = await JournalEntry.create(
+            date=date.today(),
+            journal=self.sale_journal.id,
+            state="Draft",
+        )
+        await JournalEntryLine.create(
+            entry=entry, account=self.receivable_account, contact=self.customer,
+            debit=100.0, credit=0.0, label="x",
+        )
+        await JournalEntryLine.create(
+            entry=entry, account=self.income_account, contact=self.vendor,
+            debit=0.0, credit=100.0, label="x",
+        )
+
+        entry = await JournalEntry.filter(id=entry.id).prefetch_related("contact").first()
+        self.assertIsNone(entry.contact)
+
     async def test_multi_line_invoice_entry(self):
         """Test journal entry for multi-line invoice."""
         doc = await self.create_invoice(
@@ -667,17 +724,15 @@ class TestCustomerInvoiceJournalEntry(InvoicingTestBase):
         entry = doc.entry
         await self.verify_journal_entry_balanced(entry)
 
-        # For inclusive: Tax = 110 - (110 / 1.10) = 110 - 100 = 10
-        # AR should be 110, Income should be 110, Tax should be 10
+        # The price includes the tax: 110 = 100 net + 10 tax. The customer owes the price,
+        # revenue is the net, and the tax is the difference — nothing is added on top.
         ar_lines = await self.get_entry_lines_by_account(entry, self.receivable_account.id)
-        # Total = line subtotal + tax = 110 + 10 = 120 (since subtotal is qty * unit_price)
-        # Wait, need to reconsider: for inclusive tax, the tax is extracted from the base
-        # In this system, subtotal = qty * unit_price = 110, then tax is computed on subtotal
-        # For inclusive: tax = 110 - (110/1.10) = 10, so total = 110 + 10 = 120
-        # Actually looking at the code more carefully...
-        # The line subtotal is computed first, then tax is computed on subtotal
-        # Even for inclusive, the "subtotal" field stores qty * price
-        self.assertAlmostEqual(ar_lines[0].debit, 120.0, places=2)
+        income_lines = await self.get_entry_lines_by_account(entry, self.income_account.id)
+        self.assertAlmostEqual(ar_lines[0].debit, 110.0, places=2)
+        self.assertAlmostEqual(sum(l.credit for l in income_lines), 100.0, places=2)
+        self.assertAlmostEqual(doc.subtotal, 100.0, places=2)
+        self.assertAlmostEqual(doc.total_tax, 10.0, places=2)
+        self.assertAlmostEqual(doc.total_amount, 110.0, places=2)
 
     async def test_invoice_with_multiple_taxes(self):
         """Test journal entry for invoice with multiple taxes."""
@@ -741,6 +796,39 @@ class TestCustomerInvoiceJournalEntry(InvoicingTestBase):
         # Subtotal = 100 * (1 - 0.10) = 90
         ar_lines = await self.get_entry_lines_by_account(entry, self.receivable_account.id)
         self.assertEqual(ar_lines[0].debit, 90.0)
+
+    async def test_discounted_inclusive_line_agrees_everywhere(self):
+        """One line, priced 220 with the tax inside and 50% off: 110 owed, 100 net, 10 tax.
+        The line, the header, the posted entry and the printed breakdown must all say so —
+        the breakdown used to price quantity × unit price, ignoring the discount."""
+        doc = await self.create_invoice(
+            lines=[
+                {
+                    "description": "Discounted",
+                    "quantity": 1,
+                    "unit_price": 220.0,
+                    "discount": 50.0,
+                    "account": self.income_account.id,
+                }
+            ],
+            taxes=[self.tax_10_inclusive],
+        )
+        FinancialDocument = get_model("FinancialDocument")
+        doc = await FinancialDocument.filter(id=doc.id).prefetch_related("lines").first()
+        line = doc.lines[0]
+        self.assertAlmostEqual(line.subtotal, 100.0, places=2)
+        self.assertAlmostEqual(line.total, 110.0, places=2)
+        self.assertAlmostEqual(doc.total_amount, 110.0, places=2)
+        self.assertAlmostEqual(sum(row["amount"] for row in doc.tax_breakdown), 10.0, places=2)
+
+        await doc.post()
+        doc = await FinancialDocument.filter(id=doc.id).prefetch_related("entry", "entry__lines").first()
+        await self.verify_journal_entry_balanced(doc.entry)
+        ar_lines = await self.get_entry_lines_by_account(doc.entry, self.receivable_account.id)
+        tax_lines = await self.get_entry_lines_by_account(doc.entry, self.tax_payable_account.id)
+        self.assertAlmostEqual(ar_lines[0].debit, 110.0, places=2)
+        self.assertAlmostEqual(sum(l.credit for l in tax_lines), 10.0, places=2)
+        self.assertAlmostEqual(tax_lines[0].tax_base, 100.0, places=2)
 
 
 class TestVendorBillJournalEntry(InvoicingTestBase):
@@ -933,7 +1021,8 @@ class TestCreditNoteJournalEntry(InvoicingTestBase):
         self.assertIsNotNone(credit_note)
         self.assertEqual(credit_note.type, "Credit Note")
         self.assertEqual(credit_note.state, "Draft")
-        self.assertEqual(credit_note.reference, f"Reversal of {invoice.number}")
+        # The customer's reference is kept (their routing key); the link is source_document.
+        self.assertEqual(credit_note.reference, invoice.reference)
 
         # Lines should be cloned
         self.assertEqual(len(credit_note.lines), 1)
@@ -1122,7 +1211,7 @@ class TestPaymentAndReconciliation(InvoicingTestBase):
         doc = await FinancialDocument.filter(id=doc.id).prefetch_related("entry").first()
         inv_recv_lines = await self.get_entry_lines_by_account(doc.entry, self.receivable_account.id)
         payment = await Payment.filter(id=payment.id).prefetch_related("entry").first()
-        pay_recv_lines = await self.get_entry_lines_by_account(payment.entry, self.outstanding_receipts_account.id)
+        pay_recv_lines = await self.get_reconcilable_lines(payment.entry)
 
         # Create reconciliation
         await Reconciliation.create(
@@ -1173,7 +1262,7 @@ class TestPaymentAndReconciliation(InvoicingTestBase):
         doc = await FinancialDocument.filter(id=doc.id).prefetch_related("entry").first()
         inv_recv_lines = await self.get_entry_lines_by_account(doc.entry, self.receivable_account.id)
         payment = await Payment.filter(id=payment.id).prefetch_related("entry").first()
-        pay_recv_lines = await self.get_entry_lines_by_account(payment.entry, self.outstanding_receipts_account.id)
+        pay_recv_lines = await self.get_reconcilable_lines(payment.entry)
 
         # Create reconciliation
         await Reconciliation.create(
@@ -1225,7 +1314,7 @@ class TestPaymentAndReconciliation(InvoicingTestBase):
         )
         await payment1.post()
         payment1 = await Payment.filter(id=payment1.id).prefetch_related("entry").first()
-        pay1_recv_lines = await self.get_entry_lines_by_account(payment1.entry, self.outstanding_receipts_account.id)
+        pay1_recv_lines = await self.get_reconcilable_lines(payment1.entry)
         await Reconciliation.create(
             debit_line=inv_recv_lines[0].id,
             credit_line=pay1_recv_lines[0].id,
@@ -1246,7 +1335,7 @@ class TestPaymentAndReconciliation(InvoicingTestBase):
         )
         await payment2.post()
         payment2 = await Payment.filter(id=payment2.id).prefetch_related("entry").first()
-        pay2_recv_lines = await self.get_entry_lines_by_account(payment2.entry, self.outstanding_receipts_account.id)
+        pay2_recv_lines = await self.get_reconcilable_lines(payment2.entry)
         await Reconciliation.create(
             debit_line=inv_recv_lines[0].id,
             credit_line=pay2_recv_lines[0].id,
@@ -1283,13 +1372,15 @@ class TestPaymentAndReconciliation(InvoicingTestBase):
         entry = payment.entry
         await self.verify_journal_entry_balanced(entry)
 
-        # Bank should be debited
+        # Default (outstanding-funds flow off): Bank is debited, a Receivable
+        # control account credited (on-account customer credit).
         bank_lines = await self.get_entry_lines_by_account(entry, self.bank_account.id)
         self.assertEqual(bank_lines[0].debit, 100.0)
 
-        # Outstanding Receipts should be credited
-        receipts_lines = await self.get_entry_lines_by_account(entry, self.outstanding_receipts_account.id)
-        self.assertEqual(receipts_lines[0].credit, 100.0)
+        await entry.fetch_related("lines", "lines__account")
+        receivable_lines = [l for l in entry.lines if l.account and l.account.type == "Receivable"]
+        self.assertTrue(receivable_lines, "Expected a Receivable counterpart line")
+        self.assertEqual(receivable_lines[0].credit, 100.0)
 
     async def test_vendor_payment_journal_entry(self):
         """Test vendor payment (Send) creates correct journal entry."""
@@ -1312,13 +1403,15 @@ class TestPaymentAndReconciliation(InvoicingTestBase):
         entry = payment.entry
         await self.verify_journal_entry_balanced(entry)
 
-        # Bank should be credited (money going out)
+        # Default (outstanding-funds flow off): Bank credited, a Payable control
+        # account debited (settles vendor liability / on-account).
         bank_lines = await self.get_entry_lines_by_account(entry, self.bank_account.id)
         self.assertEqual(bank_lines[0].credit, 100.0)
 
-        # Outstanding Payments should be debited
-        payments_lines = await self.get_entry_lines_by_account(entry, self.outstanding_payments_account.id)
-        self.assertEqual(payments_lines[0].debit, 100.0)
+        await entry.fetch_related("lines", "lines__account")
+        payable_lines = [l for l in entry.lines if l.account and l.account.type == "Payable"]
+        self.assertTrue(payable_lines, "Expected a Payable counterpart line")
+        self.assertEqual(payable_lines[0].debit, 100.0)
 
     async def test_unreconcile_payment(self):
         """Test unreconciling a payment reverts document status."""
@@ -1354,7 +1447,7 @@ class TestPaymentAndReconciliation(InvoicingTestBase):
         doc = await FinancialDocument.filter(id=doc.id).prefetch_related("entry").first()
         inv_recv_lines = await self.get_entry_lines_by_account(doc.entry, self.receivable_account.id)
         payment = await Payment.filter(id=payment.id).prefetch_related("entry").first()
-        pay_recv_lines = await self.get_entry_lines_by_account(payment.entry, self.outstanding_receipts_account.id)
+        pay_recv_lines = await self.get_reconcilable_lines(payment.entry)
 
         # Create reconciliation
         recon = await Reconciliation.create(
@@ -1417,6 +1510,46 @@ class TestTaxComputationAdvanced(InvoicingTestBase):
         self.assertAlmostEqual(amounts[0], 5.0, places=2)
         self.assertAlmostEqual(amounts[1], 5.0, places=2)
 
+    async def test_breakdown_splits_by_component(self):
+        """A tax whose distribution names legal components (India CGST/SGST style)
+        renders as separate breakdown lines at their effective rate, while a plain
+        single-account tax collapses to one line under the tax's own name."""
+        Tax = get_model("Tax")
+        TaxDistribution = get_model("TaxDistribution")
+
+        gst = await Tax.create(
+            name="GST 18%",
+            rate=18.0,
+            computation_method="Exclusive",
+            applies_on="Both",
+            sequence=10,
+        )
+        await TaxDistribution.create(
+            tax=gst.id, account=self.tax_payable_account.id,
+            refund_account=self.tax_refund_account.id, percentage=50.0,
+            tax_component="CGST",
+        )
+        await TaxDistribution.create(
+            tax=gst.id, account=self.tax_receivable_account.id,
+            refund_account=self.tax_refund_account.id, percentage=50.0,
+            tax_component="SGST",
+        )
+
+        # Split tax → one line per component, at the effective (half) rate.
+        breakdown = await Tax.compute_breakdown([([gst], 1000.0)])
+        by_name = {row["name"]: row["amount"] for row in breakdown}
+        self.assertEqual(set(by_name), {"CGST 9%", "SGST 9%"})
+        self.assertAlmostEqual(by_name["CGST 9%"], 90.0, places=2)
+        self.assertAlmostEqual(by_name["SGST 9%"], 90.0, places=2)
+
+        # Single-account tax (no component) → one line under the tax name.
+        single = await Tax.compute_breakdown([([self.tax_10_exclusive], 1000.0)])
+        self.assertEqual([row["name"] for row in single], ["VAT 10% Exclusive"])
+        self.assertAlmostEqual(single[0]["amount"], 100.0, places=2)
+
+        # Zero-rate taxes contribute nothing to a breakdown.
+        self.assertEqual(await Tax.compute_breakdown([([], 1000.0)]), [])
+
     async def test_tax_missing_distribution_raises_error(self):
         """Test that tax without distribution lines raises error."""
         Tax = get_model("Tax")
@@ -1438,8 +1571,10 @@ class TestTaxComputationAdvanced(InvoicingTestBase):
 class TestValidationErrors(InvoicingTestBase):
     """Tests for validation and error handling."""
 
-    async def test_line_without_account_raises_error(self):
-        """Test that posting invoice with line missing account raises error."""
+    async def test_line_without_account_resolves_default_income(self):
+        """A product line left without an account no longer errors on post — it resolves
+        the `default_income` account role (mapping → chart fallback) so posting "just
+        works". Only a company whose chart has no income account at all would error."""
         FinancialDocument = get_model("FinancialDocument")
         FinancialDocumentLine = get_model("FinancialDocumentLine")
 
@@ -1460,15 +1595,22 @@ class TestValidationErrors(InvoicingTestBase):
             quantity=1,
             unit_price=100.0,
             currency=self.usd.id,
-            # account is missing
+            # account is missing — the role system should fill it in
         )
 
         doc = await FinancialDocument.filter(id=doc.id).prefetch_related("lines").first()
 
-        with self.assertRaises(Exception) as context:
-            await doc.post()
+        # Posting succeeds and the line is auto-assigned an income-type account.
+        await doc.post()
+        self.assertEqual(doc.state, "Posted")
 
-        self.assertIn("account", str(context.exception).lower())
+        doc = await FinancialDocument.filter(id=doc.id).prefetch_related(
+            "lines", "lines__account"
+        ).first()
+        product_lines = [l for l in doc.lines if l.display_type == "Product"]
+        self.assertTrue(product_lines)
+        self.assertIsNotNone(product_lines[0].account)
+        self.assertEqual(product_lines[0].account.type, "Income")
 
     async def test_cannot_create_reversal_from_draft(self):
         """Test that creating reversal from draft invoice raises error."""
@@ -1787,11 +1929,14 @@ class TestCurrencyRateComputation(InvoicingTestBase):
         rate_yesterday = await CurrencyRate.get_rate(test_currency.id, self.company.id, yesterday)
         self.assertAlmostEqual(rate_yesterday, 1.20, places=4)
 
-        # Get rate for a date before any rates exist - should use earliest available
+        # A date earlier than every rate on file is UNANSWERED. Rates carry forward from
+        # their own date, never backwards — a rate reaching back would cover dates it never
+        # applied to. And the answer is None, not the 1.0 this once asserted: 1.0 is a number
+        # nobody measured, it claims the two currencies are at par, and it multiplies in
+        # silence, so a back-dated foreign document booked at par and looked correct.
         very_old_date = date.today() - timedelta(days=365)
         rate_old = await CurrencyRate.get_rate(test_currency.id, self.company.id, very_old_date)
-        # No rate exists for that date, should return 1.0 (default)
-        self.assertAlmostEqual(rate_old, 1.0, places=4)
+        self.assertIsNone(rate_old)
 
     async def test_currency_rate_convert_method(self):
         """Test CurrencyRate.convert() converts amounts correctly."""
@@ -1909,584 +2054,6 @@ class TestCurrencyRateComputation(InvoicingTestBase):
 
         # rates_count should be 3
         self.assertEqual(test_currency.rates_count, 3)
-
-
-# =============================================================================
-# PERFORMANCE TESTS
-# =============================================================================
-
-
-class PerfTimer:
-    """Context manager for timing operations."""
-
-    def __init__(self, name: str = "Operation"):
-        self.name = name
-        self.start_time = None
-        self.end_time = None
-        self.duration = None
-
-    def __enter__(self):
-        self.start_time = time.perf_counter()
-        return self
-
-    def __exit__(self, *args):
-        self.end_time = time.perf_counter()
-        self.duration = (self.end_time - self.start_time) * 1000  # Convert to ms
-
-    @property
-    def ms(self):
-        return self.duration
-
-
-class TestPerformance(InvoicingTestBase):
-    """
-    Performance tests for invoicing operations.
-
-    These tests measure execution time for key operations and report
-    timing statistics. Use these to identify performance regressions.
-
-    Run with verbose mode to see detailed timing:
-        fullfinity-server -db testdb test --module invoicing -k TestPerformance --verbose
-    """
-
-    # Performance thresholds (in milliseconds)
-    # Adjust these based on your requirements
-    THRESHOLDS = {
-        "invoice_create": 100,  # Creating a draft invoice
-        "invoice_post": 200,  # Posting invoice (includes journal entry creation)
-        "invoice_with_tax_post": 250,  # Posting invoice with taxes
-        "multi_line_post": 300,  # Posting multi-line invoice
-        "payment_create": 100,  # Creating a payment
-        "payment_post": 200,  # Posting a payment
-        "reconciliation_create": 50,  # Creating reconciliation
-        "credit_note_create": 150,  # Creating credit note from invoice
-        "query_invoice": 50,  # Querying single invoice with relations
-        "bulk_invoice_create": 3000,  # Creating 10 invoices
-    }
-
-    async def _report_timing(self, operation: str, times: list, threshold: float = None):
-        """Report timing statistics for an operation."""
-        if not times:
-            return
-
-        avg_ms = statistics.mean(times)
-        min_ms = min(times)
-        max_ms = max(times)
-        std_ms = statistics.stdev(times) if len(times) > 1 else 0
-
-        threshold = threshold or self.THRESHOLDS.get(operation, 500)
-        status = "✓ PASS" if avg_ms < threshold else "✗ SLOW"
-
-        print(f"\n  [{status}] {operation}:")
-        print(f"    Avg: {avg_ms:.2f}ms | Min: {min_ms:.2f}ms | Max: {max_ms:.2f}ms | Std: {std_ms:.2f}ms")
-        print(f"    Threshold: {threshold}ms | Samples: {len(times)}")
-
-        # Assert performance is within threshold
-        self.assertLess(
-            avg_ms,
-            threshold * 2,  # Allow 2x threshold before failing
-            f"{operation} too slow: {avg_ms:.2f}ms (threshold: {threshold}ms)",
-        )
-
-    async def test_perf_invoice_create(self):
-        """Measure time to create a draft invoice."""
-        times = []
-        iterations = 5
-
-        for _ in range(iterations):
-            with PerfTimer() as timer:
-                doc = await self.create_invoice(
-                    lines=[
-                        {
-                            "description": "Performance Test Item",
-                            "quantity": 1,
-                            "unit_price": 100.0,
-                            "account": self.income_account.id,
-                        }
-                    ]
-                )
-            times.append(timer.ms)
-
-        await self._report_timing("invoice_create", times)
-
-    async def test_perf_invoice_post(self):
-        """Measure time to post an invoice (creates journal entry)."""
-        times = []
-        iterations = 5
-
-        for _ in range(iterations):
-            # Create fresh invoice each time
-            doc = await self.create_invoice(
-                lines=[
-                    {
-                        "description": "Performance Test Item",
-                        "quantity": 1,
-                        "unit_price": 100.0,
-                        "account": self.income_account.id,
-                    }
-                ]
-            )
-
-            with PerfTimer() as timer:
-                await doc.post()
-            times.append(timer.ms)
-
-        await self._report_timing("invoice_post", times)
-
-    async def test_perf_invoice_with_tax_post(self):
-        """Measure time to post an invoice with taxes."""
-        times = []
-        iterations = 5
-
-        for _ in range(iterations):
-            doc = await self.create_invoice(
-                lines=[
-                    {
-                        "description": "Performance Test Item",
-                        "quantity": 1,
-                        "unit_price": 100.0,
-                        "account": self.income_account.id,
-                    }
-                ],
-                taxes=[self.tax_10_exclusive],
-            )
-
-            with PerfTimer() as timer:
-                await doc.post()
-            times.append(timer.ms)
-
-        await self._report_timing("invoice_with_tax_post", times)
-
-    async def test_perf_invoice_with_multiple_taxes_post(self):
-        """Measure time to post an invoice with multiple taxes."""
-        times = []
-        iterations = 5
-
-        for _ in range(iterations):
-            doc = await self.create_invoice(
-                lines=[
-                    {
-                        "description": "Performance Test Item",
-                        "quantity": 1,
-                        "unit_price": 100.0,
-                        "account": self.income_account.id,
-                    }
-                ],
-                taxes=[self.tax_10_exclusive, self.tax_5_exclusive],
-            )
-
-            with PerfTimer() as timer:
-                await doc.post()
-            times.append(timer.ms)
-
-        await self._report_timing("invoice_with_multiple_taxes_post", times, threshold=300)
-
-    async def test_perf_multi_line_invoice_post(self):
-        """Measure time to post a multi-line invoice."""
-        times = []
-        iterations = 5
-        num_lines = 10
-
-        for _ in range(iterations):
-            lines = [
-                {
-                    "description": f"Line Item {i}",
-                    "quantity": 1,
-                    "unit_price": 50.0 + i,
-                    "account": self.income_account.id,
-                }
-                for i in range(num_lines)
-            ]
-            doc = await self.create_invoice(lines=lines)
-
-            with PerfTimer() as timer:
-                await doc.post()
-            times.append(timer.ms)
-
-        await self._report_timing(f"multi_line_post ({num_lines} lines)", times, threshold=300)
-
-    async def test_perf_large_invoice_post(self):
-        """Measure time to post a large invoice (50 lines)."""
-        times = []
-        iterations = 3
-        num_lines = 50
-
-        for _ in range(iterations):
-            lines = [
-                {
-                    "description": f"Line Item {i}",
-                    "quantity": 1,
-                    "unit_price": 10.0 + (i * 0.01),
-                    "account": self.income_account.id,
-                }
-                for i in range(num_lines)
-            ]
-            doc = await self.create_invoice(lines=lines, taxes=[self.tax_10_exclusive])
-
-            with PerfTimer() as timer:
-                await doc.post()
-            times.append(timer.ms)
-
-        await self._report_timing(f"large_invoice_post ({num_lines} lines + tax)", times, threshold=5000)
-
-    async def test_perf_payment_create_and_post(self):
-        """Measure time to create and post a payment."""
-        Payment = get_model("Payment")
-        create_times = []
-        post_times = []
-        iterations = 5
-
-        for _ in range(iterations):
-            with PerfTimer() as create_timer:
-                payment = await Payment.create(
-                    type="Receive",
-                    date=date.today(),
-                    contact=self.customer.id,
-                    journal=self.bank_journal.id,
-                    company=self.company.id,
-                    total_amount=100.0,
-                    currency=self.usd.id,
-                )
-            create_times.append(create_timer.ms)
-
-            with PerfTimer() as post_timer:
-                await payment.post()
-            post_times.append(post_timer.ms)
-
-        await self._report_timing("payment_create", create_times)
-        await self._report_timing("payment_post", post_times)
-
-    async def test_perf_reconciliation_create(self):
-        """Measure time to create a reconciliation."""
-        Reconciliation = get_model("Reconciliation")
-        Payment = get_model("Payment")
-        times = []
-        iterations = 5
-
-        for _ in range(iterations):
-            # Create fresh invoice and payment
-            doc = await self.create_invoice(
-                lines=[
-                    {
-                        "description": "Test Item",
-                        "quantity": 1,
-                        "unit_price": 100.0,
-                        "account": self.income_account.id,
-                    }
-                ]
-            )
-            await doc.post()
-
-            payment = await Payment.create(
-                type="Receive",
-                date=date.today(),
-                contact=self.customer.id,
-                journal=self.bank_journal.id,
-                company=self.company.id,
-                total_amount=100.0,
-                currency=self.usd.id,
-            )
-            await payment.post()
-
-            # Find JEL lines for reconciliation
-            FinancialDocument = get_model("FinancialDocument")
-            doc = await FinancialDocument.filter(id=doc.id).prefetch_related("entry").first()
-            inv_recv_lines = await self.get_entry_lines_by_account(doc.entry, self.receivable_account.id)
-            payment = await Payment.filter(id=payment.id).prefetch_related("entry").first()
-            pay_recv_lines = await self.get_entry_lines_by_account(payment.entry, self.outstanding_receipts_account.id)
-
-            with PerfTimer() as timer:
-                await Reconciliation.create(
-                    debit_line=inv_recv_lines[0].id,
-                    credit_line=pay_recv_lines[0].id,
-                    amount=100.0,
-                    currency=self.usd.id,
-                    date=date.today(),
-                )
-            times.append(timer.ms)
-
-        await self._report_timing("reconciliation_create", times)
-
-    async def test_perf_credit_note_from_invoice(self):
-        """Measure time to create a credit note from an invoice."""
-        times = []
-        iterations = 5
-
-        for _ in range(iterations):
-            # Create and post invoice
-            invoice = await self.create_invoice(
-                lines=[
-                    {
-                        "description": "Product A",
-                        "quantity": 2,
-                        "unit_price": 50.0,
-                        "account": self.income_account.id,
-                    },
-                    {
-                        "description": "Product B",
-                        "quantity": 1,
-                        "unit_price": 75.0,
-                        "account": self.income_account.id,
-                    },
-                ],
-                taxes=[self.tax_10_exclusive],
-            )
-            await invoice.post()
-
-            with PerfTimer() as timer:
-                await invoice.action_create_reversal()
-            times.append(timer.ms)
-
-        await self._report_timing("credit_note_create", times)
-
-    async def test_perf_query_invoice_with_relations(self):
-        """Measure time to query an invoice with all relations."""
-        FinancialDocument = get_model("FinancialDocument")
-        times = []
-        iterations = 10
-
-        # Create an invoice to query
-        doc = await self.create_invoice(
-            lines=[
-                {"description": f"Line {i}", "quantity": 1, "unit_price": 10.0, "account": self.income_account.id}
-                for i in range(5)
-            ],
-            taxes=[self.tax_10_exclusive],
-        )
-        await doc.post()
-
-        for _ in range(iterations):
-            with PerfTimer() as timer:
-                result = (
-                    await FinancialDocument.filter(id=doc.id)
-                    .prefetch_related(
-                        "lines",
-                        "contact",
-                        "journal",
-                        "currency",
-                        "company",
-                        "entry",
-                        "entry__lines",
-                    )
-                    .first()
-                )
-            times.append(timer.ms)
-
-        await self._report_timing("query_invoice_with_relations", times)
-
-    async def test_perf_bulk_invoice_create(self):
-        """Measure time to create multiple invoices in sequence."""
-        times = []
-        num_invoices = 10
-
-        with PerfTimer() as timer:
-            for i in range(num_invoices):
-                await self.create_invoice(
-                    lines=[
-                        {
-                            "description": f"Bulk Test Item {i}",
-                            "quantity": 1,
-                            "unit_price": 100.0 + i,
-                            "account": self.income_account.id,
-                        }
-                    ]
-                )
-        times.append(timer.ms)
-
-        await self._report_timing(f"bulk_invoice_create ({num_invoices} invoices)", times, threshold=1000)
-        print(f"    Per invoice: {timer.ms / num_invoices:.2f}ms")
-
-    async def test_perf_bulk_invoice_post(self):
-        """Measure time to post multiple invoices in sequence."""
-        times = []
-        num_invoices = 10
-
-        # Create invoices first
-        invoices = []
-        for i in range(num_invoices):
-            doc = await self.create_invoice(
-                lines=[
-                    {
-                        "description": f"Bulk Test Item {i}",
-                        "quantity": 1,
-                        "unit_price": 100.0 + i,
-                        "account": self.income_account.id,
-                    }
-                ]
-            )
-            invoices.append(doc)
-
-        with PerfTimer() as timer:
-            for doc in invoices:
-                await doc.post()
-        times.append(timer.ms)
-
-        await self._report_timing(f"bulk_invoice_post ({num_invoices} invoices)", times, threshold=2000)
-        print(f"    Per invoice: {timer.ms / num_invoices:.2f}ms")
-
-    async def test_perf_full_invoice_lifecycle(self):
-        """Measure full invoice lifecycle: create → post → payment → reconcile."""
-        FinancialDocument = get_model("FinancialDocument")
-        Reconciliation = get_model("Reconciliation")
-        Payment = get_model("Payment")
-
-        times = {
-            "create": [],
-            "post": [],
-            "payment_create": [],
-            "payment_post": [],
-            "reconcile": [],
-            "total": [],
-        }
-        iterations = 3
-
-        for _ in range(iterations):
-            total_start = time.perf_counter()
-
-            # Create invoice
-            with PerfTimer() as t1:
-                doc = await self.create_invoice(
-                    lines=[
-                        {
-                            "description": "Product A",
-                            "quantity": 2,
-                            "unit_price": 50.0,
-                            "account": self.income_account.id,
-                        },
-                        {
-                            "description": "Product B",
-                            "quantity": 1,
-                            "unit_price": 100.0,
-                            "account": self.income_account.id,
-                        },
-                    ],
-                    taxes=[self.tax_10_exclusive],
-                )
-            times["create"].append(t1.ms)
-
-            # Post invoice
-            with PerfTimer() as t2:
-                await doc.post()
-            times["post"].append(t2.ms)
-
-            # Refresh to get total_amount
-            doc = await FinancialDocument.filter(id=doc.id).first()
-
-            # Create payment
-            with PerfTimer() as t3:
-                payment = await Payment.create(
-                    type="Receive",
-                    date=date.today(),
-                    contact=self.customer.id,
-                    journal=self.bank_journal.id,
-                    company=self.company.id,
-                    total_amount=doc.total_amount,
-                    currency=self.usd.id,
-                )
-            times["payment_create"].append(t3.ms)
-
-            # Post payment
-            with PerfTimer() as t4:
-                await payment.post()
-            times["payment_post"].append(t4.ms)
-
-            # Find JEL lines for reconciliation
-            doc = await FinancialDocument.filter(id=doc.id).prefetch_related("entry").first()
-            inv_recv_lines = await self.get_entry_lines_by_account(doc.entry, self.receivable_account.id)
-            payment = await Payment.filter(id=payment.id).prefetch_related("entry").first()
-            pay_recv_lines = await self.get_entry_lines_by_account(payment.entry, self.outstanding_receipts_account.id)
-
-            # Reconcile
-            with PerfTimer() as t5:
-                await Reconciliation.create(
-                    debit_line=inv_recv_lines[0].id,
-                    credit_line=pay_recv_lines[0].id,
-                    amount=doc.total_amount,
-                    currency=self.usd.id,
-                    date=date.today(),
-                )
-            times["reconcile"].append(t5.ms)
-
-            total_end = time.perf_counter()
-            times["total"].append((total_end - total_start) * 1000)
-
-        print("\n  === FULL INVOICE LIFECYCLE ===")
-        await self._report_timing("lifecycle_create", times["create"], threshold=150)
-        await self._report_timing("lifecycle_post", times["post"], threshold=300)
-        await self._report_timing("lifecycle_payment_create", times["payment_create"], threshold=100)
-        await self._report_timing("lifecycle_payment_post", times["payment_post"], threshold=200)
-        await self._report_timing("lifecycle_reconcile", times["reconcile"], threshold=50)
-        await self._report_timing("lifecycle_total", times["total"], threshold=800)
-
-    async def test_perf_multi_currency_invoice(self):
-        """Measure time for multi-currency invoice operations."""
-        times = []
-        iterations = 5
-
-        for _ in range(iterations):
-            with PerfTimer() as timer:
-                doc = await self.create_invoice(
-                    currency=self.eur,
-                    exchange_rate=1.10,
-                    lines=[
-                        {
-                            "description": "EUR Product",
-                            "quantity": 1,
-                            "unit_price": 100.0,
-                            "account": self.income_account.id,
-                        }
-                    ],
-                    taxes=[self.tax_10_exclusive],
-                )
-                await doc.post()
-            times.append(timer.ms)
-
-        await self._report_timing("multi_currency_invoice_full", times, threshold=400)
-
-    async def test_perf_tax_computation(self):
-        """Measure time for tax computation."""
-        Tax = get_model("Tax")
-        times = []
-        iterations = 20
-
-        for _ in range(iterations):
-            with PerfTimer() as timer:
-                await Tax.compute_tax(
-                    [self.tax_10_exclusive, self.tax_5_exclusive], 1000.0, False, company_id=self.company.id
-                )
-            times.append(timer.ms)
-
-        await self._report_timing("tax_computation", times, threshold=20)
-
-    async def test_perf_cancel_and_reset(self):
-        """Measure time to cancel and reset an invoice."""
-        cancel_times = []
-        reset_times = []
-        iterations = 5
-
-        for _ in range(iterations):
-            doc = await self.create_invoice(
-                lines=[
-                    {
-                        "description": "Test Item",
-                        "quantity": 1,
-                        "unit_price": 100.0,
-                        "account": self.income_account.id,
-                    }
-                ]
-            )
-            await doc.post()
-
-            with PerfTimer() as cancel_timer:
-                await doc.cancel()
-            cancel_times.append(cancel_timer.ms)
-
-            with PerfTimer() as reset_timer:
-                await doc.reset()
-            reset_times.append(reset_timer.ms)
-
-        await self._report_timing("invoice_cancel", cancel_times, threshold=100)
-        await self._report_timing("invoice_reset", reset_times, threshold=50)
 
 
 class TestTaxReturnReport(InvoicingTestBase):

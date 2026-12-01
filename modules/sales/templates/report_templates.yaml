@@ -11,4 +11,24 @@
   template: sale_order_template
   paper_format: paper_a4
   report_type: PDF
+  filename_pattern: "Sale Order {{ name }}"
   module: sales
+  # Supplies `report.portal_url` for the "scan to view online" QR — the record itself
+  # carries no portal URL, because minting the magic-link token is a write and so cannot
+  # live in a computed field that every read would trigger.
+  data_method: report_portal_qr
+
+- data_type: ReportTemplate
+  identifier: sale_return_template
+  name: Sale Return
+  content: sale_return.jinja
+  template_type: Report
+- data_type: ReportAction
+  identifier: sale_return_print
+  name: Return / RMA
+  model: SaleReturn
+  template: sale_return_template
+  paper_format: paper_a4
+  report_type: PDF
+  filename_pattern: "{{ name }}"
+  draft_watermark: true

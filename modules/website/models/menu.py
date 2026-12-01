@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 
 
@@ -24,9 +25,22 @@ class WebsiteMenu(Model):
         description="Website",
     )
 
+    @Model.validate("website")
+    async def validate_website(self):
+        """A menu with no site is navigation nothing can render.
+
+        Checked here rather than declared `required=True` on the column so that databases
+        carrying an existing site-less menu keep loading; those rows are adopted by the
+        default site in `migrations.adopt_orphaned_website_content`.
+        """
+        if self.website_id:
+            return
+        raise ValidationError(t("Choose which website this menu belongs to."))
+
 
 class WebsiteMenuItem(Model):
     _verbose_name = "Website Menu Item"
+    _name_field = "label"
 
     active = Boolean(default=True, description="Active")
     menu = ManyToOne(

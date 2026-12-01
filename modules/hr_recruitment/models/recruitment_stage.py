@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 
 
@@ -8,7 +9,7 @@ class RecruitmentStage(Model):
     _verbose_name = "Recruitment Stage"
     _order_by = ["sequence ASC"]
 
-    name = Char(max_length=255, required=True, description="Stage")
+    name = Char(max_length=255, required=True, description="Stage", translate=True)
     sequence = Integer(default=10, description="Sequence")
     is_won = Boolean(default=False, description="Hired Stage")
     fold = Boolean(default=False, description="Folded in Kanban")

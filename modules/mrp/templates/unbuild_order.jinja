@@ -1,0 +1,102 @@
+<!-- Document Header -->
+<div class="d-flex justify-content-between align-items-start mb-4" data-anchor="ubo_header">
+  <div data-anchor="mrp_div">
+    <h1 class="h1 mb-1">{{ t('Unbuild Order') }}</h1>
+    <p class="h5 mb-0"># {{ name }}</p>
+    {% if name %}
+    <img data-anchor="mrp_img" src="{{ name | barcode('code128') }}" style="height: 12mm; max-width: 55mm; object-fit: contain;" alt="{{ name }}" class="mt-2">
+    {% endif %}
+  </div>
+  <div data-anchor="mrp_div_2" class="text-end">
+    <table style="margin-left: auto;" data-anchor="ubo_meta">
+      {% if state %}
+      <tr data-anchor="mrp_tr">
+        <td class="text-muted pe-3">{{ t('Status:') }}</td>
+        <td class="fw-semibold text-end">{{ state }}</td>
+      </tr>
+      {% endif %}
+      {% if unbuild_date %}
+      <tr data-anchor="mrp_tr_2">
+        <td class="text-muted pe-3">{{ t('Unbuild Date:') }}</td>
+        <td class="fw-semibold text-end">{{ unbuild_date | date }}</td>
+      </tr>
+      {% endif %}
+      {% if manufacturing_order and manufacturing_order.display_name %}
+      <tr data-anchor="mrp_tr_3">
+        <td class="text-muted pe-3">{{ t('Original Order:') }}</td>
+        <td class="fw-semibold text-end">{{ manufacturing_order.display_name }}</td>
+      </tr>
+      {% endif %}
+      {% if company and company.display_name %}
+      <tr data-anchor="mrp_tr_4">
+        <td class="text-muted pe-3">{{ t('Company:') }}</td>
+        <td class="fw-semibold text-end">{{ company.display_name }}</td>
+      </tr>
+      {% endif %}
+    </table>
+  </div>
+</div>
+
+<!-- Disassembly -->
+<div class="d-flex gap-5 mb-3" data-anchor="ubo_disassembly">
+  <div data-anchor="mrp_div_3" style="flex: 1;">
+    <h6 class="section-heading">{{ t('Disassembly') }}</h6>
+    {% if product_variant and product_variant.display_name %}<p class="fw-semibold mb-1">{{ product_variant.display_name }}</p>{% elif product and product.display_name %}<p class="fw-semibold mb-1">{{ product.display_name }}</p>{% endif %}
+    <dl data-anchor="mrp_field" class="field small mb-0"><dt>{{ t('Quantity to Unbuild') }}</dt><dd>{{ quantity | number(rounding=(uom and uom.rounding)) }}{% if uom and uom.display_name %} {{ uom.display_name }}{% endif %}</dd></dl>
+    {% if bom and bom.display_name %}<dl data-anchor="mrp_field_2" class="field small mb-0"><dt>{{ t('Bill of Materials') }}</dt><dd>{{ bom.display_name }}</dd></dl>{% endif %}
+    {% if config.inventory_use_lots %}<dl data-anchor="mrp_field_3" class="field small mb-0"><dt>{{ t('Lot/Serial') }}</dt><dd>{% if lot and lot.display_name %}{{ lot.display_name }}{% else %}-{% endif %}</dd></dl>{% endif %}
+  </div>
+  <div data-anchor="mrp_div_4" style="flex: 1;">
+    <h6 class="section-heading">{{ t('Locations') }}</h6>
+    {% if source_location and source_location.display_name %}<dl data-anchor="mrp_field_4" class="field small mb-1"><dt>{{ t('Source (Product from)') }}</dt><dd>{{ source_location.display_name }}</dd></dl>{% endif %}
+    {% if dest_location and dest_location.display_name %}<dl data-anchor="mrp_field_5" class="field small mb-0"><dt>{{ t('Destination (Components to)') }}</dt><dd>{{ dest_location.display_name }}</dd></dl>{% endif %}
+  </div>
+</div>
+
+<!-- Recovered Components -->
+<h6 class="section-heading" data-anchor="ubo_components">{{ t('Recovered Components') }}</h6>
+<table class="table table-striped" data-anchor="ubo_components_table">
+  <thead data-anchor="mrp_thead">
+    <tr data-anchor="ubo_components_head">
+      <th style="width: 5%;" data-anchor="ubo_col_seq">#</th>
+      <th data-anchor="ubo_col_component">{{ t('Component') }}</th>
+      {% if config.inventory_use_lots %}<th style="width: 20%;" data-anchor="ubo_col_lot">{{ t('Lot / Serial') }}</th>{% endif %}
+      <th class="text-end" style="width: 16%;" data-anchor="ubo_col_qty">{{ t('Quantity') }}</th>
+      <th style="width: 16%;" data-anchor="ubo_col_unit">{{ t('Unit') }}</th>
+    </tr>
+  </thead>
+  <tbody data-anchor="ubo_components_body">
+    {% if report.components %}
+    {% for line in report.components %}
+    <tr data-anchor="mrp_tr_5">
+      <td class="text-center">{{ loop.index }}</td>
+      <td data-anchor="mrp_td">
+        <span class="fw-semibold">{% if line.component %}{{ line.component }}{% else %}-{% endif %}</span>
+        {% if line.is_byproduct %}<span class="text-muted small"> ({{ t('By-Product') }})</span>{% endif %}
+      </td>
+      {% if config.inventory_use_lots %}<td data-anchor="mrp_td_2">-</td>{% endif %}
+      <td class="text-end">{{ line.quantity | number }}</td>
+      <td>{% if line.uom %}{{ line.uom }}{% else %}-{% endif %}</td>
+    </tr>
+    {% endfor %}
+    {% else %}
+    <tr data-anchor="mrp_tr_6"><td colspan="{{ 4 + (1 if config.inventory_use_lots else 0) }}" class="text-center text-muted p-4">{{ t('No report.components') }}</td></tr>
+    {% endif %}
+  </tbody>
+</table>
+
+<!-- Shop-floor sign-off -->
+<div class="d-flex gap-5 mt-5 pt-4" data-anchor="ubo_signoff">
+  <div data-anchor="mrp_div_5" style="flex: 1;">
+    <p class="small text-muted mb-4">{{ t('Performed by') }}</p>
+    <div class="border-top pt-1 small text-muted">{{ t('Name') }}</div>
+  </div>
+  <div data-anchor="mrp_div_6" style="flex: 1;">
+    <p class="small text-muted mb-4">{{ t('Date') }}</p>
+    <div class="border-top pt-1 small text-muted">{{ t('DD / MM / YYYY') }}</div>
+  </div>
+  <div data-anchor="mrp_div_7" style="flex: 1;">
+    <p class="small text-muted mb-4">{{ t('Signature') }}</p>
+    <div data-anchor="mrp_div_8" class="border-top pt-1 small text-muted">&nbsp;</div>
+  </div>
+</div>

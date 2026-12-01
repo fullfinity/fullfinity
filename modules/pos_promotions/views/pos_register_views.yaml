@@ -1,0 +1,30 @@
+# Says what the register cannot take yet, beside the list that decides it.
+- data_type: UiView
+  name: POS Register Form (Promotions)
+  identifier: pos_register_form_view_promotions_ext
+  type: Form
+  model: PosRegister
+  inherited_view: pos_register_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: accepted_tenders
+      position: inside
+      value:
+        type: alert
+        properties:
+          color: blue
+          variant: light
+          icon: Info
+          text: To take gift cards and loyalty points at this register, add a tender of the Gift Card kind and one of the Loyalty kind.
+          visible: Q(missing_promotion_tenders=True)
+    - action: add
+      target:
+        anchor: accepted_tenders
+      position: inside
+      value:
+        type: field
+        name: missing_promotion_tenders
+        properties:
+          visible: false

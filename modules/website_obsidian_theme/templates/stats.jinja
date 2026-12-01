@@ -1,33 +1,24 @@
-{#- Obsidian Theme: Stats - Light/Dark mode support -#}
+{#- Obsidian Theme: Stats — the label above the value.
 
-<section class="section-stats" style="background: var(--theme-surface); padding: 4rem 0; border-top: 1px solid var(--theme-border); border-bottom: 1px solid var(--theme-border);">
+    Inverting the usual order is the whole point: with the small uppercase label first and the
+    figure under it, the row scans as a table of measurements rather than as a bragging strip.
+    Monochrome, no dividers, no gradient — the other packs shout here, this one states.
+
+    Vocabulary is the base module's plus this pack's additions where declared: heading,
+    subheading, stats -> value/label. -#}
+<section class="section-stats" style="background: var(--theme-band); padding: 4rem 0;">
     <div class="container">
         {% if settings.heading or settings.subheading %}
-        <div class="text-center mb-5" data-animate>
-            {% if settings.heading %}
-            <h2 style="font-size: 1.5rem; font-weight: 500; color: var(--theme-heading_color); margin-bottom: 0.5rem;">
-                {{ settings.heading }}
-            </h2>
-            {% endif %}
-            {% if settings.subheading %}
-            <p style="font-size: 0.9375rem; color: var(--theme-text_muted); margin: 0;">
-                {{ settings.subheading }}
-            </p>
-            {% endif %}
+        <div class="obs-head" data-animate>
+            {% if settings.heading %}<h2 class="obs-title">{{ t(settings.heading) }}</h2>{% endif %}
+            {% if settings.subheading %}<p class="obs-sub">{{ t(settings.subheading) }}</p>{% endif %}
         </div>
         {% endif %}
-
-        <div class="row g-4" data-animate data-delay="100">
+        <div class="obs-figures" data-animate>
             {% for stat in settings.stats or [] %}
-            <div class="col-6 col-md-3">
-                <div class="stat-item text-center">
-                    <div class="stat-value" style="font-size: 2.5rem; font-weight: 500; letter-spacing: -0.02em; color: var(--theme-heading_color); line-height: 1;">
-                        {{ stat.value }}
-                    </div>
-                    <div class="stat-label" style="font-size: 0.8125rem; color: var(--theme-text_muted); margin-top: 0.5rem;">
-                        {{ stat.label }}
-                    </div>
-                </div>
+            <div>
+                {% if stat.label %}<div class="obs-figure-label">{{ t(stat.label) }}</div>{% endif %}
+                <div class="obs-figure-value">{{ stat.value }}</div>
             </div>
             {% endfor %}
         </div>

@@ -1,0 +1,288 @@
+{# Product Core — the product page's dynamic core section (locked). Renders the product's
+   identity: structured data, breadcrumb, image gallery, price, and add-to-cart. Everything that
+   used to hang off it — description, reviews, related products, recently viewed — is now its own
+   section, so a merchant can reorder them, drop one, or put something of their own between them.
+
+   Route context: product, variants, website, currency_symbol, currency, currency_code,
+   add_to_cart_props, is_authenticated, price_display, show_prices, product_in_stock.
+   Builder settings: show_breadcrumb - show the Home / Shop / category breadcrumb #}
+{# --- Product card ---------------------------------------------------------------
+   Defined locally. A section template is a row in the database rendered on its own, so
+   it cannot import from another template; the markup lives wherever it is used.
+   Keep this block in step with the copy in the other product-grid sections. #}
+{% macro stars(value, size=14) %}
+<span class="shop-stars" style="--star-size: {{ size }}px" aria-hidden="true">
+  {%- for i in range(1, 6) %}
+  <svg viewBox="0 0 24 24" width="{{ size }}" height="{{ size }}"
+       class="{% if value >= i - 0.25 %}is-full{% elif value >= i - 0.75 %}is-half{% else %}is-empty{% endif %}"
+       fill="currentColor">
+    {%- if value >= i - 0.25 %}
+    <path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.9L12 17.8 5.8 21l1.2-6.9-5-4.9 6.9-1z"/>
+    {%- elif value >= i - 0.75 %}
+    <defs><linearGradient id="half{{ i }}-{{ size }}"><stop offset="50%" stop-color="currentColor"/><stop offset="50%" stop-color="transparent"/></linearGradient></defs>
+    <path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.9L12 17.8 5.8 21l1.2-6.9-5-4.9 6.9-1z"
+          fill="url(#half{{ i }}-{{ size }})" stroke="currentColor" stroke-width="1.5"/>
+    {%- else %}
+    <path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.9L12 17.8 5.8 21l1.2-6.9-5-4.9 6.9-1z"
+          fill="none" stroke="currentColor" stroke-width="1.5"/>
+    {%- endif %}
+  </svg>
+  {%- endfor %}
+</span>
+{% endmacro %}
+{% set prices_shown = show_prices is not defined or show_prices %}
+
+<!-- JSON-LD Structured Data -->
+{% set _base = seo_base_url or '' %}
+<script type="application/ld+json">
+{# Every OPTIONAL member is written with a LEADING comma, after the two members that are
+   always present. The offer used to be unconditional, so the fields above it could each
+   carry a trailing comma safely; now that it can be omitted, that pattern would emit
+   invalid JSON whenever a product had no rating either. #}
+{
+  "@context": "https://schema.org",
+  "@type": "Product",
+  "name": {{ t(product.name) | tojson }}
+  {%- if product.image %},
+  {# Deliberately the SOURCE image, like og:image — rich-result guidelines want at least
+     1200px on the long edge, above every rendition we derive, and this URL is read by a
+     crawler rather than fetched by a visitor. Do not add a size here. #}
+  "image": {{ (_base ~ product.image|image) | tojson }}{% endif %}
+  {%- if product.website_short_description %},
+  "description": {{ t(product.website_short_description) | tojson }}{% endif %}
+  {%- if product.default_code %},
+  "sku": {{ product.default_code | tojson }}{% endif %}
+  {%- if product.barcode %},
+  "gtin": {{ product.barcode | tojson }}{% endif %}
+  {#- The Offer carries the price in plain text, so on a storefront that reveals prices only
+      to signed-in customers it is dropped entirely rather than zeroed: a "price": "0" is read
+      by search engines and shopping feeds as the product being FREE. #}
+  {%- if prices_shown %},
+  "offers": {
+    "@type": "Offer",
+    "price": {{ (price_display['from'] if price_display else (product.sale_price or product.price or 0)) | tojson }},
+    "priceCurrency": {{ (currency_code or 'USD') | tojson }},
+    "availability": {{ ('https://schema.org/InStock' if product_in_stock else 'https://schema.org/OutOfStock') | tojson }}
+  }{% endif %}
+  {%- if product.review_count and product.avg_rating %},
+  "aggregateRating": {
+    "@type": "AggregateRating",
+    "ratingValue": {{ product.avg_rating | tojson }},
+    "reviewCount": {{ product.review_count | tojson }}
+  }{% endif %}
+}
+</script>
+{# Breadcrumb structured data mirrors the visible breadcrumb below (Home / Shop / Category / Product). #}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    { "@type": "ListItem", "position": 1, "name": {{ t('Home') | tojson }}, "item": {{ (_base ~ '/') | tojson }} },
+    { "@type": "ListItem", "position": 2, "name": {{ t('Shop') | tojson }}, "item": {{ (_base ~ '/shop') | tojson }} }{% if product.ecommerce_categories %}{% set _cat = product.ecommerce_categories[0] %},
+    { "@type": "ListItem", "position": 3, "name": {{ t(_cat.name) | tojson }}, "item": {{ (_base ~ '/shop/category/' ~ _cat.slug) | tojson }} },
+    { "@type": "ListItem", "position": 4, "name": {{ t(product.name) | tojson }} }{% else %},
+    { "@type": "ListItem", "position": 3, "name": {{ t(product.name) | tojson }} }{% endif %}
+  ]
+}
+</script>
+
+{% if settings.get('show_breadcrumb', True) %}
+<div class="shop-header">
+  <div class="container">
+    <ul class="shop-breadcrumb">
+      <li><a href="/">{{ t('Home') }}</a></li>
+      <li><a href="/shop">{{ t('Shop') }}</a></li>
+      {% if product.ecommerce_categories %}
+        {% set cat = product.ecommerce_categories[0] %}
+        <li><a href="/shop/category/{{ cat.slug }}">{{ t(cat.name) }}</a></li>
+      {% endif %}
+      {% set _pname = t(product.name) %}<li class="active">{{ _pname[:50] }}{% if _pname|length > 50 %}…{% endif %}</li>
+    </ul>
+  </div>
+</div>
+{% endif %}
+
+<div class="product-detail">
+  <div class="container">
+    {# The wide gutter applies only where the two columns actually sit SIDE BY SIDE. A row's
+       gutter is negative margin on the row plus matching padding on the columns, so a gutter
+       wider than its container's padding makes the row bleed past the container — 12px each
+       side here. A container with room to spare absorbs that silently, which is why it was
+       invisible on desktop and a horizontal scrollbar on a phone, where the container IS the
+       viewport. Below lg the columns are stacked and the gutter buys nothing anyway. #}
+    <div class="row g-4 g-lg-5">
+      <!-- Image Gallery -->
+      <div class="col-lg-7">
+        <div class="product-gallery ff-sticky">
+          {# Three renditions per image, because the gallery shows each at three sizes and a
+             single URL cannot serve all of them: `thumb` for the 70px filmstrip, `src` for
+             the ~600px main slot, `full` for the click-to-zoom overlay. Only `full` is the
+             source image, and it is fetched only if someone actually zooms — the filmstrip
+             used to pull one full-resolution original per additional image just to draw a
+             row of 70px squares. #}
+          <div data-component="ProductGallery"
+               data-props='{"mainImage": "{{ product.image|image(1024) }}", "mainImageThumb": "{{ product.image|image(128) }}", "mainImageFull": "{{ product.image|image }}", "images": [{% for img in (product.additional_images or []) %}{% if not loop.first %}, {% endif %}{"src": "{{ img.image|image(1024) }}", "thumb": "{{ img.image|image(128) }}", "full": "{{ img.image|image }}", "alt": "{{ t(img.alt_text or product.name) }}"}{% endfor %}], "productName": "{{ t(product.name) }}"}'>
+            <!-- No-JS fallback -->
+            {% if product.image %}
+            <div class="product-card-image">
+              {# The page's LCP element: eager and high-priority on purpose — a lazy hero is
+                 the one image that must NOT wait for layout before it starts downloading. #}
+              <img src="{{ product.image|image(1024) }}"
+                   srcset="{{ product.image|image_srcset(512, 1024) }}"
+                   sizes="(max-width: 991px) 100vw, 58vw"
+                   alt="{{ t(product.name) }}" fetchpriority="high" decoding="async">
+            </div>
+            {% else %}
+            <div class="product-card-image">
+              <div class="product-card-placeholder">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+              </div>
+            </div>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+
+      <!-- Product Info -->
+      <div class="col-lg-5">
+        <div class="product-info">
+          {% if product.is_new or product.is_bestseller or product.is_featured or (prices_shown and price_display and price_display.discounted) %}
+          <div class="product-info-badges">
+            {% if prices_shown and price_display and price_display.discounted %}
+            <span class="product-badge product-badge-sale">
+              {{ t('Save {percent}%', percent=(((price_display.list_from - price_display['from']) / price_display.list_from) * 100) | round | int) }}
+            </span>
+            {% endif %}
+            {% if product.is_new %}
+            <span class="product-badge product-badge-new">{{ t('New') }}</span>
+            {% endif %}
+            {% if product.is_bestseller %}
+            <span class="product-badge product-badge-bestseller">{{ t('Best Seller') }}</span>
+            {% endif %}
+            {% if product.is_featured %}
+            <span class="product-badge product-badge-featured">{{ t('Featured') }}</span>
+            {% endif %}
+          </div>
+          {% endif %}
+
+          <h1>{{ t(product.name) }}</h1>
+
+          {% if website.show_product_ratings and product.avg_rating %}
+          <div class="d-flex align-items-center gap-2 mb-3">
+            {{ stars(product.avg_rating, 15) }}
+            {% if product.review_count %}
+            <a href="#reviews" style="color: var(--ec-text-muted); text-decoration: none; font-size: var(--ec-text-sm);">
+              {# Whole strings per plural form — an English 's' appended to a translated noun
+                 rendered "مراجعةs" in Arabic and never showed the translator the plural. #}
+              {%- if product.review_count == 1 -%}
+                {{ t('1 review') }}
+              {%- else -%}
+                {{ t('{count} reviews', count=product.review_count) }}
+              {%- endif -%}
+            </a>
+            {% endif %}
+          </div>
+          {% endif %}
+
+          {# THE price. Exactly one on the page: the island below publishes the selected
+             variant's figure to this element rather than drawing a second one under the
+             picker, which is what made a variant product show two different prices at once.
+             The server markup inside is the default variant's, so it is right before any JS
+             runs and is what a crawler reads. #}
+          <div class="product-price-block">
+            {% if prices_shown %}
+            <div data-component="ProductPrice"
+                 data-props='{"price": {{ price_display["from"] if price_display else 0 }}, "listPrice": {{ price_display.list_from if price_display else 0 }}, "currency": {{ currency | tojson }}, "varies": {{ 'true' if (price_display and price_display.varies) else 'false' }}}'>
+              <span class="product-price product-price-lg">
+                {%- if price_display and price_display.varies %}<span class="product-price-from">{{ t('From') }}</span> {% endif -%}
+                {{ (price_display['from'] if price_display else 0) | money(currency) }}
+              </span>
+              {%- if price_display and price_display.discounted %}
+              <span class="product-price-original">{{ price_display.list_from | money(currency) }}</span>
+              {%- endif %}
+            </div>
+            {% else %}
+            <a class="price-locked price-locked-lg" href="{{ sign_in_url }}">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              {{ t('Sign in to see price') }}
+            </a>
+            {% endif %}
+          </div>
+
+          {% if product.website_short_description %}
+          <p class="product-info-summary">{{ t(product.website_short_description) }}</p>
+          {% endif %}
+
+          <!-- Variant selector + quantity + add to cart -->
+          {# The id is the sticky buy bar's "Choose options" target. Declared here rather than
+             assigned by script, so the link resolves even before (and without) JS. #}
+          <div id="productBuyAnchor" data-component="AddToCart" data-props='{{ add_to_cart_props | tojson }}'></div>
+
+          {% if is_authenticated %}
+          <div class="d-flex gap-3 mt-3">
+            <div data-component="WishlistButton"
+                 data-props='{"productId": {{ product.id }}, "showLabel": true}'>
+            </div>
+          </div>
+          {% endif %}
+
+          {# Reassurance. Table stakes on a product page and absent entirely before — a shopper
+             deciding to buy is asking what delivery costs and what happens if it is wrong. Each
+             line renders only where the storefront actually has an answer, so this is never a
+             row of empty promises. #}
+          {% if website.free_shipping_threshold or website.return_period_days %}
+          <div class="product-assurances">
+            {% if website.free_shipping_threshold %}
+            <div class="product-assurance">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.62l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg>
+              <span>{{ t('Free delivery on orders over {amount}', amount=website.free_shipping_threshold | money(currency)) }}</span>
+            </div>
+            {% endif %}
+            {% if website.return_period_days %}
+            <div class="product-assurance">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+              <span>{{ t('{days}-day returns', days=website.return_period_days) }}</span>
+            </div>
+            {% endif %}
+          </div>
+          {% endif %}
+
+          <div class="product-meta">
+            {% if product.default_code %}
+            <p><strong>{{ t('SKU:') }}</strong> {{ product.default_code }}</p>
+            {% endif %}
+            {% if product.ecommerce_categories %}
+            <p>
+              <strong>{{ t('Categories:') }}</strong>
+              {% for cat in product.ecommerce_categories %}
+              <a href="/shop/category/{{ cat.slug }}">{{ t(cat.name) }}</a>{% if not loop.last %}, {% endif %}
+              {% endfor %}
+            </p>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{# Sticky buy bar — phones only, and only once the real picker has scrolled out of view. On a
+   long product page the way to buy otherwise disappears entirely behind the description and
+   reviews. CSS keeps it off desktop; the observer keeps it out of the way until it is needed. #}
+{% if prices_shown %}
+<div class="product-buybar" id="productBuyBar" aria-hidden="true">
+  <div class="product-buybar-price">
+    <span class="product-price">{{ (price_display['from'] if price_display else 0) | money(currency) }}</span>
+    {%- if price_display and price_display.discounted %}
+    <span class="product-price-original">{{ price_display.list_from | money(currency) }}</span>
+    {%- endif %}
+  </div>
+  {# Both labels are rendered server-side so the swap is translated. The link text is the
+     no-JS/has-options wording; the island promotes it to a real add-to-cart when the product
+     has nothing to configure. #}
+  <a class="btn-add-cart" href="#productBuyAnchor"
+     data-label-add="{{ t('Add to Cart') }}"
+     data-label-added="{{ t('Added') }}">{{ t('Choose options') }}</a>
+</div>
+{% endif %}

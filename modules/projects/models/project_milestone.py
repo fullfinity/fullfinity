@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+
 from fullfinity.engine.base import *
 
 
@@ -28,7 +30,7 @@ class ProjectMilestone(Model):
     task_count = Integer(
         default=0,
         description="Tasks",
-        calculate="compute_task_progress",
+        aggregate=Count("tasks"),
         store=False,
     )
     done_task_count = Integer(
@@ -38,19 +40,47 @@ class ProjectMilestone(Model):
         store=False,
     )
 
-    @Model.calculate("tasks")
+    @Model.calculate("tasks", "tasks__stage")
     async def compute_task_progress(self):
-        Task = get_model("ProjectTask")
+        """Done tasks per milestone.
+
+        `task_count` is an `aggregate=Count("tasks")` — resolved in the query. This one
+        cannot be: "done" is the STAGE's `is_done`, and an aggregate's filter may only
+        test the counted row's own columns (a FILTER clause has nowhere to put a join).
+        So the tasks are loaded for the whole page — one query per level, not one per
+        milestone — and counted in memory.
+        """
         for record in self:
-            if not record.id:
-                record.task_count = 0
-                record.done_task_count = 0
-                continue
-            tasks = await Task.filter(milestone=record.id).prefetch_related("stage").all()
-            record.task_count = len(tasks)
-            record.done_task_count = sum(1 for t in tasks if t.stage and t.stage.is_done)
+            record.done_task_count = sum(
+                1 for t in (record.tasks or []) if t.stage and t.stage.is_done
+            )
+
+    async def update(cls, records, **vals):
+        # "Reached On" follows "Reached" however it is set — the button, the switch on the
+        # form, or an import. Only the button used to stamp it, so ticking the switch left a
+        # reached milestone with no date, and unticking one kept the date it no longer had.
+        if "is_reached" in vals:
+            if not vals["is_reached"]:
+                vals["reached_date"] = None
+            elif "reached_date" not in vals:
+                # Stamp only the ones being reached now; one already reached keeps its date.
+                undated = [r for r in records if not r.reached_date]
+                for milestone in undated:  # each on its own project's company's day
+                    await super().update([milestone], reached_date=await milestone._company_today())
+        return await super().update(records, **vals)
 
     async def action_mark_reached(self):
-        from datetime import date
+        await self.update(is_reached=True, reached_date=await self._company_today())
 
-        await self.update(is_reached=True, reached_date=date.today())
+    async def _company_today(self):
+        await self.fetch_related("project")
+        return await company_today(self.project.company_id if self.project else None)
+
+    async def action_view_tasks(self):
+        """Open the tasks that lead to this milestone — and add more to it."""
+        return await get_action(
+            identifier="project_task_action",
+            global_filter=f"Q(milestone__id={self.id})",
+            replace_filter=True,
+            ctx={"default_milestone": self.id, "default_project": self.project_id},
+        )

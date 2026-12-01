@@ -1,0 +1,164 @@
+- data_type: UiView
+  name: hr_overview_form_view
+  identifier: hr_overview_form_view
+  type: Form
+  model: HrOverview
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 4
+      content:
+      - type: field
+        name: department
+        properties:
+          label: Filter by Department
+          placeholder: All Departments
+          hint: Select a department to filter all metrics
+    - type: column
+      span: 4
+      content:
+      - type: field
+        name: period
+  - type: actionButton
+    anchor: action_new_employee
+    properties:
+      icon: UserPlus
+      hint: Click on New Employee to add a new employee.
+      method: action_new_employee
+      primary: true
+  # --- Workforce KPI row ---
+  - type: row
+    content:
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: headcount
+        properties:
+          widget: Card
+          icon: Users
+          color: blue
+          format: integer
+          method: action_view_employees
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: new_hires
+        properties:
+          widget: Card
+          compareField: new_hires_before
+          compareLabel: the period before
+          icon: UserPlus
+          color: teal
+          format: integer
+          method: action_view_new_hires
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: on_leave
+        properties:
+          widget: Card
+          icon: Plane
+          color: orange
+          format: integer
+          method: action_view_on_leave
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: on_notice
+        properties:
+          widget: Card
+          icon: UserMinus
+          color: red
+          format: integer
+          method: action_view_on_notice
+  # --- Charts ---
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: paper
+        title: Headcount by Department
+        anchor: headcount_by_department
+        content:
+        - type: field
+          name: by_department
+          properties:
+            widget: BarChart
+            dataKey: department
+            h: 250
+            nolabel: true
+    - type: column
+      span: 4
+      content:
+      - type: paper
+        title: By Status
+        anchor: by_status
+        content:
+        - type: field
+          name: by_status
+          properties:
+            widget: BarChart
+            dataKey: status
+            h: 250
+            nolabel: true
+  # --- Lists ---
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: paper
+        title: Recently Joined
+        anchor: recently_joined
+        content:
+        - type: field
+          name: new_hires_list
+          properties:
+            widget: CompactList
+            method: action_open_employee
+            nolabel: true
+            columns:
+            - field: name
+              label: Employee
+              flex: 2
+              bold: true
+            - field: department
+              label: Department
+              flex: 2
+            - field: hired
+              label: Joined
+              align: right
+              color: teal
+              bold: true
+    - type: column
+      span: 6
+      content:
+      - type: paper
+        title: Status Needs Attention
+        anchor: status_needs_attention
+        content:
+        - type: field
+          name: attention_list
+          properties:
+            widget: CompactList
+            method: action_open_employee
+            nolabel: true
+            columns:
+            - field: name
+              label: Employee
+              flex: 2
+              bold: true
+            - field: department
+              label: Department
+              flex: 2
+            - field: status
+              label: Status
+              align: right
+              color: orange
+              bold: true

@@ -1,5 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+
 from fullfinity.engine.base import *
-from fullfinity.engine.context import env_ctx
 
 
 class FkTemplateOptionalProduct(Model):
@@ -59,6 +60,7 @@ class SaleQuoteTemplate(Model):
         "SaleQuoteTemplateLine",
         related_name="template",
         description="Products",
+        clone=True,
     )
 
     # === Optional Products (Cross-sell suggestions) ===
@@ -67,17 +69,14 @@ class SaleQuoteTemplate(Model):
         through="FkTemplateOptionalProduct",
         related_name="optional_in_templates",
         description="Optional Products",
-        hint="Products to suggest as add-ons when using this template",
+        hint="Offered as add-ons on quotes made from this template — Add Optional Products on the quote adds them, beside the optional products of the quote's own products.",
+        filter="Q(sale_allowed=True)",
     )
 
     # === Content ===
     terms_conditions = Text(
         description="Terms & Conditions",
         hint="Default terms and conditions for quotes",
-    )
-    note = Text(
-        description="Notes",
-        hint="Default internal notes",
     )
 
     # === Company ===
@@ -95,79 +94,58 @@ class SaleQuoteTemplate(Model):
 
     @Model.method
     async def action_create_quote(cls, records, **kwargs):
-        """Create a new quote from this template.
+        """Start a quotation from this template.
 
-        Accepts optional kwargs:
-            contact: Contact ID or instance to set on the quote.
+        From the template's form (no customer): open a NEW quote with the template as its
+        `quote_template` default. A quotation needs a customer and the template's form has
+        nowhere to pick one, so the quote is not created here — the new-quote form runs the
+        same effect as picking the template on a quote by hand
+        (`SaleOrder.on_quote_template_change`), and the salesperson picks the customer
+        before anything is saved.
+
+        Called with `contact` (the API, an integration): the quote is created for that
+        customer and opened. Both build the lines from `SaleOrder.template_line_values`,
+        so the two doors cannot disagree on price, unit or taxes.
         """
         template = records[0]
+        # `**kwargs`, not a named parameter: `@Model.method` forwards keyword arguments only
+        # to a method that declares `**kwargs`.
+        contact = kwargs.get("contact")
+        if not contact:
+            return await get_action(
+                identifier="sale_quote_action",
+                model="SaleOrder",
+                record_id="new",
+                ctx={"default_quote_template": template.id},
+            )
 
-        env = env_ctx.get()
         SaleOrder = get_model("SaleOrder")
         SaleOrderLine = get_model("SaleOrderLine")
+        await template.fetch_related("company")
+        vals = {
+            "state": "Quote",
+            "company": template.company,
+            "contact": contact,
+            "quote_template": template.id,
+            # Pricelist, payment terms and tax rule follow the customer on the order; its
+            # validity and terms follow the template (SaleOrder.compute_from_quote_template).
+        }
+        order = (await SaleOrder.create(**vals))[0]
+        order = await SaleOrder.filter(id=order.id).first()
 
-        await template.fetch_related("lines", "company")
-
-        # Calculate validity date
-        from datetime import date, timedelta
-
-        validity_date = None
-        if template.validity_days:
-            validity_date = date.today() + timedelta(days=template.validity_days)
-
-        # Get default pricelist for the company
-        Pricelist = get_model("Pricelist")
-        default_pricelist = (
-            await Pricelist.filter(
-                company=template.company,
-                active=True,
-            )
-            .order_by("sequence ASC")
-            .first()
-        )
-
-        # Resolve contact from kwargs or context
-        contact = kwargs.get("contact") or (template._ctx or {}).get("contact")
-        if not contact:
-            raise UserError("A customer is required to create a quote from a template.")
-
-        # Create the quote
-        order = await SaleOrder.create(
-            state="Quote",
-            company=template.company,
-            contact=contact,
-            pricelist=default_pricelist,
-            validity_date=validity_date,
-            terms_conditions=template.terms_conditions,
-            note=template.note,
-        )
-
-        order_id = order[0].id
-
-        # Create order lines from template lines
-        for line in template.lines or []:
-            await line.fetch_related("product_variant", "taxes")
-
-            tax_ids = [["L", t.id] for t in (line.taxes or [])] if line.taxes else []
-
+        for line in await order.template_line_values(template):
+            variant = line.pop("product_variant")
+            uom = line.pop("uom")
+            taxes = line.pop("taxes")
             await SaleOrderLine.create(
-                order=order_id,
-                sequence=line.sequence,
-                display_type=line.display_type,
-                product_variant=line.product_variant.id if line.product_variant else None,
-                description=line.description,
-                quantity=line.quantity,
-                uom=line.uom.id if line.uom else None,
-                unit_price=line.unit_price,
-                discount=line.discount,
-                taxes=tax_ids,
+                order=order.id,
+                product_variant=variant.id if variant else None,
+                uom=uom.id if uom else None,
+                taxes=[["set", [tax.id for tax in taxes]]],
+                **line,
             )
 
-        # Return action to view the created quote
-        return await get_action(
-            model="SaleOrder",
-            record_id=order_id,
-        )
+        return await get_action(model="SaleOrder", record_id=order.id)
 
 
 class FkTemplateLineTax(Model):
@@ -193,6 +171,7 @@ class SaleQuoteTemplateLine(Model):
     """Line item in a quote template."""
 
     _verbose_name = "Quote Template Line"
+    _name_field = "description"
     _order_by = ["sequence ASC", "id ASC"]
 
     # === Parent Reference ===
@@ -221,30 +200,56 @@ class SaleQuoteTemplateLine(Model):
         related_name="quote_template_lines",
         description="Product",
         on_delete="RESTRICT",
+        filter="Q(sale_allowed=True)",
     )
+    # What picking the product decides — description, unit, price and taxes — is the
+    # line's own derivation (`compute_from_product`), on the form and on every other path;
+    # each stays the author's to change.
     description = Text(
         description="Description",
         required=True,
+        calculate="compute_description",
+        store=True,
+        readonly=False,
     )
 
     # === Quantities ===
     quantity = Float(
         description="Quantity",
         default=1.0,
+        precision="uom__rounding",
+        suffix_field="uom",
     )
     uom = ManyToOne(
         "UoM",
         related_name="quote_template_lines",
         description="Unit of Measure",
         on_delete="SET NULL",
+        filter="Q(category=product_uom_category)",
+        calculate="compute_from_product",
+        store=True,
+        readonly=False,
+    )
+    # The UoM picker beside it only offers units the product is actually
+    # measured in, and a Q can only reach two relations deep from the record —
+    # so the category is surfaced here for it to compare against.
+    product_uom_category = ManyToOne(
+        "UoMCategory",
+        related_name="quote_template_lines_product_uom_cat",
+        description="Product UoM Category",
+        related_field="product_variant__product__uom__category",
+        store=False,
+        on_delete="SET NULL",
     )
 
     # === Pricing ===
     unit_price = Monetary(
         description="Unit Price",
-        default=0.0,
         currency_field="currency",
-        hint="Leave at 0 to use product's current price",
+        hint="Leave at 0 to price the line at the product's current price on the quote's pricelist when a quote is made from this template.",
+        calculate="compute_from_product",
+        store=True,
+        readonly=False,
     )
     discount = Float(
         description="Discount %",
@@ -257,6 +262,10 @@ class SaleQuoteTemplateLine(Model):
         through="FkTemplateLineTax",
         related_name="quote_template_lines",
         description="Taxes",
+        filter="Q(applies_on='Sale') | Q(applies_on='Both')",
+        calculate="compute_from_product",
+        store=True,
+        readonly=False,
     )
 
     # === Related ===
@@ -270,35 +279,77 @@ class SaleQuoteTemplateLine(Model):
     )
 
     # =========================================================================
-    # UI EFFECTS
+    # DERIVED FROM THE PRODUCT
     # =========================================================================
 
-    @Model.ui_effect("product_variant")
-    async def on_product_change(self):
-        """Auto-populate fields when product changes."""
-        if not self.product_variant:
+    @Model.calculate("product_variant", "display_type", "template")
+    async def compute_from_product(self):
+        """The unit, price and taxes the product implies — cleared with the product, so a
+        quote built from this template never starts with a line pricing a product it no
+        longer names.
+
+        The price is the variant's sale price in the currency this template line is
+        denominated in (`template__company__currency`) rather than the product's, at the
+        TEMPLATE's company's rate — a template belonging to one company must not be priced
+        off whichever company the person editing it happens to default to.
+        """
+        await self.fetch_related(
+            "product_variant",
+            "product_variant__product",
+            "product_variant__product__uom",
+            "product_variant__product__sale_taxes",
+            "template",
+            "template__company",
+            "template__company__currency",
+        )
+        lines = list(self)
+        if not lines:
             return
+        prices = {}
+        for line in lines:
+            variant = line.product_variant
+            if line.display_type != "Product" or not variant:
+                line.uom = None
+                line.unit_price = 0.0
+                line.taxes = []
+                continue
+            product = variant.product
+            line.uom = product.uom if product else None
+            company = line.template.company if line.template else None
+            key = (variant.id, company.id if company else None)
+            if key not in prices:
+                prices[key] = await variant.get_sale_price_in(
+                    company.currency if company else None,
+                    company_id=company.id if company else None,
+                )
+            line.unit_price = prices[key]
+            # As the author would leave them; a quote charges them through its customer's
+            # own tax rule (SaleOrder.template_line_values).
+            line.taxes = list(product.sale_taxes or []) if product else []
 
-        await self.fetch_related("product_variant", "product_variant__product", "product_variant__product__uom")
-        variant = self.product_variant
-        product = variant.product
-
-        # Set description
-        await variant.get_display_name()
-        self.description = variant.display_name or variant.name or (product.name if product else "")
-
-        # Set UoM
-        if product and product.uom:
-            self.uom = product.uom
-
-        # Set default price from variant's sale price
-        self.unit_price = await variant.get_sale_price()
-
-        # Set taxes from product
-        if product:
-            await product.fetch_related("sale_taxes")
-            if product.sale_taxes:
-                self.taxes = list(product.sale_taxes)
+    @Model.calculate("product_variant", "display_type")
+    async def compute_description(self):
+        """The product's name — what a quote built from this template opens the line with."""
+        await self.fetch_related(
+            "product_variant",
+            "product_variant__product",
+            "product_variant__attribute_values",
+            "product_variant__attribute_values__attribute",
+        )
+        lines = list(self)
+        if not lines:
+            return
+        for line in lines:
+            variant = line.product_variant
+            if line.display_type != "Product":
+                line.description = line.description  # a section or note says what was typed
+                continue
+            if not variant:
+                line.description = ""
+                continue
+            await variant.get_display_name()
+            product = variant.product
+            line.description = variant.display_name or variant.name or (product.name if product else "")
 
     @Model.validate("uom", "product_variant")
     async def validate_uom_category(self):
@@ -320,7 +371,13 @@ class SaleQuoteTemplateLine(Model):
             uom_cat = self.uom.category.name if self.uom.category else "No Category"
             product_cat = product_uom.category.name if product_uom.category else "No Category"
             raise UserError(
-                f"UoM '{self.uom.name}' ({uom_cat}) is not compatible with "
-                f"product UoM '{product_uom.name}' ({product_cat}). "
-                "Please select a UoM from the same category."
+                t(
+                    "UoM '{uom_name}' ({uom_cat}) is not compatible with "
+                    "product UoM '{product_uom_name}' ({product_cat}). "
+                    "Please select a UoM from the same category.",
+                    uom_name=self.uom.name,
+                    uom_cat=uom_cat,
+                    product_uom_name=product_uom.name,
+                    product_cat=product_cat,
+                )
             )

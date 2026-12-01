@@ -1,0 +1,44 @@
+# The rental shows the deferrals spreading its income over the term.
+- data_type: UiView
+  name: Rental Order Form (Deferred Revenue)
+  identifier: rental_order_form_view_deferred_ext
+  type: Form
+  model: RentalOrder
+  inherited_view: rental_order_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        linkButton: invoices_count
+      position: after
+      value:
+        type: linkButton
+        name: deferred_entry_count
+        properties:
+          icon: CalendarClock
+          method: action_view_deferred_entries
+          # Opens Accounting's deferred entries — that app's group, not Rental's.
+          groups:
+          - invoicing_user
+          visible: Q(deferred_entry_count__gt=0)
+
+# ...and a deferral names the rental it was spread over.
+- data_type: UiView
+  name: Deferred Entry Form (Rental)
+  identifier: deferred_entry_form_view_rental_ext
+  type: Form
+  model: DeferredEntry
+  inherited_view: deferred_entry_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: accounting
+        field: source_document
+      position: after
+      value:
+        type: field
+        name: rental_order
+        properties:
+          readonly: true
+          visible: Q(rental_order__isnull=False)

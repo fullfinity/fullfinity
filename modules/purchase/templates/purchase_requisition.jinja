@@ -1,0 +1,100 @@
+<!-- Document Header -->
+<div class="d-flex justify-content-between align-items-start mb-4" data-anchor="preq_header">
+  <div data-anchor="purchase_div">
+    <h1 class="h1 mb-1">{{ t('Purchase Requisition') }}</h1>
+    <p class="h5 mb-0"># {{ name }}</p>
+  </div>
+  <div data-anchor="purchase_div_2" class="text-end">
+    {% if name %}
+    <img data-anchor="purchase_img" src="{{ name | barcode('code128') }}" style="height: 14mm; max-width: 60mm; object-fit: contain;" alt="{{ name }}">
+    <div class="small text-muted" style="letter-spacing: 1px;">{{ name }}</div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Meta -->
+<table class="small mb-4" style="width: 100%; border-collapse: collapse;" data-anchor="preq_meta">
+  <tr data-anchor="purchase_tr">
+    {% if created_date %}
+    <td data-anchor="purchase_td" class="pb-1 pe-4"><dl data-anchor="purchase_field" class="field"><dt>{{ t('Date') }}</dt><dd>{{ created_date | date }}</dd></dl></td>
+    {% endif %}
+    {% if state %}
+    <td data-anchor="purchase_td_2" class="pb-1 pe-4"><dl data-anchor="purchase_field_2" class="field"><dt>{{ t('Status') }}</dt><dd>{{ t(state) }}</dd></dl></td>
+    {% endif %}
+    {% if requester and requester.display_name %}
+    <td data-anchor="purchase_td_3" class="pb-1 pe-4"><dl data-anchor="purchase_field_3" class="field"><dt>{{ t('Requested By') }}</dt><dd>{{ requester.display_name }}</dd></dl></td>
+    {% endif %}
+    {% if purchase_order and purchase_order.display_name %}
+    <td data-anchor="purchase_td_4" class="pb-1 pe-4"><dl data-anchor="purchase_field_4" class="field"><dt>{{ t('Purchase Order') }}</dt><dd>{{ purchase_order.display_name }}</dd></dl></td>
+    {% endif %}
+  </tr>
+</table>
+
+<!-- Preferred Vendor -->
+{% if vendor %}
+<div class="mb-4" data-anchor="preq_vendor">
+  <h6 class="section-heading">{{ t('Preferred Vendor') }}</h6>
+  <p class="fw-semibold mb-1">{{ vendor.display_name }}</p>
+  {% if vendor.street %}<p class="small mb-0">{{ vendor.street }}</p>{% endif %}
+  {% if vendor.city or vendor.zip %}<p class="small mb-0">{{ vendor.city }}{% if vendor.city and vendor.zip %}, {% endif %}{{ vendor.zip }}</p>{% endif %}
+  {% if vendor.country and vendor.country.display_name %}<p class="small mb-0">{{ vendor.country.display_name }}</p>{% endif %}
+  {% if vendor.tax_number %}<p class="small mb-0 mt-2">{{ t('Tax ID') }}: {{ vendor.tax_number }}</p>{% endif %}
+  {% if vendor.email %}<p class="small text-muted mb-0">{{ vendor.email }}</p>{% endif %}
+  {% if vendor.phone %}<p class="small text-muted mb-0">{{ vendor.phone }}</p>{% endif %}
+</div>
+{% endif %}
+
+<!-- Requested Items -->
+{% set ns = namespace(total=0) %}
+<table class="table table-striped" data-anchor="preq_lines_table">
+  <thead data-anchor="purchase_thead">
+    <tr data-anchor="preq_lines_head">
+      <th style="width: 6%;" data-anchor="preq_col_seq">#</th>
+      <th data-anchor="preq_col_desc">{{ t('Description') }}</th>
+      <th class="text-end" style="width: 14%;" data-anchor="preq_col_qty">{{ t('Quantity') }}</th>
+      <th class="text-end" style="width: 18%;" data-anchor="preq_col_price">{{ t('Est. Unit Price') }}</th>
+      <th class="text-end" style="width: 18%;" data-anchor="preq_col_total">{{ t('Est. Total') }}</th>
+    </tr>
+  </thead>
+  <tbody data-anchor="preq_lines_body">
+    {% if lines %}
+    {% for line in lines %}
+    {% set line_total = (line.quantity or 0) * (line.estimated_price or 0) %}
+    {% set ns.total = ns.total + line_total %}
+    <tr data-anchor="purchase_tr_2">
+      <td class="text-center" data-anchor="preq_cell_seq">{{ loop.index }}</td>
+      <td data-anchor="purchase_td_5">
+        {% set heading, detail = line.description | line_text(line.product_variant.display_name if line.product_variant else None) %}
+        <span class="fw-semibold">{{ heading }}</span>
+        {% if detail %}<br><small class="text-muted">{{ detail }}</small>{% endif %}
+      </td>
+      <td class="text-end">{{ line.quantity | number }}</td>
+      <td class="text-end">{{ line.estimated_price | money }}</td>
+      <td class="text-end" data-anchor="preq_cell_total">{{ line_total | money }}</td>
+    </tr>
+    {% endfor %}
+    {% else %}
+    <tr data-anchor="purchase_tr_3"><td colspan="5" class="text-center text-muted p-4">{{ t('No items requested') }}</td></tr>
+    {% endif %}
+  </tbody>
+</table>
+
+<!-- Totals -->
+{% if lines %}
+<div class="d-flex justify-content-end mt-3" data-anchor="preq_totals">
+  <div data-anchor="purchase_div_3" style="width: 280px;">
+    <div data-anchor="purchase_div_4" class="d-flex justify-content-between py-2 border-top border-2 mt-1" style="background: #f8f9fa; margin: 0 -8px; padding-left: 8px; padding-right: 8px;">
+      <span class="h5 mb-0 fw-bold">{{ t('Estimated Total') }}</span>
+      <span class="h5 mb-0 fw-bold">{{ ns.total | money }}</span>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<!-- Justification -->
+{% if notes %}
+<div class="mt-4 pt-3 border-top" data-anchor="preq_justification">
+  <h6 class="section-heading">{{ t('Justification') }}</h6>
+  <div class="small" style="white-space: pre-wrap;">{{ notes }}</div>
+</div>
+{% endif %}

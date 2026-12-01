@@ -1,28 +1,11 @@
+# Copyright (C) 2026 Fullfinity Inc. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 from fullfinity.engine.base import *
 
-# The 18 account types (mirrors Account.type choices in invoicing). A group is
-# anchored on TYPE — the reliable, required, code-agnostic signal — never on account
-# code, because customers don't follow numbering conventions.
-ACCOUNT_TYPES = [
-    "Bank and Cash",
-    "Receivable",
-    "Current Assets",
-    "Non-Current Assets",
-    "Prepayments",
-    "Fixed Assets",
-    "Payable",
-    "Current Liability",
-    "Credit Card",
-    "Non-Current Liability",
-    "Equity",
-    "Current Year Earnings",
-    "Income",
-    "Other Income",
-    "Expense",
-    "Cost of Revenue",
-    "Depreciation",
-    "Finance Cost",
-]
+# A group is anchored on account TYPE — the reliable, required, code-agnostic signal —
+# never on account code, because customers don't follow numbering conventions. The
+# vocabulary is the Account model's own, imported rather than copied so the two can't drift.
+from fullfinity.modules.invoicing.models._ledger import ACCOUNT_TYPES
 
 
 class AccountGroup(Model):
@@ -46,7 +29,7 @@ class AccountGroup(Model):
     # guard. Descendant rollup: Q(parent_path__startswith=<node>.parent_path).
     _parent_field = "parent"
 
-    name = Char(max_length=255, required=True, description="Group Name")
+    name = Char(max_length=255, required=True, description="Group Name", translate=True)
     code = Char(
         max_length=64,
         description="Code",
@@ -92,9 +75,9 @@ class AccountGroup(Model):
 
     @Model.validate("types")
     async def _validate_types(self):
-        for t in self.types or []:
-            if t not in ACCOUNT_TYPES:
-                raise ValidationError(f"'{t}' is not a valid account type. Choose from: {', '.join(ACCOUNT_TYPES)}")
+        for account_type in self.types or []:
+            if account_type not in ACCOUNT_TYPES:
+                raise ValidationError(t("'{account_type}' is not a valid account type. Choose from: {choices}", account_type=account_type, choices=', '.join(ACCOUNT_TYPES)))
 
 
 class FkAccountGroupAccount(Model):

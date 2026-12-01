@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """
 UK VAT100 statutory-box reference data + Tax Return integration.
 
@@ -24,16 +25,18 @@ class TestUkVat100Data(TestCase):
         codes = sorted(b.code for b in boxes)
         self.assertEqual(codes, ["1", "2", "3", "4", "5", "6", "7", "8", "9"])
 
-    async def test_down_payment_account_seeded_and_default(self):
-        # First-time users shouldn't have to configure a down-payment account by hand:
-        # the chart ships a "Customer Down Payments" liability and post_install wires it
-        # as the default so the down-payment flow works out of the box.
+    async def test_down_payment_account_seeded_and_resolvable(self):
+        # First-time users shouldn't have to configure a down-payment account by hand: the
+        # chart ships a "Customer Down Payments" liability and the flow resolves it by ROLE,
+        # from Setup → Key Accounts, with nothing to fill in first.
         Account = get_model("Account")
-        CompanyConfig = get_model("CompanyConfig")
         acct = await Account.filter(identifier="customer_down_payments").first()
         self.assertIsNotNone(acct)
         self.assertEqual(acct.type, "Current Liability")
-        self.assertEqual(await CompanyConfig.get_value("default_downpayment_account"), acct.id)
+        self.assertIsNotNone(
+            await Account.resolve_role("customer_down_payments", required=False),
+            "the role must resolve to the seeded account without any configuration",
+        )
 
     async def test_tax_box_mappings(self):
         Tax = get_model("Tax")
@@ -72,7 +75,7 @@ class TestUkVat100Report(TestCase):
         cls.exp = await Account.create(name="Exp", code=f"6-{sfx}", type="Expense")
         cls.tax_acct = await Account.create(name="VAT", code=f"23-{sfx}", type="Current Liability")
 
-        seq = await Sequence.create(identifier=f"gb_misc_{sfx}", prefix="MISC/", size=4, next_number=1)
+        seq = await Sequence.create(identifier=f"gb_misc_{sfx}", prefix="MISC-", size=4, next_number=1)
         cls.journal = await Journal.create(
             name=f"Misc {sfx}",
             type="Miscellaneous",

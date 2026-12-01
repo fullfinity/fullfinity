@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """
 Work Schedule Holiday Tests
 
@@ -186,3 +187,56 @@ class TestValidation(WorkScheduleHolidayBase):
             await self._holiday(
                 name="Inverted", date_from=MON, start_time=14.0, end_time=10.0
             )
+
+
+class TestNonworkingBands(TestCase):
+    """The shared resource-availability primitive — WorkSchedule.nonworking_bands — and
+    the core User.calendar_nonworking that consumes it. (hr layers approved leaves on
+    top via __inherit__; covered in the hr suite.)"""
+
+    @classmethod
+    async def setUpClass(cls):
+        await super().setUpClass()
+        cls.admin = await cls.ensure_admin_user()
+        WorkSchedule = get_model("WorkSchedule")
+        WSL = get_model("WorkScheduleLine")
+        Company = get_model("Company")
+        company = await Company.filter().first()
+        cls.schedule = await WorkSchedule.create(name="NW 8-16 Mon-Fri", company=company)
+        for day in ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday"):
+            await WSL.create(schedule=cls.schedule.id, day_of_week=day, start_time=8.0, end_time=16.0)
+
+    async def test_nonworking_bands_are_the_off_hours_complement(self):
+        """A single working Monday (08:00–16:00) → the two off-hours bands around it."""
+        bands = await self.schedule.nonworking_bands(MON, TUE)
+        self.assertEqual(
+            bands,
+            [
+                [datetime(2026, 6, 22, 0, 0), datetime(2026, 6, 22, 8, 0)],
+                [datetime(2026, 6, 22, 16, 0), datetime(2026, 6, 23, 0, 0)],
+            ],
+        )
+
+    async def test_user_calendar_nonworking_uses_work_schedule(self):
+        """User.calendar_nonworking serializes the user's schedule off-hours — the core
+        path, no hr required."""
+        User = get_model("User")
+        await self.admin.update(work_schedule=self.schedule.id)
+        self.act_as(self.admin)
+        result = await User.calendar_nonworking(date_from=MON.isoformat(), date_to=TUE.isoformat())
+        self.assertEqual(
+            result,
+            [
+                ["2026-06-22T00:00:00", "2026-06-22T08:00:00"],
+                ["2026-06-22T16:00:00", "2026-06-23T00:00:00"],
+            ],
+        )
+
+    async def test_user_calendar_nonworking_without_schedule_is_empty(self):
+        """No work schedule → no shading (and never a 500), so any calendar — e.g. the
+        meetings calendar without hr — degrades cleanly instead of crashing."""
+        User = get_model("User")
+        await self.admin.update(work_schedule=None)
+        self.act_as(self.admin)
+        result = await User.calendar_nonworking(date_from=MON.isoformat(), date_to=TUE.isoformat())
+        self.assertEqual(result, [])

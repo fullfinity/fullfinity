@@ -1,0 +1,44 @@
+{# Start a topic, or edit a post you wrote. #}
+{% import 'forum_macros.jinja' as m %}
+<section class="py-5">
+  <div class="container" style="max-width: 820px;">
+    {{ m.breadcrumb(forum, True) }}
+    <h1 class="h3 fw-bold mb-4">{{ heading }}</h1>
+    {% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
+    <form method="post" action="{{ form_action }}" class="card border-0 shadow-sm">
+      <div class="card-body p-4">
+        {% if show_title %}
+        <div class="mb-3">
+          <label for="forum-title" class="form-label fw-semibold">{{ t('Title') }}</label>
+          <input id="forum-title" type="text" name="title" maxlength="255" required class="form-control form-control-lg"
+                 value="{{ title_value }}" placeholder="{{ t('What is your question? Be specific.') if is_qa else t('What would you like to talk about?') }}">
+        </div>
+        {% endif %}
+        <div class="mb-2">
+          <label for="forum-content" class="form-label fw-semibold">{{ t('Message') }}</label>
+          <div data-component="ForumEditor" data-props='{{ content_editor|tojson }}'>
+            <textarea id="forum-content" name="content" rows="10" required class="form-control"
+                      placeholder="{{ content_editor.placeholder }}">{{ content_editor.value }}</textarea>
+          </div>
+        </div>
+        {% if show_tags %}
+        <fieldset class="mt-3">
+          <legend class="form-label fw-semibold fs-6">{{ t('Tags') }}</legend>
+          <div class="d-flex flex-wrap gap-3">
+            {% for tag in tags %}
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" name="tag_ids" value="{{ tag.id }}" id="tag-{{ tag.id }}"{{ ' checked' if tag.id in selected_tag_ids }}>
+              <label class="form-check-label" for="tag-{{ tag.id }}">#{{ tag.name }}</label>
+            </div>
+            {% endfor %}
+          </div>
+        </fieldset>
+        {% endif %}
+      </div>
+      <div class="card-footer bg-transparent border-0 px-4 pb-4 d-flex gap-2">
+        <button type="submit" class="btn btn-primary">{{ t('Save changes') if editing else (t('Post question') if is_qa else t('Post topic')) }}</button>
+        <a href="{{ cancel_url }}" class="btn btn-outline-secondary">{{ t('Cancel') }}</a>
+      </div>
+    </form>
+  </div>
+</section>

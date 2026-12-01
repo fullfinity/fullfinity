@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """
 Tests for meeting recurrence.
 
@@ -107,3 +108,14 @@ class TestMeetingRecurrence(TestCase):
 
         # Rejected before writing — the interval is still the last valid value.
         self.assertEqual((await Meeting.filter(id=master.id).first()).recurrence_interval, 2)
+
+    async def test_occurrences_keep_the_series_reminder(self):
+        """A weekly standup reminded 10 minutes ahead is reminded every week — occurrences
+        were generated with no reminder, so only the first meeting ever sent one."""
+        Meeting = get_model("Meeting")
+        master = await self._master(recurrence="Weekly", recurrence_interval=1, recurrence_count=3,
+                                    reminder_minutes=10)
+        await master.action_generate_recurrences()
+        occurrences = await Meeting.filter(recurrence_parent=master.id).all()
+        self.assertEqual(len(occurrences), 2)
+        self.assertTrue(all(o.reminder_minutes == 10 for o in occurrences))

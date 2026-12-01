@@ -1,3 +1,5 @@
+# Copyright (C) 2026 Fullfinity Inc. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 """Integration tests for the time-phased supply planning run.
 
 Covers the netting maths (net requirement, lot-sizing, cumulative projected
@@ -67,7 +69,7 @@ class PlanningRunTestBase(TestCase):
 
         self.product = await Product.create(
             name="Planning Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="None",
         )
         self.variant = await ProductVariant.filter(product=self.product).first()
@@ -96,12 +98,12 @@ class PlanningRunTestBase(TestCase):
             lead_days=7,
         )
 
-    async def _forecast(self, period_start, period_end, qty, forecast_type="Manual"):
+    async def _forecast(self, period_start, period_end, qty, forecast_type="Manual", bucket="Month"):
         DemandForecast = get_model("DemandForecast")
         return await DemandForecast.create(
             product_variant=self.variant,
             warehouse=self.warehouse,
-            bucket="Month",
+            bucket=bucket,
             period_start=period_start,
             period_end=period_end,
             quantity=qty,
@@ -130,6 +132,19 @@ class PlanningRunTestBase(TestCase):
             planned_qty=qty,
         )
         return transfer
+
+    async def _uom(self, rounding, name):
+        """A unit of measure with an exact rounding step, owned by this test.
+
+        Built rather than looked up: the shipped units are seed data whose rounding is a
+        product decision that can change, and these tests are about the step itself.
+        """
+        UoM = get_model("UoM")
+        return await UoM.create(
+            name=f"{name} {uuid.uuid4().hex[:6]}",
+            factor=1.0,
+            rounding=rounding,
+        )
 
     async def _make_run(self):
         PlanningRun = get_model("PlanningRun")
@@ -190,6 +205,10 @@ class TestNetting(PlanningRunTestBase):
         self.assertAlmostEqual(run.lot_size(90, 25), 100.0)  # ceil(90/25)*25
         self.assertAlmostEqual(run.lot_size(90, 1), 90.0)
         self.assertAlmostEqual(run.lot_size(0, 25), 0.0)
+        # A requirement already ON the multiple must not be pushed up a whole extra step
+        # by binary-float noise: 4.08 / 0.001 evaluates to 4080.0000000000005.
+        self.assertAlmostEqual(run.lot_size(4.08, 0.001), 4.08)
+        self.assertAlmostEqual(run.lot_size(4.0801, 0.001), 4.081)
 
         # And end-to-end through a rule with quantity_multiple 25.
         await self.rule.update(quantity_multiple=25)
@@ -241,6 +260,69 @@ class TestNetting(PlanningRunTestBase):
         self.assertAlmostEqual(august.net_requirement, 150.0)
         self.assertAlmostEqual(august.suggested_qty, 150.0)
 
+    async def test_quantities_respect_the_products_uom_rounding(self):
+        """Every quantity on a plan row is expressible in the product's own unit.
+
+        A product sold in whole Units cannot have 19.08 of anything — not a forecast, not
+        a projected on-hand. The netting snaps each input to the UoM's rounding step so the
+        arithmetic (and the running balance it carries forward) stays on that grid.
+        """
+        await self.product.update(uom=await self._uom(1.0, "Whole Unit"))
+        # No order multiple: the UoM step is the only thing shaping the suggestion.
+        await self.rule.update(quantity_multiple=0, minimum_qty=0)
+
+        # A fractional forecast — exactly what a statistical run produces.
+        await self._forecast(date(2026, 7, 1), date(2026, 8, 1), 100.4)
+        run = await self._make_run()
+        await run.action_compute()
+
+        july = (await self._lines_by_bucket(run))[date(2026, 7, 1)]
+        self.assertAlmostEqual(july.forecast_demand, 100.0)  # 100.4 units -> 100
+        # 20 on hand - 100 demand = -80 short, safety 0 -> order 80, ending at 0.
+        self.assertAlmostEqual(july.net_requirement, 80.0)
+        self.assertAlmostEqual(july.suggested_qty, 80.0)
+        self.assertAlmostEqual(july.projected_on_hand, 0.0)
+        for line in (await self._lines_by_bucket(run)).values():
+            for qty in (
+                line.forecast_demand,
+                line.actual_demand,
+                line.net_requirement,
+                line.suggested_qty,
+                line.projected_on_hand,
+                line.opening_qty,
+            ):
+                self.assertEqual(qty, round(qty), f"{qty} is not a whole Unit")
+
+    async def test_finer_uom_is_not_forced_to_whole_units(self):
+        """The UoM step is a floor on precision, never a promotion to whole numbers.
+
+        The netting used to default the order multiple to 1.0 when no rule set one, which
+        silently turned a 4.08 kg requirement into a 5 kg order.
+        """
+        await self.product.update(uom=await self._uom(0.001, "Test Kilogram"))
+        await self.rule.update(quantity_multiple=0, minimum_qty=0)
+
+        # 24.08 demand against 20 on hand -> 4.08 short, orderable to the gram.
+        await self._forecast(date(2026, 7, 1), date(2026, 8, 1), 24.08)
+        run = await self._make_run()
+        await run.action_compute()
+
+        july = (await self._lines_by_bucket(run))[date(2026, 7, 1)]
+        self.assertAlmostEqual(july.forecast_demand, 24.08)
+        self.assertAlmostEqual(july.net_requirement, 4.08)
+        self.assertAlmostEqual(july.suggested_qty, 4.08)
+
+    async def test_grid_reports_the_uom_step_for_display(self):
+        """The grid payload skips serialize(), so it must carry the step itself."""
+        await self.product.update(uom=await self._uom(1.0, "Whole Unit"))
+        await self._forecast(date(2026, 7, 1), date(2026, 8, 1), 100)
+        run = await self._make_run()
+        await run.action_compute()
+
+        grid = await get_model("SupplyPlanLine").grid_data(run_id=run.id)
+        product = next(p for p in grid["products"] if p["variant_id"] == self.variant.id)
+        self.assertAlmostEqual(product["uom_rounding"], 1.0)
+
     async def test_horizon_and_bucket_are_flexible(self):
         # Not locked to "4 months": the bucket size and horizon length drive the
         # number of planning buckets.
@@ -285,6 +367,61 @@ class TestNetting(PlanningRunTestBase):
         ]
 
 
+class TestForecastPeriods(PlanningRunTestBase):
+    """A forecast's period and the plan's buckets need not line up (#165)."""
+
+    async def _week_run(self, start, periods=5):
+        PlanningRun = get_model("PlanningRun")
+        return await PlanningRun.create(
+            name="Weekly Run",
+            run_date=start,
+            horizon_periods=periods,
+            bucket="Week",
+            warehouse=self.warehouse,
+            company=self.company,
+        )
+
+    async def _forecast_by_bucket(self, run):
+        return [round(l.forecast_demand, 4) for _, l in sorted((await self._lines_by_bucket(run)).items())]
+
+    async def test_monthly_forecast_is_spread_over_a_weekly_plan(self):
+        # 300 over June's 30 days is 10 a day: 70 a week, and 20 for the two June days of
+        # the last week. Counted whole in the week its start fell in, it was [300, 0, …].
+        await self._forecast(date(2026, 6, 1), date(2026, 7, 1), 300)
+        run = await self._week_run(date(2026, 6, 1))
+        await run.action_compute()
+        self.assertEqual(await self._forecast_by_bucket(run), [70, 70, 70, 70, 20])
+
+    async def test_a_month_already_under_way_is_planned(self):
+        # The plan starts mid-June: the June forecast's remaining days still count.
+        await self._forecast(date(2026, 6, 1), date(2026, 7, 1), 300)
+        run = await self._week_run(date(2026, 6, 15), periods=2)
+        await run.action_compute()
+        self.assertEqual(await self._forecast_by_bucket(run), [70, 70])
+
+    async def test_overlapping_forecasts_count_each_day_once(self):
+        # A planner's week (20 a day) inside a generated month (10 a day) — and a generated
+        # month written after the planner's week does not displace it.
+        await self._forecast(date(2026, 6, 1), date(2026, 6, 8), 140, forecast_type="Manual", bucket="Week")
+        await self._forecast(date(2026, 6, 1), date(2026, 7, 1), 300, forecast_type="Statistical")
+        run = await self._make_run()
+        await run.action_compute()
+        june = (await self._lines_by_bucket(run))[date(2026, 6, 1)]
+        self.assertAlmostEqual(june.forecast_demand, 140 + 23 * 10, places=4)
+
+    async def test_overriding_a_week_leaves_the_month_alone(self):
+        # The week of June 1 starts where the monthly forecast does; typing that week's
+        # figure used to overwrite the month with it.
+        month = await self._forecast(date(2026, 6, 1), date(2026, 7, 1), 300, forecast_type="Statistical")
+        run = await self._week_run(date(2026, 6, 1), periods=2)
+        await run.action_compute()
+        await run.apply_forecast_override(self.variant.id, self.warehouse.id, "2026-06-01", 50)
+
+        month = await get_model("DemandForecast").filter(id=month.id).first()
+        self.assertEqual((month.bucket, month.quantity, month.forecast_type), ("Month", 300, "Statistical"))
+        self.assertEqual(await self._forecast_by_bucket(run), [50, 70])
+
+
 class TestConfirm(PlanningRunTestBase):
     async def test_confirm_selected_creates_transfer(self):
         Transfer = get_model("Transfer")
@@ -322,7 +459,7 @@ class TestConfirm(PlanningRunTestBase):
 
         product = await Product.create(
             name="Unroutable Widget",
-            product_type="Storable",
+            track_inventory=True,
             tracking="None",
         )
         variant = await ProductVariant.filter(product=product).first()
@@ -351,7 +488,7 @@ class TestConfirm(PlanningRunTestBase):
         result = await run.action_confirm_selected(line_ids=[line.id])
         self.assertEqual(result["created"], 0)
         self.assertGreaterEqual(len(result["failed"]), 1)
-        self.assertIn("Source location", result["failed"][0]["reason"])
+        self.assertIn("Source Location", result["failed"][0]["reason"])
 
     async def test_confirm_skips_already_confirmed(self):
         await self._forecast(date(2026, 7, 1), date(2026, 8, 1), 100)

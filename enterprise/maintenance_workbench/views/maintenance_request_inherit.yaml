@@ -1,0 +1,58 @@
+# Surface the Workbench-captured fields on the back-office request form: a Work Log tab
+# with the actual work performed, booked hours, and the on-site timer stamps.
+# (photos / applied_visit_uuids are Workbench-internal and deliberately not surfaced here.)
+- data_type: UiView
+  name: maintenance_request_form_view_workbench
+  identifier: maintenance_request_form_view_workbench
+  inherited_view: maintenance_request_form_view
+  type: Form
+  model: MaintenanceRequest
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: instructions_tab
+      position: after
+      value:
+        type: tab
+        name: work_log_tab
+        title: Work Log
+        anchor: work_log_tab
+        properties:
+          icon: ClipboardCheck
+        content:
+        - type: row
+          content:
+          - type: column
+            span: 6
+            title: Time
+            anchor: time
+            content:
+            - type: field
+              name: worked_hours
+              properties:
+                readonly: true
+            - type: field
+              name: work_started
+              properties:
+                widget: DatePickerInput
+                readonly: true
+            - type: field
+              name: work_ended
+              properties:
+                widget: DatePickerInput
+                readonly: true
+            - type: field
+              name: signed_by
+              properties:
+                readonly: true
+        - type: row
+          content:
+          - type: column
+            span: 12
+            content:
+            - type: field
+              name: work_performed
+              properties:
+                nolabel: true
+                placeholder: What was done on site…

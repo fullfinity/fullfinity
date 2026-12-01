@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 
 
@@ -38,16 +39,15 @@ class MessageHelpdesk(Model):
         ticket = await self._ticket_for()
         if not ticket:
             return
-        # An agent reply is authored by an internal user OTHER than the ticket's customer.
+        # An agent reply is authored by a STAFF login other than the ticket's customer. Staff
+        # is asked positively (the same predicate the Assigned To picker uses): a portal login
+        # is a User too, and a colleague of the customer replying through the portal is
+        # another customer — not someone to hand the ticket to.
         if not self.author_id or self.author_id == ticket.contact_id:
             return
-        agent = await get_model("User").filter(contact=self.author_id).first()
+        agent = await get_model("User").filter(
+            Q(contact=self.author_id) & Q(groups__identifier="core_internal")
+        ).first()
         if not agent:
             return
-        await self.fetch_related("author")
-        Followers = get_model("Followers")
-        if not await Followers.filter(model="HelpdeskTicket", document=ticket.id, contact=self.author_id).count():
-            await Followers.create(model="HelpdeskTicket", document=ticket.id, contact=self.author)
-        await ticket.fetch_related("assigned_user")
-        if not ticket.assigned_user:
-            await ticket.update(assigned_user=agent)
+        await ticket.register_agent_reply(agent)

@@ -1,0 +1,24 @@
+# Suppression is a standing fact about a contact — mail to them will not be sent — so it
+# belongs on the status ribbon rather than as a field someone has to go looking for. It was
+# computed and displayed nowhere, which made a silently-suppressed address look healthy.
+- data_type: UiView
+  name: contact_form_view_campaign
+  identifier: contact_form_view_campaign
+  inherited_view: contact_form_view
+  model: Contact
+  arch:
+    operations:
+    - action: add
+      target:
+        statusbar: active
+      position: after
+      value:
+        type: statusbar
+        name: is_suppressed
+        properties:
+          # Only worth the ribbon slot when it is true; every contact is un-suppressed.
+          visible: Q(is_suppressed=True)
+          labels:
+            'true': Email Suppressed
+          colors:
+            'true': red

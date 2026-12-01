@@ -1,0 +1,434 @@
+# Repairs demo — one warranty repair of a product sold through the system (with the
+# originating sale order for traceability) and one standalone job-work repair of a
+# customer's own device. References anchor demo records from core/product/sales/
+# inventory only (customers, product variants, the originating sale order, the main
+# warehouse) so it loads with this module's dependencies.
+
+# ── Tags ──
+- data_type: RepairTag
+  identifier: demo_repair_tag_warranty
+  name: Warranty
+  color: '#FAC898'
+  apply_once: true
+- data_type: RepairTag
+  identifier: demo_repair_tag_hardware
+  name: Hardware
+  color: '#C5E3ED'
+  apply_once: true
+- data_type: RepairTag
+  identifier: demo_repair_tag_water_damage
+  name: Water Damage
+  color: '#FFCBD3'
+  apply_once: true
+
+# ── Repair 1: warranty repair of an ultrabook sold to Northwind Traders ──
+- data_type: RepairOrder
+  identifier: demo_repair_northwind_ultrabook
+  # A real technician: left to the default, demo data loads as the system user.
+  user: demo_staff_dilan
+  repair_kind: For Sold Product
+  state: Confirmed
+  priority: Normal
+  contact: demo_customer_northwind_traders
+  product_variant: demo_variant_ultrabook
+  sale_order: demo_order_northwind_001
+  under_warranty: true
+  complaint: "Will not charge on battery; only powers when docked."
+  warehouse: demo_warehouse_main
+  tags: [[set, [demo_repair_tag_warranty, demo_repair_tag_hardware]]]
+  apply_once: true
+
+- data_type: RepairOrderLine
+  identifier: demo_repair_northwind_line_cable
+  repair_order: demo_repair_northwind_ultrabook
+  sequence: 10
+  display_type: Part
+  operation: Add
+  product_variant: demo_variant_usbc_cable
+  description: "USB-C charge cable — replacement"
+  quantity: 1
+  uom: uom_unit
+  unit_price: 19.00
+  billable: false
+  apply_once: true
+
+- data_type: RepairOrderLine
+  identifier: demo_repair_northwind_line_labor
+  repair_order: demo_repair_northwind_ultrabook
+  sequence: 20
+  display_type: Labor
+  description: "Bench diagnostics & charge-port reseat"
+  quantity: 1
+  uom: uom_unit
+  unit_price: 45.00
+  billable: false
+  apply_once: true
+
+# ── Repair 2: job-work repair of Tanaka Electronics' own laptop ──
+- data_type: RepairOrder
+  identifier: demo_repair_tanaka_laptop
+  user: demo_staff_marcus
+  repair_kind: Job Work
+  state: Under Repair
+  priority: High
+  contact: demo_customer_tanaka_electronics
+  product_description: "Customer laptop — Latitude 7440, intermittent no-power"
+  under_warranty: false
+  complaint: "Does not power on from battery; charges only when docked."
+  warehouse: demo_warehouse_main
+  tags: [[set, [demo_repair_tag_hardware]]]
+  apply_once: true
+
+- data_type: RepairOrderLine
+  identifier: demo_repair_tanaka_line_cable
+  repair_order: demo_repair_tanaka_laptop
+  sequence: 10
+  display_type: Part
+  operation: Add
+  product_variant: demo_variant_usbc_cable
+  description: "USB-C charge cable — replacement"
+  quantity: 1
+  uom: uom_unit
+  unit_price: 19.00
+  billable: true
+  apply_once: true
+
+- data_type: RepairOrderLine
+  identifier: demo_repair_tanaka_line_dock
+  repair_order: demo_repair_tanaka_laptop
+  sequence: 20
+  display_type: Part
+  operation: Add
+  product_variant: demo_variant_docking_station
+  description: "Charge board / dock connector assembly"
+  quantity: 1
+  uom: uom_unit
+  unit_price: 140.00
+  billable: true
+  apply_once: true
+
+- data_type: RepairOrderLine
+  identifier: demo_repair_tanaka_line_labor
+  repair_order: demo_repair_tanaka_laptop
+  sequence: 30
+  display_type: Labor
+  description: "Diagnostic & board-level repair (2h)"
+  quantity: 2
+  uom: uom_unit
+  unit_price: 60.00
+  billable: true
+  apply_once: true
+
+# ── Repairs 3-12: a working bench, spread across every state so the pipeline reads
+# like a real week's work rather than two examples. Warranty jobs on products sold
+# through the system, job-work on customers' own kit, and a couple that went the way
+# repairs sometimes do — cancelled after quoting, or returned unrepairable.
+
+# ── Repair 3: monitor dead-on-arrival, still being quoted ──
+- data_type: RepairOrder
+  identifier: demo_repair_pinnacle_display
+  user: demo_staff_dilan
+  repair_kind: For Sold Product
+  state: Draft
+  priority: Normal
+  contact: demo_customer_pinnacle_design
+  product_variant: demo_variant_widescreen
+  under_warranty: true
+  complaint: "No image on either input; backlight audible but screen stays dark."
+  warehouse: demo_warehouse_main
+  tags: [[set, [demo_repair_tag_warranty, demo_repair_tag_hardware]]]
+  apply_once: true
+
+- data_type: RepairOrderLine
+  identifier: demo_repair_pinnacle_line_diag
+  repair_order: demo_repair_pinnacle_display
+  sequence: 10
+  display_type: Labor
+  description: "Panel & backlight diagnostic"
+  quantity: 1
+  uom: uom_unit
+  unit_price: 45.00
+  billable: false
+  apply_once: true
+
+# ── Repair 4: keyboard liquid damage, job work, awaiting parts ──
+- data_type: RepairOrder
+  identifier: demo_repair_bluewave_keyboard
+  user: demo_staff_ethan
+  repair_kind: Job Work
+  state: Confirmed
+  priority: Low
+  contact: demo_customer_bluewave_media
+  product_description: "Customer mechanical keyboard — coffee spill, sticky keys"
+  under_warranty: false
+  complaint: "Several keys unresponsive after a spill; customer wants it saved."
+  warehouse: demo_warehouse_main
+  tags: [[set, [demo_repair_tag_water_damage]]]
+  apply_once: true
+
+- data_type: RepairOrderLine
+  identifier: demo_repair_bluewave_line_clean
+  repair_order: demo_repair_bluewave_keyboard
+  sequence: 10
+  display_type: Labor
+  description: "Full teardown, ultrasonic clean & reassembly"
+  quantity: 2
+  uom: uom_unit
+  unit_price: 60.00
+  billable: true
+  apply_once: true
+
+# ── Repair 5: chair gas lift, on the bench ──
+- data_type: RepairOrder
+  identifier: demo_repair_nordic_chair
+  user: demo_staff_ethan
+  repair_kind: For Sold Product
+  state: Under Repair
+  priority: Normal
+  contact: demo_customer_nordic_spaces
+  product_variant: demo_variant_ergo_chair
+  under_warranty: true
+  complaint: "Seat sinks under load within a minute of adjustment."
+  warehouse: demo_warehouse_main
+  tags: [[set, [demo_repair_tag_warranty]]]
+  apply_once: true
+
+- data_type: RepairOrderLine
+  identifier: demo_repair_nordic_line_labor
+  repair_order: demo_repair_nordic_chair
+  sequence: 10
+  display_type: Labor
+  description: "Gas cylinder replacement"
+  quantity: 1
+  uom: uom_unit
+  unit_price: 45.00
+  billable: false
+  apply_once: true
+
+# ── Repair 6: ultrabook screen, urgent, customer waiting ──
+- data_type: RepairOrder
+  identifier: demo_repair_novatech_ultrabook
+  user: demo_staff_marcus
+  repair_kind: Job Work
+  state: Under Repair
+  priority: Urgent
+  contact: demo_customer_nova_tech
+  product_description: "Customer ultrabook — cracked display, laptop otherwise sound"
+  under_warranty: false
+  complaint: "Dropped in transit. Display cracked; customer needs it back this week."
+  warehouse: demo_warehouse_main
+  tags: [[set, [demo_repair_tag_hardware]]]
+  apply_once: true
+
+- data_type: RepairOrderLine
+  identifier: demo_repair_novatech_line_labor
+  repair_order: demo_repair_novatech_ultrabook
+  sequence: 10
+  display_type: Labor
+  description: "Display assembly replacement (customer-supplied panel)"
+  quantity: 3
+  uom: uom_unit
+  unit_price: 60.00
+  billable: true
+  apply_once: true
+
+# ── Repair 7: docking station, finished, awaiting collection ──
+- data_type: RepairOrder
+  identifier: demo_repair_summit_dock
+  user: demo_staff_dilan
+  repair_kind: For Sold Product
+  state: Repaired
+  priority: Normal
+  contact: demo_customer_summit_works
+  product_variant: demo_variant_docking_station
+  under_warranty: true
+  complaint: "Ethernet port intermittent; drops link when cable is moved."
+  warehouse: demo_warehouse_main
+  tags: [[set, [demo_repair_tag_warranty, demo_repair_tag_hardware]]]
+  apply_once: true
+
+- data_type: RepairOrderLine
+  identifier: demo_repair_summit_line_unit
+  repair_order: demo_repair_summit_dock
+  sequence: 10
+  display_type: Part
+  operation: Add
+  product_variant: demo_variant_docking_station
+  description: "Replacement dock — warranty exchange"
+  quantity: 1
+  uom: uom_unit
+  unit_price: 140.00
+  billable: false
+  apply_once: true
+
+# ── Repair 8: mouse, quick fix, closed and invoiced ──
+- data_type: RepairOrder
+  identifier: demo_repair_clearview_mouse
+  user: demo_staff_marcus
+  repair_kind: Job Work
+  state: Done
+  priority: Low
+  contact: demo_customer_clearview_studio
+  product_description: "Customer precision mouse — scroll wheel skipping"
+  under_warranty: false
+  complaint: "Scroll wheel jumps back a line or two when scrolling steadily."
+  warehouse: demo_warehouse_main
+  tags: [[set, [demo_repair_tag_hardware]]]
+  apply_once: true
+
+- data_type: RepairOrderLine
+  identifier: demo_repair_clearview_line_labor
+  repair_order: demo_repair_clearview_mouse
+  sequence: 10
+  display_type: Labor
+  description: "Encoder clean & recalibration"
+  quantity: 1
+  uom: uom_unit
+  unit_price: 60.00
+  billable: true
+  apply_once: true
+
+# ── Repair 9: glass board mount, done under warranty ──
+- data_type: RepairOrder
+  identifier: demo_repair_maple_board
+  user: demo_staff_ethan
+  repair_kind: For Sold Product
+  state: Done
+  priority: Normal
+  contact: demo_customer_maple_education
+  product_variant: demo_variant_glass_board
+  under_warranty: true
+  complaint: "Wall bracket bent during installation; board sits off-level."
+  warehouse: demo_warehouse_main
+  tags: [[set, [demo_repair_tag_warranty]]]
+  apply_once: true
+
+- data_type: RepairOrderLine
+  identifier: demo_repair_maple_line_labor
+  repair_order: demo_repair_maple_board
+  sequence: 10
+  display_type: Labor
+  description: "Bracket replacement & re-levelling on site"
+  quantity: 2
+  uom: uom_unit
+  unit_price: 45.00
+  billable: false
+  apply_once: true
+
+# ── Repair 10: desk frame motor, high priority, in progress ──
+# The spare part is shipped here rather than borrowed from another app's demo: this file
+# may only reference core/product/sales/inventory anchors (see the header), and the lift
+# column it used to point at belongs to Manufacturing — which repair does not depend on,
+# so the whole demo set failed to load without it.
+- data_type: Product
+  identifier: demo_product_desk_lift_column
+  name: Apex Desk Lift Column
+  default_code: FURN-APX-LC
+  category: demo_category_office_furniture
+  sale_price: 180.00
+  cost_price: 95.00
+  sale_allowed: false
+  purchase_allowed: true
+  track_inventory: true
+  description: "Replacement single-leg lift column for the Apex Standing Desk. Motor, spindle and telescoping sections as one serviceable assembly."
+  uom: uom_unit
+  apply_once: true
+
+- data_type: ProductVariant
+  identifier: demo_variant_desk_lift_column
+  product: demo_product_desk_lift_column
+  apply_once: true
+
+- data_type: RepairOrder
+  identifier: demo_repair_solaris_desk
+  user: demo_staff_dilan
+  repair_kind: For Sold Product
+  state: Under Repair
+  priority: High
+  contact: demo_customer_solaris_energy
+  product_variant: demo_variant_standing_desk
+  under_warranty: true
+  complaint: "Desk raises unevenly and stalls halfway; one leg motor buzzing."
+  warehouse: demo_warehouse_main
+  tags: [[set, [demo_repair_tag_warranty, demo_repair_tag_hardware]]]
+  apply_once: true
+
+- data_type: RepairOrderLine
+  identifier: demo_repair_solaris_line_frame
+  repair_order: demo_repair_solaris_desk
+  sequence: 10
+  display_type: Part
+  operation: Add
+  product_variant: demo_variant_desk_lift_column
+  description: "Lift column assembly — left leg"
+  quantity: 1
+  uom: uom_unit
+  unit_price: 180.00
+  billable: false
+  apply_once: true
+
+- data_type: RepairOrderLine
+  identifier: demo_repair_solaris_line_labor
+  repair_order: demo_repair_solaris_desk
+  sequence: 20
+  display_type: Labor
+  description: "Column swap & controller re-pairing"
+  quantity: 2
+  uom: uom_unit
+  unit_price: 45.00
+  billable: false
+  apply_once: true
+
+# ── Repair 11: quoted, customer declined — cancelled ──
+- data_type: RepairOrder
+  identifier: demo_repair_oasis_chair
+  user: demo_staff_ethan
+  repair_kind: Job Work
+  state: Cancelled
+  priority: Low
+  contact: demo_customer_oasis_interiors
+  product_description: "Customer task chair — armrest cracked at mount"
+  under_warranty: false
+  complaint: "Left armrest snapped at the mounting point."
+  warehouse: demo_warehouse_main
+  tags: [[set, [demo_repair_tag_hardware]]]
+  apply_once: true
+
+- data_type: RepairOrderLine
+  identifier: demo_repair_oasis_line_quote
+  repair_order: demo_repair_oasis_chair
+  sequence: 10
+  display_type: Labor
+  description: "Quoted armrest replacement — declined, chair returned as-is"
+  quantity: 1
+  uom: uom_unit
+  unit_price: 60.00
+  billable: true
+  apply_once: true
+
+# ── Repair 12: water damage, unrepairable — closed without a fix ──
+- data_type: RepairOrder
+  identifier: demo_repair_redwood_ultrabook
+  user: demo_staff_marcus
+  repair_kind: Job Work
+  state: Done
+  priority: High
+  contact: demo_customer_redwood_health
+  product_description: "Customer ultrabook — full immersion, board corrosion"
+  under_warranty: false
+  complaint: "Submerged in a spill. Does not power on; heavy corrosion visible."
+  warehouse: demo_warehouse_main
+  tags: [[set, [demo_repair_tag_water_damage, demo_repair_tag_hardware]]]
+  apply_once: true
+
+- data_type: RepairOrderLine
+  identifier: demo_repair_redwood_line_assess
+  repair_order: demo_repair_redwood_ultrabook
+  sequence: 10
+  display_type: Labor
+  description: "Strip-down assessment — corrosion beyond economical repair"
+  quantity: 1
+  uom: uom_unit
+  unit_price: 60.00
+  billable: true
+  apply_once: true

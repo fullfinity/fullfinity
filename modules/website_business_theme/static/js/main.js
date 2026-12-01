@@ -136,7 +136,6 @@
         }
       });
 
-      console.log("[Business Theme] Components registered and mounted");
     }
 
     // Mount immediately

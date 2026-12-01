@@ -1,8 +1,12 @@
+# Copyright (C) 2026 Fullfinity Inc. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 from fastapi import HTTPException, Request
 
 from fullfinity.engine.context import env_ctx
 from fullfinity.engine.base import *
 import logging
+
+from ._authorization import assert_builder_admin
 
 logger = logging.getLogger(__name__)
 
@@ -17,6 +21,7 @@ class CustomModelController(Controller):
     @route("/api/builder/custom-models", methods=["GET"], auth="internal")
     async def list_custom_models(self, request: Request):
         """List all custom models."""
+        assert_builder_admin()
         env = env_ctx.get()
         models = await get_model("CustomModel").filter(active=True).prefetch_related("parent_menu").all()
 
@@ -46,12 +51,13 @@ class CustomModelController(Controller):
     @route("/api/builder/custom-models", methods=["POST"], auth="internal")
     async def create_custom_model(self, request: Request):
         """Create a new custom model."""
+        assert_builder_admin()
         env = env_ctx.get()
         body = await request.json()
 
         # Validate required fields
         if not body.get("name"):
-            raise HTTPException(status_code=400, detail="Model name is required")
+            raise HTTPException(status_code=400, detail=t("Give the model a name."))
         if not body.get("display_name"):
             body["display_name"] = body["name"]
 
@@ -80,13 +86,14 @@ class CustomModelController(Controller):
     @route("/api/builder/custom-models/{model_id}", methods=["GET"], auth="internal")
     async def get_custom_model(self, request: Request, model_id: int):
         """Get a custom model with its fields."""
+        assert_builder_admin()
         env = env_ctx.get()
         model = (
             await get_model("CustomModel").filter(id=model_id).prefetch_related("parent_menu", "custom_fields").first()
         )
 
         if not model:
-            raise HTTPException(status_code=404, detail="Custom model not found")
+            raise HTTPException(status_code=404, detail=t("That model no longer exists."))
 
         fields = []
         for field in model.custom_fields or []:
@@ -132,11 +139,12 @@ class CustomModelController(Controller):
     @route("/api/builder/custom-models/{model_id}", methods=["PUT"], auth="internal")
     async def update_custom_model(self, request: Request, model_id: int):
         """Update a custom model."""
+        assert_builder_admin()
         env = env_ctx.get()
         model = await get_model("CustomModel").filter(id=model_id).first()
 
         if not model:
-            raise HTTPException(status_code=404, detail="Custom model not found")
+            raise HTTPException(status_code=404, detail=t("That model no longer exists."))
 
         body = await request.json()
 
@@ -158,11 +166,12 @@ class CustomModelController(Controller):
     @route("/api/builder/custom-models/{model_id}", methods=["DELETE"], auth="internal")
     async def delete_custom_model(self, request: Request, model_id: int):
         """Delete a custom model and all associated resources."""
+        assert_builder_admin()
         env = env_ctx.get()
         model = await get_model("CustomModel").filter(id=model_id).first()
 
         if not model:
-            raise HTTPException(status_code=404, detail="Custom model not found")
+            raise HTTPException(status_code=404, detail=t("That model no longer exists."))
 
         await model.delete()
 
@@ -171,11 +180,12 @@ class CustomModelController(Controller):
     @route("/api/builder/custom-models/{model_id}/generate", methods=["POST"], auth="internal")
     async def generate_model_views(self, request: Request, model_id: int):
         """Generate views, action, and menu for a custom model."""
+        assert_builder_admin()
         env = env_ctx.get()
         model = await get_model("CustomModel").filter(id=model_id).first()
 
         if not model:
-            raise HTTPException(status_code=404, detail="Custom model not found")
+            raise HTTPException(status_code=404, detail=t("That model no longer exists."))
 
         # Get options from request body
         try:
@@ -207,18 +217,19 @@ class CustomModelController(Controller):
     @route("/api/builder/custom-fields", methods=["POST"], auth="internal")
     async def create_custom_field(self, request: Request):
         """Create a new custom field."""
+        assert_builder_admin()
         env = env_ctx.get()
         body = await request.json()
 
         # Validate required fields
         if not body.get("name"):
-            raise HTTPException(status_code=400, detail="Field name is required")
+            raise HTTPException(status_code=400, detail=t("Give the field a name."))
         if not body.get("label"):
             body["label"] = body["name"].replace("_", " ").title()
         if not body.get("field_type"):
-            raise HTTPException(status_code=400, detail="Field type is required")
+            raise HTTPException(status_code=400, detail=t("Choose the field's type."))
         if not body.get("custom_model") and not body.get("target_model"):
-            raise HTTPException(status_code=400, detail="Either custom_model or target_model is required")
+            raise HTTPException(status_code=400, detail=t("Choose the model to add the field to."))
 
         field = await get_model("CustomField").create(
             name=body["name"],
@@ -252,11 +263,12 @@ class CustomModelController(Controller):
     @route("/api/builder/custom-fields/{field_id}", methods=["PUT"], auth="internal")
     async def update_custom_field(self, request: Request, field_id: int):
         """Update a custom field."""
+        assert_builder_admin()
         env = env_ctx.get()
         field = await get_model("CustomField").filter(id=field_id).first()
 
         if not field:
-            raise HTTPException(status_code=404, detail="Custom field not found")
+            raise HTTPException(status_code=404, detail=t("That field no longer exists."))
 
         body = await request.json()
 
@@ -278,14 +290,36 @@ class CustomModelController(Controller):
 
         return {"success": True, "id": field.id}
 
+    @route("/api/builder/custom-fields/{field_id}/deprecate", methods=["POST"], auth="internal")
+    async def deprecate_custom_field(self, request: Request, field_id: int):
+        """Deprecate (or restore) a custom field — the safe, reversible, non-destructive path.
+
+        Deprecation keeps the field fully resolvable, so every reference to it (views, reports,
+        record rules, automations, Q-expressions) keeps working; it is only hidden, made
+        read-only, relabelled "(Deprecated)", and gated out of the add-field palette. Because it
+        breaks nothing it needs no reference scan (unlike delete). Body `{"deprecated": false}`
+        restores it. `field.update(...)` rebuilds the model cache so the change takes effect.
+        """
+        assert_builder_admin()
+        field = await get_model("CustomField").filter(id=field_id).first()
+        if not field:
+            raise HTTPException(status_code=404, detail=t("That field no longer exists."))
+
+        body = await request.json()
+        deprecated = bool(body.get("deprecated", True))
+        await field.update(deprecated=deprecated)
+
+        return {"success": True, "id": field.id, "deprecated": deprecated}
+
     @route("/api/builder/custom-fields/{field_id}", methods=["DELETE"], auth="internal")
     async def delete_custom_field(self, request: Request, field_id: int):
         """Delete a custom field."""
+        assert_builder_admin()
         env = env_ctx.get()
         field = await get_model("CustomField").filter(id=field_id).first()
 
         if not field:
-            raise HTTPException(status_code=404, detail="Custom field not found")
+            raise HTTPException(status_code=404, detail=t("That field no longer exists."))
 
         await field.delete()
 
@@ -301,12 +335,13 @@ class CustomModelController(Controller):
         Get all fields for a model (both Python-defined and custom).
         Used by the Manage Model modal.
         """
+        assert_builder_admin()
         env = env_ctx.get()
 
         # Get model registry entry
         model_reg = await get_model("ModelRegistry").filter(model=model_name).first()
         if not model_reg:
-            raise HTTPException(status_code=404, detail=f"Model '{model_name}' not found")
+            raise HTTPException(status_code=404, detail=t("That model no longer exists."))
 
         # Check if this is a custom model (module == "custom")
         is_custom_model = model_reg.module == "custom"
@@ -339,6 +374,9 @@ class CustomModelController(Controller):
                         "name": field_name,
                         "label": field_info.get("description", field_name),
                         "field_type": field_info.get("type", "Char"),
+                        # Lets the field editor offer the many-to-one links that point back
+                        # at a model (what a one-to-many field is stored through).
+                        "related_model": field_info.get("related_model"),
                         "required": field_info.get("required", False),
                         "readonly": field_info.get("readonly", False),
                         "is_custom": False,
@@ -348,8 +386,11 @@ class CustomModelController(Controller):
         else:
             logger.warning(f"Model '{model_name}' not found in runtime model registry")
 
-        # Get custom fields for this model
-        custom_fields = await get_model("CustomField").filter(target_model=model_reg.id, active=True).all()
+        # Get custom fields for this model. NOT active-filtered — the Manage Fields list must
+        # show every custom field (including deprecated ones) so they can be restored or
+        # deleted. `deprecated` is surfaced so the UI can badge them and gate them out of the
+        # add-field palette.
+        custom_fields = await get_model("CustomField").filter(target_model=model_reg.id).all()
         custom_field_list = []
 
         for field in custom_fields:
@@ -373,6 +414,7 @@ class CustomModelController(Controller):
                     "default_value": field.default_value,
                     "hint": field.hint,
                     "index": field.index,
+                    "deprecated": field.deprecated,
                     "is_custom": True,
                     "is_editable": True,  # Custom fields are editable
                 }
@@ -399,6 +441,7 @@ class CustomModelController(Controller):
         Get all views for a model, grouped by type.
         Used by the View Manager modal.
         """
+        assert_builder_admin()
         env = env_ctx.get()
 
         # Get all views for this model
@@ -441,19 +484,16 @@ class CustomModelController(Controller):
     @route("/api/builder/custom-views/{view_id}", methods=["DELETE"], auth="internal")
     async def delete_view(self, request: Request, view_id: int):
         """Delete a custom or inherited view."""
+        assert_builder_admin()
         env = env_ctx.get()
         view = await get_model("UiView").filter(id=view_id).first()
 
         if not view:
-            raise HTTPException(status_code=404, detail="View not found")
+            raise HTTPException(status_code=404, detail=t("That view no longer exists."))
 
-        # Only allow deleting custom views (module is NULL or empty)
-        if view.module:
-            raise HTTPException(
-                status_code=403,
-                detail="Cannot delete a non-custom view. You can only delete views created through the Builder.",
-            )
+        from .builder_views import assert_view_deletable
 
+        await assert_view_deletable(view)
         await view.delete()
 
         return {"success": True}
@@ -468,6 +508,7 @@ class CustomModelController(Controller):
         List all models available for extending with custom fields.
         Returns both Python-defined models and custom models.
         """
+        assert_builder_admin()
         env = env_ctx.get()
 
         # Get all model registry entries
@@ -497,6 +538,7 @@ class CustomModelController(Controller):
         List all menus that can be used as parent for custom model menus.
         Returns top-level and second-level menus.
         """
+        assert_builder_admin()
         env = env_ctx.get()
 
         # Get menus that have no action (container menus)
@@ -528,6 +570,7 @@ class CustomModelController(Controller):
         List available field types with their configuration options.
         Used by the Field Editor to show appropriate options for each type.
         """
+        assert_builder_admin()
         return [
             {
                 "type": "Char",
@@ -610,6 +653,7 @@ class CustomModelController(Controller):
     @route("/api/builder/groups", methods=["GET"], auth="internal")
     async def list_groups(self, request: Request):
         """List all groups for access rights configuration."""
+        assert_builder_admin()
         env = env_ctx.get()
         with elevate():
             groups = await get_model("Group").filter().order_by("category ASC", "name ASC").all()
@@ -627,13 +671,14 @@ class CustomModelController(Controller):
     @route("/api/builder/model-access/{model_name}", methods=["GET"], auth="internal")
     async def get_model_access(self, request: Request, model_name: str):
         """Get all access rights for a model."""
+        assert_builder_admin()
         env = env_ctx.get()
 
         with elevate():
             # Get model registry entry
             model_reg = await get_model("ModelRegistry").filter(model=model_name).first()
             if not model_reg:
-                raise HTTPException(status_code=404, detail=f"Model '{model_name}' not found")
+                raise HTTPException(status_code=404, detail=t("That model no longer exists."))
 
             # Get all access rights for this model
             accesses = await get_model("ModelAccess").filter(model=model_reg.id).prefetch_related("group").all()
@@ -667,35 +712,32 @@ class CustomModelController(Controller):
     @route("/api/builder/model-access", methods=["POST"], auth="internal")
     async def create_model_access(self, request: Request):
         """Create a new access right for a model."""
-        from fullfinity.engine.websocket import broadcast_permissions_update
-        from fullfinity.engine.cache import CacheManager
-
-        env = env_ctx.get()
+        assert_builder_admin()
         body = await request.json()
 
         # Validate required fields
         if not body.get("model_name"):
-            raise HTTPException(status_code=400, detail="model_name is required")
+            raise HTTPException(status_code=400, detail=t("Choose a model."))
         if not body.get("group_id"):
-            raise HTTPException(status_code=400, detail="group_id is required")
+            raise HTTPException(status_code=400, detail=t("Choose a group."))
 
         with elevate():
             # Get model registry entry
             model_reg = await get_model("ModelRegistry").filter(model=body["model_name"]).first()
             if not model_reg:
-                raise HTTPException(status_code=404, detail=f"Model '{body['model_name']}' not found")
+                raise HTTPException(status_code=404, detail=t("That model no longer exists."))
 
             # Get group
             group = await get_model("Group").filter(id=body["group_id"]).first()
             if not group:
-                raise HTTPException(status_code=404, detail="Group not found")
+                raise HTTPException(status_code=404, detail=t("That group no longer exists."))
 
             # Check if access already exists for this model+group combination
             existing = await get_model("ModelAccess").filter(model=model_reg.id, group=group.id).first()
             if existing:
                 raise HTTPException(
                     status_code=400,
-                    detail=f"Access rights already exist for group '{group.name}' on model '{body['model_name']}'",
+                    detail=t("{group} already has access rights on this model.", group=group.name),
                 )
 
             # Create access right
@@ -711,11 +753,8 @@ class CustomModelController(Controller):
                 module="custom",
             )
 
-        # Rebuild user registry and notify clients
-        cache_manager = CacheManager()
-        await cache_manager.clear(f"{env.db_name.lower()}")
-        await env.build_caches(only_user_registry=True)
-        await broadcast_permissions_update()
+        # ModelAccess.create invalidated the permission caches and pushed a *targeted*
+        # refresh to the affected group's holders — no manual broadcast needed here.
 
         return {
             "id": access.id,
@@ -726,31 +765,23 @@ class CustomModelController(Controller):
     @route("/api/builder/model-access/{access_id}", methods=["PUT"], auth="internal")
     async def update_model_access(self, request: Request, access_id: int):
         """Update an access right's permissions."""
-        from fullfinity.engine.websocket import broadcast_permissions_update
-        from fullfinity.engine.cache import CacheManager
-
-        env = env_ctx.get()
+        assert_builder_admin()
         body = await request.json()
 
         with elevate():
             access = await get_model("ModelAccess").filter(id=access_id).first()
 
             if not access:
-                raise HTTPException(status_code=404, detail="Access right not found")
+                raise HTTPException(status_code=404, detail=t("That access right no longer exists."))
 
-            # Update permissions
+            # Update permissions — ModelAccess.update handles cache invalidation and a
+            # targeted refresh of the affected group's holders.
             await access.update(
                 read_perm=body.get("read_perm", access.read_perm),
                 write_perm=body.get("write_perm", access.write_perm),
                 create_perm=body.get("create_perm", access.create_perm),
                 delete_perm=body.get("delete_perm", access.delete_perm),
             )
-
-        # Rebuild user registry and notify clients
-        cache_manager = CacheManager()
-        await cache_manager.clear(f"{env.db_name.lower()}")
-        await env.build_caches(only_user_registry=True)
-        await broadcast_permissions_update()
 
         return {
             "id": access.id,
@@ -760,32 +791,24 @@ class CustomModelController(Controller):
     @route("/api/builder/model-access/{access_id}", methods=["DELETE"], auth="internal")
     async def delete_model_access(self, request: Request, access_id: int):
         """Delete an access right."""
-        from fullfinity.engine.websocket import broadcast_permissions_update
-        from fullfinity.engine.cache import CacheManager
-
-        env = env_ctx.get()
-
+        assert_builder_admin()
         with elevate():
             access = await get_model("ModelAccess").filter(id=access_id).prefetch_related("group").first()
 
             if not access:
-                raise HTTPException(status_code=404, detail="Access right not found")
+                raise HTTPException(status_code=404, detail=t("That access right no longer exists."))
 
             # Only allow deleting custom access rights
             if access.module != "custom":
                 raise HTTPException(
                     status_code=403,
-                    detail="Cannot delete system access rights. You can only delete access rights created through the Builder.",
+                    detail=t("This access right comes with an app, so it can't be deleted. Only access rights made in the Builder can be."),
                 )
 
             group_name = access.group.name if access.group else "Unknown"
+            # ModelAccess.delete handles cache invalidation and a targeted refresh of the
+            # group's holders.
             await access.delete()
-
-        # Rebuild user registry and notify clients
-        cache_manager = CacheManager()
-        await cache_manager.clear(f"{env.db_name.lower()}")
-        await env.build_caches(only_user_registry=True)
-        await broadcast_permissions_update()
 
         return {
             "message": f"Access rights for group '{group_name}' deleted",
@@ -798,6 +821,7 @@ class CustomModelController(Controller):
     @route("/api/builder/menus", methods=["GET"], auth="internal")
     async def list_menus(self, request: Request):
         """List all menus as a tree structure."""
+        assert_builder_admin()
         env = env_ctx.get()
 
         with elevate():
@@ -836,13 +860,14 @@ class CustomModelController(Controller):
     @route("/api/builder/menus/{menu_id}", methods=["GET"], auth="internal")
     async def get_menu(self, request: Request, menu_id: int):
         """Get a single menu by ID."""
+        assert_builder_admin()
         env = env_ctx.get()
 
         with elevate():
             menu = await get_model("UiMenu").filter(id=menu_id).prefetch_related("parent", "action", "groups").first()
 
         if not menu:
-            raise HTTPException(status_code=404, detail="Menu not found")
+            raise HTTPException(status_code=404, detail=t("That menu no longer exists."))
 
         return {
             "id": menu.id,
@@ -862,15 +887,15 @@ class CustomModelController(Controller):
     @route("/api/builder/menus", methods=["POST"], auth="internal")
     async def create_menu(self, request: Request):
         """Create a new menu."""
+        assert_builder_admin()
         from fullfinity.engine.websocket import broadcast_permissions_update
-        from fullfinity.engine.cache import CacheManager
 
         env = env_ctx.get()
         body = await request.json()
 
         # Validate required fields
         if not body.get("name"):
-            raise HTTPException(status_code=400, detail="name is required")
+            raise HTTPException(status_code=400, detail=t("Give it a name."))
 
         with elevate():
             # Generate identifier if not provided
@@ -891,14 +916,14 @@ class CustomModelController(Controller):
             if body.get("parent_id"):
                 parent = await get_model("UiMenu").filter(id=body["parent_id"]).first()
                 if not parent:
-                    raise HTTPException(status_code=404, detail="Parent menu not found")
+                    raise HTTPException(status_code=404, detail=t("The parent menu no longer exists."))
 
             # Get action if specified
             action = None
             if body.get("action_id"):
                 action = await get_model("WindowAction").filter(id=body["action_id"]).first()
                 if not action:
-                    raise HTTPException(status_code=404, detail="Action not found")
+                    raise HTTPException(status_code=404, detail=t("That action no longer exists."))
 
             # Create menu
             menu = await get_model("UiMenu").create(
@@ -915,11 +940,8 @@ class CustomModelController(Controller):
 
             # Add groups if specified
             if body.get("group_ids"):
-                await menu.update(groups=[["L", gid] for gid in body["group_ids"]])
+                await menu.update(groups=[["link", gid] for gid in body["group_ids"]])
 
-        # Clear cache and notify
-        cache_manager = CacheManager()
-        await cache_manager.clear(f"{env.db_name.lower()}")
         await broadcast_permissions_update()
 
         return {
@@ -931,8 +953,8 @@ class CustomModelController(Controller):
     @route("/api/builder/menus/{menu_id}", methods=["PUT"], auth="internal")
     async def update_menu(self, request: Request, menu_id: int):
         """Update an existing menu."""
+        assert_builder_admin()
         from fullfinity.engine.websocket import broadcast_permissions_update
-        from fullfinity.engine.cache import CacheManager
 
         env = env_ctx.get()
         body = await request.json()
@@ -941,7 +963,7 @@ class CustomModelController(Controller):
             menu = await get_model("UiMenu").filter(id=menu_id).first()
 
             if not menu:
-                raise HTTPException(status_code=404, detail="Menu not found")
+                raise HTTPException(status_code=404, detail=t("That menu no longer exists."))
 
             update_data = {}
 
@@ -964,10 +986,10 @@ class CustomModelController(Controller):
                 else:
                     # Prevent circular reference
                     if body["parent_id"] == menu_id:
-                        raise HTTPException(status_code=400, detail="Menu cannot be its own parent")
+                        raise HTTPException(status_code=400, detail=t("A menu can't be its own parent."))
                     parent = await get_model("UiMenu").filter(id=body["parent_id"]).first()
                     if not parent:
-                        raise HTTPException(status_code=404, detail="Parent menu not found")
+                        raise HTTPException(status_code=404, detail=t("The parent menu no longer exists."))
                     update_data["parent"] = parent
 
             # Update action
@@ -977,20 +999,17 @@ class CustomModelController(Controller):
                 else:
                     action = await get_model("WindowAction").filter(id=body["action_id"]).first()
                     if not action:
-                        raise HTTPException(status_code=404, detail="Action not found")
+                        raise HTTPException(status_code=404, detail=t("That action no longer exists."))
                     update_data["action"] = action
 
             # Update groups
             if "group_ids" in body:
                 # Clear existing and add new
-                update_data["groups"] = [["A"]] + [["L", gid] for gid in body["group_ids"]]
+                update_data["groups"] = [["clear"]] + [["link", gid] for gid in body["group_ids"]]
 
             if update_data:
                 await menu.update(**update_data)
 
-        # Clear cache and notify
-        cache_manager = CacheManager()
-        await cache_manager.clear(f"{env.db_name.lower()}")
         await broadcast_permissions_update()
 
         return {
@@ -1001,8 +1020,8 @@ class CustomModelController(Controller):
     @route("/api/builder/menus/{menu_id}", methods=["DELETE"], auth="internal")
     async def delete_menu(self, request: Request, menu_id: int):
         """Delete a menu."""
+        assert_builder_admin()
         from fullfinity.engine.websocket import broadcast_permissions_update
-        from fullfinity.engine.cache import CacheManager
 
         env = env_ctx.get()
 
@@ -1010,13 +1029,13 @@ class CustomModelController(Controller):
             menu = await get_model("UiMenu").filter(id=menu_id).first()
 
             if not menu:
-                raise HTTPException(status_code=404, detail="Menu not found")
+                raise HTTPException(status_code=404, detail=t("That menu no longer exists."))
 
             # Only allow deleting custom menus
             if menu.module != "custom":
                 raise HTTPException(
                     status_code=403,
-                    detail="Cannot delete system menus. You can only delete menus created through the Builder.",
+                    detail=t("This menu comes with an app, so it can't be deleted. Only menus made in the Builder can be."),
                 )
 
             # Check for children
@@ -1024,15 +1043,12 @@ class CustomModelController(Controller):
             if children > 0:
                 raise HTTPException(
                     status_code=400,
-                    detail=f"Cannot delete menu with {children} child menu(s). Delete or reassign children first.",
+                    detail=t_plural("This menu has {count} submenu. Delete or move it first.", "This menu has {count} submenus. Delete or move them first.", count=children),
                 )
 
             menu_name = menu.name
             await menu.delete()
 
-        # Clear cache and notify
-        cache_manager = CacheManager()
-        await cache_manager.clear(f"{env.db_name.lower()}")
         await broadcast_permissions_update()
 
         return {
@@ -1042,13 +1058,14 @@ class CustomModelController(Controller):
     @route("/api/builder/actions", methods=["GET"], auth="internal")
     async def list_actions(self, request: Request):
         """List all window actions for menu linking."""
+        assert_builder_admin()
         env = env_ctx.get()
 
         with elevate():
             actions = (
                 await get_model("WindowAction")
                 .filter()
-                .prefetch_related("model", "views", "default_view", "search_view", "groups")
+                .prefetch_related("model", "views", "search_view", "groups")
                 .order_by("name ASC")
                 .all()
             )
@@ -1063,7 +1080,6 @@ class CustomModelController(Controller):
                 "model_verbose_name": action.model.display_name if action.model else None,
                 "module": action.module,
                 "is_custom": action.module == "custom",
-                "default_view_id": action.default_view.id if action.default_view else None,
                 "search_view_id": action.search_view.id if action.search_view else None,
                 "modes": action.modes,
                 "view_ids": [v.id for v in (action.views or [])],
@@ -1075,18 +1091,19 @@ class CustomModelController(Controller):
     @route("/api/builder/actions/{action_id}", methods=["GET"], auth="internal")
     async def get_action(self, request: Request, action_id: int):
         """Get a single action with all details."""
+        assert_builder_admin()
         env = env_ctx.get()
 
         with elevate():
             action = (
                 await get_model("WindowAction")
                 .filter(id=action_id)
-                .prefetch_related("model", "views", "default_view", "search_view", "groups")
+                .prefetch_related("model", "views", "search_view", "groups")
                 .first()
             )
 
         if not action:
-            raise HTTPException(status_code=404, detail="Action not found")
+            raise HTTPException(status_code=404, detail=t("That action no longer exists."))
 
         return {
             "id": action.id,
@@ -1100,10 +1117,9 @@ class CustomModelController(Controller):
             "window": action.window,
             "type": action.type,
             "client_action": action.client_action,
-            "context": action.context,
+            "context": action.action_ctx,
             "limit": action.limit,
             "global_filter": action.global_filter,
-            "default_view_id": action.default_view.id if action.default_view else None,
             "search_view_id": action.search_view.id if action.search_view else None,
             "modes": action.modes,
             "help_icon": action.help_icon,
@@ -1131,23 +1147,23 @@ class CustomModelController(Controller):
     @route("/api/builder/actions", methods=["POST"], auth="internal")
     async def create_action(self, request: Request):
         """Create a new window action."""
+        assert_builder_admin()
         from fullfinity.engine.websocket import broadcast_permissions_update
-        from fullfinity.engine.cache import CacheManager
 
         env = env_ctx.get()
         body = await request.json()
 
         # Validate required fields
         if not body.get("name"):
-            raise HTTPException(status_code=400, detail="name is required")
+            raise HTTPException(status_code=400, detail=t("Give it a name."))
         if not body.get("model_name"):
-            raise HTTPException(status_code=400, detail="model_name is required")
+            raise HTTPException(status_code=400, detail=t("Choose a model."))
 
         with elevate():
             # Get model registry entry
             model_reg = await get_model("ModelRegistry").filter(model=body["model_name"]).first()
             if not model_reg:
-                raise HTTPException(status_code=404, detail=f"Model '{body['model_name']}' not found")
+                raise HTTPException(status_code=404, detail=t("That model no longer exists."))
 
             # Generate identifier if not provided
             identifier = body.get("identifier")
@@ -1161,11 +1177,6 @@ class CustomModelController(Controller):
                     identifier = f"{base_identifier}_{counter}_action_custom"
                     existing = await get_model("WindowAction").filter(identifier=identifier).first()
                     counter += 1
-
-            # Get default view if specified
-            default_view = None
-            if body.get("default_view_id"):
-                default_view = await get_model("UiView").filter(id=body["default_view_id"]).first()
 
             # Get search view if specified
             search_view = None
@@ -1181,10 +1192,11 @@ class CustomModelController(Controller):
                 window=body.get("window", "Current Window"),
                 type=body.get("type", "Window"),
                 client_action=body.get("client_action"),
-                context=body.get("context"),
+                # The field is `action_ctx`; `context` is not a field, so the create raised on
+                # every call and no action could be made from the Builder.
+                action_ctx=body.get("context"),
                 limit=body.get("limit", 100),
                 global_filter=body.get("global_filter"),
-                default_view=default_view,
                 search_view=search_view,
                 modes=body.get("modes", "List, Form"),
                 help_icon=body.get("help_icon", "FileX2"),
@@ -1194,15 +1206,12 @@ class CustomModelController(Controller):
 
             # Link views if specified
             if body.get("view_ids"):
-                await action.update(views=[["L", vid] for vid in body["view_ids"]])
+                await action.update(views=[["link", vid] for vid in body["view_ids"]])
 
             # Add groups if specified
             if body.get("group_ids"):
-                await action.update(groups=[["L", gid] for gid in body["group_ids"]])
+                await action.update(groups=[["link", gid] for gid in body["group_ids"]])
 
-        # Clear cache and notify
-        cache_manager = CacheManager()
-        await cache_manager.clear(f"{env.db_name.lower()}")
         await broadcast_permissions_update()
 
         return {
@@ -1214,8 +1223,8 @@ class CustomModelController(Controller):
     @route("/api/builder/actions/{action_id}", methods=["PUT"], auth="internal")
     async def update_action(self, request: Request, action_id: int):
         """Update an existing action."""
+        assert_builder_admin()
         from fullfinity.engine.websocket import broadcast_permissions_update
-        from fullfinity.engine.cache import CacheManager
 
         env = env_ctx.get()
         body = await request.json()
@@ -1224,7 +1233,7 @@ class CustomModelController(Controller):
             action = await get_model("WindowAction").filter(id=action_id).first()
 
             if not action:
-                raise HTTPException(status_code=404, detail="Action not found")
+                raise HTTPException(status_code=404, detail=t("That action no longer exists."))
 
             update_data = {}
 
@@ -1238,7 +1247,7 @@ class CustomModelController(Controller):
             if "client_action" in body:
                 update_data["client_action"] = body["client_action"]
             if "context" in body:
-                update_data["context"] = body["context"]
+                update_data["action_ctx"] = body["context"]
             if "limit" in body:
                 update_data["limit"] = body["limit"]
             if "global_filter" in body:
@@ -1252,15 +1261,6 @@ class CustomModelController(Controller):
             if "help_message" in body:
                 update_data["help_message"] = body["help_message"]
 
-            # Update default view
-            if "default_view_id" in body:
-                if body["default_view_id"] is None:
-                    update_data["default_view"] = None
-                else:
-                    default_view = await get_model("UiView").filter(id=body["default_view_id"]).first()
-                    if default_view:
-                        update_data["default_view"] = default_view
-
             # Update search view
             if "search_view_id" in body:
                 if body["search_view_id"] is None:
@@ -1272,18 +1272,15 @@ class CustomModelController(Controller):
 
             # Update views (replace all)
             if "view_ids" in body:
-                update_data["views"] = [["A"]] + [["L", vid] for vid in body["view_ids"]]
+                update_data["views"] = [["clear"]] + [["link", vid] for vid in body["view_ids"]]
 
             # Update groups (replace all)
             if "group_ids" in body:
-                update_data["groups"] = [["A"]] + [["L", gid] for gid in body["group_ids"]]
+                update_data["groups"] = [["clear"]] + [["link", gid] for gid in body["group_ids"]]
 
             if update_data:
                 await action.update(**update_data)
 
-        # Clear cache and notify
-        cache_manager = CacheManager()
-        await cache_manager.clear(f"{env.db_name.lower()}")
         await broadcast_permissions_update()
 
         return {
@@ -1294,8 +1291,8 @@ class CustomModelController(Controller):
     @route("/api/builder/actions/{action_id}", methods=["DELETE"], auth="internal")
     async def delete_action(self, request: Request, action_id: int):
         """Delete an action."""
+        assert_builder_admin()
         from fullfinity.engine.websocket import broadcast_permissions_update
-        from fullfinity.engine.cache import CacheManager
 
         env = env_ctx.get()
 
@@ -1303,13 +1300,13 @@ class CustomModelController(Controller):
             action = await get_model("WindowAction").filter(id=action_id).first()
 
             if not action:
-                raise HTTPException(status_code=404, detail="Action not found")
+                raise HTTPException(status_code=404, detail=t("That action no longer exists."))
 
             # Only allow deleting custom actions
             if action.module != "custom":
                 raise HTTPException(
                     status_code=403,
-                    detail="Cannot delete system actions. You can only delete actions created through the Builder.",
+                    detail=t("This action comes with an app, so it can't be deleted. Only actions made in the Builder can be."),
                 )
 
             # Check if any menus are using this action
@@ -1317,15 +1314,12 @@ class CustomModelController(Controller):
             if menus_using > 0:
                 raise HTTPException(
                     status_code=400,
-                    detail=f"Cannot delete action used by {menus_using} menu(s). Unlink the menus first.",
+                    detail=t_plural("{count} menu still opens this action. Unlink it first.", "{count} menus still open this action. Unlink them first.", count=menus_using),
                 )
 
             action_name = action.name
             await action.delete()
 
-        # Clear cache and notify
-        cache_manager = CacheManager()
-        await cache_manager.clear(f"{env.db_name.lower()}")
         await broadcast_permissions_update()
 
         return {
@@ -1335,6 +1329,7 @@ class CustomModelController(Controller):
     @route("/api/builder/model-views-for-action/{model_name}", methods=["GET"], auth="internal")
     async def get_model_views_for_action(self, request: Request, model_name: str):
         """Get all views for a model, for use in action configuration."""
+        assert_builder_admin()
         env = env_ctx.get()
 
         with elevate():

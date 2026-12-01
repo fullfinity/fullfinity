@@ -1,0 +1,214 @@
+# List view for gift cards applied to an order (SaleOrderCoupon lives in promotions).
+- data_type: UiView
+  name: sale_order_gift_card_list_view
+  identifier: sale_order_gift_card_list_view
+  type: List
+  model: SaleOrderGiftCard
+  arch:
+  - content:
+    - type: field
+      name: gift_card
+      properties:
+        readonly: true
+    - type: field
+      name: amount
+      properties:
+        readonly: true
+    - type: field
+      name: created_date
+      properties:
+        readonly: true
+
+# Re-add the coupon / gift-card UI onto the base sales order form.
+- data_type: UiView
+  name: sale_order_form_view_promotions_ext
+  identifier: sale_order_form_view_promotions_ext
+  type: Form
+  model: SaleOrder
+  inherited_view: sale_order_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        linkButton: invoices_count
+      position: before
+      value:
+        type: actionButton
+        anchor: action_apply_coupon_wizard
+        properties:
+          label: Apply Coupon
+          icon: Ticket
+          method: action_apply_coupon_wizard
+          visible: Q(state__in=['Quote', 'Sent'])
+          hint: Click on Apply Coupon to enter a code and knock its discount or gift-card balance off this order.
+    - action: add
+      target:
+        linkButton: invoices_count
+      position: before
+      value:
+        type: actionButton
+        anchor: action_redeem_loyalty_wizard
+        properties:
+          label: Redeem Loyalty Points
+          icon: Gift
+          method: action_redeem_loyalty_wizard
+          visible: Q(state__in=['Quote', 'Sent']) & Q(contact__isnull=False)
+          hint: Click on Redeem Loyalty Points to spend the customer's points as credit against this order.
+    - action: add
+      target:
+        linkButton: invoices_count
+      position: before
+      value:
+        type: actionButton
+        anchor: action_remove_gift_card_wizard
+        properties:
+          label: Remove Gift Card
+          icon: X
+          method: action_remove_gift_card_wizard
+          visible: Q(state__in=['Quote', 'Sent']) & Q(gift_card_amount__gt=0)
+          hint: Click on Remove Gift Card to take a gift card or a loyalty redemption back off this quote.
+    - action: add
+      target:
+        linkButton: invoices_count
+      position: before
+      value:
+        type: actionButton
+        anchor: action_remove_discount_coupon
+        properties:
+          label: Remove Coupon
+          icon: TicketX
+          method: action_remove_discount_coupon
+          visible: Q(state__in=['Quote', 'Sent']) & Q(promotion__isnull=False)
+          hint: Click on Remove Coupon to strip the applied coupon and restore this order's original total.
+    - action: add
+      target:
+        anchor: order_lines
+        field: total_discount
+      position: before
+      value:
+        type: field
+        name: promotion
+        properties:
+          label: Coupon
+          readonly: true
+          visible: Q(promotion__isnull=False)
+    - action: add
+      target:
+        anchor: order_lines
+        field: promotion
+      position: after
+      value:
+        type: field
+        name: coupon_discount
+        properties:
+          visible: Q(coupon_discount__gt=0)
+    # The base row shows `total_discount`, a roll-up that already contains the coupon and
+    # promotion figures itemised below it — two rows for one deduction. Bind the row to
+    # the part that ISN'T itemised instead, so the block sums to the visible total.
+    - action: modify
+      target:
+        field: total_discount
+      value:
+        properties:
+          visible: false
+    - action: add
+      target:
+        field: total_discount
+      position: after
+      value:
+        type: field
+        name: line_discount
+        properties:
+          visible: Q(line_discount__gt=0)
+    # Nobody chose the promotions, so the total has to say where the money went.
+    - action: add
+      target:
+        anchor: order_lines
+        field: coupon_discount
+      position: after
+      value:
+        type: field
+        name: automatic_discount
+        properties:
+          visible: Q(automatic_discount__gt=0)
+    # What paid part of the total, one row per card — named by what it is ("Gift Card
+    # GIFT-1234", "Loyalty Points (320 pts)"), the way the tax rows above name each tax —
+    # then what is left to pay. A table of the applied cards under the lines repeated these
+    # figures and read like a second set of order lines.
+    - action: add
+      target:
+        anchor: order_lines
+        field: total
+      position: after
+      value:
+        type: field
+        name: tender_breakdown
+        properties:
+          widget: KeyValueList
+          labelField: name
+          valueField: amount
+          currencyField: currency
+          size: sm
+          visible: Q(gift_card_amount__gt=0)
+    - action: add
+      target:
+        anchor: order_lines
+        field: tender_breakdown
+      position: after
+      value:
+        type: field
+        name: amount_due
+        properties:
+          fw: 600
+          visible: Q(gift_card_amount__gt=0)
+    # Read by the visible rules above.
+    - action: add
+      target:
+        anchor: order_lines
+        field: amount_due
+      position: after
+      value:
+        type: field
+        name: gift_card_amount
+        properties:
+          visible: false
+
+# The per-line half of a document discount. A coupon or promotion reduces the ORDER, so
+# without this the money shows only in the totals and every line reads 0.00% off — on a
+# "buy one get one" order nothing says which one was free. Same quiet indicator the
+# fulfillment column uses: an icon only on the lines something came off, blank elsewhere.
+#
+# Both layouts: the column grid on desktop, and the card beside the line total on a
+# phone. A card is reached by anchor — see `card_line_total` in the base view.
+- data_type: UiView
+  name: sale_order_line_list_view_promotions
+  identifier: sale_order_line_list_view_promotions
+  inherited_view: sale_order_line_list_view
+  type: List
+  model: SaleOrderLine
+  arch:
+    operations:
+    - action: add
+      target:
+        field: fulfillment_summary
+      position: after
+      value:
+        type: field
+        name: promotion_summary
+        properties:
+          widget: SummaryIndicator
+          nolabel: true
+          icon: BadgePercent
+          readonly: true
+    # Mobile card: ride alongside the line total, the way fulfillment does.
+    - action: add
+      target:
+        anchor: card_line_total
+      position: inside
+      value:
+        type: field
+        name: promotion_summary
+        properties:
+          widget: SummaryIndicator
+          icon: BadgePercent
+          size: 16

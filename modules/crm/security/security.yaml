@@ -1,21 +1,24 @@
 - data_type: Group
   name: User
   identifier: sales_user_group
+  description: "Day-to-day sales and CRM: create and edit own orders, quotes, returns, down payments and leads; read-only pricelists, templates and stages."
   category: Sales
   implied_groups:
-  - - L
+  - - link
     - core_internal
 - data_type: Group
   name: Manager
   identifier: sales_manager_group
+  description: "Everything a Sales User can do, plus delete records and manage pricelists, quote templates, stages, teams and CRM config across all company orders."
   category: Sales
   implied_groups:
-  - - L
+  - - link
     - sales_user_group
 - data_type: Group
   identifier: core_admin
+  description: "Full system administrator: configures all settings, reference data, mail, sequences, modules, views, security and multi-company."
   implied_groups:
-  - - L
+  - - link
     - sales_manager_group
 - data_type: ModelAccess
   name: CrmLead Access (User)
@@ -40,8 +43,8 @@
   identifier: activity_plan_access_user
   model: ActivityPlan
   read_perm: true
-  write_perm: true
-  create_perm: true
+  write_perm: false
+  create_perm: false
   delete_perm: false
   group: sales_user_group
 - data_type: ModelAccess
@@ -58,9 +61,9 @@
   identifier: activity_plan_line_access_user
   model: ActivityPlanLine
   read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
   group: sales_user_group
 - data_type: ModelAccess
   name: ActivityPlanLine Access (Manager)
@@ -71,15 +74,6 @@
   create_perm: true
   delete_perm: true
   group: sales_manager_group
-- data_type: ModelAccess
-  name: MarkLostWizard Access
-  identifier: mark_lost_wizard_access
-  model: MarkLostWizard
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: sales_user_group
 - data_type: ModelAccess
   name: Pipeline Stage Access (User)
   identifier: pipeline_stage_access_user
@@ -111,24 +105,6 @@
   name: Sales Team Access (Manager)
   identifier: sales_team_access_manager
   model: SalesTeam
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: sales_manager_group
-- data_type: ModelAccess
-  name: Sales Team User Access (User)
-  identifier: sales_team_user_access_user
-  model: FkTeamUser
-  read_perm: true
-  write_perm: false
-  create_perm: false
-  delete_perm: false
-  group: sales_user_group
-- data_type: ModelAccess
-  name: Sales Team User Access (Manager)
-  identifier: sales_team_user_access_manager
-  model: FkTeamUser
   read_perm: true
   write_perm: true
   create_perm: true
@@ -206,12 +182,51 @@
   create_perm: true
   delete_perm: true
   group: sales_manager_group
-- data_type: ModelAccess
-  name: CRM Lead Tag Access
-  identifier: crm_lead_tag_access
-  model: FkCrmleadTag
+# Row scoping for leads/opportunities — mirrors how sales scopes SaleOrder.
+# Record rules OR-combine and only widen: a sales user sees their own leads and
+# their team's leads; a sales manager sees every company lead.
+- data_type: RecordRule
+  identifier: crm_lead_own_rule
+  name: 'CRM Lead: Own Leads'
+  model: CrmLead
+  groups:
+  - - set
+    - - sales_user_group
+  rule: Q(user__id__eq=uid)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+- data_type: RecordRule
+  identifier: crm_lead_team_rule
+  name: 'CRM Lead: Team Leads'
+  model: CrmLead
+  groups:
+  - - set
+    - - sales_user_group
+  rule: Q(team__members__id__eq=uid)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+- data_type: RecordRule
+  identifier: crm_lead_all_company_rule
+  name: 'CRM Lead: All Company Leads'
+  model: CrmLead
+  groups:
+  - - set
+    - - sales_manager_group
+  rule: Q(company__id__in=cids)
   read_perm: true
   write_perm: true
   create_perm: true
   delete_perm: true
+- data_type: ModelAccess
+  name: CrmOverview Access (sales_user_group)
+  identifier: crm_overview_read_access
+  model: CrmOverview
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
   group: sales_user_group

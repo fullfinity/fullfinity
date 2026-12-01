@@ -1,0 +1,19 @@
+{# Newsletter Signup — Bootstrap 5, posts to /website/newsletter/subscribe #}
+<section class="py-5 {% if settings.background == 'light' %}bg-light{% elif settings.background == 'dark' %}bg-dark text-white{% endif %}" id="newsletter-section-{{ section_id }}">
+    <div class="container py-4">
+        <div class="row justify-content-center text-center">
+            <div class="col-lg-7">
+                {% if settings.heading %}
+                <h2 class="fw-bold mb-3">{{ t(settings.heading) }}</h2>
+                {% endif %}
+                {% if settings.description %}
+                <p class="mb-4 {% if settings.background != 'dark' %}text-secondary{% endif %}">{{ t(settings.description) }}</p>
+                {% endif %}
+                {# Preact island renders the email form and owns the submit (api + toast).
+                   See campaign_website/static/src/js/components.js #}
+                <div data-component="NewsletterSignup"
+                     data-props='{{ {"sectionId": section_id, "placeholder": settings.placeholder or "you@example.com", "buttonText": settings.button_text or "Subscribe", "consentText": settings.consent_text or ""} | tojson }}'></div>
+            </div>
+        </div>
+    </div>
+</section>

@@ -1,0 +1,139 @@
+<!-- Document Header -->
+<div class="d-flex justify-content-between align-items-start mb-4" data-anchor="eco_header">
+  <div data-anchor="mrp_plm_div">
+    <h1 class="h1 mb-1">{{ t('Engineering Change Order') }}</h1>
+    <p class="h5 mb-0"># {{ name }}</p>
+  </div>
+  <div data-anchor="mrp_plm_div_2" class="text-end">
+    {% if name %}
+    <img data-anchor="mrp_plm_img" src="{{ name | barcode('code128') }}" style="height: 13mm; max-width: 55mm; object-fit: contain;" alt="{{ name }}">
+    {% endif %}
+    <table style="margin-left: auto;" class="small mt-1" data-anchor="eco_meta">
+      {% if state %}
+      <tr data-anchor="mrp_plm_tr">
+        <td class="text-muted pe-3">{{ t('Status') }}:</td>
+        <td class="fw-semibold text-end">{{ t(state) }}</td>
+      </tr>
+      {% endif %}
+      {% if change_type %}
+      <tr data-anchor="mrp_plm_tr_2">
+        <td class="text-muted pe-3">{{ t('Change Type') }}:</td>
+        <td class="fw-semibold text-end">{{ t(change_type) }}</td>
+      </tr>
+      {% endif %}
+      {% if effective_date %}
+      <tr data-anchor="mrp_plm_tr_3">
+        <td class="text-muted pe-3">{{ t('Effective Date') }}:</td>
+        <td class="fw-semibold text-end">{{ effective_date | date }}</td>
+      </tr>
+      {% endif %}
+    </table>
+  </div>
+</div>
+
+<!-- Affected Assembly (prominent) -->
+{% if product and product.display_name %}
+<h4 class="mb-4" data-anchor="eco_assembly_product">{{ product.display_name }}</h4>
+{% elif bom and bom.display_name %}
+<h4 class="mb-4" data-anchor="eco_assembly_bom">{{ bom.display_name }}</h4>
+{% endif %}
+
+<!-- Change Summary Panel -->
+<div class="d-flex gap-5 mb-4" data-anchor="eco_summary">
+  <div data-anchor="mrp_plm_div_3" style="flex: 1;">
+    <h6 class="section-heading">{{ t('Affected Assembly') }}</h6>
+    {% if product and product.display_name %}<dl data-anchor="mrp_plm_field" class="field small mb-1"><dt>{{ t('Product') }}</dt><dd>{{ product.display_name }}</dd></dl>{% endif %}
+    {% if bom and bom.display_name %}<dl data-anchor="mrp_plm_field_2" class="field small mb-1"><dt>{{ t('Bill of Materials') }}</dt><dd>{{ bom.display_name }}</dd></dl>{% endif %}
+    {% if new_bom and new_bom.display_name %}<dl data-anchor="mrp_plm_field_3" class="field small mb-0"><dt>{{ t('New Revision') }}</dt><dd>{{ new_bom.display_name }}</dd></dl>{% endif %}
+  </div>
+  <div data-anchor="mrp_plm_div_4" style="flex: 1;">
+    <h6 class="section-heading">{{ t('Change Control') }}</h6>
+    <dl data-anchor="mrp_plm_field_4" class="field small mb-1"><dt>{{ t('Change Type') }}</dt><dd>{{ t(change_type) if change_type else '-' }}</dd></dl>
+    <dl data-anchor="mrp_plm_field_5" class="field small mb-1"><dt>{{ t('Status') }}</dt><dd>{{ t(state) if state else '-' }}</dd></dl>
+    <dl data-anchor="mrp_plm_field_6" class="field small mb-0"><dt>{{ t('Effective Date') }}</dt><dd>{% if effective_date %}{{ effective_date | date }}{% else %}{{ t('On approval') }}{% endif %}</dd></dl>
+  </div>
+</div>
+
+<!-- Reason / Justification -->
+{% if reason %}
+<div class="mb-4" data-anchor="eco_reason">
+  <h6 class="section-heading">{{ t('Reason & Justification') }}</h6>
+  <div class="small" style="white-space: pre-wrap;">{{ reason }}</div>
+</div>
+{% endif %}
+
+<!-- Proposed Changes -->
+<h6 class="section-heading" data-anchor="eco_changes_heading">{{ t('Proposed Changes') }}</h6>
+<table class="table table-striped" data-anchor="eco_changes_table">
+  <thead data-anchor="mrp_plm_thead">
+    <tr data-anchor="eco_changes_head">
+      <th style="width: 5%;" data-anchor="eco_col_seq">#</th>
+      <th style="width: 15%;" data-anchor="eco_col_element">{{ t('Element') }}</th>
+      <th style="width: 12%;" data-anchor="eco_col_action">{{ t('Action') }}</th>
+      <th style="width: 34%;" data-anchor="eco_col_before">{{ t('Before') }}</th>
+      <th style="width: 34%;" data-anchor="eco_col_after">{{ t('After') }}</th>
+    </tr>
+  </thead>
+  <tbody data-anchor="eco_changes_body">
+    {% if lines %}
+    {% for line in lines %}
+    <tr data-anchor="mrp_plm_tr_4">
+      <td class="text-center">{{ loop.index }}</td>
+      <td>{{ t(line.target) if line.target else '-' }}</td>
+      <td data-anchor="mrp_plm_td"><span class="fw-semibold">{{ t(line.change_action) if line.change_action else '-' }}</span></td>
+      <td>
+        {% if line.target == 'Component' %}
+          {% if line.change_action == 'Add' %}<span data-anchor="mrp_plm_span" class="text-muted">&mdash;</span>
+          {% elif line.bom_line and line.bom_line.display_name %}{{ line.bom_line.display_name }}
+          {% else %}<span data-anchor="mrp_plm_span_2" class="text-muted">&mdash;</span>{% endif %}
+        {% else %}
+          {% if line.change_action == 'Add' %}<span data-anchor="mrp_plm_span_3" class="text-muted">&mdash;</span>
+          {% elif line.bom_operation and line.bom_operation.display_name %}{{ line.bom_operation.display_name }}
+          {% else %}<span data-anchor="mrp_plm_span_4" class="text-muted">&mdash;</span>{% endif %}
+        {% endif %}
+      </td>
+      <td>
+        {% if line.target == 'Component' %}
+          {% if line.change_action == 'Remove' %}<span data-anchor="mrp_plm_span_5" class="text-muted">&mdash;</span>
+          {% elif line.change_action == 'Add' %}<span class="fw-semibold">{% if line.component_variant and line.component_variant.display_name %}{{ line.component_variant.display_name }}{% else %}-{% endif %}</span> &times; {{ line.quantity | number }}
+          {% else %}{% if line.bom_line and line.bom_line.display_name %}{{ line.bom_line.display_name }}{% endif %} <span class="fw-semibold">({{ t('Qty') }} &rarr; {{ line.quantity | number }})</span>{% endif %}
+        {% else %}
+          {% if line.change_action == 'Remove' %}<span data-anchor="mrp_plm_span_6" class="text-muted">&mdash;</span>
+          {% else %}
+            <span class="fw-semibold">{% if line.operation_name %}{{ line.operation_name }}{% elif line.bom_operation and line.bom_operation.display_name %}{{ line.bom_operation.display_name }}{% else %}-{% endif %}</span>
+            {% if line.work_center and line.work_center.display_name %}<br><small class="text-muted">{{ line.work_center.display_name }}</small>{% endif %}
+            {% if line.duration_per_unit %}<br><small class="text-muted">{{ line.duration_per_unit | round(1) }} {{ t('min/unit') }}</small>{% endif %}
+          {% endif %}
+        {% endif %}
+        {% if line.note %}<br><small class="text-muted">{{ line.note }}</small>{% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+    {% else %}
+    <tr data-anchor="mrp_plm_tr_5"><td colspan="5" class="text-center text-muted p-4">{{ t('No changes recorded') }}</td></tr>
+    {% endif %}
+  </tbody>
+</table>
+
+<!-- Sign-off -->
+<div class="mt-5 pt-3" data-anchor="eco_signoff">
+  <h6 class="section-heading">{{ t('Engineering Sign-off') }}</h6>
+  <div data-anchor="mrp_plm_div_5" class="d-flex gap-5">
+    <div data-anchor="mrp_plm_div_6" style="flex: 1;">
+      <p class="small text-muted mb-4">{{ t('Requested by') }}</p>
+      <div data-anchor="mrp_plm_div_7" class="border-top pt-1"><span class="small text-muted">{{ t('Name & Signature') }}</span></div>
+    </div>
+    <div data-anchor="mrp_plm_div_8" style="flex: 1;">
+      <p class="small text-muted mb-4">{{ t('Reviewed by') }}</p>
+      <div data-anchor="mrp_plm_div_9" class="border-top pt-1"><span class="small text-muted">{{ t('Name & Signature') }}</span></div>
+    </div>
+    <div data-anchor="mrp_plm_div_10" style="flex: 1;">
+      <p class="small text-muted mb-4">{{ t('Approved by') }}</p>
+      <div data-anchor="mrp_plm_div_11" class="border-top pt-1"><span class="small text-muted">{{ t('Name & Signature') }}</span></div>
+    </div>
+    <div data-anchor="mrp_plm_div_12" style="flex: 1;">
+      <p class="small text-muted mb-4">{{ t('Date') }}</p>
+      <div data-anchor="mrp_plm_div_13" class="border-top pt-1"><span data-anchor="mrp_plm_span_7" class="small text-muted">&nbsp;</span></div>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,82 @@
+- data_type: CronJob
+  identifier: cron_subscription_generate_invoices
+  name: Generate Subscription Invoices
+  model: Subscription
+  method: cron_generate_invoices
+  frequency: 1
+  frequency_unit: Days
+  active: true
+
+- data_type: CronJob
+  identifier: cron_subscription_dunning_retry
+  name: Retry Failed Subscription Payments
+  model: Subscription
+  method: cron_dunning_retry
+  frequency: 1
+  frequency_unit: Days
+  active: true
+
+- data_type: CronJob
+  identifier: cron_subscription_process_trials
+  name: Process Subscription Trials & Renewals
+  model: Subscription
+  method: cron_process_trials
+  frequency: 1
+  frequency_unit: Days
+  active: true
+
+# Non-payment safety net for invoice/manual-pay (and any silently-unpaid) subscriptions: an Active
+# sub with a posted invoice past its due date enters dunning, so non-payment escalates to
+# suspend/churn instead of granting free service. Auto-charge failures are handled at invoice time.
+- data_type: CronJob
+  identifier: cron_subscription_invoice_overdue
+  name: Flag Overdue Subscription Invoices
+  model: Subscription
+  method: cron_invoice_overdue
+  frequency: 1
+  frequency_unit: Days
+  active: true
+
+# Finalize churned subscriptions once their paid-through period has elapsed (soft-delete →
+# full teardown). A churned sub keeps its resource, suspended + reactivatable, until period end.
+- data_type: CronJob
+  identifier: cron_subscription_close_churned
+  name: Close Churned Subscriptions at Period End
+  model: Subscription
+  method: cron_close_churned
+  frequency: 1
+  frequency_unit: Days
+  active: true
+
+# Per-LINE cancellation: remove lines flagged cancel_at_period_end once their period has elapsed
+# (soft-cancel of one item, e.g. one server of many, while the subscription continues).
+- data_type: CronJob
+  identifier: cron_subscription_process_line_cancellations
+  name: Remove Cancelled Subscription Lines at Period End
+  model: Subscription
+  method: cron_process_line_cancellations
+  frequency: 1
+  frequency_unit: Days
+  active: true
+
+# A card-less trial converts by charging a card it does not have: remind the customer to add one
+# a week and two days before the trial ends, so the payment-failed email is never the first word.
+- data_type: CronJob
+  identifier: cron_subscription_remind_cardless_trials
+  name: Remind Card-less Trials to Add a Card
+  model: Subscription
+  method: cron_remind_cardless_trials
+  frequency: 1
+  frequency_unit: Days
+  active: true
+
+# A trial with a card is charged automatically when it ends: tell the customer a few days before,
+# with the amount and the card, so the charge is never the first word.
+- data_type: CronJob
+  identifier: cron_subscription_remind_trials_before_charge
+  name: Remind Trials Before Their Card Is Charged
+  model: Subscription
+  method: cron_remind_trials_before_charge
+  frequency: 1
+  frequency_unit: Days
+  active: true

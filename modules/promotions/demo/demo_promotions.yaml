@@ -1,0 +1,125 @@
+# Promotions demo data — promotions, coupon codes, a gift card, and a loyalty program with
+# a card. References core demo customers (demo_customer_*). Company/currency default
+# to the user's company on import.
+
+# ── Coupon codes ──
+- data_type: Promotion
+  identifier: demo_coupon_welcome10
+  apply_once: true
+  code: WELCOME10
+  name: Welcome 10% off
+  discount_type: Percentage
+  discount_percentage: 10.0
+  max_discount_amount: 50.0
+  min_order_amount: 50.0
+  applies_to: All Products
+  state: Active
+  active: true
+
+- data_type: Promotion
+  identifier: demo_coupon_save25
+  apply_once: true
+  code: SAVE25
+  name: $25 off your order
+  discount_type: Fixed Amount
+  discount_amount: 25.0
+  min_order_amount: 100.0
+  applies_to: All Products
+  usage_limit: 100
+  state: Active
+  active: true
+
+# A promotion whose reward is a different product from the one that earns it —
+# the buy side is the coupon's own product scope, the get side its reward scope.
+- data_type: Promotion
+  identifier: demo_coupon_monitor_cable
+  apply_once: true
+  code: CABLEONUS
+  name: Buy 2 monitors, cable on us
+  discount_type: Buy X Get Y
+  buy_quantity: 2
+  get_quantity: 1
+  get_discount_percentage: 100.0
+  applies_to: Specific Products
+  products:
+  - - link
+    - - demo_product_widescreen
+  reward_scope: Specific Products
+  reward_products:
+  - - link
+    - - demo_product_usbc_cable
+  state: Active
+  active: true
+
+# A seasonal promotion: no code, applied to every qualifying order while it runs.
+# Deliberately scoped to a product line rather than "All Products" — demo data loads into
+# test databases too, and a live promotion on everything would quietly move the totals of
+# every order any other module's tests build.
+- data_type: Promotion
+  identifier: demo_promotion_season
+  apply_once: true
+  code: SEASON-SEATING
+  name: Seasonal sale — 15% off seating
+  trigger: Automatic
+  discount_type: Percentage
+  discount_percentage: 15.0
+  max_discount_amount: 100.0
+  applies_to: Specific Products
+  products:
+  - - link
+    - - demo_product_ergo_chair
+  state: Active
+  active: true
+
+# A rule customers earn a coupon from. One record: the threshold to earn it, and the
+# discount the issued coupon gives.
+- data_type: Promotion
+  identifier: demo_rule_spend_and_save
+  apply_once: true
+  code: EARN-NEXT-ORDER
+  name: Spend 500, earn 10% off next time
+  trigger: Earned by Ordering
+  earned_when_order_over: 500.0
+  issued_validity_days: 30
+  discount_type: Percentage
+  discount_percentage: 10.0
+  applies_to: All Products
+  state: Active
+  active: true
+
+# ── Gift card ──
+- data_type: GiftCard
+  identifier: demo_giftcard_clearview
+  apply_once: true
+  code: GIFT-DEMO-CARD
+  name: Gift card for Clearview Studio
+  initial_balance: 150.0
+  recipient: demo_customer_clearview_studio
+  recipient_email: rewards@clearview.example
+  recipient_message: Thanks for being a valued customer!
+  state: Active
+  active: true
+
+# ── Loyalty program + a customer card with points ──
+- data_type: LoyaltyProgram
+  identifier: demo_loyalty_program
+  apply_once: true
+  name: Rewards Club
+  points_per_unit: 1.0
+  currency_per_point: 0.05
+  min_redeem_points: 100.0
+  active: true
+
+- data_type: LoyaltyCard
+  identifier: demo_loyalty_card_clearview
+  apply_once: true
+  program: demo_loyalty_program
+  contact: demo_customer_clearview_studio
+
+- data_type: LoyaltyTransaction
+  identifier: demo_loyalty_txn_clearview_earn
+  apply_once: true
+  card: demo_loyalty_card_clearview
+  type: Earn
+  points: 320.0
+  description: Welcome bonus + early purchases

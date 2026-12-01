@@ -1,6 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
-from fullfinity.engine.core.models.action_builder import get_action
-from datetime import datetime, timedelta
+from fullfinity.engine.jinja_filters import format_localized
+from fullfinity.engine.action_builder import get_action
+from fullfinity.engine.Q import Count
+
+from ._fiscal import fiscal_months, fiscal_year_label
+from datetime import date, datetime, timedelta
 from dateutil.relativedelta import relativedelta
 
 
@@ -22,6 +27,9 @@ class InvoicingOverview(Model):
         description="Currency",
         store=False,
         on_delete="SET NULL",
+        # The company being acted for — the one answer to "which company?", so the
+        # figures read in its currency wherever the overview is opened.
+        default=lambda self: get_user_company_currency(self),
     )
 
     # KPI fields
@@ -49,273 +57,188 @@ class InvoicingOverview(Model):
     async def _default_get(cls, context=None):
         """
         Compute all KPI values when the overview is loaded.
-        Uses optimized SQL queries to minimize database round-trips.
+
+        Every figure is read through the ORM, so it covers only the documents and journal
+        items this user may open, and money is added up in the overview's currency: a
+        document's amount due is in ITS currency (a journal item's debit/credit in its
+        company's), and adding a dollar invoice to a euro one as plain numbers is a figure
+        no one can read.
         """
         defaults = await super()._default_get(context)
 
         env = env_ctx.get()
         company_ids = env.active_company_ids
-        default_company_id = env.default_company_id
-
-        # Build company filter clause for active companies
-        if company_ids:
-            placeholders = ", ".join(f"${i + 1}" for i in range(len(company_ids)))
-            company_clause = f"AND fd.company_id IN ({placeholders})"
-            company_params = list(company_ids)
-        else:
-            company_clause = ""
-            company_params = []
-
-        # Currency always from default company
-        Company = get_model("Company")
-        if default_company_id:
-            company = await Company.filter(id=default_company_id).prefetch_related("currency").first()
-            if company and company.currency:
-                defaults["currency"] = company.currency
+        cid = Q(company__id__in=company_ids) if company_ids else Q()
+        currency = await get_user_company_currency(None)
 
         today = datetime.today().date()
 
-        # Single query for all KPIs (AR/AP totals, overdue, draft counts)
-        kpi_result = await cls._compute_all_kpis(env, today, company_clause, company_params)
+        # KPIs (AR/AP totals, overdue, draft counts)
+        kpi_result = await cls._compute_all_kpis(today, cid, currency)
         defaults.update(kpi_result)
 
-        # Single query for AR aging (5 buckets)
-        defaults["ar_aging"] = await cls._compute_aging(env, "Customer Invoice", today, company_clause, company_params)
+        # AR aging (5 buckets)
+        defaults["ar_aging"] = await cls._compute_aging("Customer Invoice", today, cid, currency)
 
-        # Single query for AP aging (5 buckets)
-        defaults["ap_aging"] = await cls._compute_aging(env, "Vendor Bill", today, company_clause, company_params)
+        # AP aging (5 buckets)
+        defaults["ap_aging"] = await cls._compute_aging("Vendor Bill", today, cid, currency)
 
-        # Single query for revenue trends (all months, both years)
-        defaults["revenue_trends"] = await cls._compute_revenue_trends(env, company_ids)
+        # Revenue trends (all months, both years)
+        defaults["revenue_trends"] = await cls._compute_revenue_trends(cid, currency)
 
-        # Single query for top customers
-        defaults["top_customers"] = await cls._compute_top_partners(
-            env, "Customer Invoice", company_clause, company_params, limit=5
-        )
+        # Top customers
+        defaults["top_customers"] = await cls._compute_top_contacts("Customer Invoice", cid, currency, limit=5)
 
-        # Single query for top vendors
-        defaults["top_vendors"] = await cls._compute_top_partners(
-            env, "Vendor Bill", company_clause, company_params, limit=5
-        )
+        # Top vendors
+        defaults["top_vendors"] = await cls._compute_top_contacts("Vendor Bill", cid, currency, limit=5)
 
-        # Single query for cash flow chart
-        defaults["cashflow_chart"] = await cls._compute_cashflow_chart(env, company_ids)
+        # Cash flow chart
+        defaults["cashflow_chart"] = await cls._compute_cashflow_chart(cid, currency)
 
         return defaults
 
-    async def _compute_all_kpis(cls, env, today, company_clause, company_params):
-        """Compute all KPIs in a single query using CASE WHEN."""
-        # Build parameter list
-        params = [today]
-        if company_params:
-            params = company_params + params
-            today_param = "$2"
-        else:
-            today_param = "$1"
-
-        query = f"""
-            SELECT
-                COALESCE(SUM(CASE WHEN type = 'Customer Invoice' AND state = 'Posted' AND total_due > 0 THEN total_due END), 0) as ar_total,
-                COALESCE(SUM(CASE WHEN type = 'Customer Invoice' AND state = 'Posted' AND total_due > 0 AND due_date < {today_param} THEN total_due END), 0) as ar_overdue,
-                COALESCE(SUM(CASE WHEN type = 'Vendor Bill' AND state = 'Posted' AND total_due > 0 THEN total_due END), 0) as ap_total,
-                COALESCE(SUM(CASE WHEN type = 'Vendor Bill' AND state = 'Posted' AND total_due > 0 AND due_date < {today_param} THEN total_due END), 0) as ap_overdue,
-                COALESCE(SUM(CASE WHEN type = 'Customer Invoice' AND state = 'Draft' THEN 1 ELSE 0 END), 0) as draft_invoices,
-                COALESCE(SUM(CASE WHEN type = 'Vendor Bill' AND state = 'Draft' THEN 1 ELSE 0 END), 0) as draft_bills
-            FROM financialdocument fd
-            WHERE 1=1 {company_clause}
-        """
-
-        row = await env.execute_sql_one(query, *params)
+    async def _compute_all_kpis(cls, today, cid, currency):
+        """Receivable/payable totals and overdue amounts, and the draft counts."""
+        Document = get_model("FinancialDocument")
+        open_posted = cid & Q(state="Posted") & Q(total_due__gt=0)
+        receivable = open_posted & Q(type="Customer Invoice")
+        payable = open_posted & Q(type="Vendor Bill")
+        overdue = Q(due_date__lt=today)
 
         return {
-            "ar_total": float(row["ar_total"]) if row else 0,
-            "ar_overdue": float(row["ar_overdue"]) if row else 0,
-            "ap_total": float(row["ap_total"]) if row else 0,
-            "ap_overdue": float(row["ap_overdue"]) if row else 0,
-            "draft_invoices": int(row["draft_invoices"]) if row else 0,
-            "draft_bills": int(row["draft_bills"]) if row else 0,
+            "ar_total": await Document.filter(receivable).sum("total_due", in_currency=currency),
+            "ar_overdue": await Document.filter(receivable & overdue).sum("total_due", in_currency=currency),
+            "ap_total": await Document.filter(payable).sum("total_due", in_currency=currency),
+            "ap_overdue": await Document.filter(payable & overdue).sum("total_due", in_currency=currency),
+            "draft_invoices": await Document.filter(cid & Q(type="Customer Invoice") & Q(state="Draft")).count(),
+            "draft_bills": await Document.filter(cid & Q(type="Vendor Bill") & Q(state="Draft")).count(),
         }
 
-    async def _compute_aging(cls, env, doc_type, today, company_clause, company_params):
-        """Compute aging buckets in a single query using CASE WHEN."""
+    async def _compute_aging(cls, doc_type, today, cid, currency):
+        """Aging buckets: amount due per due date, put into buckets here."""
         # Calculate bucket boundaries
         d30 = today - timedelta(days=30)
         d60 = today - timedelta(days=60)
         d90 = today - timedelta(days=90)
 
-        # Build parameter list
-        params = [doc_type, today, d30, d60, d90]
-        if company_params:
-            params = company_params + params
-            offset = 2
-        else:
-            offset = 1
+        by_due_date = await (
+            get_model("FinancialDocument")
+            .filter(cid & Q(type=doc_type) & Q(state="Posted") & Q(total_due__gt=0))
+            .sum_by("total_due", "due_date", in_currency=currency)
+        )
 
-        query = f"""
-            SELECT
-                COALESCE(SUM(CASE WHEN due_date >= ${offset + 1} THEN total_due END), 0) as current_amt,
-                COALESCE(SUM(CASE WHEN due_date < ${offset + 1} AND due_date >= ${offset + 2} THEN total_due END), 0) as d1_30,
-                COALESCE(SUM(CASE WHEN due_date < ${offset + 2} AND due_date >= ${offset + 3} THEN total_due END), 0) as d31_60,
-                COALESCE(SUM(CASE WHEN due_date < ${offset + 3} AND due_date >= ${offset + 4} THEN total_due END), 0) as d61_90,
-                COALESCE(SUM(CASE WHEN due_date < ${offset + 4} THEN total_due END), 0) as d90_plus
-            FROM financialdocument fd
-            WHERE type = ${offset}
-              AND state = 'Posted'
-              AND total_due > 0
-              {company_clause}
+        buckets = {"Current": 0.0, "1-30": 0.0, "31-60": 0.0, "61-90": 0.0, "90+": 0.0}
+        for due_date, amount in by_due_date.items():
+            # A document with no due date falls in no bucket.
+            if due_date is None:
+                continue
+            if due_date >= today:
+                buckets["Current"] += amount
+            elif due_date >= d30:
+                buckets["1-30"] += amount
+            elif due_date >= d60:
+                buckets["31-60"] += amount
+            elif due_date >= d90:
+                buckets["61-90"] += amount
+            else:
+                buckets["90+"] += amount
+
+        return [{"period": period, "Amount": amount} for period, amount in buckets.items()]
+
+    async def _compute_revenue_trends(cls, cid, currency):
+        """Monthly revenue for this fiscal year against the last one.
+
+        The books' year, not the calendar's: a company whose year runs April to March
+        compares April with April, and its "this year" is the one its reports close.
         """
-
-        row = await env.execute_sql_one(query, *params)
-
-        return [
-            {"period": "Current", "Amount": float(row["current_amt"]) if row else 0},
-            {"period": "1-30", "Amount": float(row["d1_30"]) if row else 0},
-            {"period": "31-60", "Amount": float(row["d31_60"]) if row else 0},
-            {"period": "61-90", "Amount": float(row["d61_90"]) if row else 0},
-            {"period": "90+", "Amount": float(row["d90_plus"]) if row else 0},
-        ]
-
-    async def _compute_revenue_trends(cls, env, company_ids):
-        """Compute monthly revenue for this year vs last year in a single query."""
         today = datetime.today().date()
-        current_year = today.year
-        last_year = current_year - 1
-        current_month = today.month
+        Configuration = get_model("Configuration")
+        start, end = await Configuration.fiscal_year(today)
+        last_start, last_end = await Configuration.fiscal_year(start - timedelta(days=1))
+        this_months, last_months = fiscal_months(start), fiscal_months(last_start)
 
-        params = [current_year, last_year]
-        if company_ids:
-            placeholders = ", ".join(f"${i + 3}" for i in range(len(company_ids)))
-            company_clause = f"AND jel.company_id IN ({placeholders})"
-            params.extend(company_ids)
-        else:
-            company_clause = ""
+        # Income booked on posted entries over both years, per entry date. Debit/credit
+        # are in each company's own currency, so each part is converted before adding.
+        lines = get_model("JournalEntryLine").filter(
+            cid
+            & Q(account__type__in=["Income", "Other Income"])
+            & Q(entry__state="Posted")
+            & Q(entry__date__gte=last_start)
+            & Q(entry__date__lte=end)
+        )
+        credits = await lines.sum_by("credit", "entry__date", in_currency=currency)
+        debits = await lines.sum_by("debit", "entry__date", in_currency=currency)
+        by_day = {day: credits.get(day, 0.0) - debits.get(day, 0.0) for day in set(credits) | set(debits)}
 
-        query = f"""
-            SELECT
-                EXTRACT(YEAR FROM je.date)::int as year,
-                EXTRACT(MONTH FROM je.date)::int as month,
-                COALESCE(SUM(jel.credit) - SUM(jel.debit), 0) as revenue
-            FROM journalentryline jel
-            JOIN journalentry je ON je.id = jel.entry_id
-            JOIN account a ON a.id = jel.account_id
-            WHERE a.type IN ('Income', 'Other Income')
-              AND je.state = 'Posted'
-              AND EXTRACT(YEAR FROM je.date) IN ($1, $2)
-              {company_clause}
-            GROUP BY EXTRACT(YEAR FROM je.date), EXTRACT(MONTH FROM je.date)
-            ORDER BY year, month
-        """
+        def month_total(first, last):
+            return sum(amount for day, amount in by_day.items() if first <= day <= last)
 
-        rows = await env.execute_sql(query, *params)
-
-        # Build lookup dict from results
-        revenue_lookup = {}
-        for row in rows:
-            key = (int(row["year"]), int(row["month"]))
-            revenue_lookup[key] = float(row["revenue"])
-
-        # Build output data
-        month_names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+        this_label = fiscal_year_label(start, end)
+        last_label = fiscal_year_label(last_start, last_end)
         data = []
-
-        for month in range(1, 13):
-            entry = {
-                "month": month_names[month - 1],
-                str(last_year): revenue_lookup.get((last_year, month), 0),
-            }
-            # Only include current year data for months up to current month
-            if month <= current_month:
-                entry[str(current_year)] = revenue_lookup.get((current_year, month), 0)
+        for (first, last), (prev_first, prev_last) in zip(this_months, last_months):
+            entry = {"month": format_localized(first, "%b"), last_label: month_total(prev_first, prev_last)}
+            # This year's line stops at the current month rather than dropping to zero.
+            if first <= today:
+                entry[this_label] = month_total(first, last)
             data.append(entry)
-
         return data
 
-    async def _compute_top_partners(cls, env, doc_type, company_clause, company_params, limit=5):
-        """Compute top partners by outstanding balance using GROUP BY."""
-        params = [doc_type, limit]
-        if company_params:
-            params = company_params + params
-            offset = 2
-        else:
-            offset = 1
-
-        query = f"""
-            SELECT
-                c.id,
-                c.name,
-                SUM(fd.total_due) as amount,
-                COUNT(*) as count
-            FROM financialdocument fd
-            JOIN contact c ON c.id = fd.contact_id
-            WHERE fd.type = ${offset}
-              AND fd.state = 'Posted'
-              AND fd.total_due > 0
-              AND fd.contact_id IS NOT NULL
-              {company_clause}
-            GROUP BY c.id, c.name
-            ORDER BY amount DESC
-            LIMIT ${offset + 1}
-        """
-
-        rows = await env.execute_sql(query, *params)
-
-        return [
+    async def _compute_top_contacts(cls, doc_type, cid, currency, limit=5):
+        """Top contacts by outstanding balance, ranked in the overview's currency."""
+        open_docs = get_model("FinancialDocument").filter(
+            cid & Q(type=doc_type) & Q(state="Posted") & Q(total_due__gt=0) & Q(contact__isnotnull=True)
+        )
+        amounts = await open_docs.sum_by("total_due", "contact__id", in_currency=currency)
+        rows = await (
+            open_docs.order_by()
+            .annotate(count=Count("id"))
+            .group_by("contact__id", "contact__name")
+            .all()
+        )
+        contacts = [
             {
-                "id": row["id"],
-                "name": row["name"],
-                "amount": float(row["amount"]),
+                "id": row["contact__id"],
+                "name": row["contact__name"],
+                "amount": amounts.get(row["contact__id"], 0.0),
                 "count": int(row["count"]),
             }
             for row in rows
         ]
+        contacts.sort(key=lambda contact: contact["amount"], reverse=True)
+        return contacts[:limit]
 
-    async def _compute_cashflow_chart(cls, env, company_ids):
-        """Compute cash flow balance for the last 7 days in a single query."""
+    async def _compute_cashflow_chart(cls, cid, currency):
+        """Cash and bank balance at the end of each of the last 7 days."""
         today = datetime.today().date()
         start_date = today - timedelta(days=6)
+        days = [start_date + timedelta(days=offset) for offset in range(7)]
 
-        params = [start_date]
-        if company_ids:
-            placeholders = ", ".join(f"${i + 2}" for i in range(len(company_ids)))
-            company_clause = f"AND jel.company_id IN ({placeholders})"
-            params.extend(company_ids)
-        else:
-            company_clause = ""
+        # Posted movements on bank and cash accounts. Debit/credit are in each company's
+        # own currency, so each part is converted before adding.
+        Line = get_model("JournalEntryLine")
+        bank = cid & Q(account__type__in=["Bank", "Cash"]) & Q(entry__state="Posted")
+        opening = Line.filter(bank & Q(entry__date__lt=start_date))
+        balance = (await opening.sum("debit", in_currency=currency)) - (
+            await opening.sum("credit", in_currency=currency)
+        )
+        window = Line.filter(bank & Q(entry__date__gte=start_date) & Q(entry__date__lte=days[-1]))
+        debits = await window.sum_by("debit", "entry__date", in_currency=currency)
+        credits = await window.sum_by("credit", "entry__date", in_currency=currency)
 
-        # Get running balance up to each day
-        query = f"""
-            WITH bank_accounts AS (
-                SELECT id FROM account WHERE type IN ('Bank', 'Cash')
-            ),
-            date_series AS (
-                SELECT d::date as date
-                FROM generate_series($1::date, $1::date + interval '6 days', '1 day') d
-            ),
-            balances AS (
-                SELECT
-                    ds.date,
-                    COALESCE(SUM(jel.debit) - SUM(jel.credit), 0) as balance
-                FROM date_series ds
-                LEFT JOIN journalentry je ON je.date <= ds.date AND je.state = 'Posted'
-                LEFT JOIN journalentryline jel ON jel.entry_id = je.id
-                    AND jel.account_id IN (SELECT id FROM bank_accounts)
-                    {company_clause}
-                GROUP BY ds.date
-            )
-            SELECT date, balance FROM balances ORDER BY date
-        """
-
-        rows = await env.execute_sql(query, *params)
-
-        return [
-            {
-                "day": row["date"].strftime("%d %b"),
-                "Balance": float(row["balance"]) if row["balance"] else 0,
-            }
-            for row in rows
-        ]
+        data = []
+        for day in days:
+            balance += debits.get(day, 0.0) - credits.get(day, 0.0)
+            data.append({"day": format_localized(day, "%d %b"), "Balance": balance})
+        return data
 
     # Quick actions
+    async def action_open_contact(self, item_id=None, **kwargs):
+        """Open the contact behind a row of the overview lists."""
+        if not item_id:
+            raise UserError("No contact specified.")
+        return await get_action(identifier="contacts_action", model="Contact", record_id=item_id)
+
     async def action_new_invoice(self):
         """Create a new customer invoice."""
         return await get_action(

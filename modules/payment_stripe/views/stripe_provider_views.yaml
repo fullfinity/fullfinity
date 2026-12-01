@@ -9,18 +9,18 @@
     operations:
     - action: add
       target:
+        anchor: integration_description_col
         field: description
       position: after
       value:
         type: field
         name: stripe_publishable_key
         properties:
-          widget: TextInput
-          label: Publishable Key
           hint: Starts with pk_test_ or pk_live_
-          visible: Q(module__identifier='payment_stripe') & Q(state__neq='Not Installed')
+          visible: Q(identifier='payment_stripe') & Q(state__neq='Not Installed')
     - action: add
       target:
+        anchor: integration_description_col
         field: stripe_publishable_key
       position: after
       value:
@@ -28,11 +28,11 @@
         name: stripe_secret_key
         properties:
           widget: PasswordInput
-          label: Secret Key
           hint: Starts with sk_test_ or sk_live_
-          visible: Q(module__identifier='payment_stripe') & Q(state__neq='Not Installed')
+          visible: Q(identifier='payment_stripe') & Q(state__neq='Not Installed')
     - action: add
       target:
+        anchor: integration_description_col
         field: stripe_secret_key
       position: after
       value:
@@ -40,6 +40,16 @@
         name: stripe_webhook_secret
         properties:
           widget: PasswordInput
-          label: Webhook Signing Secret
-          hint: Starts with whsec_
-          visible: Q(module__identifier='payment_stripe') & Q(state__neq='Not Installed')
+          hint: Starts with whsec_ — in Stripe, add an endpoint with this integration's Webhook URL, then paste its signing secret here.
+          visible: Q(identifier='payment_stripe') & Q(state__neq='Not Installed')
+    - action: add
+      target:
+        anchor: integration_description_col
+        field: stripe_webhook_secret
+      position: after
+      value:
+        type: field
+        name: stripe_ach_enabled
+        properties:
+          hint: Offer US bank-account (ACH) debit alongside cards (USD charges only). Requires ACH active on your Stripe account.
+          visible: Q(identifier='payment_stripe') & Q(state__neq='Not Installed')

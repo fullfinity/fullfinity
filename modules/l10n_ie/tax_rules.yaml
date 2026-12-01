@@ -1,0 +1,175 @@
+# Tax rules this localization gives every company that adopts it (TaxRule.
+# apply_localization_rules) — a TEMPLATE, not seed data: a rule belongs to one company,
+# so each adopting company gets its own copy, keyed <identifier>_c<company id>. Kept at
+# the module root, outside data/, so the seed loader never reads it. Matched in
+# sequence order; the domestic rule comes first because Ireland is itself in the EU group.
+# `to: null` removes the tax: goods imported from outside the EU carry no VAT on the
+# supplier's bill — the import VAT is accounted for on the customs value, by postponed
+# accounting or at the border, with the tax picked on that line.
+- identifier: ie_tax_rule_domestic
+  name: Ireland
+  sequence: 1
+  country: country_ie
+  notes: 'Customers and suppliers in Ireland: the product''s own taxes apply unchanged. Placed
+    before the EU rules because Ireland is itself in the EU.'
+  mappings: []
+- identifier: ie_tax_rule_eu_business
+  name: EU Business (with VAT Number)
+  sequence: 10
+  country_group: country_group_eu
+  tax_id_required: true
+  notes: 'A business in another EU country with a VAT number: goods sent to it are an intra-Community
+    supply (E1), services to it are reverse-charged (ES1). Goods and services bought from it are
+    self-accounted at the Irish rate (T1 and T2) and reported at E2 and ES2. Sales to consumers in
+    the EU keep Irish VAT (above the EU distance-selling threshold, through the One-Stop Shop).'
+  mappings:
+  - from: ie_vat_23
+    to: ie_vat_ic_goods
+    applies_to: Goods
+  - from: ie_vat_13_5
+    to: ie_vat_ic_goods
+    applies_to: Goods
+  - from: ie_vat_9
+    to: ie_vat_ic_goods
+    applies_to: Goods
+  - from: ie_vat_4_8
+    to: ie_vat_ic_goods
+    applies_to: Goods
+  - from: ie_vat_0
+    to: ie_vat_ic_goods
+    applies_to: Goods
+  - from: ie_vat_23
+    to: ie_vat_eu_services
+    applies_to: Services
+  - from: ie_vat_13_5
+    to: ie_vat_eu_services
+    applies_to: Services
+  - from: ie_vat_9
+    to: ie_vat_eu_services
+    applies_to: Services
+  - from: ie_vat_0
+    to: ie_vat_eu_services
+    applies_to: Services
+  - from: ie_input_23
+    to: ie_input_ic_goods_23
+    applies_to: Goods
+  - from: ie_input_13_5
+    to: ie_input_ic_goods_13_5
+    applies_to: Goods
+  - from: ie_input_9
+    to: ie_input_ic_goods_9
+    applies_to: Goods
+  - from: ie_input_4_8
+    to: ie_input_ic_goods_4_8
+    applies_to: Goods
+  - from: ie_input_23
+    to: ie_input_eu_services_23
+    applies_to: Services
+  - from: ie_input_13_5
+    to: ie_input_eu_services_13_5
+    applies_to: Services
+  - from: ie_input_9
+    to: ie_input_eu_services_9
+    applies_to: Services
+- identifier: ie_tax_rule_third_country_business
+  name: Outside the EU – Business
+  sequence: 20
+  excluded_country_group: country_group_eu
+  tax_id_required: true
+  notes: 'A business outside the EU (with a tax number): goods exported to it are zero-rated, services
+    to it are outside the scope of Irish VAT (the place of supply is where it is). Services bought from
+    it are reverse-charged at the Irish rate (T1 and T2). Imported goods are accounted for on their
+    customs value — pick the postponed-accounting or paid-at-the-border import VAT on the line.'
+  mappings:
+  - from: ie_vat_23
+    to: ie_vat_export
+    applies_to: Goods
+  - from: ie_vat_13_5
+    to: ie_vat_export
+    applies_to: Goods
+  - from: ie_vat_9
+    to: ie_vat_export
+    applies_to: Goods
+  - from: ie_vat_4_8
+    to: ie_vat_export
+    applies_to: Goods
+  - from: ie_vat_0
+    to: ie_vat_export
+    applies_to: Goods
+  - from: ie_vat_23
+    to: ie_vat_services_outside_eu
+    applies_to: Services
+  - from: ie_vat_13_5
+    to: ie_vat_services_outside_eu
+    applies_to: Services
+  - from: ie_vat_9
+    to: ie_vat_services_outside_eu
+    applies_to: Services
+  - from: ie_vat_0
+    to: ie_vat_services_outside_eu
+    applies_to: Services
+  - from: ie_input_23
+    to: null
+    applies_to: Goods
+  - from: ie_input_13_5
+    to: null
+    applies_to: Goods
+  - from: ie_input_9
+    to: null
+    applies_to: Goods
+  - from: ie_input_4_8
+    to: null
+    applies_to: Goods
+  - from: ie_input_23
+    to: ie_input_non_eu_services_23
+    applies_to: Services
+  - from: ie_input_13_5
+    to: ie_input_non_eu_services_13_5
+    applies_to: Services
+  - from: ie_input_9
+    to: ie_input_non_eu_services_9
+    applies_to: Services
+- identifier: ie_tax_rule_third_country
+  name: Outside the EU
+  sequence: 30
+  excluded_country_group: country_group_eu
+  notes: 'Customers outside the EU without a tax number: goods exported are zero-rated; services to
+    consumers generally keep Irish VAT. Services bought from abroad are reverse-charged; imported goods
+    are accounted for on their customs value.'
+  mappings:
+  - from: ie_vat_23
+    to: ie_vat_export
+    applies_to: Goods
+  - from: ie_vat_13_5
+    to: ie_vat_export
+    applies_to: Goods
+  - from: ie_vat_9
+    to: ie_vat_export
+    applies_to: Goods
+  - from: ie_vat_4_8
+    to: ie_vat_export
+    applies_to: Goods
+  - from: ie_vat_0
+    to: ie_vat_export
+    applies_to: Goods
+  - from: ie_input_23
+    to: null
+    applies_to: Goods
+  - from: ie_input_13_5
+    to: null
+    applies_to: Goods
+  - from: ie_input_9
+    to: null
+    applies_to: Goods
+  - from: ie_input_4_8
+    to: null
+    applies_to: Goods
+  - from: ie_input_23
+    to: ie_input_non_eu_services_23
+    applies_to: Services
+  - from: ie_input_13_5
+    to: ie_input_non_eu_services_13_5
+    applies_to: Services
+  - from: ie_input_9
+    to: ie_input_non_eu_services_9
+    applies_to: Services

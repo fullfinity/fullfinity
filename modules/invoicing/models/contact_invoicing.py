@@ -1,4 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
+from fullfinity.engine.template_compiler import format_monetary
+from fullfinity.engine.jinja_filters import ambient_number_locale
+
+from ._ledger import KEPT_STATES, kept_by_the_books
 
 
 class ContactInvoicing(Model):
@@ -39,6 +44,11 @@ class ContactInvoicing(Model):
         store=True,
         on_delete="SET NULL",
     )
+    # Currency every rollup figure on a contact is expressed in — the balances are summed
+    # from journal lines, which are in company currency. A contact is usually SHARED (it
+    # has no company of its own), so this cannot be a `related_field="company__currency"`
+    # path: that resolves to null on exactly the master-data contacts that are the norm,
+    # and the amounts then render as bare numbers with no symbol.
     active_currency = ManyToOne(
         "Currency",
         related_name="active_currency_contacts",
@@ -48,17 +58,38 @@ class ContactInvoicing(Model):
         on_delete="SET NULL",
     )
 
+    @Model.calculate()
     async def compute_active_currency(self):
-        """Get the currency of the user's default company."""
+        """The acting company's currency — what the rollup amounts below are summed in."""
         env = env_ctx.get()
-        company_id = env.default_company_id
-        if company_id:
-            Company = get_model("Company")
-            company = await Company.filter(id=company_id).prefetch_related("currency").first()
-            if company and company.currency:
-                self.active_currency = company.currency
-                return
-        self.active_currency = None
+        Company = get_model("Company")
+        company = (
+            await Company.filter(id=env.company_id).prefetch_related("currency").first()
+            if env.company_id
+            else None
+        )
+        for record in self:
+            record.active_currency = company.currency if company else None
+
+    # Field-bound Alert message shown on the Invoicing tab when this contact belongs to a
+    # related company. Empty (self-hiding) for a top-level contact. Billing identity —
+    # tax ID, payment terms, credit limit, tax rule — lives on the commercial entity.
+    commercial_company_notice = Char(
+        calculate="_compute_commercial_company_notice",
+        store=False,
+        description="Commercial Company Notice",
+    )
+
+    @Model.calculate("parent", "parent__name")
+    async def _compute_commercial_company_notice(self):
+        for record in self:
+            if record.parent:
+                record.commercial_company_notice = (
+                    f"Billing details (tax ID, payment terms, credit) are managed on the "
+                    f"related company, {record.parent.name}."
+                )
+            else:
+                record.commercial_company_notice = ""
 
     # Credit limit settings
     credit_limit = Monetary(
@@ -106,6 +137,7 @@ class ContactInvoicing(Model):
         currency_field="active_currency",
     )
 
+    @Model.calculate("credit_limit", "credit_limit_on_hold")
     async def compute_balances(self):
         """
         Compute receivable and payable balances for this contact.
@@ -128,34 +160,74 @@ class ContactInvoicing(Model):
         else:
             company_filter = Q()
 
-        # Base filters
-        contact_filter = Q(contact=self) & company_filter
-        receivable_filter = contact_filter & Q(account__type="Receivable") & Q(entry__state="Posted")
-        payable_filter = contact_filter & Q(account__type="Payable") & Q(entry__state="Posted")
+        records = [record for record in self]
+        ids = [record.id for record in records if record.id]
 
-        # Use SQL SUM aggregation instead of fetching all records
-        receivable_debit = await JournalEntryLine.filter(receivable_filter).sum("debit")
-        receivable_credit = await JournalEntryLine.filter(receivable_filter).sum("credit")
-        payable_debit = await JournalEntryLine.filter(payable_filter).sum("debit")
-        payable_credit = await JournalEntryLine.filter(payable_filter).sum("credit")
+        # Three grouped queries for the WHOLE page, not six per contact. The two ledger
+        # queries stay separate because they select on the ACCOUNT's type — a relation, and
+        # an annotate filter may only test the summed row's own columns. The document
+        # totals do select on their own `type`, so those two ride in one query.
+        async def _ledger_totals(account_type):
+            if not ids:
+                return {}
+            rows = (
+                await JournalEntryLine.filter(
+                    Q(contact__in=ids)
+                    & company_filter
+                    & Q(account__type=account_type)
+                    & Q(entry__state="Posted")
+                )
+                .order_by()
+                .annotate(debit_total=Sum("debit"), credit_total=Sum("credit"))
+                .group_by("contact__id")
+                .all()
+            )
+            return {
+                row["contact__id"]: ((row.get("debit_total") or 0), (row.get("credit_total") or 0))
+                for row in rows
+            }
 
-        total_invoiced = await FinancialDocument.filter(
-            contact_filter & Q(state="Posted") & Q(type__in=["Customer Invoice", "Debit Note"])
-        ).sum("amount_company_currency")
-        total_billed = await FinancialDocument.filter(
-            contact_filter & Q(state="Posted") & Q(type__in=["Vendor Bill", "Credit Note"])
-        ).sum("amount_company_currency")
+        receivable = await _ledger_totals("Receivable")
+        payable = await _ledger_totals("Payable")
 
-        self.receivable_balance = max(0, (receivable_debit or 0) - (receivable_credit or 0))
-        self.payable_balance = max(0, (payable_credit or 0) - (payable_debit or 0))
-        self.total_invoiced = total_invoiced or 0
-        self.total_billed = total_billed or 0
+        documents = {}
+        if ids:
+            rows = (
+                await FinancialDocument.filter(Q(contact__in=ids) & company_filter & Q(state="Posted"))
+                .order_by()
+                .annotate(
+                    invoiced=Sum(
+                        "amount_company_currency",
+                        filter=Q(type__in=["Customer Invoice", "Debit Note"]),
+                    ),
+                    billed=Sum(
+                        "amount_company_currency",
+                        filter=Q(type__in=["Vendor Bill", "Credit Note"]),
+                    ),
+                )
+                .group_by("contact__id")
+                .all()
+            )
+            documents = {
+                row["contact__id"]: ((row.get("invoiced") or 0), (row.get("billed") or 0))
+                for row in rows
+            }
 
-        # Credit available (0 if no credit limit set)
-        if self.credit_limit and self.credit_limit > 0:
-            self.credit_available = max(0, self.credit_limit - self.receivable_balance)
-        else:
-            self.credit_available = 0.0
+        for record in records:
+            receivable_debit, receivable_credit = receivable.get(record.id, (0, 0))
+            payable_debit, payable_credit = payable.get(record.id, (0, 0))
+            total_invoiced, total_billed = documents.get(record.id, (0, 0))
+
+            record.receivable_balance = max(0, receivable_debit - receivable_credit)
+            record.payable_balance = max(0, payable_credit - payable_debit)
+            record.total_invoiced = total_invoiced
+            record.total_billed = total_billed
+
+            # Credit available (0 if no credit limit set)
+            if record.credit_limit and record.credit_limit > 0:
+                record.credit_available = max(0, record.credit_limit - record.receivable_balance)
+            else:
+                record.credit_available = 0.0
 
     async def check_credit_limit(self, new_amount: float = 0) -> dict:
         """
@@ -177,7 +249,7 @@ class ContactInvoicing(Model):
             "exceeded": False,
             "on_hold": False,
             "message": None,
-            "credit_limit": self.credit_limit or 0,
+            "credit_limit": self.credit_limit,
             "current_receivable": 0,
             "available": 0,
         }
@@ -185,7 +257,7 @@ class ContactInvoicing(Model):
         # Check manual credit hold
         if self.credit_limit_on_hold:
             result["on_hold"] = True
-            result["message"] = f"{self.display_name} is on credit hold."
+            result["message"] = t("{customer} is on credit hold.", customer=self.display_name)
             return result
 
         # No credit limit set (0 means unlimited)
@@ -202,10 +274,21 @@ class ContactInvoicing(Model):
         if new_total > self.credit_limit:
             result["exceeded"] = True
             over_by = new_total - self.credit_limit
-            result["message"] = (
-                f"This would exceed {self.display_name}'s credit limit of "
-                f"{self.credit_limit:.2f} by {over_by:.2f}. "
-                f"Current receivables: {self.receivable_balance:.2f}"
+            # Stated in the acting company's currency, which these amounts are summed in.
+            env = env_ctx.get()
+            company = (
+                await get_model("Company").filter(id=env.company_id).prefetch_related("currency").first()
+                if env.company_id
+                else None
+            )
+            currency = company.currency if company else None
+            result["message"] = t(
+                "This would exceed {customer}'s credit limit of {limit} by {over_by}. "
+                "Current receivables: {receivables}",
+                customer=self.display_name,
+                limit=format_monetary(self.credit_limit, currency, locale=await ambient_number_locale()),
+                over_by=format_monetary(over_by, currency, locale=await ambient_number_locale()),
+                receivables=format_monetary(self.receivable_balance, currency, locale=await ambient_number_locale()),
             )
 
         return result
@@ -246,34 +329,35 @@ class ContactInvoicing(Model):
                 ctx={"default_contact": self.id},
             )
 
+    async def delete(cls, records):
+        """A contact a posted booking names is kept: its journal items would lose their
+        partner otherwise. Archive it instead (bookkeeping records are retained for as long
+        as the law requires)."""
+        ids = [r.id for r in records if r.id]
+        if ids and await kept_by_the_books("JournalEntryLine", contact__in=ids, entry_state__in=KEPT_STATES):
+            raise UserError(
+                t("This contact appears on posted journal entries, so it cannot be deleted. Archive it instead.")
+            )
+        return await super().delete(records)
+
     async def get_customer_payment_terms(self):
         """
         Get effective customer payment terms.
-        If this contact has a parent company, use the parent's payment terms.
+        Payment terms belong to the commercial entity (Contact.commercial_entity):
+        the top-level company of this contact's tree, never the child contact's own,
+        otherwise this contact.
         """
-        await self.fetch_related("parent", "customer_payment_terms")
-
-        # If contact has parent company, use parent's payment terms
-        if self.parent:
-            await self.parent.fetch_related("customer_payment_terms")
-            if self.parent.customer_payment_terms:
-                return self.parent.customer_payment_terms
-
-        # Otherwise use this contact's payment terms
-        return self.customer_payment_terms
+        commercial = await self.commercial_entity()
+        await commercial.fetch_related("customer_payment_terms")
+        return commercial.customer_payment_terms
 
     async def get_vendor_payment_terms(self):
         """
         Get effective vendor payment terms.
-        If this contact has a parent company, use the parent's payment terms.
+        Payment terms belong to the commercial entity (Contact.commercial_entity):
+        the top-level company of this contact's tree, never the child contact's own,
+        otherwise this contact.
         """
-        await self.fetch_related("parent", "vendor_payment_terms")
-
-        # If contact has parent company, use parent's payment terms
-        if self.parent:
-            await self.parent.fetch_related("vendor_payment_terms")
-            if self.parent.vendor_payment_terms:
-                return self.parent.vendor_payment_terms
-
-        # Otherwise use this contact's payment terms
-        return self.vendor_payment_terms
+        commercial = await self.commercial_entity()
+        await commercial.fetch_related("vendor_payment_terms")
+        return commercial.vendor_payment_terms

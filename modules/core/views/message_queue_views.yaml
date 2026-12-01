@@ -1,0 +1,295 @@
+- data_type: UiView
+  name: message_queue_list_view
+  identifier: message_queue_list_view
+  type: List
+  model: Message
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+    - type: field
+      name: delivery_channel
+      properties:
+        widget: Badge
+        label: Channel
+    - type: field
+      name: recipients_display
+      properties:
+        widget: Text
+    - type: field
+      name: send_state
+      properties:
+        widget: Badge
+        colors:
+          Queued: blue
+          Sending: yellow
+          Sent: green
+          Failed: red
+          Withheld: orange
+    - type: field
+      name: sent_at
+      properties:
+        widget: Text
+    - type: field
+      name: retry_count
+      properties:
+        widget: Text
+- data_type: UiView
+  name: message_queue_form_view
+  identifier: message_queue_form_view
+  # Not the model's default form — the outgoing-queue view of a message, not the message itself. Lowest priority wins.
+  priority: 10
+  type: Form
+  model: Message
+  arch:
+  - type: actionButton
+    anchor: action_retry
+    properties:
+      label: Retry Now
+      icon: RefreshCw
+      method: action_retry
+      visible: (Q(send_state__in=['Queued', 'Failed']))
+      primary: true
+  - type: statusbar
+    name: send_state
+    properties:
+      colors:
+        Queued: blue
+        Sending: yellow
+        Sent: green
+        Failed: red
+        Withheld: orange
+  # No title row: a queued message is read-only, so a display-only `name` here would only
+  # repeat the subject the record header already shows.
+  - type: propertiesPanel
+    content:
+    - type: column
+      title: Message
+      anchor: message
+      content:
+      - type: field
+        name: author
+        properties:
+          readonly: true
+      - type: field
+        name: from_display
+        properties:
+          widget: Text
+      - type: field
+        name: recipients_display
+        properties:
+          widget: Text
+    - type: column
+      title: Delivery
+      anchor: delivery
+      content:
+      - type: field
+        name: delivery_channel
+        properties:
+          widget: Text
+          readonly: true
+          label: Channel
+      - type: field
+        name: company
+        properties:
+          readonly: true
+      - type: field
+        name: sent_at
+        properties:
+          label: Sent
+          readonly: true
+      - type: field
+        name: withheld_reason
+        properties:
+          widget: Text
+          visible: (Q(send_state='Withheld'))
+  - type: row
+    content:
+    - type: column
+      span: 12
+      title: Message Content
+      anchor: message_content
+      content:
+      - type: field
+        name: content
+        properties:
+          widget: RichTextEditor
+          readonly: true
+          nolabel: true
+  - type: tabs
+    content:
+    - type: tab
+      title: Delivery Tracking
+      anchor: delivery_tracking
+      properties:
+        icon: Send
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 3
+          content:
+          - type: field
+            name: opened_at
+            properties:
+              readonly: true
+        - type: column
+          span: 3
+          content:
+          - type: field
+            name: open_count
+            properties:
+              readonly: true
+        - type: column
+          span: 3
+          content:
+          - type: field
+            name: clicked_at
+            properties:
+              readonly: true
+        - type: column
+          span: 3
+          content:
+          - type: field
+            name: click_count
+            properties:
+              readonly: true
+      - type: row
+        content:
+        - type: column
+          span: 3
+          content:
+          - type: field
+            name: bounced
+            properties:
+              readonly: true
+        - type: column
+          span: 9
+          content:
+          - type: field
+            name: bounce_reason
+            properties:
+              widget: TextInput
+              readonly: true
+              visible: (Q(bounced=True))
+    - type: tab
+      title: Retry Information
+      anchor: retry_information
+      properties:
+        icon: RefreshCw
+        visible: (Q(send_state__in=['Queued', 'Failed']))
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 4
+          content:
+          - type: field
+            name: retry_count
+            properties:
+              readonly: true
+        - type: column
+          span: 4
+          content:
+          - type: field
+            name: max_retries
+        - type: column
+          span: 4
+          content:
+          - type: field
+            name: next_retry_at
+            properties:
+              readonly: true
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: error_message
+            properties:
+              readonly: true
+              visible: (Q(error_message__isnotnull=True))
+    - type: tab
+      title: Options
+      anchor: options
+      properties:
+        icon: Settings
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: email_layout
+            properties:
+              readonly: true
+          - type: field
+            name: scheduled_at
+            properties:
+              readonly: true
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: tracking_identifier
+            properties:
+              widget: TextInput
+              readonly: true
+- data_type: UiView
+  name: message_queue_search_view
+  identifier: message_queue_search_view
+  type: Search
+  model: Message
+  arch:
+  - type: filter
+    identifier: message_queue_pending
+    description: Pending
+    filter: (Q(send_state='Queued'))
+  - type: filter
+    identifier: message_queue_sent
+    description: Sent
+    filter: (Q(send_state='Sent'))
+  - type: filter
+    identifier: message_queue_failed
+    description: Failed
+    filter: (Q(send_state='Failed'))
+  - type: filter
+    identifier: message_queue_withheld
+    description: Withheld
+    filter: (Q(send_state='Withheld'))
+  - type: filter
+    identifier: message_queue_email
+    description: Email
+    filter: (Q(delivery_channel='Email'))
+  - type: filter
+    identifier: message_queue_sms
+    description: SMS
+    filter: (Q(delivery_channel='SMS'))
+  - type: filter
+    identifier: message_queue_whatsapp
+    description: WhatsApp
+    filter: (Q(delivery_channel='WhatsApp'))
+  - type: filter
+    identifier: message_queue_opened
+    description: Opened
+    filter: (Q(opened_at__isnull=False))
+  - type: filter
+    identifier: message_queue_bounced
+    description: Bounced
+    filter: (Q(bounced=True))
+  - type: group
+    identifier: message_queue_group_channel
+    name: delivery_channel
+    description: Channel
+  - type: group
+    identifier: message_queue_group_state
+    name: send_state
+    description: Status
+  - type: group
+    identifier: message_queue_group_author
+    name: author
+    description: Author

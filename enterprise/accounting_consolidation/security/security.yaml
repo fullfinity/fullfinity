@@ -1,0 +1,190 @@
+- data_type: Group
+  name: User
+  identifier: consolidation_user
+  description: "View consolidation groups and run/read consolidations, worksheets and consolidated statements."
+  category: Consolidation
+- data_type: Group
+  name: Manager
+  identifier: consolidation_manager
+  description: "Everything a consolidation user can do, plus define group structures, entities, ownership, account mapping and lock consolidations."
+  category: Consolidation
+  implied_groups:
+  - - link
+    - consolidation_user
+
+# Consolidation is a deliberate finance assignment — it is NOT implied by core_internal,
+# so an ordinary employee has no consolidation access at all. Admins and accounting
+# managers get the full manager role; a plain consolidation user is granted explicitly.
+- data_type: Group
+  identifier: core_admin
+  description: "Full system administrator."
+  implied_groups:
+  - - link
+    - consolidation_manager
+- data_type: Group
+  identifier: invoicing_admin
+  description: "Accounting administrator."
+  implied_groups:
+  - - link
+    - consolidation_manager
+
+# === ConsolidationGroup ===
+- data_type: ModelAccess
+  name: Consolidation Group Manager Access
+  identifier: consolidation_group_manager_access
+  model: ConsolidationGroup
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: consolidation_manager
+- data_type: ModelAccess
+  name: Consolidation Group User Access
+  identifier: consolidation_group_user_access
+  model: ConsolidationGroup
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: consolidation_user
+
+# === ConsolidationEntity ===
+- data_type: ModelAccess
+  name: Consolidation Entity Manager Access
+  identifier: consolidation_entity_manager_access
+  model: ConsolidationEntity
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: consolidation_manager
+- data_type: ModelAccess
+  name: Consolidation Entity User Access
+  identifier: consolidation_entity_user_access
+  model: ConsolidationEntity
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: consolidation_user
+
+# === ConsolidationAccountMap ===
+- data_type: ModelAccess
+  name: Consolidation Account Map Manager Access
+  identifier: consolidation_account_map_manager_access
+  model: ConsolidationAccountMap
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: consolidation_manager
+- data_type: ModelAccess
+  name: Consolidation Account Map User Access
+  identifier: consolidation_account_map_user_access
+  model: ConsolidationAccountMap
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: consolidation_user
+
+# === ConsolidationRun === (a user can create and compute a consolidation)
+- data_type: ModelAccess
+  name: Consolidation Run Manager Access
+  identifier: consolidation_run_manager_access
+  model: ConsolidationRun
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: consolidation_manager
+- data_type: ModelAccess
+  name: Consolidation Run User Access
+  identifier: consolidation_run_user_access
+  model: ConsolidationRun
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: consolidation_user
+
+# === ConsolidationRate === (a top-side input that changes consolidated figures —
+# creating/editing rates is a manager act; users read them)
+- data_type: ModelAccess
+  name: Consolidation Rate Manager Access
+  identifier: consolidation_rate_manager_access
+  model: ConsolidationRate
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: consolidation_manager
+- data_type: ModelAccess
+  name: Consolidation Rate User Access
+  identifier: consolidation_rate_user_access
+  model: ConsolidationRate
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: consolidation_user
+
+# === ConsolidationAdjustment === (top-side journal entries that change consolidated
+# figures — booking/editing them is a manager act; users read them)
+- data_type: ModelAccess
+  name: Consolidation Adjustment Manager Access
+  identifier: consolidation_adjustment_manager_access
+  model: ConsolidationAdjustment
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: consolidation_manager
+- data_type: ModelAccess
+  name: Consolidation Adjustment User Access
+  identifier: consolidation_adjustment_user_access
+  model: ConsolidationAdjustment
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: consolidation_user
+
+# === ConsolidationLine === (materialised by compute, which runs as the user)
+- data_type: ModelAccess
+  name: Consolidation Line Manager Access
+  identifier: consolidation_line_manager_access
+  model: ConsolidationLine
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: consolidation_manager
+- data_type: ModelAccess
+  name: Consolidation Line User Access
+  identifier: consolidation_line_user_access
+  model: ConsolidationLine
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: consolidation_user
+# A consolidation is built from, and shows, the group's chart of accounts.
+- data_type: ModelAccess
+  name: Account Access (Consolidation Manager)
+  identifier: consolidation_account_read_manager
+  model: Account
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: consolidation_manager
+- data_type: ModelAccess
+  name: Account Access (Consolidation User)
+  identifier: consolidation_account_read_user
+  model: Account
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: consolidation_user

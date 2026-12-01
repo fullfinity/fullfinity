@@ -1,0 +1,37 @@
+# Getting Started onboarding for Expenses — the journey from an empty app to a reimbursed
+# claim: set up a spend category, submit a report, then approve it. Categories are demo-only
+# (not shipped in data/), so on a real install these steps self-tick off genuine records.
+- data_type: OnboardingStep
+  identifier: onboarding_hr_expense_first_category
+  apply_once: true
+  title: Add an expense category
+  description: Set up the kinds of spend you reimburse so each claim is classified.
+  icon: Tags
+  app: hr_expense_root_menu
+  action: hr_expense_category_action
+  sequence: 10
+  check_model: ExpenseCategory
+
+- data_type: OnboardingStep
+  identifier: onboarding_hr_expense_submit_report
+  apply_once: true
+  title: Submit an expense report
+  description: Log a business expense and send the report off for approval.
+  icon: ReceiptText
+  app: hr_expense_root_menu
+  action: hr_expense_report_action
+  sequence: 20
+  check_model: ExpenseReport
+  check_filter: Q(state__in=["Submitted", "Approved", "Posted", "Reimbursed"])
+
+- data_type: OnboardingStep
+  identifier: onboarding_hr_expense_approve_report
+  apply_once: true
+  title: Approve an expense report
+  description: Review a submitted claim and approve it so it can post and be reimbursed.
+  icon: BadgeCheck
+  app: hr_expense_root_menu
+  action: hr_expense_report_action
+  sequence: 30
+  check_model: ExpenseReport
+  check_filter: Q(state__in=["Approved", "Posted", "Reimbursed"])

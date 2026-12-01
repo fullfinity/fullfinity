@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """
 Payment Webhook Controller
 
@@ -9,7 +10,7 @@ import logging
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
-from fullfinity.engine.base import env_ctx, get_model
+from fullfinity.engine.base import as_company, elevate_ctx, env_ctx, get_model, savepoint
 from fullfinity.engine.controller import Controller, route
 from fullfinity.engine.exceptions import MissingError
 
@@ -44,6 +45,10 @@ class PaymentWebhookController(Controller):
             - PayPal: Paypal-Transmission-Sig
             - Razorpay: X-Razorpay-Signature
         """
+        # External gateway webhook: no user (auth="none"), authenticated by the
+        # provider's signature (verified per-integration below). Run as system so the
+        # ACL-gated PaymentTransaction lookup/update succeed. Scoped to this request.
+        elevate_ctx.set(True)
         env = env_ctx.get()
         Integration = get_model("Integration")
 
@@ -66,15 +71,19 @@ class PaymentWebhookController(Controller):
             or ""
         )
 
-        # Verify signature (integration-specific implementation)
-        try:
-            is_valid = await integration.verify_webhook_signature(body, signature, headers=dict(request.headers))
-            if not is_valid:
-                logger.warning(f"Invalid webhook signature for integration {integration_id}")
-                return JSONResponse({"error": "Invalid signature"}, status_code=401)
-        except NotImplementedError:
-            # Integration doesn't implement verification - log warning but continue
-            logger.warning(f"Integration {integration_id} has no signature verification")
+        # Verify the signature — per company. The signing secret is `company_scoped` (each
+        # company plugs in its own gateway account against the one shared Integration record)
+        # and this request arrives with no company in force, so a plain read resolved only the
+        # company-less slot: every company's genuine webhook was refused unless its secret
+        # happened to be stored with no company at all. Each company that has the integration
+        # enabled is tried; the event is then applied under the company whose secret verified
+        # AND that holds the transaction, so the gateway re-read and the Payment it books use
+        # that company's credentials and books.
+        companies = await self._verifying_companies(
+            integration_id, body, signature, dict(request.headers))
+        if not companies:
+            logger.warning(f"Invalid or unverifiable webhook signature for integration {integration_id}")
+            return JSONResponse({"error": "Invalid signature"}, status_code=401)
 
         # Parse payload (JSON or form-encoded)
         try:
@@ -103,40 +112,102 @@ class PaymentWebhookController(Controller):
 
         logger.info(f"Webhook received: integration={integration_id}, event={event_type}")
 
-        # Process the webhook (integration-specific implementation)
+        # Process the webhook (integration-specific implementation).
+        #
+        # A failure answers 500 — and leaves NOTHING behind. It used to answer 200 with an
+        # error body, so the gateway never retried: money it had captured was never recorded
+        # and the invoice stayed unpaid, with only a log line. Answering 5xx alone is not
+        # enough, because a route that returns normally COMMITS its transaction, and
+        # process_gateway_response saves the new state before it books the Payment — so the
+        # retry would find "already Captured" and skip the booking for good. The savepoint
+        # undoes the failed attempt, so the retry starts from the same state the first one did.
+        # (Replaying a success is already safe: the Payment is guarded per transaction.)
         try:
-            result = await integration.process_webhook(event_type, payload)
-
-            # Find the transaction
-            gateway_ref = result.get("transaction_reference")
-            if not gateway_ref:
-                # Try common patterns to extract reference
-                gateway_ref = self._extract_gateway_reference(payload)
-
-            if gateway_ref:
-                PaymentTransaction = get_model("PaymentTransaction")
-                transaction = await PaymentTransaction.find_by_gateway_reference(gateway_ref, integration_id)
-
-                if transaction:
-                    await transaction.process_gateway_response(
-                        status=result.get("status", "pending"),
-                        gateway_reference=gateway_ref,
-                        gateway_status=result.get("gateway_status"),
-                        error_message=result.get("error_message"),
-                        payment_method_type=result.get("payment_method_type"),
-                        payment_method_details=result.get("payment_method_details"),
-                        raw_response=payload,
-                    )
-                    logger.info(f"Transaction {transaction.reference} updated to {result.get('status')}")
-                else:
-                    logger.warning(f"No transaction found for gateway reference: {gateway_ref}")
-
+            for company_id in companies:
+                async with savepoint():
+                    with as_company(company_id):
+                        scoped = await Integration.filter(id=integration_id).bypass_cache().first()
+                        applied = await self._apply_webhook(scoped, integration_id, event_type, payload)
+                if applied:
+                    break
             return JSONResponse({"status": "ok"})
-
         except Exception as e:
             logger.error(f"Webhook processing error: {e}", exc_info=True)
-            # Return 200 anyway to prevent retries for permanent failures
-            return JSONResponse({"status": "error", "message": str(e)})
+            return JSONResponse({"status": "error", "message": "Processing failed; please retry."},
+                                status_code=500)
+
+    async def _verifying_companies(self, integration_id, body, signature, headers):
+        """Every company (in order: the one in force first, then by id) for which this event
+        verifies against its own settings. Empty means refused.
+
+        Fails closed: `False` and `NotImplementedError` (no verification) both mean refused.
+        A company-less secret is inherited by every company, so it verifies for all of them —
+        which is why the caller then looks for the transaction company by company.
+        """
+        env = env_ctx.get()
+        Integration = get_model("Integration")
+        company_ids = [env.company_id] if env.company_id else []
+        company_ids += [
+            c.id for c in await get_model("Company").filter(active=True).order_by("id ASC").all()
+            if c.id != env.company_id
+        ]
+        verified = []
+        for company_id in company_ids or [None]:
+            with as_company(company_id):
+                scoped = await Integration.filter(id=integration_id).bypass_cache().first()
+                if not scoped or not scoped.enabled:
+                    continue
+                try:
+                    ok = await scoped.verify_webhook_signature(body, signature, headers=headers)
+                except NotImplementedError:
+                    ok = False
+            if ok:
+                verified.append(company_id)
+        return verified
+
+    async def _apply_webhook(self, integration, integration_id, event_type, payload):
+        """Map the event and apply it to its transaction. An event the integration does not
+        handle, or one for a transaction we do not hold, is acknowledged (200): retrying it
+        cannot change the answer.
+
+        Returns whether the event was settled for this company — False only when it names a
+        transaction this company does not hold, so the caller tries the next verified one."""
+        result = await integration.process_webhook(event_type, payload)
+
+        # Find the transaction
+        gateway_ref = result.get("transaction_reference")
+        if not gateway_ref:
+            # Try common patterns to extract reference
+            gateway_ref = self._extract_gateway_reference(payload)
+
+        if gateway_ref:
+            PaymentTransaction = get_model("PaymentTransaction")
+            transaction = await PaymentTransaction.find_by_gateway_reference(gateway_ref, integration_id)
+
+            if transaction:
+                await transaction.process_gateway_response(
+                    status=result.get("status", "pending"),
+                    gateway_reference=gateway_ref,
+                    gateway_status=result.get("gateway_status"),
+                    error_message=result.get("error_message"),
+                    payment_method_type=result.get("payment_method_type"),
+                    payment_method_details=result.get("payment_method_details"),
+                    raw_response=payload,
+                    # ACH settlement-return codes (R01, R02, …), when the provider
+                    # maps a return event.
+                    return_code=result.get("return_code"),
+                    return_reason=result.get("return_reason"),
+                    # Processor fee (on a capture) / chargeback dispute fee (on a
+                    # dispute) reported by the gateway → booked as expense.
+                    fees=result.get("fees"),
+                    dispute_fee=result.get("dispute_fee"),
+                )
+                logger.info(f"Transaction {transaction.reference} updated to {result.get('status')}")
+                return True
+            logger.info(f"No transaction for gateway reference {gateway_ref} in company {env_ctx.get().company_id}")
+            return False
+
+        return True
 
     def _extract_gateway_reference(self, payload: dict) -> str:
         """Extract gateway reference from webhook payload using common patterns."""

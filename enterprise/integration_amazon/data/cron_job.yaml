@@ -1,0 +1,24 @@
+# The generic "sync every enabled integration" job, seeded by every integration module by the
+# same identifier (idempotent). Amazon no longer rides it — see cron_amazon_sync below — but
+# keeps seeding it so removing this record from one module never takes it from the others.
+- data_type: CronJob
+  identifier: cron_integration
+  name: Sync All Integrations
+  model: Integration
+  method: cron_sync_all
+  frequency: 10
+  frequency_unit: Minutes
+# Amazon's own sync job: import orders + push stock for EVERY company with Amazon enabled
+# (`sync_amazon` loops the companies itself, each under `as_company` and its own savepoint).
+# Not the shared "Sync All Integrations" sweep: that one reads the company_scoped `enabled`
+# flag in the scheduler's own company only, so a company other than that one never synced.
+# SP-API has no push webhooks for these flows, so polling on this schedule is the delivery
+# mechanism.
+- data_type: CronJob
+  identifier: cron_amazon_sync
+  name: Sync Amazon
+  model: Integration
+  method: sync_amazon
+  frequency: 10
+  frequency_unit: Minutes
+  active: true

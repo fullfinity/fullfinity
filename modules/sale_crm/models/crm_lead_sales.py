@@ -1,5 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
-from fullfinity.engine.context import env_ctx
 from fullfinity.engine.exceptions import UserError
 
 
@@ -13,13 +13,13 @@ class CrmLeadSales(Model):
 
     sale_order_count = Integer(
         description="Orders Count",
-        calculate="compute_sale_order_count",
+        aggregate=Count("sale_orders"),
         store=False,
     )
 
     sale_order_total = Monetary(
         description="Total Sales",
-        calculate="compute_sale_order_total",
+        aggregate=Sum("sale_orders__total", filter=Q(state__in=["Confirmed", "Done"])),
         store=False,
         currency_field="company_currency",
     )
@@ -38,54 +38,48 @@ class CrmLeadSales(Model):
     # COMPUTED FIELDS
     # =========================================================================
 
-    @Model.calculate()
-    async def compute_sale_order_count(self):
-        """Count related sales orders."""
-        for record in self:
-            env = env_ctx.get()
-            SaleOrder = get_model("SaleOrder")
-
-            count = await SaleOrder.filter(opportunity=record.id).count()
-            record.sale_order_count = count
-
-    @Model.calculate()
-    async def compute_sale_order_total(self):
-        """Calculate total value of related sales orders."""
-        for record in self:
-            env = env_ctx.get()
-            SaleOrder = get_model("SaleOrder")
-
-            orders = await SaleOrder.filter(
-                opportunity=record.id,
-                state__in=["Confirmed", "Done"],
-            ).all()
-
-            total = sum(order.total or 0.0 for order in orders)
-            record.sale_order_total = total
-
     # =========================================================================
     # ACTIONS
     # =========================================================================
 
     async def action_create_quotation(self):
-        """Create a quotation from this opportunity."""
+        """Create a quotation from this opportunity.
+
+        When the opportunity has no linked customer yet (the "new customer" case,
+        where the customer lives only in the free-text company_name/contact_name/…
+        fields), open a wizard to create or pick the Contact first — prefilled from
+        those fields — instead of failing on the quotation's required `contact`.
+        """
         if self.type != "Opportunity":
             raise UserError("Can only create quotations from opportunities.")
 
-        env = env_ctx.get()
+        await self.fetch_related("contact")
+        if not self.contact:
+            return {
+                "type": "wizard",
+                "model": "QuotationCustomerWizard",
+                "title": "New Customer",
+                "ctx": {
+                    "active_model": "CrmLead",
+                    "active_id": self.id,
+                    "active_ids": [self.id],
+                },
+            }
+
+        return await self._create_quotation_order()
+
+    async def _create_quotation_order(self):
+        """Build the quotation for this opportunity (customer already resolved)."""
         SaleOrder = get_model("SaleOrder")
 
         await self.fetch_related("contact", "user", "team", "company")
 
-        # Find default pricelist for the company
-        pricelist = await SaleOrder.get_default_pricelist()
-
-        # Create the quotation - create() always returns RecordList
+        # Pricelist, payment terms and tax rule follow the customer on the order itself,
+        # so a quote from an opportunity carries the same terms as one keyed by hand.
         order_vals = dict(
             state="Quote",
-            contact=self.contact.id if self.contact else None,
+            contact=self.contact.id,
             opportunity=self.id,
-            pricelist=pricelist.id if pricelist else None,
         )
         # Only include optional FK fields when non-None (passing None overrides required defaults)
         if self.company:
@@ -103,21 +97,29 @@ class CrmLeadSales(Model):
         )
 
     async def action_view_sale_orders(self):
-        """View all sales orders for this opportunity."""
+        """View this opportunity's quotations/orders (the count on the smart button).
+
+        Targets the Quotes action, NOT the Orders action: `sale_order_count` counts
+        every linked SaleOrder regardless of state, but `sale_order_action` hard-filters
+        to Confirmed/Done — so freshly-created quotations (Quote/Sent) would show "no
+        records" even while the button reads "2 Quotations". The Quotes action has no
+        state filter, so it lists exactly what the count counts.
+        """
+        return await get_action(
+            identifier="sale_quote_action",
+            global_filter=f"Q(opportunity__eq={self.id})",
+        )
+
+    async def action_view_sale_order_total(self):
+        """View the confirmed orders behind the Total Sales figure.
+
+        `sale_order_total` sums only Confirmed/Done orders, so it drills to the Orders
+        action — whose own filter is exactly those two states — while the count beside
+        it drills to Quotes. Pointing both stat buttons at the same unfiltered list left
+        the money figure landing on a page of draft quotations that does not add up to
+        it, and gave no way at all to reach the orders it was totalling.
+        """
         return await get_action(
             identifier="sale_order_action",
             global_filter=f"Q(opportunity__eq={self.id})",
         )
-
-    async def action_mark_won(self):
-        """Mark the opportunity as won (called when order is confirmed)."""
-        # Update stage to Won stage if available
-        env = env_ctx.get()
-        CrmStage = get_model("CrmStage")
-
-        won_stage = await CrmStage.filter(is_won=True).first()
-        if won_stage:
-            await self.update(stage=won_stage.id)
-
-        # Update probability to 100% (probability field exists on CrmLead)
-        await self.update(probability=100)

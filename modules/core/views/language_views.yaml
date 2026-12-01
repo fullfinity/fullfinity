@@ -11,70 +11,102 @@
       properties:
         widget: Text
     - type: field
+      name: native_name
+      properties:
+        widget: Text
+    - type: field
       name: code
       properties:
         widget: Text
+    # The stored values are the HTML `dir` tokens; the reader gets words.
     - type: field
       name: direction
       properties:
         widget: Badge
+        labels:
+          ltr: Left to right
+          rtl: Right to left
     - type: field
       name: active
       properties:
         widget: Switch
+  # Reloading is the answer to "I regenerated the catalogs, why is the app still English?".
+  # Enabling a language loads them, so the only way to re-sync used to be to disable and
+  # re-enable — which reads as a destructive act for what is a refresh.
+  - type: actionButton
+    anchor: language_reload_translations
+    properties:
+      method: action_load_translations
+      label: Reload Translations
+      icon: RefreshCw
+      # Reloading rewrites the translation catalogue, which only a system administrator
+      # may write; every app manager reaches this screen through the settings form.
+      groups: [core_admin]
 - data_type: UiView
   name: language_form_view
   identifier: language_form_view
   type: Form
   model: Language
   arch:
-  - type: action_buttons
-    content:
-    - type: button
-      name: action_load_translations
-      label: Load Translations
-      properties:
-        color: blue
-        visible: (Q(active=True) & Q(code__neq='en'))
+  # `actionButton` at the arch ROOT. This was `type: action_buttons` wrapping a
+  # `type: button` — neither is a registered node type, and an unknown type renders nothing
+  # at all: no error at load, none at composition, none in the console. The button has never
+  # appeared on this form.
+  - type: actionButton
+    anchor: language_load_translations
+    properties:
+      method: action_load_translations
+      label: Reload Translations
+      icon: RefreshCw
+      # Reloading rewrites the translation catalogue, which only a system administrator
+      # may write; every app manager reaches this screen through the settings form.
+      groups: [core_admin]
+      visible: (Q(active=True) & Q(code__neq='en'))
   - type: statusbar
     name: active
     properties:
-      widget: Badge
-      variant: dot
       colors:
         'true': green
         'false': red
   - type: row
     content:
     - type: column
-      span: 8
+      span: 6
       content:
       - type: field
         name: name
         properties:
-          widget: TextInput
           size: lg
           label: Language Name
+      - type: field
+        name: native_name
+        properties:
+          placeholder: e.g., Deutsch, العربية, 日本語
   - type: row
     content:
     - type: column
       span: 6
       title: Display Settings
+      anchor: display_settings
       content:
       - type: field
         name: code
         properties:
-          widget: TextInput
           placeholder: e.g., es, fr, de
-          label: Code
       - type: field
         name: direction
         properties:
-          widget: SelectCombo
           label: Text Direction
+          widget: SegmentedControl
+          choices:
+          - value: ltr
+            label: Left to right
+          - value: rtl
+            label: Right to left
     - type: column
       span: 6
       title: Locale Formats
+      anchor: locale_formats
       content:
       - type: row
         content:
@@ -84,7 +116,6 @@
           - type: field
             name: date_format
             properties:
-              widget: TextInput
               label: Date Format
         - type: column
           span: 6
@@ -92,7 +123,6 @@
           - type: field
             name: time_format
             properties:
-              widget: TextInput
               label: Time Format
       - type: row
         content:
@@ -102,7 +132,6 @@
           - type: field
             name: decimal_separator
             properties:
-              widget: TextInput
               label: Decimal Separator
         - type: column
           span: 6
@@ -110,14 +139,25 @@
           - type: field
             name: thousands_separator
             properties:
-              widget: TextInput
               label: Thousands Separator
+      - type: row
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: grouping
+            properties:
+              label: Digit Grouping
+              placeholder: '3, or 3;2 for lakh/crore'
 - data_type: WindowAction
+  depends: search_views
   name: Languages
   identifier: language_action
+  search_view: language_search_view
   model: Language
-  default_view: language_list_view
   modes: List, Form
   views:
-  - language_list_view
-  - language_form_view
+  - - set
+    - - language_list_view
+      - language_form_view

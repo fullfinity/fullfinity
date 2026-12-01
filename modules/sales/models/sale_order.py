@@ -1,8 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 from fullfinity.engine.context import env_ctx
 from fullfinity.engine.exceptions import UserError
-from fullfinity.engine.utils import round_float
-from datetime import date, timedelta
+from fullfinity.engine.utils import compare, money_is_zero, round_float
+from datetime import timedelta
 import logging
 
 logger = logging.getLogger(__name__)
@@ -10,26 +11,81 @@ logger = logging.getLogger(__name__)
 
 class SaleOrder(Model):
     _verbose_name = "Sales Order"
+    # An order number is unique WITHIN its company, not across the group. Each company
+    # numbers its own documents, so two companies may both hold SO-2026-00001 — a global
+    # constraint said otherwise and forced every company to share one counter.
+    #
+    # Anything that finds records BY this number must scope to the company too; the
+    # number alone no longer identifies one order (see the `origin`/`source_document`
+    # lookups in sale_mrp and invoicing).
+    _unique_together = [("company", "name")]
+    # Numbered within the COMPANY, so each company counts its own orders from one and two
+    # companies may both hold SO-2026-00001. The number is derived from the orders that
+    # exist rather than from a stored counter, so an order arriving by import or API with
+    # its own number simply moves the series on instead of leaving a counter behind.
+    _numbering = {
+        "name": {
+            "when": "create",
+            "sequence": "sale_order_sequence",
+            "date": "date",
+        },
+    }
     _name_field = "name"
     _collaborate = True
     _track = True
-    _collaborate_contact = ["contact"]
+    _follow_fields = ["user", "contact"]  # the salesperson and the customer follow the order
     _order_by = ["date DESC", "name DESC"]
     _global_search = True
 
-    # Controlled edits when confirmed/locked
-    _controlled_edits = {
-        "exclusions": ["terms_conditions", "note", "state"],
-        "condition": "Q(state__in=['Confirmed', 'Done', 'Cancelled'])",
-    }
+    # Controlled edits when confirmed/locked.
+    #
+    # The two addresses stay editable after confirmation for as long as they still decide
+    # something: "ship it to the other warehouse" and "bill it to head office" are ordinary
+    # requests on a live order, and freezing them left re-keying the whole order as the only
+    # way out. Once nothing is left to ship (or bill), the order's address is a record of
+    # where the goods (or the invoices) went, and changing it would make the order name an
+    # address nothing was ever sent to. Each address therefore has its own rule granting
+    # that one exemption while it is still open. Exemptions of matching rules add up, so
+    # `sale_confirmed` freezes the order and the address rules re-open one field each.
+    # A delivery-address change follows the goods — the bridge pushes it onto every
+    # picking that hasn't gone yet, and narrows `sale_delivery_address_open` to "something
+    # is still to deliver" (see SaleOrderInventory in sale_inventory).
+    _controlled_edits = [
+        {
+            "rows": False,
+            "id": "sale_confirmed",
+            "exclusions": ["terms_conditions", "state", "lines"],
+            "condition": "Q(state__in=['Confirmed', 'Done', 'Cancelled'])",
+        },
+        {
+            "rows": False,
+            "id": "sale_delivery_address_open",
+            "exclusions": ["delivery_address"],
+            "condition": "Q(state='Confirmed')",
+        },
+        {
+            "rows": False,
+            # Fully Invoiced only: "Nothing to Invoice" on a confirmed order is an order
+            # whose invoicing has not started (invoice-on-delivery, nothing shipped yet).
+            "id": "sale_invoice_address_open",
+            "exclusions": ["invoice_address"],
+            "condition": "Q(state='Confirmed') & Q(invoice_status__in=['To Invoice', 'Nothing to Invoice'])",
+        },
+    ]
 
     # === Identity Fields ===
+    # Unique: this is the document's identity. Nothing refused a second row carrying
+    # the same number, so a concurrency bug in the generator went unnoticed until two
+    # orders turned up as SO-2026-00022. The number is assigned in create(), so the
+    # "Draft" placeholder is never what lands in the column.
     name = Char(
         max_length=50,
         description="Order Number",
         required=True,
-        default="Draft",
         clone=False,
+        # Unique per COMPANY, not globally — see `_unique_together`. `create()` replaces
+        # the "Draft" placeholder with the sequence number before the row is written, so
+        # the column only ever holds real numbers and the constraint holds.
     )
 
     # === State Machine ===
@@ -44,19 +100,23 @@ class SaleOrder(Model):
     date = Date(
         description="Order Date",
         required=True,
-        default=lambda self: date.today(),
+        default=lambda self: company_today(),
     )
     validity_date = Date(
         description="Expiration",
         required=True,
-        default=lambda self: date.today() + timedelta(days=30),
         hint="Quote expires after this date",
+        # The quote template's validity window, else thirty days — see
+        # `compute_from_quote_template`.
+        calculate="compute_from_quote_template",
+        store=True,
+        readonly=False,
     )
     commitment_date = Date(
         description="Commitment Date",
         hint="Promised delivery date to customer",
         required=True,
-        default=lambda self: date.today(),
+        default=lambda self: company_today(),
     )
 
     # === Contact & Addresses ===
@@ -66,28 +126,39 @@ class SaleOrder(Model):
         required=True,
         description="Customer",
         on_delete="RESTRICT",
+        # Who the document is raised for: a company, or a person — including one who
+        # works at a company. Addresses need no exclusion here: a place is never flagged
+        # as a customer (Contact._mirror_commercial_flags_from_company skips them), which
+        # is the one rule every customer picker in the product narrows on.
+        filter="Q(is_customer=True) & Q(entity_type__neq='Address')",
+        searchable=True,
     )
     contact_address = Text(
         description="Customer Address",
         related_field="contact__formatted_address",
         store=False,
     )
-    different_address = Boolean(
-        description="Use Different Addresses",
-        default=False,
-        hint="Enable to set separate invoice and delivery addresses",
-    )
+    # Both follow the customer (`compute_addresses`) on every way an order is made — the
+    # form, demo/import, the portal, the shop checkout, the API — independent of the
+    # "Separate Invoice & Delivery Addresses" setting, which only controls whether the fields
+    # are SHOWN, never whether they are stored.
     invoice_address = ManyToOne(
         "Contact",
         related_name="sale_orders_invoice",
         description="Invoice Address",
         on_delete="SET NULL",
+        calculate="compute_addresses",
+        store=True,
+        readonly=False,
     )
     delivery_address = ManyToOne(
         "Contact",
         related_name="sale_orders_delivery",
         description="Delivery Address",
         on_delete="SET NULL",
+        calculate="compute_addresses",
+        store=True,
+        readonly=False,
     )
 
     # === Pricing ===
@@ -97,7 +168,12 @@ class SaleOrder(Model):
         description="Pricelist",
         required=True,
         on_delete="RESTRICT",
-        default=lambda self: self.get_default_pricelist(),
+        # The customer's negotiated list, else the company's default — on EVERY way an
+        # order is made (form, CRM, contact, shop, import, API), and still the user's to
+        # change. Payment terms and tax rule below follow the customer the same way.
+        calculate="compute_pricelist",
+        store=True,
+        readonly=False,
     )
     currency = ManyToOne(
         "Currency",
@@ -114,28 +190,32 @@ class SaleOrder(Model):
         related_name="sale_orders",
         description="Payment Terms",
         on_delete="SET NULL",
+        calculate="compute_payment_terms",
+        store=True,
+        readonly=False,
     )
     invoice_policy = Selection(
         choices=["Ordered Quantities", "Delivered Quantities"],
         max_length=50,
-        default="Ordered Quantities",
+        required=True,
+        default=lambda self: self._default_invoice_policy(),
         description="Invoice Policy",
-        hint="Invoice on order confirmation or after delivery",
+        hint="Invoice on order confirmation or after delivery. A product with its own invoicing policy overrides this for its lines.",
     )
     tax_rule = ManyToOne(
         "TaxRule",
         related_name="sale_orders",
         description="Tax Rule",
         on_delete="SET NULL",
+        calculate="compute_tax_rule",
+        store=True,
+        readonly=False,
     )
 
     # === Delivery ===
-    shipping_method = ManyToOne(
-        "ShippingMethod",
-        related_name="sale_orders",
-        description="Shipping Method",
-        on_delete="SET NULL",
-    )
+    # Shipping methods live in the optional `shipping` module; the
+    # `shipping_method` link and Add Shipping action are added by the
+    # `sale_shipping` bridge when that feature is enabled.
     incoterm = ManyToOne(
         "Incoterm",
         related_name="sale_orders",
@@ -144,19 +224,23 @@ class SaleOrder(Model):
     )
 
     # === Sales Team ===
+    # The customer's account owner, else whoever raised the order — see `compute_user`.
     user = ManyToOne(
         "User",
         related_name="sale_orders",
         description="Salesperson",
         on_delete="SET NULL",
         required=True,
-        default=lambda self: get_current_user(self),
+        filter="Q(groups__identifier='core_internal')",
+        calculate="compute_user",
+        store=True,
+        readonly=False,
     )
 
     # === Source Tracking ===
     origin = Char(
         max_length=255,
-        description="Source Document",
+        description="Source",
         hint="Reference to originating document",
     )
 
@@ -175,6 +259,22 @@ class SaleOrder(Model):
         "SaleOrderLine",
         related_name="order",
         description="Order Lines",
+        # Composition: the only relation on this model a duplicate should carry over.
+        # Everything else hanging off a SaleOrder (subscriptions, projects, manufacturing
+        # and purchase orders, registrations, returns) is an independent document that
+        # merely references the order and must never be duplicated with it.
+        clone=True,
+    )
+
+    # === Quote Template ===
+    # Gated behind the `enable_quote_templates` setting (Sales Setup). Selecting a
+    # template on a draft quotation populates its lines, terms and validity.
+    quote_template = ManyToOne(
+        "SaleQuoteTemplate",
+        related_name="sale_orders",
+        description="Quote Template",
+        on_delete="SET NULL",
+        hint="Start this quotation from a pre-configured template",
     )
 
     # === Totals (Computed) ===
@@ -202,19 +302,68 @@ class SaleOrder(Model):
         store=True,
         currency_field="currency",
     )
+    # Cost and margin are seen by the Costs & Margins group only (Sales managers hold it):
+    # a margin beside a price IS the cost, so the three are restricted together.
+    total_cost = Monetary(
+        description="Total Cost",
+        calculate="compute_totals",
+        store=True,
+        currency_field="currency",
+        hint="Sum of line costs (unit cost × quantity).",
+        groups=["invoicing_costs_margins"],
+    )
+    margin = Monetary(
+        description="Margin",
+        calculate="compute_totals",
+        store=True,
+        currency_field="currency",
+        hint="Untaxed revenue after all discounts, minus total cost.",
+        groups=["invoicing_costs_margins"],
+    )
+    margin_percent = Float(
+        description="Margin %",
+        default=0.0,
+        calculate="compute_totals",
+        store=True,
+        hint="Margin as a percentage of untaxed revenue.",
+        groups=["invoicing_costs_margins"],
+    )
+    tax_breakdown = JSON(
+        description="Tax Breakdown",
+        calculate="compute_tax_breakdown",
+        store=False,
+        hint="JSON array of taxes grouped by tax name (e.g. CGST/SGST split)",
+    )
 
     # === Progress Tracking (Computed) ===
     invoice_status = Selection(
         choices=["Nothing to Invoice", "To Invoice", "Fully Invoiced"],
         description="Invoice Status",
         calculate="compute_invoice_status",
+        track=True,
         store=True,
         clone=False,
     )
+    # A quote past its Expiration date can no longer be accepted ONLINE: the customer
+    # portal withdraws Accept & Sign for it (the signing route refuses what the view does
+    # not offer). Staff may still confirm it — honouring an expired quote is a business
+    # decision, not an error. Not stored: it moves with the calendar, not with a write.
+    is_expired = Boolean(
+        description="Expired",
+        calculate="compute_is_expired",
+        store=False,
+        hint="The quote's Expiration date has passed, so the customer can no longer accept it online.",
+    )
+
     # === Related Documents (Computed) ===
     invoices_count = Integer(
         description="Invoices Count",
         calculate="compute_invoices_count",
+        store=False,
+    )
+    returns_count = Integer(
+        description="Returns Count",
+        aggregate=Count("returns"),
         store=False,
     )
     down_payment_total = Monetary(
@@ -223,13 +372,6 @@ class SaleOrder(Model):
         calculate="compute_down_payment_total",
         store=False,
         currency_field="currency",
-    )
-
-    # === Online Payment ===
-    can_pay_online = Boolean(
-        description="Can Pay Online",
-        calculate="compute_can_pay_online",
-        store=False,
     )
 
     # === Address Formatting (for Portal) ===
@@ -257,28 +399,32 @@ class SaleOrder(Model):
     @Model.calculate("invoice_address", "invoice_address__parent")
     async def compute_invoice_address_display_name(self):
         for record in self:
-            await record.fetch_related("invoice_address", "invoice_address__parent")
             if record.invoice_address:
                 if record.invoice_address.parent:
                     record.invoice_address_display_name = record.invoice_address.parent.name
                 else:
                     record.invoice_address_display_name = record.invoice_address.name
+            else:
+                record.invoice_address_display_name = ""
 
     @Model.calculate("delivery_address", "delivery_address__parent")
     async def compute_delivery_address_display_name(self):
         for record in self:
-            await record.fetch_related("delivery_address", "delivery_address__parent")
             if record.delivery_address:
                 if record.delivery_address.parent:
                     record.delivery_address_display_name = record.delivery_address.parent.name
                 else:
                     record.delivery_address_display_name = record.delivery_address.name
+            else:
+                record.delivery_address_display_name = ""
 
     # === Content ===
-    note = Text(description="Internal Notes")
     terms_conditions = Text(
         description="Terms & Conditions",
         hint="Displayed on printed quote/order",
+        calculate="compute_from_quote_template",
+        store=True,
+        readonly=False,
     )
 
     # === Customer Signature ===
@@ -307,142 +453,282 @@ class SaleOrder(Model):
         default=0.0,
     )
 
-    # === Coupon (Unified Promo Codes + Gift Cards) ===
-    coupon_code_input = Char(
-        max_length=50,
-        description="Enter Coupon Code",
-        store=False,
-        hint="Enter a coupon or gift card code",
-    )
-
-    # Discount coupon (reduces order total)
-    discount_coupon = ManyToOne(
-        "Coupon",
-        related_name="discount_orders",
-        description="Discount Coupon",
-        on_delete="SET NULL",
-        hint="Applied discount coupon",
-    )
-    coupon_discount = Monetary(
-        description="Coupon Discount",
-        calculate="compute_coupon_discount",
-        store=True,
-        currency_field="currency",
-    )
-
-    # Gift card coupons (payment method)
-    applied_coupons = OneToMany(
-        "SaleOrderCoupon",
-        related_name="order",
-        description="Gift Cards Applied",
-    )
-    gift_card_amount = Monetary(
-        description="Gift Card Amount",
-        calculate="compute_gift_card_amount",
-        store=True,
-        currency_field="currency",
-    )
-    amount_due = Monetary(
-        description="Amount Due",
-        calculate="compute_amount_due",
-        store=True,
-        currency_field="currency",
-        hint="Total minus gift cards applied",
-    )
-
-    # Generated coupons (gift cards sold on this order)
-    generated_coupons = OneToMany(
-        "Coupon",
-        related_name="source_order",
-        description="Generated Gift Cards",
-    )
+    # === Promotions seam ===
+    # Coupons, gift cards and loyalty live in the optional `promotions` module,
+    # which adds the discount/gift-card fields onto SaleOrder via __inherit__ and
+    # feeds them in through `get_additional_discounts()` / `_on_order_confirmed()`.
 
     # =========================================================================
-    # CREATE OVERRIDE
+    # UPDATE OVERRIDE
     # =========================================================================
 
-    async def create(cls, records):
-        """Override create to generate sequence number and set defaults."""
-        env = env_ctx.get()
-        Sequence = get_model("Sequence")
+    async def update(cls, records, **vals):
+        """Carry the order's lines onto a new pricelist.
+
+        The form's `on_pricelist_change` effect already reprices what the user is looking
+        at, but the form is one of several ways the field moves: the API and importers
+        write it directly, a change of customer swaps in their negotiated list, and
+        ecommerce switches a cart mid-shop. A price that only follows on one of those paths
+        is worse than one that never follows, so the reprice lives here too — this is the
+        one place every write passes through.
+
+        Only for orders whose pricelist genuinely MOVES — re-submitting the same one, which
+        the form does on every save, changes nothing and must not silently re-fetch prices a
+        salesperson has since overridden by hand.
+
+        It runs AFTER the write, so every input pricing depends on — the pricelist, the date
+        a rule is valid on, the customer a rule is keyed to, and the line edits in this same
+        save — is already the value being saved rather than the one being replaced.
+        """
+        # Compared before and after, never "is it in vals": both follow the customer as
+        # editable computes, and a compute that moves because its input moved (a new
+        # customer bringing their own list and rule) is written inside this very update
+        # without ever being one of its vals. Keyed on vals, a customer change repriced and
+        # retaxed nothing.
+        before = {r.id: r.pricelist_id for r in records}
+        rule_before = {r.id: r.tax_rule_id for r in records}
+
+        result = await super().update(records, **vals)
+
+        # The tax rule: a new customer's rule (or one picked by hand) is what every line
+        # charges from now on — see TaxRule.line_taxes.
+        TaxRule = get_model("TaxRule")
+        for record in records:
+            if record.tax_rule_id == rule_before.get(record.id):
+                continue
+            await record.fetch_related("lines", "tax_rule")
+            await TaxRule.rederive_line_taxes(
+                record.lines or [], "Sale", record.tax_rule,
+                variant_of=lambda line: line.product_variant_id,
+            )
 
         for record in records:
-            # Generate sequence number if name is not provided or is "Draft"
-            if not record.get("name") or record.get("name") == "Draft":
-                record_date = record.get("date") or date.today()
-                if isinstance(record_date, str):
-                    record_date = date.fromisoformat(record_date)
+            if record.pricelist_id == before.get(record.id):
+                continue
+            # A cart being repriced by the storefront's currency switcher degrades on a
+            # missing exchange rate instead of raising — the same posture every other
+            # shop surface takes, and set by the one caller that is a public page.
+            strict = not record.ctx.get("storefront_pricing")
+            for line, unit_price, list_price in await record.repriced_lines(
+                required_rate=strict
+            ):
+                await line.update(unit_price=unit_price, price_unit_original=list_price)
+        return result
 
-                record["name"] = await Sequence.get_next("sale_order_sequence", record_date)
+    async def _default_invoice_policy(cls):
+        """Configured invoice policy for the user's company, defaulting to Ordered.
 
-            # Apply default pricelist if not provided (async default can't be resolved by ORM)
-            if not record.get("pricelist"):
-                default_pricelist = await cls.get_default_pricelist()
-                if default_pricelist:
-                    record["pricelist"] = default_pricelist.id
-
-            # Apply default invoice policy from configuration if not provided
-            if not record.get("invoice_policy"):
-                Configuration = get_model("Configuration")
-                company_id = env.default_company_id
-                policy = await Configuration.get_config("sale_invoice_policy", company_id)
-                if policy:
-                    record["invoice_policy"] = policy
-
-        return await super().create(records)
+        A class method so a sale line with no order yet (a new line on the form) can ask the
+        same question — see SaleOrderLine.invoice_policy."""
+        env = env_ctx.get()
+        Configuration = get_model("Configuration")
+        return await Configuration.get_config("sale_invoice_policy", env.default_company_id) or "Ordered Quantities"
 
     # =========================================================================
     # DEFAULTS
     # =========================================================================
 
-    async def get_default_pricelist(cls):
-        """Get default pricelist for the user's company, including global (no-company) pricelists."""
+    async def get_default_pricelist(cls, contact=None):
+        """Default pricelist for the company being acted for, including global (no-company)
+        pricelists: the first by `sequence` (the drag order of the Pricelists list).
+
+        Given the customer, a pricelist limited to country groups is skipped unless the
+        customer's country is in one of them (`Pricelist.allows_country`) — the restriction
+        the pricelist's Country Groups declare, honoured here exactly as the storefront
+        honours it. When every candidate is restricted away, the first one is still
+        returned: an order cannot exist without a pricelist, and the salesperson can pick
+        another on the quote.
+        """
         env = env_ctx.get()
         Pricelist = get_model("Pricelist")
-        company_id = env.default_company_id
+        country = None
+        if contact is not None:
+            await contact.fetch_related("country")
+            country = contact.country
+        # The company being ACTED FOR: the one named by an enclosing `as_company(...)` (a
+        # storefront pricing a cart for its own company), else the user's default. Reading
+        # `default_company_id` directly ignored that block entirely, so pricing on behalf of
+        # a company always fell back to the user's own.
+        company_id = env.company_id
+        candidates = []
         if company_id:
-            pricelist = (
-                await Pricelist.filter(
-                    Q(company=company_id) | Q(company__isnull=True),
-                    active=True,
+            # Scoped to the company we are pricing for. Outside an `as_company` block this
+            # is the user's DEFAULT company, which is not necessarily among the companies
+            # they have ticked in the switcher — and Pricelist is company-scoped, so an
+            # unscoped read returned nothing for exactly those users and fell through to the
+            # fallback below.
+            with as_company(company_id):
+                candidates = (
+                    await Pricelist.filter(
+                        Q(company=company_id) | Q(company__isnull=True),
+                        active=True,
+                    )
+                    .order_by("sequence ASC")
+                    .all()
                 )
+        if not candidates:
+            # Fallback: a pricelist belonging to NO company — the shipped `default_pricelist`,
+            # which every install loads. Never another company's: quoting a customer at a
+            # different legal entity's prices is worse than any error this can raise.
+            candidates = (
+                await Pricelist.filter(company__isnull=True, active=True)
                 .order_by("sequence ASC")
-                .first()
+                .all()
             )
-            if pricelist:
-                return pricelist
-        # Fallback: any active pricelist regardless of company
-        return await Pricelist.filter(active=True).order_by("sequence ASC").first()
+        if not candidates:
+            return None
+        if contact is not None:
+            for pricelist in candidates:
+                if await pricelist.allows_country(country):
+                    return pricelist
+        else:
+            # No customer to judge a country by: an unrestricted list first, as the
+            # storefront does for a visitor whose market is unknown.
+            for pricelist in candidates:
+                if await pricelist.allows_country(None):
+                    return pricelist
+        return candidates[0]
 
     # =========================================================================
     # COMPUTED FIELDS
     # =========================================================================
+
+    # The customer's terms. Editable computes (readonly=False): derived when an order is
+    # made without them, kept when somebody sets them, derived again when the customer or
+    # company changes. One rule on the form, CRM, a contact, the shop and the API alike.
+
+    @Model.calculate("contact", "company")
+    async def compute_pricelist(self):
+        for record in self:
+            # Resolved for the order's own company: a customer's list private to another
+            # company is skipped, and the default is that company's.
+            with as_company(record.company_id):
+                pricelist = await record.contact.get_customer_pricelist() if record.contact else None
+                record.pricelist = pricelist or await record.get_default_pricelist(record.contact)
+
+    @Model.calculate("contact", "company")
+    async def compute_payment_terms(self):
+        """The contact's terms, else the company default (PaymentTerm.for_contact)."""
+        PaymentTerm = get_model("PaymentTerm")
+        for record in self:
+            record.payment_terms = await PaymentTerm.for_contact(
+                record.contact, "Sale", record.company_id
+            )
+
+    @Model.calculate("contact")
+    async def compute_addresses(self):
+        """The customer's invoice and delivery addresses — resolved by Contact itself (own
+        address book first, the related company's second, the contact as the last resort),
+        so every document type defaults the same way."""
+        for record in self:
+            if not record.contact:
+                record.invoice_address = None
+                record.delivery_address = None
+                continue
+            invoice_addr, delivery_addr = await record.contact.resolve_purpose_addresses()
+            record.invoice_address = invoice_addr
+            record.delivery_address = delivery_addr
+
+    @Model.calculate("contact")
+    async def compute_user(self):
+        """The customer's account owner, else the salesperson already on the order, else
+        whoever is raising it.
+
+        Account ownership beats whoever is logged in, which matters most where the
+        logged-in user is the customer: a storefront order used to name the shopper as its
+        own salesperson. An unowned account changes nothing — the order keeps the person on
+        it.
+        """
+        records = list(self)
+        owner_ids = [
+            await record.contact.get_customer_salesperson_id() if record.contact else None
+            for record in records
+        ]
+        owners = {}
+        if any(owner_ids):
+            # Resolved by id and read elevated: on the storefront this runs as the shopper,
+            # who has no read access to User — naming the account's owner on the order is the
+            # order's business, not the shopper's. One read for the page.
+            with elevate():
+                found = await get_model("User").filter(
+                    id__in=list({i for i in owner_ids if i})
+                ).all()
+            owners = {user.id: user for user in found}
+        for record, owner_id in zip(records, owner_ids):
+            owner = owners.get(owner_id) if owner_id else None
+            if owner is not None:
+                record.user = owner
+                continue
+            record.user = record.user or await get_current_user(record)
+
+    @Model.calculate("quote_template")
+    async def compute_from_quote_template(self):
+        """The template's validity window and terms; without one, thirty days and no terms.
+
+        Only a CHANGE of template derives them again, so a date or wording somebody typed
+        stands until a template is (re)picked — a deliberate "start from this template".
+
+        The window opens on the order's company's day. `company` is deliberately not a
+        dependency: re-companying an order must not re-derive a validity somebody typed.
+        """
+        await self.fetch_related("quote_template")
+        for record in self:
+            template = record.quote_template
+            today = await company_today(record.company_id)
+            if template and template.validity_days:
+                record.validity_date = today + timedelta(days=template.validity_days)
+            else:
+                record.validity_date = record.validity_date or today + timedelta(days=30)
+            if template and template.terms_conditions:
+                record.terms_conditions = template.terms_conditions
+            else:
+                record.terms_conditions = record.terms_conditions
+
+    @Model.calculate("contact", "company", "delivery_address")
+    async def compute_tax_rule(self):
+        TaxRule = get_model("TaxRule")
+        for record in self:
+            record.tax_rule = (
+                await TaxRule.get_tax_rule(record.contact, record.company, delivery=record.delivery_address)
+                if record.contact else None
+            )
 
     @Model.calculate(
         "lines",
         "lines__subtotal",
         "lines__price_total",
         "lines__taxes",
-        "coupon_discount",
+        "lines__cost",
+        "lines__quantity",
         "global_discount",
         "global_discount_type",
     )
     async def compute_totals(self):
         """Compute order totals from lines."""
+        for record in self:
+            await record._recompute_order_totals()
+
+    async def _recompute_order_totals(self):
+        """Core total computation, split out so add-ons (e.g. the promotions
+        module) can re-declare `compute_totals`' dependency set and feed extra
+        document-level discounts through `get_additional_discounts()` — the base
+        carries no coupon/gift-card awareness."""
         await self.fetch_related("lines", "currency")
 
         subtotal = 0.0
-        total_tax = 0.0
+        line_taxes = []  # product lines — each one's tax is scaled to its taxable base below
         total_discount = 0.0
+        total_cost = 0.0
 
         for line in self.lines or []:
             if line.display_type == "Product":
-                line_subtotal = line.subtotal or 0.0
+                line_subtotal = line.subtotal
                 subtotal += line_subtotal
 
-                # Derive tax from line's already-computed price_total
-                # (price_total = subtotal + tax, computed by SaleOrderLine.compute_amounts)
-                total_tax += (line.price_total or 0.0) - line_subtotal
+                line_taxes.append(line)
+
+                # Total cost = unit cost × quantity, for the margin below.
+                total_cost += line.cost * line.quantity
 
                 # Calculate discount amount
                 if line.discount and line.quantity and line.unit_price:
@@ -454,16 +740,95 @@ class SaleOrder(Model):
         # Document-level (global) discount, applied on the net subtotal.
         global_discount_amount = self._compute_global_discount_amount(subtotal)
 
-        # Add coupon + global discounts to the displayed discount total
-        total_discount += (self.coupon_discount or 0.0) + global_discount_amount
+        # Additional document-level discounts (coupons, …) contributed by add-ons.
+        extra_discount = await self.get_additional_discounts()
+        total_discount += extra_discount + global_discount_amount
+
+        # Every document-level discount is a price reduction (a VAT allowance, EN16931
+        # §BG-20), so tax is charged on what is actually paid: each line's tax scales by
+        # the fraction of its net that survives the global discount AND its share of any
+        # coupon or promotion (`document_discount_allocation`). Tax is linear in the base
+        # for a fixed rate, so scaling the line's own computed tax stays exact for
+        # exclusive, inclusive and cumulative taxes. Gift cards are a payment, not a
+        # discount, and never reach here.
+        factor = self._global_discount_factor(subtotal)
+        allocation = await self.document_discount_allocation()
+        total_tax = sum(
+            line_tax_due(line, factor, allocation, rounding) for line in line_taxes
+        )
 
         self.subtotal = round_float(subtotal, rounding=rounding)
         self.total_tax = round_float(total_tax, rounding=rounding)
         self.total_discount = round_float(total_discount, rounding=rounding)
         self.total = round_float(
-            subtotal + total_tax - (self.coupon_discount or 0.0) - global_discount_amount,
+            subtotal + total_tax - extra_discount - global_discount_amount,
             rounding=rounding,
         )
+
+        # Margin is on untaxed revenue after ALL discounts (line + global + coupon),
+        # so it reconciles with the profit actually earned on the order.
+        net_revenue = subtotal - extra_discount - global_discount_amount
+        self.total_cost = round_float(total_cost, rounding=rounding)
+        self.margin = round_float(net_revenue - total_cost, rounding=rounding)
+        self.margin_percent = round(self.margin / net_revenue * 100, 2) if net_revenue else 0.0
+
+    async def get_additional_discounts(self) -> float:
+        """Seam for document-level discounts beyond line + global discount
+        (coupons, promotions). Base returns nothing; the promotions module
+        overrides this to subtract the applied coupon discount."""
+        return 0.0
+
+    async def document_discount_allocation(self) -> dict:
+        """How much of `get_additional_discounts()` each line carries: {line id: amount}.
+
+        A discount reduces the price of specific goods, so the tax on those goods falls
+        with it — tax is charged on what the customer pays. The amounts sum to
+        `get_additional_discounts()`. Base: none."""
+        return {}
+
+
+    @Model.calculate(
+        "lines",
+        "lines__taxes",
+        "lines__subtotal",
+        "lines__price_total",
+        "global_discount",
+        "global_discount_type",
+    )
+    async def compute_tax_breakdown(self):
+        """Compute the document's tax breakdown for the form, portal and PDF.
+
+        Delegates to Tax.compute_breakdown so split taxes (e.g. India
+        CGST/SGST) render as separate component lines while single-account
+        taxes collapse to one line under the tax name — the same grouping as
+        invoices. Returns a JSON array of {name, amount, currency}.
+        """
+        Tax = get_model("Tax")
+
+        for record in self:
+            await record.fetch_related("currency")
+
+            # Base each line on what is still taxed after the document-level discounts
+            # (global, coupon, promotion) so the breakdown reconciles with total_tax —
+            # see taxable_fraction.
+            subtotal = sum(
+                line.subtotal
+                for line in (record.lines or [])
+                if line.display_type == "Product"
+            )
+            factor = record._global_discount_factor(subtotal)
+            allocation = await record.document_discount_allocation()
+            rounding = (record.currency.rounding if record.currency else None) or 0.01
+            line_inputs = [
+                (
+                    line.taxes,
+                    line.subtotal * taxable_fraction(line, factor, allocation),
+                    line_tax_due(line, factor, allocation, rounding),
+                )
+                for line in (record.lines or [])
+                if line.display_type == "Product" and line.taxes
+            ]
+            record.tax_breakdown = await Tax.compute_breakdown(line_inputs, currency=record.currency)
 
     def _compute_global_discount_amount(self, subtotal: float) -> float:
         """Resolve the document-level discount to an absolute amount.
@@ -481,77 +846,74 @@ class SaleOrder(Model):
             return 0.0
         return max(0.0, min(amount, subtotal))
 
-    @Model.calculate("discount_coupon", "lines", "lines__subtotal")
-    async def compute_coupon_discount(self):
-        """Compute discount from applied discount coupon."""
-        for record in self:
-            if not record.discount_coupon:
-                record.coupon_discount = 0.0
-                continue
+    def _global_discount_factor(self, subtotal: float) -> float:
+        """Fraction of the taxable base that survives the document-level discount.
 
-            await record.fetch_related("discount_coupon")
-            discount = await record.discount_coupon.calculate_discount(record)
+        The global discount is a VAT allowance (EN16931 §BG-20): it reduces the
+        taxable base proportionally, so both the order and the invoice created from it
+        charge tax on the net amount. Returns a multiplier in [0, 1] to apply to a
+        line's base (1.0 when there is no discount). Coupons and promotions reduce the
+        base too, line by line (`document_discount_allocation`); gift cards are a
+        payment and do not. The invoice reuses this factor to distribute the discount
+        into per-line discounts, so order and invoice tax agree exactly.
+        """
+        if subtotal <= 0:
+            return 1.0
+        return 1.0 - (self._compute_global_discount_amount(subtotal) / subtotal)
 
-            await record.fetch_related("currency")
-            rounding = record.currency.rounding if record.currency else 0.01
-            record.coupon_discount = round_float(discount, rounding=rounding)
-
-    @Model.calculate("applied_coupons", "applied_coupons__amount")
-    async def compute_gift_card_amount(self):
-        """Compute total gift card coupon amount applied."""
-        await self.fetch_related("applied_coupons")
-
-        total = 0.0
-        for gc in self.applied_coupons or []:
-            total += gc.amount or 0.0
-
-        await self.fetch_related("currency")
-        rounding = self.currency.rounding if self.currency else 0.01
-        self.gift_card_amount = round_float(total, rounding=rounding)
-
-    @Model.calculate("total", "gift_card_amount")
-    async def compute_amount_due(self):
-        """Compute amount due after gift cards."""
-        for record in self:
-            total = record.total or 0.0
-            gc_amount = record.gift_card_amount or 0.0
-
-            await record.fetch_related("currency")
-            rounding = record.currency.rounding if record.currency else 0.01
-            record.amount_due = round_float(max(0, total - gc_amount), rounding=rounding)
-
-    @Model.calculate("lines", "lines__qty_invoiced", "lines__quantity", "invoice_policy", "state")
+    @Model.calculate(
+        "lines",
+        "lines__qty_delivered",
+        "lines__qty_invoiced",
+        "lines__quantity",
+        "lines__delivery_source",
+        "lines__product_variant__product__invoice_policy",
+        "invoice_policy",
+        "state",
+    )
     async def compute_invoice_status(self):
         """Compute invoice status based on lines."""
-        if self.state not in ["Confirmed", "Done"]:
-            self.invoice_status = "Nothing to Invoice"
-            return
-
-        await self.fetch_related("lines")
-
-        total_to_invoice = 0.0
-        total_invoiced = 0.0
-
-        for line in self.lines or []:
-            if line.display_type != "Product":
+        for record in self:
+            if record.state not in ["Confirmed", "Done"]:
+                record.invoice_status = "Nothing to Invoice"
                 continue
 
-            if self.invoice_policy == "Delivered Quantities":
-                # qty_delivered is added by sale_inventory module via __inherit__
-                qty_delivered = line.qty_delivered if line.qty_delivered else 0.0
-                to_invoice = qty_delivered - (line.qty_invoiced or 0.0)
-            else:  # Ordered
-                to_invoice = (line.quantity or 0.0) - (line.qty_invoiced or 0.0)
 
-            total_to_invoice += max(0, to_invoice)
-            total_invoiced += line.qty_invoiced or 0.0
+            total_to_invoice = 0.0
+            total_invoiced = 0.0
 
-        if total_to_invoice > 0:
-            self.invoice_status = "To Invoice"
-        elif total_invoiced > 0:
-            self.invoice_status = "Fully Invoiced"
-        else:
-            self.invoice_status = "Nothing to Invoice"
+            for line in record.lines or []:
+                if line.display_type != "Product":
+                    continue
+
+                # Basis is per-line (see SaleOrderLine.invoice_policy): the
+                # product's own policy wins, then timesheet lines bill
+                # delivered, then this order's policy.
+                if await line.invoice_on_delivered():
+                    qty_delivered = line.qty_delivered if line.qty_delivered else 0.0
+                    to_invoice = qty_delivered - line.qty_invoiced
+                else:  # Ordered
+                    to_invoice = line.quantity - line.qty_invoiced
+
+                total_to_invoice += max(0, to_invoice)
+                total_invoiced += line.qty_invoiced
+
+            if total_to_invoice > 0:
+                record.invoice_status = "To Invoice"
+            elif total_invoiced > 0:
+                record.invoice_status = "Fully Invoiced"
+            else:
+                record.invoice_status = "Nothing to Invoice"
+
+    @Model.calculate("state", "validity_date", "company")
+    async def compute_is_expired(self):
+        for record in self:
+            # Expired on the order's company's day, not the server's.
+            record.is_expired = bool(
+                record.state in ("Quote", "Sent")
+                and record.validity_date
+                and record.validity_date < await company_today(record.company_id)
+            )
 
     @Model.calculate()
     async def compute_invoices_count(self):
@@ -559,29 +921,29 @@ class SaleOrder(Model):
         env = env_ctx.get()
         FinancialDocumentLine = get_model("FinancialDocumentLine")
 
-        # Get invoice lines linked to this order's lines
-        await self.fetch_related("lines")
-        line_ids = [line.id for line in self.lines or []]
+        for record in self:
+            # Get invoice lines linked to this order's lines
+            await record.fetch_related("lines")
+            line_ids = [line.id for line in record.lines or []]
 
-        if not line_ids:
-            self.invoices_count = 0
-            return
+            if not line_ids:
+                record.invoices_count = 0
+                continue
 
-        # Count unique invoices
-        invoice_lines = (
-            await FinancialDocumentLine.filter(sale_lines__id__in=line_ids).prefetch_related("financial_document").all()
-        )
+            # Only the parent ids are wanted — read the column, don't build the rows.
+            invoice_ids = {
+                doc_id
+                for doc_id in await FinancialDocumentLine.filter(sale_lines__id__in=line_ids)
+                .values_list("financial_document", flat=True)
+                .all()
+                if doc_id
+            }
 
-        invoice_ids = set()
-        for il in invoice_lines:
-            if il.financial_document:
-                invoice_ids.add(il.financial_document.id)
+            # Down-payment invoices aren't linked through order lines; include them so the
+            # single "Invoices" button covers them too.
+            invoice_ids |= await record._down_payment_invoice_ids()
 
-        # Down-payment invoices aren't linked through order lines; include them so the
-        # single "Invoices" button covers them too.
-        invoice_ids |= await self._down_payment_invoice_ids()
-
-        self.invoices_count = len(invoice_ids)
+            record.invoices_count = len(invoice_ids)
 
     async def _down_payment_invoice_ids(self):
         """IDs of the down-payment (advance) invoices recorded against this order."""
@@ -589,216 +951,245 @@ class SaleOrder(Model):
         dps = await SaleOrderDownPayment.filter(order=self.id).prefetch_related("invoice").all()
         return {dp.invoice.id for dp in dps if dp.invoice}
 
+
     @Model.calculate("down_payments", "down_payments__invoice__state", "down_payments__invoice__total_amount")
     async def compute_down_payment_total(self):
         """Total the order's posted down-payment (advance) invoices, so the order shows
         at a glance that an advance has been taken (and how much)."""
-        await self.fetch_related("down_payments")
-        total = 0.0
-        for dp in self.down_payments or []:
-            await dp.fetch_related("invoice")
-            inv = dp.invoice
-            if inv and inv.state == "Posted":
-                total += inv.total_amount or 0.0
-        self.down_payment_total = total
-
-    @Model.calculate()
-    async def compute_can_pay_online(self):
-        """Check if online payment is available (payment integrations configured)."""
         for record in self:
-            if record.state not in ("Quote", "Sent"):
-                record.can_pay_online = False
-                continue
-
-            try:
-                Integration = get_model("Integration")
-                integrations = await Integration.get_payment_integrations()
-                record.can_pay_online = len(integrations) > 0
-            except Exception:
-                record.can_pay_online = False
+            total = 0.0
+            for dp in record.down_payments or []:
+                await dp.fetch_related("invoice")
+                inv = dp.invoice
+                if inv and inv.state == "Posted":
+                    total += inv.total_amount
+            record.down_payment_total = total
 
     # =========================================================================
     # UI EFFECTS
     # =========================================================================
 
-    @Model.ui_effect("contact")
-    async def on_contact_change(self):
-        """Auto-populate fields when customer changes."""
-        if not self.contact:
-            return
-
-        await self.fetch_related("contact", "contact__pricelist", "contact__tax_rule", "contact__parent")
-        env = env_ctx.get()
-
-        # Set pricelist from customer
-        if self.contact.pricelist:
-            self.pricelist = self.contact.pricelist
-            await self.fetch_related("pricelist")
-            if self.pricelist and self.pricelist.currency:
-                self.currency = self.pricelist.currency
-
-        # Set payment terms from customer
-        if self.contact.customer_payment_terms:
-            self.payment_terms = self.contact.customer_payment_terms
-
-        # Set tax rule from customer or auto-detect
-        if self.contact.tax_rule:
-            self.tax_rule = self.contact.tax_rule
-        else:
-            # Try to auto-detect tax rule
-            TaxRule = get_model("TaxRule")
-            fp = await TaxRule.get_tax_rule(self.contact, self.company)
-            if fp:
-                self.tax_rule = fp
-
-        # Check if the contact's related company has specific address children
-        Contact = get_model("Contact")
-        lookup_contact = self.contact.parent if self.contact.parent else self.contact
-        addresses = await Contact.filter(parent=lookup_contact).all()
-
-        has_invoice_addr = any(a.type == "Invoice Address" for a in addresses)
-        has_delivery_addr = any(a.type == "Delivery Address" for a in addresses)
-
-        if has_invoice_addr or has_delivery_addr:
-            self.different_address = True
-            await self._set_default_addresses()
-        else:
-            self.different_address = False
-            self.invoice_address = self.contact
-            self.delivery_address = self.contact
-
-    @Model.ui_effect("different_address")
-    async def on_different_address_change(self):
-        """Toggle address fields based on the different address switch."""
-        if not self.contact:
-            return
-
-        if self.different_address:
-            await self._set_default_addresses()
-        else:
-            self.invoice_address = self.contact
-            self.delivery_address = self.contact
-
     @Model.ui_effect("pricelist")
     async def on_pricelist_change(self):
-        """Update currency when pricelist changes."""
-        if self.pricelist:
-            await self.fetch_related("pricelist", "pricelist__currency")
-            if self.pricelist.currency:
-                self.currency = self.pricelist.currency
+        """Move the order — currency, line prices, and everything derived from them — onto
+        the newly chosen pricelist."""
+        if not self.pricelist:
+            return
+
+        await self.fetch_related("pricelist", "pricelist__currency")
+        if self.pricelist.currency:
+            self.currency = self.pricelist.currency
+
+        repriced = await self.repriced_lines()
+        for line, unit_price, list_price in repriced:
+            line.unit_price = unit_price
+            line.price_unit_original = list_price
+            # The line's `currency` mirrors `order__currency`, and the order's just moved.
+            # Setting it here rather than letting it resolve through the parent is what
+            # keeps the amounts rounded to the new currency AND keeps its symbol on screen:
+            # a mirror left to resolve itself reads through an unfetched parent, comes back
+            # empty, and the line's money renders as a bare number.
+            line.currency = self.currency
+        # The subtotals, margins, order total and tax breakdown follow these prices on
+        # their own: a value an effect assigns re-runs what depends on it, as a write does.
+
+    @Model.ui_effect("tax_rule")
+    async def on_tax_rule_change(self):
+        """Show every line under the new rule before it is saved (update() does the same
+        for every other path)."""
+        await self.fetch_related("lines", "tax_rule")
+        TaxRule = get_model("TaxRule")
+        for line in self.lines or []:
+            if line.display_type != "Product" or not line.product_variant_id:
+                continue
+            line.taxes = await TaxRule.line_taxes(line.product_variant_id, "Sale", self.tax_rule)
+        # The line amounts and the order's totals follow the new taxes on their own.
 
     @Model.ui_effect("company")
     async def on_company_change(self):
-        """Update defaults when company changes."""
+        """Fall back to the company's currency when no pricelist supplies one. (The
+        pricelist itself follows the company through compute_pricelist.)"""
         if self.company:
             await self.fetch_related("company")
-
-            # Set default pricelist for the company
-            if not self.pricelist:
-                env = env_ctx.get()
-                Pricelist = get_model("Pricelist")
-                default_pricelist = (
-                    await Pricelist.filter(
-                        company=self.company,
-                        active=True,
-                    )
-                    .order_by("sequence ASC")
-                    .first()
-                )
-                if default_pricelist:
-                    self.pricelist = default_pricelist
-                    await self.fetch_related("pricelist")
-                    if self.pricelist.currency:
-                        self.currency = self.pricelist.currency
-                        return  # Currency set from pricelist
-
-            # Fallback to company currency if no pricelist
             if self.company.currency and not self.currency:
                 self.currency = self.company.currency
 
-    async def action_add_shipping(self):
-        """Open wizard to add or change shipping method."""
-        return {
-            "type": "wizard",
-            "model": "AddShippingWizard",
-            "title": "Add Shipping",
-            "ctx": {"default_order": self.id},
-        }
+    @Model.ui_effect("quote_template")
+    async def on_quote_template_change(self):
+        """Populate the quotation from the selected template.
 
-    @Model.ui_effect("coupon_code_input")
-    async def on_coupon_code_input(self):
-        """Apply coupon when code is entered (auto-detects type)."""
-        if not self.coupon_code_input:
+        Rebuilds the order lines and applies the template's terms, notes and
+        validity — a deliberate "start from this template" action, mirroring how
+        a manufacturing order rebuilds its components from a bill of materials.
+        """
+        if not self.quote_template:
             return
 
-        env = env_ctx.get()
-        Coupon = get_model("Coupon")
+        await self.fetch_related("quote_template", "quote_template__lines")
+        template = self.quote_template
+        # (Its validity and terms are the order's own derivation — compute_from_quote_template.)
 
-        code_str = self.coupon_code_input.upper().strip()
+        # Rebuild order lines from the template lines. Relations are seeded with the
+        # RECORDS, never their ids: these lines are never re-queried (the order is unsaved),
+        # so an id would hydrate into an id-only stub with no name for the combo to render
+        # and no columns for the order's tax/amount computes to read.
+        SaleOrderLine = get_model("SaleOrderLine")
+        new_lines = [
+            # Values are copied verbatim from the template — don't let the line's own
+            # product ui-effect overwrite the template's description.
+            await SaleOrderLine.new(vals, init_mode=False)
+            for vals in await self.template_line_values(template)
+        ]
+        self.lines = new_lines
+        # The lines' cost snapshots, amounts and margin are their own derivations: rows an
+        # effect creates are calculated as a create would calculate them.
 
-        # Find the coupon
-        coupon = await Coupon.filter(code=code_str, active=True).first()
+    async def template_line_values(self, template) -> list:
+        """The lines `template` puts on THIS order, as create values (relations as records).
 
-        if not coupon:
-            raise UserError("Invalid coupon code.")
+        One answer for both ways a quote is started from a template — picking it on the
+        form (`on_quote_template_change`) and the programmatic `action_create_quote` — so
+        the two cannot drift apart on price, unit or taxes.
 
-        # Validate the coupon
-        await self.fetch_related("contact")
-        is_valid, error = await coupon.is_valid(self, self.contact)
-        if not is_valid:
-            raise UserError(error)
-
-        if coupon.coupon_type == "Discount":
-            # Apply as discount coupon
-            if self.discount_coupon:
-                raise UserError("A discount coupon is already applied. Remove it first.")
-            self.discount_coupon = coupon
-        else:
-            # Gift Card - will be handled by action method
-            # Show message to user about the gift card balance
-            await coupon.fetch_related("currency")
-            raise UserError(
-                f"This is a gift card with balance {coupon.current_balance} {coupon.currency.symbol if coupon.currency else ''}. "
-                f"Use the 'Apply Gift Card' button to use it as payment."
+        - A line left at 0 has no price of its own: it takes the product's current price on
+          this order's pricelist (what the template line's Unit Price hint promises).
+        - A line that names no UoM takes the product's, as picking the product would.
+        - The template's taxes are the product's as the template author left them; this
+          customer is charged them through their own tax rule (TaxRule.applied_taxes),
+          exactly as a line added on the quote would be.
+        """
+        TaxRule = get_model("TaxRule")
+        await self.fetch_related("tax_rule", "currency")
+        await template.fetch_related("lines")
+        values = []
+        for tline in template.lines or []:
+            await tline.fetch_related(
+                "product_variant", "product_variant__product", "product_variant__product__uom", "uom", "taxes"
             )
+            uom = tline.uom
+            if not uom and tline.product_variant and tline.product_variant.product:
+                uom = tline.product_variant.product.uom
+            unit_price = tline.unit_price
+            if tline.display_type == "Product" and tline.product_variant and money_is_zero(unit_price, self.currency):
+                unit_price = await self.product_unit_price(
+                    tline.product_variant, quantity=tline.quantity, uom=uom
+                )
+            product = tline.product_variant.product if tline.product_variant else None
+            taxes = await TaxRule.applied_taxes(
+                tline.taxes, self.tax_rule, product=product,
+            )
+            values.append(
+                {
+                    "sequence": tline.sequence,
+                    "display_type": tline.display_type,
+                    "product_variant": tline.product_variant,
+                    "description": tline.description,
+                    "quantity": tline.quantity,
+                    "uom": uom,
+                    "unit_price": unit_price,
+                    "price_unit_original": unit_price,
+                    "discount": tline.discount,
+                    "taxes": list(taxes),
+                }
+            )
+        return values
 
-        self.coupon_code_input = ""  # Clear the input
+    # =========================================================================
+    # PRICING
+    # =========================================================================
+
+    async def product_unit_price(
+        self, variant, quantity: float = 1.0, uom=None, list_price=None, required_rate: bool = True
+    ) -> float:
+        """The unit price this order charges for `variant` when nobody has typed one.
+
+        The order's pricelist decides it — its rules, for this customer, on the order's
+        date, in its currency — and an order with no pricelist yet takes the variant's
+        list price converted into the order's currency. Every line is priced through this
+        (`SaleOrderLine.page_prices`): a line's own price, a quantity break, a pricelist
+        switch, a quote template's line left at 0, Add Optional Products — so they cannot
+        disagree. `list_price` is the variant's list price when the caller already loaded
+        it; `required_rate=False` lets a storefront degrade on a missing exchange rate.
+        """
+        await self.fetch_related("pricelist", "contact", "currency")
+        if self.pricelist:
+            return await self.pricelist.get_product_price(
+                variant,
+                quantity=quantity or 1.0,
+                as_of_date=self.date,
+                contact=self.contact,
+                uom=uom,
+                company_id=self.company_id,
+                required_rate=required_rate,
+                list_price=list_price,
+            )
+        return await variant.get_sale_price_in(self.currency, company_id=self.company_id)
+
+    async def repriced_lines(self, required_rate: bool = True) -> list:
+        """`[(line, unit_price, price_unit_original)]` for every line a pricelist reprices.
+
+        Returns the figures rather than writing them, because the two callers have to apply
+        them differently and one of them must not pre-apply at all. `update()` passes each
+        pair to `line.update()`, and that is the whole point: a value ASSIGNED to the record
+        first and then handed to `update()` has already moved, so the write has nothing to
+        move, recomputes nothing, and tells no dependant — the line landed its new price with
+        its own subtotal and the order total left counting the old one. The form effect, whose
+        record is never written, assigns them itself.
+
+        Prices against the order's OWN pricelist, date and customer — no override is needed
+        because both callers already hold the values being saved: the form effect runs on a
+        record carrying the list the user just picked, and `update` runs AFTER the write. That
+        ordering is also why a rule keyed to a date applies to the date the user is moving TO;
+        pricing before the write read the values being replaced.
+
+        A pricelist is what an order's prices MEAN — its currency and its rules — so
+        changing it has to carry the lines with it. `SaleOrderLine.currency` follows
+        `order__currency`, so leaving them alone re-labelled the same numbers in the new
+        currency: a different amount claiming to be the same one, inherited by the order
+        total, the taxes and the invoice.
+
+        Deliberately preserved: the line's `discount` (a negotiated concession, not a
+        pricelist output) and its `option_price_extra` (authored per configurator option,
+        so it rides on top of whatever base the new list resolves). Deliberately skipped:
+        every line `is_pricelist_priced` says no to, and every line whose terms
+        `is_price_settled` says are already fixed — writing one of those is exactly what
+        the freeze refuses, so an order with an invoiced line would otherwise fail to save
+        rather than reprice the rest.
+
+        `required_rate=False` is the storefront's opt-out, passed via the `storefront_pricing`
+        context (see `update`): a shop switching a shopper's pricelist must degrade the way
+        its catalogue pages do rather than fail the request. Back-office writes stay strict.
+        """
+        await self.fetch_related("lines", "pricelist", "pricelist__currency", "contact")
+        pricelist = self.pricelist
+        if not pricelist:
+            return []
+
+        rounding = (pricelist.currency.rounding or 0.01) if pricelist.currency else 0.01
+        candidates = [
+            line
+            for line in (self.lines or [])
+            if line.is_pricelist_priced() and not line.is_price_settled()
+        ]
+        # The same answer a line gets when its product is picked — one pricing function.
+        bases = await get_model("SaleOrderLine").page_prices(
+            candidates, order=self, required_rate=required_rate
+        )
+        changed = []
+        for line, base in zip(candidates, bases):
+            if base is None:
+                continue
+            unit_price = base + line.option_price_extra
+            if compare(unit_price, line.unit_price, rounding=rounding) == 0 and compare(
+                base, line.price_unit_original, rounding=rounding
+            ) == 0:
+                continue
+            changed.append((line, unit_price, base))
+        return changed
 
     # =========================================================================
     # HELPER METHODS
     # =========================================================================
-
-    async def _set_default_addresses(self):
-        """Set default invoice and delivery addresses from contact.
-
-        Looks up the related company (via parent field) to find typed address
-        children. If the contact IS the company (no parent), looks at its own
-        children. Falls back to the contact itself if no typed address found.
-        """
-        if not self.contact:
-            return
-
-        env = env_ctx.get()
-        Contact = get_model("Contact")
-
-        await self.fetch_related("contact__parent")
-        lookup_contact = self.contact.parent if self.contact.parent else self.contact
-
-        # Find address children of the company
-        addresses = await Contact.filter(parent=lookup_contact).all()
-
-        invoice_addr = None
-        delivery_addr = None
-
-        for addr in addresses:
-            if addr.type == "Invoice Address" and not invoice_addr:
-                invoice_addr = addr
-            elif addr.type == "Delivery Address" and not delivery_addr:
-                delivery_addr = addr
-
-        # Set addresses, defaulting to main contact if no specific address
-        self.invoice_address = invoice_addr or self.contact
-        self.delivery_address = delivery_addr or self.contact
 
     async def _check_credit_limit(self):
         """Check if customer has available credit."""
@@ -808,76 +1199,15 @@ class SaleOrder(Model):
         await self.fetch_related("contact")
 
         # Check credit limit (added by invoicing module, which sales depends on)
-        result = await self.contact.check_credit_limit(self.total or 0)
+        result = await self.contact.check_credit_limit(self.total)
         if result.get("exceeded") or result.get("on_hold"):
             raise UserError(result.get("message", "Customer credit limit exceeded"))
 
-    async def _generate_order_number(self):
-        """Generate order number from sequence."""
-        Sequence = get_model("Sequence")
-        return await Sequence.get_next("sale_order_sequence", self.date)
-
-    async def _record_coupon_usage(self):
-        """Record discount coupon usage on order confirmation."""
-        if not self.discount_coupon:
-            return
-
-        env = env_ctx.get()
-        CouponUsage = get_model("CouponUsage")
-
-        await self.fetch_related("discount_coupon", "contact")
-
-        await CouponUsage.create(
-            coupon=self.discount_coupon,
-            order=self,
-            contact=self.contact,
-            discount_amount=self.coupon_discount or 0.0,
-            company=self.company,
-        )
-
-    async def _process_gift_card_payments(self):
-        """Process gift card coupon payments on order confirmation."""
-        await self.fetch_related("applied_coupons")
-
-        if not self.applied_coupons:
-            return
-
-        env = env_ctx.get()
-        Coupon = get_model("Coupon")
-
-        for application in self.applied_coupons:
-            await application.fetch_related("coupon")
-            if application.coupon and application.amount:
-                # Deduct from gift card balance
-                await Coupon.use_balance(
-                    [application.coupon],
-                    amount=application.amount,
-                    order=self,
-                    description=f"Payment for order {self.name}",
-                )
-
-    async def _generate_gift_cards(self):
-        """Generate gift card coupons for gift card products in the order."""
-        await self.fetch_related("lines")
-
-        env = env_ctx.get()
-        Coupon = get_model("Coupon")
-
-        for line in self.lines or []:
-            if line.display_type != "Product":
-                continue
-
-            await line.fetch_related("product_variant", "product_variant__product")
-            if not line.product_variant:
-                continue
-
-            product = line.product_variant.product
-
-            # Check if product is a gift card type
-            if product and product.is_gift_card:
-                # Generate one gift card coupon per unit ordered
-                for _ in range(int(line.quantity or 1)):
-                    await Coupon.create_gift_card_from_order_line(line)
+    async def _on_order_confirmed(self):
+        """Seam run after an order is confirmed. Base does nothing; the
+        promotions module overrides this to record coupon usage, settle gift-card
+        payments, and generate gift cards sold on the order."""
+        return
 
     # =========================================================================
     # ACTIONS
@@ -886,9 +1216,11 @@ class SaleOrder(Model):
     async def action_add_optional_products(self):
         """Add the cross-sell / optional products of the order's products as lines.
 
-        For each product line, looks up its product's `optional_products` and adds
-        any not already on the order (qty 1, at the variant's sale price). Only on
-        an editable quotation. Returns the number of lines added.
+        For each product line, looks up its variant's effective optional products
+        (the product's shared cross-sell set plus any variant-specific extras), plus the
+        optional products of the quote template the quote was started from, and adds any
+        not already on the order (qty 1, priced by the order's pricelist). Only
+        on an editable quotation. Returns the number of lines added.
         """
         if self.state not in ["Quote", "Sent"]:
             raise UserError("Optional products can only be added to a draft quotation.")
@@ -904,25 +1236,50 @@ class SaleOrder(Model):
         for line in self.lines or []:
             if line.display_type != "Product" or not line.product_variant_id:
                 continue
-            await line.fetch_related("product_variant", "product_variant__optional_products")
-            for opt in line.product_variant.optional_products or []:
+            await line.fetch_related("product_variant")
+            for opt in await line.product_variant.get_optional_variants():
+                if opt.id not in existing and opt.id not in suggestions:
+                    suggestions[opt.id] = opt
+
+        # The quote template this quote was started from names add-ons of its own — the
+        # template's Optional Products tab — offered beside the products' cross-sells.
+        if self.quote_template_id:
+            await self.fetch_related("quote_template", "quote_template__optional_products")
+            for opt in (self.quote_template.optional_products if self.quote_template else None) or []:
                 if opt.id not in existing and opt.id not in suggestions:
                     suggestions[opt.id] = opt
 
         added = 0
         for variant in suggestions.values():
             await variant.get_display_name()
-            price = await variant.get_sale_price()
+            price = await self.product_unit_price(variant, quantity=1.0)
             await SaleOrderLine.create(
                 order=self,
                 display_type="Product",
                 description=variant.display_name or variant.name or "",
                 product_variant=variant,
                 quantity=1.0,
-                unit_price=price or 0.0,
+                unit_price=price,
+                price_unit_original=price,
             )
             added += 1
         return added
+
+    async def report_portal_qr(self):
+        """The portal URL printed as a QR on the quote/order, for `report.portal_url`.
+
+        Returned by ReportAction.data_method; merged on top of the serialized record.
+
+        It is the SAME magic link the "View Online" button in the covering email carries —
+        deliberately, because a customer who kept the paper and a customer who kept the mail
+        must not end up holding two independently-revocable ways in.
+
+        Every state is portal-published (Quotes covers Quote/Sent, Orders covers the rest),
+        so there is no type gate here as there is on the invoice. None whenever there is no
+        portal page to reach — a contact we cannot name, no configured base URL. The
+        template guards on it.
+        """
+        return {"portal_url": await get_model("PortalAccess").document_url("SaleOrder", self.id)}
 
     async def action_send(self):
         """Send quote/order to customer via email."""
@@ -936,17 +1293,12 @@ class SaleOrder(Model):
         EmailTemplate = get_model("EmailTemplate")
         template = await EmailTemplate.filter(identifier="sale_order_send_template").first()
 
-        # Include contact directly so frontend doesn't need to fetch
+        # Include the recipient directly so the frontend doesn't need to fetch. A customer
+        # that is a company usually keeps no email of its own — the address belongs to the
+        # person underneath it — so resolve who can actually be reached rather than handing
+        # the composer a contact it will refuse to send to.
         await self.fetch_related("contact")
-        contacts = []
-        if self.contact:
-            contacts.append(
-                {
-                    "id": self.contact.id,
-                    "name": self.contact.name,
-                    "email": self.contact.email,
-                }
-            )
+        contacts = await self.contact.send_message_contacts() if self.contact else []
 
         return {
             "type": "send_message",
@@ -955,6 +1307,17 @@ class SaleOrder(Model):
             "template_id": template.id if template else None,
             "contacts": contacts,
         }
+
+    async def amount_payment_must_cover(self) -> float:
+        """How much captured payment confirms this order on its own.
+
+        A quote is the business's own offer: the customer may accept it by signature with no
+        payment, or pay any part of it, so a successful payment against it confirms it — 0.
+        A channel where payment IS the acceptance (a webshop cart) answers the order total;
+        see the ecommerce extension. The one answer the payment flow asks, both when a
+        payment is started and when it is captured.
+        """
+        return 0.0
 
     async def action_confirm(self):
         """Confirm the quote as a sales order."""
@@ -970,17 +1333,64 @@ class SaleOrder(Model):
 
         await self.update(state="Confirmed")
 
-        # Post-confirmation processing
-        await self._record_coupon_usage()
-        await self._process_gift_card_payments()
-        await self._generate_gift_cards()
+        # Post-confirmation processing (coupons/gift cards via promotions add-on)
+        await self._on_order_confirmed()
+
+    async def _check_cancellable(self):
+        """Reject cancellation when the order has any posted billing against it.
+
+        Two forms of real money are tied to a confirmed order: invoiced lines
+        (posted customer invoices netted against the line) and posted
+        down-payment (advance) invoices, which are NOT line-linked. Either one
+        means cancelling would orphan a posted document, so the correct reversal
+        is a credit note. Bridges (e.g. sale_inventory) call this before their
+        own teardown.
+        """
+        await self.fetch_related("lines")
+        if any(line.qty_invoiced > 0 for line in (self.lines or [])):
+            raise UserError(
+                "This order has invoiced lines and can't be cancelled. Issue a credit note instead."
+            )
+
+        await self.fetch_related("down_payments", "down_payments__invoice")
+        if any(dp.invoice and dp.invoice.state == "Posted" for dp in (self.down_payments or [])):
+            raise UserError(
+                "This order has a posted down-payment invoice and can't be cancelled. "
+                "Reverse it with a credit note instead."
+            )
 
     async def action_cancel(self):
         """Cancel the order."""
         if self.state == "Done":
             raise UserError("Completed orders cannot be cancelled.")
 
+        await self._check_cancellable()
+        await self._reset_manual_delivery()
         await self.update(state="Cancelled")
+
+    async def _reset_manual_delivery(self):
+        """Clear manually-tracked delivered quantities when the order is cancelled.
+
+        A "Manual" delivery_source line has no backing stock document — its
+        qty_delivered is a number a user typed, with nothing to reconcile it
+        against. Cancelling the order makes that figure meaningless, so reset it.
+
+        Lines fed by a backing record — "Stock" (transfers) or "Timesheets"
+        (logged time) — are deliberately left untouched: a delivered transfer
+        stays delivered because the goods physically shipped, and cancelling the
+        order doesn't un-log hours. That's physical reality, not staleness. The
+        delivery_sync context flag marks this as a system-driven write so the
+        sale_inventory manual-edit guard treats it as such.
+        """
+        await self.fetch_related("lines")
+        manual_lines = [
+            line
+            for line in (self.lines or [])
+            if line.delivery_source == "Manual" and (line.qty_delivered) != 0.0
+        ]
+        if manual_lines:
+            SaleOrderLine = get_model("SaleOrderLine")
+            await SaleOrderLine.update(manual_lines, ctx={"delivery_sync": True}, qty_delivered=0.0)
 
     async def action_reset_draft(self):
         """Reset cancelled order to draft."""
@@ -998,6 +1408,21 @@ class SaleOrder(Model):
             raise UserError("Order has pending invoices.")
 
         await self.update(state="Done")
+
+    async def action_add_global_discount(self):
+        """Open the document-level discount wizard."""
+        if self.state not in ("Quote", "Sent"):
+            raise UserError("A discount can only be changed while the order is a quotation.")
+
+        return {
+            "type": "wizard",
+            "model": "GlobalDiscountWizard",
+            "title": "Add Global Discount",
+            "ctx": {
+                "active_id": self.id,
+                "default_order": self.id,
+            },
+        }
 
     async def action_create_invoice(self):
         """Open invoice creation wizard."""
@@ -1048,15 +1473,84 @@ class SaleOrder(Model):
                 record_id=invoice_ids[0],
             )
 
+        # `replace_filter`: these ids ARE the answer. Without it the resolved action's own
+        # `Q(type='Customer Invoice')` is ANDed on top and strips the credit notes a return
+        # raised against this order — which the button counted — back out of its own list.
         return await get_action(
             identifier="financial_document_customer_invoice_action",
             global_filter=f"Q(id__in={invoice_ids})",
+            replace_filter=True,
         )
 
-    async def action_create_return(self):
-        """Create a draft customer return (RMA) pre-filled from this order's
-        product lines. Quantities default to the ordered amount — the user trims
-        them to what was actually returned, then confirms to issue a credit note."""
+    async def action_return_items(self):
+        """Open the return wizard: an editable grid of this order's returnable lines
+        (product, returnable cap, return quantity) where the user picks what to send
+        back and can create + confirm the return in one step. Quantities are capped at
+        what's actually returnable (delivered/invoiced, minus what earlier returns took)
+        — you can't return goods that never went out."""
+        if self.state not in ("Confirmed", "Done"):
+            raise UserError("Only confirmed orders can be returned.")
+
+        # Don't open an empty grid — if nothing is returnable, tell the user instead.
+        # Mirrors the wizard's own line filter (product lines with returnable > 0).
+        await self.fetch_related("lines", "lines__product_variant")
+        has_returnable = False
+        for line in self.lines or []:
+            if line.display_type != "Product" or not line.product_variant:
+                continue
+            if await self._line_returnable_remaining(line) > 0:
+                has_returnable = True
+                break
+        if not has_returnable:
+            raise UserError(await self._nothing_returnable_message())
+
+        return {
+            "type": "wizard",
+            "model": "SaleReturnWizard",
+            "title": "Return Items",
+            "ctx": {
+                "active_id": self.id,
+                "default_order": self.id,
+            },
+        }
+
+    async def _line_returnable_remaining(self, line):
+        """Units of `line` still returnable — see `SaleOrderLine.returnable_remaining`,
+        which is the single definition every door (this order, the wizard, the confirm
+        guard) shares."""
+        return await line.returnable_remaining()
+
+    async def _nothing_returnable_message(self):
+        """Explain *why* nothing is returnable, distinguishing the two cases the user
+        can't tell apart from the button: lines that were never delivered/invoiced vs.
+        lines that were, but whose returnable quantity earlier returns already consumed.
+        Assumes `lines` (and their product_variant) are fetched."""
+        delivered_but_consumed = False
+        for line in self.lines or []:
+            if line.display_type != "Product" or not line.product_variant:
+                continue
+            if await line.returnable_basis() > 0:
+                delivered_but_consumed = True
+                break
+        if delivered_but_consumed:
+            return t(
+                "Nothing is available to return on this order — everything that was "
+                "delivered or invoiced has already been returned."
+            )
+        return t(
+            "Nothing is available to return on this order — its lines must be "
+            "delivered or invoiced before they can be returned."
+        )
+
+    async def _create_return_draft(self, line_qty_map=None):
+        """Build a draft SaleReturn pre-filled from this order's product lines.
+
+        Shared by the Sales door (the Return Items wizard, line_qty_map={line: qty}) and
+        the Inventory door (the delivery picking's Return action, which passes a
+        {sale_order_line_id: qty} map drawn from that specific picking). Each
+        line's quantity is capped at its returnable remainder either way, so
+        neither door can pre-fill a return that exceeds what's returnable.
+        """
         if self.state not in ("Confirmed", "Done"):
             raise UserError("Only confirmed orders can be returned.")
 
@@ -1064,29 +1558,41 @@ class SaleOrder(Model):
         SaleReturn = get_model("SaleReturn")
         SaleReturnLine = get_model("SaleReturnLine")
 
+        # Decide each line's pre-filled quantity before creating anything, so an
+        # order with nothing returnable raises instead of leaving an empty draft.
+        specs = []  # (line, qty, tax_ids)
+        for line in self.lines or []:
+            if line.display_type != "Product" or not line.product_variant:
+                continue
+            remaining = await self._line_returnable_remaining(line)
+            qty = remaining if line_qty_map is None else min(line_qty_map.get(line.id, 0.0), remaining)
+            if qty <= 0:
+                continue
+            await line.fetch_related("taxes")
+            tax_ids = [["link", t.id] for t in (line.taxes or [])]
+            specs.append((line, qty, tax_ids))
+
+        if not specs:
+            raise UserError(await self._nothing_returnable_message())
+
         sale_return = await SaleReturn.create(
             sale_order=self,
             contact=self.contact,
             company=self.company,
             currency=self.currency,
         )
-
-        for line in self.lines or []:
-            if line.display_type != "Product" or not line.product_variant:
-                continue
-            await line.fetch_related("taxes")
-            tax_ids = [["L", t.id] for t in (line.taxes or [])]
+        for line, qty, tax_ids in specs:
             await SaleReturnLine.create(
                 sale_return=sale_return,
                 sale_order_line=line,
                 product_variant=line.product_variant,
                 description=line.description,
-                quantity=line.quantity or 0.0,
-                unit_price=line.unit_price or 0.0,
+                quantity=qty,
+                discount=line.discount,
+                unit_price=line.unit_price,
                 taxes=tax_ids,
             )
-
-        return await get_action(model="SaleReturn", record_id=sale_return.id)
+        return sale_return
 
     async def action_view_returns(self):
         """View customer returns raised against this order."""
@@ -1094,318 +1600,32 @@ class SaleOrder(Model):
         return_ids = [r.id for r in (self.returns or [])]
         if not return_ids:
             raise UserError("No returns found for this order.")
+        # One record opens AS that record — a count that reads "1" should not hand
+        # back a one-row list to click through. Same rule as the Deliveries,
+        # Purchases and Invoices buttons.
+        if len(return_ids) == 1:
+            return await get_action(model="SaleReturn", record_id=return_ids[0])
         return await get_action(
             identifier="sale_return_action",
             global_filter=f"Q(id__in={return_ids})",
         )
 
-    async def action_apply_coupon(self, code: str):
-        """
-        Apply a coupon to the order (auto-detects discount vs gift card).
 
-        Args:
-            code: Coupon code string to apply
-        """
-        if self.state not in ("Quote", "Sent"):
-            raise UserError("Coupons can only be applied to draft orders.")
+def line_tax_due(line, global_factor: float, allocation: dict, rounding: float) -> float:
+    """The tax an order `line` charges once document-level discounts are taken off: its
+    own rounded tax (`price_total - subtotal`, from Tax.compute_line) scaled by its
+    `taxable_fraction` and rounded again. The order's total tax and its breakdown both
+    sum this, so they agree to the cent."""
+    tax = line.price_total - line.subtotal
+    return round_float(tax * taxable_fraction(line, global_factor, allocation), rounding=rounding or 0.01)
 
-        env = env_ctx.get()
-        Coupon = get_model("Coupon")
-        SaleOrderCoupon = get_model("SaleOrderCoupon")
 
-        # Find the coupon (case-insensitive search)
-        coupon = await Coupon.filter(
-            code__iexact=code.strip(),
-            active=True,
-        ).first()
-
-        if not coupon:
-            raise UserError("Invalid coupon code.")
-
-        # Validate the coupon
-        await self.fetch_related("contact")
-        is_valid, error = await coupon.is_valid(self, self.contact)
-        if not is_valid:
-            raise UserError(error)
-
-        if coupon.coupon_type == "Discount":
-            # Apply as discount coupon
-            if self.discount_coupon:
-                raise UserError("A discount coupon is already applied. Remove it first.")
-
-            await self.update(discount_coupon=coupon)
-
-            return {
-                "type": "notification",
-                "message": f"Discount coupon '{code}' applied!",
-            }
-
-        else:
-            # Gift Card - apply as payment
-            # Check currency match
-            await coupon.fetch_related("currency")
-            await self.fetch_related("currency")
-            if coupon.currency and self.currency:
-                if coupon.currency.id != self.currency.id:
-                    raise UserError("Gift card currency does not match order currency.")
-
-            # Check if already applied
-            await self.fetch_related("applied_coupons")
-            for ac in self.applied_coupons or []:
-                await ac.fetch_related("coupon")
-                if ac.coupon and ac.coupon.id == coupon.id:
-                    raise UserError("This gift card is already applied to this order.")
-
-            # Determine amount to apply
-            remaining = (self.total or 0.0) - (self.gift_card_amount or 0.0)
-            usable = await coupon.get_usable_amount(remaining)
-
-            if usable <= 0:
-                raise UserError("No amount to apply from this gift card.")
-
-            # Create the application record
-            await SaleOrderCoupon.create(
-                order=self,
-                coupon=coupon,
-                amount=usable,
-                company=self.company,
-            )
-
-            return {
-                "type": "notification",
-                "message": f"Gift card applied! Amount: {usable}",
-            }
-
-    async def action_remove_discount_coupon(self):
-        """Remove the applied discount coupon."""
-        if self.state not in ("Quote", "Sent"):
-            raise UserError("Coupons can only be removed from draft orders.")
-
-        await self.update(discount_coupon=None)
-
-    async def action_remove_gift_card(self, coupon_id: int):
-        """Remove a gift card coupon from the order."""
-        if self.state not in ("Quote", "Sent"):
-            raise UserError("Gift cards can only be removed from draft orders.")
-
-        env = env_ctx.get()
-        SaleOrderCoupon = get_model("SaleOrderCoupon")
-
-        # Find and delete the application
-        application = await SaleOrderCoupon.filter(
-            order=self,
-            coupon__id=coupon_id,
-        ).first()
-
-        if application:
-            await SaleOrderCoupon.delete([application])
-
-    async def action_pay_online(self, amount: float = None):
-        """
-        Portal action: Initiate online payment for a quote.
-
-        Only available in Quote state. Amount is editable but capped at order total.
-
-        Args:
-            amount: Payment amount (defaults to order total, max is order total)
-        """
-        if self.state not in ("Quote", "Sent"):
-            raise UserError("Online payment is only available for quotes (Quote state).")
-
-        await self.fetch_related("currency", "company", "contact")
-
-        # Determine payment amount (default to total, cap at total)
-        max_amount = float(self.total or 0)
-        if amount is None:
-            amount = max_amount
-        else:
-            amount = float(amount)
-            if amount <= 0:
-                raise UserError("Payment amount must be greater than zero.")
-            if amount > max_amount:
-                raise UserError(f"Payment amount cannot exceed the order total ({max_amount}).")
-
-        # Get available payment integrations
-        env = env_ctx.get()
-        try:
-            Integration = get_model("Integration")
-            integrations = await Integration.get_payment_integrations()
-        except Exception:
-            integrations = []
-
-        if not integrations:
-            raise UserError("No payment methods are configured. Please contact support.")
-
-        # If only one integration, initiate payment directly
-        if len(integrations) == 1:
-            integration = integrations[0]
-            return await self._initiate_payment_with_integration(integration, amount)
-
-        # Multiple integrations - return data for frontend modal
-        integration_list = []
-        for i in integrations:
-            integration_list.append(
-                {
-                    "id": i.id,
-                    "name": i.name,
-                    "display_name": i.get_payment_display_name(),
-                }
-            )
-
-        return {
-            "type": "payment_selection",
-            "integrations": integration_list,
-            "amount": amount,
-            "max_amount": max_amount,
-            "currency": self.currency.name if self.currency else "",
-            "document_id": self.id,
-            "document_model": "SaleOrder",
-            "editable_amount": True,
-        }
-
-    async def _initiate_payment_with_integration(self, integration, amount: float, signature_data: dict = None):
-        """
-        Initiate payment with a specific integration.
-        Creates transaction and returns redirect URL.
-
-        Args:
-            integration: The payment integration to use
-            amount: Payment amount
-            signature_data: Optional signature data to store for post-payment confirmation
-        """
-        env = env_ctx.get()
-        PaymentTransaction = get_model("PaymentTransaction")
-
-        await self.fetch_related("company", "currency", "contact")
-
-        # Prepare pending action data (for post-payment order confirmation)
-        pending_action_data = None
-        if signature_data:
-            pending_action_data = {"signature_data": signature_data}
-
-        # Create transaction with return_path for post-payment redirect
-        transaction = await PaymentTransaction.create(
-            integration=integration.id,
-            document_model="SaleOrder",
-            document_id=self.id,
-            amount=amount,
-            currency=self.currency.id if self.currency else None,
-            contact=self.contact.id if self.contact else None,
-            company=self.company.id if self.company else None,
-            pending_action_data=pending_action_data,
-            # Ecommerce carts return to the shop's thankyou page; portal/quote
-            # payments return to the portal document.
-            return_path=(
-                f"/shop/checkout/thankyou/{self.id}" if self.origin == "Ecommerce" else f"/portal/quotes/{self.id}"
-            ),
-        )
-
-        base_url = await get_app_config("base_url", self.company.id if self.company else None) or ""
-
-        return_url = f"{base_url}/api/online_payment/return"
-        cancel_url = f"{base_url}/api/online_payment/cancel"
-
-        # Initiate with integration
-        result = await transaction.initiate_payment(
-            return_url=return_url,
-            cancel_url=cancel_url,
-        )
-
-        # Handle based on integration type
-        redirect_url = result.get("redirect_url") or result.get("checkout_url")
-        if redirect_url:
-            return {"type": "url", "url": redirect_url}
-
-        # For embedded JS or other types, return the full result
-        return {
-            "type": "payment_initiated",
-            "transaction_id": transaction.id,
-            "reference": transaction.reference,
-            **result,
-        }
-
-    async def action_accept_and_pay(self, amount: float = None):
-        """
-        Portal action: Accept (sign) the quote AND initiate payment in one step.
-
-        This is called from the portal signature modal. The flow is:
-        1. Validate the order can be confirmed (Quote state, has lines)
-        2. Initiate payment (order stays in Quote)
-        3. Order is confirmed ONLY when payment succeeds (via webhook/return)
-
-        This prevents orders from being confirmed when payment is cancelled.
-
-        Returns redirect URL to payment gateway.
-        """
-        # Validate the order CAN be confirmed (but don't confirm yet)
-        if self.state not in ("Quote", "Sent"):
-            raise UserError("Only quotes can be accepted.")
-
-        await self.fetch_related("lines")
-        if not self.lines:
-            raise UserError("Cannot accept a quote without lines.")
-
-        # Check credit limit before proceeding
-        await self._check_credit_limit()
-
-        await self.fetch_related("currency", "company", "contact")
-
-        # Capture signature data (saved by portal route before calling this method)
-        # This will be stored in the transaction and applied when payment succeeds
-        signature_data = {
-            "signature": self.signature,
-            "signed_by": self.signed_by,
-        }
-
-        # Determine payment amount (default to total, cap at total)
-        max_amount = float(self.total or 0)
-        if amount is None:
-            amount = max_amount
-        else:
-            amount = float(amount)
-            if amount <= 0:
-                raise UserError("Payment amount must be greater than zero.")
-            if amount > max_amount:
-                raise UserError(f"Payment amount cannot exceed the order total ({max_amount}).")
-
-        # Get available payment integrations
-        env = env_ctx.get()
-        try:
-            Integration = get_model("Integration")
-            integrations = await Integration.get_payment_integrations()
-        except Exception:
-            integrations = []
-
-        if not integrations:
-            # No payment integrations - confirm immediately (fallback to old behavior)
-            await self.action_confirm()
-            return {"type": "success", "message": "Order confirmed successfully."}
-
-        # If only one integration, initiate payment directly
-        if len(integrations) == 1:
-            integration = integrations[0]
-            return await self._initiate_payment_with_integration(integration, amount, signature_data=signature_data)
-
-        # Multiple integrations - return data for frontend modal
-        # Note: For multiple providers, confirmation happens on payment success
-        integration_list = []
-        for i in integrations:
-            integration_list.append(
-                {
-                    "id": i.id,
-                    "name": i.name,
-                    "display_name": i.get_payment_display_name(),
-                }
-            )
-
-        return {
-            "type": "payment_selection",
-            "integrations": integration_list,
-            "amount": amount,
-            "max_amount": max_amount,
-            "currency": self.currency.name if self.currency else "",
-            "document_id": self.id,
-            "document_model": "SaleOrder",
-            "editable_amount": True,
-            "signature_data": signature_data,  # Pass to frontend for later use
-        }
+def taxable_fraction(line, global_factor: float, allocation: dict) -> float:
+    """The fraction of an order `line`'s net still taxed after document-level discounts:
+    the global discount's factor, less the line's share of the others
+    (`SaleOrder.document_discount_allocation`)."""
+    net = line.subtotal
+    if net <= 0:
+        return global_factor
+    taxable = net * global_factor - (allocation.get(str(line.id)) or 0.0)
+    return max(0.0, taxable) / net

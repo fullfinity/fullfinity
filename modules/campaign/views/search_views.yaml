@@ -1,0 +1,80 @@
+- data_type: UiView
+  name: campaign_search_view
+  identifier: campaign_search_view
+  type: Search
+  model: Campaign
+  # A campaign list is read either to see what is about to go out, or to find the one
+  # that failed.
+  arch:
+  - type: filter
+    identifier: campaign_scheduled
+    description: Scheduled
+    filter: (Q(state='Scheduled'))
+  - type: filter
+    identifier: campaign_sending
+    description: Sending
+    filter: (Q(state='Sending'))
+  - type: filter
+    identifier: campaign_failed
+    description: Failed
+    filter: (Q(state='Failed'))
+  - type: filter
+    identifier: campaign_draft
+    description: Draft
+    filter: (Q(state='Draft'))
+  - type: group
+    identifier: group_campaign_state
+    name: state
+    description: Status
+  - type: group
+    identifier: group_campaign_channel
+    name: channel
+    description: Channel
+
+- data_type: UiView
+  name: campaign_recipient_search_view
+  identifier: campaign_recipient_search_view
+  type: Search
+  model: CampaignRecipient
+  # Recipients are the deliverability record: bounces and unsubscribes are what get
+  # acted on, engagement is what gets reported.
+  arch:
+  - type: filter
+    identifier: recipient_bounced
+    description: Bounced
+    filter: (Q(bounced=True))
+  - type: filter
+    identifier: recipient_unsubscribed
+    description: Unsubscribed
+    filter: (Q(unsubscribed=True))
+  - type: filter
+    identifier: recipient_failed
+    description: Failed
+    filter: (Q(state='Failed'))
+  - type: filter
+    identifier: recipient_suppressed
+    description: Suppressed
+    filter: (Q(state='Suppressed'))
+  - type: filter
+    identifier: recipient_engaged
+    description: Opened or Clicked
+    filter: (Q(opened=True) | Q(clicked=True))
+  - type: group
+    identifier: group_recipient_state
+    name: state
+    description: Status
+  - type: group
+    identifier: group_recipient_campaign
+    name: campaign
+    description: Campaign
+
+- data_type: UiView
+  name: suppression_list_search_view
+  identifier: suppression_list_search_view
+  type: Search
+  model: SuppressionList
+  arch:
+  - type: group
+    identifier: group_suppression_list_suppressed_at
+    name: suppressed_at
+    description: Suppressed At

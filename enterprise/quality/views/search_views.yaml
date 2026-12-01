@@ -1,0 +1,95 @@
+# Quality lists are worked as a queue: what is outstanding, and what has gone wrong.
+- data_type: UiView
+  name: quality_check_search_view
+  identifier: quality_check_search_view
+  type: Search
+  model: QualityCheck
+  arch:
+  - type: filter
+    identifier: quality_check_todo
+    description: To Do
+    filter: (Q(state='To Do'))
+  - type: filter
+    identifier: quality_check_failed
+    description: Failed
+    filter: (Q(state='Fail'))
+  # A failed check someone waved through — the audit question, and the one nobody finds
+  # without a preset for it.
+  - type: filter
+    identifier: quality_check_overridden
+    description: Overridden
+    filter: (Q(overridden=True))
+  - type: filter
+    identifier: quality_check_mandatory
+    description: Mandatory
+    filter: (Q(is_mandatory=True))
+  - type: group
+    identifier: group_quality_check_state
+    name: state
+    description: Status
+  - type: group
+    identifier: group_quality_check_point
+    name: control_point
+    description: Control Point
+  - type: group
+    identifier: group_quality_check_type
+    name: check_type
+    description: Check Type
+
+- data_type: UiView
+  name: quality_alert_search_view
+  identifier: quality_alert_search_view
+  type: Search
+  model: QualityAlert
+  arch:
+  - type: filter
+    identifier: quality_alert_open
+    description: Open
+    filter: (Q(state__in=['New', 'In Progress']))
+  - type: filter
+    identifier: quality_alert_critical
+    description: Critical & High
+    filter: (Q(severity__in=['Critical', 'High']))
+  - type: filter
+    identifier: quality_alert_solved
+    description: Solved
+    filter: (Q(state='Solved'))
+  - type: group
+    identifier: group_quality_alert_state
+    name: state
+    description: Status
+  - type: group
+    identifier: group_quality_alert_severity
+    name: severity
+    description: Severity
+  - type: group
+    identifier: group_quality_alert_responsible
+    name: responsible
+    description: Responsible
+
+- data_type: UiView
+  name: quality_control_point_search_view
+  identifier: quality_control_point_search_view
+  type: Search
+  model: QualityControlPoint
+  arch:
+  - type: filter
+    identifier: quality_point_mandatory
+    description: Mandatory
+    filter: (Q(is_mandatory=True))
+  - type: filter
+    identifier: quality_point_blocking
+    description: Blocking
+    filter: (Q(gate_policy='Block'))
+  - type: group
+    identifier: group_quality_point_type
+    name: check_type
+    description: Check Type
+  - type: group
+    identifier: group_quality_point_frequency
+    name: frequency
+    description: Frequency
+  - type: group
+    identifier: group_quality_point_team
+    name: team
+    description: Team

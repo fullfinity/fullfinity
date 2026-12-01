@@ -7,20 +7,14 @@
   - content:
     - type: field
       name: name
-      properties:
-        widget: TextInput
     - type: field
       name: symbol
-      properties:
-        widget: TextInput
     - type: field
       name: position
       properties:
         widget: SelectCombo
     - type: field
       name: rounding
-      properties:
-        widget: NumberInput
     - type: field
       name: rate
       properties:
@@ -31,26 +25,49 @@
       properties:
         widget: Switch
 - data_type: UiView
+  name: currency_search_view
+  identifier: currency_search_view
+  type: Search
+  model: Currency
+  # Currencies are shipped in bulk and switched on one at a time (`active` defaults to
+  # False on this model, unlike everywhere else), so "which ones are actually in use" is
+  # the question this list is opened to answer.
+  arch:
+  # The Records facet the engine adds for every archivable model IS the enabled/not-enabled
+  # choice here, so no chip duplicates it; it is declared only to tick both values on open.
+  # Left at the default (active only) this list shows the handful already switched on and
+  # hides every currency someone came to enable. Naming both values is also what opts the
+  # query out of the implicit `active=True` — the panel emits `active__in=[True, False]`.
+  - type: browsepanel
+    name: active
+    description: Records
+    default: [true, false]
+  - type: group
+    identifier: group_currency_position
+    name: position
+    description: Symbol Position
+- data_type: UiView
   name: Currency Form View
   identifier: currency_form_view
   type: Form
   model: Currency
   arch:
   - type: linkButton
-    name: current_rate
+    name: rate
     properties:
       label: Current Rate
       icon: TrendingUp
       method: action_view_rates
+      groups:
+      - invoicing_user
   - type: row
     content:
     - type: column
-      span: 8
+      span: 6
       content:
       - type: field
         name: name
         properties:
-          widget: TextInput
           size: lg
           placeholder: Currency Code (e.g. USD)
   - type: row
@@ -58,30 +75,24 @@
     - type: column
       span: 6
       title: Currency Details
+      anchor: currency_details
       content:
       - type: field
         name: symbol
         properties:
-          widget: TextInput
-          label: Symbol
           placeholder: $
       - type: field
         name: plural
         properties:
-          widget: TextInput
-          label: Plural Name
           placeholder: US Dollars
     - type: column
       span: 6
       title: Display Settings
+      anchor: display_settings
       content:
       - type: field
         name: position
         properties:
-          widget: SelectCombo
-          label: Symbol Position
+          widget: Radio
       - type: field
         name: rounding
-        properties:
-          widget: NumberInput
-          label: Rounding Factor

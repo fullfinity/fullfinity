@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """
 Tests for Transfer action methods: reserve, unreserve, and return.
 
@@ -44,7 +45,7 @@ class TransferActionsTestBase(TestCase):
 
         cls.product = await Product.create(
             name="Transfer Action Test Product",
-            product_type="Storable",
+            track_inventory=True,
         )
         cls.variant = await get_model("ProductVariant").filter(product=cls.product.id).first()
 

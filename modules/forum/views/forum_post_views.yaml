@@ -1,0 +1,376 @@
+# ============================================================================
+# ForumPost — the moderation queue (List / Form / Search) and the in-topic list
+# ============================================================================
+- data_type: UiView
+  name: forum_post_list_view
+  identifier: forum_post_list_view
+  type: List
+  model: ForumPost
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: topic
+      properties: {fw: 600}
+    - type: field
+      name: author
+    - type: field
+      name: content
+      properties: {widget: Text, lineClamp: 1}
+    - type: field
+      name: forum
+    - type: field
+      name: created_date
+      properties: {label: Posted}
+    - type: field
+      name: hold_reason
+      properties: {widget: Badge, colors: {New Member: blue, Every Post Reviewed: gray, Reported by Members: red}}
+    - type: field
+      name: status
+      properties: {widget: Badge, colors: {Pending: orange, Published: green, Rejected: red}}
+    card:
+    - type: group
+      anchor: post_card_head
+      properties: {justify: space-between, wrap: false}
+      content:
+      - type: field
+        name: topic
+        properties: {widget: Text, fw: 600}
+      - type: field
+        name: status
+        properties: {widget: Badge, size: xs, colors: {Pending: orange, Published: green, Rejected: red}}
+    - type: field
+      name: content
+      properties: {widget: Text, size: sm, lineClamp: 2}
+    - type: group
+      anchor: post_card_meta
+      properties: {justify: space-between, wrap: false}
+      content:
+      - type: field
+        name: author
+        properties: {widget: Text, size: xs, c: dimmed}
+      - type: field
+        name: hold_reason
+        properties: {widget: Badge, size: xs, colors: {New Member: blue, Every Post Reviewed: gray, Reported by Members: red}}
+
+# The posts of one topic, embedded on the topic form.
+- data_type: UiView
+  name: forum_post_topic_list_view
+  identifier: forum_post_topic_list_view
+  type: List
+  model: ForumPost
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: author
+    - type: field
+      name: content
+      properties: {widget: Text, lineClamp: 2}
+    - type: field
+      name: created_date
+      properties: {label: Posted}
+    - type: field
+      name: score
+      properties: {widget: Text}
+    - type: field
+      name: status
+      properties: {widget: Badge, colors: {Pending: orange, Published: green, Rejected: red}}
+
+- data_type: UiView
+  name: forum_post_search_view
+  identifier: forum_post_search_view
+  type: Search
+  model: ForumPost
+  arch:
+  - type: filter
+    identifier: forum_post_filter_pending
+    description: Awaiting Review
+    filter: (Q(status='Pending'))
+  - type: filter
+    identifier: forum_post_filter_reported
+    description: Reported
+    filter: (Q(flags__state='Open'))
+  - type: filter
+    identifier: forum_post_filter_published
+    description: Published
+    filter: (Q(status='Published'))
+  - type: filter
+    identifier: forum_post_filter_rejected
+    description: Rejected
+    filter: (Q(status='Rejected'))
+  - name: forum
+    identifier: forum_post_group_forum
+    description: Forum
+    type: group
+  - name: author
+    identifier: forum_post_group_author
+    description: Author
+    type: group
+
+- data_type: UiView
+  name: forum_post_form_view
+  identifier: forum_post_form_view
+  type: Form
+  model: ForumPost
+  arch:
+  - type: actionButton
+    anchor: action_approve
+    properties:
+      icon: Check
+      primary: true
+      method: action_approve
+      # Also on a published post members have reported (below the hide threshold): approving
+      # it is how a moderator dismisses those reports and keeps the post up.
+      visible: Q(status__neq='Published') | Q(open_flag_count__gt=0)
+      hint: Click on Approve to publish the post, dismiss any reports against it and notify its followers.
+  - type: actionButton
+    anchor: action_reject
+    properties:
+      icon: X
+      color: red
+      method: action_reject
+      visible: Q(status__neq='Rejected')
+      hint: Click on Reject to take the post down and uphold any reports against it.
+  - type: actionButton
+    anchor: action_reject_and_ban
+    properties:
+      label: Reject & Bar Author
+      icon: UserX
+      color: red
+      method: action_reject_and_ban
+      visible: Q(author__isnull=False)
+      hint: Click on Reject & Bar Author to take the post down and stop its author posting anywhere in the forums.
+  - type: actionButton
+    anchor: action_open_on_website
+    properties:
+      label: View on Website
+      icon: ExternalLink
+      method: action_open_on_website
+      hint: Click on View on Website to open the post in its topic in a new tab.
+  - type: statusbar
+    name: status
+    properties: {colors: {Pending: orange, Published: green, Rejected: red}}
+  - type: propertiesPanel
+    content:
+    - type: column
+      title: Post
+      anchor: post_details
+      content:
+      - type: field
+        name: topic
+        properties: {readonly: true}
+      - type: field
+        name: forum
+      - type: field
+        name: author
+        properties: {readonly: true}
+      - type: field
+        name: parent
+        properties: {readonly: true}
+      - type: field
+        name: is_opening
+      - type: field
+        name: is_accepted
+      - type: field
+        name: score
+        properties: {widget: Text, readonly: true}
+      - type: field
+        name: edited_date
+      - type: field
+        name: open_flag_count
+        properties: {visible: false}
+    - type: column
+      title: Review
+      anchor: post_review
+      content:
+      - type: field
+        name: hold_reason
+        properties: {widget: Text, readonly: true}
+      - type: field
+        name: moderated_by
+      - type: field
+        name: moderated_date
+      - type: field
+        name: notified
+        properties: {label: Followers Notified}
+  - type: tabs
+    content:
+    - type: tab
+      title: Message
+      anchor: message
+      properties:
+        icon: MessageSquare
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: content
+            properties: {nolabel: true, rows: 12}
+    - type: tab
+      title: Reports
+      anchor: reports
+      properties:
+        icon: Flag
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: flags
+            properties:
+              view: forum_flag_post_list_view
+              create: false
+              nolabel: true
+    - type: tab
+      title: Votes
+      anchor: votes
+      properties:
+        icon: ThumbsUp
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: votes
+            properties:
+              opensRecord: false
+              view: forum_vote_list_view
+              create: false
+              nolabel: true
+
+# ============================================================================
+# ForumFlag (Reports)
+# ============================================================================
+- data_type: UiView
+  name: forum_flag_list_view
+  identifier: forum_flag_list_view
+  type: List
+  model: ForumFlag
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: post
+      properties: {fw: 600}
+    - type: field
+      name: reason
+      properties: {widget: Badge, colors: {Spam: red, Abusive or Offensive: red, Off-Topic: orange, Something Else: gray}}
+    - type: field
+      name: reporter
+    - type: field
+      name: note
+      properties: {widget: Text, lineClamp: 1}
+    - type: field
+      name: created_date
+      properties: {label: Reported}
+    - type: field
+      name: state
+      properties: {widget: Badge, colors: {Open: orange, Upheld: red, Dismissed: gray}}
+
+# A post's reports, embedded on the post form.
+- data_type: UiView
+  name: forum_flag_post_list_view
+  identifier: forum_flag_post_list_view
+  type: List
+  model: ForumFlag
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: reason
+      properties: {widget: Badge, colors: {Spam: red, Abusive or Offensive: red, Off-Topic: orange, Something Else: gray}}
+    - type: field
+      name: reporter
+    - type: field
+      name: note
+      properties: {widget: Text}
+    - type: field
+      name: state
+      properties: {widget: Badge, colors: {Open: orange, Upheld: red, Dismissed: gray}}
+
+- data_type: UiView
+  name: forum_flag_search_view
+  identifier: forum_flag_search_view
+  type: Search
+  model: ForumFlag
+  arch:
+  - type: filter
+    identifier: forum_flag_filter_open
+    description: Open
+    filter: (Q(state='Open'))
+  - name: reason
+    identifier: forum_flag_group_reason
+    description: Reason
+    type: group
+  - name: forum
+    identifier: forum_flag_group_forum
+    description: Forum
+    type: group
+
+- data_type: UiView
+  name: forum_flag_form_view
+  identifier: forum_flag_form_view
+  type: Form
+  model: ForumFlag
+  arch:
+  - type: actionButton
+    anchor: action_view_post
+    properties:
+      label: Review Post
+      icon: MessageSquare
+      primary: true
+      method: action_view_post
+      hint: Click on Review Post to open the reported post, where you approve or reject it.
+  - type: statusbar
+    name: state
+    properties: {colors: {Open: orange, Upheld: red, Dismissed: gray}}
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: post
+        properties: {readonly: true}
+      - type: field
+        name: forum
+      - type: field
+        name: reporter
+        properties: {readonly: true}
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: reason
+        properties: {readonly: true}
+      - type: field
+        name: note
+        properties: {readonly: true}
+
+# ============================================================================
+# ForumVote — embedded only
+# ============================================================================
+- data_type: UiView
+  name: forum_vote_list_view
+  identifier: forum_vote_list_view
+  type: List
+  model: ForumVote
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: voter
+    - type: field
+      name: value
+      properties: {widget: Text}
+    - type: field
+      name: created_date
+      properties: {label: Voted}

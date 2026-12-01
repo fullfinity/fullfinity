@@ -1,0 +1,89 @@
+# === Add "Sales" tab to the ProductVariant form ===
+# The variant form carries the per-variant OVERRIDE layer: a sales description
+# that overrides the product's, and cross-sell products specific to this variant
+# (added on top of the product's shared optional products). The shared/base values
+# are configured on the product template's Sales tab. Also shows sales stats.
+- data_type: UiView
+  name: ProductVariant Form (Sales)
+  identifier: product_variant_form_view_sales_ext
+  type: Form
+  model: ProductVariant
+  inherited_view: product_variant_form_view
+  arch:
+    operations:
+    # Sales stats as Overview-rail smart buttons (drill to this variant's orders),
+    # not read-only inputs buried in the Sales tab. Anchored before `currency`, matching
+    # the inventory qty_* buttons on this same form.
+    - action: add
+      target:
+        field: currency
+      position: before
+      value:
+        type: linkButton
+        name: sales_count
+        properties:
+          label: Sales Orders
+          icon: ShoppingCart
+          method: action_view_sales
+          groups:
+          - sales_user_group
+          visible: Q(sales_count__gt=0)
+    - action: add
+      target:
+        field: currency
+      position: before
+      value:
+        type: linkButton
+        name: total_qty_sold
+        properties:
+          label: Qty Sold
+          icon: Package
+          method: action_view_sales
+          groups:
+          - sales_user_group
+          visible: Q(sales_count__gt=0)
+    - action: add
+      target:
+        anchor: details
+      position: after
+      value:
+        type: tab
+        title: Sales
+        anchor: sales
+        properties:
+          icon: ShoppingCart
+        content:
+        # The product's setting, editable from here (writable related_field) so it is
+        # answerable where users land from a sales order line.
+        - type: row
+          content:
+          - type: column
+            span: 6
+            title: Invoicing
+            anchor: invoicing
+            content:
+            - type: field
+              name: invoice_policy
+              properties:
+                widget: Radio
+                orientation: vertical
+        - type: row
+          content:
+          - type: column
+            span: 12
+            title: Sales Description
+            anchor: sales_description
+            content:
+            - type: field
+              name: sale_description
+              properties:
+                minRows: 4
+        - type: row
+          content:
+          - type: column
+            span: 12
+            title: Optional Products (Variant-Specific)
+            anchor: optional_products_variant_specific
+            content:
+            - type: field
+              name: optional_products

@@ -19,8 +19,6 @@
     - type: field
       name: amount
       properties:
-        widget: Monetary
-        label: Amount
         currency_field: currency
         fw: 600
     - type: field
@@ -29,8 +27,6 @@
         visible: false
     - type: field
       name: contact
-      properties:
-        label: Customer
     - type: field
       name: initiated_at
       properties:
@@ -39,15 +35,16 @@
       name: state
       properties:
         widget: Badge
-        label: Status
         colors:
           Draft: gray
           Pending: orange
           Authorized: blue
+          Settling: cyan
           Captured: green
           Failed: red
           Cancelled: gray
           Refunded: purple
+          Returned: red
         variant: outline
 
 - data_type: UiView
@@ -57,20 +54,20 @@
   model: PaymentTransaction
   arch:
   - type: actionButton
+    anchor: action_cancel
     properties:
-      label: Cancel
       icon: X
-      variant: secondary
       color: red
       method: action_cancel
       visible: Q(state__in=['Draft', 'Pending'])
+      groups: [online_payment_admin]
   - type: actionButton
+    anchor: action_refund
     properties:
-      label: Refund
       icon: RotateCcw
-      variant: secondary
       method: action_refund
       visible: Q(state='Captured')
+      primary: true
   - type: statusbar
     name: state
     properties:
@@ -78,89 +75,72 @@
         Draft: gray
         Pending: orange
         Authorized: blue
+        Settling: cyan
         Captured: green
         Failed: red
         Cancelled: gray
         Refunded: purple
-      widget: Badge
-      variant: dot
-  - type: row
+        Returned: red
+  - type: propertiesPanel
     content:
     - type: column
-      span: 8
-      content:
-      - type: field
-        name: reference
-        properties:
-          widget: Text
-          nolabel: true
-          size: xl
-          fw: 600
-          readonly: true
-  - type: row
-    content:
-    - type: column
-      span: 6
       title: Transaction Details
+      anchor: transaction_details
       content:
       - type: field
         name: integration
         properties:
-          widget: DataCombo
           label: Payment Method
           readonly: true
       - type: field
         name: amount
         properties:
-          widget: Monetary
-          label: Amount
           currency_field: currency
           readonly: true
       - type: field
         name: fees
         properties:
-          widget: Monetary
           label: Fees
           currency_field: currency
           readonly: true
       - type: field
         name: currency
         properties:
-          widget: DataCombo
-          label: Currency
           readonly: true
+      # Carried hidden, outside the tab it gates: the Bank Debit tab's `visible` reads it,
+      # and a field that lived inside that tab would not load while the tab was hidden —
+      # leaving the rule with nothing to evaluate.
+      - type: field
+        name: is_ach
+        properties:
+          visible: false
     - type: column
-      span: 6
       title: Related Records
+      anchor: related_records
       content:
       - type: field
         name: contact
         properties:
-          widget: DataCombo
-          label: Customer
           readonly: true
       - type: field
         name: financial_document
         properties:
-          widget: DataCombo
-          label: Invoice/Bill
           readonly: true
       - type: field
         name: payment_link
         properties:
-          widget: DataCombo
-          label: Payment Link
           readonly: true
       - type: field
         name: payment
         properties:
-          widget: DataCombo
-          label: Payment Record
           readonly: true
   - type: pageTabs
     content:
     - type: tab
       title: Gateway Info
+      anchor: gateway_info
+      properties:
+        icon: Plug
       content:
       - type: row
         content:
@@ -170,19 +150,14 @@
           - type: field
             name: gateway_reference
             properties:
-              widget: TextInput
-              label: Gateway Reference
               readonly: true
           - type: field
             name: gateway_status
             properties:
-              widget: TextInput
-              label: Gateway Status
               readonly: true
           - type: field
             name: payment_method_type
             properties:
-              widget: TextInput
               label: Payment Method
               readonly: true
         - type: column
@@ -191,30 +166,59 @@
           - type: field
             name: initiated_at
             properties:
-              widget: DateTimePicker
-              label: Initiated At
               readonly: true
           - type: field
             name: completed_at
             properties:
-              widget: DateTimePicker
-              label: Completed At
+              readonly: true
+    - type: tab
+      title: Bank Debit
+      anchor: ach_info
+      properties:
+        icon: Landmark
+        visible: Q(is_ach=True)
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          title: Settlement
+          anchor: settlement
+          content:
+          - type: field
+            name: settled_at
+            properties:
+              readonly: true
+        - type: column
+          span: 6
+          title: Bank Return
+          anchor: bank_return
+          content:
+          - type: field
+            name: return_code
+            properties:
+              readonly: true
+          - type: field
+            name: return_reason
+            properties:
               readonly: true
     - type: tab
       title: Error Log
+      anchor: error_log
+      properties:
+        icon: TriangleAlert
       content:
       - type: field
         name: error_message
         properties:
-          widget: TextArea
-          label: Error Message
           readonly: true
     - type: tab
       title: Webhook Log
+      anchor: webhook_log
+      properties:
+        icon: Webhook
       content:
       - type: field
         name: webhook_log
         properties:
-          widget: JSONInput
-          label: Webhook Log
           readonly: true

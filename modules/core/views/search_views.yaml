@@ -1,0 +1,413 @@
+# Admin lists differ from business lists in what they are opened FOR: almost always to
+# find something that went wrong, or to locate one row in a very large technical table.
+# The presets below are built around those two jobs rather than around browsing.
+
+# Message log — the highest-volume table in core, and it is opened when a customer says
+# "I never got the email". Failed/Queued first, because that is the question.
+- data_type: UiView
+  name: message_search_view
+  identifier: message_search_view
+  type: Search
+  model: Message
+  arch:
+  - type: filter
+    identifier: message_failed
+    description: Failed
+    filter: (Q(send_state='Failed'))
+  - type: filter
+    identifier: message_queued
+    description: Queued
+    filter: (Q(send_state__in=['Queued', 'Sending']))
+  - type: filter
+    identifier: message_inbound
+    description: Inbound
+    filter: (Q(direction='Inbound'))
+  - type: filter
+    identifier: message_outbound
+    description: Outbound
+    filter: (Q(direction='Outbound'))
+  - type: filter
+    identifier: message_last_7_days
+    description: Last 7 Days
+    filter: (Q(created_date__gte=D('today', days=-7)))
+  - type: group
+    identifier: group_message_send_state
+    name: send_state
+    description: Delivery Status
+  - type: group
+    identifier: group_message_type
+    name: message_type
+    description: Type
+  - type: group
+    identifier: group_message_author
+    name: author
+    description: Author
+
+# Automation logs exist to be read after a failure. "Errors" is the whole point.
+- data_type: UiView
+  name: automation_log_search_view
+  identifier: automation_log_search_view
+  type: Search
+  model: AutomationLog
+  arch:
+  - type: filter
+    identifier: automation_log_errors
+    description: Errors
+    filter: (Q(result='Error'))
+  - type: filter
+    identifier: automation_log_skipped
+    description: Skipped
+    filter: (Q(result='Skipped'))
+  - type: filter
+    identifier: automation_log_today
+    description: Today
+    filter: (Q(run_at__gte=D('today')))
+  - type: group
+    identifier: group_automation_log_result
+    name: result
+    description: Result
+  - type: group
+    identifier: group_automation_log_rule
+    name: automation
+    description: Rule
+
+- data_type: UiView
+  name: automation_rule_search_view
+  identifier: automation_rule_search_view
+  type: Search
+  model: AutomationRule
+  arch:
+  - type: filter
+    identifier: automation_rule_scheduled
+    description: Time-Based
+    filter: (Q(trigger='On Time Condition'))
+  - type: filter
+    identifier: automation_rule_on_change
+    description: On Record Change
+    filter: (Q(trigger__in=['On Creation', 'On Update', 'On Deletion']))
+  - type: filter
+    identifier: automation_rule_webhook
+    description: Webhook
+    filter: (Q(trigger='On Webhook'))
+  - type: group
+    identifier: group_automation_rule_trigger
+    name: trigger
+    description: Trigger
+  - type: group
+    identifier: group_automation_rule_model
+    name: model
+    description: Model
+
+# Scheduled jobs — "is anything stuck running" and "what is due" are the two reasons to
+# open this at all.
+- data_type: UiView
+  name: cron_job_search_view
+  identifier: cron_job_search_view
+  type: Search
+  model: CronJob
+  arch:
+  - type: filter
+    identifier: cron_running
+    description: Running Now
+    filter: (Q(status='Running'))
+  - type: filter
+    identifier: cron_overdue
+    description: Overdue
+    filter: (Q(next_run__lt=D('today')) & Q(status='Scheduled'))
+  - type: filter
+    identifier: cron_due_today
+    description: Due Today
+    filter: (Q(next_run__lte=D('today', days=1)) & Q(status='Scheduled'))
+  - type: group
+    identifier: group_cron_status
+    name: status
+    description: Status
+  - type: group
+    identifier: group_cron_model
+    name: model
+    description: Model
+
+- data_type: UiView
+  name: canned_response_search_view
+  identifier: canned_response_search_view
+  type: Search
+  model: CannedResponse
+  arch:
+  - type: filter
+    identifier: canned_response_mine
+    description: Mine
+    filter: (Q(owner__id=uid))
+  # No `team` grouping here: that field is added to CannedResponse by helpdesk, and
+  # naming it would break this view on a database without helpdesk installed.
+  - type: group
+    identifier: group_canned_response_owner
+    name: owner
+    description: Owner
+
+- data_type: UiView
+  name: work_schedule_holiday_search_view
+  identifier: work_schedule_holiday_search_view
+  type: Search
+  model: WorkScheduleHoliday
+  arch:
+  - type: filter
+    identifier: holiday_upcoming
+    description: Upcoming
+    filter: (Q(date_from__gte=D('today')))
+  - type: filter
+    identifier: holiday_this_year
+    description: This Year
+    filter: (Q(date_from__gte=D('start_of_year', 0)) & Q(date_from__lt=D('start_of_year', 1)))
+  - type: group
+    identifier: group_holiday_schedule
+    name: schedule
+    description: Work Schedule
+
+# ---------------------------------------------------------------------------
+# Developer inspectors. These are the largest tables in the system — thousands of
+# fields, hundreds of views — and are always opened looking for ONE model's rows.
+# Grouping by model is what makes them navigable at all.
+# ---------------------------------------------------------------------------
+- data_type: UiView
+  name: dev_field_search_view
+  identifier: dev_field_search_view
+  type: Search
+  model: Field
+  arch:
+  - type: filter
+    identifier: dev_field_relational
+    description: Relational
+    filter: (Q(type__in=['ManyToOne', 'OneToMany', 'ManyToMany', 'OneToOne']))
+  - type: filter
+    identifier: dev_field_stored
+    description: Stored
+    filter: (Q(store=True))
+  - type: filter
+    identifier: dev_field_required
+    description: Required
+    filter: (Q(required=True))
+  - type: group
+    identifier: group_dev_field_model
+    name: model
+    description: Model
+  - type: group
+    identifier: group_dev_field_type
+    name: type
+    description: Field Type
+
+- data_type: UiView
+  name: dev_view_search_view
+  identifier: dev_view_search_view
+  type: Search
+  model: UiView
+  arch:
+  - type: filter
+    identifier: dev_view_forms
+    description: Forms
+    filter: (Q(type='Form'))
+  - type: filter
+    identifier: dev_view_lists
+    description: Lists
+    filter: (Q(type='List'))
+  # An inheriting view is a patch on another view — the ones to look at when a form
+  # composes differently than its base file suggests.
+  - type: filter
+    identifier: dev_view_inherited
+    description: Inheriting Views
+    filter: (Q(inherited_view__isnull=False))
+  - type: group
+    identifier: group_dev_view_model
+    name: model
+    description: Model
+  - type: group
+    identifier: group_dev_view_type
+    name: type
+    description: View Type
+
+- data_type: UiView
+  name: dev_menu_search_view
+  identifier: dev_menu_search_view
+  type: Search
+  model: UiMenu
+  arch:
+  - type: filter
+    identifier: dev_menu_roots
+    description: Root Menus
+    filter: (Q(parent__isnull=True))
+  - type: filter
+    identifier: dev_menu_developer
+    description: Developer Only
+    filter: (Q(developer=True))
+  - type: group
+    identifier: group_dev_menu_category
+    name: category
+    description: Category
+  - type: group
+    identifier: group_dev_menu_parent
+    name: parent
+    description: Parent Menu
+
+- data_type: UiView
+  name: dev_action_search_view
+  identifier: dev_action_search_view
+  type: Search
+  model: WindowAction
+  arch:
+  - type: filter
+    identifier: dev_action_client
+    description: Client Actions
+    filter: (Q(type='Client'))
+  # The gap this whole pass is about — an action with no curated search view.
+  - type: filter
+    identifier: dev_action_no_search_view
+    description: Without Search View
+    filter: (Q(search_view__isnull=True))
+  - type: group
+    identifier: group_dev_action_model
+    name: model
+    description: Model
+  - type: group
+    identifier: group_dev_action_type
+    name: type
+    description: Action Type
+
+- data_type: UiView
+  name: dev_sequence_search_view
+  identifier: dev_sequence_search_view
+  type: Search
+  model: Sequence
+  arch:
+  - type: filter
+    identifier: dev_sequence_resetting
+    description: Periodic Reset
+    filter: (Q(reset_frequency__nin=['Never']))
+  - type: group
+    identifier: group_dev_sequence_reset
+    name: reset_frequency
+    description: Reset Frequency
+  - type: group
+    identifier: group_dev_sequence_model
+    name: model
+    description: Model
+
+- data_type: UiView
+  name: company_search_view
+  identifier: company_search_view
+  type: Search
+  model: Company
+  arch:
+  - type: group
+    identifier: group_company_state
+    name: state
+    description: State
+  - type: group
+    identifier: group_company_country
+    name: country
+    description: Country
+- data_type: UiView
+  name: email_template_search_view
+  identifier: email_template_search_view
+  type: Search
+  model: EmailTemplate
+  arch:
+  - type: filter
+    identifier: email_template_system
+    description: System
+    filter: (Q(system=True))
+  - type: group
+    identifier: group_email_template_model
+    name: model
+    description: Model
+  - type: group
+    identifier: group_email_template_report
+    name: report
+    description: Report to Attach
+- data_type: UiView
+  name: outgoing_mail_server_search_view
+  identifier: outgoing_mail_server_search_view
+  type: Search
+  model: OutgoingMailServer
+  arch:
+  - type: filter
+    identifier: outgoing_mail_server_password
+    description: Password
+    filter: (Q(auth_type='Password'))
+  - type: filter
+    identifier: outgoing_mail_server_use_ssl
+    description: SSL
+    filter: (Q(use_ssl=True))
+  - type: group
+    identifier: group_outgoing_mail_server_auth_type
+    name: auth_type
+    description: Authentication Method
+  - type: group
+    identifier: group_outgoing_mail_server_company
+    name: company
+    description: Company
+- data_type: UiView
+  name: incoming_mail_server_search_view
+  identifier: incoming_mail_server_search_view
+  type: Search
+  model: IncomingMailServer
+  arch:
+  - type: filter
+    identifier: incoming_mail_server_password
+    description: Password
+    filter: (Q(auth_type='Password'))
+  - type: filter
+    identifier: incoming_mail_server_use_ssl
+    description: SSL
+    filter: (Q(use_ssl=True))
+  - type: group
+    identifier: group_incoming_mail_server_auth_type
+    name: auth_type
+    description: Authentication Method
+- data_type: UiView
+  name: model_access_search_view
+  identifier: model_access_search_view
+  type: Search
+  model: ModelAccess
+  arch:
+  - type: filter
+    identifier: model_access_read_perm
+    description: Can Read
+    filter: (Q(read_perm=True))
+  - type: filter
+    identifier: model_access_write_perm
+    description: Can Write
+    filter: (Q(write_perm=True))
+  - type: group
+    identifier: group_model_access_model
+    name: model
+    description: Model
+  - type: group
+    identifier: group_model_access_group
+    name: group
+    description: Group
+- data_type: UiView
+  name: language_search_view
+  identifier: language_search_view
+  type: Search
+  model: Language
+  arch:
+  - type: filter
+    identifier: language_ltr
+    description: Left to right
+    filter: (Q(direction='ltr'))
+  - type: filter
+    identifier: language_rtl
+    description: Right to left
+    filter: (Q(direction='rtl'))
+  # No "Include Inactive" chip: the Records facet the engine adds for every archivable model
+  # already offers exactly that choice, and it is declared here only to tick BOTH values on
+  # open. A language nobody has enabled reads as archived, so the default (active only) hides
+  # every language someone opens this list to switch on. Naming both values is also what opts
+  # the query out of the implicit `active=True` — the panel emits `active__in=[True, False]`.
+  - type: browsepanel
+    name: active
+    description: Records
+    default: [true, false]
+  - type: group
+    identifier: group_language_direction
+    name: direction
+    description: Text direction

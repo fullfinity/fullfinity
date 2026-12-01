@@ -1,47 +1,52 @@
-{#- Obsidian Theme: Process / How It Works -#}
-<section style="padding: 5rem 0; background: var(--theme-background);">
-  <div class="container">
-    {% if settings.heading or settings.subheading %}
-    <div class="text-center mb-5" data-animate>
-      {% if settings.heading %}
-      <h2 style="font-size: 2.25rem; font-weight: 500; letter-spacing: -0.02em; color: var(--theme-heading_color); margin-bottom: 0.75rem;">{{ settings.heading }}</h2>
-      {% endif %}
-      {% if settings.subheading %}
-      <p style="font-size: 1rem; color: var(--theme-text_muted); max-width: 480px; margin: 0 auto;">{{ settings.subheading }}</p>
-      {% endif %}
+{#- Obsidian Theme: Process — the index again, numbered.
+
+    A sequence is the case the label gutter was made for: the step number sits in it and the
+    copy runs beside, so the numerals line up down the page and the steps read in order without
+    a connector, an arrow or a circle to carry them.
+
+    `show_numbers` swaps the numeral for the step's icon; `show_connectors` tightens the rows
+    into a continuous run rather than leaving them spaced apart. `layout` selects the index or
+    an open row of columns.
+    Vocabulary is the base module's: heading, subheading, layout, show_numbers,
+    show_connectors, steps -> title/description/icon. -#}
+{%- set across = settings.layout == 'horizontal' -%}
+<section class="section-process" style="background: var(--theme-band); padding: 5rem 0;">
+    <div class="container">
+        {% if settings.heading or settings.subheading %}
+        <div class="obs-head" data-animate>
+            {% if settings.heading %}<h2 class="obs-title">{{ t(settings.heading) }}</h2>{% endif %}
+            {% if settings.subheading %}<p class="obs-sub">{{ t(settings.subheading) }}</p>{% endif %}
+        </div>
+        {% endif %}
+
+        {% if across %}
+        <div class="obs-quiet" data-animate>
+            {% for step in settings.steps or [] %}
+            <div>
+                <div class="obs-label mb-2">
+                    {% if settings.show_numbers %}{{ '%02d' % loop.index }}
+                    {% elif step.icon %}<i class="bi bi-{{ step.icon }} obs-quiet-icon" aria-hidden="true"></i>{% endif %}
+                </div>
+                <h3 class="obs-entry-title">{{ t(step.title) }}</h3>
+                {% if step.description %}<p class="obs-entry-text">{{ t(step.description) }}</p>{% endif %}
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="obs-index"{% if settings.show_connectors %} style="gap: 1.5rem;"{% endif %}>
+            {% for step in settings.steps or [] %}
+            <div class="obs-entry" data-animate data-delay="{{ (loop.index0 % 4) * 50 }}">
+                <div class="obs-label">
+                    {% if settings.show_numbers %}{{ '%02d' % loop.index }}
+                    {% elif step.icon %}<i class="bi bi-{{ step.icon }} obs-entry-mark" aria-hidden="true"></i>{% endif %}
+                </div>
+                <div>
+                    <h3 class="obs-entry-title">{{ t(step.title) }}</h3>
+                    {% if step.description %}<p class="obs-entry-text">{{ t(step.description) }}</p>{% endif %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
     </div>
-    {% endif %}
-    {% set steps = settings.steps or [] %}
-    {% if settings.layout == 'vertical' %}
-    <div class="row justify-content-center"><div class="col-lg-8">
-      {% for step in steps %}
-      <div class="d-flex {% if not loop.last %}mb-4 pb-4{% endif %}" data-animate>
-        <div class="flex-shrink-0 me-4">
-          <div class="d-flex align-items-center justify-content-center" style="width: 48px; height: 48px; border-radius: 50%; background: var(--theme-gradient-subtle, var(--theme-surface)); border: 1px solid var(--theme-border); color: var(--theme-heading_color); font-weight: 600;">
-            {% if settings.show_numbers %}{{ loop.index }}{% else %}<i class="bi bi-{{ step.icon or 'check' }}"></i>{% endif %}
-          </div>
-        </div>
-        <div class="flex-grow-1 pt-1">
-          <h4 style="font-size: 1.05rem; font-weight: 500; color: var(--theme-heading_color); margin-bottom: 0.4rem;">{{ step.title }}</h4>
-          <p style="color: var(--theme-text_muted); margin: 0; line-height: 1.6;">{{ step.description }}</p>
-        </div>
-      </div>
-      {% endfor %}
-    </div></div>
-    {% else %}
-    <div class="row g-4">
-      {% for step in steps %}
-      <div class="col-md-6 col-lg-{{ 12 // (steps | length) if steps | length <= 4 and steps | length > 0 else 3 }}">
-        <div class="text-center" data-animate data-delay="{{ loop.index0 * 80 }}">
-          <div class="d-inline-flex align-items-center justify-content-center mb-3" style="width: 64px; height: 64px; border-radius: 50%; background: var(--theme-surface); border: 1px solid var(--theme-border); color: var(--theme-heading_color); font-weight: 600; font-size: 1.25rem;">
-            {% if settings.show_numbers %}{{ loop.index }}{% else %}<i class="bi bi-{{ step.icon or 'check' }}" style="font-size: 1.5rem;"></i>{% endif %}
-          </div>
-          <h4 style="font-size: 1.05rem; font-weight: 500; color: var(--theme-heading_color); margin-bottom: 0.4rem;">{{ step.title }}</h4>
-          <p style="color: var(--theme-text_muted); margin: 0; line-height: 1.6;">{{ step.description }}</p>
-        </div>
-      </div>
-      {% endfor %}
-    </div>
-    {% endif %}
-  </div>
 </section>

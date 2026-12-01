@@ -6,32 +6,36 @@
   arch:
   - content:
     - type: field
-      name: image
+      name: display_image
       properties:
         widget: Avatar
     - type: field
       name: default_code
     - type: field
       name: name
-    - type: field
-      name: product
+    # No `product` column: the variant's own name already carries the template's name, so
+    # the two columns repeated the same words side by side. The template is still a grouping
+    # in the search view for the rare case of scanning variants across products.
     - type: field
       name: barcode
     - type: field
-      name: extra_price
-      properties:
-        widget: Monetary
+      name: cost
 - data_type: UiView
   name: product_variant_kanban_view
   identifier: product_variant_kanban_view
   type: Kanban
   model: ProductVariant
   arch:
-  - group_by: product
-    type: row
+  # No `group_by`. Lanes are the group model's ROWS, and grouping by `product` means one
+  # lane per product TEMPLATE — every template in the catalogue, empty ones included, plus
+  # the query that fetches them. That is a board nobody can use at any real catalogue size.
+  # A stage/status column list is bounded by its choices; a relation is only safe to lane by
+  # when the model behind it is a small config table (a stage, a shift role). So this stays
+  # an ungrouped variant grid, which is what it has always rendered as.
+  - type: row
     content:
     - type: field
-      name: image
+      name: display_image
       span: 3
       properties:
         widget: Image
@@ -60,52 +64,58 @@
   type: Form
   model: ProductVariant
   arch:
-  - type: row
+  # The template is somewhere to GO, not something to re-pick: a variant belongs to the
+  # product that generated it, and re-pointing it at another template would orphan it from
+  # the attribute values that define it. As an editable combo it also read as a routine
+  # setting on a form where every other field is the variant's own. Hidden entirely when
+  # variants are switched off, since there is then no template/variant distinction to
+  # navigate — the same setting that gates the Variants menu and tab.
+  - type: linkButton
+    name: product
     properties:
-      gutter: 16
+      label: Product Template
+      icon: Package
+      method: action_view_product
+      visible_setting: Q(product_use_variants=True)
+  # Variant identity card in the Properties rail — mirrors product_form_view so the
+  # template and its variants share one layout; the tabs are the canvas. Narrow
+  # rail — fields stack in one column. `currency` stays top-level below so the
+  # inventory app can anchor its stat link-buttons before it.
+  - type: propertiesPanel
     content:
     - type: column
-      span: 2
       properties:
         style:
-          justifyContent: center
+          alignItems: center
       content:
       - type: field
         name: image
         properties:
           widget: ImageInput
-          width: 200
-          height: 200
           nolabel: true
-    - type: column
-      span: 5
+          width: 150
+          height: 150
+    # What this item is called. Read-only on purpose: the name belongs to the template and
+    # every variant of it shares one — typing a new one here would either rename the product
+    # for all its siblings or drift from it. Edit it on the product; the identity card just
+    # has to SAY it, because a variant reached from a document line is otherwise identified
+    # only by its code and attribute values.
+    - type: field
+      name: name
       properties:
-        style:
-          justifyContent: center
-      content:
-      - type: field
-        name: name
-        properties:
-          widget: TextInput
-          size: lg
-          placeholder: Variant Name
-          readonly: true
-      - type: field
-        name: default_code
-        properties:
-          widget: TextInput
-          label: SKU
-          placeholder: Variant Code
-      - type: field
-        name: attribute_values
-        properties:
-          widget: MultiCombo
-          readonly: true
-          visible: Q(attribute_values__isnotnull=True)
-  - type: row
-    content:
+        readonly: true
+    - type: field
+      name: default_code
+      properties:
+        placeholder: Variant Code
+    - type: field
+      name: attribute_values
+      properties:
+        readonly: true
+        visible: Q(attribute_values__isnotnull=True)
     - type: column
-      span: 6
+      title: Usage
+      anchor: type_flags
       content:
       - type: field
         name: track_inventory
@@ -115,94 +125,77 @@
         name: allow_negative_stock
         properties:
           widget: Checkbox
-          nolabelspacer: true
           visible: Q(track_inventory=True)
       - type: field
         name: sale_allowed
         properties:
           widget: Checkbox
-          nolabelspacer: true
       - type: field
         name: purchase_allowed
         properties:
           widget: Checkbox
-          nolabelspacer: true
   - type: field
     name: currency
     properties:
-      widget: DataCombo
       visible: false
   - type: tabs
     content:
     - type: tab
       title: Details
       anchor: details
+      properties:
+        icon: Info
       content:
       - type: row
         content:
+        # Same split as the product form: classification/measure left, identification +
+        # meta right (add-ons append after `uom`, so growth lands on the left).
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: category
+          - type: field
+            name: uom
+          - type: field
+            name: supply_type
         - type: column
           span: 6
           content:
           - type: field
             name: barcode
-            properties:
-              widget: TextInput
           - type: field
-            name: product
-            properties:
-              widget: DataCombo
-              filter: Q(has_variants=True)
+            name: hs_code
           - type: field
-            name: category
-            properties:
-              widget: DataCombo
-        - type: column
-          span: 6
-          content:
-          - type: field
-            name: uom
-            properties:
-              widget: DataCombo
+            name: tags
           - type: field
             name: company
-            properties:
-              widget: DataCombo
-              groups:
-              - core_multi_company
       - type: row
         content:
         - type: column
           span: 6
           title: Pricing
+          anchor: pricing
           content:
           - type: field
             name: sale_price
-            properties:
-              widget: Monetary
           - type: field
-            name: cost_price
-            properties:
-              widget: Monetary
+            name: cost
+            # Per-variant cost override (blank = inherit the product's), always editable here.
+            # The inventory module makes it costing-method-aware and adds the read-only
+            # `current_cost` display — costing methods are an inventory concept.
+        # Filled by the invoicing module (Customer/Vendor Taxes), exactly as on the
+        # product form — so taxes get their own column instead of piling up under
+        # Pricing and leaving the right-hand column short.
         - type: column
           span: 6
-          title: Variant Adjustments
-          content:
-          - type: field
-            name: extra_price
-            properties:
-              widget: Monetary
-          - type: field
-            name: cost_extra
-            properties:
-              widget: Monetary
-          - type: field
-            name: weight
-            properties:
-              widget: NumberInput
-          - type: field
-            name: volume
-            properties:
-              widget: NumberInput
+          anchor: product_variant_taxes_column
+          content: []
+      # Logistics (weight / volume) is deliberately NOT surfaced here: the inventory
+      # module owns physical logistics and shows these two fields in its Inventory tab
+      # alongside the weight UoM and the length/width/height it adds — repeating them
+      # here rendered Weight and Volume twice on the same form. A product-only install
+      # has no logistics story at all (the template's `weight` is an inventory field).
       - type: row
         content:
         - type: column
@@ -213,7 +206,6 @@
           - type: field
             name: description
             properties:
-              widget: TextArea
               nolabel: true
               minRows: 5
 - data_type: UiView
@@ -222,17 +214,69 @@
   type: Search
   model: ProductVariant
   arch:
+  # Category through the template: a variant's own `category` is a non-stored passthrough
+  # with no column to count by, so the facet follows the stored `product` relation instead.
   - type: browsepanel
-    name: product
-    description: Product
-  - type: browsepanel
-    name: category
+    name: product__category
     description: Category
+    properties:
+      tree: true
   - type: group
     identifier: group_product
     name: product
     description: Product Template
+  # Not `category`: on a variant that is a non-stored passthrough of product__category,
+  # so it has no column to group by. The product it derives from is stored.
   - type: group
     identifier: group_category
-    name: category
-    description: Category
+    name: product
+    description: Product
+# THE CATALOG CARD for a document whose lines name the VARIANT directly (an invoice line's
+# `product` is a ProductVariant): each card is one sellable form of a product, so there is no
+# configurator to defer to. See product_catalog_kanban_view for why the price is the line's.
+# priority 50: one of several ProductVariant Kanbans, and never the one a plain board opens.
+- data_type: UiView
+  name: product_variant_catalog_kanban_view
+  identifier: product_variant_catalog_kanban_view
+  type: Kanban
+  model: ProductVariant
+  priority: 50
+  arch:
+  - type: row
+    content:
+    - type: field
+      name: display_image
+      span: 3
+      properties:
+        widget: Image
+        h: 56
+        w: 56
+        fit: contain
+        radius: 5
+    - type: column
+      span: 9
+      anchor: catalog_card_identity
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: Text
+          size: sm
+          fw: '600'
+      - type: field
+        name: default_code
+        properties:
+          widget: Text
+          size: xs
+          c: dimmed
+      # What THIS document's line would charge for the item — the line's own unit price,
+      # derived by its effects (pricelist, vendor price, currency), not the product's list
+      # price. `source: line` reads it from the line the card would create (or the one
+      # already on the document); see engine/list_catalog_validation.
+      - type: field
+        name: unit_price
+        properties:
+          source: line
+          widget: Monetary
+          size: sm
+          fw: '600'

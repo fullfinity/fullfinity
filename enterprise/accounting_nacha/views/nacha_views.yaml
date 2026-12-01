@@ -1,0 +1,248 @@
+# The bank journal's ACH origination settings, in its Vendor Payments tab.
+- data_type: UiView
+  name: journal_form_nacha
+  identifier: journal_form_nacha
+  inherited_view: journal_form_vendor_payments
+  type: Form
+  model: Journal
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: vendor_payments
+      position: inside
+      value:
+        type: row
+        content:
+        - type: column
+          span: 6
+          title: ACH Origination
+          anchor: ach_origination
+          content:
+          - type: field
+            name: nacha_immediate_destination
+            properties: {placeholder: The bank account's routing number}
+          - type: field
+            name: nacha_destination_name
+            properties: {placeholder: The bank account's bank name}
+          - type: field
+            name: nacha_immediate_origin
+            properties: {placeholder: 1 + the company's Tax ID}
+          - type: field
+            name: nacha_origin_name
+            properties: {placeholder: The company name}
+          - type: field
+            name: nacha_company_id
+            properties: {placeholder: The Immediate Origin}
+        - type: column
+          span: 6
+          title: ACH Entries
+          anchor: ach_entries
+          content:
+          - type: field
+            name: nacha_company_name
+            properties: {placeholder: The company name}
+          - type: field
+            name: nacha_entry_description
+          - type: field
+            name: nacha_balanced
+          - type: field
+            name: nacha_require_prenote
+
+# A payee account's ACH standing, and recording a returned prenote.
+- data_type: UiView
+  name: bank_account_form_nacha
+  identifier: bank_account_form_nacha
+  inherited_view: bank_account_form_view
+  type: Form
+  model: BankAccount
+  arch:
+    operations:
+    - action: add
+      target: {root: true}
+      position: first
+      value:
+        type: actionButton
+        anchor: action_record_ach_return
+        properties:
+          label: Record ACH Return
+          icon: Undo2
+          method: action_record_ach_return
+          visible: Q(ach_prenote_status='Pending')
+          hint: Click on Record ACH Return when your bank reports that the prenote to this account came back.
+    - action: add
+      target: {anchor: action_record_ach_return}
+      position: after
+      value:
+        type: statusbar
+        name: ach_prenote_status
+        properties:
+          visible: Q(contact__isnull=False)
+          colors:
+            Not Sent: gray
+            Pending: blue
+            Verified: green
+            Failed: red
+    - action: add
+      target:
+        anchor: domestic
+        field: account_last4
+      position: after
+      value:
+        type: field
+        name: ach_failure
+        properties:
+          readonly: true
+          visible: Q(ach_prenote_status='Failed')
+    - action: add
+      target:
+        anchor: domestic
+        field: ach_failure
+      position: after
+      value:
+        type: field
+        name: ach_prenote_date
+        properties:
+          readonly: true
+          visible: Q(ach_prenote_status__in=['Pending', 'Verified'])
+
+# An ACH payment's trace number, its return, and recording one.
+- data_type: UiView
+  name: payment_form_nacha
+  identifier: payment_form_nacha
+  inherited_view: payment_form_bank_payments
+  type: Form
+  model: Payment
+  arch:
+    operations:
+    - action: add
+      target: {anchor: cancel}
+      position: after
+      value:
+        type: actionButton
+        anchor: action_record_ach_return
+        properties:
+          label: Record ACH Return
+          icon: Undo2
+          method: action_record_ach_return
+          visible: Q(state='Posted') & Q(ach_trace_number__isnull=False) & Q(payment_batch_state='Generated')
+          groups: [invoicing_bookkeeper]
+          hint: Click on Record ACH Return when your bank reports that the payee's bank sent this payment back. The payment is cancelled and its bills reopened.
+    - action: add
+      target:
+        anchor: payment_type_col
+        field: payment_batch
+      position: after
+      value:
+        type: field
+        name: ach_trace_number
+        properties:
+          readonly: true
+          visible: Q(ach_trace_number__isnull=False)
+    - action: add
+      target:
+        anchor: payment_type_col
+        field: ach_trace_number
+      position: after
+      value:
+        type: field
+        name: ach_return
+        properties:
+          readonly: true
+          visible: Q(ach_return__isnull=False)
+    - action: add
+      target:
+        anchor: payment_type_col
+        field: ach_return
+      position: after
+      value:
+        type: field
+        name: ach_return_date
+        properties:
+          readonly: true
+          visible: Q(ach_return__isnull=False)
+    - action: add
+      target:
+        anchor: payment_type_col
+        field: ach_return_date
+      position: after
+      value:
+        type: field
+        name: payment_batch_state
+        properties:
+          visible: false
+
+# Prenotes on an ACH batch.
+- data_type: UiView
+  name: payment_batch_form_nacha
+  identifier: payment_batch_form_nacha
+  inherited_view: payment_batch_form_view
+  type: Form
+  model: PaymentBatch
+  arch:
+    operations:
+    - action: add
+      target: {anchor: action_collect_payments}
+      position: after
+      value:
+        type: actionButton
+        anchor: action_collect_prenotes
+        properties:
+          icon: ShieldCheck
+          method: action_collect_prenotes
+          groups: [invoicing_bookkeeper]
+          visible: Q(state='Draft') & Q(payment_method_code='ach_nacha')
+          hint: Click on Collect Prenotes to add a zero-dollar test entry for every vendor account about to be paid by ACH that has not been proven yet.
+    - action: add
+      target: {field: payments}
+      position: after
+      value:
+        type: field
+        name: payment_method_code
+        properties:
+          visible: false
+    - action: add
+      target: {field: payment_method_code}
+      position: after
+      value:
+        type: field
+        name: prenote_accounts
+        properties:
+          visible: Q(payment_method_code='ach_nacha')
+          view: bank_account_contact_list_view
+          readonly: Q(state='Generated')
+
+- data_type: UiView
+  name: Record ACH Return
+  identifier: ach_return_wizard_view
+  type: Wizard
+  model: AchReturnWizard
+  arch:
+  - type: field
+    name: payment
+    properties:
+      readonly: true
+      visible: Q(payment__isnull=False)
+  - type: field
+    name: bank_account
+    properties:
+      readonly: true
+      visible: Q(bank_account__isnull=False)
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: reason
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: return_date
+  - type: footer
+    buttons:
+    - label: Record Return
+      method: action_apply
+      variant: filled
+      icon: Check

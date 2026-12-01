@@ -1,0 +1,38 @@
+# Billing defaults on the Helpdesk settings tab. They exist so an agent never configures a
+# ticket to invoice it: both settings are overrides with a resolving blank, which is why each
+# row says what an empty picker falls back to rather than reading as unconfigured.
+- data_type: UiView
+  name: configuration_form_view_helpdesk_sale
+  identifier: configuration_form_view_helpdesk_sale
+  type: Form
+  model: Configuration
+  inherited_view: configuration_form_view
+  arch:
+    operations:
+    # Before the tab's Setup panel, so navigation stays last (S2).
+    - action: add
+      target:
+        anchor: helpdesk_setup
+      position: before
+      value:
+        type: settingsPanel
+        anchor: helpdesk_billing
+        properties:
+          title: Billing
+        content:
+        # The description carries the answer, not the placeholder: a picker this narrow
+        # truncates, and "Resolves automatically" with the "to what" cut off is worse than
+        # saying nothing. The hourly rate lives on whichever product is named here.
+        - type: settingsRow
+          properties:
+            label: Support Product
+            description: >-
+              The product a support invoice is billed against, and whose sales price is
+              charged per hour. Defaults to the Support Services product.
+          content:
+          - type: field
+            name: helpdesk_service_product
+            properties:
+              # The setting is a RESOLVER: blank is the resolving state, so the picker says
+              # what it resolves TO rather than reading as an empty field somebody forgot.
+              placeholder: Resolves automatically — the Support Services product

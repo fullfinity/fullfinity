@@ -1,3 +1,5 @@
+# Copyright (C) 2026 Fullfinity Inc. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 """Public CSAT magic-link page (no login). Validates a PortalAccess token issued when a
 ticket closes and records a HelpdeskRating. Enterprise add-on — the core 'Submit a request'
 form stays in base helpdesk."""
@@ -6,7 +8,7 @@ import html
 
 from fastapi import Request
 from fastapi.responses import HTMLResponse
-from fullfinity.engine.base import elevate, get_model, UserError, AccessError
+from fullfinity.engine.base import elevate, get_model, t, UserError, AccessError
 from fullfinity.engine.controller import Controller, route
 
 
@@ -55,10 +57,13 @@ class HelpdeskCsatController(Controller):
     async def rate_page(self, request: Request, token: str):
         with elevate():
             _, ticket = await self._validated_ticket(token)
-        subject = html.escape(ticket.name or "your ticket")
+        # Every word through t(): this is the page a customer lands on from the closing email,
+        # and it was English whatever their language.
+        subject = html.escape(ticket.name or t("your ticket"))
+        intro = t("Rate your support experience for {subject}.", subject=f"<b>{subject}</b>")
         body = f"""
-          <h1>How did we do?</h1>
-          <p class="sub">Rate your support experience for <b>{subject}</b>.</p>
+          <h1>{html.escape(t("How did we do?"))}</h1>
+          <p class="sub">{intro}</p>
           <form method="post" action="/support/rate/{html.escape(token)}">
             <div class="stars">
               <input type="radio" id="s5" name="score" value="5" required><label for="s5">★</label>
@@ -67,12 +72,12 @@ class HelpdeskCsatController(Controller):
               <input type="radio" id="s2" name="score" value="2"><label for="s2">★</label>
               <input type="radio" id="s1" name="score" value="1"><label for="s1">★</label>
             </div>
-            <label>Anything you'd like to add? (optional)</label>
+            <label>{html.escape(t("Anything you'd like to add? (optional)"))}</label>
             <textarea name="comment"></textarea>
-            <button type="submit">Submit rating</button>
+            <button type="submit">{html.escape(t("Submit rating"))}</button>
           </form>
         """
-        return HTMLResponse(_page("Rate your support", body))
+        return HTMLResponse(_page(t("Rate your support"), body))
 
     @route("/support/rate/{token}", methods=["POST"], auth="public", response_class=HTMLResponse)
     async def rate_submit(self, request: Request, token: str):
@@ -92,11 +97,11 @@ class HelpdeskCsatController(Controller):
             # One-time link: spent once it's used.
             await access.update(is_active=False)
 
-        body = """
+        body = f"""
           <div class="ok">
             <div class="tick">🙏</div>
-            <h1>Thank you!</h1>
-            <p class="sub">Your feedback has been recorded. We appreciate you taking the time.</p>
+            <h1>{html.escape(t("Thank you!"))}</h1>
+            <p class="sub">{html.escape(t("Your feedback has been recorded. We appreciate you taking the time."))}</p>
           </div>
         """
-        return HTMLResponse(_page("Thank you", body))
+        return HTMLResponse(_page(t("Thank you"), body))

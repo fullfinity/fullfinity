@@ -1,4 +1,5 @@
-# Extend BOM form view to show type field and operations tab for Normal BOMs
+# Extend the BoM form with manufacturing detail: the subcontractor (naming one is what
+# makes a bill subcontracted — there is no type saying so) and the Operations tab.
 - data_type: UiView
   name: BOM Form (Manufacturing)
   identifier: bom_form_view_mrp_ext
@@ -7,49 +8,59 @@
   inherited_view: bom_form_view
   arch:
     operations:
-    - action: replace
+    # Naming a vendor is what marks this bill subcontracted, so it is always offered and
+    # never required — empty means the work is done in-house. It used to be gated on
+    # `type='Subcontract'`, which pinned one vendor per recipe and forced a second bill
+    # (told apart only by `sequence`) as soon as two vendors were involved.
+    - action: modify
       target:
-        field: type
+        field: product
       value:
-        type: field
-        name: type
         properties:
-          widget: Radio
+          filter: Q(is_kit=True) | Q(track_inventory=True)
     - action: add
       target:
-        field: type
+        field: product_variant
       position: after
       value:
         type: field
         name: subcontractor
         properties:
-          widget: DataCombo
-          label: Subcontractor
           filter: Q(is_vendor=True)
-          visible: Q(type='Subcontract')
-          required: Q(type='Subcontract')
+          placeholder: In-house
+          ctx:
+            default_is_vendor: true
     - action: add
       target:
-        field: lines
+        anchor: components
       position: after
       value:
-        type: row
+        type: tab
+        title: Operations
+        anchor: operations
         properties:
-          visible: Q(type='Normal')
+          icon: Cog
+          # Routing is internal labour, so it applies to a bill that builds something here:
+          # not a kit (which explodes rather than being made) and not farmed out to a vendor
+          # (who performs their own steps). Replaces a `type='Normal'` gate.
+          visible: Q(is_kit=False) & Q(subcontractor__isnull=True)
           visible_setting: Q(mrp_use_work_orders=True)
         content:
-        - type: column
-          span: 12
-          title: Operations
-          content:
-          - type: field
-            name: operations
-            properties:
-              widget: List
-              editable: true
-              view: bom_operation_inline_list_view
+        - type: field
+          name: operations
+          properties:
+            editable: modal
+            create: true
+            view: bom_operation_inline_list_view
+            ctx:
+              form_identifier: bom_operation_form_view
 
-# Extend BOM list view to show type column
+# Extend the BoM list with who builds it. The base list already carries the Kit badge,
+# read from the product's declaration.
+#
+# LAST, after the unit — not wedged in beside `reference`, where it split the columns
+# that say WHICH bill this is (product, revision, reference, variant) from each other.
+# Who builds it is an attribute of the bill, read after you have found the right one.
 - data_type: UiView
   name: BOM List (Manufacturing)
   identifier: bom_list_view_mrp_ext
@@ -60,16 +71,77 @@
     operations:
     - action: add
       target:
-        field: product
+        field: uom
       position: after
       value:
         type: field
-        name: type
+        name: subcontractor
+
+# BOM Operation - Detail Form (opened from the inline list to author work instructions)
+- data_type: UiView
+  name: bom_operation_form_view
+  identifier: bom_operation_form_view
+  type: Form
+  model: BomOperation
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: name
         properties:
-          widget: Badge
-          colors:
-            Kit: violet
-            Normal: blue
+          size: lg
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Routing
+      anchor: routing
+      content:
+      - type: field
+        name: work_center
+      - type: field
+        name: alternative_work_centers
+        properties:
+          placeholder: Only the work center above
+      - type: field
+        name: blocked_by
+        properties:
+          placeholder: Runs in sequence
+          filter: Q(bom=bom)
+    - type: column
+      span: 6
+      title: Timing
+      anchor: timing
+      content:
+      - type: field
+        name: setup_time
+      - type: field
+        name: duration_per_unit
+      - type: field
+        name: cleanup_time
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Document
+      anchor: document
+      content:
+      - type: field
+        name: worksheet_document
+  - type: row
+    content:
+    - type: column
+      span: 12
+      title: Work Instructions
+      anchor: work_instructions
+      content:
+      # The column title already names it; a field caption under it repeated the words.
+      - type: field
+        name: worksheet
+        properties: {widget: RichTextEditor, nolabel: true}
 
 # BOM Operation - Inline List View
 - data_type: UiView
@@ -83,24 +155,14 @@
     content:
     - type: field
       name: name
-      properties:
-        widget: TextInput
     - type: field
       name: work_center
-      properties:
-        widget: DataCombo
     - type: field
       name: setup_time
-      properties:
-        widget: NumberInput
     - type: field
       name: duration_per_unit
-      properties:
-        widget: NumberInput
     - type: field
       name: cleanup_time
-      properties:
-        widget: NumberInput
 
 # Extend BOM Line inline view to show operation column
 - data_type: UiView
@@ -113,21 +175,36 @@
     operations:
     - action: add
       target:
-        field: component_variant
-      position: before
-      value:
-        type: field
-        name: is_byproduct
-        properties:
-          widget: Checkbox
-          visible_setting: Q(mrp_use_byproducts=True)
-    - action: add
-      target:
         field: uom
       position: after
       value:
         type: field
         name: operation
         properties:
-          widget: DataCombo
           visible_setting: Q(mrp_use_work_orders=True)
+    # By-product is an exception flag on a line, not part of its identity — it belongs with
+    # the other manufacturing columns at the end, not ahead of the component being consumed.
+    # Targets the `operation` node added just above (operations apply in order, each patching
+    # the accumulated surface), so the two manufacturing columns stay adjacent in this order.
+    - action: add
+      target:
+        field: operation
+      position: before
+      value:
+        type: field
+        name: is_byproduct
+        properties:
+          widget: Switch
+          visible_setting: Q(mrp_use_byproducts=True)
+    # What share of the run's cost the by-product carries — meaningless, and hidden, on
+    # a line that is being consumed rather than produced.
+    - action: add
+      target:
+        field: is_byproduct
+      position: after
+      value:
+        type: field
+        name: cost_share
+        properties:
+          visible: Q(is_byproduct=True)
+          visible_setting: Q(mrp_use_byproducts=True)

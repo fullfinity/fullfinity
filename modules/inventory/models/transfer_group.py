@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 
 
@@ -45,12 +46,14 @@ class TransferGroup(Model):
         related_name="transfer_groups_source",
         description="Source Location",
         on_delete="SET NULL",
+        filter="Q(location_type__neq='Group')",
     )
     dest_location = ManyToOne(
         "Location",
         related_name="transfer_groups_dest",
         description="Destination Location",
         on_delete="SET NULL",
+        filter="Q(location_type__neq='Group')",
     )
     scheduled_date = Datetime(description="Scheduled Date")
     contact = ManyToOne(
@@ -68,6 +71,7 @@ class TransferGroup(Model):
         related_name="transfer_groups",
         description="Company",
         on_delete="CASCADE",
+        related_field="warehouse__company",
     )
 
     @Model.calculate("id")
@@ -76,7 +80,7 @@ class TransferGroup(Model):
             if not record.id:
                 record.name = "New"
                 continue
-            record.name = f"TG/{str(record.id).zfill(5)}"
+            record.name = f"TG-{str(record.id).zfill(5)}"
 
     def build_key(
         cls,

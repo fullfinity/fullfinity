@@ -1,32 +1,24 @@
-# Dropship Transfer Type (global, no warehouse)
+# Dropship Transfer Type (global, no warehouse).
+#
+# The only record dropshipping seeds. It is a real operation type: `_create_receipts`
+# dispatches on its `move_type` to raise a Supplier -> Customer transfer instead of a
+# warehouse receipt, and base chaining is suppressed for it.
+#
+# There is deliberately no Dropship *Route*. Dropship is a sourcing mode, chosen in
+# Procurement on the product or the sale line — never a route. The route that used to
+# exist alongside it was never executed by the route machinery (no step handler ever
+# claimed the action), so it could only contradict the Procurement field or sit in the
+# Routes list looking like a peer of Buy and Manufacture. It is retired by
+# `retire_the_dropship_route`, and its one real setting now lives in Settings ->
+# Purchase -> Dropshipping.
 - data_type: TransferType
   identifier: dropship_transfer_type
+  apply_once: true   # user-editable configuration: seed it, never overwrite it
   name: Dropship
   code: DS
   sequence: 50
   direction: Outbound
   move_type: Dropship
   reservation_policy: None
-  create_backorder: false
+  backorder_policy: Never
   color: '#F59E0B'
-
-# Dropship Route
-- data_type: Route
-  identifier: dropship_route
-  name: Dropship
-  code: DROPSHIP
-  route_type: Supply
-  applies_to_product: true
-  is_system: true
-
-# Dropship Route Step
-# Action is "Dropship" (not "Buy"): dropship is procured at sale-order confirm by route
-# code, never via this step, and tagging it "Buy" made it masquerade as a buy-to-stock
-# route in supply-route lookups (e.g. the product default).
-- data_type: RouteStep
-  identifier: dropship_route_step
-  route: dropship_route
-  sequence: 10
-  name: Dropship from Vendor
-  action: Dropship
-  auto_confirm: true

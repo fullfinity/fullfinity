@@ -1,0 +1,16 @@
+- data_type: EmailTemplate
+  identifier: rental_order_send_template
+  depends:
+  - ../templates/report_templates
+  name: Send Rental Quote/Agreement
+  # Two moments, one template: `state` separates a quote the customer is still deciding on
+  # from an agreement for goods they are committed to collecting.
+  subject: >-
+    {{ "Rental Quote" if state in ["Quote", "Sent"] else "Rental Agreement" }} {{ name }} from {{ company.name }}
+  content: ../templates/email_rental_order.jinja
+  model: RentalOrder
+  module: rental
+  # Attaches the printed agreement. `action_send` looks this template up by identifier and
+  # opened the composer with nothing when it was missing — no body and no PDF.
+  report: rental_order_print
+  apply_once: true

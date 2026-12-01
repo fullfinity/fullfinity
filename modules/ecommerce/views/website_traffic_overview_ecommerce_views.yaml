@@ -1,0 +1,76 @@
+# The shop's funnel on the Website app's Traffic screen, under the visitors chart: the visits
+# counted above, the carts they started and the orders placed. Shown to people who can see
+# orders — the figures are read from them.
+- data_type: UiView
+  name: website_traffic_overview_form_view_ecommerce
+  identifier: website_traffic_overview_form_view_ecommerce
+  inherited_view: website_traffic_overview_form_view
+  type: Form
+  model: WebsiteTrafficOverview
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: website_traffic_trend
+      position: after
+      value:
+        type: paper
+        title: From Visit to Order
+        anchor: website_traffic_shop
+        properties:
+          groups: [sales_user_group]
+        content:
+        # The three figures read across, like the screen's own figures above; the chart sits
+        # under them only once there is a visit or a cart to draw — an empty funnel drawn as
+        # "No data" beside three zeroes was a gap, not information.
+        - type: row
+          content:
+          - type: column
+            span: 4
+            content:
+            - type: field
+              name: carts_started
+              properties:
+                widget: Card
+                icon: ShoppingBasket
+                color: blue
+                format: integer
+          - type: column
+            span: 4
+            content:
+            - type: field
+              name: orders_placed
+              properties:
+                widget: Card
+                icon: PackageCheck
+                color: teal
+                format: integer
+                method: action_view_shop_orders
+          - type: column
+            span: 4
+            content:
+            - type: field
+              name: conversion_rate
+              properties:
+                widget: Card
+                icon: ShoppingCart
+                color: green
+                format: number
+                precision: 1
+                suffix: '%'
+                compareField: conversion_rate_before
+                compareLabel: the period before
+                method: action_view_shop_orders
+        - type: row
+          content:
+          - type: column
+            span: 12
+            content:
+            - type: field
+              name: shop_funnel
+              properties:
+                widget: BarChart
+                dataKey: step
+                h: 220
+                nolabel: true
+                visible: Q(shop_funnel__isnull=False)

@@ -1,42 +1,36 @@
-{#- Crisp Theme: FAQ -#}
-{%- set tv = theme_variables or {} -%}
-{%- set primary = tv.primary or '#0a2540' -%}
-{%- set secondary = tv.secondary or '#635bff' -%}
-{%- set text_color = tv.text_color or '#425466' -%}
+{#- Crisp Theme: FAQ — spotlight copy beside a hairline list.
 
-<section class="section-faq">
-    <div class="container">
-        <div class="section-header" data-animate>
-            {% if settings.eyebrow %}
-            <div class="section-eyebrow">{{ settings.eyebrow }}</div>
-            {% endif %}
+    Base centres a narrow column of bordered accordion items. Here the heading takes the aside
+    and the questions run as one hairline-separated list at full measure, so twenty questions
+    read as a single surface instead of twenty stacked boxes.
 
-            {% if settings.heading %}
-            <h2 class="display-5 fw-bold mb-3" style="color: {{ primary }};">
-                {{ settings.heading }}
-            </h2>
-            {% endif %}
+    Bootstrap's collapse behaviour is kept; its `.accordion-*` chrome is not. Ids are scoped by
+    `section_id` — base hardcodes `#faqAccordion`, so two FAQ sections on a page drive each
+    other's rows.
+    Vocabulary is the base module's plus this pack's `eyebrow`: heading, subheading,
+    questions -> question/answer. -#}
+{%- set sid = section_id or 'faq' -%}
+<section class="section-faq py-5" style="background: var(--theme-background);">
+    <div class="container py-4">
+        <div class="crisp-spotlight">
+            <div class="crisp-aside" data-animate>
+                {% if settings.eyebrow %}<div class="crisp-eyebrow">{{ t(settings.eyebrow) }}</div>{% endif %}
+                {% if settings.heading %}<h2 class="crisp-aside-title">{{ t(settings.heading) }}</h2>{% endif %}
+                {% if settings.subheading %}<p class="crisp-aside-text">{{ t(settings.subheading) }}</p>{% endif %}
+            </div>
 
-            {% if settings.subheading %}
-            <p class="lead mb-0" style="color: {{ text_color }};">
-                {{ settings.subheading }}
-            </p>
-            {% endif %}
-        </div>
-
-        <div class="faq-container" data-animate>
-            <div class="accordion" id="faqAccordion">
+            <div class="crisp-hairlines" id="faq-{{ sid }}">
                 {% for item in settings.questions or [] %}
-                <div class="accordion-item">
-                    <h2 class="accordion-header">
-                        <button class="accordion-button{% if not loop.first %} collapsed{% endif %}" type="button" data-bs-toggle="collapse" data-bs-target="#faq{{ loop.index }}" aria-expanded="{{ 'true' if loop.first else 'false' }}" aria-controls="faq{{ loop.index }}">
-                            {{ item.question }}
-                        </button>
-                    </h2>
-                    <div id="faq{{ loop.index }}" class="accordion-collapse collapse{% if loop.first %} show{% endif %}" data-bs-parent="#faqAccordion">
-                        <div class="accordion-body">
-                            {{ item.answer }}
-                        </div>
+                <div class="crisp-hairline crisp-faq-row">
+                    <button class="crisp-faq-q{% if not loop.first %} collapsed{% endif %}" type="button"
+                            data-bs-toggle="collapse" data-bs-target="#faq-{{ sid }}-{{ loop.index }}"
+                            aria-expanded="{{ 'true' if loop.first else 'false' }}"
+                            aria-controls="faq-{{ sid }}-{{ loop.index }}">
+                        <span>{{ t(item.question) }}</span>
+                        <svg class="crisp-faq-chevron" width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M1.646 4.646a.5.5 0 0 1 .708 0L8 10.293l5.646-5.647a.5.5 0 0 1 .708.708l-6 6a.5.5 0 0 1-.708 0l-6-6a.5.5 0 0 1 0-.708z"/></svg>
+                    </button>
+                    <div id="faq-{{ sid }}-{{ loop.index }}" class="collapse{% if loop.first %} show{% endif %}" data-bs-parent="#faq-{{ sid }}">
+                        <p class="crisp-hairline-text crisp-faq-a">{{ t(item.answer) }}</p>
                     </div>
                 </div>
                 {% endfor %}

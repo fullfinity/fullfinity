@@ -1,0 +1,379 @@
+# Canonical account-role catalog — the stable, chart-independent handles features resolve
+# via Account.resolve_role("<identifier>"). Seeded as data (extensible by other modules);
+# the per-company binding to a real account lives in AccountRoleMapping, set here on install
+# and re-pointed by the "Map Key Accounts" onboarding step when a customer imports their own
+# chart. `default_account_identifier` is the account that fills the role in the shipped chart
+# (base invoicing chart + every l10n chart carries it — enforced by test_account_roles).
+
+# ── Receivables & Payables ──
+- data_type: AccountRole
+  identifier: accounts_receivable
+  apply_once: true
+  name: Accounts Receivable
+  description: Amounts owed to you by customers.
+  account_type: Receivable
+  fallback_type: Receivable
+  default_account_identifier: accounts_receivable
+  required: true
+  category: Receivables & Payables
+  sequence: 10
+- data_type: AccountRole
+  identifier: accounts_payable
+  apply_once: true
+  name: Accounts Payable
+  description: Amounts you owe to vendors.
+  account_type: Payable
+  fallback_type: Payable
+  default_account_identifier: accounts_payable
+  required: true
+  category: Receivables & Payables
+  sequence: 20
+
+# ── Sales ──
+- data_type: AccountRole
+  identifier: default_income
+  apply_once: true
+  name: Default Income
+  description: Revenue booked for sales when a product category names no other account.
+  account_type: Income
+  fallback_type: Income
+  default_account_identifier: revenue_product_sales
+  required: true
+  category: Sales
+  sequence: 30
+- data_type: AccountRole
+  identifier: sales_discount
+  apply_once: true
+  name: Sales Discount
+  description: Contra-revenue for early-payment and promotional discounts given to customers.
+  account_type: Income
+  fallback_type: Income
+  default_account_identifier: sales_discount
+  category: Sales
+  sequence: 40
+- data_type: AccountRole
+  identifier: customer_down_payments
+  apply_once: true
+  name: Customer Down Payments
+  description: Liability holding customer advances until the final invoice nets them off.
+  account_type: Current Liability
+  fallback_type: Current Liability
+  default_account_identifier: customer_down_payments
+  required: true
+  category: Sales
+  sequence: 50
+
+# ── Purchases & Expenses ──
+- data_type: AccountRole
+  identifier: default_expense
+  apply_once: true
+  name: Default Expense
+  description: Expense booked for purchases when a product category names no other account.
+  account_type: Expense
+  fallback_type: Expense
+  default_account_identifier: default_expense
+  required: true
+  category: Purchases & Expenses
+  sequence: 60
+- data_type: AccountRole
+  identifier: cost_of_goods_sold
+  apply_once: true
+  name: Cost of Goods Sold
+  description: The cost of inventory sold.
+  account_type: Cost of Revenue
+  fallback_type: Cost of Revenue
+  default_account_identifier: cost_of_goods_sold
+  required: true
+  category: Purchases & Expenses
+  sequence: 70
+- data_type: AccountRole
+  identifier: write_off
+  apply_once: true
+  name: Write-Off
+  description: Bad debt and small payment differences written off.
+  account_type: Expense
+  fallback_type: Expense
+  default_account_identifier: write_off
+  category: Purchases & Expenses
+  sequence: 80
+
+# ── Payments ──
+- data_type: AccountRole
+  identifier: bank_charges
+  apply_once: true
+  name: Bank & Processing Charges
+  description: Payment-processor and bank fees (also nets card surcharge recovered from customers).
+  account_type: Expense
+  fallback_type: Expense
+  default_account_identifier: bank_charges
+  required: true
+  category: Payments
+  sequence: 90
+- data_type: AccountRole
+  identifier: outstanding_receipts
+  apply_once: true
+  name: Outstanding Receipts
+  description: In-transit clearing account for received payments awaiting bank reconciliation.
+  account_type: Current Assets
+  fallback_type: Current Assets
+  default_account_identifier: outstanding_receipts
+  required: true
+  category: Payments
+  sequence: 100
+- data_type: AccountRole
+  identifier: outstanding_payments
+  apply_once: true
+  name: Outstanding Payments
+  description: In-transit clearing account for sent payments awaiting bank reconciliation.
+  account_type: Current Assets
+  fallback_type: Current Assets
+  default_account_identifier: outstanding_payments
+  required: true
+  category: Payments
+  sequence: 110
+- data_type: AccountRole
+  identifier: suspense_account
+  apply_once: true
+  name: Suspense Account
+  description: Catch-all for transactions pending correct classification.
+  account_type: Current Liability
+  fallback_type: Current Liability
+  default_account_identifier: suspense_account
+  required: true
+  category: Payments
+  sequence: 120
+
+# ── Taxes ──
+- data_type: AccountRole
+  identifier: tax_payable
+  apply_once: true
+  name: Tax Payable
+  description: Sales/VAT/GST collected and owed to the tax authority.
+  account_type: Current Liability
+  fallback_type: Current Liability
+  default_account_identifier: tax_payable
+  required: true
+  category: Taxes
+  sequence: 130
+- data_type: AccountRole
+  identifier: tax_refund
+  apply_once: true
+  name: Tax Refund Receivable
+  description: Recoverable input tax / tax refunds due from the authority.
+  account_type: Current Assets
+  fallback_type: Current Assets
+  default_account_identifier: tax_refund
+  category: Taxes
+  sequence: 140
+
+# ── Currency ──
+- data_type: AccountRole
+  identifier: currency_exchange_gain
+  apply_once: true
+  name: Currency Exchange Gain
+  description: Realized/unrealized gains on foreign-currency transactions.
+  account_type: Income
+  fallback_type: Income
+  default_account_identifier: currency_exchange_gain
+  category: Currency
+  sequence: 150
+- data_type: AccountRole
+  identifier: currency_exchange_loss
+  apply_once: true
+  name: Currency Exchange Loss
+  description: Realized/unrealized losses on foreign-currency transactions.
+  account_type: Expense
+  fallback_type: Expense
+  default_account_identifier: currency_exchange_loss
+  category: Currency
+  sequence: 160
+
+# ── Equity ──
+- data_type: AccountRole
+  identifier: retained_earnings
+  apply_once: true
+  name: Retained Earnings
+  description: Accumulated profits carried forward.
+  account_type: Equity
+  fallback_type: Equity
+  default_account_identifier: retained_earnings
+  category: Equity
+  sequence: 170
+
+# ── Inventory (perpetual accounting) ──
+- data_type: AccountRole
+  identifier: grni
+  apply_once: true
+  name: Goods Received Not Invoiced (GRNI)
+  description: Interim account for goods received not yet invoiced (perpetual inventory).
+  account_type: Current Assets
+  fallback_type: Current Assets
+  default_account_identifier: grni
+  category: Inventory
+  sequence: 180
+- data_type: AccountRole
+  identifier: stock_valuation
+  apply_once: true
+  name: Stock Valuation
+  description: On-hand inventory value (perpetual inventory).
+  account_type: Current Assets
+  fallback_type: Current Assets
+  default_account_identifier: stock_valuation
+  category: Inventory
+  sequence: 190
+- data_type: AccountRole
+  identifier: deferred_cogs
+  apply_once: true
+  name: Deferred COGS
+  description: Cost of goods delivered but not yet invoiced (recognized as COGS when the customer invoice posts).
+  account_type: Current Assets
+  fallback_type: Current Assets
+  default_account_identifier: deferred_cogs
+  category: Inventory
+  sequence: 195
+- data_type: AccountRole
+  identifier: stock_adjustment
+  apply_once: true
+  name: Stock Adjustment
+  description: Inventory gains/losses from counts, scrap, and adjustments.
+  account_type: Expense
+  fallback_type: Expense
+  default_account_identifier: stock_adjustment
+  category: Inventory
+  sequence: 200
+- data_type: AccountRole
+  identifier: production_variance
+  apply_once: true
+  name: Production Variance
+  description: What manufacturing a standard-costed product cost beyond (or below) its standard cost.
+  account_type: Cost of Revenue
+  fallback_type: Cost of Revenue
+  default_account_identifier: production_variance
+  category: Inventory
+  sequence: 205
+- data_type: AccountRole
+  identifier: purchase_price_variance
+  apply_once: true
+  name: Purchase Price Variance
+  description: What a standard-costed product cost to buy and land beyond (or below) its standard cost.
+  account_type: Cost of Revenue
+  fallback_type: Cost of Revenue
+  default_account_identifier: purchase_price_variance
+  category: Inventory
+  sequence: 207
+
+# ── Payroll & Expenses ──
+- data_type: AccountRole
+  identifier: employee_payable
+  apply_once: true
+  name: Employee Payable
+  description: Amounts owed to employees for reimbursable expenses.
+  account_type: Payable
+  fallback_type: Payable
+  default_account_identifier: employee_payable
+  category: Payroll & Expenses
+  sequence: 210
+- data_type: AccountRole
+  identifier: salary_expense
+  apply_once: true
+  name: Salary Expense
+  description: Gross salary and wages expense.
+  account_type: Expense
+  fallback_type: Expense
+  default_account_identifier: salaries_wages
+  category: Payroll & Expenses
+  sequence: 220
+- data_type: AccountRole
+  identifier: net_pay_payable
+  apply_once: true
+  name: Net Pay Payable
+  description: Net wages owed to employees until paid.
+  account_type: Payable
+  fallback_type: Payable
+  default_account_identifier: net_pay_payable
+  category: Payroll & Expenses
+  sequence: 230
+- data_type: AccountRole
+  identifier: deduction_payable
+  apply_once: true
+  name: Deduction Payable
+  description: Employee deductions withheld and owed to third parties.
+  account_type: Current Liability
+  fallback_type: Current Liability
+  default_account_identifier: deduction_payable
+  category: Payroll & Expenses
+  sequence: 240
+- data_type: AccountRole
+  identifier: contribution_payable
+  apply_once: true
+  name: Contribution Payable
+  description: Employer contributions (social/pension) owed to third parties.
+  account_type: Current Liability
+  fallback_type: Current Liability
+  default_account_identifier: contribution_payable
+  category: Payroll & Expenses
+  sequence: 250
+
+# ── Fixed Assets ──
+- data_type: AccountRole
+  identifier: fixed_asset
+  apply_once: true
+  name: Fixed Asset
+  description: Capitalized value of property, plant, and equipment.
+  account_type: Fixed Assets
+  fallback_type: Fixed Assets
+  default_account_identifier: property_plant_equipment
+  category: Fixed Assets
+  sequence: 260
+- data_type: AccountRole
+  identifier: accumulated_depreciation
+  apply_once: true
+  name: Accumulated Depreciation
+  description: Contra-asset accumulating depreciation of fixed assets.
+  account_type: Fixed Assets
+  fallback_type: Fixed Assets
+  default_account_identifier: accumulated_depreciation
+  category: Fixed Assets
+  sequence: 270
+- data_type: AccountRole
+  identifier: depreciation_expense
+  apply_once: true
+  name: Depreciation Expense
+  description: Periodic depreciation charged to expense.
+  account_type: Depreciation
+  fallback_type: Expense
+  default_account_identifier: depreciation_expense
+  category: Fixed Assets
+  sequence: 280
+
+# ── Point of Sale ──
+- data_type: AccountRole
+  identifier: cash_difference
+  apply_once: true
+  name: Cash Difference
+  description: Over/short differences from POS cash counts.
+  account_type: Expense
+  fallback_type: Expense
+  default_account_identifier: cash_difference
+  category: Point of Sale
+  sequence: 290
+- data_type: AccountRole
+  identifier: gift_card_liability
+  apply_once: true
+  name: Gift Card Liability
+  description: Outstanding value of issued gift cards.
+  account_type: Current Liability
+  fallback_type: Current Liability
+  default_account_identifier: gift_card_liability
+  category: Point of Sale
+  sequence: 300
+- data_type: AccountRole
+  identifier: tip_liability
+  apply_once: true
+  name: Tip Liability
+  description: Tips collected and owed to staff.
+  account_type: Current Liability
+  fallback_type: Current Liability
+  default_account_identifier: tip_liability
+  category: Point of Sale
+  sequence: 310

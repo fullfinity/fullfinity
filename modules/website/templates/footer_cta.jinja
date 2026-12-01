@@ -1,0 +1,30 @@
+{# Footer — Call to action: a conversion band above a compact link row.
+   Structurally distinct: the footer leads with an ask rather than a site map, for landing
+   pages and campaign sites where the last thing on the page should be an action. #}
+<footer class="site-footer site-footer--cta border-top">
+  <div class="py-5" style="background: var(--theme-band, var(--theme-surface));">
+    <div class="container text-center">
+      <h3 class="fw-bold mb-2">{{ t(settings.cta_heading or 'Ready to get started?') }}</h3>
+      {% if settings.cta_text %}<p class="footer-muted mb-4">{{ t(settings.cta_text) }}</p>{% endif %}
+      {% if settings.cta_button_label %}
+      <a class="btn btn-primary btn-lg" href="{{ settings.cta_button_url or '#' }}">{{ t(settings.cta_button_label) }}</a>
+      {% endif %}
+    </div>
+  </div>
+  <div class="py-4" style="background: var(--theme-footer_bg, var(--theme-surface)); color: var(--theme-footer_text, var(--theme-text));">
+    <div class="container d-flex flex-wrap align-items-center justify-content-between gap-3 small">
+      <span class="footer-muted">{{ t(settings.copyright) if settings.copyright else '© ' ~ (now.year if now else '') }}</span>
+      <div class="d-flex flex-wrap gap-3">{{ chrome_nav_links('text-decoration-none footer-link') }}</div>
+      {{ chrome_social('d-flex gap-3 fs-5') }}
+    </div>
+  </div>
+</footer>
+<style>
+  /* Footer colours come from the footer's OWN tokens. Bootstrap's `text-reset` and
+     `.text-muted` resolve against the BODY palette, so on a dark footer they painted dark
+     text on a dark background — unreadable in every theme that gives the footer its own
+     background, which is all of them. */
+  .site-footer .footer-link { color: inherit; opacity: .85; }
+  .site-footer .footer-link:hover { opacity: 1; }
+  .site-footer .footer-muted { color: var(--theme-footer_text_muted, var(--theme-text_muted)); }
+</style>

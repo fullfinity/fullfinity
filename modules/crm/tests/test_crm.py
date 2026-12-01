@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """
 CRM Module Tests
 
@@ -117,18 +118,19 @@ class TestStageManagement(TestCase):
     """Test CRM stage management and probability."""
 
     async def test_stage_probability_auto_population(self):
-        """Test that changing stage updates probability via ui_effect."""
+        """Moving a lead to a stage takes the stage's probability — on every path."""
         CrmLead = get_model("CrmLead")
         CrmStage = get_model("CrmStage")
 
         qualified_stage = await CrmStage.filter(identifier__eq="crm_stage_qualified").first()
 
-        if qualified_stage:
-            lead = await CrmLead.create(name="Stage Test Lead")
-            lead.stage = qualified_stage
-            await lead.on_stage_change()
+        if not qualified_stage:
+            self.skipTest("qualified stage not seeded")
+        lead = await CrmLead.create(name="Stage Test Lead")
+        await lead.update(stage=qualified_stage.id)
+        lead = await CrmLead.filter(id=lead.id).first()
 
-            self.assertEqual(lead.probability, qualified_stage.probability)
+        self.assertEqual(lead.probability, qualified_stage.probability)
 
     async def test_won_stage_sets_probability_100(self):
         """Test that action_mark_won sets probability to 100%."""
@@ -151,9 +153,28 @@ class TestStageManagement(TestCase):
 
         if lost_stage:
             lead = await CrmLead.create(name="Lost Test Lead", probability=50)
-            lead._ctx = {"lost_reason_id": None}
-            await lead.action_mark_lost()
+            await lead.with_ctx(lost_reason_id=None).action_mark_lost()
             self.assertEqual(lead.probability, 0)
+
+    async def test_deleting_a_stage_never_deletes_its_leads(self):
+        """A stage was declared CASCADE: deleting one silently deleted every lead in it.
+        The delete is refused while it still holds leads (the HTTP layer reports it)."""
+        import asyncpg
+
+        stage = await get_model("CrmStage").create(name="Doomed Stage")
+        await get_model("CrmLead").create(name="Lead In Doomed Stage", stage=stage.id)
+        # Either refusal: Postgres reports a RESTRICT key as a restrict violation where its own
+        # version defers the check (NO ACTION) as a foreign-key violation — the same refusal.
+        with self.assertRaises((asyncpg.exceptions.ForeignKeyViolationError,
+                                asyncpg.exceptions.RestrictViolationError)):
+            await stage.delete()
+        # No read after the refusal: the failed DELETE aborts the transaction (see
+        # orm_selftest's test_restrict_refuses_the_delete). The refusal IS the assertion.
+
+    async def test_an_activity_type_never_cascades_into_its_activities(self):
+        """Shipped CASCADE alongside the stage: deleting an activity type deleted every
+        activity of that type, on every record."""
+        self.assertEqual(get_model("Activity")._fields["activity_type"].on_delete, "RESTRICT")
 
 
 class TestLeadConversion(TestCase):
@@ -170,7 +191,6 @@ class TestLeadConversion(TestCase):
         )
         self.assertEqual(lead.type, "Lead")
 
-        lead._ctx = {}
         await lead.action_convert_to_opportunity()
         self.assertEqual(lead.type, "Opportunity")
 
@@ -182,7 +202,6 @@ class TestLeadConversion(TestCase):
             name="Already Opportunity",
             type="Opportunity",
         )
-        opportunity._ctx = {}
 
         with self.assertRaises(UserError):
             await opportunity.action_convert_to_opportunity()
@@ -227,7 +246,6 @@ class TestMarkWonLost(TestCase):
 
         if lost_stage:
             lead = await CrmLead.create(name="Lead Inactive Test")
-            lead._ctx = {}
             await lead.action_mark_lost()
             self.assertFalse(lead.active)
 
@@ -281,7 +299,7 @@ class TestSalesTeamRoundRobin(TestCase):
 
         # Create a team with a single member
         team = await SalesTeam.create(name="Solo Team Test")
-        await team.update(members=[["L", admin.id]])
+        await team.update(members=[["link", admin.id]])
         await team.fetch_related("members")
 
         first = await team.get_next_member_round_robin()
@@ -292,7 +310,7 @@ class TestSalesTeamRoundRobin(TestCase):
 
 
 class TestContactAutoPopulation(TestCase):
-    """Test contact information auto-population via on_contact_change UI effect."""
+    """The linked contact's details are copied onto the lead (an editable compute)."""
 
     async def test_contact_populates_email(self):
         """Test that selecting a contact populates email_from."""
@@ -304,8 +322,8 @@ class TestContactAutoPopulation(TestCase):
             self.skipTest("demo contact not loaded")
 
         lead = await CrmLead.create(name="Lead with Contact")
-        lead.contact = contact
-        await lead.on_contact_change()
+        await lead.update(contact=contact.id)
+        lead = await CrmLead.filter(id=lead.id).first()
 
         self.assertEqual(lead.email_from, contact.email)
 
@@ -413,8 +431,7 @@ class TestExpectedRevenue(TestCase):
             opportunity_amount=10000,
             probability=50,
         )
-        lead._ctx = {"lost_reason_id": None}
-        await lead.action_mark_lost()
+        await lead.with_ctx(lost_reason_id=None).action_mark_lost()
 
         # Probability is 0, so expected_revenue should be 0
         self.assertEqual(lead.probability, 0)
@@ -430,16 +447,16 @@ class TestStageTracking(TestCase):
         CrmStage = get_model("CrmStage")
 
         lead = await CrmLead.create(name="Stage Track Test")
-        current_stage_id = lead.stage
+        current_stage_id = lead.stage_id
+        await lead.update(date_stage_changed=None)
+        self.assertIsNone((await CrmLead.filter(id=lead.id).first()).date_stage_changed)
 
-        stages = await CrmStage.filter().all()
-        if len(stages) >= 2:
-            for stage in stages:
-                if current_stage_id and stage.id != current_stage_id:
-                    lead.stage = stage
-                    await lead.on_stage_change()
-                    self.assertIsNotNone(lead.date_stage_changed)
-                    break
+        other = await CrmStage.filter(id__neq=current_stage_id, team=None).first()
+        if not other:
+            self.skipTest("only one stage available")
+        # A board drag writes only the stage — the move is still stamped.
+        await lead.update(stage=other.id)
+        self.assertIsNotNone((await CrmLead.filter(id=lead.id).first()).date_stage_changed)
 
 
 class TestCRMMultiCompany(TestCase):
@@ -476,3 +493,279 @@ class TestCRMMultiCompany(TestCase):
             self.assertIsNone(found)
         finally:
             env.active_company_ids = original_company_ids
+
+
+class TestAutoAssign(TestCase):
+    """Auto-assignment of salesperson/team on lead creation.
+
+    Regression: the `crm_auto_assign` flag is company_scoped and read via
+    CompanyConfig — it was previously declared global (saved to Params) so every read
+    returned None and the feature silently never activated. Assignment now happens in
+    create() (round-robin advances only on real creation, not on every form open).
+    """
+
+    async def _team_with_admin(self):
+        SalesTeam = get_model("SalesTeam")
+        admin = await self.ensure_admin_user()
+        team = await SalesTeam.create(name="Auto Assign Team")
+        await team.update(members=[["link", admin.id]])
+        return team, admin
+
+    async def test_auto_assign_sets_user_and_team_on_create(self):
+        """With the flag on, a lead created without a salesperson gets one + its team."""
+        from fullfinity.engine.context import env_ctx
+
+        CrmLead = get_model("CrmLead")
+        CompanyConfig = get_model("CompanyConfig")
+        env = env_ctx.get()
+        team, admin = await self._team_with_admin()
+
+        await CompanyConfig.set_value("crm_auto_assign", True, env.company_id)
+        try:
+            lead = await CrmLead.create(
+                name="Auto Assigned Opp", type="Opportunity", team=team.id
+            )
+            self.assertEqual(lead.user_id, admin.id)
+            self.assertEqual(lead.team_id, team.id)
+        finally:
+            await CompanyConfig.set_value("crm_auto_assign", False, env.company_id)
+
+    async def test_creating_user_owns_the_lead_when_auto_assign_disabled(self):
+        """With the flag off (the default), the lead falls to whoever raised it.
+
+        It used to be left blank, so on a fresh install every lead was unowned: it
+        matched no "My Pipeline" filter and the salesperson-filtered Overview metrics
+        skipped it entirely.
+        """
+        from fullfinity.engine.context import env_ctx
+
+        CrmLead = get_model("CrmLead")
+        CompanyConfig = get_model("CompanyConfig")
+        env = env_ctx.get()
+        team, admin = await self._team_with_admin()
+
+        await CompanyConfig.set_value("crm_auto_assign", False, env.company_id)
+        self.act_as(admin)
+        lead = await CrmLead.create(
+            name="Unassigned Opp", type="Opportunity", team=team.id
+        )
+        self.assertEqual(lead.user_id, admin.id)
+
+    async def test_default_team_follows_the_creating_users_team(self):
+        """A lead raised with no team lands on the creator's own team."""
+        from fullfinity.engine.context import env_ctx
+
+        CrmLead = get_model("CrmLead")
+        CompanyConfig = get_model("CompanyConfig")
+        env = env_ctx.get()
+        team, admin = await self._team_with_admin()
+        await admin.update(in_sales_teams=[["link", [team.id]]])
+
+        await CompanyConfig.set_value("crm_auto_assign", False, env.company_id)
+        self.act_as(admin)
+        lead = await CrmLead.create(name="Own Team Opp", type="Opportunity")
+        self.assertEqual(lead.team_id, team.id)
+
+    async def test_inbound_lead_from_a_non_internal_user_stays_unassigned(self):
+        """A website enquiry must not land on the visitor who submitted it.
+
+        website_crm creates leads straight from a public form, so the acting user is
+        the public/portal one — not a salesperson. The picker only offers internal
+        users and the default honours the same rule, leaving the lead unowned for
+        auto-assign or a human to pick up.
+        """
+        from fullfinity.engine.context import env_ctx
+
+        CrmLead = get_model("CrmLead")
+        CompanyConfig = get_model("CompanyConfig")
+        User = get_model("User")
+        env = env_ctx.get()
+
+        visitor = await User.create(
+            name="Site Visitor", email="visitor@test.fullfinity", state="Activated"
+        )
+        await CompanyConfig.set_value("crm_auto_assign", False, env.company_id)
+        self.act_as(visitor)
+        lead = await CrmLead.create(name="Website enquiry", type="Lead")
+        self.assertIsNone(lead.user_id)
+
+    async def test_default_salesperson_does_not_defeat_auto_assign(self):
+        """The creating-user default must stay out of the way when the flag is on.
+
+        create() only round-robins leads that arrive WITHOUT a salesperson, so a default
+        that always fired would silently kill auto-assign for every form-created lead.
+        """
+        from fullfinity.engine.context import env_ctx
+
+        CrmLead = get_model("CrmLead")
+        CompanyConfig = get_model("CompanyConfig")
+        SalesTeam = get_model("SalesTeam")
+        User = get_model("User")
+        env = env_ctx.get()
+
+        admin = await self.ensure_admin_user()
+        rep = await User.create(
+            name="Round Robin Rep", email="rep@test.fullfinity", state="Activated"
+        )
+        team = await SalesTeam.create(name="Round Robin Team")
+        await team.update(members=[["link", [rep.id]]])
+
+        await CompanyConfig.set_value("crm_auto_assign", True, env.company_id)
+        self.act_as(admin)
+        try:
+            lead = await CrmLead.create(
+                name="Round Robin Opp", type="Opportunity", team=team.id
+            )
+            # The round-robin's pick, NOT the acting user — proving the default stood down.
+            self.assertEqual(lead.user_id, rep.id)
+        finally:
+            await CompanyConfig.set_value("crm_auto_assign", False, env.company_id)
+
+    async def test_explicit_salesperson_not_overridden(self):
+        """An explicitly-set salesperson survives even when auto-assign is on."""
+        from fullfinity.engine.context import env_ctx
+
+        CrmLead = get_model("CrmLead")
+        CompanyConfig = get_model("CompanyConfig")
+        env = env_ctx.get()
+        _team, admin = await self._team_with_admin()
+
+        await CompanyConfig.set_value("crm_auto_assign", True, env.company_id)
+        try:
+            lead = await CrmLead.create(
+                name="Preassigned Opp", type="Opportunity", user=admin.id
+            )
+            self.assertEqual(lead.user_id, admin.id)
+        finally:
+            await CompanyConfig.set_value("crm_auto_assign", False, env.company_id)
+
+    async def test_auto_assign_no_explicit_team_skips_empty_teams(self):
+        """The real reported failure: a lead created with NO team, while an empty team
+        exists ahead of a populated one, must still get assigned.
+
+        The old code grabbed the first team by id — a memberless team (exactly what the
+        demo ships) — and gave up when round-robin returned nobody. It must skip empty
+        teams and find one with members.
+        """
+        from fullfinity.engine.context import env_ctx
+
+        CrmLead = get_model("CrmLead")
+        CompanyConfig = get_model("CompanyConfig")
+        SalesTeam = get_model("SalesTeam")
+        env = env_ctx.get()
+        admin = await self.ensure_admin_user()
+
+        # An empty team created FIRST (lower id) — the shadow that broke auto-assign.
+        await SalesTeam.create(name="Empty Team")
+        populated = await SalesTeam.create(name="Populated Team")
+        await populated.update(members=[["link", admin.id]])
+
+        await CompanyConfig.set_value("crm_auto_assign", True, env.company_id)
+        try:
+            # No team passed — the exact scenario from the bug report.
+            lead = await CrmLead.create(name="No-Team Opp", type="Opportunity")
+            self.assertIsNotNone(lead.user_id, "auto-assign left the lead unassigned")
+            # The assigned user must be a member of the assigned team.
+            self.assertIsNotNone(lead.team_id)
+            team = await SalesTeam.filter(id=lead.team_id).prefetch_related("members").first()
+            self.assertIn(lead.user_id, [m.id for m in (team.members or [])])
+        finally:
+            await CompanyConfig.set_value("crm_auto_assign", False, env.company_id)
+
+
+class TestTeamFollowsSalesperson(TestCase):
+    """Picking a salesperson defaults the Sales Team from that person's first team."""
+
+    async def test_team_defaults_from_salesperson(self):
+        CrmLead = get_model("CrmLead")
+        SalesTeam = get_model("SalesTeam")
+        admin = await self.ensure_admin_user()
+
+        team = await SalesTeam.create(name="Follows Team")
+        await team.update(members=[["link", admin.id]])
+
+        lead = await CrmLead.create(name="Follow Team Opp", type="Opportunity", user=None, team=None)
+        await lead.update(user=admin.id)
+        lead = await CrmLead.filter(id=lead.id).first()
+
+        # Team is set to a team the chosen salesperson belongs to.
+        self.assertIsNotNone(lead.team_id)
+        result_team = await SalesTeam.filter(id=lead.team_id).prefetch_related("members").first()
+        member_ids = [m.id for m in (result_team.members or [])]
+        self.assertIn(admin.id, member_ids)
+
+
+class TestMarkLostRequiredReason(TestCase):
+    """`crm_lost_reason_required` (company_scoped) forces the lost-reason wizard.
+
+    Regression: the flag was declared global (Params) but read via CompanyConfig, so it
+    always resolved to None and Mark Lost never prompted for a reason.
+    """
+
+    async def test_mark_lost_opens_wizard_when_required(self):
+        from fullfinity.engine.context import env_ctx
+
+        CrmLead = get_model("CrmLead")
+        CompanyConfig = get_model("CompanyConfig")
+        env = env_ctx.get()
+
+        await CompanyConfig.set_value("crm_lost_reason_required", True, env.company_id)
+        try:
+            lead = await CrmLead.create(name="Needs Reason Opp", type="Opportunity")
+            result = await lead.action_mark_lost()
+
+            self.assertIsInstance(result, dict)
+            self.assertEqual(result.get("type"), "wizard")
+            self.assertEqual(result.get("model"), "MarkLostWizard")
+
+            # The deal is NOT lost yet — it stays active until a reason is supplied.
+            still = await CrmLead.filter(id=lead.id).include_archived().first()
+            self.assertTrue(still.active)
+        finally:
+            await CompanyConfig.set_value("crm_lost_reason_required", False, env.company_id)
+
+    async def test_mark_lost_proceeds_with_reason_when_required(self):
+        from fullfinity.engine.context import env_ctx
+
+        CrmLead = get_model("CrmLead")
+        CompanyConfig = get_model("CompanyConfig")
+        CrmStage = get_model("CrmStage")
+        LostReason = get_model("LostReason")
+        env = env_ctx.get()
+
+        if not await CrmStage.filter(is_lost__eq=True).first():
+            self.skipTest("Lost stage not configured")
+
+        await CompanyConfig.set_value("crm_lost_reason_required", True, env.company_id)
+        try:
+            reason = await LostReason.create(name="Budget frozen")
+            lead = await CrmLead.create(name="Has Reason Opp", type="Opportunity")
+            result = await lead.action_mark_lost(context={"lost_reason_id": reason.id})
+
+            self.assertIsNone(result)  # no wizard — it went straight to lost
+            lost = await CrmLead.filter(id=lead.id).include_archived().first()
+            self.assertFalse(lost.active)
+            self.assertEqual(lost.probability, 0)
+        finally:
+            await CompanyConfig.set_value("crm_lost_reason_required", False, env.company_id)
+
+
+class TestDefaultSalesTeamSeed(TestCase):
+    """CRM ships one sales team so a fresh install isn't team-less.
+
+    Without it the Sales Team picker is empty on day one, auto-assign has no team to
+    draw a rep from, and website enquiries have no home.
+    """
+
+    async def test_default_team_is_shipped(self):
+        SalesTeam = get_model("SalesTeam")
+        team = await SalesTeam.filter(identifier="crm_sales_team_default").first()
+        self.assertIsNotNone(team, "crm/data must ship a default sales team")
+        self.assertEqual(team.name, "Sales")
+
+    async def test_default_team_is_shared_across_companies(self):
+        """Blank company = shared. Stamped to the installer's company, a second
+        company would land right back with no team to pick."""
+        SalesTeam = get_model("SalesTeam")
+        team = await SalesTeam.filter(identifier="crm_sales_team_default").first()
+        self.assertIsNone(team.company_id, "the shipped team must be company-less")

@@ -1,0 +1,80 @@
+- data_type: UiView
+  name: configuration_form_view_elearning
+  identifier: configuration_form_view_elearning
+  inherited_view: configuration_form_view
+  type: Form
+  model: Configuration
+  arch:
+    operations:
+    - action: add
+      target:
+        type: pageTabs
+      position: inside
+      value:
+        type: tab
+        name: elearning
+        title: eLearning
+        anchor: elearning
+        properties:
+          icon: GraduationCap
+          groups: [elearning_manager_group]
+        content:
+        - type: settingsPanel
+          properties:
+            title: Certificates
+          content:
+          - type: settingsRow
+            properties:
+              label: Default Certificate Template
+              description: Certificate issued when a learner completes a certification course
+            content:
+            - type: field
+              name: elearning_default_certificate
+              properties: {placeholder: "Resolves automatically — the built-in course certificate"}
+        - type: settingsPanel
+          anchor: elearning_features
+          properties:
+            title: Features
+          content:
+          - type: settingsRow
+            properties:
+              label: Allow Self-Enrollment
+              description: Let logged-in learners enroll themselves in courses that permit it
+            content:
+            - type: field
+              name: elearning_allow_self_enroll
+          - type: settingsDivider
+            properties:
+              title: Discussion
+          - type: settingsRow
+            properties:
+              label: Lesson Discussion
+              description: Let learners ask questions and comment on lessons
+            content:
+            - type: field
+              name: elearning_enable_discussion
+          - type: settingsRow
+            properties:
+              label: Moderate Discussion
+              description: Hold new lesson comments as Pending until a manager approves them
+              visible_setting: Q(elearning_enable_discussion=True)
+            content:
+            - type: field
+              name: elearning_moderate_comments
+        - type: settingsPanel
+          anchor: elearning_setup
+          properties:
+            title: Setup
+          content:
+          - type: settingsLink
+            properties:
+              label: Course Categories
+              description: Organize the catalog into browsable categories
+              icon: FolderTree
+              action: course_category_action
+          - type: settingsLink
+            properties:
+              label: Course Tags
+              description: Free-form labels for filtering the catalog
+              icon: Tag
+              action: course_tag_action

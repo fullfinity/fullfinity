@@ -1,3 +1,5 @@
+# Copyright (C) 2026 Fullfinity Inc. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 from datetime import datetime
 
 from fullfinity.engine.base import *
@@ -8,6 +10,7 @@ class HelpdeskRating(Model):
     via the portal / a magic-link page after the ticket is resolved."""
 
     _verbose_name = "Helpdesk Rating"
+    _name_field = "ticket"
     _order_by = ["submitted_at DESC"]
 
     ticket = ManyToOne(
@@ -22,10 +25,11 @@ class HelpdeskRating(Model):
         related_name="helpdesk_ratings",
         description="Customer",
         on_delete="SET NULL",
+        filter="Q(is_customer=True) & Q(entity_type__neq='Address')",
     )
     score = Integer(required=True, description="Score", hint="1 (worst) to 5 (best).")
     comment = Text(description="Comment")
-    submitted_at = Datetime(default=lambda self: datetime.now(), description="Submitted At")
+    submitted_at = Datetime(default=lambda self: utc_now(), description="Submitted At")
 
     @Model.validate("score")
     async def validate_score(self):

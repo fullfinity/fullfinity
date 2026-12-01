@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """
 Tests for UoM conversion logic and how it flows through transfers.
 
@@ -151,7 +152,7 @@ class TestUoMInReceipt(TestCase):
         # Product with base UoM = Unit
         self.product = await Product.create(
             name="UoM Receipt Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="None",
             uom=self.unit_uom,
         )
@@ -288,7 +289,7 @@ class TestUoMInDelivery(TestCase):
         # Product with base UoM = Unit
         self.product = await Product.create(
             name="UoM Delivery Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="None",
             uom=self.unit_uom,
         )
@@ -371,7 +372,13 @@ class TestUoMInDelivery(TestCase):
 
 
 class TestUoMInReservation(TestCase):
-    """Test that reservation quantities are stored in base UoM."""
+    """Reserving for demand expressed in a different UoM than the product is stocked in.
+
+    Two units meet here: stock is counted in the VARIANT's UoM (StockLevel,
+    StockReservation) and demand in the PLAN's (TransferPlan.quantity, and the
+    planned_qty of the lines it explodes into). Each figure has to be reported in its
+    own unit, and converted — never passed through — when it crosses over.
+    """
 
     async def setUp(self):
         Location = get_model("Location")
@@ -423,7 +430,7 @@ class TestUoMInReservation(TestCase):
         # Product + stock
         self.product = await Product.create(
             name="UoM Reservation Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="None",
             uom=self.unit_uom,
         )
@@ -436,15 +443,9 @@ class TestUoMInReservation(TestCase):
             quantity_change=100,
         )
 
-    async def test_reservation_qty_matches_plan_uom(self):
-        """Reserve 1 dozen → reservation quantity = 1 (in plan's UoM).
-
-        Reservations store qty in the plan's UoM. The conversion to base
-        UoM happens at validation time via get_qty_in_product_uom().
-        """
+    async def _confirm_demand(self, qty, uom):
         Transfer = get_model("Transfer")
         TransferPlan = get_model("TransferPlan")
-        StockReservation = get_model("StockReservation")
 
         transfer = await Transfer.create(
             transfer_type=self.delivery_type,
@@ -452,21 +453,106 @@ class TestUoMInReservation(TestCase):
             source_location=self.stock_location,
             dest_location=self.customer_location,
         )
-
         await TransferPlan.create(
             transfer=transfer,
             product_variant=self.variant,
-            quantity=1,
-            uom=self.dozen_uom,
+            quantity=qty,
+            uom=uom,
         )
-
         await transfer.action_confirm()
+        return transfer
 
-        # Reservations store qty in plan's UoM (1 dozen), not base UoM (12 units)
+    async def _reserved_units(self, transfer):
+        StockReservation = get_model("StockReservation")
         reservations = await StockReservation.filter(
             origin_model="Transfer",
             origin_id=transfer.id,
         ).all()
+        return sum(r.quantity for r in reservations)
 
-        total_reserved = sum(r.quantity for r in reservations)
-        self.assertAlmostEqual(total_reserved, 1.0, places=2)
+    async def test_reservation_qty_is_in_the_variants_uom(self):
+        """Reserve 1 dozen of a product stocked in Units → 12 units held.
+
+        A reservation is a claim on stock levels, which are counted in the variant's
+        own UoM — and `StockReservation.uom` is a related_field onto it, so the row
+        says as much. Storing the demand figure (1) instead reserved a twelfth of what
+        the pick owed.
+        """
+        transfer = await self._confirm_demand(1, self.dozen_uom)
+
+        self.assertAlmostEqual(await self._reserved_units(transfer), 12.0, places=2)
+
+    async def test_reservation_leaves_the_right_stock_available(self):
+        """100 units on hand, 1 dozen claimed → 12 reserved, 88 free.
+
+        The figure other orders read when deciding what they can promise. Holding 1
+        made 99 units look free when only 88 were, so two orders could both be
+        promised the same goods.
+        """
+        StockLevel = get_model("StockLevel")
+
+        await self._confirm_demand(1, self.dozen_uom)
+
+        level = await StockLevel.filter(
+            product_variant=self.variant.id, location=self.stock_location.id
+        ).first()
+        await level.compute_reserved_quantity()
+        await level.compute_available_quantity()
+        self.assertAlmostEqual(level.reserved_quantity, 12.0, places=2)
+        self.assertAlmostEqual(level.available_quantity, 88.0, places=2)
+
+    async def test_line_reports_the_reservation_in_the_lines_uom(self):
+        """The line is labelled in dozens, so it must read 1 — not 12."""
+        TransferLine = get_model("TransferLine")
+
+        transfer = await self._confirm_demand(1, self.dozen_uom)
+
+        lines = await TransferLine.filter(transfer=transfer.id).all()
+        self.assertAlmostEqual(sum(line.planned_qty for line in lines), 1.0, places=2)
+
+    async def test_short_demand_in_dozens_reports_a_real_shortfall(self):
+        """10 dozen (120 units) wanted, 100 units on hand: 1 2/3 dozen short.
+
+        Reserving 10 units for it left the plan reporting no shortfall at all — which
+        is what suppressed MTO procurement and let the pick claim it was covered.
+        """
+        TransferPlan = get_model("TransferPlan")
+
+        transfer = await self._confirm_demand(10, self.dozen_uom)
+
+        self.assertAlmostEqual(await self._reserved_units(transfer), 100.0, places=2)
+        plan = await TransferPlan.filter(transfer=transfer.id).first()
+        await plan.compute_line_totals()
+        # 100 units on hand = 8 1/3 dozen; 10 dozen demanded leaves 1 2/3 unheld. Read from
+        # `unreserved_quantity`: every unit has a line now, so `shortfall` — which asks
+        # whether a ROW exists — is zero here and says nothing about stock.
+        self.assertAlmostEqual(plan.unreserved_quantity, 10 - (100 / 12), places=2)
+
+    async def test_strict_delivery_short_in_dozens_stays_waiting(self):
+        """A Strict pick must not go Ready on a twelfth of the goods.
+
+        Strict means every line fully reserved. With the shortfall netting to zero it
+        read as fully covered and went Ready holding 10 units of a 120-unit promise.
+        (The default Partial policy legitimately goes Ready on what it has — this is
+        the policy where Ready is a claim of completeness.)
+        """
+        Transfer = get_model("Transfer")
+        TransferType = get_model("TransferType")
+
+        strict_type = await TransferType.create(
+            name="UoM Reservation Strict",
+            code="UOM-STRICT",
+            direction="Outbound",
+            move_type="Delivery",
+            warehouse=self.warehouse,
+            default_source_location=self.stock_location,
+            default_dest_location=self.customer_location,
+            reservation_policy="Strict",
+        )
+        self.delivery_type = strict_type
+
+        transfer = await self._confirm_demand(10, self.dozen_uom)
+
+        transfer = await Transfer.filter(id=transfer.id).first()
+        self.assertEqual(transfer.state, "Waiting")
+        self.assertFalse(transfer.is_fully_reserved)

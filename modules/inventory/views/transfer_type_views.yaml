@@ -39,12 +39,11 @@
   - type: row
     content:
     - type: column
-      span: 8
+      span: 6
       content:
       - type: field
         name: name
         properties:
-          widget: TextInput
           placeholder: Transfer Type Name
           size: lg
   - type: row
@@ -52,83 +51,91 @@
     - type: column
       span: 6
       title: Identification
+      anchor: identification
       content:
       - type: field
         name: code
         properties:
-          widget: TextInput
           placeholder: e.g. IN, OUT, INT
-      - type: field
-        name: sequence
-        properties:
-          widget: NumberInput
-    - type: column
-      span: 6
-      title: Classification
-      content:
-      - type: field
-        name: direction
-        properties:
-          widget: SelectCombo
-      - type: field
-        name: move_type
-        properties:
-          widget: SelectCombo
-  - type: row
-    content:
-    - type: column
-      span: 6
-      content:
       - type: field
         name: warehouse
         properties:
-          widget: DataCombo
           placeholder: All Warehouses
           visible_setting: Q(inventory_use_multi_warehouses=True)
-    - type: column
-      span: 6
-      content:
       - type: field
         name: color
         properties:
           widget: ColorInput
-  - type: row
-    properties:
-      visible_setting: Q(inventory_use_multi_locations=True)
-    content:
+    # Move Type is the one choice the whole record hangs off — how stock is handled — so
+    # it earns cards with descriptions. The rest stay plain inputs/radios: three stacks of
+    # cards on one short config form read as clutter, and each policy's own hint already
+    # spells its options out.
     - type: column
       span: 6
-      title: Source
+      title: Classification
+      anchor: classification
       content:
+      - type: field
+        name: direction
+        properties:
+          widget: Radio
+          orientation: horizontal
+      - type: field
+        name: move_type
+        properties:
+          widget: RadioCards
+          columns: 1
+          choices:
+          - label: Receipt
+            value: Receipt
+            description: Brings stock in — reserves nothing at the source
+            icon: ArrowDownToLine
+          - label: Delivery
+            value: Delivery
+            description: Ships stock out of the warehouse to a customer
+            icon: ArrowUpFromLine
+          - label: Internal
+            value: Internal
+            description: Moves stock between this warehouse's own locations
+            icon: ArrowLeftRight
+          - label: Dropship
+            value: Dropship
+            description: Vendor ships straight to the customer — warehouse stock is never touched
+            icon: Truck
+  - type: row
+    content:
+    # Where stock comes from and where it goes are two halves of one decision, so they
+    # stack together in ONE column — not split to opposite edges of the form, where the
+    # pair reads as two unrelated settings.
+    - type: column
+      span: 6
+      title: Default Locations
+      anchor: default_locations
+      properties:
+        visible_setting: Q(inventory_use_multi_locations=True)
+      content:
+      # A Group location is a container for other locations and holds no stock, so it is
+      # never a move endpoint — and these two seed every transfer's header.
       - type: field
         name: default_source_location
         properties:
-          widget: DataCombo
           placeholder: Default Source
-    - type: column
-      span: 6
-      title: Destination
-      content:
       - type: field
         name: default_dest_location
         properties:
-          widget: DataCombo
           placeholder: Default Destination
-  - type: row
-    content:
     - type: column
       span: 6
-      title: Backorders
+      title: Policies
+      anchor: policies
       content:
       - type: field
-        name: create_backorder
+        name: backorder_policy
         properties:
-          widget: Switch
-    - type: column
-      span: 6
-      title: Reservation
-      content:
+          widget: Radio
+          orientation: vertical
       - type: field
         name: reservation_policy
         properties:
-          widget: SelectCombo
+          widget: Radio
+          orientation: vertical

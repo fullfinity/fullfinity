@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.testing import TestCase
 from fullfinity.engine.base import get_model
 
@@ -429,12 +430,12 @@ class TestPutawayOnReceipt(TestCase):
 
         self.frozen_product = await Product.create(
             name="PA Frozen Fish",
-            product_type="Storable",
+            track_inventory=True,
             category=self.frozen_cat,
         )
         self.ambient_product = await Product.create(
             name="PA Dry Biscuits",
-            product_type="Storable",
+            track_inventory=True,
             category=self.ambient_cat,
         )
         self.frozen_variant = await ProductVariant.filter(product=self.frozen_product).first()

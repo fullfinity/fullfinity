@@ -1,136 +1,49 @@
-{#- Business Theme: Pricing - Bold Corporate Premium Design -#}
-{%- set tv = theme_variables or {} -%}
-{%- set primary = tv.primary or '#4f46e5' -%}
-{%- set secondary = tv.secondary or '#7c3aed' -%}
-{%- set heading_color = settings.heading_color or tv.heading_color or '#1f2937' -%}
-{%- set text_color = settings.subheading_color or tv.text_color or '#4b5563' -%}
-{%- set border_color = tv.border or '#e5e7eb' -%}
-{%- set success = tv.success or '#10b981' -%}
+{#- Business Theme: Pricing — the recommended plan is physically larger.
 
-<section class="section-pricing py-5 py-lg-6" style="background: #ffffff;">
+    Emphasis by SCALE, which is this pack's device: the featured plan is taller and more
+    elevated than its neighbours rather than merely tinted, so it wins at a glance across a
+    wide screen. The plans are centre-aligned on that taller card so the difference reads as
+    deliberate rather than as a layout error.
+
+    `show_toggle`/`yearly_price` are declared in the shared schema and the base template
+    ignores both; the yearly figure is printed under the monthly one when the toggle is asked
+    for, rather than shipping a JS price switcher.
+    Vocabulary is the base module's: heading, subheading, show_toggle, plans ->
+    name/description/price/yearly_price/period/features[].text/button_text/button_link/featured. -#}
+<section class="section-pricing py-5">
     <div class="container py-4">
-        {# Section header #}
         {% if settings.heading or settings.subheading %}
-        <div class="text-center mb-5 pb-3" data-animate>
-            {# Eyebrow badge - corporate gradient style #}
-            {% if settings.eyebrow %}
-            <div class="d-inline-flex align-items-center gap-2 mb-4" style="background: linear-gradient(135deg, color-mix(in srgb, {{ primary }} 10%, transparent), color-mix(in srgb, {{ secondary }} 10%, transparent)); border: 1px solid color-mix(in srgb, {{ primary }} 20%, transparent); border-radius: 8px; padding: 0.5rem 1.25rem; font-size: 0.875rem; font-weight: 600; color: {{ primary }}; box-shadow: 0 2px 8px color-mix(in srgb, {{ primary }} 8%, transparent);">
-                <span style="display: inline-flex; width: 8px; height: 8px; background: linear-gradient(135deg, {{ primary }}, {{ secondary }}); border-radius: 50%;"></span>
-                {{ settings.eyebrow }}
-            </div>
-            {% endif %}
-
-            {% if settings.heading %}
-            <h2 class="display-5 fw-bold mb-3" style="letter-spacing: -0.02em; background: linear-gradient(135deg, {{ heading_color }} 0%, {{ primary }} 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;">
-                {{ settings.heading }}
-            </h2>
-            {% endif %}
-
-            {% if settings.subheading %}
-            <p class="lead mx-auto mb-0" style="max-width: 600px; color: {{ text_color }}; line-height: 1.7;">
-                {{ settings.subheading }}
-            </p>
-            {% endif %}
+        <div class="biz-head biz-head-center" data-animate>
+            {% if settings.eyebrow %}<div class="biz-eyebrow">{{ t(settings.eyebrow) }}</div>{% endif %}
+            {% if settings.heading %}<h2 class="biz-title">{{ t(settings.heading) }}</h2>{% endif %}
+            {% if settings.subheading %}<p class="biz-sub">{{ t(settings.subheading) }}</p>{% endif %}
         </div>
         {% endif %}
-
-        {# Billing toggle #}
-        {% if settings.show_billing_toggle %}
-        <div class="d-flex justify-content-center align-items-center gap-3 mb-5" data-animate>
-            <span class="fw-medium" style="color: {{ text_color }}; font-size: 0.9375rem;">Monthly</span>
-            <div class="form-check form-switch m-0">
-                <input class="form-check-input pricing-toggle-switch" type="checkbox" role="switch" id="billingToggle" style="width: 48px; height: 26px; cursor: pointer;">
-            </div>
-            <span class="fw-medium d-flex align-items-center gap-2" style="color: {{ text_color }}; font-size: 0.9375rem;">
-                Yearly
-                <span style="background: linear-gradient(135deg, {{ success }} 0%, #059669 100%); color: white; font-size: 0.75rem; font-weight: 600; padding: 0.25rem 0.75rem; border-radius: 100px;">Save 20%</span>
-            </span>
-        </div>
-        {% endif %}
-
-        {# Pricing cards - elevated with prominent shadows #}
-        <div class="row g-4 justify-content-center align-items-stretch">
+        <div class="biz-plans" data-animate>
             {% for plan in settings.plans or [] %}
-            <div class="col-md-6 col-lg-4">
-                <div data-animate data-animate-delay="{{ (loop.index0 % 3) * 100 }}" class="h-100 position-relative" style="{% if plan.featured %}background: linear-gradient(135deg, {{ primary }} 0%, {{ secondary }} 100%); padding: 3px; border-radius: 28px;{% endif %}">
-                    {# Popular badge #}
-                    {% if plan.featured %}
-                    <div class="position-absolute" style="top: -14px; left: 50%; transform: translateX(-50%); background: linear-gradient(135deg, #f59e0b 0%, #f97316 100%); color: white; padding: 0.5rem 1.25rem; border-radius: 100px; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; box-shadow: 0 4px 12px rgba(245, 158, 11, 0.3); white-space: nowrap;">
-                        {{ plan.badge or 'Most Popular' }}
-                    </div>
-                    {% endif %}
-
-                    <div class="h-100 p-4 p-lg-5 d-flex flex-column" style="background: {% if plan.featured %}#fff{% else %}linear-gradient(135deg, #f8fafc 0%, #ffffff 100%){% endif %}; border-radius: 24px; {% if not plan.featured %}border: 1px solid {{ border_color }};{% endif %}">
-                        <div class="mb-4">
-                            <h3 class="fw-bold mb-2" style="font-size: 1.25rem; color: {{ heading_color }};">{{ plan.name }}</h3>
-                            {% if plan.description %}
-                            <p class="mb-0" style="color: {{ text_color }}; font-size: 0.9rem;">{{ plan.description }}</p>
-                            {% endif %}
-                        </div>
-
-                        <div class="mb-4">
-                            {% if plan.price != 'Custom' %}
-                            <div data-price-monthly>
-                                <span class="fw-bold" style="font-size: 2.75rem; letter-spacing: -0.02em; {% if plan.featured %}background: linear-gradient(135deg, {{ heading_color }} 0%, {{ primary }} 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;{% else %}color: {{ heading_color }};{% endif %}">{{ plan.price }}</span>
-                                {% if plan.period %}<span style="color: {{ text_color }}; font-size: 1rem;">/{{ plan.period }}</span>{% endif %}
-                            </div>
-                            {% if plan.yearly_price %}
-                            <div data-price-yearly style="display: none;">
-                                <span class="fw-bold" style="font-size: 2.75rem; letter-spacing: -0.02em; {% if plan.featured %}background: linear-gradient(135deg, {{ heading_color }} 0%, {{ primary }} 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;{% else %}color: {{ heading_color }};{% endif %}">{{ plan.yearly_price }}</span>
-                                {% if plan.period %}<span style="color: {{ text_color }}; font-size: 1rem;">/{{ plan.period }}</span>{% endif %}
-                            </div>
-                            {% endif %}
-                            {% else %}
-                            <span class="fw-bold" style="font-size: 2rem; color: {{ heading_color }};">{{ plan.price }}</span>
-                            {% endif %}
-                        </div>
-
-                        <ul class="list-unstyled mb-4 flex-grow-1">
-                            {% for feature in plan.features or [] %}
-                            <li class="d-flex align-items-start gap-3 mb-3">
-                                <span style="width: 22px; height: 22px; background: linear-gradient(135deg, {{ success }} 0%, #059669 100%); border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 1px;">
-                                    <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" fill="white" viewBox="0 0 16 16">
-                                        <path d="M13.854 3.646a.5.5 0 0 1 0 .708l-7 7a.5.5 0 0 1-.708 0l-3.5-3.5a.5.5 0 1 1 .708-.708L6.5 10.293l6.646-6.647a.5.5 0 0 1 .708 0"/>
-                                    </svg>
-                                </span>
-                                <span style="font-size: 0.9375rem; color: {{ heading_color }};">{{ feature.text }}</span>
-                            </li>
-                            {% endfor %}
-                        </ul>
-
-                        <a href="{{ plan.button_link or '#' }}" class="btn btn-lg w-100 py-3" style="{% if plan.featured %}background: linear-gradient(135deg, {{ primary }} 0%, {{ secondary }} 100%); color: white; box-shadow: 0 8px 20px color-mix(in srgb, {{ primary }} 30%, transparent);{% else %}background: white; color: {{ primary }}; border: 2px solid color-mix(in srgb, {{ primary }} 30%, transparent);{% endif %} border-radius: 12px; font-weight: 600; font-size: 1rem; transition: all 0.3s ease;">
-                            {{ plan.button_text or 'Get Started' }}
-                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" class="ms-2" style="vertical-align: -0.125em;">
-                                <path fill-rule="evenodd" d="M1 8a.5.5 0 0 1 .5-.5h11.793l-3.147-3.146a.5.5 0 0 1 .708-.708l4 4a.5.5 0 0 1 0 .708l-4 4a.5.5 0 0 1-.708-.708L13.293 8.5H1.5A.5.5 0 0 1 1 8z"/>
-                            </svg>
-                        </a>
-                    </div>
+            <div class="biz-plan{% if plan.featured %} biz-plan-featured{% endif %}">
+                {% if plan.featured %}<span class="biz-plan-flag">{{ t('Most Popular') }}</span>{% endif %}
+                <h3 class="biz-plan-name">{{ t(plan.name) }}</h3>
+                <div class="biz-plan-price">
+                    <span class="biz-plan-amount">{{ t(plan.price) }}</span>
+                    {% if plan.period %}<span class="biz-plan-period">/{{ t(plan.period) }}</span>{% endif %}
                 </div>
+                {% if settings.show_toggle and plan.yearly_price %}
+                <div class="biz-plan-alt">{{ t(plan.yearly_price) }} {{ t('billed yearly') }}</div>
+                {% endif %}
+                {% if plan.description %}<p class="biz-plan-desc">{{ t(plan.description) }}</p>{% endif %}
+                {% if plan.features %}
+                <ul class="biz-plan-list">
+                    {% for f in plan.features %}
+                    <li><i class="bi bi-check-lg" aria-hidden="true"></i><span>{{ t(f.text) }}</span></li>
+                    {% endfor %}
+                </ul>
+                {% endif %}
+                <a href="{{ plan.button_link or '#' }}" class="btn {% if plan.featured %}btn-primary{% else %}btn-secondary{% endif %} biz-plan-cta">
+                    {{ t(plan.button_text or 'Get Started') }}
+                </a>
             </div>
             {% endfor %}
         </div>
-
-        {# Enterprise callout - Business theme feature #}
-        {% if settings.show_enterprise %}
-        <div class="mt-5 pt-4 text-center" data-animate>
-            <div class="d-inline-flex align-items-center gap-4 px-5 py-4" style="background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%); border-radius: 20px; border: 1px solid {{ border_color }};">
-                <div style="width: 56px; height: 56px; background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); border-radius: 16px; display: flex; align-items: center; justify-content: center; box-shadow: 0 8px 20px rgba(15, 23, 42, 0.2);">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="white" viewBox="0 0 16 16">
-                        <path d="M14.763.075A.5.5 0 0 1 15 .5v15a.5.5 0 0 1-.5.5h-3a.5.5 0 0 1-.5-.5V14h-1v1.5a.5.5 0 0 1-.5.5h-9a.5.5 0 0 1-.5-.5V10a.5.5 0 0 1 .342-.474L6 7.64V4.5a.5.5 0 0 1 .276-.447l8-4a.5.5 0 0 1 .487.022M6 8.694 1 10.36V15h5zM7 15h2v-1.5a.5.5 0 0 1 .5-.5h2a.5.5 0 0 1 .5.5V15h2V1.309l-7 3.5z"/>
-                    </svg>
-                </div>
-                <div class="text-start">
-                    <strong class="d-block mb-1" style="color: {{ heading_color }}; font-size: 1.0625rem;">{{ settings.enterprise_title or 'Need a custom plan?' }}</strong>
-                    <p class="mb-0" style="color: {{ text_color }}; font-size: 0.9375rem;">{{ settings.enterprise_text or 'Contact us for enterprise pricing and custom solutions.' }}</p>
-                </div>
-                <a href="{{ settings.enterprise_link or '/contact' }}" class="btn px-4 py-2" style="background: #1f2937; color: white; border-radius: 10px; font-weight: 600; white-space: nowrap;">
-                    Contact Sales
-                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" class="ms-2" style="vertical-align: -0.1em;">
-                        <path fill-rule="evenodd" d="M1 8a.5.5 0 0 1 .5-.5h11.793l-3.147-3.146a.5.5 0 0 1 .708-.708l4 4a.5.5 0 0 1 0 .708l-4 4a.5.5 0 0 1-.708-.708L13.293 8.5H1.5A.5.5 0 0 1 1 8z"/>
-                    </svg>
-                </a>
-            </div>
-        </div>
-        {% endif %}
     </div>
 </section>

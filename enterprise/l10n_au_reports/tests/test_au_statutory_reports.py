@@ -1,3 +1,5 @@
+# Copyright (C) 2026 Fullfinity Inc. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 """
 Tests for the Australian statutory report definitions (AASB 101 Statement of
 Profit or Loss and Statement of Financial Position / Balance Sheet).
@@ -47,7 +49,8 @@ class TestAuStatutoryReports(TestCase):
     async def test_au_profit_loss_runs(self):
         FinancialReport = get_model("FinancialReport")
         rep = await FinancialReport.filter(code="au_profit_loss").first()
-        tree = await rep.run(date_from=date(2024, 1, 1), date_to=date(2024, 12, 31))
+        company = await get_model("Company").filter().first()
+        tree = await rep.run(date_from=date(2024, 1, 1), date_to=date(2024, 12, 31), company_id=company.id)
         self.assertIsNotNone(tree, "AU P&L should produce a report tree")
 
     # ------------------------------------------------------------------
@@ -91,7 +94,8 @@ class TestAuStatutoryReports(TestCase):
     async def test_au_balance_sheet_runs(self):
         FinancialReport = get_model("FinancialReport")
         rep = await FinancialReport.filter(code="au_balance_sheet").first()
-        tree = await rep.run(as_of_date=date(2024, 12, 31))
+        company = await get_model("Company").filter().first()
+        tree = await rep.run(as_of_date=date(2024, 12, 31), company_id=company.id)
         self.assertIsNotNone(tree, "AU Balance Sheet should produce a report tree")
 
     async def test_au_report_has_no_auto_menu(self):

@@ -6,11 +6,28 @@
   model: HelpdeskRating
   arch:
   - content:
+    # Stars, because the score IS a 1-5 rating and "5" in a cell makes the reader supply the
+    # scale. Rating reads a plain Integer directly (no choices -> five stars).
     - type: field
       name: score
+      properties:
+        widget: Rating
     - type: field
       name: comment
-    - type: field
-      name: contact
+    # No customer column: every row here belongs to ONE ticket, whose customer is already on
+    # the form. `submit_rating` defaults the rating's contact to that same customer, so the
+    # column repeated the record you are looking at, once per row.
     - type: field
       name: submitted_at
+
+# The action the ticket's Satisfaction smart button drills to. Not on a menu — a rating is
+# read against the ticket that earned it, never browsed on its own. Declared AFTER the list it
+# names: records load in file order, so an action above its own default_view cannot resolve it.
+- data_type: WindowAction
+  name: Satisfaction
+  identifier: helpdesk_rating_action
+  model: HelpdeskRating
+  modes: List
+  views:
+  - - set
+    - - helpdesk_rating_inline_list

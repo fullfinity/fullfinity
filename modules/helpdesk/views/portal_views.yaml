@@ -42,19 +42,24 @@
   type: PortalDetail
   model: HelpdeskTicket
   arch:
-  # Info panel (left sidebar)
-  - type: field
-    name: stage
-    properties:
-      display_mode: info_panel
-      label: Status
-      widget: Badge
+  # Info panel fields — rendered in the document header's meta line.
+  #
+  # `stage` is NOT among them: the header row below already shows it as the badge beside
+  # the ticket's name, which is where a document's standing belongs. Declaring it here too
+  # printed "New" twice on the same header — once as the badge, once as a fact labelled
+  # Status.
   - type: field
     name: priority
     properties:
       display_mode: info_panel
       label: Priority
       widget: Badge
+      # The list's colours, so a ticket's urgency reads the same on both pages.
+      colors:
+        Low: gray
+        Medium: blue
+        High: orange
+        Urgent: red
   - type: field
     name: ticket_type
     properties:
@@ -67,14 +72,30 @@
       label: Opened
       widget: Date
 
+  # Carried for the Reopen button's `visible:` expression only, never drawn. A Q
+  # expression is evaluated against the fields the view declares, so the gate below
+  # rejects the view outright if this isn't here.
+  - type: field
+    name: closed_at
+    properties:
+      visible: false
+
   # Reopen is automatic on reply within the window; this button lets a customer reopen
   # explicitly while still inside it.
   - type: actionButton
+    anchor: button
     properties:
       label: Reopen Ticket
       icon: bi-arrow-counterclockwise
-      action: action_reopen
-      variant: secondary
+      method: action_reopen
+      # Only on a ticket that is actually closed. Ungated, this offered "Reopen Ticket"
+      # as the primary action on a ticket the customer had just raised — and clicking it
+      # would have moved a New ticket to the first open stage for no reason.
+      # `closed_at` is the scalar to judge by: the model stamps it on entering a closing
+      # stage and clears it on leaving one. The stage's own `is_close` is one relation hop
+      # away, and a portal `visible:` expression matches against the record's own fields.
+      visible: Q(closed_at__isnull=False)
+      primary: true
 
   # Header
   - type: row
@@ -88,7 +109,7 @@
           widget: Text
           size: xl
           fw: 700
-          noLabel: true
+          nolabel: true
     - type: column
       span: 4
       properties:
@@ -98,7 +119,7 @@
         name: stage
         properties:
           widget: Badge
-          noLabel: true
+          nolabel: true
 
   # Description
   - type: card
@@ -109,7 +130,7 @@
       name: description
       properties:
         widget: Text
-        noLabel: true
+        nolabel: true
 
   # Conversation + reply box (server hard-gates Notes out for portal users)
   - type: messages

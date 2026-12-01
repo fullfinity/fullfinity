@@ -1,0 +1,200 @@
+- data_type: UiView
+  name: landed_cost_list_view
+  identifier: landed_cost_list_view
+  type: List
+  model: LandedCost
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties: {widget: Text, fw: 600}
+    - type: field
+      name: date
+    - type: field
+      name: vendor_bill
+    - type: field
+      name: amount_total
+    - type: field
+      name: company
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        colors:
+          Draft: gray
+          Posted: green
+          Cancelled: red
+
+- data_type: UiView
+  name: landed_cost_line_list_view
+  identifier: landed_cost_line_list_view
+  type: List
+  model: LandedCostLine
+  arch:
+  - content:
+    - type: field
+      name: product
+      properties:
+        filter: Q(is_landed_cost=True)
+    # Under the product, as prose — not a column of its own. As a column it was clipped
+    # to an ellipsis; as the product's sub-line it wraps under the name it describes, and
+    # is left out at rest when it only restates that name (hide_if_same_as).
+    - type: field
+      name: description
+      properties:
+        widget: TextArea
+        under: product
+        autosize: true
+        minRows: 1
+        hide_if_same_as: product
+    - type: field
+      name: account
+    - type: field
+      name: split_method
+      properties: {widget: SelectCombo}
+    - type: field
+      name: amount
+
+- data_type: UiView
+  name: landed_cost_allocation_list_view
+  identifier: landed_cost_allocation_list_view
+  type: List
+  model: LandedCostAllocation
+  arch:
+  - editable: true
+    content:
+    - type: field
+      name: product_variant
+    - type: field
+      name: transfer
+    - type: field
+      name: cost_line
+      properties: {label: Charge}
+    - type: field
+      name: quantity
+      properties: {widget: Text}
+    - type: field
+      name: prev_value
+    - type: field
+      name: additional_cost
+    - type: field
+      name: booked_as_variance
+
+- data_type: UiView
+  name: landed_cost_form_view
+  identifier: landed_cost_form_view
+  type: Form
+  model: LandedCost
+  arch:
+  - type: statusbar
+    name: state
+  - type: actionButton
+    anchor: action_compute
+    properties:
+      icon: Calculator
+      method: action_compute
+      visible: Q(state='Draft')
+      hint: Click on Compute to preview how these charges spread across the received goods before you commit.
+  - type: actionButton
+    anchor: action_validate
+    properties:
+      icon: Check
+      method: action_validate
+      visible: Q(state='Draft')
+      primary: true
+      hint: Click on Validate to fold these charges into the inventory value of the received goods and record the journal entry.
+  - type: actionButton
+    anchor: action_cancel
+    properties:
+      icon: X
+      method: action_cancel
+      visible: Q(state='Posted')
+      hint: Click on Cancel to back out the valuation adjustment and reverse its journal entry.
+  # Identity/summary fields live in the right-hand Properties rail so the canvas
+  # stays focused on the cost lines and valuation adjustments. Narrow rail — stack.
+  - type: propertiesPanel
+    content:
+    - type: field
+      name: company
+      properties:
+        readonly: Q(state__neq='Draft')
+    - type: field
+      name: date
+      properties:
+        readonly: Q(state__neq='Draft')
+    - type: field
+      name: currency
+      properties:
+        readonly: Q(state__neq='Draft')
+        visible_setting: Q(enable_multi_currency=True)
+    - type: field
+      name: vendor_bill
+      properties:
+        readonly: true
+    - type: field
+      name: journal_entry
+      properties:
+        readonly: true
+        visible: Q(state__in=['Posted', 'Cancelled'])
+    - type: field
+      name: reversal_entry
+      properties:
+        readonly: true
+        visible: Q(state='Cancelled')
+  - type: tabs
+    content:
+    - type: tab
+      name: targets
+      title: Targets
+      anchor: targets
+      properties:
+        icon: Target
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          title: Receipts
+          anchor: receipts
+          content:
+          - type: field
+            name: transfers
+            properties:
+              nolabel: true
+              readonly: Q(state__neq='Draft')
+    - type: tab
+      title: Cost Lines
+      anchor: cost_lines
+      properties:
+        icon: List
+      content:
+      - type: field
+        name: cost_lines
+        properties:
+          editable: true
+          create: true
+          view: landed_cost_line_list_view
+          readonly: Q(state__neq='Draft')
+      - type: row
+        content:
+        - type: column
+          variant: summary
+          span: 5
+          content:
+          - type: field
+            name: amount_total
+            properties:
+              emphasis: true
+              readonly: true
+    - type: tab
+      title: Valuation Adjustments
+      anchor: valuation_adjustments
+      properties:
+        icon: Calculator
+      content:
+      - type: field
+        name: allocations
+        properties:
+          create: false
+          view: landed_cost_allocation_list_view
+          readonly: true

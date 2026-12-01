@@ -10,66 +10,46 @@
       name: name
       properties:
         widget: Text
-        label: Name
         fw: 600
     - type: field
       name: country
-      properties:
-        widget: DataCombo
-        label: Country
     - type: field
       name: country_group
-      properties:
-        widget: DataCombo
-        label: Country Group
     - type: field
       name: auto_apply
       properties:
-        widget: Checkbox
         label: Auto
     - type: field
       name: company
-      properties:
-        widget: DataCombo
-        label: Company
-        groups:
-        - core_multi_company
 - data_type: UiView
   name: Tax Rule Form View
   identifier: tax_rule_form_view
   type: Form
   model: TaxRule
   arch:
-  - type: row
+  - type: propertiesPanel
     content:
+    - type: field
+      name: name
+      properties:
+        nolabel: true
+        size: lg
+        placeholder: Tax Rule Name
     - type: column
-      span: 8
-      content:
-      - type: field
-        name: name
-        properties:
-          widget: TextInput
-          nolabel: true
-          size: xl
-          fw: 600
-          placeholder: Tax Rule Name
-  - type: row
-    content:
-    - type: column
-      span: 6
       title: General
+      anchor: general
       content:
       - type: field
         name: company
         properties:
-          widget: DataCombo
           required: true
-          groups:
-          - core_multi_company
   - type: tabs
     content:
     - type: tab
       title: Auto-Apply Rules
+      anchor: auto_apply_rules
+      properties:
+        icon: Zap
       content:
       - type: row
         content:
@@ -78,17 +58,20 @@
           content:
           - type: field
             name: auto_apply
-            properties:
-              label: Auto Apply
-              widget: Switch
         - type: column
           span: 4
           content:
           - type: field
             name: tax_id_required
             properties:
-              label: Tax ID Required
-              widget: Switch
+              visible: Q(tax_id_absent=False)
+        - type: column
+          span: 4
+          content:
+          - type: field
+            name: tax_id_absent
+            properties:
+              visible: Q(tax_id_required=False)
       - type: row
         content:
         - type: column
@@ -96,17 +79,24 @@
           content:
           - type: field
             name: country
+          - type: field
+            name: state_condition
+          - type: field
+            name: supply_states
             properties:
-              widget: DataCombo
+              placeholder: Any
         - type: column
           span: 6
           content:
           - type: field
             name: country_group
-            properties:
-              widget: DataCombo
+          - type: field
+            name: excluded_country_group
     - type: tab
       title: Tax Mappings
+      anchor: tax_mappings
+      properties:
+        icon: Percent
       content:
       - type: row
         content:
@@ -116,11 +106,13 @@
           - type: field
             name: tax_mappings
             properties:
-              widget: List
               create: true
               view: tax_rule_tax_list_view
     - type: tab
       title: Account Mappings
+      anchor: account_mappings
+      properties:
+        icon: Landmark
       content:
       - type: row
         content:
@@ -130,11 +122,13 @@
           - type: field
             name: account_mappings
             properties:
-              widget: List
               create: true
               view: tax_rule_account_list_view
     - type: tab
       title: Notes
+      anchor: notes
+      properties:
+        icon: StickyNote
       content:
       - type: row
         content:
@@ -144,7 +138,6 @@
           - type: field
             name: notes
             properties:
-              widget: TextArea
               nolabel: true
 - data_type: UiView
   name: Tax Rule Tax Mapping List View
@@ -157,14 +150,11 @@
     - type: field
       name: tax_src
       properties:
-        widget: DataCombo
-        label: Tax on Product
         required: true
     - type: field
       name: tax_dest
-      properties:
-        widget: DataCombo
-        label: Tax to Apply
+    - type: field
+      name: applies_to
 - data_type: UiView
   name: Tax Rule Account Mapping List View
   identifier: tax_rule_account_list_view
@@ -176,12 +166,8 @@
     - type: field
       name: account_src
       properties:
-        widget: DataCombo
-        label: Account on Product
         required: true
     - type: field
       name: account_dest
       properties:
-        widget: DataCombo
-        label: Account to Use
         required: true

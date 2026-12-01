@@ -1,0 +1,39 @@
+# The scanner reads three flags off the transfer type to shape its one scan loop (confirm a
+# destination, always ask for a lot/serial, pack into a package). They were read but shown on
+# no screen, so the only way to set them was the API. They live with the transfer type's other
+# policies — every transfer of that type is scanned the same way.
+- data_type: UiView
+  name: Transfer Type Form (Barcode Picking)
+  identifier: transfer_type_form_view_barcode_picking
+  type: Form
+  model: TransferType
+  inherited_view: transfer_type_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: policies
+      position: inside
+      value:
+        type: field
+        name: scan_dest
+        properties:
+          visible_setting: Q(inventory_use_multi_locations=True)
+    - action: add
+      target:
+        anchor: policies
+        field: scan_dest
+      position: after
+      value:
+        type: field
+        name: scan_lot
+    - action: add
+      target:
+        anchor: policies
+        field: scan_lot
+      position: after
+      value:
+        type: field
+        name: require_package
+        properties:
+          visible_setting: Q(inventory_use_packages=True)

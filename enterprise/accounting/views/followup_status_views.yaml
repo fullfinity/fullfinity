@@ -9,14 +9,10 @@
     - type: field
       name: contact
       properties:
-        widget: DataCombo
-        label: Customer
         fw: 600
     - type: field
       name: total_due
       properties:
-        widget: Monetary
-        label: Total Due
         width: 120
     - type: field
       name: max_overdue_days
@@ -27,25 +23,20 @@
     - type: field
       name: current_level
       properties:
-        widget: DataCombo
-        label: Current Level
         width: 150
     - type: field
       name: needs_action
       properties:
         widget: Switch
-        label: Needs Action
         width: 110
     - type: field
       name: next_action_date
       properties:
-        widget: DatePickerInput
         label: Next Action
         width: 120
     - type: field
       name: last_followup_date
       properties:
-        widget: DatePickerInput
         label: Last Follow-Up
         width: 120
 
@@ -57,25 +48,26 @@
   model: FollowUpStatus
   arch:
   - type: actionButton
+    anchor: action_process
     properties:
-      label: Process
       icon: Play
       method: action_process
-      variant: filled
       visible: Q(needs_action=True)
+      hint: Click on Process to email this customer their reminder now and advance the follow-up level.
+      primary: true
   - type: actionButton
+    anchor: action_skip
     properties:
-      label: Skip
       icon: SkipForward
       method: action_skip
-      variant: default
       visible: Q(needs_action=True)
+      hint: Click on Skip to pass over this level and move on to the next follow-up.
   - type: actionButton
+    anchor: action_reset
     properties:
-      label: Reset
       icon: RotateCcw
       method: action_reset
-      variant: subtle
+      hint: Click on Reset to clear this follow-up back to the beginning.
   - type: row
     content:
     - type: column
@@ -84,17 +76,14 @@
       - type: field
         name: contact
         properties:
-          widget: DataCombo
           readonly: true
       - type: field
         name: company
         properties:
-          widget: DataCombo
           readonly: true
       - type: field
         name: total_due
         properties:
-          widget: Monetary
           readonly: true
       - type: field
         name: max_overdue_days
@@ -107,40 +96,23 @@
       - type: field
         name: current_level
         properties:
-          widget: DataCombo
           readonly: true
       - type: field
         name: last_followup_level
         properties:
-          widget: DataCombo
           readonly: true
       - type: field
         name: last_followup_date
         properties:
-          widget: DatePickerInput
           readonly: true
       - type: field
         name: next_action_date
         properties:
-          widget: DatePickerInput
           readonly: true
       - type: field
         name: needs_action
         properties:
-          widget: Switch
           readonly: true
-  - type: separator
-    label: Notes
-  - type: row
-    content:
-    - type: column
-      span: 12
-      content:
-      - type: field
-        name: notes
-        properties:
-          widget: TextArea
-          nolabel: true
 
 # Follow-Up Status Search View
 - data_type: UiView

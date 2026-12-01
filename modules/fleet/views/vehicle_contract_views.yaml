@@ -1,0 +1,108 @@
+# The embedded contract line-list used inside the vehicle form lives in
+# vehicle_views.yaml next to the form that references it.
+- data_type: UiView
+  name: fleet_contract_list_view
+  identifier: fleet_contract_list_view
+  type: List
+  model: VehicleContract
+  arch:
+  - content:
+    - type: field
+      name: name
+    - type: field
+      name: vehicle
+    - type: field
+      name: contract_type
+      properties:
+        widget: Badge
+    - type: field
+      name: vendor
+    - type: field
+      name: end_date
+    - type: field
+      name: amount
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        colors:
+          Active: green
+          Expired: red
+          Cancelled: gray
+
+- data_type: UiView
+  name: fleet_contract_form_view
+  identifier: fleet_contract_form_view
+  type: Form
+  model: VehicleContract
+  arch:
+  - type: statusbar
+    name: state
+    properties:
+      colors:
+        Active: green
+        Expired: red
+        Cancelled: gray
+  - type: actionButton
+    anchor: action_cancel
+    properties:
+      icon: Ban
+      method: action_cancel
+      hint: Click on Cancel to end this contract early. It stays cancelled whatever its expiry date, and no renewal reminder is raised.
+      visible: Q(state__in=['Active','Expired'])
+  - type: actionButton
+    anchor: action_reinstate
+    properties:
+      icon: RotateCcw
+      method: action_reinstate
+      hint: Click on Reinstate to undo the cancellation. The contract goes back to Active, or Expired if its end date has passed.
+      visible: Q(state='Cancelled')
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: name
+        properties:
+          size: lg
+          placeholder: e.g. Fleet Lease #4471
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Contract
+      anchor: contract
+      content:
+      - type: field
+        name: vehicle
+      - type: field
+        name: contract_type
+      - type: field
+        name: vendor
+      - type: field
+        name: reference_number
+    - type: column
+      span: 6
+      title: Term & Cost
+      anchor: term_cost
+      content:
+      - type: field
+        name: start_date
+      - type: field
+        name: end_date
+      - type: field
+        name: recurrence
+      - type: field
+        name: amount
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: note
+      - type: field
+        name: currency
+        properties:
+          visible: false

@@ -1,22 +1,94 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 
 import base64
 import hashlib
 import hmac
 import httpx
+import json
 import logging
 import uuid
 from datetime import datetime, timezone
+from decimal import Decimal, ROUND_HALF_UP
 
 logger = logging.getLogger(__name__)
 
-# Terminal Cloud API (in-person, card-present, cloud-routed)
-ADYEN_TERMINAL_TEST_URL = "https://terminal-api-test.adyen.com"
-ADYEN_TERMINAL_LIVE_URL = "https://terminal-api-live.adyen.com"
+# Cloud device API (in-person, card-present, cloud-routed Terminal API). The older
+# terminal-api-* hosts still answer but get no further development, and their live host
+# served Europe only; the device API has one live host per region.
+ADYEN_DEVICE_TEST_URL = "https://device-api-test.adyen.com"
+ADYEN_DEVICE_LIVE_URLS = {
+    "Europe": "https://device-api-live.adyen.com",
+    "United States": "https://device-api-live-us.adyen.com",
+    "Australia": "https://device-api-live-au.adyen.com",
+    "East Asia": "https://device-api-live-nea.adyen.com",
+}
 
-# Checkout API (online payments / payment links / refunds)
+# Checkout API (online payments / payment links / refunds). Live has no shared host: every
+# merchant calls `https://{prefix}-checkout-live.adyenpayments.com/checkout`, the prefix
+# being shown in their live Customer Area (Developers → API URLs).
 ADYEN_CHECKOUT_TEST_URL = "https://checkout-test.adyen.com"
-ADYEN_CHECKOUT_LIVE_URL = "https://checkout-live.adyen.com"
+ADYEN_CHECKOUT_LIVE_URL = "https://{prefix}-checkout-live.adyenpayments.com/checkout"
+ADYEN_CHECKOUT_API_VERSION = "v72"
+
+# Adyen's minor units (docs.adyen.com/development-resources/currency-codes). The table on
+# that page is authoritative and differs from ISO 4217: CVE and IDR take no decimals, while
+# CLP and ISK take two.
+_ADYEN_ZERO_DECIMAL = frozenset({
+    "CVE", "DJF", "GNF", "IDR", "JPY", "KMF", "KRW", "PYG", "RWF", "UGX", "VND", "VUV",
+    "XAF", "XOF", "XPF",
+})
+_ADYEN_THREE_DECIMAL = frozenset({"BHD", "IQD", "JOD", "KWD", "LYD", "OMR", "TND"})
+
+
+def _adyen_exponent(currency: str) -> int:
+    code = (currency or "").upper()
+    if code in _ADYEN_ZERO_DECIMAL:
+        return 0
+    if code in _ADYEN_THREE_DECIMAL:
+        return 3
+    return 2
+
+
+def _adyen_minor(amount, currency: str) -> int:
+    """`amount` (major units) as Adyen's minor-unit `value` for `currency`. An amount with
+    more precision than Adyen takes for the currency is refused rather than rounded."""
+    code = (currency or "").upper()
+    exact = Decimal(str(amount or 0)) * (Decimal(10) ** _adyen_exponent(code))
+    if exact != exact.to_integral_value():
+        raise UserError(t("{amount} cannot be charged in {currency} through Adyen — it has "
+                          "more decimal places than Adyen takes for that currency.",
+                          amount=amount, currency=code))
+    return int(exact.quantize(Decimal(1), rounding=ROUND_HALF_UP))
+
+
+def _adyen_major(minor, currency: str):
+    if not isinstance(minor, (int, float)):
+        return None
+    exponent = _adyen_exponent(currency)
+    return round(minor / (10 ** exponent), exponent)
+
+
+def _adyen_psp_reference(reference: str) -> str:
+    """The PSP reference inside a stored reference. A Terminal API payment is identified
+    as `tenderReference.pspReference`; the Checkout API refunds by the part after the dot."""
+    return (reference or "").rsplit(".", 1)[-1]
+
+
+def _adyen_error_text(error: httpx.HTTPError) -> str:
+    """Adyen's reason for refusing (its `message`) — never the raw response body."""
+    if isinstance(error, httpx.TimeoutException):
+        return t("Adyen did not respond in time. Check the payment in your Adyen Customer "
+                 "Area before trying again.")
+    response = error.response if isinstance(error, httpx.HTTPStatusError) else None
+    if response is None:
+        return t("Adyen could not be reached.")
+    try:
+        body = response.json() or {}
+    except ValueError:
+        body = {}
+    reason = body.get("message") if isinstance(body, dict) else None
+    return reason or t("Adyen refused the request (HTTP {status}).", status=response.status_code)
 
 # Management API (terminal inventory listing)
 ADYEN_MANAGEMENT_TEST_URL = "https://management-test.adyen.com"
@@ -33,8 +105,7 @@ class AdyenIntegration(Model):
     __inherit__ = "Integration"
 
     # Adyen-specific fields (stored on Integration, company_scoped)
-    adyen_api_key = Char(
-        max_length=512,
+    adyen_api_key = Encrypted(
         description="API Key",
         hint="X-API-Key from the Adyen Customer Area → API credentials",
         company_scoped=True,
@@ -45,14 +116,12 @@ class AdyenIntegration(Model):
         hint="From the Adyen Customer Area",
         company_scoped=True,
     )
-    adyen_terminal_api_key = Char(
-        max_length=512,
+    adyen_terminal_api_key = Encrypted(
         description="Terminal API Key",
         hint="X-API-Key used for the Terminal Cloud API (may equal the API Key)",
         company_scoped=True,
     )
-    adyen_hmac_key = Char(
-        max_length=512,
+    adyen_hmac_key = Encrypted(
         description="Webhook HMAC Key",
         hint="HMAC key from the Adyen Customer Area → Webhooks (hex-encoded)",
         company_scoped=True,
@@ -63,36 +132,68 @@ class AdyenIntegration(Model):
         hint="From the Adyen Customer Area → API credentials (optional)",
         company_scoped=True,
     )
+    adyen_live_url_prefix = Char(
+        max_length=255,
+        description="Live URL Prefix",
+        hint="Live Customer Area → Developers → API URLs → Prefix. Needed in Live mode: "
+        "Adyen's live Checkout address is specific to each merchant.",
+        company_scoped=True,
+    )
+    adyen_terminal_region = Selection(
+        ["Europe", "United States", "Australia", "East Asia"],
+        default="Europe",
+        description="Terminal Region",
+        hint="The Adyen region your payment terminals are boarded in (Live mode).",
+        company_scoped=True,
+    )
 
     async def _is_adyen(self) -> bool:
         """Check if this integration is Adyen."""
         await self.fetch_related("module")
         return self.module and self.module.identifier == "payment_adyen"
 
-    def _get_terminal_base_url(self) -> str:
-        """Get Adyen Terminal Cloud API base URL based on payment mode."""
-        return ADYEN_TERMINAL_TEST_URL if self.payment_state == "Test" else ADYEN_TERMINAL_LIVE_URL
+    async def _adyen_terminal_base_url(self) -> str:
+        """Cloud device API host: the test host, or the live host of the terminals' region."""
+        live = ADYEN_DEVICE_LIVE_URLS.get(self.adyen_terminal_region or "Europe",
+                                          ADYEN_DEVICE_LIVE_URLS["Europe"])
+        return await self.api_base_url(ADYEN_DEVICE_TEST_URL, live)
 
-    def _get_checkout_base_url(self) -> str:
-        """Get Adyen Checkout API base URL based on payment mode."""
-        return ADYEN_CHECKOUT_TEST_URL if self.payment_state == "Test" else ADYEN_CHECKOUT_LIVE_URL
+    async def _adyen_checkout_base_url(self) -> str:
+        """Checkout API base: the shared test host, or this merchant's own live host."""
+        live = ""
+        if self.integration_mode == "Live":
+            prefix = (self.adyen_live_url_prefix or "").strip()
+            if not prefix:
+                raise UserError(t("Enter the Adyen Live URL Prefix before taking live payments. "
+                                  "It is shown in the live Customer Area under Developers → "
+                                  "API URLs."))
+            live = ADYEN_CHECKOUT_LIVE_URL.format(prefix=prefix)
+        return await self.api_base_url(ADYEN_CHECKOUT_TEST_URL, live)
 
-    def _get_management_base_url(self) -> str:
-        """Get Adyen Management API base URL based on payment mode."""
-        return ADYEN_MANAGEMENT_TEST_URL if self.payment_state == "Test" else ADYEN_MANAGEMENT_LIVE_URL
+    async def _adyen_management_base_url(self) -> str:
+        """Get Adyen Management API base URL based on the integration mode."""
+        return await self.api_base_url(ADYEN_MANAGEMENT_TEST_URL, ADYEN_MANAGEMENT_LIVE_URL)
 
-    async def _checkout_request(self, method: str, path: str, **kwargs) -> dict:
-        """Make an authenticated Adyen Checkout API request."""
+    async def _adyen_checkout_request(self, method: str, path: str, idempotency_key: str = None,
+                                **kwargs) -> dict:
+        """Make an authenticated Adyen Checkout API request. `path` is version-less
+        (`/paymentLinks`); the pinned Checkout API version is prefixed here, once.
+
+        `idempotency_key` is sent on calls that move money, so a retry after a timeout
+        returns the first attempt's result instead of refunding twice.
+        """
         headers = kwargs.pop("headers", {})
         headers["X-API-Key"] = self.adyen_api_key or ""
         headers.setdefault("Content-Type", "application/json")
+        if idempotency_key:
+            headers["Idempotency-Key"] = idempotency_key
 
-        base_url = self._get_checkout_base_url()
+        base_url = (await self._adyen_checkout_base_url())
 
         async with httpx.AsyncClient(timeout=30.0) as client:
             response = await client.request(
                 method,
-                f"{base_url}{path}",
+                f"{base_url}/{ADYEN_CHECKOUT_API_VERSION}{path}",
                 headers=headers,
                 **kwargs,
             )
@@ -106,7 +207,16 @@ class AdyenIntegration(Model):
                 raise UserError("Please enter your Adyen API Key before enabling.")
             if not self.adyen_merchant_account:
                 raise UserError("Please enter your Adyen Merchant Account before enabling.")
-        await super().enable_integration()
+            if self.integration_mode == "Live" and not self.adyen_live_url_prefix:
+                raise UserError("Please enter your Adyen Live URL Prefix before enabling Live mode.")
+        return await super().enable_integration()
+
+    async def webhook_endpoint_configured(self) -> bool:
+        """Adyen notifications are only accepted with the HMAC key set — and for a payment
+        link they are the one channel that reports the PSP reference a refund needs."""
+        if not await self._is_adyen():
+            return await super().webhook_endpoint_configured()
+        return bool(self.adyen_hmac_key)
 
     async def verify_webhook_signature(self, payload: bytes, signature: str, headers: dict = None) -> bool:
         """Verify Adyen webhook HMAC signature (HMAC-SHA256 over the notification
@@ -119,8 +229,6 @@ class AdyenIntegration(Model):
             return False
 
         try:
-            import json
-
             data = payload
             if isinstance(payload, (bytes, bytearray)):
                 data = json.loads(payload.decode())
@@ -133,19 +241,19 @@ class AdyenIntegration(Model):
                 logger.warning("Adyen webhook has no notificationItems to verify")
                 return False
 
-            item = items[0].get("NotificationRequestItem", {})
-
-            # The signature lives under additionalData.hmacSignature unless explicitly
-            # provided via the signature argument.
-            expected_sig = signature
-            if not expected_sig:
-                expected_sig = (item.get("additionalData") or {}).get("hmacSignature", "")
-            if not expected_sig:
-                logger.warning("Adyen webhook missing hmacSignature")
-                return False
-
-            computed_b64 = self._adyen_compute_hmac(item)
-            return hmac.compare_digest(computed_b64, expected_sig)
+            # EVERY item must carry its own valid signature: a batch whose first item is
+            # genuine must not vouch for the rest.
+            for entry in items:
+                item = (entry or {}).get("NotificationRequestItem") or {}
+                # Each item signs itself under additionalData.hmacSignature; the header
+                # argument is only a fallback for an item that carries none.
+                expected_sig = (item.get("additionalData") or {}).get("hmacSignature") or signature
+                if not expected_sig:
+                    logger.warning("Adyen webhook missing hmacSignature")
+                    return False
+                if not hmac.compare_digest(self._adyen_compute_hmac(item), expected_sig):
+                    return False
+            return True
 
         except Exception as e:
             logger.warning(f"Adyen webhook signature verification failed: {e}")
@@ -180,7 +288,7 @@ class AdyenIntegration(Model):
         digest = hmac.new(key_bytes, signing_string.encode("utf-8"), hashlib.sha256).digest()
         return base64.b64encode(digest).decode()
 
-    async def create_payment_session(self, transaction, integration_type: str = "redirect") -> dict:
+    async def create_payment_session(self, transaction, integration_type: str = "Redirect") -> dict:
         """Create an Adyen payment link and return its redirect URL."""
         if not await self._is_adyen():
             return await super().create_payment_session(transaction, integration_type)
@@ -190,8 +298,8 @@ class AdyenIntegration(Model):
 
         await transaction.fetch_related("currency", "contact")
         currency = transaction.currency.name.upper() if transaction.currency else "USD"
-        # Adyen amounts are in minor units (e.g. cents).
-        minor_amount = int(round(transaction.amount * 100))
+        # Adyen amounts are in the currency's minor unit, per Adyen's own table.
+        minor_amount = _adyen_minor(transaction.amount, currency)
 
         return_url = self._adyen_build_return_url(transaction)
 
@@ -205,9 +313,9 @@ class AdyenIntegration(Model):
             "returnUrl": return_url,
         }
 
-        result = await self._checkout_request(
+        result = await self._adyen_checkout_request(
             "POST",
-            "/v71/paymentLinks",
+            "/paymentLinks",
             json=link_data,
         )
 
@@ -220,7 +328,7 @@ class AdyenIntegration(Model):
             raise UserError("Adyen did not return a checkout URL.")
 
         return {
-            "integration_type": "redirect",
+            "integration_type": "Redirect",
             "redirect_url": redirect_url,
         }
 
@@ -250,18 +358,26 @@ class AdyenIntegration(Model):
         psp_reference = item.get("pspReference")
         merchant_reference = item.get("merchantReference")
         reason = item.get("reason")
+        additional = item.get("additionalData") or {}
+
+        # The webhook route finds the transaction by the reference it STORED — the payment
+        # link id (`PL…`) or a terminal transaction id — while Adyen names the payment by
+        # our merchant reference. Answering with the merchant reference matched nothing, so
+        # every Adyen notification was acknowledged and dropped.
+        stored_reference = await self._adyen_stored_reference(
+            merchant_reference, additional.get("paymentLinkId"))
 
         gateway_status = f"{event_code}:{item.get('success')}"
 
         if event_code == "AUTHORISATION":
             status = "captured" if success else "failed"
 
-            # Extract card details when present.
-            payment_method_details = None
-            additional = item.get("additionalData") or {}
+            # The PSP reference is what a refund is made against — a payment link's own id
+            # is not — so it is kept whenever the payment went through.
             card_summary = additional.get("cardSummary")
             payment_method = item.get("paymentMethod") or additional.get("paymentMethod")
-            if card_summary or payment_method:
+            payment_method_details = None
+            if psp_reference or card_summary or payment_method:
                 payment_method_details = {
                     "payment_id": psp_reference,
                     "brand": payment_method,
@@ -270,7 +386,7 @@ class AdyenIntegration(Model):
 
             return {
                 "status": status,
-                "transaction_reference": merchant_reference,
+                "transaction_reference": stored_reference,
                 "gateway_status": gateway_status,
                 "error_message": reason if not success else None,
                 "payment_method_type": payment_method,
@@ -281,36 +397,87 @@ class AdyenIntegration(Model):
             status = "refunded" if success else "pending"
             return {
                 "status": status,
-                "transaction_reference": merchant_reference,
+                "transaction_reference": stored_reference,
                 "gateway_status": gateway_status,
                 "error_message": reason if not success else None,
             }
 
         return {
             "status": "pending",
-            "transaction_reference": merchant_reference,
+            "transaction_reference": stored_reference,
             "gateway_status": gateway_status,
         }
 
-    async def process_return(self, request_data: dict) -> dict:
+    async def _adyen_stored_reference(self, merchant_reference, payment_link_id):
+        """The gateway reference this integration stored for the payment Adyen is reporting.
+
+        A payment-link notification names its link (`additionalData.paymentLinkId`), which
+        IS the stored reference. Otherwise the merchant reference we sent — our transaction
+        reference, on payments and refunds alike — finds the transaction, scoped to this
+        integration so another integration's reference cannot be matched.
+        """
+        if payment_link_id:
+            return payment_link_id
+        if not merchant_reference:
+            return None
+        PaymentTransaction = get_model("PaymentTransaction")
+        transaction = await PaymentTransaction.filter(
+            reference=merchant_reference, integration=self.id).first()
+        return transaction.gateway_reference if transaction else None
+
+    async def process_return(self, request_data: dict, transaction=None) -> dict:
         """Handle return from the Adyen checkout redirect."""
         if not await self._is_adyen():
-            return await super().process_return(request_data)
+            return await super().process_return(request_data, transaction)
 
-        # Adyen appends a redirectResult / resultCode to the return URL. Authoritative
-        # status arrives via webhook, so the return is treated as pending here.
-        result_code = request_data.get("resultCode")
+        # The return URL's parameters are customer-supplied and are NOT the answer — this
+        # used to map a `resultCode` query param straight to a status, which both trusted
+        # the customer and (because the standard redirect sends `redirectResult`, not
+        # `resultCode`) fell through to a bare "pending" in practice, leaving the payment
+        # unconfirmed unless a webhook happened to be configured. Read the payment link the
+        # transaction was created against instead.
+        return await self.fetch_transaction_status(transaction)
+
+    async def fetch_transaction_status(self, transaction) -> dict:
+        """Read the payment link's authoritative state from Adyen.
+
+        `create_payment_session` stores the payment-link id as the gateway reference, so
+        that is what can be re-read. Adyen's Checkout API has no general
+        status-by-pspReference lookup, so a transaction whose reference is a psp reference
+        (a terminal capture) reports "unknown" and the sweep flags it rather than guessing.
+        """
+        if not await self._is_adyen():
+            return await super().fetch_transaction_status(transaction)
+
+        link_id = transaction.gateway_reference if transaction else None
+        if not link_id or not link_id.startswith("PL"):
+            return {"status": "unknown"}
+
+        try:
+            link = await self._adyen_checkout_request("GET", f"/paymentLinks/{link_id}")
+        except Exception as e:
+            logger.error(f"Failed to fetch Adyen payment link {link_id}: {e}")
+            return {"status": "unknown"}
+
+        # Link statuses: active / expired / completed / paid / paymentPending.
         status_map = {
-            "Authorised": "captured",
-            "Pending": "pending",
-            "Received": "pending",
-            "Cancelled": "cancelled",
-            "Refused": "failed",
-            "Error": "failed",
+            "paid": "captured",
+            "completed": "captured",
+            "expired": "cancelled",
+            "active": "pending",
+            "paymentPending": "pending",
         }
-        if result_code:
-            return {"status": status_map.get(result_code, "pending")}
-        return {"status": "pending"}
+        # What Adyen holds for this link, for the return's verification: its amount (minor
+        # units), currency, our reference and its id.
+        money = link.get("amount") or {}
+        return {
+            "status": status_map.get(link.get("status"), "pending"),
+            "gateway_reference": link_id,
+            "gateway_object": link.get("id"),
+            "merchant_reference": link.get("reference"),
+            "amount": _adyen_major(money.get("value"), money.get("currency")),
+            "currency": money.get("currency"),
+        }
 
     async def refund_transaction(self, transaction, amount: float = None) -> dict:
         """Process an Adyen refund against the original payment."""
@@ -320,31 +487,44 @@ class AdyenIntegration(Model):
         if not self.adyen_api_key:
             raise UserError("Adyen API key is not configured.")
 
-        psp_reference = transaction.gateway_reference
+        # A refund is made against the payment's PSP reference. A payment link stores its
+        # own id (`PL…`) as the gateway reference — refunding THAT always failed — so the
+        # PSP reference the AUTHORISATION notification reported is used; a terminal payment
+        # stores `tenderReference.pspReference`.
+        details = transaction.payment_method_details if isinstance(
+            transaction.payment_method_details, dict) else {}
+        reference = transaction.gateway_reference or ""
+        psp_reference = details.get("payment_id") or (
+            None if reference.startswith("PL") else _adyen_psp_reference(reference))
         if not psp_reference:
             return {
                 "success": False,
-                "error_message": "Could not find Adyen payment reference for refund.",
+                "error_message": t("Adyen has not reported this payment's PSP reference yet, so "
+                                   "it cannot be refunded from here. Check that the Adyen "
+                                   "webhook is set up, or refund it in the Customer Area."),
             }
 
         try:
             await transaction.fetch_related("currency")
             currency = transaction.currency.name.upper() if transaction.currency else "USD"
             refund_amount = amount or transaction.amount
+            minor = _adyen_minor(refund_amount, currency)
 
             refund_data = {
                 "amount": {
                     "currency": currency,
-                    "value": int(round(refund_amount * 100)),
+                    "value": minor,
                 },
                 "merchantAccount": self.adyen_merchant_account,
                 "reference": transaction.reference,
             }
 
-            result = await self._checkout_request(
+            result = await self._adyen_checkout_request(
                 "POST",
-                f"/v71/payments/{psp_reference}/refunds",
+                f"/payments/{psp_reference}/refunds",
                 json=refund_data,
+                # One refund per payment and amount: a retry returns the first refund.
+                idempotency_key=f"{transaction.reference}-refund-{minor}",
             )
 
             return {
@@ -352,15 +532,10 @@ class AdyenIntegration(Model):
                 "refund_reference": result.get("pspReference"),
             }
 
-        except httpx.HTTPStatusError as e:
+        except httpx.HTTPError as e:
             return {
                 "success": False,
-                "error_message": f"Adyen refund failed: {e.response.text}",
-            }
-        except Exception as e:
-            return {
-                "success": False,
-                "error_message": str(e),
+                "error_message": t("Adyen refund failed: {reason}", reason=_adyen_error_text(e)),
             }
 
     async def get_client_config(self) -> dict:
@@ -384,16 +559,17 @@ class AdyenIntegration(Model):
             return True
         return await super().supports_terminal()
 
-    async def _terminal_request(self, envelope: dict) -> dict:
-        """POST a SaleToPOIRequest nexo envelope to the Terminal Cloud /sync endpoint."""
+    async def _adyen_terminal_request(self, envelope: dict, device_id: str) -> dict:
+        """POST a SaleToPOIRequest nexo envelope to the device's cloud /sync endpoint.
+        `device_id` is the terminal's POIID — Adyen requires the two to match."""
         headers = {
             "X-API-Key": self.adyen_terminal_api_key or self.adyen_api_key or "",
             "Content-Type": "application/json",
         }
-        base_url = self._get_terminal_base_url()
+        base_url = (await self._adyen_terminal_base_url())
         async with httpx.AsyncClient(timeout=_TERMINAL_SYNC_TIMEOUT_S) as client:
             response = await client.post(
-                f"{base_url}/sync",
+                f"{base_url}/v1/merchants/{self.adyen_merchant_account}/devices/{device_id}/sync",
                 headers=headers,
                 json=envelope,
             )
@@ -401,7 +577,7 @@ class AdyenIntegration(Model):
             return response.json() if response.content else {}
 
     @staticmethod
-    def _service_id() -> str:
+    def _adyen_service_id() -> str:
         """A short unique ServiceID for the nexo message (max 10 chars)."""
         return uuid.uuid4().hex[:10]
 
@@ -411,7 +587,9 @@ class AdyenIntegration(Model):
 
         await transaction.fetch_related("currency")
         currency = transaction.currency.name.upper() if transaction.currency else "USD"
-        requested_amount = float(amount or 0) + float(tip or 0)
+        # nexo amounts are decimal major units, at the currency's own precision.
+        requested = Decimal(str(amount or 0)) + Decimal(str(tip or 0))
+        requested_amount = _adyen_major(_adyen_minor(requested, currency), currency)
         timestamp = datetime.now(timezone.utc).isoformat()
 
         envelope = {
@@ -422,7 +600,7 @@ class AdyenIntegration(Model):
                     "MessageCategory": "Payment",
                     "MessageType": "Request",
                     "SaleID": transaction.reference,
-                    "ServiceID": self._service_id(),
+                    "ServiceID": self._adyen_service_id(),
                     "POIID": reader_reference,
                 },
                 "PaymentRequest": {
@@ -443,20 +621,13 @@ class AdyenIntegration(Model):
         }
 
         try:
-            result = await self._terminal_request(envelope)
-        except httpx.HTTPStatusError as e:
+            result = await self._adyen_terminal_request(envelope, reader_reference)
+        except httpx.HTTPError as e:
             return {
                 "status": "failed",
                 "gateway_reference": None,
                 "payment_method_details": None,
-                "error_message": f"Adyen Terminal error: {e.response.text}",
-            }
-        except Exception as e:
-            return {
-                "status": "failed",
-                "gateway_reference": None,
-                "payment_method_details": None,
-                "error_message": str(e),
+                "error_message": t("Adyen Terminal error: {reason}", reason=_adyen_error_text(e)),
             }
 
         payment_response = (result.get("SaleToPOIResponse", {}) or {}).get("PaymentResponse", {}) or {}
@@ -476,11 +647,12 @@ class AdyenIntegration(Model):
             card_data = instrument.get("CardData", {}) or {}
             masked_pan = card_data.get("MaskedPan")
             brand = card_data.get("PaymentBrand")
-            if masked_pan or brand:
-                last4 = masked_pan[-4:] if masked_pan else None
+            if masked_pan or brand or gateway_reference:
                 payment_method_details = {
                     "brand": brand,
-                    "last4": last4,
+                    "last4": masked_pan[-4:] if masked_pan else None,
+                    # What a later refund is made against.
+                    "payment_id": _adyen_psp_reference(gateway_reference) or None,
                 }
             return {
                 "status": "captured",
@@ -514,7 +686,7 @@ class AdyenIntegration(Model):
                     "MessageCategory": "Abort",
                     "MessageType": "Request",
                     "SaleID": transaction.reference if transaction else "abort",
-                    "ServiceID": self._service_id(),
+                    "ServiceID": self._adyen_service_id(),
                     "POIID": reader_reference,
                 },
                 "AbortRequest": {
@@ -527,9 +699,9 @@ class AdyenIntegration(Model):
             }
         }
         try:
-            await self._terminal_request(envelope)
-        except Exception as e:
-            logger.warning("Adyen terminal cancel failed: %s", e)
+            await self._adyen_terminal_request(envelope, reader_reference)
+        except httpx.HTTPError as e:
+            logger.warning("Adyen terminal cancel failed: %s", _adyen_error_text(e))
         return {"status": "cancelled"}
 
     async def terminal_list_readers(self) -> list:
@@ -538,7 +710,7 @@ class AdyenIntegration(Model):
 
         # Adyen lists terminals via the Management API.
         headers = {"X-API-Key": self.adyen_api_key or ""}
-        base_url = self._get_management_base_url()
+        base_url = (await self._adyen_management_base_url())
         async with httpx.AsyncClient(timeout=30.0) as client:
             response = await client.get(
                 f"{base_url}/v3/terminals",

@@ -5,6 +5,12 @@
   type: List
   model: HelpdeskTicket
   arch:
+  # Over the selection: tick the duplicates, then Merge opens one wizard holding all of them.
+  - type: actionButton
+    anchor: helpdesk_ticket_list_merge
+    properties:
+      icon: Merge
+      method: action_merge
   - content:
     - type: field
       name: name
@@ -19,12 +25,7 @@
     - type: field
       name: priority
       properties:
-        widget: Badge
-        colors:
-          Low: gray
-          Medium: blue
-          High: orange
-          Urgent: red
+        widget: Rating
     - type: field
       name: assigned_user
     - type: field
@@ -39,13 +40,47 @@
   type: Kanban
   model: HelpdeskTicket
   arch:
+  # The card's ⋮ menu — at the arch ROOT, beside the container, never inside the card's
+  # content (the menu is built by filtering top-level nodes, so a nested button is simply
+  # never found). Clicking a card opens it, so these two need doors of their own.
+  - type: inlineButton
+    anchor: assign_ticket
+    properties:
+      icon: UserCheck
+      method: action_assign
+  - type: inlineButton
+    anchor: close_ticket
+    properties:
+      icon: CheckCircle
+      method: action_close
+      # Only on a ticket that is still open. `closed_at` is the scalar to judge by (the model
+      # stamps it on entering a closing stage) and is declared hidden below, because a Q is
+      # evaluated against the fields the VIEW declares.
+      visible: Q(closed_at__isnull=True)
+  - type: inlineButton
+    anchor: merge_ticket
+    properties:
+      icon: Merge
+      method: action_merge
   - drag_fields:
     - stage
+    # Stages are the pipeline itself, and a board you cannot shape is a board someone edits
+    # in Setup instead. The server strips this for a user without create+update on the stage
+    # model, so the affordance is never drawn for someone whose write would be refused.
+    group_editable: true
     type: row
     content:
     - type: column
       span: 12
       content:
+      # Above the subject: tags are what you SCAN a board by, so they have to be readable
+      # before the card is read.
+      - type: field
+        name: tags
+        properties:
+          widget: Tags
+          size: xs
+          color_field: color
       - type: field
         name: name
         properties:
@@ -56,25 +91,67 @@
         name: contact
         properties:
           widget: Text
-          label: Customer
           size: xs
           c: dimmed
-      - type: row
+      # Declared so the Q on the Close button has it. Never drawn.
+      - type: field
+        name: closed_at
+        properties:
+          visible: false
+      # Its own line, above the facts row: it is the one thing on the card that is a PROMPT
+      # rather than a fact, and inline among the badges it read as another chip.
+      - type: activities
+      # ONE row for everything else: on the left what you triage by, on the right who is on
+      # it. Spanned columns spread three short badges across the whole card and left a hole
+      # in the middle; a space-between group puts them where they belong and costs no width.
+      - type: group
+        properties:
+          justify: space-between
+          wrap: false
+          style:
+            marginTop: 6px
         content:
-        - type: field
-          name: priority
+        - type: group
           properties:
-            widget: Badge
-            colors:
-              Low: gray
-              Medium: blue
-              High: orange
-              Urgent: red
+            gap: 8
+          content:
+          # Stars, not a pill: Rating reads the field's own `choices` and fills 1-of-4 for
+          # Low through Urgent, so the level is compared across cards without reading, and
+          # the row keeps its width for the channel and the assignee.
+          - type: field
+            name: priority
+            properties:
+              widget: Rating
+              size: sm
+          # Where the ticket came from. On a queue that mixes a live chat someone is sitting
+          # in with an email that can wait until tomorrow, the channel is triage information —
+          # and it was the one thing the card could not tell you.
+          - type: field
+            name: channel
+            properties:
+              widget: Badge
+              size: xs
+              colors:
+                Chat: green
+                Phone: orange
+                Email: blue
+                Portal: violet
+                Web: gray
+        # A face, not a name: the assignee is scanned, not read, and a text line spent a whole
+        # row on it. Unassigned reads as an empty slot, which is exactly the signal wanted.
         - type: field
           name: assigned_user
           properties:
-            widget: Text
-            size: xs
+            widget: Avatar
+            size: 1.25rem
+            radius: xl
+            src: image
+    # Creating into the column you are looking at, rather than through the toolbar and a
+    # stage picker. No `field:` — a subject alone raises a ticket nobody can answer (no
+    # customer, no channel), so "Add New" opens the form.
+    - type: QuickCreate
+      ctx:
+        form_identifier: helpdesk_ticket_form_view
 
 # Helpdesk Ticket - Form View
 - data_type: UiView
@@ -83,99 +160,98 @@
   type: Form
   model: HelpdeskTicket
   arch:
+  # Opens the merge wizard on this ticket; the agent adds its duplicates there. Not on a
+  # ticket that has itself been merged away — it has nothing left to merge.
+  - type: actionButton
+    anchor: action_merge
+    properties:
+      icon: Merge
+      method: action_merge
+      visible: Q(merged_into__isnull=True)
+      hint: Merge duplicate tickets of the same customer into one.
   - type: statusbar
     name: stage
     properties:
-      widget: Badge
-      variant: dot
       editable: true
-  - type: row
+  # Ticket identity + metadata live in the Properties rail so the canvas stays on
+  # the description body. Narrow rail — fields stack in one column.
+  - type: propertiesPanel
     content:
+    - type: field
+      name: name
+      properties:
+        size: lg
+        nolabel: true
+        placeholder: Ticket subject
     - type: column
-      span: 8
-      content:
-      - type: field
-        name: name
-        properties:
-          widget: TextInput
-          size: lg
-          placeholder: Ticket subject
-  - type: row
-    content:
-    - type: column
-      span: 6
       title: Customer
+      anchor: customer
       content:
       - type: field
         name: contact
         properties:
-          widget: DataCombo
+          description_field: formatted_address
       - type: field
         name: email
-        properties:
-          widget: TextInput
       - type: field
         name: phone
-        properties:
-          widget: TextInput
     - type: column
-      span: 6
       title: Assignment
+      anchor: assignment
       content:
       - type: field
         name: team
-        properties:
-          widget: DataCombo
       - type: field
         name: assigned_user
-        properties:
-          widget: DataCombo
       - type: field
         name: priority
         properties:
-          widget: SelectCombo
-  - type: row
-    content:
+          widget: Rating
     - type: column
-      span: 6
       title: Classification
+      anchor: classification
       content:
       - type: field
         name: ticket_type
-        properties:
-          widget: DataCombo
       - type: field
         name: tags
-        properties:
-          widget: MultiCombo
       - type: field
         name: channel
-        properties:
-          widget: SelectCombo
     - type: column
-      span: 6
       title: Details
+      anchor: details
       content:
       - type: field
         name: company
-        properties:
-          widget: DataCombo
       - type: field
         name: closed_at
         properties:
           readonly: true
-  - type: row
-    content:
-    - type: column
-      span: 12
-      content:
+      # Only on a ticket merged into another: the way through to where its conversation went.
       - type: field
-        name: description
+        name: merged_into
         properties:
-          widget: TextArea
+          readonly: true
+          visible: Q(merged_into__isnull=False)
+  - type: tabs
+    content:
+    - type: tab
+      name: description_tab
+      title: Description
+      anchor: description_tab
+      properties:
+        icon: AlignLeft
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: description
 
 # Helpdesk Ticket - Search (drives the Browse panel: Filter By + Organize By group-bys).
-# default_groups in the action references one of the `type: group` identifiers below.
+# action_ctx.view.groups in the action references one of the `type: group` identifiers below.
 - data_type: UiView
   name: helpdesk_ticket_search_view
   identifier: helpdesk_ticket_search_view

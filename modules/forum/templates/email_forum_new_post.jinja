@@ -1,0 +1,26 @@
+{# Rendered without autoescaping (email bodies are), so every member-typed value is escaped
+   with |e here; post_html arrives already escaped and formatted. #}
+<p style="margin: 0 0 16px 0;" data-anchor="forum_greeting">{{ t('Hi {name},', name=recipient_name|e) }}</p>
+
+{% if is_new_topic %}
+<p style="margin: 0 0 16px 0;" data-anchor="forum_intro">{{ t('{author} started a new topic in {forum}:', author=author_name|e, forum=forum_name|e) }}</p>
+{% else %}
+<p style="margin: 0 0 16px 0;" data-anchor="forum_intro_reply">{{ t('{author} replied to “{topic}”:', author=author_name|e, topic=topic_title|e) }}</p>
+{% endif %}
+
+<div style="margin: 0 0 16px 0; padding: 12px 16px; border-left: 3px solid #dee2e6; color: #343a40;" data-anchor="forum_post">
+{% if is_new_topic %}<p style="margin: 0 0 8px 0; font-weight: 600;">{{ topic_title|e }}</p>{% endif %}
+{{ post_html|safe }}
+</div>
+
+<p style="margin: 0 0 24px 0;" data-anchor="forum_cta">
+<a href="{{ topic_url }}"
+   style="display: inline-block; padding: 12px 24px; background: #1a1a1a; color: #ffffff; text-decoration: none; border-radius: 6px; font-weight: 600;">
+  {{ t('View the conversation') }}
+</a>
+</p>
+
+<p style="margin: 0; color: #6c757d; font-size: 13px;" data-anchor="forum_unsubscribe">
+{{ t("You're receiving this because you follow it on the forum.") }}
+<a href="{{ unsubscribe_url }}" style="color: #6c757d;">{{ t('Unsubscribe') }}</a>
+</p>

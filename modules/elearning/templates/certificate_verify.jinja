@@ -1,0 +1,21 @@
+{# Certificate verification — what the "Verify at" address on a course certificate shows. #}
+<section class="py-5">
+  <div class="container" style="max-width: 640px;">
+    <h1 class="h3 fw-bold mb-4">{{ t('Certificate Verification') }}</h1>
+    {% if enrollment and enrollment.state == 'Certified' %}
+    <div class="alert alert-success"><i class="bi bi-patch-check-fill me-2"></i>{{ t('This certificate is genuine and valid.') }}</div>
+    {% elif enrollment %}
+    <div class="alert alert-warning"><i class="bi bi-exclamation-triangle-fill me-2"></i>{{ t('This certificate is genuine but has expired.') }}</div>
+    {% else %}
+    <div class="alert alert-danger"><i class="bi bi-x-octagon-fill me-2"></i>{{ t('No certificate matches this address.') }}</div>
+    {% endif %}
+    {% if enrollment %}
+    <dl class="row mb-0">
+      <dt class="col-sm-4">{{ t('Awarded to') }}</dt><dd class="col-sm-8">{{ student_name }}</dd>
+      <dt class="col-sm-4">{{ t('Course') }}</dt><dd class="col-sm-8">{{ course_title }}</dd>
+      <dt class="col-sm-4">{{ t('Issued') }}</dt><dd class="col-sm-8">{{ certified_on }}</dd>
+      {% if expires_on %}<dt class="col-sm-4">{{ t('Valid until') }}</dt><dd class="col-sm-8">{{ expires_on }}</dd>{% endif %}
+    </dl>
+    {% endif %}
+  </div>
+</section>

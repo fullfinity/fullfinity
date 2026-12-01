@@ -1,0 +1,248 @@
+# PLM (Product Lifecycle Management) demo — engineering change orders against the
+# kit BoMs with their proposed changes (ECO lines), plus versioned engineering
+# documents attached to those BoM revisions. Every record references the existing
+# kit BoMs / BoM lines / BoM operations / component variants from the mrp and
+# product module demos — no manufacturing orders needed. ECOs are left unapplied
+# (Draft / In Review / Approved) so action_apply (which clones the BoM to a new
+# revision) is the demo user's first interactive step.
+
+# ── ECO #1: swap a component on the Workstation Kit (In Review) ───────────────
+- data_type: EngineeringChangeOrder
+  identifier: demo_plm_eco_ws_component
+  bom: demo_bom_workstation_kit
+  state: In Review
+  effective_date: "@today+7d"
+  reason: "Add a docking station to the workstation kit and drop the glass board per the refreshed standard layout."
+  apply_once: true
+
+- data_type: EcoLine
+  identifier: demo_plm_ecoline_ws_add_dock
+  eco: demo_plm_eco_ws_component
+  sequence: 10
+  target: Component
+  change_action: Add
+  component_variant: demo_variant_docking_station
+  quantity: 1.0
+  note: "New: bundle a docking station with every workstation."
+  apply_once: true
+
+- data_type: EcoLine
+  identifier: demo_plm_ecoline_ws_remove_board
+  eco: demo_plm_eco_ws_component
+  sequence: 20
+  target: Component
+  change_action: Remove
+  bom_line: demo_bomline_ws_board
+  note: "Drop the glass board — no longer part of the standard kit."
+  apply_once: true
+
+# ── ECO #2: re-route an operation on the Workstation Kit (Approved) ───────────
+- data_type: EngineeringChangeOrder
+  identifier: demo_plm_eco_ws_operation
+  bom: demo_bom_workstation_kit
+  state: Approved
+  effective_date: "@today+12d"
+  reason: "Move final assembly onto the finishing line and extend the per-unit time after the ergonomics review."
+  apply_once: true
+
+- data_type: EcoLine
+  identifier: demo_plm_ecoline_ws_update_assemble
+  eco: demo_plm_eco_ws_operation
+  sequence: 10
+  target: Operation
+  change_action: Update
+  bom_operation: demo_bomop_ws_assemble
+  operation_name: Assemble & finish workstation
+  work_center: demo_wc_finishing
+  duration_per_unit: 55.0
+  note: "Re-route assembly to Finishing & Paint; +10 min/unit."
+  apply_once: true
+
+- data_type: EcoLine
+  identifier: demo_plm_ecoline_ws_remove_package
+  eco: demo_plm_eco_ws_operation
+  sequence: 20
+  target: Operation
+  change_action: Remove
+  bom_operation: demo_bomop_ws_package
+  note: "Packaging is now handled by the downstream shipping team."
+  apply_once: true
+
+# ── ECO #3: quantity change on the IT Desk Kit (Draft) ───────────────────────
+- data_type: EngineeringChangeOrder
+  identifier: demo_plm_eco_it_quantity
+  bom: demo_bom_it_desk_kit
+  state: Draft
+  reason: "Spare keyboard included with every IT desk kit going forward."
+  apply_once: true
+
+- data_type: EcoLine
+  identifier: demo_plm_ecoline_it_update_keyboard
+  eco: demo_plm_eco_it_quantity
+  sequence: 10
+  target: Component
+  change_action: Update
+  bom_line: demo_bomline_it_keyboard
+  quantity: 2.0
+  note: "Ship two keyboards (one spare) per kit."
+  apply_once: true
+
+# ── Engineering documents attached to the kit BoM revisions ──────────────────
+# A superseded earlier revision of the drawing (version 1), superseded by version 2.
+# Defined before the active version because the active one references it (previous_version).
+- data_type: EngineeringDocument
+  identifier: demo_plm_doc_ws_drawing_old
+  name: Workstation Kit Assembly Drawing
+  document_type: Drawing
+  revision_state: Superseded
+  effective_from: "@today-310d"
+  effective_to: "@today-179d"
+  bom: demo_bom_workstation_kit
+  bom_version: 1
+  apply_once: true
+
+# Active assembly drawing on the current Workstation Kit revision (supersedes v1).
+- data_type: EngineeringDocument
+  identifier: demo_plm_doc_ws_drawing
+  name: Workstation Kit Assembly Drawing
+  document_type: Drawing
+  revision_state: Active
+  version: 2
+  effective_from: "@today-179d"
+  bom: demo_bom_workstation_kit
+  bom_version: 1
+  previous_version: demo_plm_doc_ws_drawing_old
+  apply_once: true
+
+- data_type: EngineeringDocument
+  identifier: demo_plm_doc_ws_spec
+  name: Workstation Kit Material Specification
+  document_type: Specification
+  revision_state: Active
+  effective_from: "@today-179d"
+  bom: demo_bom_workstation_kit
+  bom_version: 1
+  apply_once: true
+
+# A draft work instruction tied to ECO #2 — released together with that ECO's apply.
+- data_type: EngineeringDocument
+  identifier: demo_plm_doc_ws_finishing_wi
+  name: Finishing Line Work Instruction
+  document_type: Work Instruction
+  revision_state: Draft
+  bom: demo_bom_workstation_kit
+  eco: demo_plm_eco_ws_operation
+  apply_once: true
+
+# CAD model + certificate on the IT Desk Kit revision.
+- data_type: EngineeringDocument
+  identifier: demo_plm_doc_it_cad
+  name: IT Desk Kit Layout CAD
+  document_type: CAD
+  revision_state: Active
+  effective_from: "@today-157d"
+  bom: demo_bom_it_desk_kit
+  bom_version: 1
+  apply_once: true
+
+- data_type: EngineeringDocument
+  identifier: demo_plm_doc_it_certificate
+  name: IT Desk Kit Compliance Certificate
+  document_type: Certificate
+  revision_state: Active
+  effective_from: "@today-157d"
+  bom: demo_bom_it_desk_kit
+  bom_version: 1
+  apply_once: true
+
+# ── A bill with history: the Monitor Riser, changed once already ──────────────
+# The kit bills above keep their changes pending, for the demo user to apply. This one
+# has been through a change: post_install applies ECO #4 (see __init__.py), so v1 is
+# Superseded and archived (the Archived filter on Bills of Materials brings it back) and
+# v2 is the live revision the change produced.
+- data_type: Product
+  identifier: demo_plm_product_monitor_riser
+  name: Monitor Riser
+  default_code: MFG-RISER
+  sale_price: 89.00
+  cost_price: 41.00
+  sale_allowed: true
+  routes:
+  - - link
+    - - manufacture_route
+  apply_once: true
+- data_type: ProductVariant
+  identifier: demo_plm_variant_monitor_riser
+  product: demo_plm_product_monitor_riser
+  apply_once: true
+
+- data_type: Bom
+  identifier: demo_plm_bom_monitor_riser
+  product: demo_plm_product_monitor_riser
+  quantity: 1.0
+  uom: uom_unit
+  apply_once: true
+- data_type: BomLine
+  identifier: demo_plm_bomline_riser_frame
+  bom: demo_plm_bom_monitor_riser
+  component_variant: demo_variant_steel_frame
+  quantity: 1.0
+  sequence: 10
+  apply_once: true
+- data_type: BomOperation
+  identifier: demo_plm_bomop_riser_assemble
+  bom: demo_plm_bom_monitor_riser
+  name: Assemble riser
+  sequence: 10
+  work_center: demo_wc_assembly
+  setup_time: 10.0
+  duration_per_unit: 12.0
+  cleanup_time: 5.0
+  apply_once: true
+
+# ── ECO #4: hardware pack + a longer assembly on the Monitor Riser (applied) ─
+# Both a component and an operation change, so its type reads Mixed.
+- data_type: EngineeringChangeOrder
+  identifier: demo_plm_eco_riser_hardware
+  bom: demo_plm_bom_monitor_riser
+  state: Approved
+  reason: "Returns showed loose risers: ship the assembly hardware pack and torque every fixing at assembly."
+  apply_once: true
+- data_type: EcoLine
+  identifier: demo_plm_ecoline_riser_add_hardware
+  eco: demo_plm_eco_riser_hardware
+  sequence: 10
+  target: Component
+  change_action: Add
+  component_variant: demo_variant_desk_hardware
+  quantity: 1.0
+  note: "Fit the hardware pack instead of loose screws."
+  apply_once: true
+- data_type: EcoLine
+  identifier: demo_plm_ecoline_riser_update_assemble
+  eco: demo_plm_eco_riser_hardware
+  sequence: 20
+  target: Operation
+  change_action: Update
+  bom_operation: demo_plm_bomop_riser_assemble
+  operation_name: Assemble & torque riser
+  duration_per_unit: 15.0
+  note: "+3 min/unit to torque each fixing to spec."
+  apply_once: true
+
+# ── ECO #5: release a revised drawing only (Draft) ────────────────────────────
+# No component or operation changes — the change is the document — so its type is Other.
+- data_type: EngineeringChangeOrder
+  identifier: demo_plm_eco_it_drawing
+  bom: demo_bom_it_desk_kit
+  state: Draft
+  reason: "Customer asked for the cable routing to be shown on the layout drawing."
+  apply_once: true
+- data_type: EngineeringDocument
+  identifier: demo_plm_doc_it_layout_rev
+  name: IT Desk Kit Layout Drawing
+  document_type: Drawing
+  revision_state: Draft
+  bom: demo_bom_it_desk_kit
+  eco: demo_plm_eco_it_drawing
+  apply_once: true

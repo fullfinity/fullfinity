@@ -1,0 +1,165 @@
+# === Groups ===
+- data_type: Group
+  name: User
+  identifier: fleet_user_group
+  description: "Manage vehicles, log fuel, record driver assignments (no delete)."
+  category: Fleet
+  implied_groups:
+  - - link
+    - maintenance_user_group
+
+- data_type: Group
+  name: Manager
+  identifier: fleet_manager_group
+  description: "Full fleet access: vehicles, contracts, models and configuration."
+  category: Fleet
+  implied_groups:
+  - - link
+    - fleet_user_group
+
+- data_type: Group
+  identifier: core_admin
+  implied_groups:
+  - - link
+    - fleet_manager_group
+
+# === Model access ===
+# Vehicles are Equipment; fleet users get Equipment CRUD via maintenance_user.
+# Managers additionally may delete a vehicle.
+- data_type: ModelAccess
+  name: Equipment Delete (Fleet Manager)
+  identifier: fleet_equipment_delete_manager
+  model: Equipment
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: fleet_manager_group
+
+- data_type: ModelAccess
+  name: Vehicle Model Access (User)
+  identifier: fleet_vehicle_model_access_user
+  model: VehicleModel
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: fleet_user_group
+- data_type: ModelAccess
+  name: Vehicle Model Access (Manager)
+  identifier: fleet_vehicle_model_access_manager
+  model: VehicleModel
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: fleet_manager_group
+
+- data_type: ModelAccess
+  name: Fuel Log Access (User)
+  identifier: fleet_fuel_log_access_user
+  model: FuelLog
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: fleet_user_group
+- data_type: ModelAccess
+  name: Fuel Log Access (Manager)
+  identifier: fleet_fuel_log_access_manager
+  model: FuelLog
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: fleet_manager_group
+
+- data_type: ModelAccess
+  name: Vehicle Assignment Access (User)
+  identifier: fleet_assignment_access_user
+  model: VehicleAssignment
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: fleet_user_group
+- data_type: ModelAccess
+  name: Vehicle Assignment Access (Manager)
+  identifier: fleet_assignment_access_manager
+  model: VehicleAssignment
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: fleet_manager_group
+
+- data_type: ModelAccess
+  name: Vehicle Contract Access (User)
+  identifier: fleet_contract_access_user
+  model: VehicleContract
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: fleet_user_group
+- data_type: ModelAccess
+  name: Vehicle Contract Access (Manager)
+  identifier: fleet_contract_access_manager
+  model: VehicleContract
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: fleet_manager_group
+
+# FleetOverview is a _transient dashboard model (never persisted), so it needs no ModelAccess
+# grant — the guard test rejects one as dead config. Access to the overview is by menu group.
+
+# === Record rules — company isolation via the owning vehicle ===
+- data_type: RecordRule
+  identifier: fleet_fuel_log_company_rule
+  name: 'Fuel Log: Company'
+  model: FuelLog
+  groups:
+  - - set
+    - - fleet_user_group
+  rule: Q(vehicle__company__id__in=cids)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+
+- data_type: RecordRule
+  identifier: fleet_assignment_company_rule
+  name: 'Vehicle Assignment: Company'
+  model: VehicleAssignment
+  groups:
+  - - set
+    - - fleet_user_group
+  rule: Q(vehicle__company__id__in=cids)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+
+- data_type: RecordRule
+  identifier: fleet_contract_company_rule
+  name: 'Vehicle Contract: Company'
+  model: VehicleContract
+  groups:
+  - - set
+    - - fleet_user_group
+  rule: Q(vehicle__company__id__in=cids)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+- data_type: ModelAccess
+  name: FleetOverview Access (fleet_user_group)
+  identifier: fleet_overview_read_access
+  model: FleetOverview
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: fleet_user_group

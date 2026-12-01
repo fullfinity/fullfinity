@@ -1,0 +1,37 @@
+{
+  "_comment": "ONE set of answers for how a monetary amount is written, read by BOTH formatters: the server's format_monetary (core/tests/test_money_format_agreement.py) and the client's formatMoney + the islands' window.fullfinity.formatMoney (app/src/utils/formatMoney.agreement.test.js). The currency gives symbol, position and rounding; the locale (the reader's language) gives every separator and the grouping. Add a case here and all three are held to it.",
+  "locales": {
+    "en": {"decimal_separator": ".", "thousands_separator": ",", "grouping": "3"},
+    "de": {"decimal_separator": ",", "thousands_separator": ".", "grouping": "3"},
+    "fr": {"decimal_separator": ",", "thousands_separator": " ", "grouping": "3"},
+    "en-IN": {"decimal_separator": ".", "thousands_separator": ",", "grouping": "3;2"},
+    "none": null
+  },
+  "currencies": {
+    "EUR": {"symbol": "€", "position": "Before", "rounding": 0.01},
+    "EUR_AFTER": {"symbol": "€", "position": "After", "rounding": 0.01},
+    "USD": {"symbol": "$", "position": "Before", "rounding": 0.01},
+    "JPY": {"symbol": "¥", "position": "Before", "rounding": 1},
+    "BHD": {"symbol": "BD", "position": "After", "rounding": 0.001},
+    "none": null
+  },
+  "cases": [
+    {"value": 18.4, "currency": "EUR", "locale": "en", "expected": "€18.40"},
+    {"value": 1234.56, "currency": "EUR", "locale": "en", "expected": "€1,234.56"},
+    {"value": 18.4, "currency": "EUR", "locale": "de", "expected": "€18,40"},
+    {"value": 1234.56, "currency": "EUR", "locale": "de", "expected": "€1.234,56"},
+    {"value": 1234.56, "currency": "EUR_AFTER", "locale": "de", "expected": "1.234,56 €"},
+    {"value": 1234567.5, "currency": "EUR_AFTER", "locale": "fr", "expected": "1 234 567,50 €"},
+    {"value": 12345678, "currency": "USD", "locale": "en-IN", "expected": "$1,23,45,678.00"},
+    {"value": 12345678, "currency": "USD", "locale": "en", "expected": "$12,345,678.00"},
+    {"value": 31390, "currency": "JPY", "locale": "de", "expected": "¥31.390"},
+    {"value": 1234.5678, "currency": "BHD", "locale": "en", "expected": "1,234.568 BD"},
+    {"value": -1.5, "currency": "USD", "locale": "en", "expected": "-$1.50"},
+    {"value": -1234.5, "currency": "EUR_AFTER", "locale": "de", "expected": "-1.234,50 €"},
+    {"value": -0.001, "currency": "USD", "locale": "en", "expected": "$0.00"},
+    {"value": 1234.5, "currency": "none", "locale": "de", "expected": "1.234,50"},
+    {"value": 1234.5, "currency": "EUR", "locale": "none", "expected": "€1,234.50"},
+    {"value": 1234.5, "currency": "EUR", "locale": "de", "show_symbol": false, "expected": "1.234,50"},
+    {"value": 0, "currency": "EUR", "locale": "de", "expected": "€0,00"}
+  ]
+}

@@ -1,0 +1,70 @@
+- data_type: Group
+  name: User
+  identifier: timesheet_user_group
+  description: "Create, read, edit, and delete timesheet entries for day-to-day time logging."
+  category: Timesheets
+  implied_groups:
+  - - link
+    - core_internal
+- data_type: Group
+  name: Manager
+  identifier: timesheet_manager_group
+  description: "Everything a Timesheet User can do, with full read/write/create/delete access to timesheets across the team."
+  category: Timesheets
+  implied_groups:
+  - - link
+    - timesheet_user_group
+- data_type: Group
+  identifier: core_admin
+  description: "Full system administrator: configures all settings, reference data, mail, sequences, modules, views, security and multi-company."
+  implied_groups:
+  - - link
+    - timesheet_manager_group
+- data_type: ModelAccess
+  name: Timesheet Access (User)
+  identifier: timesheet_user_access
+  model: Timesheet
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: timesheet_user_group
+- data_type: ModelAccess
+  name: Timesheet Access (Manager)
+  identifier: timesheet_manager_access
+  model: Timesheet
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: timesheet_manager_group
+# Time is logged against a person, so a contributor works on their own rows and a manager
+# on the whole team's — the same own/all split the other HR ledgers use (expenses, leave,
+# attendance). Without it the grant above lets any timesheet user rewrite or delete a
+# colleague's logged hours, which then flows into what gets billed and approved.
+# Managers hold the user group too, and rules for a model OR together, so the see-all rule
+# lifts the restriction for them rather than fighting it.
+- data_type: RecordRule
+  name: 'Timesheet: Own Entries (User)'
+  identifier: timesheet_own_rule
+  model: Timesheet
+  groups:
+  - - set
+    - - timesheet_user_group
+  rule: Q(user__id__eq=uid)
+  read_perm: true
+  write_perm: true
+  create_perm: false
+  delete_perm: true
+- data_type: RecordRule
+  name: 'Timesheet: All (Manager)'
+  identifier: timesheet_all_rule
+  model: Timesheet
+  groups:
+  - - set
+    - - timesheet_manager_group
+  rule: Q(id__gte=0)
+  read_perm: true
+  write_perm: true
+  create_perm: false
+  delete_perm: true

@@ -1,0 +1,30 @@
+# The per-quote online-payment opt-out on the backend quotation form.
+#
+# It sits in the Properties rail directly under Payment Terms — how this deal gets paid
+# belongs with the terms it is paid on, and the rail is where a salesperson sees it before
+# sending rather than behind a tab nobody opens on the way to the Send button. This is the
+# same home its invoice twin has (online_payment/views/financial_document_inherit.yaml);
+# the two are the same decision about the same document and must not live in two places.
+- data_type: UiView
+  name: Sale Order Form (Online Payment)
+  identifier: sale_order_form_view_online_payment_ext
+  inherited_view: sale_order_form_view
+  type: Form
+  model: SaleOrder
+  arch:
+    operations:
+    - action: add
+      target:
+        field: payment_terms
+      position: after
+      value:
+        type: field
+        name: allow_online_payment
+        properties:
+          # Once confirmed there is nothing left to pay for online — the order is billed
+          # through invoices from that point on, so the switch would be inert.
+          readonly: Q(state__nin=['Quote', 'Sent'])
+          # The company switch is a master: with it off, this one cannot turn anything on.
+          # Showing an inert control invites a salesperson to flip it and wonder why no
+          # pay button appeared, so it only exists where it can actually decide something.
+          visible_setting: Q(offer_online_payment_on_quotes=True)

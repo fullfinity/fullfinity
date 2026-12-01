@@ -1,0 +1,41 @@
+# Staff board: one row per team member who delivers a service (booked or not), their
+# appointments as bars, and their off-hours, holidays and leave shaded. Drag along a row to move an appointment, onto another row to hand
+# it to a colleague; double-booking a person is refused.
+- data_type: UiView
+  name: appointment_board_view
+  identifier: appointment_board_view
+  type: ResourceTimeline
+  model: Appointment
+  arch:
+  - resource_filter: Q(appointment_types__id__gt=0)
+    availability_method: board_unavailability
+    prevent_overlap: true
+    content:
+    - type: field
+      name: name
+      display_mode: title
+    - type: field
+      name: type_color
+      display_mode: color
+    - type: field
+      name: staff
+      display_mode: resource
+    - type: field
+      name: start_time
+      display_mode: start
+    - type: field
+      name: end_time
+      display_mode: end
+    - type: QuickCreate
+      ctx:
+        form_identifier: appointment_quick_create_form_view
+
+# Partial update of the Appointments action (matched on identifier): only `modes` and
+# `views` are supplied, and `link` ADDS the board without replacing the app's own set.
+# Uninstalling re-upgrades `appointments`, whose own `set` drops the board again.
+- data_type: WindowAction
+  identifier: appointment_action
+  modes: Calendar, ResourceTimeline, List, Form
+  views:
+  - - link
+    - - appointment_board_view

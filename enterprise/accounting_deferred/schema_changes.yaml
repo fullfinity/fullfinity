@@ -1,0 +1,12 @@
+# schema_changes.yaml — this module's append-only, ordered ledger of sanctioned
+# breaking schema changes. Appended by `fullfinity-server resolve`. DO NOT
+# reorder entries or reuse/edit ids — ids are the replay clock, monotonic within this
+# module. Replayed by `-u all` against each DB's per-module high-water mark.
+changes:
+# A document's deferral confirmed before the reclassification existed never moved the
+# document's net out of income: post the reclassification it should have had.
+- id: 1
+  module: accounting_deferred
+  action: data
+  hook: fullfinity.enterprise.accounting_deferred.migrations:reclassify_document_deferrals
+  fixture: fullfinity/enterprise/accounting_deferred/tests/test_reclassify_migration.py

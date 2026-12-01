@@ -1,0 +1,189 @@
+- data_type: UiView
+  name: rental_overview_form_view
+  identifier: rental_overview_form_view
+  type: Form
+  model: RentalOverview
+  arch:
+  - type: field
+    name: currency
+    properties:
+      visible: false
+  - type: row
+    content:
+    - type: column
+      span: 4
+      content:
+      - type: field
+        name: period
+  - type: actionButton
+    anchor: action_new_quote
+    properties:
+      label: New Rental Quotation
+      icon: FilePlus
+      hint: Click on New Rental Quotation to start a new rental quotation.
+      method: action_new_quote
+      primary: true
+  # --- Operations KPI row ---
+  - type: row
+    content:
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: quotations
+        properties:
+          widget: Card
+          icon: FileText
+          color: blue
+          format: integer
+          method: action_view_quotations
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: active_rentals
+        properties:
+          widget: Card
+          icon: PackageOpen
+          color: violet
+          format: integer
+          method: action_view_active
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: overdue_returns
+        properties:
+          widget: Card
+          icon: CalendarClock
+          color: red
+          format: integer
+          method: action_view_overdue
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: units_on_rent
+        properties:
+          widget: Card
+          icon: Boxes
+          color: indigo
+          format: number
+          method: action_view_units_on_rent
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: revenue
+        properties:
+          widget: Card
+          compareField: revenue_before
+          compareLabel: the period before
+          icon: TrendingUp
+          color: teal
+          format: currency
+          currencyField: currency
+          method: action_view_orders
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: recurring_revenue
+        properties:
+          widget: Card
+          icon: Repeat
+          color: grape
+          format: currency
+          currencyField: currency
+          method: action_view_recurring
+  # --- Charts ---
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: paper
+        title: Revenue Trend (6 Months)
+        anchor: revenue_trend_30_days
+        content:
+        - type: field
+          name: revenue_trend
+          properties:
+            widget: AreaChart
+            dataKey: month
+            h: 250
+            nolabel: true
+            currencyField: currency
+    - type: column
+      span: 4
+      content:
+      - type: paper
+        title: Orders by Status
+        anchor: orders_by_status
+        content:
+        - type: field
+          name: orders_by_state
+          properties:
+            widget: BarChart
+            dataKey: state
+            h: 250
+            nolabel: true
+  # --- Lists ---
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: paper
+        title: Returns Due
+        anchor: returns_due
+        content:
+        - type: field
+          name: returns_due
+          properties:
+            widget: CompactList
+            method: action_open_order
+            nolabel: true
+            columns:
+            - field: name
+              label: Order
+              flex: 1
+              bold: true
+            - field: customer
+              label: Customer
+              flex: 2
+            - field: due
+              label: Due
+              align: right
+              color: orange
+              bold: true
+    - type: column
+      span: 6
+      content:
+      - type: paper
+        title: Quotations to Follow Up
+        anchor: quotations_to_follow_up
+        content:
+        - type: field
+          name: quotes_to_follow
+          properties:
+            widget: CompactList
+            method: action_open_quote
+            nolabel: true
+            currencyField: currency
+            columns:
+            - field: name
+              label: Order
+              flex: 1
+              bold: true
+            - field: customer
+              label: Customer
+              flex: 2
+            - field: amount
+              label: Total
+              align: right
+              format: currency
+              color: blue
+              bold: true

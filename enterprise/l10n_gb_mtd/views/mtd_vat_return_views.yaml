@@ -1,0 +1,204 @@
+- data_type: UiView
+  name: MTD VAT Return List View
+  identifier: mtd_vat_return_list_view
+  type: List
+  model: MtdVatReturn
+  arch:
+  - type: actionButton
+    anchor: mtd_fetch_periods
+    properties:
+      icon: RefreshCw
+      method: action_fetch_periods
+      label: Fetch Periods from HMRC
+  - editable: false
+    content:
+    - type: field
+      name: name
+      properties:
+        fw: 600
+    - type: field
+      name: due_date
+    - type: field
+      name: box_5
+    - type: field
+      name: currency
+      properties:
+        visible: false
+    - type: field
+      name: form_bundle_number
+    - type: field
+      name: company
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        colors:
+          Open: blue
+          Submitted: green
+          Filed Elsewhere: grey
+
+- data_type: UiView
+  name: MTD VAT Return Form View
+  identifier: mtd_vat_return_form_view
+  type: Form
+  model: MtdVatReturn
+  arch:
+  - type: actionButton
+    anchor: mtd_check_liability
+    properties:
+      icon: Search
+      method: action_check_liability
+      label: Check What Is Owed
+      visible: Q(state='Submitted')
+  - type: statusbar
+    name: state
+    properties:
+      colors:
+        Open: blue
+        Submitted: green
+        Filed Elsewhere: grey
+  - type: propertiesPanel
+    content:
+    - type: column
+      title: Period
+      anchor: mtd_period
+      content:
+      - type: field
+        name: period_start
+        properties:
+          readonly: true
+      - type: field
+        name: period_end
+        properties:
+          readonly: true
+      - type: field
+        name: due_date
+        properties:
+          readonly: true
+      - type: field
+        name: company
+        properties:
+          readonly: true
+      - type: field
+        name: currency
+        properties:
+          visible: false
+    - type: column
+      title: HMRC Receipt
+      anchor: mtd_receipt
+      properties:
+        visible: Q(state='Submitted')
+      content:
+      - type: field
+        name: submitted_at
+      - type: field
+        name: submitted_by
+      - type: field
+        name: processing_date
+      - type: field
+        name: form_bundle_number
+      - type: field
+        name: charge_reference
+        properties:
+          visible: Q(charge_reference__isnull=False)
+      - type: field
+        name: payment_indicator
+        properties:
+          visible: Q(payment_indicator__isnull=False)
+      - type: field
+        name: receipt_id
+      - type: field
+        name: correlation_id
+      - type: field
+        name: outstanding_amount
+        properties:
+          visible: Q(liability_checked_at__isnull=False)
+      - type: field
+        name: liability_checked_at
+        properties:
+          visible: Q(liability_checked_at__isnull=False)
+  - type: row
+    properties:
+      visible: Q(state='Submitted')
+    content:
+    - type: column
+      span: 6
+      title: VAT as Filed
+      anchor: mtd_vat_boxes
+      content:
+      - type: field
+        name: box_1
+        properties:
+          readonly: true
+      - type: field
+        name: box_2
+        properties:
+          readonly: true
+      - type: field
+        name: box_3
+        properties:
+          readonly: true
+      - type: field
+        name: box_4
+        properties:
+          readonly: true
+      - type: field
+        name: box_5
+        properties:
+          readonly: true
+      - type: field
+        name: net_direction
+        properties:
+          readonly: true
+    - type: column
+      span: 6
+      title: Values excluding VAT, as Filed
+      anchor: mtd_value_boxes
+      content:
+      - type: field
+        name: box_6
+        properties:
+          readonly: true
+      - type: field
+        name: box_7
+        properties:
+          readonly: true
+      - type: field
+        name: box_8
+        properties:
+          readonly: true
+      - type: field
+        name: box_9
+        properties:
+          readonly: true
+
+- data_type: UiView
+  name: MTD VAT Return Search View
+  identifier: mtd_vat_return_search_view
+  type: Search
+  model: MtdVatReturn
+  arch:
+  - type: filter
+    identifier: mtd_vat_return_overdue
+    description: Overdue
+    filter: (Q(state='Open') & Q(due_date__lt=D('today')))
+  - type: filter
+    identifier: mtd_vat_return_due_this_month
+    description: Due This Month
+    filter: (Q(state='Open') & Q(due_date__gte=D('start_of_month', 0)) & Q(due_date__lte=D('end_of_month', 0)))
+  - type: browsepanel
+    name: state
+    description: Status
+  - type: group
+    identifier: mtd_vat_return_group_state
+    name: state
+    description: Status
+  - type: group
+    identifier: mtd_vat_return_group_company
+    name: company
+    description: Company
+  - type: group
+    identifier: mtd_vat_return_group_period_start
+    name: period_start
+    description: Period Start
+    interval: year

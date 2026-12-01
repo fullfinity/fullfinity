@@ -1,0 +1,62 @@
+# Getting Started onboarding for Invoicing — the journey from a fresh chart of accounts to
+# billing customers and paying vendors. The chart, taxes and journals ship seeded, so setup
+# starts at mapping the key accounts that make posting work, then customer → invoice → payment →
+# vendor bill. Each step self-ticks off real records the user creates.
+- data_type: OnboardingStep
+  identifier: onboarding_invoicing_map_key_accounts
+  apply_once: true
+  title: Map your key accounts
+  description: Point receivables, payables, tax and bank to real accounts so invoices post cleanly.
+  icon: Landmark
+  app: invoicing_menu
+  action: account_role_mapping_action
+  sequence: 10
+  check_method: fullfinity.modules.invoicing.models.account_role:all_key_accounts_mapped
+
+- data_type: OnboardingStep
+  identifier: onboarding_invoicing_first_customer
+  apply_once: true
+  title: Add your first customer
+  description: Create the customer and billing details you'll raise invoices against.
+  icon: UserPlus
+  app: invoicing_menu
+  action: customers_action
+  sequence: 20
+  check_model: Contact
+  check_filter: Q(is_customer=True)
+
+- data_type: OnboardingStep
+  identifier: onboarding_invoicing_first_invoice
+  apply_once: true
+  title: Send your first invoice
+  description: Bill a customer and post it so it lands in your receivables.
+  icon: ReceiptText
+  app: invoicing_menu
+  action: financial_document_customer_invoice_action
+  sequence: 30
+  check_model: FinancialDocument
+  check_filter: Q(type="Customer Invoice") & Q(state="Posted")
+
+- data_type: OnboardingStep
+  identifier: onboarding_invoicing_first_payment
+  apply_once: true
+  title: Register a customer payment
+  description: Record money received and reconcile it against an open invoice.
+  icon: Banknote
+  app: invoicing_menu
+  action: payment_action
+  sequence: 40
+  check_model: Payment
+  check_filter: Q(type="Receive") & Q(state="Posted")
+
+- data_type: OnboardingStep
+  identifier: onboarding_invoicing_first_bill
+  apply_once: true
+  title: Record your first vendor bill
+  description: Enter a bill from a supplier so what you owe shows in payables.
+  icon: FileText
+  app: invoicing_menu
+  action: financial_document_vendor_bill_action
+  sequence: 50
+  check_model: FinancialDocument
+  check_filter: Q(type="Vendor Bill")

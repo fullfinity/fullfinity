@@ -1,0 +1,256 @@
+{#
+  Help Center — shared styles, macros and instant-search behaviour.
+
+  Rendered as content INSIDE the website base template, so the navbar, footer and
+  theme CSS variables (--theme-*) are already present. Everything here is scoped
+  under .hc so it never leaks into the rest of the site. Colours reference the
+  active theme's variables with sensible light-mode fallbacks.
+#}
+
+{% macro head() %}
+<style>
+  .hc { --hc-accent: var(--theme-primary, #3b5bdb);
+        --hc-accent-fg: var(--theme-primary-foreground, #ffffff);
+        --hc-surface: var(--theme-surface, #ffffff);
+        --hc-bg: var(--theme-background, #f6f8fb);
+        --hc-text: var(--theme-text, #1f2733);
+        --hc-muted: var(--theme-text_muted, #69707d);
+        --hc-heading: var(--theme-heading_color, #111827);
+        --hc-border: var(--theme-border, #e6e9ef);
+        --hc-radius: var(--theme-border_radius, 14px);
+        color: var(--hc-text);
+        background: var(--hc-bg); }
+  .hc a { color: inherit; text-decoration: none; }
+  .hc-container { max-width: 940px; margin: 0 auto; padding: 0 20px; }
+  .hc-narrow { max-width: 760px; }
+
+  /* Hero — the theme's section BAND, the tint every theme uses to set one part of a page off
+     from the next. Not the primary: a theme whose primary is a shade rather than a hue (near-black
+     in light mode) inverts it to near-white in dark mode, and the hero became a pale grey slab
+     on a black page. The band is a required role and is defined for both modes. h1/p colours
+     carry !important to beat a theme's global h1{}/p{} rules, which win by cascade order. */
+  .hc-hero { text-align: center; padding: 64px 20px 72px;
+             background: var(--theme-band, #f1f3f5);
+             border-block-end: 1px solid var(--hc-border);
+             color: var(--hc-text); }
+  .hc-hero h1 { margin: 0 0 10px; font-size: clamp(28px, 4vw, 40px); font-weight: 800;
+                letter-spacing: -0.02em; color: var(--hc-heading) !important; }
+  .hc-hero p { margin: 0 auto 26px; max-width: 560px; font-size: 17px;
+               color: var(--hc-muted) !important; }
+
+  /* Search */
+  .hc-search { position: relative; max-width: 620px; margin: 0 auto; }
+  .hc-search-field { display: flex; align-items: center; gap: 10px; background: var(--hc-surface);
+                     border: 1px solid var(--hc-border);
+                     border-radius: 999px; padding: 4px 6px 4px 18px;
+                     box-shadow: 0 12px 34px rgba(15, 23, 42, .10); }
+  .hc-search-field .bi { color: var(--hc-muted); font-size: 18px; }
+  .hc-search-input { flex: 1; border: 0; outline: 0; background: transparent; font-size: 16px;
+                     padding: 12px 0; color: var(--hc-text); }
+  .hc-search-btn { border: 0; background: var(--hc-accent); color: var(--hc-accent-fg);
+                   border-radius: 999px; padding: 11px 22px; font-weight: 600; cursor: pointer; font-size: 15px; }
+  .hc-search-btn:hover { filter: brightness(.94); }
+  /* instant-search dropdown */
+  .hc-suggest { position: absolute; left: 0; right: 0; top: calc(100% + 8px); z-index: 40;
+                background: var(--hc-surface); border: 1px solid var(--hc-border);
+                border-radius: 14px; box-shadow: 0 18px 44px rgba(15,23,42,.22);
+                overflow: hidden; text-align: left; display: none; }
+  .hc-suggest.is-open { display: block; }
+  .hc-suggest a { display: block; padding: 12px 18px; color: var(--hc-text);
+                  border-top: 1px solid var(--hc-border); }
+  .hc-suggest a:first-child { border-top: 0; }
+  .hc-suggest a:hover, .hc-suggest a.is-active { background: var(--theme-band, #f5f7fb); }
+  .hc-suggest .t { font-weight: 600; font-size: 14.5px; }
+  .hc-suggest .s { font-size: 13px; color: var(--hc-muted); margin-top: 2px;
+                   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hc-suggest .empty { padding: 14px 18px; color: var(--hc-muted); font-size: 14px; }
+
+  /* Body sections */
+  .hc-body { padding: 48px 0 72px; }
+  .hc-eyebrow { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+                color: var(--hc-muted); margin: 0 0 18px; }
+
+  /* Collection cards */
+  .hc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 18px; }
+  .hc-card { display: flex; gap: 16px; padding: 22px 22px; background: var(--hc-surface);
+             border: 1px solid var(--hc-border); border-radius: var(--hc-radius);
+             transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease; }
+  .hc-card:hover { transform: translateY(-2px); box-shadow: 0 12px 30px rgba(15,23,42,.10);
+                   border-color: color-mix(in srgb, var(--hc-accent) 40%, var(--hc-border)); }
+  .hc-chip { flex: none; width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center;
+             font-size: 22px; background: #eef1fb; color: var(--hc-accent);
+             background: color-mix(in srgb, var(--hc-accent) 12%, transparent); }
+  .hc-card h3 { margin: 2px 0 5px; font-size: 17px; font-weight: 700; color: var(--hc-heading); }
+  .hc-card p { margin: 0; font-size: 14px; color: var(--hc-muted); line-height: 1.5; }
+  .hc-card .hc-count { margin-top: 10px; font-size: 13px; font-weight: 600; color: var(--hc-accent); }
+
+  /* Article rows (lists) */
+  .hc-rows { background: var(--hc-surface); border: 1px solid var(--hc-border);
+             border-radius: var(--hc-radius); overflow: hidden; }
+  .hc-row { display: flex; align-items: center; justify-content: space-between; gap: 16px;
+            padding: 16px 20px; border-top: 1px solid var(--hc-border); }
+  .hc-row:first-child { border-top: 0; }
+  .hc-row:hover { background: color-mix(in srgb, var(--hc-accent) 5%, transparent); }
+  .hc-row .hc-row-main { min-width: 0; }
+  .hc-row h4 { margin: 0; font-size: 15.5px; font-weight: 600; color: var(--hc-heading); }
+  .hc-row p { margin: 3px 0 0; font-size: 13.5px; color: var(--hc-muted);
+              overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hc-row .bi-chevron-right { color: var(--hc-muted); flex: none; }
+
+  /* Breadcrumb */
+  .hc-crumb { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13.5px;
+              color: var(--hc-muted); margin-bottom: 22px; }
+  .hc-crumb a:hover { color: var(--hc-accent); }
+  .hc-crumb .sep { opacity: .5; }
+
+  /* Article body */
+  .hc-article h1 { font-size: clamp(26px, 3.4vw, 34px); font-weight: 800; letter-spacing: -0.02em;
+                   color: var(--hc-heading); margin: 0 0 10px; }
+  .hc-article .hc-lead { font-size: 17px; color: var(--hc-muted); margin: 0 0 26px; }
+  .hc-prose { font-size: 16px; line-height: 1.75; color: var(--hc-text); }
+  .hc-prose p { margin: 0 0 16px; }
+  .hc-prose h2 { font-size: 22px; margin: 30px 0 12px; color: var(--hc-heading); }
+  .hc-prose h3 { font-size: 18px; margin: 24px 0 10px; color: var(--hc-heading); }
+  .hc-prose ul, .hc-prose ol { margin: 0 0 16px; padding-inline-start: 22px; }
+  .hc-prose li > ul, .hc-prose li > ol { margin: 6px 0 0; }
+  .hc-prose li { margin: 6px 0; }
+  .hc-prose a { color: var(--hc-accent); text-decoration: underline; }
+  .hc-prose img { max-width: 100%; border-radius: 10px; }
+  .hc-prose code { background: color-mix(in srgb, var(--hc-accent) 10%, transparent);
+                   padding: 2px 6px; border-radius: 6px; font-size: .92em; }
+  .hc-prose strong { color: var(--hc-heading); font-weight: 650; }
+  /* Tables scroll inside themselves on a phone rather than widening the page. */
+  .hc-prose table { display: block; overflow-x: auto; width: 100%; margin: 0 0 20px;
+                    border-collapse: collapse; font-size: 15px; line-height: 1.55; }
+  .hc-prose th, .hc-prose td { padding: 10px 12px; text-align: start; vertical-align: top;
+                               border-bottom: 1px solid var(--hc-border); }
+  .hc-prose th { color: var(--hc-heading); font-weight: 650; white-space: nowrap;
+                 border-bottom-width: 2px; }
+  .hc-prose blockquote { margin: 0 0 16px; padding-block: 4px; padding-inline: 16px 0;
+                         color: var(--hc-muted); border-inline-start: 3px solid var(--hc-border); }
+  /* Callouts: tip / note / caution / danger, each tinted from one colour. */
+  .hc-callout { --hc-callout: var(--hc-accent); margin: 0 0 20px; padding: 14px 18px;
+                border-radius: 10px; border-inline-start: 4px solid var(--hc-callout);
+                background: color-mix(in srgb, var(--hc-callout) 8%, transparent); }
+  .hc-callout-tip { --hc-callout: #2f9e44; }
+  .hc-callout-caution { --hc-callout: #e8590c; }
+  .hc-callout-danger { --hc-callout: #e03131; }
+  .hc-callout > :last-child { margin-bottom: 0; }
+  .hc-prose .hc-callout-title { margin: 0 0 6px; font-weight: 650; color: var(--hc-heading); }
+
+  /* Helpful */
+  .hc-helpful { margin-top: 40px; padding: 22px 24px; background: var(--hc-surface);
+                border: 1px solid var(--hc-border); border-radius: var(--hc-radius);
+                display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .hc-helpful strong { font-size: 15px; color: var(--hc-heading); }
+  .hc-vote { display: flex; gap: 10px; }
+  .hc-vote button { border: 1px solid var(--hc-border); background: var(--hc-bg); color: var(--hc-text);
+                    border-radius: 999px; padding: 9px 18px; cursor: pointer; font-weight: 600; font-size: 14px;
+                    transition: border-color .15s, background .15s; }
+  .hc-vote button:hover { border-color: var(--hc-accent); color: var(--hc-accent); }
+  .hc-thanks { font-size: 15px; color: var(--hc-heading); font-weight: 600; }
+
+  /* Related / aside */
+  .hc-related { margin-top: 44px; }
+  .hc-related h3 { font-size: 15px; margin: 0 0 14px; color: var(--hc-heading); }
+
+  .hc-empty { text-align: center; padding: 60px 20px; color: var(--hc-muted); }
+  .hc-empty .bi { font-size: 40px; opacity: .4; display: block; margin-bottom: 12px; }
+
+  @media (max-width: 640px) {
+    .hc-hero { padding: 48px 16px 56px; }
+    .hc-search-btn span { display: none; }
+    .hc-search-btn { padding: 11px 14px; }
+  }
+</style>
+{% endmacro %}
+
+
+{% macro searchbar(query="", placeholder=None) %}
+<form class="hc-search" method="get" action="/help/search" role="search" data-help-search>
+  <div class="hc-search-field">
+    <i class="bi bi-search"></i>
+    <input class="hc-search-input" type="search" name="q" autocomplete="off"
+           placeholder="{{ placeholder or t('Search for answers…') }}" value="{{ query }}"
+           aria-label="{{ t('Search the help center') }}">
+    {#- Named on the button: on a phone the text span is display:none, which also removes it from the accessible name. -#}
+    <button class="hc-search-btn" type="submit" aria-label="{{ t('Search') }}"><span>{{ t('Search') }}</span></button>
+  </div>
+  <div class="hc-suggest" data-help-suggest role="listbox"></div>
+</form>
+{% endmacro %}
+
+
+{% macro breadcrumb(trail) %}
+{# trail: list of {name, url} — the last entry is rendered as the current (no link) #}
+<nav class="hc-crumb" aria-label="Breadcrumb">
+  {% for item in trail %}
+    {% if not loop.last and item.url %}
+      <a href="{{ item.url }}">{{ item.name }}</a>
+      <span class="sep">/</span>
+    {% else %}
+      <span aria-current="page">{{ item.name }}</span>
+    {% endif %}
+  {% endfor %}
+</nav>
+{% endmacro %}
+
+
+{% macro article_row(a) %}
+<a class="hc-row" href="{{ a.url }}">
+  <div class="hc-row-main">
+    <h4>{{ a.title }}</h4>
+    {% if a.summary %}<p>{{ a.summary }}</p>{% endif %}
+  </div>
+  <i class="bi bi-chevron-right"></i>
+</a>
+{% endmacro %}
+
+
+{% macro scripts() %}
+<script>
+(function () {
+  function debounce(fn, ms) { var t; return function () { var a = arguments, c = this;
+    clearTimeout(t); t = setTimeout(function () { fn.apply(c, a); }, ms); }; }
+
+  document.querySelectorAll('[data-help-search]').forEach(function (form) {
+    var input = form.querySelector('.hc-search-input');
+    var box = form.querySelector('[data-help-suggest]');
+    if (!input || !box) return;
+
+    function close() { box.classList.remove('is-open'); box.innerHTML = ''; }
+
+    var run = debounce(function () {
+      var q = input.value.trim();
+      if (q.length < 2) { close(); return; }
+      // Public suggest route via the framework request primitive (credentials
+      // omitted — public route). Returns the parsed JSON list directly.
+      window.fullfinity.api.request('/help/suggest?q=' + encodeURIComponent(q), { credentials: 'omit' })
+        .then(function (items) {
+          if (input.value.trim().length < 2) { close(); return; }
+          if (!items || !items.length) {
+            box.innerHTML = '<div class="empty">No matching articles — press Enter to search.</div>';
+          } else {
+            box.innerHTML = items.map(function (it) {
+              var s = it.summary ? '<div class="s"></div>' : '';
+              var a = document.createElement('a');
+              a.href = it.url;
+              a.innerHTML = '<div class="t"></div>' + s;
+              a.querySelector('.t').textContent = it.title;
+              if (it.summary) a.querySelector('.s').textContent = it.summary;
+              return a.outerHTML;
+            }).join('');
+          }
+          box.classList.add('is-open');
+        })
+        .catch(close);
+    }, 180);
+
+    input.addEventListener('input', run);
+    input.addEventListener('focus', function () { if (box.innerHTML) box.classList.add('is-open'); });
+    document.addEventListener('click', function (e) { if (!form.contains(e.target)) close(); });
+    input.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+  });
+})();
+</script>
+{% endmacro %}

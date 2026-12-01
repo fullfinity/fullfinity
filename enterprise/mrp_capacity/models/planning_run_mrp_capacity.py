@@ -1,7 +1,8 @@
+# Copyright (C) 2026 Fullfinity Inc. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 from datetime import date, timedelta
 
 from fullfinity.engine.base import *
-from fullfinity.engine.middleware import get_param
 
 from ._capacity import available_minutes
 
@@ -14,17 +15,14 @@ class PlanningRunMrpCapacity(Model):
 
     Overrides the base ``before_confirm`` no-op to warn — never block — when the
     manufactured orders about to be confirmed would push a work center past its
-    available capacity over the lookahead window. Inert unless the feature gate is
-    on, and additive: a non-manufacturing plan, or one with no BOM operations,
-    produces no warnings, so the confirm behaves exactly as before."""
+    available capacity over the lookahead window. Additive: a non-manufacturing
+    plan, or one with no BOM operations, produces no warnings, so the confirm
+    behaves exactly as before when this module isn't installed."""
 
     __inherit__ = "PlanningRun"
 
     async def before_confirm(self, lines):
         warnings = list(await super().before_confirm(lines))
-
-        if (await get_param("mrp_use_capacity_planning")) != "true":
-            return warnings
 
         # Aggregate the operation minutes the manufactured lines would add, per work center.
         Bom = get_model("Bom")
@@ -33,7 +31,7 @@ class PlanningRunMrpCapacity(Model):
         for line in lines or []:
             if line.suggested_action != "Manufacture":
                 continue
-            qty = line.suggested_qty or 0
+            qty = line.suggested_qty
             if qty <= 0:
                 continue
             await line.fetch_related("product_variant", "product_variant__product")
@@ -41,8 +39,17 @@ class PlanningRunMrpCapacity(Model):
             product = variant.product if variant else None
             if not product:
                 continue
-            bom = await Bom.find_bom(product=product, product_variant=variant, type="Normal")
+            # Normal only, deliberately — not `find_production_bom`. This measures load on
+            # OUR work centers, and a subcontracted order runs none of its operations here
+            # (confirm creates no work orders for it), so folding its BoM in would book
+            # capacity against a vendor's labour.
+            bom = await Bom.find_bom(product=product, product_variant=variant)
             if not bom:
+                continue
+            # Skip subcontracted bills: this measures load on OUR work centers, and a
+            # vendor-built order runs none of its operations here (confirm creates no work
+            # orders for it), so folding it in would book capacity against a vendor's labour.
+            if bom.subcontractor_id:
                 continue
             await bom.fetch_related("operations")
             bom_qty = bom.quantity or 1.0
@@ -53,7 +60,7 @@ class PlanningRunMrpCapacity(Model):
                 if not wc:
                     continue
                 efficiency = (wc.time_efficiency or 100.0) / 100.0
-                minutes = (op.setup_time or 0) + (op.duration_per_unit or 0) * ratio + (op.cleanup_time or 0)
+                minutes = op.setup_time + op.duration_per_unit * ratio + op.cleanup_time
                 if efficiency:
                     minutes = minutes / efficiency
                 added_minutes[wc.id] = added_minutes.get(wc.id, 0) + minutes
@@ -75,9 +82,19 @@ class PlanningRunMrpCapacity(Model):
             if minutes > remaining:
                 over = minutes - remaining
                 warnings.append(
-                    f"Work center '{wc_names[wc_id]}' would be overloaded: needs "
-                    f"{round(minutes)} min but only {round(remaining)} min are available over "
-                    f"the next {_ROUGH_CUT_WINDOW_DAYS} days (over by {round(over)} min)."
+                    t_plural(
+                        "Work center '{work_center}' would be overloaded: needs {needed} min but "
+                        "only {available} min are available over the next {count} day "
+                        "(over by {over} min).",
+                        "Work center '{work_center}' would be overloaded: needs {needed} min but "
+                        "only {available} min are available over the next {count} days "
+                        "(over by {over} min).",
+                        count=_ROUGH_CUT_WINDOW_DAYS,
+                        work_center=wc_names[wc_id],
+                        needed=round(minutes),
+                        available=round(remaining),
+                        over=round(over),
+                    )
                 )
 
         return warnings

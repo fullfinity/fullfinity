@@ -1,5 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 from fullfinity.engine.context import env_ctx
+from fullfinity.modules.core.models._client_actions import app_reload
 
 
 class ThemeActivateWizard(Model):
@@ -57,7 +59,6 @@ class ThemeActivateWizard(Model):
                 raise UserError("Website not found.")
         else:
             website = self.website
-        website_id = website.id
         # Get the theme
         if isinstance(self.theme, int):
             WebsiteTheme = get_model("WebsiteTheme")
@@ -67,17 +68,15 @@ class ThemeActivateWizard(Model):
         else:
             theme = self.theme
 
-        # Install the theme module if not already installed
-        await theme.fetch_related("theme_module")
-        if theme.theme_module and theme.theme_module.state != "Installed":
-            await theme.theme_module.immediate_install()
-        Website = get_model("Website")
-        website = await Website.filter(id=website_id).first()
-        # Switch the theme on the website
-        website.theme = theme
-        await website.save()
+        installed_module = await website._adopt_theme(theme)
+        notice = t("{theme} activated on {website}", theme=theme.name, website=website.name)
+        # Activating a theme that wasn't installed yet ran a module install, which changes
+        # the views and menus this client is holding — closing the wizard and refetching
+        # the list behind it isn't enough, the client has to boot again.
+        if installed_module:
+            return app_reload(notice)
         return {
             "type": "close",
             "reload": True,
-            "notify": f"{theme.name} activated on {website.name}",
+            "notify": notice,
         }

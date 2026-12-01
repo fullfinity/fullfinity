@@ -1,8 +1,10 @@
 name: Twilio Messaging
 identifier: messaging_twilio
 version: '1.0'
+requires_engine: 1
 category: module_category_integrations
-integration_category: Messaging
+integration_category: Communication
+provides: [messaging]
 description: Send SMS and WhatsApp via Twilio (bring your own Twilio account)
 dependencies:
 - messaging
@@ -10,3 +12,21 @@ icon: MessageSquare
 image: /static/img/twilio_logo.png
 static_paths:
 - img
+publisher: 'Fullfinity, Inc.'
+integration_release:
+  status: Ready
+  verified_on: '2026-11-23'
+  api: Twilio Programmable Messaging REST API 2010-04-01 (Messages) + Content API v1 (WhatsApp templates)
+  docs: https://www.twilio.com/docs/messaging/api/message-resource
+  inbound: [Signed webhook]
+  tests:
+    happy_path:
+    - tests/test_twilio_provider.py::TestTwilioSend::test_send_sms_posts_to_messages_api
+    - tests/test_twilio_provider.py::TestTwilioSend::test_whatsapp_template_sends_content_sid
+    inbound_verification:
+    - tests/test_twilio_provider.py::TestTwilioWebhookSignature::test_tampered_signature_rejected
+    - tests/test_twilio_provider.py::TestTwilioWebhookSignature::test_body_changed_after_signing_rejected
+    - tests/test_twilio_provider.py::TestTwilioWebhookSignature::test_missing_signature_rejected
+    failure_modes:
+    - tests/test_twilio_provider.py::TestTwilioSend::test_rejected_number_is_a_readable_failure
+    - tests/test_twilio_provider.py::TestTwilioSend::test_timeout_is_a_failure_not_a_crash

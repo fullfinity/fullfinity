@@ -75,21 +75,88 @@
   name: Urgent
   apply_once: true
 
+# ── Salespeople ──
+# Reps populate the sales teams below so the pipeline shows real owners and the
+# round-robin auto-assignment has members to distribute new leads to.
+
+# Named Casey Ward, not after the identifier: "Alex Morgan" is the help screenshots' own
+# administrator, and two staff of one name read as a duplicate in every members list. The
+# identifier stays — it is the record's key in databases that already hold it.
+- data_type: User
+  identifier: demo_rep_alex_morgan
+  name: Casey Ward
+  email: casey.ward@demo.sales
+  groups:
+  - - set
+    - - sales_user_group
+  apply_once: true
+
+- data_type: User
+  identifier: demo_rep_jordan_lee
+  name: Jordan Lee
+  email: jordan.lee@demo.sales
+  groups:
+  - - set
+    - - sales_user_group
+  apply_once: true
+
+- data_type: User
+  identifier: demo_rep_sam_rivera
+  name: Sam Rivera
+  email: sam.rivera@demo.sales
+  groups:
+  - - set
+    - - sales_user_group
+  apply_once: true
+
+- data_type: User
+  identifier: demo_rep_taylor_kim
+  name: Taylor Kim
+  email: taylor.kim@demo.sales
+  groups:
+  - - set
+    - - sales_user_group
+  apply_once: true
+
+- data_type: User
+  identifier: demo_rep_casey_flynn
+  name: Casey Flynn
+  email: casey.flynn@demo.sales
+  groups:
+  - - set
+    - - sales_user_group
+  apply_once: true
+
+- data_type: User
+  identifier: demo_rep_priya_nair
+  name: Priya Nair
+  email: priya.nair@demo.sales
+  groups:
+  - - set
+    - - sales_user_group
+  apply_once: true
+
 # ── Sales Teams ──
 
 - data_type: SalesTeam
   identifier: demo_team_north
   name: North America Sales
+  team_leader: demo_rep_alex_morgan
+  members: [[set, [demo_rep_alex_morgan, demo_rep_jordan_lee]]]
   apply_once: true
 
 - data_type: SalesTeam
   identifier: demo_team_enterprise
   name: Enterprise Accounts
+  team_leader: demo_rep_sam_rivera
+  members: [[set, [demo_rep_sam_rivera, demo_rep_taylor_kim]]]
   apply_once: true
 
 - data_type: SalesTeam
   identifier: demo_team_international
   name: International Sales
+  team_leader: demo_rep_casey_flynn
+  members: [[set, [demo_rep_casey_flynn, demo_rep_priya_nair]]]
   apply_once: true
 
 # ══════════════════════════════════════════════════════════════════════
@@ -102,6 +169,7 @@
   type: Opportunity
   stage: crm_stage_new
   contact: demo_customer_summit_works
+  contact_type: Existing Customer
   contact_name: Summit Works
   email_from: contact@summit-works.com
   phone: "+1 (510) 555-0103"
@@ -109,6 +177,7 @@
   probability: 20
   opportunity_amount: 4800
   team: demo_team_north
+  user: demo_rep_alex_morgan
   source: demo_source_trade_show
   campaign: demo_campaign_summer
   description: "Summit Works interested in recurring quarterly office supply orders."
@@ -120,6 +189,7 @@
   type: Opportunity
   stage: crm_stage_new
   contact: demo_customer_greenleaf_organics
+  contact_type: Existing Customer
   contact_name: Greenleaf Organics Pty Ltd
   email_from: priya@greenleaf-organics.com.au
   phone: "+61 2 9876 5440"
@@ -127,9 +197,10 @@
   probability: 15
   opportunity_amount: 22000
   team: demo_team_international
+  user: demo_rep_casey_flynn
   source: demo_source_email_campaign
   campaign: demo_campaign_partner_program
-  tags: [demo_tag_international, demo_tag_recurring]
+  tags: [[set, [demo_tag_international, demo_tag_recurring]]]
   description: "Greenleaf needs sustainable packaging materials for their entire product line. Looking for FSC-certified options."
   apply_once: true
 
@@ -139,6 +210,7 @@
   type: Opportunity
   stage: crm_stage_new
   contact: demo_individual_james_whitfield
+  contact_type: Existing Customer
   contact_name: James Whitfield
   email_from: james.whitfield@outlook.com
   phone: "+1 (312) 555-0450"
@@ -146,10 +218,16 @@
   probability: 10
   opportunity_amount: 3200
   team: demo_team_north
+  user: demo_rep_jordan_lee
   source: demo_source_website
   description: "Independent architect looking for a premium standing desk, monitor arm, and ergonomic chair setup."
   apply_once: true
 
+# A FEW cards carry a cover colour, not all of them. The band exists so a wall of cards
+# can be scanned by colour before anything on them is read — which only works while most
+# cards have none. Colouring every demo lead would demonstrate the feature by destroying
+# the thing it is for. Three meanings, used consistently: red = big and in the balance,
+# blue = chase this week, green = nearly signed.
 - data_type: CrmLead
   identifier: demo_opp_redstone_warehouse
   name: Warehouse Shelving System
@@ -162,10 +240,13 @@
   probability: 10
   opportunity_amount: 67000
   team: demo_team_north
+  user: demo_rep_alex_morgan
   source: demo_source_cold_call
   city: Dallas
   description: "New warehouse facility needs complete industrial shelving. 5000 sq ft of storage space to outfit."
-  tags: [demo_tag_high_value]
+  tags: [[set, [demo_tag_high_value]]]
+  # Chase this week
+  cover_color: "#228be6"
   apply_once: true
 
 # ══════════════════════════════════════════════════════════════════════
@@ -178,6 +259,7 @@
   type: Opportunity
   stage: crm_stage_qualified
   contact: demo_customer_northwind_traders
+  contact_type: Existing Customer
   contact_name: Northwind Traders
   email_from: ava@northwind-traders.com
   phone: "+1 (415) 555-0112"
@@ -185,6 +267,7 @@
   probability: 40
   opportunity_amount: 28500
   team: demo_team_enterprise
+  user: demo_rep_sam_rivera
   source: demo_source_referral
   description: "Northwind looking to replace all ultrabooks and displays for their 30-person team."
   apply_once: true
@@ -195,6 +278,7 @@
   type: Opportunity
   stage: crm_stage_qualified
   contact: demo_customer_aurora_consulting
+  contact_type: Existing Customer
   contact_name: Aurora Consulting Group
   email_from: s.laurent@aurora-consulting.co.uk
   phone: "+44 20 7946 1023"
@@ -202,10 +286,13 @@
   probability: 35
   opportunity_amount: 52000
   team: demo_team_international
+  user: demo_rep_priya_nair
   source: demo_source_linkedin
   campaign: demo_campaign_q1_enterprise
-  tags: [demo_tag_high_value, demo_tag_international]
+  tags: [[set, [demo_tag_high_value, demo_tag_international]]]
   description: "Aurora opening a second floor. Needs 40 workstations, meeting room furniture, and AV equipment."
+  # Chase this week
+  cover_color: "#228be6"
   apply_once: true
 
 - data_type: CrmLead
@@ -214,6 +301,7 @@
   type: Opportunity
   stage: crm_stage_qualified
   contact: demo_customer_nova_tech
+  contact_type: Existing Customer
   contact_name: NovaTech Solutions GmbH
   email_from: info@novatech-solutions.de
   phone: "+49 89 2180 6700"
@@ -221,8 +309,9 @@
   probability: 30
   opportunity_amount: 38000
   team: demo_team_international
+  user: demo_rep_casey_flynn
   source: demo_source_trade_show
-  tags: [demo_tag_recurring, demo_tag_international]
+  tags: [[set, [demo_tag_recurring, demo_tag_international]]]
   description: "NovaTech wants an annual framework agreement for keyboards, mice, headsets, and docking stations."
   apply_once: true
 
@@ -232,6 +321,7 @@
   type: Opportunity
   stage: crm_stage_qualified
   contact: demo_individual_maria_santos
+  contact_type: Existing Customer
   contact_name: Maria Santos
   email_from: maria.santos@gmail.com
   phone: "+55 11 98765 4321"
@@ -239,8 +329,9 @@
   probability: 25
   opportunity_amount: 7500
   team: demo_team_international
+  user: demo_rep_priya_nair
   source: demo_source_referral
-  tags: [demo_tag_international]
+  tags: [[set, [demo_tag_international]]]
   description: "Freelance designer upgrading studio. Needs a calibrated display, drawing tablet, and sit-stand desk."
   apply_once: true
 
@@ -256,21 +347,23 @@
   probability: 35
   opportunity_amount: 19500
   team: demo_team_north
+  user: demo_rep_jordan_lee
   source: demo_source_cold_call
   city: Boston
   description: "Medical clinic refreshing waiting room and 12 exam rooms. Needs easy-clean surfaces and ergonomic seating."
   apply_once: true
 
 # ══════════════════════════════════════════════════════════════════════
-# OPPORTUNITIES - Proposition Stage
+# OPPORTUNITIES - Proposal Stage
 # ══════════════════════════════════════════════════════════════════════
 
 - data_type: CrmLead
   identifier: demo_opp_pinnacle_furniture
   name: Office Furniture Package
   type: Opportunity
-  stage: crm_stage_proposition
+  stage: crm_stage_proposal
   contact: demo_customer_pinnacle_design
+  contact_type: Existing Customer
   contact_name: Pinnacle Design Co
   email_from: liam@pinnacle-design.com
   phone: "+1 (650) 555-0111"
@@ -278,6 +371,7 @@
   probability: 60
   opportunity_amount: 15000
   team: demo_team_north
+  user: demo_rep_alex_morgan
   source: demo_source_website
   description: "Pinnacle needs 20 standing desks and 20 ergo chairs for their new office wing."
   apply_once: true
@@ -286,8 +380,9 @@
   identifier: demo_opp_oasis_luxury_project
   name: Luxury Showroom Fit-Out
   type: Opportunity
-  stage: crm_stage_proposition
+  stage: crm_stage_proposal
   contact: demo_customer_oasis_interiors
+  contact_type: Existing Customer
   contact_name: Oasis Interiors LLC
   email_from: c.rivera@oasis-interiors.ae
   phone: "+971 4 388 7120"
@@ -295,37 +390,45 @@
   probability: 65
   opportunity_amount: 89000
   team: demo_team_international
+  user: demo_rep_casey_flynn
   source: demo_source_referral
   campaign: demo_campaign_q1_enterprise
-  tags: [demo_tag_high_value, demo_tag_international, demo_tag_urgent]
+  tags: [[set, [demo_tag_high_value, demo_tag_international, demo_tag_urgent]]]
   description: "High-end showroom fit-out in Dubai Design District. Premium furniture, lighting, and custom display units."
+  # Biggest deal on the board, and stalling
+  cover_color: "#fa5252"
   apply_once: true
 
 - data_type: CrmLead
   identifier: demo_opp_tanaka_display_rollout
   name: Retail Display Rollout
   type: Opportunity
-  stage: crm_stage_proposition
+  stage: crm_stage_negotiation
   contact: demo_customer_tanaka_electronics
+  contact_type: Existing Customer
   contact_name: Tanaka Electronics Ltd
   email_from: k.mori@tanaka-elec.co.jp
   phone: "+81 3 6205 4810"
   priority: High
-  probability: 70
+  probability: 82
   opportunity_amount: 64000
   team: demo_team_enterprise
+  user: demo_rep_taylor_kim
   source: demo_source_trade_show
   campaign: demo_campaign_partner_program
-  tags: [demo_tag_high_value, demo_tag_international]
+  tags: [[set, [demo_tag_high_value, demo_tag_international]]]
   description: "Tanaka rolling out new point-of-sale display units across 8 retail locations in Japan."
+  # In the balance
+  cover_color: "#fa5252"
   apply_once: true
 
 - data_type: CrmLead
   identifier: demo_opp_chen_it_consulting
   name: IT Consulting Lab Setup
   type: Opportunity
-  stage: crm_stage_proposition
+  stage: crm_stage_proposal
   contact: demo_individual_oliver_chen
+  contact_type: Existing Customer
   contact_name: Oliver Chen
   email_from: oliver.chen@protonmail.com
   phone: "+65 9123 4567"
@@ -333,8 +436,9 @@
   probability: 55
   opportunity_amount: 12500
   team: demo_team_international
+  user: demo_rep_priya_nair
   source: demo_source_linkedin
-  tags: [demo_tag_international]
+  tags: [[set, [demo_tag_international]]]
   description: "Setting up a client demo lab in Singapore. Needs networking gear, laptops, and presentation equipment."
   apply_once: true
 
@@ -342,18 +446,21 @@
   identifier: demo_opp_crestwood_school_furniture
   name: School Classroom Furniture
   type: Opportunity
-  stage: crm_stage_proposition
+  stage: crm_stage_negotiation
   contact_name: Crestwood Academy
   email_from: facilities@crestwood-academy.example.com
   phone: "+1 (503) 555-0345"
   priority: Medium
-  probability: 75
+  probability: 88
   opportunity_amount: 31000
   team: demo_team_north
+  user: demo_rep_jordan_lee
   source: demo_source_email_campaign
   city: Portland
-  tags: [demo_tag_urgent]
+  tags: [[set, [demo_tag_urgent]]]
   description: "Private school replacing furniture in 15 classrooms before the fall semester. Budget approved."
+  # Nearly signed
+  cover_color: "#40c057"
   apply_once: true
 
 # ══════════════════════════════════════════════════════════════════════
@@ -366,6 +473,7 @@
   type: Opportunity
   stage: crm_stage_won
   contact: demo_customer_clearview_studio
+  contact_type: Existing Customer
   contact_name: Clearview Studio
   email_from: hello@clearview-studio.com
   phone: "+1 (408) 555-0104"
@@ -373,6 +481,7 @@
   probability: 100
   opportunity_amount: 9200
   team: demo_team_north
+  user: demo_rep_alex_morgan
   source: demo_source_referral
   description: "Clearview Studio ordered display furniture and tech for their new showroom."
   apply_once: true
@@ -383,6 +492,7 @@
   type: Opportunity
   stage: crm_stage_won
   contact: demo_customer_northwind_traders
+  contact_type: Existing Customer
   contact_name: Northwind Traders
   email_from: ava@northwind-traders.com
   phone: "+1 (415) 555-0112"
@@ -390,8 +500,9 @@
   probability: 100
   opportunity_amount: 42000
   team: demo_team_enterprise
+  user: demo_rep_sam_rivera
   source: demo_source_referral
-  tags: [demo_tag_high_value]
+  tags: [[set, [demo_tag_high_value]]]
   description: "30 new laptops with docking stations for the entire trading floor. Delivered and invoiced."
   apply_once: true
 
@@ -401,6 +512,7 @@
   type: Opportunity
   stage: crm_stage_won
   contact: demo_customer_summit_works
+  contact_type: Existing Customer
   contact_name: Summit Works
   email_from: daniel@summit-works.com
   phone: "+1 (510) 555-0130"
@@ -408,6 +520,7 @@
   probability: 100
   opportunity_amount: 6400
   team: demo_team_north
+  user: demo_rep_jordan_lee
   source: demo_source_website
   description: "Summit replaced 8 traditional desks with motorized sit-stand desks. Project completed."
   apply_once: true
@@ -418,6 +531,7 @@
   type: Opportunity
   stage: crm_stage_won
   contact: demo_customer_aurora_consulting
+  contact_type: Existing Customer
   contact_name: Aurora Consulting Group
   email_from: s.laurent@aurora-consulting.co.uk
   phone: "+44 20 7946 1023"
@@ -425,8 +539,9 @@
   probability: 100
   opportunity_amount: 18500
   team: demo_team_international
+  user: demo_rep_casey_flynn
   source: demo_source_linkedin
-  tags: [demo_tag_international]
+  tags: [[set, [demo_tag_international]]]
   description: "Videoconferencing setup for 2 board rooms - 75-inch displays, cameras, and sound systems. Installed."
   apply_once: true
 
@@ -440,6 +555,7 @@
   type: Opportunity
   stage: crm_stage_lost
   contact: demo_customer_pinnacle_design
+  contact_type: Existing Customer
   contact_name: Pinnacle Design Co
   email_from: liam@pinnacle-design.com
   phone: "+1 (650) 555-0111"
@@ -447,6 +563,7 @@
   probability: 0
   opportunity_amount: 11000
   team: demo_team_north
+  user: demo_rep_alex_morgan
   source: demo_source_website
   lost_reason: lost_reason_competitor
   description: "Pinnacle chose a local vendor for their lobby renovation. Price was similar but faster delivery."
@@ -464,10 +581,11 @@
   probability: 0
   opportunity_amount: 55000
   team: demo_team_north
+  user: demo_rep_jordan_lee
   source: demo_source_cold_call
   lost_reason: lost_reason_no_budget
-  tags: [demo_tag_high_value]
-  description: "Atlas had budget frozen mid-quarter. Deal was at proposition stage when they pulled out."
+  tags: [[set, [demo_tag_high_value]]]
+  description: "Atlas had budget frozen mid-quarter. Deal was at proposal stage when they pulled out."
   apply_once: true
 
 - data_type: CrmLead
@@ -476,6 +594,7 @@
   type: Opportunity
   stage: crm_stage_lost
   contact: demo_customer_tanaka_electronics
+  contact_type: Existing Customer
   contact_name: Tanaka Electronics Ltd
   email_from: k.mori@tanaka-elec.co.jp
   phone: "+81 3 6205 4810"
@@ -483,9 +602,10 @@
   probability: 0
   opportunity_amount: 28000
   team: demo_team_enterprise
+  user: demo_rep_taylor_kim
   source: demo_source_trade_show
   lost_reason: lost_reason_missing_features
-  tags: [demo_tag_international]
+  tags: [[set, [demo_tag_international]]]
   description: "Tanaka needed kiosk hardware with specific Japanese POS integration we could not support."
   apply_once: true
 
@@ -505,10 +625,11 @@
   probability: 10
   opportunity_amount: 45000
   team: demo_team_enterprise
+  user: demo_rep_sam_rivera
   source: demo_source_website
   campaign: demo_campaign_product_launch
   city: San Jose
-  tags: [demo_tag_high_value]
+  tags: [[set, [demo_tag_high_value]]]
   description: "Startup with 50 employees needs complete office setup - furniture, electronics, and supplies."
   apply_once: true
 
@@ -528,6 +649,21 @@
   description: "Small co-working space looking for ergonomic furniture for 15 desks."
   apply_once: true
 
+# A vague web enquiry taken straight into the pipeline — an email address and nothing else,
+# no budget, no phone. Scores low enough on data and readiness to land in the lowest band
+# (Fresh), as such enquiries do.
+- data_type: CrmLead
+  identifier: demo_lead_web_enquiry
+  name: Question about chair availability
+  type: Opportunity
+  stage: crm_stage_new
+  email_from: j.okafor@example.com
+  priority: Very Low
+  probability: 5
+  source: demo_source_website
+  description: "Asked through the contact form whether the mesh office chairs are in stock."
+  apply_once: true
+
 - data_type: CrmLead
   identifier: demo_lead_law_firm
   name: Law Firm Office Remodel
@@ -540,10 +676,11 @@
   probability: 15
   opportunity_amount: 72000
   team: demo_team_enterprise
+  user: demo_rep_taylor_kim
   source: demo_source_linkedin
   campaign: demo_campaign_q1_enterprise
   city: New York
-  tags: [demo_tag_high_value, demo_tag_urgent]
+  tags: [[set, [demo_tag_high_value, demo_tag_urgent]]]
   description: "Mid-size law firm relocating to new Midtown office. 25 private offices and 3 conference rooms."
   apply_once: true
 
@@ -592,6 +729,7 @@
   probability: 5
   opportunity_amount: 14000
   team: demo_team_north
+  user: demo_rep_alex_morgan
   source: demo_source_cold_call
   city: Austin
   description: "Tech company building an employee wellness center. Inquiring about office gym furniture and storage."

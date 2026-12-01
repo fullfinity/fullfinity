@@ -1,0 +1,33 @@
+name: FedEx
+identifier: shipping_fedex
+version: '1.0'
+requires_engine: 1
+category: module_category_integrations
+integration_category: Shipping
+provides: [shipping]
+description: Ship with FedEx — live rates, labels, tracking, and address validation via the FedEx REST API.
+dependencies:
+- shipping_carrier
+icon: Truck
+image: /static/img/fedex_logo.png
+static_paths:
+- img
+publisher: 'Fullfinity, Inc.'
+integration_release:
+  status: Ready
+  verified_on: '2026-11-23'
+  api: FedEx REST APIs — OAuth client-credentials /oauth/token, Rate v1, Ship v1, Track v1, Address Validation v1
+  docs: https://developer.fedex.com/api/en-us/catalog.html
+  inbound: [Polled]
+  tests:
+    happy_path:
+    - tests/test_fedex_against_mock.py::FedexAgainstMockTest::test_a_label_round_trip
+    - tests/test_fedex_against_mock.py::FedexAgainstMockTest::test_rates_quote_the_account_rate
+    - tests/test_fedex_against_mock.py::FedexAgainstMockTest::test_a_multi_box_shipment_gets_every_label
+    - tests/test_fedex_against_mock.py::FedexAgainstMockTest::test_tracking_round_trip
+    - tests/test_fedex_against_mock.py::FedexAgainstMockTest::test_an_international_label_carries_its_declaration
+    failure_modes:
+    - tests/test_fedex_against_mock.py::FedexAgainstMockTest::test_a_refused_shipment_reads_as_a_message
+    - tests/test_fedex_against_mock.py::FedexAgainstMockTest::test_wrong_credentials_are_named
+    - tests/test_fedex_against_mock.py::FedexAgainstMockTest::test_an_unknown_tracking_number_is_a_message
+    - tests/test_fedex_against_mock.py::FedexAgainstMockTest::test_a_line_without_origin_is_refused_by_name

@@ -1,0 +1,32 @@
+- data_type: PaperFormat
+  name: Letter Check Stock
+  identifier: paper_letter_check
+  paper_size: Letter
+  orientation: Portrait
+  margin_top: 0.0
+  margin_bottom: 0.0
+  margin_left: 0.0
+  margin_right: 0.0
+  header_spacing: 0.0
+  footer_spacing: 0.0
+  footer_height: 0.0
+  apply_once: true
+- data_type: ReportTemplate
+  identifier: check_template
+  name: Check
+  content: check.jinja
+  template_type: Report
+- data_type: ReportAction
+  identifier: check_print
+  name: Check
+  model: Payment
+  template: check_template
+  # The check IS the page: full-bleed on pre-printed stock, no company letterhead.
+  layout_template: layout_standalone
+  paper_format: paper_letter_check
+  report_type: PDF
+  filename_pattern: "Check {{ check_number }}"
+  data_method: check_print_data
+  # Reprinting the same number is for a sheet that never came out of the printer; a check
+  # that did is voided and printed again under the next number (Print Checks).
+  visible: Q(issued_check__state='Issued')

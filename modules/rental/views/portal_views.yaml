@@ -1,0 +1,288 @@
+# Rental Portal Views
+# PortalList and PortalDetail views for the customer portal
+
+# Portal List View for Rental Orders
+- data_type: UiView
+  name: rental_order_portal_list
+  identifier: rental_order_portal_list
+  type: PortalList
+  model: RentalOrder
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+        label: Number
+        fw: 600
+    - type: field
+      name: rental_start
+      properties:
+        widget: Date
+        label: From
+    - type: field
+      name: rental_end
+      properties:
+        widget: Date
+        label: Until
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        label: Status
+        colors:
+          Quote: gray
+          Sent: blue
+          Confirmed: green
+          Picked Up: orange
+          Returned: teal
+          Done: teal
+          Cancelled: red
+    - type: field
+      name: total
+      properties:
+        widget: Monetary
+        label: Total
+        fw: 600
+
+# Portal Detail View for Rental Orders
+- data_type: UiView
+  name: rental_order_portal_detail
+  identifier: rental_order_portal_detail
+  type: PortalDetail
+  model: RentalOrder
+  arch:
+  # Info panel fields — rendered in the document header (amount beside the actions,
+  # everything else as the meta line beneath the title).
+  - type: field
+    name: user
+    properties:
+      display_mode: info_panel
+      label: Your Contact
+  - type: field
+    name: total
+    properties:
+      display_mode: info_panel
+      label: Total Amount
+      widget: Monetary
+  # Actions — rendered in the document header, primary first.
+  - type: actionButton
+    anchor: button
+    properties:
+      label: Download PDF
+      icon: bi-download
+      report: rental_order_print
+
+  # Document Header
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: Text
+          size: xl
+          fw: 700
+          nolabel: true
+    - type: column
+      span: 4
+      properties:
+        style: "text-align: right;"
+      content:
+      - type: field
+        name: state
+        properties:
+          widget: Badge
+          nolabel: true
+          colors:
+            Quote: gray
+            Sent: blue
+            Confirmed: green
+            Picked Up: orange
+            Returned: teal
+            Done: teal
+            Cancelled: red
+
+  # The rental window. First card on the page on purpose: for a rental, "when do I have to
+  # bring it back" is the question the customer opens the portal to answer.
+  - type: card
+    title: Rental Period
+    icon: bi-calendar-range
+    content:
+    - type: row
+      content:
+      - type: column
+        span: 3
+        content:
+        - type: field
+          name: rental_start
+          properties:
+            widget: DateTime
+            label: Rental Start
+      - type: column
+        span: 3
+        content:
+        - type: field
+          name: rental_end
+          properties:
+            widget: DateTime
+            label: Due Back
+      - type: column
+        span: 3
+        content:
+        - type: field
+          name: picked_up_at
+          properties:
+            widget: DateTime
+            label: Picked Up
+      - type: column
+        span: 3
+        content:
+        - type: field
+          name: returned_at
+          properties:
+            widget: DateTime
+            label: Returned
+
+  # Meta Information
+  - type: card
+    title: Rental Details
+    icon: bi-info-circle
+    content:
+    - type: row
+      content:
+      - type: column
+        span: 3
+        content:
+        - type: field
+          name: date
+          properties:
+            widget: Date
+            label: Order Date
+      - type: column
+        span: 3
+        content:
+        - type: field
+          name: duration_display
+          properties:
+            widget: Text
+            label: Duration
+      - type: column
+        span: 3
+        content:
+        - type: field
+          name: payment_terms
+          properties:
+            widget: Text
+            label: Payment Terms
+      - type: column
+        span: 3
+        content:
+        - type: field
+          name: deposit_total
+          properties:
+            widget: Monetary
+            label: Refundable Deposit
+
+  # Addresses
+  - type: card
+    title: Addresses
+    icon: bi-geo-alt
+    content:
+    - type: row
+      content:
+      - type: column
+        span: 6
+        content:
+        - type: field
+          name: invoice_address
+          properties:
+            widget: Text
+            label: Invoice Address
+            fw: 600
+      - type: column
+        span: 6
+        content:
+        - type: field
+          name: delivery_address
+          properties:
+            widget: Text
+            label: Delivery Address
+            fw: 600
+
+  # Rented Items with Totals. The deposit is NOT in this list: it is held, not charged, so
+  # adding it to the total the customer reads here would misstate what they owe.
+  - type: field
+    name: lines
+    properties:
+      widget: List
+      view: rental_order_line_portal_list
+      title: Rented Items
+      icon: bi-box-seam
+      totals:
+      - name: rental_subtotal
+        label: Rental Charges
+        widget: Monetary
+      - name: damage_total
+        label: Damage Charges
+        widget: Monetary
+        hide_if_zero: true
+      - name: late_fee_amount
+        label: Late Fees
+        widget: Monetary
+        hide_if_zero: true
+      - name: total_tax
+        label: Tax
+        widget: Monetary
+        hide_if_zero: true
+      - name: total
+        label: Total
+        widget: Monetary
+        fw: 600
+
+  # Terms & Conditions
+  - type: card
+    title: Terms & Conditions
+    icon: bi-file-text
+    properties:
+      visible: Q(terms_conditions__isnull=False) & Q(terms_conditions__neq='')
+    content:
+    - type: field
+      name: terms_conditions
+      properties:
+        widget: Html
+        nolabel: true
+
+  # Messages
+  - type: messages
+
+# Portal List View for Rental Order Lines
+- data_type: UiView
+  name: rental_order_line_portal_list
+  identifier: rental_order_line_portal_list
+  type: PortalList
+  model: RentalOrderLine
+  arch:
+  - content:
+    - type: field
+      name: description
+      properties:
+        widget: Text
+        label: Item
+    - type: field
+      name: quantity
+      properties:
+        widget: NumberInput
+        label: Qty
+    - type: field
+      name: unit_price
+      properties:
+        widget: Monetary
+        label: Rate
+    - type: field
+      name: subtotal
+      properties:
+        widget: Monetary
+        label: Amount

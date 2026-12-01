@@ -1,4 +1,74 @@
-# EngineeringChangeOrder — engineers (mrp_user) author; managers retain full control.
+# ── Groups ────────────────────────────────────────────────────────────────────
+# Engineering is its own persona, firewalled from Manufacturing: a plm_user is NOT
+# an mrp_user, and vice versa. Neither group implies the other, so an engineer sees
+# the Engineering app but no Manufacturing menus/records, and a shopfloor operator
+# sees Manufacturing but never authors an ECO. plm_manager implies plm_user only.
+- data_type: Group
+  name: User
+  identifier: plm_user_group
+  description: "Engineering persona: author engineering change orders and documents with read-only access to referenced BOMs, operations and work centers; firewalled from Manufacturing."
+  category: Engineering
+- data_type: Group
+  name: Manager
+  identifier: plm_manager_group
+  description: "Everything an Engineering User can do, plus deleting engineering change orders and engineering documents."
+  category: Engineering
+  implied_groups:
+  - - link
+    - plm_user_group
+# Admins retain full visibility (additive link — does not replace core_admin's other
+# implied groups declared by their own modules).
+- data_type: Group
+  identifier: core_admin
+  description: "Full system administrator: configures all settings, reference data, mail, sequences, modules, views, security and multi-company."
+  implied_groups:
+  - - link
+    - plm_manager_group
+
+# ── Reference reads ───────────────────────────────────────────────────────────
+# An engineer must READ the manufacturing/inventory data an ECO references (pick a
+# BOM, a component line, an operation, a work center) without being granted the
+# Manufacturing app. Product/ProductVariant are already readable by core_internal.
+# BOMs are read-only here on purpose: engineers change a BOM ONLY by applying an
+# ECO (which writes the new revision under elevate), never by editing it directly.
+- data_type: ModelAccess
+  name: BOM Read (PLM)
+  identifier: plm_bom_read_access
+  model: Bom
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: plm_user_group
+- data_type: ModelAccess
+  name: BOM Line Read (PLM)
+  identifier: plm_bom_line_read_access
+  model: BomLine
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: plm_user_group
+- data_type: ModelAccess
+  name: BOM Operation Read (PLM)
+  identifier: plm_bom_operation_read_access
+  model: BomOperation
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: plm_user_group
+- data_type: ModelAccess
+  name: Work Center Read (PLM)
+  identifier: plm_work_center_read_access
+  model: WorkCenter
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: plm_user_group
+
+# ── EngineeringChangeOrder — engineers author; managers retain full control ────
 - data_type: ModelAccess
   name: ECO Access (User)
   identifier: eco_user_access
@@ -7,7 +77,7 @@
   write_perm: true
   create_perm: true
   delete_perm: false
-  group: mrp_user_group
+  group: plm_user_group
 - data_type: ModelAccess
   name: ECO Access (Manager)
   identifier: eco_manager_access
@@ -16,9 +86,9 @@
   write_perm: true
   create_perm: true
   delete_perm: true
-  group: mrp_manager_group
+  group: plm_manager_group
 
-# EcoLine
+# ── EcoLine ───────────────────────────────────────────────────────────────────
 - data_type: ModelAccess
   name: ECO Change Access (User)
   identifier: eco_line_user_access
@@ -27,9 +97,9 @@
   write_perm: true
   create_perm: true
   delete_perm: true
-  group: mrp_user_group
+  group: plm_user_group
 
-# EngineeringDocument — engineers author + release; managers retain full control.
+# ── EngineeringDocument — engineers author + release; managers retain control ──
 - data_type: ModelAccess
   name: Engineering Document Access (User)
   identifier: eng_document_user_access
@@ -38,7 +108,7 @@
   write_perm: true
   create_perm: true
   delete_perm: false
-  group: mrp_user_group
+  group: plm_user_group
 - data_type: ModelAccess
   name: Engineering Document Access (Manager)
   identifier: eng_document_manager_access
@@ -47,12 +117,15 @@
   write_perm: true
   create_perm: true
   delete_perm: true
-  group: mrp_manager_group
+  group: plm_manager_group
 
 # EcoDiffData (transient BFF) — read for the diff viewer.
 - data_type: ModelAccess
-  name: ECO Diff Access (User)
-  identifier: eco_diff_user_access
+  name: EcoDiffData Access (plm_user_group)
+  identifier: eco_diff_data_read_access
   model: EcoDiffData
   read_perm: true
-  group: mrp_user_group
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: plm_user_group

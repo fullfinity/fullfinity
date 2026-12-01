@@ -9,6 +9,8 @@
     - field: product
     measures:
     - Sum_of_subtotal
+    - Sum_of_cost_of_sales
+    - Sum_of_gross_margin
     - Sum_of_quantity
     - Count
     heatmap: true
@@ -48,15 +50,15 @@
   - type: filter
     identifier: invoice_reports_this_month
     description: This Month
-    filter: (Q(doc_date__gte=D('start_of_month', 0)))
+    filter: (Q(doc_date__gte=D('start_of_month', 0)) & Q(doc_date__lt=D('start_of_month', 1)))
   - type: filter
     identifier: invoice_reports_this_quarter
     description: This Quarter
-    filter: (Q(doc_date__gte=D('start_of_quarter', 0)))
+    filter: (Q(doc_date__gte=D('start_of_quarter', 0)) & Q(doc_date__lt=D('start_of_quarter', 1)))
   - type: filter
     identifier: invoice_reports_this_year
     description: This Year
-    filter: (Q(doc_date__gte=D('start_of_year', 0)))
+    filter: (Q(doc_date__gte=D('start_of_year', 0)) & Q(doc_date__lt=D('start_of_year', 1)))
   # --- Browse Panels ---
   - type: browsepanel
     name: doc_type
@@ -73,6 +75,8 @@
   - type: browsepanel
     name: product_category
     description: Product Category
+    properties:
+      tree: true
   # --- Group By ---
   - type: group
     name: product
@@ -107,14 +111,6 @@
     description: Account
     identifier: invoice_reports_account
   - type: group
-    name: doc_date:month
-    description: Month
-    identifier: invoice_reports_month
-  - type: group
-    name: doc_date:quarter
-    description: Quarter
-    identifier: invoice_reports_quarter
-  - type: group
-    name: doc_date:year
-    description: Year
-    identifier: invoice_reports_year
+    name: doc_date
+    description: Invoice Date
+    identifier: invoice_reports_doc_date

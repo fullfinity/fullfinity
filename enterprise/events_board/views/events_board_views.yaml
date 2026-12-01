@@ -1,0 +1,39 @@
+# Room board: one row per room of the events whose sessions are on screen (a room belongs
+# to its event, so every room of every event on one board would be noise — filter to one
+# event and all its rooms appear, used or not). Drag a session to move it or onto another
+# room to relocate it; two sessions in one room at once are refused.
+- data_type: UiView
+  name: event_track_board_view
+  identifier: event_track_board_view
+  type: ResourceTimeline
+  model: EventTrack
+  arch:
+  - resource_scope: event
+    prevent_overlap: true
+    content:
+    - type: field
+      name: name
+      display_mode: title
+    - type: field
+      name: session_type
+      display_mode: color
+    - type: field
+      name: room
+      display_mode: resource
+    - type: field
+      name: date_begin
+      display_mode: start
+    - type: field
+      name: duration
+      display_mode: duration
+    - type: field
+      name: event
+
+# Partial update of the Sessions action (matched on identifier): `link` ADDS the board
+# without replacing the app's own view set.
+- data_type: WindowAction
+  identifier: event_track_action
+  modes: Kanban, List, Calendar, ResourceTimeline, Form
+  views:
+  - - link
+    - - event_track_board_view

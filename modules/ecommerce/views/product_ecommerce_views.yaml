@@ -1,3 +1,61 @@
+# === Additional-images gallery: image tiles, not a spreadsheet ===
+# Each extra product image is one card (thumbnail + alt text); "+" opens a small
+# uploader form. Reused as the embedded gallery on both the product and variant forms.
+- data_type: UiView
+  name: product_ecommerce_image_kanban_view
+  identifier: product_ecommerce_image_kanban_view
+  type: Kanban
+  model: ProductEcommerceImage
+  arch:
+  - type: column
+    content:
+    - type: field
+      name: image
+      properties:
+        widget: Image
+        h: 150
+        # `contain`, not `cover`. A gallery tile exists to show WHICH image this is, and
+        # `cover` fills the tile by zooming in and cutting off whatever does not fit — on a
+        # wide product shot that crops the product itself out of its own thumbnail, which
+        # reads as a broken or distorted picture rather than a deliberate crop.
+        fit: contain
+        radius: 6
+    - type: field
+      name: alt_text
+      properties:
+        widget: Text
+        size: xs
+        c: dimmed
+
+- data_type: UiView
+  name: product_ecommerce_image_form_view
+  identifier: product_ecommerce_image_form_view
+  type: Form
+  model: ProductEcommerceImage
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 12
+      properties:
+        style:
+          alignItems: center
+      content:
+      - type: field
+        name: image
+        properties:
+          widget: ImageInput
+          nolabel: true
+          width: 220
+          height: 220
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: alt_text
+
 - data_type: UiView
   name: product_ecommerce_extension
   identifier: product_ecommerce_extension
@@ -8,18 +66,21 @@
     operations:
     - action: add
       target:
-        tab: Details
+        anchor: details
       position: after
       value:
         type: tab
         title: Ecommerce
         anchor: ecommerce
+        properties:
+          icon: Globe
         content:
         - type: row
           content:
           - type: column
             span: 6
             title: Publishing
+            anchor: publishing
             content:
             - type: field
               name: website_published
@@ -29,69 +90,101 @@
               name: is_featured
               properties:
                 widget: Checkbox
-                nolabelspacer: true
             - type: field
               name: is_new
               properties:
                 widget: Checkbox
-                nolabelspacer: true
             - type: field
               name: is_bestseller
               properties:
                 widget: Checkbox
-                nolabelspacer: true
+          - type: column
+            span: 6
+            title: Availability
+            anchor: ecommerce_availability
+            content:
+            # The product's pre-order policy — on here, every variant allows it. A single
+            # variant can still open pre-order for itself (the variant form's "Variant
+            # Options" section); it widens this, never narrows it. Not filed under
+            # Publishing: that column is merchandising (featured/new/bestseller), and this
+            # decides whether an out-of-stock item can be bought at all.
+            - type: field
+              name: allow_preorder
+              properties:
+                widget: Checkbox
+        - type: row
+          content:
           - type: column
             span: 6
             title: Display
+            anchor: display
             content:
             - type: field
               name: website_slug
-              properties:
-                widget: TextInput
             - type: field
               name: website_sequence
-              properties:
-                widget: NumberInput
             - type: field
               name: ecommerce_categories
-              properties:
-                widget: MultiCombo
         - type: row
           content:
           - type: column
             span: 12
             title: Website Content
+            anchor: website_content
             content:
             - type: field
               name: website_short_description
-              properties:
-                widget: TextInput
             - type: field
               name: website_description
               properties:
-                widget: TextArea
-                minRows: 4
+                widget: RichTextEditor
         - type: row
           content:
           - type: column
             span: 6
             title: SEO
+            anchor: seo
             content:
+            # Both are OVERRIDES: left empty the product page still emits a title and a
+            # description (the product name with the site name, and the short description).
+            # The placeholder says so, because an empty box otherwise reads as "this page
+            # has no SEO".
             - type: field
               name: website_meta_title
               properties:
-                widget: TextInput
+                placeholder: Product name and site name
             - type: field
               name: website_meta_description
               properties:
-                widget: TextArea
+                counter: characters
+                counterLimit: 160
                 minRows: 2
+                placeholder: Short description
+            - type: field
+              name: website_meta_keywords
           - type: column
             span: 6
+            title: Social & Indexing
+            anchor: social_indexing
+            content:
+            - type: field
+              name: website_og_image
+              properties:
+                widget: ImageInput
+            - type: field
+              name: website_seo_noindex
+        - type: row
+          content:
+          - type: column
+            span: 12
             title: Additional Images
+            anchor: additional_images
             content:
             - type: field
               name: additional_images
               properties:
-                widget: List
-                editable: true
+                widget: Kanban
+                view: product_ecommerce_image_kanban_view
+                create: true
+                ctx:
+                  form_identifier: product_ecommerce_image_form_view

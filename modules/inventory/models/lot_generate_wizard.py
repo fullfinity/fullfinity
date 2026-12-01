@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 from fullfinity.engine.context import env_ctx
 
@@ -29,7 +30,7 @@ class LotGenerateWizard(Model):
     overwrite = Boolean(
         default=False,
         description="Overwrite existing names",
-        hint="Replace existing lot_name text values. Lines with a linked Lot record are never overwritten.",
+        hint="Replace lot/serial numbers already typed on the lines. Lines linked to an existing Lot are never overwritten.",
     )
 
     async def _default_get(cls, context: dict = None) -> dict:
@@ -49,18 +50,21 @@ class LotGenerateWizard(Model):
 
         defaults["transfer"] = transfer_id
 
-        product_ids = []
+        # Pre-select every lot/serial-tracked product on the transfer. Return the
+        # actual Product records (not bare ids) so serialize emits {id, display_name}
+        # dicts — the shape the MultiCheckbox needs to render them pre-checked.
+        products = []
         seen = set()
         for line in transfer.lines or []:
             await line.fetch_related("product_variant")
             await line.product_variant.fetch_related("product")
             product = line.product_variant.product
             if product and product.tracking in ("Lot", "Serial") and product.id not in seen:
-                product_ids.append(product.id)
+                products.append(product)
                 seen.add(product.id)
 
-        if product_ids:
-            defaults["products"] = product_ids
+        if products:
+            defaults["products"] = products
 
         return defaults
 

@@ -1,0 +1,62 @@
+{#- Boxy: Team — a ruled roster, not a grid of portrait cards.
+
+    A four-up card grid gives every person a box and a shadow, which is the layout for
+    products. A masthead lists people as rows: square portrait, name and role, the bio running
+    in its own column, links at the outer edge, 2px rules between entries. It reads down
+    instead of across, holds long bios without stretching a card, and degrades to a single
+    column on a phone without turning into four stacked boxes.
+
+    `linkedin` and `twitter` are in the shared schema and the base template drops both on the
+    floor; they're rendered here.
+    Vocabulary is the base module's: heading, subheading, members -> name/role/bio/image/
+    linkedin/twitter. -#}
+<section class="section-team">
+    <div class="container">
+        {% if settings.heading or settings.subheading %}
+        <div class="bx-slab-head">
+            {% if settings.heading %}<h2 class="bx-rail-heading">{{ t(settings.heading) }}</h2>{% endif %}
+            {% if settings.subheading %}<p class="bx-rail-sub">{{ t(settings.subheading) }}</p>{% endif %}
+        </div>
+        {% endif %}
+
+        <div class="bx-roster">
+            {% for member in settings.members or [] %}
+            <div class="bx-roster-row" data-animate data-animate-delay="{{ (loop.index0 % 4) * 50 }}">
+                <div class="bx-roster-figure">
+                    {% if member.image %}
+                    <img src="{{ member.image }}" alt="{{ t(member.name) }}" class="bx-roster-photo">
+                    {% else %}
+                    <span class="bx-roster-initial" aria-hidden="true">{{ (member.name or '?')[0]|upper }}</span>
+                    {% endif %}
+                </div>
+
+                <div class="bx-roster-ident">
+                    <h3 class="bx-roster-name">{{ t(member.name) }}</h3>
+                    {% if member.role %}
+                    <div class="bx-roster-role">{{ t(member.role) }}</div>
+                    {% endif %}
+                </div>
+
+                <div class="bx-roster-bio">
+                    {% if member.bio %}<p>{{ t(member.bio) }}</p>{% endif %}
+                </div>
+
+                {% if member.linkedin or member.twitter %}
+                <div class="bx-roster-links">
+                    {% if member.linkedin %}
+                    <a href="{{ member.linkedin }}" class="bx-roster-link" aria-label="{{ t('LinkedIn') }}">
+                        <i class="bi bi-linkedin" aria-hidden="true"></i>
+                    </a>
+                    {% endif %}
+                    {% if member.twitter %}
+                    <a href="{{ member.twitter }}" class="bx-roster-link" aria-label="{{ t('X') }}">
+                        <i class="bi bi-twitter-x" aria-hidden="true"></i>
+                    </a>
+                    {% endif %}
+                </div>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</section>

@@ -29,13 +29,11 @@
       name: create_activity
       properties:
         widget: Switch
-        label: Create Activity
         width: 120
     - type: field
       name: active
       properties:
         widget: Switch
-        label: Active
         width: 80
 
 # Follow-Up Level Form View
@@ -45,49 +43,32 @@
   type: Form
   model: FollowUpLevel
   arch:
-  - type: row
+  # When the level triggers and whose it is sit in the Properties rail; the canvas is
+  # what the level does — its email, its activity — and the internal notes.
+  - type: propertiesPanel
     content:
-    - type: column
-      span: 8
-      content:
-      - type: field
-        name: name
-        properties:
-          widget: TextInput
-          nolabel: true
-          size: xl
-          fw: 600
-          placeholder: Level Name
-  - type: row
-    content:
-    - type: column
-      span: 6
-      content:
-      - type: field
-        name: delay_days
-        properties:
-          widget: NumberInput
-          hint: Number of days after the due date before this level triggers
-      - type: field
-        name: company
-        properties:
-          widget: DataCombo
-      - type: field
-        name: join_invoices
-        properties:
-          widget: Switch
-          hint: Include all overdue invoices when processing this level
-    - type: column
-      span: 6
-      content:
-      - type: field
-        name: description
-        properties:
-          widget: TextArea
+    - type: field
+      name: name
+      properties:
+        nolabel: true
+        size: xl
+        fw: 600
+        placeholder: Level Name
+    - type: field
+      name: delay_days
+      properties:
+        hint: Number of days after the due date before this level triggers
+    - type: field
+      name: company
+    - type: field
+      name: join_invoices
   - type: tabs
     content:
     - type: tab
       title: Email
+      anchor: email
+      properties:
+        icon: Mail
       content:
       - type: row
         content:
@@ -97,15 +78,14 @@
           - type: field
             name: send_email
             properties:
-              widget: Switch
-              hint: Automatically send email when this level is reached
+              hint: Send the email by itself when a customer reaches this level. Off, the customer waits on the worklist and the email goes out when someone clicks Process.
           - type: field
             name: email_template
-            properties:
-              widget: DataCombo
-              visible: Q(send_email=True)
     - type: tab
       title: Activity
+      anchor: activity
+      properties:
+        icon: Activity
       content:
       - type: row
         content:
@@ -115,15 +95,22 @@
           - type: field
             name: create_activity
             properties:
-              widget: Switch
               hint: Create a follow-up activity when this level is processed
           - type: field
             name: activity_type
             properties:
-              widget: DataCombo
               visible: Q(create_activity=True)
           - type: field
             name: activity_summary
             properties:
-              widget: TextInput
               visible: Q(create_activity=True)
+    - type: tab
+      title: Notes
+      anchor: notes
+      properties:
+        icon: StickyNote
+      content:
+      - type: field
+        name: description
+        properties:
+          nolabel: true

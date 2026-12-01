@@ -1,0 +1,148 @@
+# POS category management + the Point of Sale tab added to the product form.
+
+- data_type: UiView
+  name: pos_category_list_view
+  identifier: pos_category_list_view
+  type: List
+  model: PosCategory
+  arch:
+  - reorderable: sequence
+    content:
+    - type: field
+      name: sequence
+      properties:
+        visible: false
+    - type: field
+      name: name
+    - type: field
+      name: parent
+    - type: field
+      name: product_count
+      properties:
+        label: Products
+
+- data_type: UiView
+  name: pos_category_form_view
+  identifier: pos_category_form_view
+  type: Form
+  model: PosCategory
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: name
+        properties:
+          size: lg
+          nolabel: true
+          placeholder: Category Name
+          required: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Grouping
+      anchor: grouping
+      content:
+      - type: field
+        name: parent
+    - type: column
+      span: 6
+      title: Products
+      anchor: products
+      content:
+      - type: field
+        name: products
+        properties:
+          view: pos_category_product_list_view
+
+- data_type: UiView
+  name: pos_category_product_list_view
+  identifier: pos_category_product_list_view
+  type: List
+  model: Product
+  arch:
+  - content:
+    - type: field
+      name: name
+    - type: field
+      name: default_code
+    - type: field
+      name: sale_price
+
+# --- Point of Sale tab on the product form ---
+- data_type: UiView
+  name: product_pos_extension
+  identifier: product_pos_extension
+  type: Form
+  model: Product
+  inherited_view: product_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: details
+      position: after
+      value:
+        type: tab
+        title: Point of Sale
+        anchor: point_of_sale
+        properties:
+          icon: Store
+        content:
+        - type: row
+          content:
+          - type: column
+            span: 6
+            title: Availability
+            anchor: availability
+            content:
+            - type: field
+              name: available_in_pos
+          - type: column
+            span: 6
+            title: Grid Grouping
+            anchor: grid_grouping
+            content:
+            - type: field
+              name: pos_category
+
+# The same POS settings on the variant form — the register sells variants, so this is the
+# form reached from a receipt line. Writes through to the product.
+- data_type: UiView
+  name: product_variant_pos_extension
+  identifier: product_variant_pos_extension
+  type: Form
+  model: ProductVariant
+  inherited_view: product_variant_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: details
+      position: after
+      value:
+        type: tab
+        title: Point of Sale
+        anchor: point_of_sale_variant
+        properties:
+          icon: Store
+        content:
+        - type: row
+          content:
+          - type: column
+            span: 6
+            title: Availability
+            anchor: availability
+            content:
+            - type: field
+              name: available_in_pos
+          - type: column
+            span: 6
+            title: Grid Grouping
+            anchor: grid_grouping
+            content:
+            - type: field
+              name: pos_category

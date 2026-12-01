@@ -11,12 +11,13 @@
   name: Bank Statements
   identifier: bank_statement_action
   model: BankStatement
-  default_view: bank_statement_list_view
+  help_icon: Landmark
+  help_message: >-
+    Bring your bank activity into the books. Import or open a statement, match
+    each line to an invoice, payment or account, then mark it reconciled.
   modes: "List, Form"
-  action_ctx:
-    form_identifier: bank_statement_form_view
   views:
-  - - R
+  - - set
     - - bank_statement_list_view
       - bank_statement_form_view
   search_view: bank_statement_search_view
@@ -28,28 +29,42 @@
   name: Statement Lines
   identifier: bank_statement_line_action
   model: BankStatementLine
-  default_view: bank_statement_line_list_view
+  help_icon: ReceiptText
+  help_message: >-
+    Review the individual transactions from your bank statements. Open a line to
+    match it to the right invoice or account, then post it to your ledger.
   modes: "List, Form"
-  action_ctx:
-    form_identifier: bank_statement_line_form_view
   views:
-  - - R
+  - - set
     - - bank_statement_line_list_view
       - bank_statement_line_form_view
   search_view: bank_statement_line_search_view
+
+- depends:
+  - bank_statement_import_views
+  data_type: WindowAction
+  name: Import Bank Statement
+  identifier: bank_statement_import_action
+  model: BankStatementImportWizard
+  help_icon: Upload
+  help_message: >-
+    Load a bank statement from a file. Upload it, map the columns, and import
+    the transactions so you can reconcile them against your records.
+  modes: Form
+  views:
+  - - set
+    - - bank_statement_import_form_view
 
 - depends:
   - commission_views
   data_type: WindowAction
   name: Commission Plans
   identifier: commission_plan_action
+  search_view: commission_plan_search_view
   model: CommissionPlan
-  default_view: commission_plan_list_view
   modes: "List, Form"
-  action_ctx:
-    form_identifier: commission_plan_form_view
   views:
-  - - R
+  - - set
     - - commission_plan_list_view
       - commission_plan_form_view
 
@@ -59,24 +74,27 @@
   name: Commissions
   identifier: commission_action
   model: Commission
-  default_view: commission_list_view
+  help_icon: BadgeDollarSign
+  help_message: >-
+    Track what your salespeople have earned. Review each commission, confirm the
+    amount, and mark it as paid once it's been settled.
   modes: "List, Form"
-  action_ctx:
-    form_identifier: commission_form_view
   views:
-  - - R
+  - - set
     - - commission_list_view
       - commission_form_view
   search_view: commission_search_view
 
 # Journal Items action (for drill-down from financial reports)
 - data_type: WindowAction
+  depends: search_views
   name: Journal Items
   identifier: journal_items_action
+  search_view: journal_entry_line_search_view
   model: JournalEntryLine
   modes: List
   views:
-  - - R
+  - - set
     - - journal_item_list_view
 
 # Financial Report client actions
@@ -202,10 +220,21 @@
     pdf_wizard: TaxReturnWizard
     pdf_report_identifier: tax_return_report
 
+- data_type: WindowAction
+  name: EC Sales List
+  identifier: ec_sales_list_financial_action
+  model: FinancialReportData
+  type: Client
+  client_action: FinancialReport
+  action_ctx:
+    report_type: "EC Sales List"
+    date_mode: Date Range
+    title: EC Sales List
+    pdf_wizard: EcSalesListWizard
+    pdf_report_identifier: ec_sales_list_report
+
 # Customer Statements client action
-- depends:
-  - customer_statement_views
-  data_type: WindowAction
+- data_type: WindowAction
   name: Customer Statements
   identifier: customer_statements_action
   model: CustomerStatementData
@@ -224,19 +253,27 @@
   action_ctx:
     title: Bank Reconciliation
 
+# Payment Matching client action
+- data_type: WindowAction
+  name: Payment Matching
+  identifier: payment_matching_action
+  model: PaymentMatchingData
+  type: Client
+  client_action: PaymentMatching
+  action_ctx:
+    title: Payment Matching
+
 # Follow-Up Level actions
 - depends:
   - followup_level_views
   data_type: WindowAction
   name: Follow-Up Levels
   identifier: followup_level_action
+  search_view: follow_up_level_search_view
   model: FollowUpLevel
-  default_view: followup_level_list_view
   modes: "List, Form"
-  action_ctx:
-    form_identifier: followup_level_form_view
   views:
-  - - R
+  - - set
     - - followup_level_list_view
       - followup_level_form_view
 
@@ -247,13 +284,18 @@
   name: Payment Follow-Ups
   identifier: followup_status_action
   model: FollowUpStatus
-  default_view: followup_status_list_view
+  help_icon: CalendarClock
+  help_message: >-
+    Stay on top of customers who owe you money. See who needs chasing, process
+    each follow-up to send the reminder, or skip it until later.
   modes: "List, Form"
   action_ctx:
-    form_identifier: followup_status_form_view
     create: false
+    # Refresh the worklist from current overdue receivables each time the screen opens,
+    # so it reflects reality immediately instead of waiting for the daily cron.
+    on_open: FollowUpStatus.refresh_worklist
   views:
-  - - R
+  - - set
     - - followup_status_list_view
       - followup_status_form_view
   search_view: followup_status_search_view
@@ -264,13 +306,11 @@
   data_type: WindowAction
   name: Account Groups
   identifier: account_group_action
+  search_view: account_group_search_view
   model: AccountGroup
-  default_view: account_group_list_view
   modes: "List, Form"
-  action_ctx:
-    form_identifier: account_group_form_view
   views:
-  - - R
+  - - set
     - - account_group_list_view
       - account_group_form_view
 
@@ -280,12 +320,10 @@
   data_type: WindowAction
   name: Financial Reports
   identifier: financial_report_def_action
+  search_view: financial_report_search_view
   model: FinancialReport
-  default_view: financial_report_list_view
   modes: "List, Form"
-  action_ctx:
-    form_identifier: financial_report_form_view
   views:
-  - - R
+  - - set
     - - financial_report_list_view
       - financial_report_form_view

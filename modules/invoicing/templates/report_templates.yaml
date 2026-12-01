@@ -10,6 +10,14 @@
   template: financial_document_template
   paper_format: paper_a4
   report_type: PDF
+  filename_pattern: "{{ number }}"
+  draft_watermark: true
+  # Supplies `report.portal_url` for the "scan to view online" QR — the record itself
+  # carries no portal URL, because minting the magic-link token is a write and so cannot
+  # live in a computed field that every read would trigger — and what the issuing
+  # company's invoicing regime requires the invoice to state (title, identifiers, supply
+  # date, HS codes, tax mentions, tax in company currency, legal notice).
+  data_method: report_invoice_data
 - data_type: ReportTemplate
   identifier: aged_receivables_template
   name: Aged Receivables Report
@@ -42,6 +50,7 @@
   template_type: Report
 - data_type: ReportAction
   identifier: aged_receivables_report
+  layout_template: layout_minimal
   name: Aged Receivables
   model: AgedReceivablesWizard
   template: aged_receivables_template
@@ -49,6 +58,7 @@
   report_type: PDF
 - data_type: ReportAction
   identifier: aged_payables_report
+  layout_template: layout_minimal
   name: Aged Payables
   model: AgedPayablesWizard
   template: aged_payables_template
@@ -56,6 +66,7 @@
   report_type: PDF
 - data_type: ReportAction
   identifier: profit_loss_report
+  layout_template: layout_minimal
   name: Profit & Loss
   model: ProfitLossWizard
   template: profit_loss_template
@@ -63,6 +74,7 @@
   report_type: PDF
 - data_type: ReportAction
   identifier: trial_balance_report
+  layout_template: layout_minimal
   name: Trial Balance
   model: TrialBalanceWizard
   template: trial_balance_template
@@ -70,6 +82,7 @@
   report_type: PDF
 - data_type: ReportAction
   identifier: general_ledger_report
+  layout_template: layout_minimal
   name: General Ledger
   model: GeneralLedgerWizard
   template: general_ledger_template
@@ -77,6 +90,7 @@
   report_type: PDF
 - data_type: ReportAction
   identifier: balance_sheet_report
+  layout_template: layout_minimal
   name: Balance Sheet
   model: BalanceSheetWizard
   template: balance_sheet_template
@@ -94,6 +108,7 @@
   template_type: Report
 - data_type: ReportAction
   identifier: ledger_report
+  layout_template: layout_minimal
   name: Ledger
   model: LedgerReportWizard
   template: ledger_report_template
@@ -101,6 +116,7 @@
   report_type: PDF
 - data_type: ReportAction
   identifier: cash_flow_statement_report
+  layout_template: layout_minimal
   name: Cash Flow Statement
   model: CashFlowStatementWizard
   template: cash_flow_statement_template
@@ -125,8 +141,51 @@
   template_type: Report
 - data_type: ReportAction
   identifier: tax_return_report
+  layout_template: layout_minimal
   name: Tax Return
   model: TaxReturnWizard
   template: tax_return_template
   paper_format: paper_a4
   report_type: PDF
+- data_type: ReportTemplate
+  identifier: ec_sales_list_template
+  name: EC Sales List
+  content: ec_sales_list.jinja
+  template_type: Report
+- data_type: ReportAction
+  identifier: ec_sales_list_report
+  layout_template: layout_minimal
+  name: EC Sales List
+  model: EcSalesListWizard
+  template: ec_sales_list_template
+  paper_format: paper_a4
+  report_type: PDF
+- data_type: ReportTemplate
+  identifier: payment_receipt_template
+  name: Payment Receipt
+  content: payment_receipt.jinja
+  template_type: Report
+- data_type: ReportAction
+  identifier: payment_receipt_print
+  name: Payment Receipt
+  model: Payment
+  template: payment_receipt_template
+  paper_format: paper_a4
+  report_type: PDF
+  filename_pattern: "{{ number }}"
+  data_method: report_allocations
+  draft_watermark: true
+- data_type: ReportTemplate
+  identifier: recurring_entry_template
+  name: Recurring Schedule
+  content: recurring_entry.jinja
+  template_type: Report
+- data_type: ReportAction
+  identifier: recurring_entry_print
+  name: Recurring Schedule
+  model: RecurringEntry
+  template: recurring_entry_template
+  paper_format: paper_a4
+  report_type: PDF
+  filename_pattern: "{{ name }}"
+  draft_watermark: true

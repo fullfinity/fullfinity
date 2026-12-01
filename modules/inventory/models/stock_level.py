@@ -1,5 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 from fullfinity.engine.context import env_ctx
+from fullfinity.engine.utils import is_zero, round_float
+
+
+# Location types that physically HOLD the goods, as opposed to the virtual counterparts
+# stock is booked against when it leaves (customer, supplier, production, adjustment,
+# disposal). Quantity sitting in one of these is a unit we actually have somewhere.
+_PHYSICAL_LOCATION_TYPES = ("Storage", "Group", "Transit")
 
 
 async def _get_default_currency(instance):
@@ -9,6 +17,30 @@ async def _get_default_currency(instance):
         await company.fetch_related("currency")
         return company.currency
     return None
+
+
+def _assert_stock_ledger_managed(records, verb):
+    """StockLevel is a projection of the stock ledger, not an editable table. Refuse direct
+    update/delete so on-hand can only change through TransferMove (which keeps StockLedger and
+    CostLayer in sync). Two exemptions: elevated/system code, and the sanctioned writer
+    `update_quantity`, which tags its own write with the `_stock_ledger_write` ctx flag. This is
+    the enforcement the model docstring describes — without it a user with write access could
+    rewrite `quantity` or drop a quant row with no ledger/cost entry, desyncing stock and
+    valuation from the audit trail."""
+    if elevate_ctx.get():
+        return
+    recs = records if isinstance(records, list) else [records]
+    for record in recs:
+        if record.ctx.get("_stock_ledger_write"):
+            return
+    raise UserError(
+        t(
+            "Stock levels cannot be {verb} directly — they are a projection of the stock "
+            "ledger. Record an inventory adjustment or transfer instead so the change is "
+            "auditable.",
+            verb=verb,
+        )
+    )
 
 
 class StockLevel(Model):
@@ -26,6 +58,7 @@ class StockLevel(Model):
     """
 
     _verbose_name = "Stock Level"
+    _name_field = "product_variant"
     _order_by = ["product_variant ASC", "location ASC"]
     # Composite indexes for common query patterns
     _composite_indexes = [
@@ -68,7 +101,19 @@ class StockLevel(Model):
         description="Location",
         on_delete="CASCADE",
     )
-    quantity = Float(default=0.0, precision="uom__rounding", description="Quantity on Hand")
+    # Whether this row sits on a shelf or against a booking counterpart, carried onto the
+    # quant so a view can ask. `_PHYSICAL_LOCATION_TYPES` is the answer the adjustment
+    # path keys on, and a Q-expression in a view cannot walk `location__location_type` —
+    # it reads the row it was handed. Without this the Adjust Quantity row action would be
+    # offered on the Customers/Suppliers/Production rows it then refuses.
+    location_type = Selection(
+        choices=["Storage", "Supplier", "Customer", "Adjustment", "Production", "Transit", "Disposal", "Group"],
+        related_field="location__location_type",
+        store=False,
+        description="Location Type",
+        hint="Where this row sits: a place goods physically rest, or a booking counterpart.",
+    )
+    quantity = Float(default=0.0, precision="uom__rounding", description="Quantity on Hand", suffix_field="uom")
 
     # Reserved quantity - computed from StockReservation records, never stored
     # This avoids sync issues that plague mutable reserved_quantity patterns
@@ -78,14 +123,20 @@ class StockLevel(Model):
         description="Reserved Quantity",
         calculate="compute_reserved_quantity",
         store=False,
+        suffix_field="uom",
     )
 
-    # Cost tracking (for FIFO upgrade path)
+    # What a unit of this stock is carried at: the open cost layers at this exact (variant,
+    # location, lot) — the same pool the stock ledger and the books value. It was a stored
+    # column that nothing ever wrote, so every row of every database read 0 beside a correct
+    # ledger. Derived, never stored: the layers are the one source of truth.
     unit_cost = Monetary(
         default=0.0,
         description="Unit Cost",
         currency_field="currency",
-        hint="Cost per unit for this stock level. Actual cost is computed from CostLayers.",
+        calculate="compute_unit_cost",
+        store=False,
+        hint="What one unit of this stock is valued at, from the receipts it came from.",
     )
     currency = ManyToOne(
         "Currency",
@@ -148,6 +199,7 @@ class StockLevel(Model):
         description="Available Quantity",
         calculate="compute_available_quantity",
         store=False,
+        suffix_field="uom",
     )
 
     # Incoming/Outgoing quantities (from pending transfers)
@@ -157,6 +209,7 @@ class StockLevel(Model):
         description="Incoming",
         calculate="compute_incoming_quantity",
         store=False,
+        suffix_field="uom",
     )
     outgoing_quantity = Float(
         default=0.0,
@@ -164,6 +217,7 @@ class StockLevel(Model):
         description="Outgoing",
         calculate="compute_outgoing_quantity",
         store=False,
+        suffix_field="uom",
     )
 
     async def get_default_currency(self):
@@ -174,10 +228,51 @@ class StockLevel(Model):
             return company.currency
         return None
 
-    @Model.calculate("quantity", "unit_cost")
+    @Model.calculate()
+    async def compute_unit_cost(self):
+        records = [record for record in self]
+        costs = await get_model("StockLevel")._open_layer_unit_costs(
+            [(r.product_variant_id, r.location_id, r.lot_id) for r in records]
+        )
+        for record in records:
+            record.unit_cost = costs.get((record.product_variant_id, record.location_id, record.lot_id), 0.0)
+
+    @Model.calculate()
     async def compute_total_value(self):
-        for record in self:
-            record.total_value = (record.quantity or 0) * (record.unit_cost or 0)
+        records = [record for record in self]
+        costs = await get_model("StockLevel")._open_layer_unit_costs(
+            [(r.product_variant_id, r.location_id, r.lot_id) for r in records]
+        )
+        for record in records:
+            unit = costs.get((record.product_variant_id, record.location_id, record.lot_id), 0.0)
+            record.total_value = record.quantity * unit
+
+    async def _open_layer_unit_costs(cls, keys):
+        """{(variant_id, location_id, lot_id): unit cost} of the stock still on hand at each
+        key, from its open cost layers — one grouped query for any number of keys. A key with
+        no open layer (stock that carries no value, or negative stock) is absent."""
+        keys = [k for k in keys if k[0] and k[1]]
+        if not keys:
+            return {}
+        rows = (
+            await get_model("CostLayer")
+            .filter(
+                Q(product_variant__in=list({k[0] for k in keys}))
+                & Q(location__in=list({k[1] for k in keys}))
+                & Q(remaining_qty__gt=0)
+            )
+            .order_by()
+            .annotate(qty=Sum("remaining_qty"), value=Sum("remaining_value"))
+            .group_by("product_variant__id", "location__id", "lot__id")
+            .all()
+        )
+        costs = {}
+        for row in rows:
+            qty = float(row.get("qty") or 0.0)
+            if qty > 0:
+                key = (row["product_variant__id"], row["location__id"], row["lot__id"])
+                costs[key] = round_float(float(row.get("value") or 0.0) / qty, digits=4)
+        return costs
 
     @Model.calculate()
     async def compute_reserved_quantity(self):
@@ -187,32 +282,35 @@ class StockLevel(Model):
         This is computed on-demand rather than stored, avoiding sync issues
         that can cause inventory discrepancies.
         """
-        env = env_ctx.get()
-        StockReservation = get_model("StockReservation")
+        records = [record for record in self]
+        for record in records:
+            record.reserved_quantity = 0
+        ids = [record.id for record in records if record.id]
+        if not ids:
+            return
 
-        for record in self:
-            # Sum quantity from active reservations for this stock level
-            reserved = (
-                await StockReservation.filter(stock_level=record, state__in=["Reserved", "Partially Consumed"]).sum(
-                    "quantity"
-                )
-                or 0
-            )
-
-            # Subtract already consumed quantity
-            consumed = (
-                await StockReservation.filter(stock_level=record, state__in=["Reserved", "Partially Consumed"]).sum(
-                    "quantity_consumed"
-                )
-                or 0
-            )
-
-            record.reserved_quantity = reserved - consumed
+        # Both totals come off the SAME rows, so they ride in ONE grouped query for the
+        # whole page — this used to be two sums per stock level, and `reserved_quantity`
+        # is non-stored and sits on the stock-level list.
+        rows = (
+            await get_model("StockReservation")
+            .filter(stock_level__in=ids, state__in=["Reserved", "Partially Consumed"])
+            .order_by()
+            .annotate(reserved=Sum("quantity"), consumed=Sum("quantity_consumed"))
+            .group_by("stock_level__id")
+            .all()
+        )
+        by_level = {
+            row["stock_level__id"]: (row.get("reserved") or 0) - (row.get("consumed") or 0)
+            for row in rows
+        }
+        for record in records:
+            record.reserved_quantity = by_level.get(record.id, 0)
 
     @Model.calculate("quantity", "reserved_quantity")
     async def compute_available_quantity(self):
         for record in self:
-            record.available_quantity = (record.quantity or 0) - (record.reserved_quantity or 0)
+            record.available_quantity = record.quantity - record.reserved_quantity
 
     @Model.validate("lot", "quantity")
     async def validate_serial_quantities(self):
@@ -221,58 +319,125 @@ class StockLevel(Model):
             return
         await self.fetch_related("lot")
         if self.lot.lot_type == "Serial":
-            if (self.quantity or 0) > 1:
+            if (self.quantity) > 1:
                 raise UserError("Serial-tracked stock cannot have quantity greater than 1.")
             # Note: reserved_quantity validation is handled in StockReservation
             # since reserved_quantity is now computed from reservations
 
     async def compute_incoming_quantity(self):
         """Compute incoming quantity from pending receipts/transfers."""
-        await self.fetch_related("location", "product_variant")
         env = env_ctx.get()
         TransferLine = get_model("TransferLine")
 
-        # Sum planned_qty from confirmed transfer lines targeting this location
-        incoming = await TransferLine.filter(
-            product_variant=self.product_variant,
-            dest_location=self.location,
-            transfer__state__in=["Waiting", "Ready", "In Progress"],
-            transfer__transfer_type__move_type__eq="Receipt",
-        ).sum("planned_qty")
+        for record in self:
+            await record.fetch_related("location", "product_variant")
 
-        self.incoming_quantity = incoming or 0
+            # Sum planned_qty from confirmed transfer lines targeting this location
+            incoming = await TransferLine.filter(
+                product_variant=record.product_variant,
+                dest_location=record.location,
+                transfer__state__in=["Waiting", "Ready", "In Progress"],
+                transfer__transfer_type__move_type__eq="Receipt",
+            ).sum("planned_qty")
+
+            record.incoming_quantity = incoming or 0
 
     async def compute_outgoing_quantity(self):
         """Compute outgoing quantity from pending deliveries/transfers."""
-        await self.fetch_related("location", "product_variant")
         env = env_ctx.get()
         TransferLine = get_model("TransferLine")
 
-        # Sum planned_qty from confirmed transfer lines sourcing from this location
-        outgoing = await TransferLine.filter(
-            product_variant=self.product_variant,
-            source_location=self.location,
-            transfer__state__in=["Waiting", "Ready", "In Progress"],
-            transfer__transfer_type__move_type__in=["Delivery", "Internal"],
-        ).sum("planned_qty")
+        for record in self:
+            await record.fetch_related("location", "product_variant")
 
-        self.outgoing_quantity = outgoing or 0
+            # Sum planned_qty from confirmed transfer lines sourcing from this location
+            outgoing = await TransferLine.filter(
+                product_variant=record.product_variant,
+                source_location=record.location,
+                transfer__state__in=["Waiting", "Ready", "In Progress"],
+                transfer__transfer_type__move_type__in=["Delivery", "Internal"],
+            ).sum("planned_qty")
+
+            record.outgoing_quantity = outgoing or 0
+
+    async def _assert_serial_not_held_elsewhere(cls, lot, location, stock_level):
+        """Refuse to put a serial on hand while it is already on hand somewhere else.
+
+        A serial number names ONE physical unit, so it can only be in one place. The
+        per-row check above only sees the quant it is about to change, which catches
+        "quantity 2 in one bin" but not "quantity 1 in two bins" — and the second is the
+        one that actually happens: an adjustment or a count adds a serial that is still
+        recorded in its old location, or a receipt takes in a number already held. From
+        then on the serial's availability, reservations and history describe two units
+        that don't exist.
+
+        Only quantity sitting in a location that physically HOLDS the goods counts —
+        storage, a location group, or in transit between warehouses. The virtual
+        locations (customer, supplier, production, adjustment, disposal) are accounting
+        counterparts, not places; a serial that was sold, consumed or written off has
+        left our stock, and re-introducing it (goods came back outside the return flow,
+        a mis-scan shipped the wrong unit) is a legitimate adjustment this must not block.
+
+        A normal transfer never trips it: a move decrements its source before it
+        increments its destination, so by the time the destination is written the serial
+        is no longer on hand at the source.
+        """
+        held = cls.filter(
+            lot=lot,
+            quantity__gt=0,
+            location__location_type__in=list(_PHYSICAL_LOCATION_TYPES),
+        )
+        if stock_level:
+            held = held.filter(id__neq=stock_level.id)
+        existing = await held.prefetch_related("location").first()
+        if not existing:
+            return
+        raise UserError(
+            t(
+                "Serial '{lot}' is already on hand at '{held_at}' — move it to '{target}', "
+                "or set its quantity at '{held_at}' to 0 first.",
+                lot=lot.name,
+                held_at=(existing.location.complete_name or existing.location.name)
+                if existing.location
+                else "another location",
+                target=location.complete_name or location.name,
+            )
+        )
 
     async def get_quantity(cls, product_variant, location, lot=None):
         """
-        Get quantity for a product variant at a location.
+        Get on-hand quantity for a product variant at a location.
+
+        On-hand at a location is spread over several quant rows — one per
+        lot/serial, owner and package — so this AGGREGATES them. Reading a single
+        row instead reported an arbitrary slice of the stock: a serial-tracked
+        product with two serials on hand read as 1 (the first serial's row), which
+        is what the Adjust Quantity wizard and the reorder rules displayed.
+
+        Passing `lot` narrows to that lot's stock; omitting it means "everything at
+        this location", not "the lot-less row".
 
         Args:
             product_variant: ProductVariant record (required - variant-centric)
             location: Location record
-            lot: Optional Lot record for tracked products
+            lot: Optional Lot record — narrows the total to that lot/serial
         """
         filters = {"product_variant": product_variant, "location": location}
         if lot:
             filters["lot"] = lot
 
-        stock_level = await cls.filter(**filters).first()
-        return stock_level.quantity if stock_level else 0
+        return await cls.filter(**filters).sum("quantity") or 0
+
+    async def get_loose_quantity(cls, product_variant, location, lot=None):
+        """On-hand of the ONE loose quant row — company-owned, unpackaged — at this key.
+
+        This is the row a plain adjustment or transfer moves, so it is the figure to
+        compare a counted quantity against: consignment (owner) and packaged stock sit
+        on their own rows and are not touched by an adjustment that names neither.
+        Use `get_quantity` for the location's total on-hand instead.
+        """
+        level = await cls._find_level(product_variant, location, lot)
+        return level.quantity if level else 0
 
     async def get_quantity_by_product(cls, product, location, lot=None):
         """
@@ -292,6 +457,110 @@ class StockLevel(Model):
 
         return await cls.filter(filters).sum("quantity") or 0
 
+    async def action_adjust_quantity(self):
+        """Count these rows — opens the Adjust Quantity grid on exactly them.
+
+        This list is a read-only projection (`_assert_stock_ledger_managed`), so a
+        correction is made where every correction is made: as an adjustment move. The
+        wizard is the writer; this is the way in from the rows the user is already
+        looking at.
+
+        Reached per row from the Stock Levels list, where the action is offered only on
+        rows it can count (the same shape `_loose_quants` takes). The guards below still
+        cover the whole set: the method is public, so an API caller can hand it several
+        rows, and they must belong to one product — one wizard counts one product.
+        """
+        variants = {}
+        for level in self:
+            await level.fetch_related("product_variant", "location", "owner", "package")
+            if level.owner or level.package:
+                raise UserError(
+                    t(
+                        "'{name}' is consignment or packaged stock — it is counted with "
+                        "its owner or package, not by a plain adjustment.",
+                        name=level.display_name,
+                    )
+                )
+            if level.location and level.location.location_type not in _PHYSICAL_LOCATION_TYPES:
+                raise UserError(
+                    t(
+                        "'{location}' is a booking counterpart, not a place goods sit — "
+                        "there is nothing to count there.",
+                        location=level.location.name,
+                    )
+                )
+            if level.product_variant:
+                variants[level.product_variant.id] = level.product_variant
+
+        if not variants:
+            raise UserError("Select the stock you want to count.")
+        if len(variants) > 1:
+            # One wizard is one product: its rows share an on-hand total, a tracking mode
+            # and a unit. Several products at once is an Inventory Count — the document
+            # built for that job.
+            raise UserError(
+                "These rows belong to different products. Count one product here, or "
+                "start an Inventory Count to cover several at once."
+            )
+
+        variant = next(iter(variants.values()))
+        return {
+            "type": "wizard",
+            "model": "AdjustQuantityWizard",
+            "title": t("Adjust Quantity"),
+            "ctx": {
+                "default_product_variant": variant.id,
+                "quant_ids": [level.id for level in self],
+            },
+        }
+
+    async def _refresh_reorder_flags(cls, records):
+        """Re-evaluate the reorder flag of any rule watching what just moved.
+
+        `ReplenishmentRule.needs_replenishment` is a STORED column the reorder filter runs a
+        SQL `WHERE` against, and its input is the quantity on these rows — which no compute
+        dependency can reach from the rule. So the write that changes the answer is the one
+        that has to refresh it. Scoped to the variants and locations touched, and a no-op
+        when no rule watches them.
+        """
+        variants = {r.product_variant_id for r in records if r.product_variant_id}
+        locations = {r.location_id for r in records if r.location_id}
+        if not variants or not locations:
+            return
+        await get_model("ReplenishmentRule").refresh_needs_replenishment(
+            product_variant_ids=variants, location_ids=locations
+        )
+
+    async def create(cls, records):
+        """On-hand is ledger-managed — a quant only comes into existence through a TransferMove
+        (which also writes StockLedger + CostLayer). Direct creation would fabricate on-hand
+        with no ledger/cost trail (see `_assert_stock_ledger_managed`)."""
+        _assert_stock_ledger_managed(records, "created")
+        result = await super().create(records)
+        await cls._refresh_reorder_flags(result)
+        return result
+
+    async def update(cls, records, **vals):
+        """On-hand is ledger-managed — refuse direct edits (see `_assert_stock_ledger_managed`)."""
+        _assert_stock_ledger_managed(records, "modified")
+        result = await super().update(records, **vals)
+        if "quantity" in vals:
+            await cls._refresh_reorder_flags(records)
+        return result
+
+    async def delete(cls, records):
+        """A quant row can't be deleted directly — that would drop on-hand with no ledger entry."""
+        _assert_stock_ledger_managed(records, "deleted")
+        # Read the scope BEFORE the rows go — afterwards there is nothing to read it from.
+        variants = {r.product_variant_id for r in records if r.product_variant_id}
+        locations = {r.location_id for r in records if r.location_id}
+        result = await super().delete(records)
+        if variants and locations:
+            await get_model("ReplenishmentRule").refresh_needs_replenishment(
+                product_variant_ids=variants, location_ids=locations
+            )
+        return result
+
     async def update_quantity(
         cls,
         product_variant,
@@ -299,7 +568,6 @@ class StockLevel(Model):
         quantity_change,
         lot=None,
         owner=None,
-        unit_cost=None,
         currency=None,
         allow_negative=False,
         package=None,
@@ -318,7 +586,6 @@ class StockLevel(Model):
             quantity_change: Quantity delta (positive for increase, negative for decrease)
             lot: Optional Lot record for tracked products
             owner: Optional Contact record for consignment stock (None = company-owned)
-            unit_cost: Optional unit cost for this stock level
             currency: Optional currency for the cost
             allow_negative: If False (default), raises error if resulting quantity < 0
             _internal: Set to True when called from Transfer._update_stock_levels() or
@@ -327,10 +594,18 @@ class StockLevel(Model):
         Raises:
             UserError: If resulting quantity would be negative and allow_negative=False
             UserError: If serial-tracked lot would have quantity > 1
+            UserError: If a serial-tracked lot would be on hand in two places at once
+            UserError: If stock is added for a lot/serial-tracked product with no lot
         """
         filters = {"product_variant": product_variant, "location": location}
+        # Lot-less stock is a DISTINCT level from lotted stock at the same location
+        # (mirrors the owner/package handling below). A bare `lot=None` that dropped
+        # the filter would match ANY lot and corrupt a lotted level when adjusting
+        # the loose one — so pin it to the lot-less row explicitly.
         if lot:
             filters["lot"] = lot
+        else:
+            filters["lot__isnull"] = True
         if owner:
             filters["owner"] = owner
         else:
@@ -356,12 +631,64 @@ class StockLevel(Model):
                 new_qty = current_qty + quantity_change
                 if new_qty > 1:
                     raise UserError(
-                        f"Serial number '{lot.name}' cannot have quantity greater than 1. "
-                        f"Current: {current_qty}, Change: {quantity_change}, Result: {new_qty}"
+                        t(
+                            "Serial number '{lot}' cannot have quantity greater than 1. "
+                            "Current: {current_qty}, Change: {quantity_change}, Result: {new_qty}",
+                            lot=lot.name,
+                            current_qty=current_qty,
+                            quantity_change=quantity_change,
+                            new_qty=new_qty,
+                        )
                     )
+                if quantity_change > 0 and new_qty > 0:
+                    await cls._assert_serial_not_held_elsewhere(lot, location, stock_level)
+        elif quantity_change > 0 and location.location_type in ("Storage", "Group"):
+            # The converse rule, and the one that was missing: a TRACKED product cannot
+            # take on stock without its lot. A lot-less level for a tracked product is a
+            # phantom — reservation skips lot-less levels for tracked products, so it
+            # reads as on hand on every report while nothing can ever pick or consume it.
+            # `TransferMove.record` enforces this on the ledger path; the same rule belongs
+            # here, at the primitive, for anything that reaches it directly.
+            #
+            # Scoped to a POSITIVE change into physical storage on purpose: draining or
+            # writing off pre-existing lot-less stock has to stay possible, including the
+            # consolidation a tracking *disable* performs (which runs after the field has
+            # already flipped to "None", so it never reaches this branch anyway).
+            await product_variant.fetch_related("product")
+            product = product_variant.product
+            if product and product.tracking in ("Lot", "Serial"):
+                variant_name = product_variant.name or product.name
+                loc_name = location.complete_name or location.name
+                if product.tracking == "Serial":
+                    raise UserError(
+                        t(
+                            "'{variant}' is tracked by serial number. Stock cannot be added "
+                            "at '{location}' without one.",
+                            variant=variant_name,
+                            location=loc_name,
+                        )
+                    )
+                raise UserError(
+                    t(
+                        "'{variant}' is tracked by lot number. Stock cannot be added "
+                        "at '{location}' without one.",
+                        variant=variant_name,
+                        location=loc_name,
+                    )
+                )
 
         if stock_level:
-            new_qty = (stock_level.quantity or 0) + quantity_change
+            new_qty = stock_level.quantity + quantity_change
+
+            # Reserved-stock protection (physical locations only): stock promised to one
+            # document must not be silently consumed by another. The validating transfer
+            # consumes its OWN reservations before this decrement runs, so any quantity
+            # still reserved against this level belongs to other documents.
+            enforce_reserved = location.location_type in ("Storage", "Group") and quantity_change < 0
+            reserved_floor = 0
+            if enforce_reserved:
+                StockReservation = get_model("StockReservation")
+                reserved_floor = await StockReservation.get_reserved_quantity_for_stock_level(stock_level)
 
             # Validate non-negative stock unless explicitly allowed
             if not allow_negative and new_qty < 0:
@@ -370,20 +697,53 @@ class StockLevel(Model):
                 variant_name = product_variant.name or product_variant.product.name
                 loc_name = location.complete_name or location.name
                 raise UserError(
-                    f"Insufficient stock for '{variant_name}' at '{loc_name}'. "
-                    f"Available: {stock_level.quantity}, Requested: {-quantity_change}"
+                    t(
+                        "Insufficient stock for '{variant}' at '{location}'. "
+                        "Available: {available}, Requested: {requested}",
+                        variant=variant_name,
+                        location=loc_name,
+                        available=stock_level.quantity,
+                        requested=-quantity_change,
+                    )
+                )
+
+            # Even when on-hand would cover it, refuse to dip into another document's
+            # reservation — that is what leaves "Reserved" deliveries with no stock.
+            if not allow_negative and new_qty < reserved_floor:
+                await product_variant.fetch_related("product")
+                variant_name = product_variant.name or product_variant.product.name
+                loc_name = location.complete_name or location.name
+                raise UserError(
+                    t_plural(
+                        "Cannot consume '{variant}' at '{location}': "
+                        "{reserved} unit is reserved for other documents and only "
+                        "{on_hand} are on hand. Unreserve those documents first.",
+                        "Cannot consume '{variant}' at '{location}': "
+                        "{reserved} units are reserved for other documents and only "
+                        "{on_hand} are on hand. Unreserve those documents first.",
+                        count=reserved_floor,
+                        variant=variant_name,
+                        location=loc_name,
+                        reserved=f"{reserved_floor:g}",
+                        on_hand=f"{stock_level.quantity:g}",
+                    )
                 )
 
             update_vals = {"quantity": new_qty}
 
-            # Update cost if provided (for receipts)
-            if unit_cost is not None:
-                # For AVCO, we would recalculate weighted average here
-                update_vals["unit_cost"] = unit_cost
             if currency is not None:
                 update_vals["currency"] = currency
 
-            await stock_level.update(**update_vals)
+            # Tag the write so the ledger-managed guard on update() lets it through: this IS
+            # the sanctioned path (a TransferMove-driven quantity change), not a direct edit.
+            await stock_level.with_ctx(_stock_ledger_write=True).update(**update_vals)
+
+            # Negative-stock products bypass the floor above; if this move pushed on-hand
+            # below the reserved level, release the now-unbacked reservations so the
+            # affected documents fall back to Waiting instead of lying about availability.
+            if allow_negative and enforce_reserved and new_qty < reserved_floor:
+                await get_model("StockReservation").reconcile_stock_level(stock_level)
+
             return stock_level
         else:
             # Creating new stock level - validate initial quantity
@@ -393,7 +753,12 @@ class StockLevel(Model):
                 variant_name = product_variant.name or product_variant.product.name
                 loc_name = location.complete_name or location.name
                 raise UserError(
-                    f"Cannot create negative stock for '{variant_name}' at '{loc_name}'. Requested: {quantity_change}"
+                    t(
+                        "Cannot create negative stock for '{variant}' at '{location}'. Requested: {requested}",
+                        variant=variant_name,
+                        location=loc_name,
+                        requested=quantity_change,
+                    )
                 )
 
             # Create new stock level - derive company from location's warehouse
@@ -415,12 +780,185 @@ class StockLevel(Model):
                 create_vals["owner"] = owner
             if package:
                 create_vals["package"] = package
-            if unit_cost is not None:
-                create_vals["unit_cost"] = unit_cost
             if currency is not None:
                 create_vals["currency"] = currency
 
             return await cls.create(**create_vals)
+
+    async def _find_level(cls, product_variant, location, lot=None, owner=None, package=None):
+        """Locate the single StockLevel row for an exact key, matching NULLs
+        precisely (a bare ``lot=None`` filter would match any lot)."""
+        filters = {"product_variant": product_variant, "location": location}
+        filters["lot"] = lot if lot else None
+        if not lot:
+            del filters["lot"]
+            filters["lot__isnull"] = True
+        if owner:
+            filters["owner"] = owner
+        else:
+            filters["owner__isnull"] = True
+        if package:
+            filters["package"] = package
+        else:
+            filters["package__isnull"] = True
+        return await cls.filter(**filters).first()
+
+    async def _remaining_unit_cost(cls, product_variant, location, lot=None):
+        """Weighted-average unit cost of the stock still on hand at this exact
+        (location, lot) key, from its open cost layers — the value a Relabel
+        carries onto the new lot so total valuation is unchanged. Falls back to
+        the product's cost when there are no open layers (e.g. negative stock)."""
+        key = (product_variant.id, location.id, lot.id if lot else None)
+        costs = await cls._open_layer_unit_costs([key])
+        if key in costs:
+            return costs[key]
+        return round(await product_variant.get_cost_price() or 0, 4)
+
+    async def _repeg_reservations(cls, product_variant, location, from_lot, to_lot, owner=None, package=None):
+        """Move merely-*Reserved* reservations from the source lot's level onto
+        the destination lot's level, and rewrite the owning transfer line's lot
+        so what gets picked agrees with what's reserved. A Relabel changes the
+        lot label, not the quantity/location/document a reservation guarantees —
+        on-hand at the location is unchanged, so every re-peg stays backed.
+        Partially-Consumed reservations are handled (blocked) upstream."""
+        StockReservation = get_model("StockReservation")
+        TransferLine = get_model("TransferLine")
+        old_level = await cls._find_level(product_variant, location, from_lot, owner, package)
+        new_level = await cls._find_level(product_variant, location, to_lot, owner, package)
+        if not old_level or not new_level:
+            return
+        reservations = await StockReservation.filter(stock_level=old_level, state="Reserved").all()
+        # System bookkeeping during a lot relabel (triggered by a product tracking
+        # toggle — inventory_user has write on Product but not StockReservation).
+        # Re-pegging reservations to the new lot is a consequence, so elevate it.
+        with elevate():
+            for reservation in reservations:
+                await reservation.update(stock_level=new_level, lot=to_lot)
+                lines = await TransferLine.filter(reservation=reservation).all()
+                for line in lines:
+                    # The reservation was moved to `to_lot` just above, so line and reservation
+                    # agree the moment this lands — TransferLine's lot sync sees nothing to do
+                    # and leaves this relabel alone.
+                    await line.update(lot=to_lot)
+
+    async def _release_level_reservations(cls, stock_level):
+        """Release every *Reserved* reservation on a level and strip its now-
+        unbacked transfer lines, flipping affected transfers back to Waiting so
+        they re-reserve cleanly. Used when a migration can't carry a reservation
+        forward as-is (splitting a qty-N reservation into single-unit serials)."""
+        StockReservation = get_model("StockReservation")
+        TransferLine = get_model("TransferLine")
+        Transfer = get_model("Transfer")
+        reservations = await StockReservation.filter(stock_level=stock_level, state="Reserved").all()
+        affected_transfer_ids = set()
+        for reservation in reservations:
+            await reservation.release()
+            lines = await TransferLine.filter(reservation=reservation).all()
+            if lines:
+                await TransferLine.delete(lines)
+            if reservation.origin_model == "Transfer" and reservation.origin_id:
+                affected_transfer_ids.add(reservation.origin_id)
+        for transfer_id in affected_transfer_ids:
+            transfer = await Transfer.filter(id=transfer_id).first()
+            if transfer and transfer.state in ["Waiting", "Ready"]:
+                await transfer._check_availability()
+                await transfer.save()
+
+    async def prune_dead_levels(cls, product_variant, lotted):
+        """Drop the variant's *empty* quant rows on a key that can no longer hold stock.
+
+        A tracked product's stock lives on per-lot levels and an untracked one's on
+        the lot-less level, so after a tracking change every row on the other side is
+        a dead key — it can never be filled again, yet it lingers on Stock Levels as a
+        0 / 0 / 0 line and would seed a lot-less line on a count sheet for a tracked
+        product. ``lotted`` selects the side to clear (True = the lotted rows, after
+        tracking was disabled; False = the lot-less row, after it was enabled).
+
+        Only genuinely empty rows carrying no *live* reservation are dropped: a row that
+        still holds stock is the caller's to migrate first (see
+        ``Product._migrate_tracking``), and a live reservation is a promise to a document
+        that must be re-pegged or released rather than deleted underneath it. Spent
+        (Consumed/Released) reservations are history, not a claim on the row — they
+        outlive it with a null level (the FK is SET NULL).
+        """
+        StockReservation = get_model("StockReservation")
+        levels = await cls.filter(
+            **{"product_variant": product_variant, "lot__isnull": not lotted}
+        ).all()
+        # System cleanup following a tracking change — the user holds write on Product,
+        # not on the ledger projection (same elevation as the reservation re-peg above).
+        with elevate():
+            for level in levels:
+                if not is_zero(level.quantity):
+                    continue
+                live = await StockReservation.filter(
+                    stock_level=level, state__in=["Reserved", "Partially Consumed"]
+                ).count()
+                if live:
+                    continue
+                await cls.delete(level)
+
+    async def relabel(
+        cls,
+        *,
+        product_variant,
+        location,
+        from_lot,
+        to_lot,
+        quantity,
+        owner=None,
+        package=None,
+        origin="Tracking Change",
+    ):
+        """Value-neutral relabel of ``quantity`` (signed) at ``location`` from
+        lot ``from_lot`` to ``to_lot`` — either may be ``None``. On-hand at the
+        location and total valuation are unchanged: the destination lot gains
+        the source lot's current remaining value, the source lot is zeroed, and
+        merely-*Reserved* reservations follow the stock onto the new lot. Emitted
+        as two audited ``Adjustment`` moves (so ledger, cost layers and lot
+        traceability all stay consistent).
+
+        The caller must have handled Partially-Consumed reservations first — a
+        picking mid-execution can't be relabelled (see Product._migrate_tracking).
+        """
+        if not quantity:
+            return
+        TransferMove = get_model("TransferMove")
+        unit_cost = await cls._remaining_unit_cost(product_variant, location, from_lot)
+
+        async def _adjust(lot, delta, cost=None):
+            if delta > 0:
+                await TransferMove.record(
+                    product_variant=product_variant,
+                    quantity=delta,
+                    dest_location=location,
+                    move_type="Adjustment",
+                    lot=lot,
+                    owner=owner,
+                    origin=origin,
+                    unit_cost=cost,
+                    allow_negative=True,
+                    result_package=package,
+                )
+            elif delta < 0:
+                await TransferMove.record(
+                    product_variant=product_variant,
+                    quantity=-delta,
+                    source_location=location,
+                    move_type="Adjustment",
+                    lot=lot,
+                    owner=owner,
+                    origin=origin,
+                    allow_negative=True,
+                    source_package=package,
+                )
+
+        # 1. Destination lot gains the stock, carrying the source lot's value.
+        await _adjust(to_lot, quantity, cost=unit_cost)
+        # 2. Reservations follow the stock onto the destination lot.
+        await cls._repeg_reservations(product_variant, location, from_lot, to_lot, owner, package)
+        # 3. Source lot is zeroed — its reservations are gone, so no floor trip.
+        await _adjust(from_lot, -quantity)
 
     async def get_available_quantity(cls, product_variant, location, lot=None, owner=None):
         """
@@ -445,7 +983,7 @@ class StockLevel(Model):
 
         stock_levels = await cls.filter(**filters).all()
 
-        return sum(max(0, (sl.quantity or 0) - (sl.reserved_quantity or 0)) for sl in stock_levels)
+        return sum(max(0, sl.quantity - sl.reserved_quantity) for sl in stock_levels)
 
     async def check_availability(cls, product_variant, location, quantity, lot=None):
         """
@@ -509,7 +1047,7 @@ class StockLevel(Model):
             if remaining <= 0:
                 break
 
-            available = max(0, (stock_level.quantity or 0) - (stock_level.reserved_quantity or 0))
+            available = max(0, stock_level.quantity - stock_level.reserved_quantity)
             if available <= 0:
                 continue
 
@@ -518,6 +1056,30 @@ class StockLevel(Model):
             remaining -= to_reserve
 
         return result
+
+    async def _ledger_balance(cls, product, location, lot=None):
+        """The ledger's on-hand balance for a product at a location.
+
+        ``StockLedger.running_balance`` is a per-(product, location, lot) running total,
+        so the balance for a whole location is the sum of the latest entry of EACH lot
+        (plus the lot-less series) — taking the single most recent entry would report
+        whichever lot happened to move last as if it were the entire location.
+        """
+        StockLedger = get_model("StockLedger")
+        base = {"product": product, "location": location}
+        if lot:
+            latest = await StockLedger.filter(**base, lot=lot).order_by("transaction_date DESC", "id DESC").first()
+            return latest.running_balance if latest else 0
+
+        entries = await StockLedger.filter(**base).order_by("transaction_date DESC", "id DESC").all()
+        balance = 0
+        seen_lots = set()
+        for entry in entries:
+            if entry.lot_id in seen_lots:
+                continue
+            seen_lots.add(entry.lot_id)
+            balance += entry.running_balance
+        return balance
 
     async def verify_against_ledger(cls, product_variant, location, lot=None):
         """
@@ -540,25 +1102,15 @@ class StockLevel(Model):
         env = env_ctx.get()
         StockLedger = get_model("StockLedger")
 
-        # Get stock level quantity
-        filters = {"product_variant": product_variant, "location": location}
-        if lot:
-            filters["lot"] = lot
-        stock_level = await cls.filter(**filters).first()
-        stock_level_qty = stock_level.quantity if stock_level else 0
+        # Get stock level quantity — aggregated, since on-hand at a location is spread
+        # over one quant row per lot/owner/package.
+        stock_level_qty = await cls.get_quantity(product_variant, location, lot)
 
-        # Get ledger balance
+        # Get ledger balance. `running_balance` is maintained PER lot (a lot-less entry
+        # carries the lot-less balance), so a whole-location figure is the sum of each
+        # lot's latest balance — never one lot's balance standing in for all of them.
         await product_variant.fetch_related("product")
-        ledger_filters = {
-            "product": product_variant.product,
-            "location": location,
-        }
-        if lot:
-            ledger_filters["lot"] = lot
-
-        # Get the latest ledger entry's running balance
-        latest_entry = await StockLedger.filter(**ledger_filters).sort("transaction_date DESC", "id DESC").first()
-        ledger_qty = latest_entry.running_balance if latest_entry else 0
+        ledger_qty = await cls._ledger_balance(product_variant.product, location, lot)
 
         # Compare with tolerance for floating point
         matches = abs(stock_level_qty - ledger_qty) < 0.001
@@ -572,10 +1124,15 @@ class StockLevel(Model):
         This is a recovery method to fix any drift between StockLevel and StockLedger.
         Should only be used in maintenance/recovery scenarios.
 
+        Unlike the read methods, this targets exactly ONE quant row, so `lot` is an
+        exact key on both sides — `None` means the lot-less row and its lot-less ledger
+        series (the same pinning `update_quantity` uses), not "every lot at the
+        location". Rebuild a tracked product by calling this once per lot.
+
         Args:
             product_variant: ProductVariant record
             location: Location record
-            lot: Optional Lot record
+            lot: Optional Lot record — `None` addresses the lot-less row
 
         Returns:
             The updated/created StockLevel record
@@ -583,28 +1140,23 @@ class StockLevel(Model):
         env = env_ctx.get()
         StockLedger = get_model("StockLedger")
 
-        # Get ledger balance
+        # Get the lot's (or the lot-less series') latest running balance.
         await product_variant.fetch_related("product")
         ledger_filters = {
             "product": product_variant.product,
             "location": location,
+            "lot" if lot else "lot__isnull": lot if lot else True,
         }
-        if lot:
-            ledger_filters["lot"] = lot
-
-        # Get the latest ledger entry's running balance
-        latest_entry = await StockLedger.filter(**ledger_filters).sort("transaction_date DESC", "id DESC").first()
+        latest_entry = await StockLedger.filter(**ledger_filters).order_by("transaction_date DESC", "id DESC").first()
         ledger_qty = latest_entry.running_balance if latest_entry else 0
 
-        # Update or create stock level
-        filters = {"product_variant": product_variant, "location": location}
-        if lot:
-            filters["lot"] = lot
+        # Update or create the one stock level for this exact key.
+        stock_level = await cls._find_level(product_variant, location, lot)
 
-        stock_level = await cls.filter(**filters).first()
-
+        # This IS the sanctioned reconciliation of the projection against its ledger, so
+        # tag the write past the ledger-managed guard rather than fabricating on-hand.
         if stock_level:
-            await stock_level.update(quantity=ledger_qty)
+            await stock_level.with_ctx(_stock_ledger_write=True).update(quantity=ledger_qty)
             return stock_level
         elif ledger_qty != 0:
             return await cls.create(
@@ -612,6 +1164,7 @@ class StockLevel(Model):
                 location=location,
                 lot=lot,
                 quantity=ledger_qty,
+                ctx={"_stock_ledger_write": True},
             )
         return None
 
@@ -639,7 +1192,7 @@ class StockLevel(Model):
         # This is a simplified approach - in production, you'd use raw SQL with window functions
         entries = (
             await StockLedger.filter(**ledger_filters)
-            .sort("product ASC", "location ASC", "lot ASC", "transaction_date DESC", "id DESC")
+            .order_by("product ASC", "location ASC", "lot ASC", "transaction_date DESC", "id DESC")
             .all()
         )
 
@@ -659,24 +1212,25 @@ class StockLevel(Model):
                 continue
 
             ProductVariant = get_model("ProductVariant")
-            # Get the default variant for the product
-            variant = await ProductVariant.filter(product=entry.product).first()
-            if not variant:
+            # The ledger records the product template, not the variant, so a
+            # multi-variant product's balance cannot be attributed to one variant.
+            # Skip it rather than pinning the whole balance onto an arbitrary variant
+            # — that would rewrite one variant's on-hand with another's stock.
+            variants = await ProductVariant.filter(product=entry.product).all()
+            if len(variants) != 1:
                 continue
+            variant = variants[0]
 
-            # Update or create stock level
-            filters = {
-                "product_variant": variant,
-                "location": entry.location,
-            }
-            if entry.lot:
-                filters["lot"] = entry.lot
+            # Update or create the one stock level for this exact key — a bare
+            # `lot=None` would match any lot and rewrite a lotted row from the
+            # lot-less balance.
+            stock_level = await cls._find_level(variant, entry.location, entry.lot)
 
-            stock_level = await cls.filter(**filters).first()
-
+            # Sanctioned reconciliation of the projection against its ledger (see
+            # `_assert_stock_ledger_managed`).
             if stock_level:
                 if abs(stock_level.quantity - entry.running_balance) > 0.001:
-                    await stock_level.update(quantity=entry.running_balance)
+                    await stock_level.with_ctx(_stock_ledger_write=True).update(quantity=entry.running_balance)
                     rebuilt += 1
             elif entry.running_balance != 0:
                 await cls.create(
@@ -684,6 +1238,7 @@ class StockLevel(Model):
                     location=entry.location,
                     lot=entry.lot,
                     quantity=entry.running_balance,
+                    ctx={"_stock_ledger_write": True},
                 )
                 rebuilt += 1
 

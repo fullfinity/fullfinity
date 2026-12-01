@@ -1,0 +1,37 @@
+# Getting Started onboarding for Subscriptions — the journey from an empty app to recurring
+# revenue: define a billing plan, put a customer on it, then raise the first recurring invoice.
+# Each step self-ticks off real records under the user's ACL.
+- data_type: OnboardingStep
+  identifier: onboarding_subscriptions_first_plan
+  apply_once: true
+  title: Create a recurring plan
+  description: Set the billing cadence, timing and renewal policy your subscriptions run on.
+  icon: RefreshCw
+  app: subscriptions_root_menu
+  action: recurring_plan_action
+  sequence: 10
+  check_model: RecurringPlan
+
+- data_type: OnboardingStep
+  identifier: onboarding_subscriptions_first_subscription
+  apply_once: true
+  title: Subscribe your first customer
+  description: Put a customer on a plan and activate it so recurring billing starts.
+  icon: Repeat
+  app: subscriptions_root_menu
+  action: subscription_action
+  sequence: 20
+  check_model: Subscription
+  check_filter: Q(state__in=["Trial", "Active"])
+
+- data_type: OnboardingStep
+  identifier: onboarding_subscriptions_first_invoice
+  apply_once: true
+  title: Raise your first recurring invoice
+  description: Generate a subscription's invoice so the recurring revenue lands in your books.
+  icon: ReceiptText
+  app: subscriptions_root_menu
+  action: subscription_invoices_action
+  sequence: 30
+  check_model: FinancialDocument
+  check_filter: Q(subscription__isnull=False)

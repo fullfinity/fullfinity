@@ -1,47 +1,32 @@
-{#- Obsidian Theme: CTA Split - Light/Dark mode support -#}
-{%- set image_position = settings.image_position or 'left' -%}
+{#- Obsidian: the call to action as a full-width plate.
 
-<section class="section-cta" style="background: var(--theme-surface); padding: 5rem 0;">
-    <div class="container">
-        <div class="row align-items-center g-5{% if image_position == 'right' %} flex-lg-row-reverse{% endif %}">
-            <div class="col-lg-6">
-                {% if settings.image %}
-                <div data-animate>
-                    <img src="{{ settings.image }}" alt="{{ settings.image_alt or '' }}" style="width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--theme-border);">
-                </div>
-                {% endif %}
-            </div>
+    Was `obs-split` again. A call to action that looks like every other two-column section on
+    the page is not a call to action, so this takes the full width, puts the photograph behind
+    the type rather than beside it, and centres one pair of buttons.
 
-            <div class="col-lg-6">
-                <div data-animate data-delay="100">
-                    {% if settings.heading %}
-                    <h2 class="cta-title" style="font-size: 2rem; font-weight: 500; letter-spacing: -0.02em; color: var(--theme-heading_color); margin-bottom: 0.75rem;">
-                        {{ settings.heading }}
-                    </h2>
-                    {% endif %}
+    The type here is ALWAYS on-dark: the plate is a photograph under a heavy veil, so it is
+    dark in both palettes, and letting the heading inherit the palette's heading colour put a
+    near-black headline on a dark photograph — a headline nobody could read.
 
-                    {% if settings.subheading %}
-                    <p class="cta-description" style="font-size: 1rem; color: var(--theme-text_muted); margin-bottom: 2rem; line-height: 1.6;">
-                        {{ settings.subheading }}
-                    </p>
-                    {% endif %}
-
-                    {% if settings.show_buttons %}
-                    <div class="cta-actions d-flex gap-3 flex-wrap">
-                        {% if settings.primary_button_text %}
-                        <a href="{{ settings.primary_button_link or '#' }}" class="btn btn-primary">
-                            {{ settings.primary_button_text }}
-                        </a>
-                        {% endif %}
-                        {% if settings.secondary_button_text %}
-                        <a href="{{ settings.secondary_button_link or '#' }}" class="btn btn-outline-primary">
-                            {{ settings.secondary_button_text }}
-                        </a>
-                        {% endif %}
-                    </div>
-                    {% endif %}
-                </div>
-            </div>
+    Vocabulary unchanged: heading, subheading, image, image_alt, image_position, show_buttons,
+    primary/secondary button text+link. -#}
+{%- set image_left = settings.image_position == 'left' -%}
+<section class="section-cta obs-plate{% if settings.image %} obs-plate-image{% endif %}{% if image_left %} obs-plate-start{% endif %}"
+         {% if settings.image %}style="background-image: url('{{ settings.image }}');"
+         role="img" aria-label="{{ t(settings.image_alt or settings.heading or '') }}"{% endif %}>
+    {% if settings.image %}<div class="obs-plate-veil"></div>{% endif %}
+    <div class="container obs-plate-inner" data-animate>
+        {% if settings.heading %}<h2 class="obs-plate-title">{{ t(settings.heading) }}</h2>{% endif %}
+        {% if settings.subheading %}<p class="obs-plate-sub">{{ t(settings.subheading) }}</p>{% endif %}
+        {% if settings.show_buttons and (settings.primary_button_text or settings.secondary_button_text) %}
+        <div class="obs-plate-actions">
+            {% if settings.primary_button_text %}
+            <a href="{{ settings.primary_button_link or '#' }}" class="btn btn-primary btn-lg">{{ t(settings.primary_button_text) }}</a>
+            {% endif %}
+            {% if settings.secondary_button_text %}
+            <a href="{{ settings.secondary_button_link or '#' }}" class="btn btn-secondary btn-lg">{{ t(settings.secondary_button_text) }}</a>
+            {% endif %}
         </div>
+        {% endif %}
     </div>
 </section>

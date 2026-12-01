@@ -1,0 +1,377 @@
+# Demo dimensions, their values, and the splits that give them balances.
+# There is no seeded *ledger* — balances derive from the splits below, which
+# hang off the demo invoice and bill lines, exactly as a user's would. Value identifiers are
+# kept stable so budgets reference them.
+
+# ── Dimensions (axes) ──
+- data_type: Dimension
+  identifier: demo_dim_departments
+  name: Departments
+  sequence: 10
+  apply_once: true
+
+- data_type: Dimension
+  identifier: demo_dim_projects
+  name: Projects
+  sequence: 20
+  apply_once: true
+
+# ── Departments ──
+- data_type: DimensionValue
+  identifier: demo_cc_engineering
+  name: Engineering
+  code: DEP-ENG
+  dimension: demo_dim_departments
+  apply_once: true
+
+- data_type: DimensionValue
+  identifier: demo_cc_sales_marketing
+  name: Sales & Marketing
+  code: DEP-SAL
+  dimension: demo_dim_departments
+  apply_once: true
+
+- data_type: DimensionValue
+  identifier: demo_cc_operations
+  name: Operations
+  code: DEP-OPS
+  dimension: demo_dim_departments
+  apply_once: true
+
+- data_type: DimensionValue
+  identifier: demo_cc_admin
+  name: General & Administrative
+  code: DEP-ADM
+  dimension: demo_dim_departments
+  apply_once: true
+
+# ── Projects ──
+- data_type: DimensionValue
+  identifier: demo_cc_project_apex
+  name: Project Apex (Pinnacle Design)
+  code: PRJ-APEX
+  dimension: demo_dim_projects
+  apply_once: true
+
+- data_type: DimensionValue
+  identifier: demo_cc_project_aurora
+  name: Project Aurora (Aurora Consulting)
+  code: PRJ-AURORA
+  dimension: demo_dim_projects
+  apply_once: true
+
+# ══ Distributions ══════════════════════════════════════════════════════════════════════
+# Hung off the demo invoice/bill lines so every value shows a real balance and the dimension
+# report has something to slice. Deliberately covers the three shapes a user will hit:
+#   • a line split across several values of one dimension (percents summing to 100)
+#   • a line carrying TWO axes at once (a department AND a project) — multi-dimension
+#   • a line only partially allocated on an axis (<100 = the rest is unallocated, allowed)
+# Revenue lines are positive, cost lines negative, so a project value nets to its margin.
+
+# ── Revenue: customer invoices → the project they were sold into ──
+- data_type: DimensionSplit
+  identifier: demo_ad_pinnacle_desk_apex
+  dimension_value: demo_cc_project_apex
+  document_line: demo_invline_pinnacle_desk
+  percent: 100
+  apply_once: true
+
+- data_type: DimensionSplit
+  identifier: demo_ad_pinnacle_chair_apex
+  dimension_value: demo_cc_project_apex
+  document_line: demo_invline_pinnacle_chair
+  percent: 100
+  apply_once: true
+
+- data_type: DimensionSplit
+  identifier: demo_ad_aurora_desk_aurora
+  dimension_value: demo_cc_project_aurora
+  document_line: demo_invline_aurora_desk
+  percent: 100
+  apply_once: true
+
+- data_type: DimensionSplit
+  identifier: demo_ad_aurora_chair_aurora
+  dimension_value: demo_cc_project_aurora
+  document_line: demo_invline_aurora_chair
+  percent: 100
+  apply_once: true
+
+- data_type: DimensionSplit
+  identifier: demo_ad_aurora_monitor_aurora
+  dimension_value: demo_cc_project_aurora
+  document_line: demo_invline_aurora_monitor
+  percent: 100
+  apply_once: true
+
+- data_type: DimensionSplit
+  identifier: demo_ad_aurora_install_aurora
+  dimension_value: demo_cc_project_aurora
+  document_line: demo_invline_aurora_install
+  percent: 100
+  apply_once: true
+
+# ── Revenue: non-project sales booked to the department that earned them ──
+# Without these the Departments axis would be cost-only; with them it reads as a real
+# per-department P&L (revenue in Sales & Marketing, spend in Engineering/Ops/G&A).
+- data_type: DimensionSplit
+  identifier: demo_ad_northwind_laptop_sales
+  dimension_value: demo_cc_sales_marketing
+  document_line: demo_invline_northwind_laptop
+  percent: 100
+  apply_once: true
+
+- data_type: DimensionSplit
+  identifier: demo_ad_northwind_monitor_sales
+  dimension_value: demo_cc_sales_marketing
+  document_line: demo_invline_northwind_monitor
+  percent: 100
+  apply_once: true
+
+- data_type: DimensionSplit
+  identifier: demo_ad_northwind_keyboard_sales
+  dimension_value: demo_cc_sales_marketing
+  document_line: demo_invline_northwind_keyboard
+  percent: 100
+  apply_once: true
+
+- data_type: DimensionSplit
+  identifier: demo_ad_tanaka_desk_sales
+  dimension_value: demo_cc_sales_marketing
+  document_line: demo_invline_tanaka_desk
+  percent: 100
+  apply_once: true
+
+- data_type: DimensionSplit
+  identifier: demo_ad_tanaka_monitor_sales
+  dimension_value: demo_cc_sales_marketing
+  document_line: demo_invline_tanaka_monitor
+  percent: 100
+  apply_once: true
+
+- data_type: DimensionSplit
+  identifier: demo_ad_tanaka_cable_sales
+  dimension_value: demo_cc_sales_marketing
+  document_line: demo_invline_tanaka_cable
+  percent: 100
+  apply_once: true
+
+# ── Cost: IT hardware split across the departments that use it ──
+- data_type: DimensionSplit
+  identifier: demo_ad_nexgen_laptop_eng
+  dimension_value: demo_cc_engineering
+  document_line: demo_billline_nexgen_laptop
+  percent: 70
+  apply_once: true
+
+- data_type: DimensionSplit
+  identifier: demo_ad_nexgen_laptop_sales
+  dimension_value: demo_cc_sales_marketing
+  document_line: demo_billline_nexgen_laptop
+  percent: 30
+  apply_once: true
+
+# Same line, SECOND axis — and only partially allocated (60%), which is legitimate:
+# the remaining 40% of this cost isn't attributed to any project.
+- data_type: DimensionSplit
+  identifier: demo_ad_nexgen_laptop_aurora
+  dimension_value: demo_cc_project_aurora
+  document_line: demo_billline_nexgen_laptop
+  percent: 60
+  apply_once: true
+
+- data_type: DimensionSplit
+  identifier: demo_ad_nexgen_monitor_eng
+  dimension_value: demo_cc_engineering
+  document_line: demo_billline_nexgen_monitor
+  percent: 60
+  apply_once: true
+
+- data_type: DimensionSplit
+  identifier: demo_ad_nexgen_monitor_sales
+  dimension_value: demo_cc_sales_marketing
+  document_line: demo_billline_nexgen_monitor
+  percent: 40
+  apply_once: true
+
+# ── Cost: the office furniture order — three-way department split, part billed to Apex ──
+# This order sits on a POSTED bill, so it's what gives Operations and G&A their live
+# balances (the office-supply and freight bills below are still draft in the demo).
+- data_type: DimensionSplit
+  identifier: demo_ad_ironbark_desk_eng
+  dimension_value: demo_cc_engineering
+  document_line: demo_billline_ironbark_desk
+  percent: 40
+  apply_once: true
+
+- data_type: DimensionSplit
+  identifier: demo_ad_ironbark_desk_ops
+  dimension_value: demo_cc_operations
+  document_line: demo_billline_ironbark_desk
+  percent: 30
+  apply_once: true
+
+- data_type: DimensionSplit
+  identifier: demo_ad_ironbark_desk_admin
+  dimension_value: demo_cc_admin
+  document_line: demo_billline_ironbark_desk
+  percent: 30
+  apply_once: true
+
+- data_type: DimensionSplit
+  identifier: demo_ad_ironbark_desk_apex
+  dimension_value: demo_cc_project_apex
+  document_line: demo_billline_ironbark_desk
+  percent: 30
+  apply_once: true
+
+- data_type: DimensionSplit
+  identifier: demo_ad_ironbark_chair_eng
+  dimension_value: demo_cc_engineering
+  document_line: demo_billline_ironbark_chair
+  percent: 40
+  apply_once: true
+
+- data_type: DimensionSplit
+  identifier: demo_ad_ironbark_chair_ops
+  dimension_value: demo_cc_operations
+  document_line: demo_billline_ironbark_chair
+  percent: 30
+  apply_once: true
+
+- data_type: DimensionSplit
+  identifier: demo_ad_ironbark_chair_admin
+  dimension_value: demo_cc_admin
+  document_line: demo_billline_ironbark_chair
+  percent: 30
+  apply_once: true
+
+- data_type: DimensionSplit
+  identifier: demo_ad_ironbark_chair_apex
+  dimension_value: demo_cc_project_apex
+  document_line: demo_billline_ironbark_chair
+  percent: 30
+  apply_once: true
+
+# ── Cost: second furniture order — front-office and admin ──
+- data_type: DimensionSplit
+  identifier: demo_ad_ironbark2_desk_sales
+  dimension_value: demo_cc_sales_marketing
+  document_line: demo_billline_ironbark2_desk
+  percent: 60
+  apply_once: true
+
+- data_type: DimensionSplit
+  identifier: demo_ad_ironbark2_desk_admin
+  dimension_value: demo_cc_admin
+  document_line: demo_billline_ironbark2_desk
+  percent: 40
+  apply_once: true
+
+- data_type: DimensionSplit
+  identifier: demo_ad_ironbark2_chair_sales
+  dimension_value: demo_cc_sales_marketing
+  document_line: demo_billline_ironbark2_chair
+  percent: 60
+  apply_once: true
+
+- data_type: DimensionSplit
+  identifier: demo_ad_ironbark2_chair_admin
+  dimension_value: demo_cc_admin
+  document_line: demo_billline_ironbark2_chair
+  percent: 40
+  apply_once: true
+
+- data_type: DimensionSplit
+  identifier: demo_ad_ironbark2_board_sales
+  dimension_value: demo_cc_sales_marketing
+  document_line: demo_billline_ironbark2_board
+  percent: 100
+  apply_once: true
+
+# ── Cost: office supplies → general & administrative ──
+- data_type: DimensionSplit
+  identifier: demo_ad_pacific_paper_admin
+  dimension_value: demo_cc_admin
+  document_line: demo_billline_pacific_paper
+  percent: 100
+  apply_once: true
+
+- data_type: DimensionSplit
+  identifier: demo_ad_pacific_box_admin
+  dimension_value: demo_cc_admin
+  document_line: demo_billline_pacific_box
+  percent: 100
+  apply_once: true
+
+- data_type: DimensionSplit
+  identifier: demo_ad_pacific_toner_admin
+  dimension_value: demo_cc_admin
+  document_line: demo_billline_pacific_toner
+  percent: 100
+  apply_once: true
+
+# ── Cost: components → engineering, with the enclosure charged to Apex ──
+- data_type: DimensionSplit
+  identifier: demo_ad_shenzhen_cable_eng
+  dimension_value: demo_cc_engineering
+  document_line: demo_billline_shenzhen_cable
+  percent: 100
+  apply_once: true
+
+- data_type: DimensionSplit
+  identifier: demo_ad_shenzhen_dock_eng
+  dimension_value: demo_cc_engineering
+  document_line: demo_billline_shenzhen_dock_board
+  percent: 100
+  apply_once: true
+
+- data_type: DimensionSplit
+  identifier: demo_ad_shenzhen_enclosure_eng
+  dimension_value: demo_cc_engineering
+  document_line: demo_billline_shenzhen_enclosure
+  percent: 100
+  apply_once: true
+
+- data_type: DimensionSplit
+  identifier: demo_ad_shenzhen_enclosure_apex
+  dimension_value: demo_cc_project_apex
+  document_line: demo_billline_shenzhen_enclosure
+  percent: 10
+  apply_once: true
+
+- data_type: DimensionSplit
+  identifier: demo_ad_shenzhen_dock_aurora
+  dimension_value: demo_cc_project_aurora
+  document_line: demo_billline_shenzhen_dock_board
+  percent: 40
+  apply_once: true
+
+# ── Cost: freight & insurance → operations, EU freight charged to Aurora ──
+- data_type: DimensionSplit
+  identifier: demo_ad_alpine_freight_eu_ops
+  dimension_value: demo_cc_operations
+  document_line: demo_billline_alpine_freight_eu
+  percent: 100
+  apply_once: true
+
+- data_type: DimensionSplit
+  identifier: demo_ad_alpine_freight_eu_aurora
+  dimension_value: demo_cc_project_aurora
+  document_line: demo_billline_alpine_freight_eu
+  percent: 100
+  apply_once: true
+
+- data_type: DimensionSplit
+  identifier: demo_ad_alpine_freight_me_ops
+  dimension_value: demo_cc_operations
+  document_line: demo_billline_alpine_freight_me
+  percent: 100
+  apply_once: true
+
+- data_type: DimensionSplit
+  identifier: demo_ad_alpine_insurance_ops
+  dimension_value: demo_cc_operations
+  document_line: demo_billline_alpine_insurance
+  percent: 100
+  apply_once: true

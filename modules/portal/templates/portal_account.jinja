@@ -1,48 +1,70 @@
-<div class="portal-welcome">
-  <h1 class="portal-title">My Account</h1>
-  <p class="portal-subtitle">View and update your contact details</p>
+<div data-anchor="portal_welcome" class="portal-welcome">
+  <h1 class="portal-title">{{ t('My Account') }}</h1>
+  <p class="portal-subtitle">{{ t('View and update your contact details') }}</p>
 </div>
 
-{% if saved %}
-<div class="alert alert-success" role="alert">Your details have been saved.</div>
-{% endif %}
 
-<div class="portal-card">
-  <form method="POST" action="/portal/account">
-    <div class="row g-3">
-      <div class="col-md-6">
-        <label class="form-label">Name</label>
-        <input type="text" name="name" class="form-control" value="{{ contact.name or '' }}" required>
+{# A flush card laid out by its own `portal-card-body` section. #}
+<div data-anchor="portal_card" class="portal-card portal-card-flush portal-card-form">
+  <div data-anchor="portal_card_body" class="portal-card-body">
+  <form method="POST" action="/portal/account" class="portal-form">
+    <div data-anchor="portal_div" class="row g-3">
+      <div data-anchor="portal_div_2" class="col-md-6">
+        <label class="form-label" for="portal-name">{{ t('Name') }}</label>
+        <input id="portal-name" autocomplete="name" type="text" name="name" class="form-control" value="{{ contact.name or '' }}" required>
       </div>
-      <div class="col-md-6">
-        <label class="form-label">Email</label>
-        <input type="email" class="form-control" value="{{ contact.email or '' }}" disabled>
-        <small class="text-muted">Email is your sign-in and can't be changed here.</small>
+      <div data-anchor="portal_div_3" class="col-md-6">
+        <label class="form-label" for="portal-email">{{ t('Email') }}</label>
+        <input id="portal-email" autocomplete="email" type="email" class="form-control" value="{{ contact.email or '' }}" disabled>
+        <small class="text-muted">{{ t("Email is your sign-in and can't be changed here.") }}</small>
       </div>
-      <div class="col-md-6">
-        <label class="form-label">Phone</label>
-        <input type="text" name="phone" class="form-control" value="{{ contact.phone or '' }}">
+      <div data-anchor="portal_div_4" class="col-md-6">
+        <label class="form-label" for="portal-phone">{{ t('Phone') }}</label>
+        <input id="portal-phone" autocomplete="tel" type="text" name="phone" class="form-control" value="{{ contact.phone or '' }}">
       </div>
-      <div class="col-12">
-        <label class="form-label">Street</label>
-        <input type="text" name="street" class="form-control" value="{{ contact.street or '' }}">
+      <div data-anchor="portal_div_5" class="col-12">
+        <label class="form-label" for="portal-street">{{ t('Street') }}</label>
+        <input id="portal-street" autocomplete="address-line1" type="text" name="street" class="form-control" value="{{ contact.street or '' }}">
       </div>
-      <div class="col-12">
-        <label class="form-label">Street 2</label>
-        <input type="text" name="street2" class="form-control" value="{{ contact.street2 or '' }}">
+      <div data-anchor="portal_div_6" class="col-12">
+        <label class="form-label" for="portal-street2">{{ t('Street 2') }}</label>
+        <input id="portal-street2" autocomplete="address-line2" type="text" name="street2" class="form-control" value="{{ contact.street2 or '' }}">
       </div>
-      <div class="col-md-8">
-        <label class="form-label">City</label>
-        <input type="text" name="city" class="form-control" value="{{ contact.city or '' }}">
+      <div data-anchor="portal_div_7" class="col-md-8">
+        <label class="form-label" for="portal-city">{{ t('City') }}</label>
+        <input id="portal-city" autocomplete="address-level2" type="text" name="city" class="form-control" value="{{ contact.city or '' }}">
       </div>
-      <div class="col-md-4">
-        <label class="form-label">Zip</label>
-        <input type="text" name="zip" class="form-control" value="{{ contact.zip or '' }}">
+      <div data-anchor="portal_div_8" class="col-md-4">
+        <label class="form-label" for="portal-zip">{{ t('Zip') }}</label>
+        <input id="portal-zip" autocomplete="postal-code" type="text" name="zip" class="form-control" value="{{ contact.zip or '' }}">
+      </div>
+      <div data-anchor="portal_account_language" class="col-md-6">
+        <label class="form-label" for="portal-language">{{ t('Language') }}</label>
+        <select id="portal-language" name="language_id" class="form-select">
+          <option value="">{{ t('Automatic (from your browser)') }}</option>
+          {% for lang in language_options %}
+          <option value="{{ lang.id }}"{{ ' selected' if lang.id == current_language_id }}>{{ lang.label }}</option>
+          {% endfor %}
+        </select>
+        <small class="text-muted">{{ t('Used for this site, the emails we send you, and how dates and numbers are written.') }}</small>
+      </div>
+      <div data-anchor="portal_account_timezone" class="col-md-6">
+        <label class="form-label" for="portal-timezone">{{ t('Time Zone') }}</label>
+        <select id="portal-timezone" name="timezone" class="form-select">
+          {# Automatic still names the zone in use, so the person can see what "automatic"
+             resolved to before deciding to override it. #}
+          <option value="">{{ t('Automatic (currently {zone})', zone=current_timezone) }}</option>
+          {% for zone in timezone_options %}
+          <option value="{{ zone }}"{{ ' selected' if not timezone_auto and zone == current_timezone }}>{{ zone }}</option>
+          {% endfor %}
+        </select>
+        <small class="text-muted">{{ t('Times on this site and in the emails we send you. Automatic follows the device you sign in from.') }}</small>
       </div>
     </div>
-    <div class="mt-3 d-flex gap-2">
-      <button type="submit" class="portal-btn portal-btn-primary">Save Changes</button>
-      <a href="/forgot-password" class="portal-btn portal-btn-secondary">Reset Password</a>
+    <div data-anchor="portal_div_9" class="mt-3 d-flex gap-2">
+      <button type="submit" class="portal-btn portal-btn-primary">{{ t('Save Changes') }}</button>
+      <a href="/forgot-password" class="portal-btn portal-btn-secondary">{{ t('Reset Password') }}</a>
     </div>
   </form>
+  </div>
 </div>

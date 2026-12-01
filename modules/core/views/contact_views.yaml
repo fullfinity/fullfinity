@@ -10,14 +10,14 @@
       name: image
       properties:
         widget: Image
+        initials_field: name
     - type: field
-      name: name
+      name: display_name
       properties:
-        widget: TextInput
+        widget: Text
+        label: Name
     - type: field
       name: email
-      properties:
-        widget: TextInput
     - type: field
       name: categories
       properties:
@@ -27,8 +27,7 @@
     - type: field
       name: tax_number
       properties:
-        widget: TextInput
-        optional: hide
+        default_hidden: true
 - data_type: UiView
   name: contact_kanban_view
   identifier: contact_kanban_view
@@ -36,7 +35,7 @@
   model: Contact
   arch:
   - drag_fields:
-    - type
+    - entity_type
     - parent
     type: row
     content:
@@ -47,11 +46,12 @@
         widget: Image
         h: auto
         fit: contain
+        initials_field: name
     - type: column
       span: 9
       content:
       - type: field
-        name: name
+        name: display_name
         properties:
           widget: Text
           size: sm
@@ -75,9 +75,84 @@
         name: categories
         properties:
           widget: Tags
-          colorField: color
+          color_field: color
           style: {}
       - type: activities
+
+# The two boards under a company show different things, so they get different cards. The
+# generic card above stays for the top-level Contacts kanban, where a row can be anything.
+
+- data_type: UiView
+  name: contact_person_kanban_view
+  identifier: contact_person_kanban_view
+  type: Kanban
+  model: Contact
+  # A person: who they are and how to reach them. No address — a person at a company is
+  # reached at the company's address, which the form shows read-only.
+  arch:
+  - type: row
+    content:
+    - type: field
+      name: image
+      span: 3
+      properties: {widget: Image, h: auto, fit: contain, initials_field: name}
+    - type: column
+      span: 9
+      content:
+      - type: field
+        name: name
+        properties: {widget: Text, size: sm, fw: '600'}
+      - type: field
+        name: job_position
+        properties: {widget: Text, size: xs, c: dimmed}
+      - type: field
+        name: email
+        properties: {widget: Text, size: xs, c: dimmed}
+      - type: field
+        name: phone
+        properties: {widget: Text, size: xs, c: dimmed}
+      - type: activities
+
+- data_type: UiView
+  name: contact_address_kanban_view
+  identifier: contact_address_kanban_view
+  type: Kanban
+  model: Contact
+  # A place: where it is and what it is used for. No avatar (a warehouse has no face) and
+  # no email. The purpose badges only render when set, so an address with no purpose yet
+  # reads as plain rather than as two greyed-out "No" chips.
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: name
+        properties: {widget: Text, size: sm, fw: '600'}
+      - type: field
+        name: address_summary
+        properties: {widget: Text, size: xs, c: dimmed}
+      - type: group
+        properties: {justify: flex-start, wrap: true, gap: 4, style: {marginTop: 4px}}
+        content:
+        - type: field
+          name: is_billing
+          properties:
+            widget: Badge
+            size: xs
+            labels: {'true': Billing}
+            visible: Q(is_billing=True)
+            colors: {'true': blue}
+        - type: field
+          name: is_shipping
+          properties:
+            widget: Badge
+            size: xs
+            labels: {'true': Shipping}
+            visible: Q(is_shipping=True)
+            colors: {'true': teal}
+
 - data_type: UiView
   name: contact_search_view
   identifier: contact_search_view
@@ -101,52 +176,69 @@
   - type: browsepanel
     name: country
     description: Country
+  - type: group
+    identifier: core_contact_group_entity_type
+    name: entity_type
+    description: Type
+  - type: group
+    identifier: core_contact_group_parent
+    name: parent
+    description: Related Company
+  - type: group
+    identifier: core_contact_group_country
+    name: country
+    description: Country
+  - type: group
+    identifier: core_contact_group_industry
+    name: industry
+    description: Industry
 - data_type: UiView
   name: addresses_form_view
   identifier: addresses_form_view
-  priority: 0
+  # NOT the model's default form: an address is a KIND of contact, and `contact_form_view`
+  # is what a Contact should open as. It used to claim `priority: 0` — the only view in the
+  # tree to set the field at all — which made it WIN that resolution, so opening a contact
+  # by model rendered the narrow address form. The places that genuinely want it name it
+  # through `ctx.form_identifier`, which is unaffected by priority.
+  priority: 10
   type: Form
   model: Contact
   arch:
   - type: statusbar
     name: active
     properties:
-      widget: Badge
-      variant: dot
       colors:
         'true': green
         'false': red
+  # No "is this a person or an address?" picker: the tab you opened this from already
+  # answered that, and `ctx: default_entity_type` stamped it. The dialog just reshapes
+  # itself to suit — address fields for a place, contact fields for a person. The field
+  # itself still has to be ON the view (hidden) because those `visible:` rules read it.
   - type: row
     content:
     - type: column
-      span: 12
+      span: 6
       content:
       - type: field
-        name: type
+        name: entity_type
         properties:
-          widget: Radio
-  - type: row
-    content:
-    - type: column
-      span: 10
-      properties:
-        style:
-          width: 75%
-          maxWidth: 600px
-      content:
+          visible: false
       - type: field
         name: name
         properties:
-          widget: TextInput
           size: lg
           placeholder: Name
           required: true
+      - type: field
+        name: job_position
+        properties:
+          visible: Q(entity_type__neq='Address')
     - type: column
       span: 2
       properties:
+        align: end
         style:
           marginLeft: auto
-          justifyItems: end
         mobileStyle:
           order: -1
       content:
@@ -157,22 +249,25 @@
           width: 140
           height: 140
           nolabel: true
+          initials_field: name
+          visible: Q(entity_type__neq='Address')
   - type: row
     content:
     - type: column
       span: 6
       title: Address
+      anchor: address
+      properties:
+        visible: Q(entity_type='Address')
       content:
       - type: field
         name: street
         properties:
-          widget: TextInput
           nolabel: true
           placeholder: Street
       - type: field
         name: street2
         properties:
-          widget: TextInput
           nolabel: true
           placeholder: Street 2
       - type: row
@@ -185,7 +280,6 @@
           - type: field
             name: city
             properties:
-              widget: TextInput
               nolabel: true
               placeholder: City
         - type: column
@@ -194,7 +288,6 @@
           - type: field
             name: state
             properties:
-              widget: DataCombo
               nolabel: true
               placeholder: State
         - type: column
@@ -203,27 +296,50 @@
           - type: field
             name: zip
             properties:
-              widget: TextInput
               nolabel: true
               placeholder: Zip
       - type: field
         name: country
         properties:
-          widget: DataCombo
           nolabel: true
           placeholder: Country
+    # Purposes are independent switches, not a pick-one: the same address is very often
+    # both billed and shipped to, and that is ONE address, not two rows.
+    - type: column
+      span: 6
+      title: Used For
+      anchor: used_for
+      properties:
+        visible: Q(entity_type='Address')
+      content:
+      - type: field
+        name: is_billing
+      - type: field
+        name: is_shipping
+      - type: field
+        name: phone
+  - type: row
+    content:
     - type: column
       span: 6
       title: Contact Info
+      anchor: contact_info
+      properties:
+        visible: Q(entity_type__neq='Address')
       content:
       - type: field
-        name: phone
-        properties:
-          widget: TextInput
-      - type: field
         name: email
-        properties:
-          widget: TextInput
+      - type: field
+        name: phone
+    - type: column
+      span: 6
+      title: Language
+      anchor: language
+      properties:
+        visible: Q(entity_type__neq='Address')
+      content:
+      - type: field
+        name: language
 - depends:
   - ../security/security.yaml
   data_type: UiView
@@ -232,228 +348,218 @@
   type: Form
   model: Contact
   arch:
+  - type: actionButton
+    anchor: create_portal_account
+    properties:
+      icon: UserPlus
+      hint: Click on Create Portal Account to give this contact a login and email them an invitation to choose a password.
+      method: action_create_portal_account
+      auto_refetch: true
+      # Creating a login is user administration, so it is offered to the people who already
+      # do that from Settings > Users rather than to everyone who can open a contact.
+      groups: [core_access_management]
+      # Gone once they can sign in — the account is on the linked user from then on.
+      # An Address row is a place, not a person, so it never gets a login either.
+      visible: Q(has_portal_account=False) & Q(entity_type__neq='Address')
+      # It emails a real person and hands out access, so it is worth a second click.
+      confirm:
+        title: Create Portal Account
+        message: Create a portal login for this contact and email them an invitation to set their password?
+        label: Create Account
+  # The counterpart to the button above. Granting access was one click and withdrawing it
+  # meant finding the right account under Settings > Users, so it was rarely withdrawn.
+  - type: actionButton
+    anchor: revoke_portal_account
+    properties:
+      label: Revoke Portal Access
+      icon: UserMinus
+      hint: Sign this contact out of the portal and disable their login. Granting access again restores the same account.
+      method: action_revoke_portal_account
+      auto_refetch: true
+      groups: [core_access_management]
+      visible: Q(has_portal_account=True)
+      confirm:
+        title: Revoke Portal Access
+        message: Disable this contact's portal login? They will no longer be able to sign in. Their past documents and messages are kept.
+        label: Revoke Access
   - type: statusbar
     name: active
     properties:
-      widget: Badge
-      variant: dot
       colors:
         'true': green
         'false': red
-  - type: row
-    properties:
-      gutter: 16
+  # Identity card in the Properties rail; the tabs (People / Addresses / Invoicing)
+  # are the canvas. Narrow rail — fields stack in one column.
+  - type: propertiesPanel
     content:
     - type: column
-      span: 2
       properties:
         style:
-          justifyContent: center
+          alignItems: center
       content:
       - type: field
         name: image
         properties:
           widget: ImageInput
-          width: 200
-          height: 200
+          width: 150
+          height: 150
           nolabel: true
-    - type: column
-      span: 5
+          initials_field: name
+    - type: field
+      name: name
       properties:
-        style:
-          justifyContent: center
-      content:
-      - type: field
-        name: name
-        properties:
-          widget: TextInput
-          size: lg
-          placeholder: Contact Name
-          required: true
-      - type: field
-        name: email
-        properties:
-          widget: TextInput
-          nolabel: true
-          placeholder: Email
-          leftSection:
-            type: icon
-            value: Mail
-      - type: field
-        name: phone
-        properties:
-          widget: TextInput
-          nolabel: true
-          placeholder: Phone
-          leftSection:
-            type: icon
-            value: Phone
-  - type: row
-    content:
+        size: lg
+        nolabel: true
+        placeholder: Contact Name
+        required: true
+    - type: field
+      name: email
+      properties:
+        nolabel: true
+        placeholder: Email
+        leftSection:
+          type: icon
+          value: Mail
+    - type: field
+      name: phone
+      properties:
+        nolabel: true
+        placeholder: Phone
+        leftSection:
+          type: icon
+          value: Phone
+    # Hidden: it exists only so the "Create Portal Account" button knows whether this
+    # contact can already sign in. Their account itself is the linked user record.
+    - type: field
+      name: has_portal_account
+      properties:
+        visible: false
     - type: column
-      span: 6
       title: Contact Details
+      anchor: contact_details
       content:
       - type: field
         name: entity_type
         properties:
           widget: Radio
           required: true
+          # A top-level record is an organization or a human. "Address" is only offered
+          # inside a company's Contacts & Addresses tab, where a place makes sense.
+          choices:
+          - value: Company
+            label: Company
+          - value: Person
+            label: Person
+      # Commercial status belongs to the related company; on a child contact these
+      # reflect the company (mirrored by Contact.create/update) and are read-only.
       - type: field
         name: is_customer
         properties:
-          widget: Switch
           size: xs
-          nolabelspacer: true
+          readonly: Q(parent__isnull=False)
       - type: field
         name: is_vendor
         properties:
-          widget: Switch
-          nolabelspacer: true
           size: xs
+          readonly: Q(parent__isnull=False)
       - type: field
         name: parent
         properties:
-          widget: DataCombo
           visible: Q(entity_type='Person')
       - type: field
         name: job_position
         properties:
-          widget: TextInput
           visible: Q(entity_type='Person')
       - type: field
         name: industry
         properties:
-          widget: DataCombo
           visible: Q(entity_type='Company')
       - type: field
         name: website
         properties:
-          widget: TextInput
           visible: Q(entity_type='Company')
       - type: field
         name: language
-        properties:
-          widget: DataCombo
       - type: field
         name: company
-        properties:
-          widget: DataCombo
-          groups:
-          - core_multi_company
     - type: column
-      span: 6
+      title: Address
+      anchor: address
       content:
-      - type: row
-        content:
-        - type: column
-          span: 12
-          title: Address
-          content:
-          - type: field
-            name: type
-            properties:
-              visible: false
-          - type: field
-            name: formatted_address
-            properties:
-              nolabel: true
-              widget: Text
-              html: true
-              visible: Q(parent__isnull=False) & Q(type='Contact')
-          - type: button
-            properties:
-              label: Manage company address
-              icon: MapPin
-              variant: subtle
-              size: compact-sm
-              method: action_manage_company_address
-              visible: Q(parent__isnull=False) & Q(type='Contact')
-              style:
-                marginTop: -16
-          - type: field
-            name: street
-            properties:
-              nolabel: true
-              widget: TextInput
-              placeholder: Street
-              visible: Q(parent__isnull=True) | Q(type__neq='Contact')
-          - type: field
-            name: street2
-            properties:
-              nolabel: true
-              widget: TextInput
-              placeholder: Street 2
-              visible: Q(parent__isnull=True) | Q(type__neq='Contact')
-          - type: row
-            properties:
-              gutter: 16
-              visible: Q(parent__isnull=True) | Q(type__neq='Contact')
-            content:
-            - type: column
-              span: 4
-              content:
-              - type: field
-                name: city
-                properties:
-                  nolabel: true
-                  widget: TextInput
-                  placeholder: City
-            - type: column
-              span: 4
-              content:
-              - type: field
-                name: state
-                properties:
-                  nolabel: true
-                  widget: DataCombo
-                  placeholder: State
-            - type: column
-              span: 4
-              content:
-              - type: field
-                name: zip
-                properties:
-                  nolabel: true
-                  widget: TextInput
-                  placeholder: Zip
-          - type: field
-            name: country
-            properties:
-              nolabel: true
-              widget: DataCombo
-              placeholder: Country
-              visible: Q(parent__isnull=True) | Q(type__neq='Contact')
-      - type: row
-        content:
-        - type: column
-          span: 6
-          title: Classification
-          content:
-          - type: field
-            name: reference
-            properties:
-              widget: TextInput
-              label: Code
-          - type: field
-            name: tax_number
-            properties:
-              widget: TextInput
-        - type: column
-          span: 6
-          title: Categories
-          content:
-          - type: field
-            name: categories
-            properties:
-              widget: MultiCombo
-              color_field: color
+      # A person at a company reads the company's address rather than carrying its own —
+      # shown read-only here, with a jump to the company to edit it.
+      - type: field
+        name: formatted_address
+        properties:
+          nolabel: true
+          widget: Text
+          html: true
+          visible: Q(parent__isnull=False) & Q(entity_type='Person')
+      - type: button
+        properties:
+          label: Manage company address
+          icon: MapPin
+          variant: subtle
+          size: compact-sm
+          method: action_manage_company_address
+          visible: Q(parent__isnull=False) & Q(entity_type='Person')
+          style:
+            marginTop: -16
+      - type: field
+        name: street
+        properties:
+          nolabel: true
+          placeholder: Street
+          visible: Q(parent__isnull=True) | Q(entity_type='Address')
+      - type: field
+        name: street2
+        properties:
+          nolabel: true
+          placeholder: Street 2
+          visible: Q(parent__isnull=True) | Q(entity_type='Address')
+      - type: field
+        name: city
+        properties:
+          nolabel: true
+          placeholder: City
+          visible: Q(parent__isnull=True) | Q(entity_type='Address')
+      - type: field
+        name: state
+        properties:
+          nolabel: true
+          placeholder: State
+          visible: Q(parent__isnull=True) | Q(entity_type='Address')
+      - type: field
+        name: zip
+        properties:
+          nolabel: true
+          placeholder: Zip
+          visible: Q(parent__isnull=True) | Q(entity_type='Address')
+      - type: field
+        name: country
+        properties:
+          nolabel: true
+          placeholder: Country
+          visible: Q(parent__isnull=True) | Q(entity_type='Address')
+    - type: field
+      name: reference
+      properties:
+        label: Code
+    - type: field
+      name: categories
+      properties:
+        color_field: color
   - type: tabs
     content:
+    # People and places are different things: each gets its own tab, so the tab you are on
+    # already says which you are looking at and which "Add" creates. Both read the same
+    # `contacts` relation — the `filter:` scopes what each shows, and the `ctx` default makes
+    # what it creates land as that kind.
     - type: tab
-      title: Contacts & Addresses
-      anchor: contacts_addresses
+      title: People
+      anchor: contact_people
       properties:
+        icon: Users
         visible: Q(entity_type='Company')
       content:
       - type: row
@@ -465,13 +571,22 @@
             name: contacts
             properties:
               widget: Kanban
-              view: contact_kanban_view
+              view: contact_person_kanban_view
               create: true
+              nolabel: true
+              filter: Q(entity_type='Person')
               ctx:
                 form_identifier: addresses_form_view
+                default_entity_type: Person
+    # Addresses are not a company-only idea: an individual customer bills to one place and
+    # ships to another just as often, so the tab rides every contact a user can open. (An
+    # Address row itself is a place, not something that owns further places.)
     - type: tab
-      title: Internal Notes
-      anchor: internal_notes
+      title: Addresses
+      anchor: contact_addresses
+      properties:
+        icon: MapPin
+        visible: Q(entity_type__neq='Address')
       content:
       - type: row
         content:
@@ -479,7 +594,13 @@
           span: 12
           content:
           - type: field
-            name: comment
+            name: contacts
             properties:
-              widget: RichTextEditor
+              widget: Kanban
+              view: contact_address_kanban_view
+              create: true
               nolabel: true
+              filter: Q(entity_type='Address')
+              ctx:
+                form_identifier: addresses_form_view
+                default_entity_type: Address

@@ -1,0 +1,85 @@
+# Shared Timesheet views. Apps that add a work object (Projects → task, Helpdesk →
+# ticket) inherit these to add their own column/field — they target the model-bound
+# `date` field (stable) rather than a layout node.
+- data_type: UiView
+  name: timesheet_list_view
+  identifier: timesheet_list_view
+  type: List
+  model: Timesheet
+  arch:
+  - content:
+    - type: field
+      name: date
+    - type: field
+      name: user
+    - type: field
+      name: description
+      properties:
+        widget: Text
+    - type: field
+      name: hours
+
+# Inline editable grid embedded on a work object's form (a task's / ticket's Timesheets
+# tab). The work object is implicit, so it's omitted here; apps may inherit to add it.
+- data_type: UiView
+  name: timesheet_inline_list_view
+  identifier: timesheet_inline_list_view
+  type: List
+  model: Timesheet
+  arch:
+  # Editable: the cells take their type's input widget. A display widget (`Text`) here made
+  # the description the one column of a time entry nobody could type into.
+  - content:
+    - type: field
+      name: date
+    - type: field
+      name: user
+    - type: field
+      name: description
+    - type: field
+      name: hours
+
+- data_type: UiView
+  name: timesheet_form_view
+  identifier: timesheet_form_view
+  type: Form
+  model: Timesheet
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: date
+      - type: field
+        name: hours
+    - type: column
+      span: 6
+      anchor: timesheet_user_col
+      content:
+      - type: field
+        name: user
+      # The default input. `Text` is a display widget: the form showed a "Description"
+      # caption with nothing under it, and a new entry could not be given one.
+      - type: field
+        name: description
+
+- data_type: UiView
+  name: timesheet_search_view
+  identifier: timesheet_search_view
+  type: Search
+  model: Timesheet
+  arch:
+  - type: filter
+    identifier: my_timesheets_filter
+    description: My Timesheets
+    filter: (Q(user__id=uid))
+  - type: group
+    name: user
+    properties:
+      label: User
+  - type: group
+    name: date
+    properties:
+      label: Date

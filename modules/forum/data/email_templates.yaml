@@ -1,0 +1,13 @@
+# Sent to a forum's followers when it gets a new topic, and to a topic's followers when it
+# gets a reply — once per post, when the post first goes live.
+- data_type: EmailTemplate
+  identifier: forum_new_post_email
+  apply_once: true   # wording the customer may rewrite: seed it, never overwrite it
+  name: Forum Notification
+  subject: '{% if is_new_topic %}{{ t("New topic in {forum}: {topic}", forum=forum_name, topic=topic_title) }}{% else %}{{ t("New reply to {topic}", topic=topic_title) }}{% endif %}'
+  content: ../templates/email_forum_new_post.jinja
+  module: forum
+  # No bound model: the body is rendered per RECIPIENT, with their name and their own
+  # unsubscribe link passed in at send time, so it is a system template and stays out of
+  # the manual composer's picker.
+  system: true

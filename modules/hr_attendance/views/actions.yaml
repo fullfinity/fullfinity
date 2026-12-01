@@ -2,26 +2,36 @@
   name: Attendance Setup
   identifier: configuration_hr_attendance_setup_action
   model: Configuration
-  default_view: configuration_form_view
   modes: Form
   action_ctx:
     default_tab: hr_attendance
   views:
-  - - R
+  - - set
     - - configuration_form_view
+- depends: terminal_pairing_views
+  data_type: WindowAction
+  name: Pair Terminal Device
+  identifier: hr_attendance_terminal_pairing_action
+  model: AttendanceTerminalPairing
+  modes: Form
+  window: New Window
+  views:
+  - - set
+    - - attendance_terminal_pairing_form_view
+
 - depends: attendance_views
   data_type: WindowAction
   name: Attendances
   identifier: hr_attendance_action
   model: Attendance
-  default_view: attendance_list_view
-  modes: List, Form
-  action_ctx:
-    form_identifier: attendance_form_view
+  help_icon: Clock
+  help_message: >-
+    Track when your team clocks in and out. Check someone in, then check them
+    out to record their worked hours and any overtime.
+  modes: List
   views:
-  - - R
+  - - set
     - - attendance_list_view
-      - attendance_form_view
   search_view: attendance_search_view
 
 - depends: overtime_views
@@ -29,26 +39,36 @@
   name: Overtime
   identifier: hr_overtime_action
   model: Overtime
-  default_view: overtime_list_view
+  help_icon: CalendarClock
+  help_message: >-
+    Record and approve extra hours your team works. Log an overtime entry,
+    submit it for approval, then approve or refuse it.
   modes: List, Form
-  action_ctx:
-    form_identifier: overtime_form_view
   views:
-  - - R
+  - - set
     - - overtime_list_view
       - overtime_form_view
   search_view: overtime_search_view
+
+- depends: [terminal_device_views, search_views]
+  data_type: WindowAction
+  name: Paired Devices
+  identifier: hr_attendance_terminal_device_action
+  search_view: attendance_terminal_device_search_view
+  model: AttendanceTerminalDevice
+  modes: List, Form
+  views:
+  - - set
+    - - terminal_device_list_view
+      - terminal_device_form_view
 
 - depends: overtime_views
   data_type: WindowAction
   name: Overtime Categories
   identifier: hr_overtime_category_action
   model: OvertimeCategory
-  default_view: overtime_category_list_view
   modes: List, Form
-  action_ctx:
-    form_identifier: overtime_category_form_view
   views:
-  - - R
+  - - set
     - - overtime_category_list_view
       - overtime_category_form_view

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 
 
@@ -36,6 +37,7 @@ class BomLine(Model):
         description="Quantity",
         hint="Quantity of this component per BoM quantity.",
         precision="uom__rounding",
+        suffix_field="uom",
     )
 
     uom = ManyToOne(
@@ -43,6 +45,10 @@ class BomLine(Model):
         related_name="bom_lines",
         description="Unit of Measure",
         on_delete="RESTRICT",
+        filter="Q(category=product_uom_category)",
+        calculate="compute_uom",
+        store=True,
+        readonly=False,
     )
 
     product_uom_category = ManyToOne(
@@ -56,28 +62,20 @@ class BomLine(Model):
 
     sequence = Integer(default=10, description="Sequence")
 
-    company = ManyToOne(
-        "Company",
-        related_name="bom_lines",
-        description="Company",
-        on_delete="CASCADE",
-    )
-
-    # =========================================================================
-    # UI EFFECTS
-    # =========================================================================
-
-    @Model.ui_effect("component_variant")
-    async def on_component_variant_change(self):
-        """Auto-set UoM from component product when variant changes."""
-        if self.component_variant:
-            await self.fetch_related("component_variant")
-            await self.component_variant.fetch_related("product")
-            product = self.component_variant.product
-            if product:
-                await product.fetch_related("uom")
-                if product.uom:
-                    self.uom = product.uom
+    @Model.calculate("component_variant")
+    async def compute_uom(self):
+        """The component's own unit, on every path — the form, an import, the API, another
+        module. Left blank, the line's quantity has no unit anywhere it is shown and every
+        consumer has to guess one. The caller's unit stands once given (an editable
+        compute); a change of component derives it again, and a line with no component
+        measures nothing."""
+        await self.fetch_related(
+            "component_variant", "component_variant__product", "component_variant__product__uom"
+        )
+        for line in self:
+            variant = line.component_variant
+            product = variant.product if variant else None
+            line.uom = product.uom if product else None
 
     # =========================================================================
     # VALIDATIONS
@@ -85,7 +83,7 @@ class BomLine(Model):
 
     @Model.validate("quantity")
     async def validate_quantity(self):
-        if (self.quantity or 0) <= 0:
+        if (self.quantity) <= 0:
             raise UserError("Component quantity must be greater than zero.")
 
     @Model.validate("uom", "component_variant")
@@ -108,9 +106,15 @@ class BomLine(Model):
             uom_cat = self.uom.category.name if self.uom.category else "No Category"
             product_cat = product_uom.category.name if product_uom.category else "No Category"
             raise UserError(
-                f"UoM '{self.uom.name}' ({uom_cat}) is not compatible with "
-                f"component UoM '{product_uom.name}' ({product_cat}). "
-                "Please select a UoM from the same category."
+                t(
+                    "UoM '{uom}' ({uom_cat}) is not compatible with "
+                    "component UoM '{product_uom}' ({product_cat}). "
+                    "Please select a UoM from the same category.",
+                    uom=self.uom.name,
+                    uom_cat=uom_cat,
+                    product_uom=product_uom.name,
+                    product_cat=product_cat,
+                )
             )
 
     @Model.validate("component_variant", "bom")

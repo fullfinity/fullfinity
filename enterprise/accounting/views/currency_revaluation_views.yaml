@@ -7,18 +7,19 @@
   - content:
     - type: field
       name: name
-      properties: {widget: Text, fw: 600, label: Reference}
+      properties: {widget: Text, fw: 600}
     - type: field
       name: date
-      properties: {widget: DatePickerInput, label: Date}
+      properties: {label: Date}
     - type: field
       name: state
       properties:
         widget: Badge
-        label: Status
         colors:
           Draft: gray
           Posted: green
+    - type: field
+      name: journal
 
 - data_type: UiView
   name: currency_revaluation_form_view
@@ -27,14 +28,19 @@
   model: CurrencyRevaluation
   arch:
   - type: actionButton
+    anchor: action_revalue
     properties:
-      label: Revalue
       icon: RefreshCw
-      variant: primary
       method: action_revalue
       visible: Q(state='Draft')
-  - type: stepflow
+      hint: Click on Revalue to post the entry that adjusts foreign-currency balances to today's rate.
+      primary: true
+  - type: statusbar
     name: state
+    properties:
+      colors:
+        Draft: gray
+        Posted: green
   - type: row
     content:
     - type: column
@@ -42,34 +48,41 @@
       content:
       - type: field
         name: date
-        properties: {widget: DatePickerInput, label: Revaluation Date, readonly: "Q(state__neq='Draft')"}
+        properties: {readonly: "Q(state__neq='Draft')"}
       - type: field
         name: journal
-        properties: {widget: DataCombo, label: Journal, filter: "Q(type__eq='Miscellaneous')", readonly: "Q(state__neq='Draft')"}
+        properties: {readonly: "Q(state__neq='Draft')"}
     - type: column
       span: 6
       content:
       - type: field
         name: revaluation_entry
-        properties: {widget: DataCombo, label: Revaluation Entry, readonly: true, visible: "Q(revaluation_entry__isnull=false)"}
+        properties: {readonly: true, visible: "Q(revaluation_entry__isnull=false)"}
       - type: field
         name: reversal_entry
-        properties: {widget: DataCombo, label: Reversal Entry, readonly: true, visible: "Q(reversal_entry__isnull=false)"}
+        properties: {readonly: true, visible: "Q(reversal_entry__isnull=false)"}
   - type: field
     name: note
-    properties: {widget: TextArea, label: Result, readonly: true, visible: "Q(note__isnull=false)"}
+    properties: {readonly: true, visible: "Q(note__isnull=false)"}
 
 - data_type: WindowAction
+  depends:
+  - search_views
+  - currency_revaluation_views
   name: Currency Revaluation
   identifier: currency_revaluation_action
+  search_view: currency_revaluation_search_view
   model: CurrencyRevaluation
-  default_view: currency_revaluation_list_view
+  help_icon: RefreshCw
+  help_message: >-
+    Bring your foreign-currency balances up to today's exchange rate at period
+    end. Each run posts the unrealized gain or loss on open balances in foreign
+    currencies (receivables, payables, bank/cash) and a reversal the next day, so
+    re-running never double-counts. Start a revaluation, pick the date and
+    journal, and click Revalue.
   modes: List, Form
-  depends: currency_revaluation_views
-  action_ctx:
-    form_identifier: currency_revaluation_form_view
   views:
-  - - R
+  - - set
     - - currency_revaluation_list_view
       - currency_revaluation_form_view
 

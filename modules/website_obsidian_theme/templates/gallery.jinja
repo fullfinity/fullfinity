@@ -3,20 +3,20 @@
   <div class="container">
     {% if settings.heading or settings.subheading %}
     <div class="text-center mb-5" data-animate>
-      {% if settings.heading %}<h2 style="font-size: 2.25rem; font-weight: 500; letter-spacing: -0.02em; color: var(--theme-heading_color); margin-bottom: 0.75rem;">{{ settings.heading }}</h2>{% endif %}
-      {% if settings.subheading %}<p style="font-size: 1rem; color: var(--theme-text_muted); max-width: 480px; margin: 0 auto;">{{ settings.subheading }}</p>{% endif %}
+      {% if settings.heading %}<h2 style="font-size: 2.25rem; font-weight: 500; letter-spacing: -0.02em; color: var(--theme-heading_color); margin-bottom: 0.75rem;">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p style="font-size: 1rem; color: var(--theme-text_muted); max-width: 480px; margin: 0 auto;">{{ t(settings.subheading) }}</p>{% endif %}
     </div>
     {% endif %}
     <div class="row g-{{ settings.gap or '3' }}" data-animate data-delay="100">
       {% for image in settings.images or [] %}
-      <div class="col-{{ settings.columns_mobile or '6' }} col-md-{{ settings.columns_tablet or '4' }} col-lg-{{ 12 // (settings.columns or 3) }}">
+      <div class="col-{{ (settings.columns_mobile | int) or 6 }} col-md-{{ 12 // ((settings.columns_tablet | int) or 3) }} col-lg-{{ 12 // ((settings.columns | int) or 3) }}">
         <a href="{{ image.image }}" class="d-block position-relative overflow-hidden{% if settings.enable_lightbox %} gallery-lightbox{% endif %}"
-           {% if settings.enable_lightbox %}data-bs-toggle="modal" data-bs-target="#galleryModal-{{ section.id }}" data-image="{{ image.image }}" data-caption="{{ image.caption }}"{% endif %}
+           {% if settings.enable_lightbox %}data-bs-toggle="modal" data-bs-target="#galleryModal-{{ section_id }}" data-image="{{ image.image }}" data-caption="{{ t(image.caption) }}"{% endif %}
            style="aspect-ratio: {{ settings.aspect_ratio or '1/1' }}; border-radius: var(--theme-radius, 8px); border: 1px solid var(--theme-border);">
-          <img src="{{ image.image }}" alt="{{ image.alt or image.caption or 'Gallery image' }}" class="w-100 h-100 object-fit-cover">
+          <img src="{{ image.image }}" alt="{{ t(image.alt or image.caption or 'Gallery image') }}" class="w-100 h-100 object-fit-cover">
           {% if image.caption and settings.show_captions %}
           <div class="position-absolute bottom-0 start-0 end-0 p-3 text-white" style="background: linear-gradient(transparent, rgba(0,0,0,0.7));">
-            <p class="mb-0 small">{{ image.caption }}</p>
+            <p class="mb-0 small">{{ t(image.caption) }}</p>
           </div>
           {% endif %}
         </a>
@@ -25,7 +25,7 @@
     </div>
   </div>
   {% if settings.enable_lightbox %}
-  <div class="modal fade" id="galleryModal-{{ section.id }}" tabindex="-1" aria-hidden="true">
+  <div class="modal fade" id="galleryModal-{{ section_id }}" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-xl">
       <div class="modal-content bg-transparent border-0">
         <div class="modal-body p-0 text-center">

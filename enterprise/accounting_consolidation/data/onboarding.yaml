@@ -1,0 +1,48 @@
+# Getting Started onboarding for Consolidation — the journey from separate company books to
+# one consolidated set of figures: define the group, add the subsidiaries and their ownership,
+# then run and lock a period. Each step self-ticks off real records under the user's ACL.
+- data_type: OnboardingStep
+  identifier: onboarding_consolidation_first_group
+  apply_once: true
+  title: Create a consolidation group
+  description: Set the parent, presentation currency and equity accounts you consolidate into.
+  icon: Layers
+  app: consolidation_root_menu
+  action: consolidation_group_action
+  sequence: 10
+  check_model: ConsolidationGroup
+
+- data_type: OnboardingStep
+  identifier: onboarding_consolidation_add_entities
+  apply_once: true
+  title: Add the subsidiaries to consolidate
+  description: List each company with its ownership percentage and consolidation method.
+  icon: Building2
+  app: consolidation_root_menu
+  action: consolidation_group_action
+  sequence: 20
+  check_model: ConsolidationEntity
+
+- data_type: OnboardingStep
+  identifier: onboarding_consolidation_first_run
+  apply_once: true
+  title: Run your first consolidation
+  description: Translate, eliminate intercompany and compute one combined set of figures.
+  icon: GitMerge
+  app: consolidation_root_menu
+  action: consolidation_run_action
+  sequence: 30
+  check_model: ConsolidationRun
+  check_filter: Q(state__in=["Computed", "Locked"])
+
+- data_type: OnboardingStep
+  identifier: onboarding_consolidation_lock
+  apply_once: true
+  title: Lock a consolidated period
+  description: Finalize the run so the period's consolidated numbers can no longer change.
+  icon: Lock
+  app: consolidation_root_menu
+  action: consolidation_run_action
+  sequence: 40
+  check_model: ConsolidationRun
+  check_filter: Q(state="Locked")

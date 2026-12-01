@@ -1,0 +1,431 @@
+# Demo Events — two events that make the app look alive on first run: a large
+# hybrid conference (paid + free tiers, rooms, speakers, a full agenda, and
+# registrations at every stage incl. a checked-in attendee) and an online
+# webinar. Attendees and speaker contacts reuse the core demo customers.
+
+# ============================================================================
+# Tags
+# ============================================================================
+- data_type: EventTag
+  identifier: demo_event_tag_conference
+  name: Conference
+  color: '#4C6EF5'
+  apply_once: true
+- data_type: EventTag
+  identifier: demo_event_tag_webinar
+  name: Webinar
+  color: '#12B886'
+  apply_once: true
+- data_type: EventTag
+  identifier: demo_event_tag_free
+  name: Free
+  color: '#40C057'
+  apply_once: true
+- data_type: EventTag
+  identifier: demo_event_tag_paid
+  name: Paid
+  color: '#E8590C'
+  apply_once: true
+
+# ============================================================================
+# Event 1 — Fullfinity Summit 2026 (Hybrid, Published)
+# ============================================================================
+- data_type: Event
+  identifier: demo_event_summit
+  name: Fullfinity Summit 2026
+  slug: fullfinity-summit-2026
+  subtitle: The annual gathering for builders, partners and operators
+  description: >-
+    Two days of keynotes, hands-on workshops and community. Meet the team, see
+    what's next, and level up with practical sessions across product, operations
+    and growth. Join us on-site or stream the main stage online.
+  mode: Hybrid
+  state: Published
+  date_begin: '@today+45d+9h'
+  date_end: '@today+47d+17h'
+  timezone: Europe/London
+  location: Kings Place, London
+  venue_address: "90 York Way\nLondon N1 9AG\nUnited Kingdom"
+  online_join_url: https://live.fullfinity.example/summit-2026
+  seats_limited: true
+  seats_max: 300
+  auto_confirm: true
+  tags: [[set, [demo_event_tag_conference, demo_event_tag_paid]]]
+  apply_once: true
+
+# --- Tickets
+- data_type: EventTicket
+  identifier: demo_ticket_summit_early
+  event: demo_event_summit
+  name: Early Bird
+  description: Full two-day access at the best price. Limited availability.
+  is_free: false
+  price: 199.0
+  seats_max: 100
+  sale_end: '@now+20d'
+  sequence: 10
+  apply_once: true
+- data_type: EventTicket
+  identifier: demo_ticket_summit_standard
+  event: demo_event_summit
+  name: Standard
+  description: Full two-day access.
+  is_free: false
+  price: 299.0
+  seats_max: 180
+  sequence: 20
+  apply_once: true
+- data_type: EventTicket
+  identifier: demo_ticket_summit_student
+  event: demo_event_summit
+  name: Student
+  description: Free access for verified students. On-site seating only.
+  is_free: true
+  price: 0.0
+  seats_max: 20
+  sequence: 30
+  apply_once: true
+
+# --- Rooms
+- data_type: EventRoom
+  identifier: demo_room_summit_main
+  event: demo_event_summit
+  name: Main Hall
+  capacity: 300
+  location: Ground floor
+  sequence: 10
+  apply_once: true
+- data_type: EventRoom
+  identifier: demo_room_summit_wsa
+  event: demo_event_summit
+  name: Workshop A
+  capacity: 60
+  location: First floor
+  sequence: 20
+  apply_once: true
+- data_type: EventRoom
+  identifier: demo_room_summit_wsb
+  event: demo_event_summit
+  name: Workshop B
+  capacity: 60
+  location: First floor
+  sequence: 30
+  apply_once: true
+
+# --- Speakers
+- data_type: EventSpeaker
+  identifier: demo_speaker_summit_ada
+  event: demo_event_summit
+  contact: demo_customer_aurora_consulting
+  name: Ada Whitfield
+  job_title: Head of Platform
+  company_name: Aurora Consulting
+  email: ada@aurora.example
+  bio: >-
+    Ada leads platform engineering at Aurora and has spent a decade helping
+    teams ship reliable systems. She opens the summit with a look at what's next.
+  website: https://aurora.example
+  linkedin: https://linkedin.com/in/ada-whitfield
+  sequence: 10
+  photo: images/speaker_ada.png
+  apply_once: true
+- data_type: EventSpeaker
+  identifier: demo_speaker_summit_marco
+  event: demo_event_summit
+  contact: demo_customer_nova_tech
+  name: Marco Reyes
+  job_title: VP Operations
+  company_name: NovaTech
+  email: marco@novatech.example
+  bio: >-
+    Marco runs operations at NovaTech and will share how they scaled fulfilment
+    without adding headcount.
+  sequence: 20
+  photo: images/speaker_marco.png
+  apply_once: true
+- data_type: EventSpeaker
+  identifier: demo_speaker_summit_lena
+  event: demo_event_summit
+  name: Lena Osei
+  job_title: Product Designer
+  company_name: Independent
+  email: lena@osei.example
+  bio: >-
+    Lena designs calm, usable software and runs a hands-on workshop on designing
+    for operators, not demos.
+  twitter: https://x.com/lenaosei
+  sequence: 30
+  photo: images/speaker_lena.png
+  apply_once: true
+- data_type: EventSpeaker
+  identifier: demo_speaker_summit_sam
+  event: demo_event_summit
+  name: Sam Delgado
+  job_title: Founder
+  company_name: Delgado Labs
+  email: sam@delgadolabs.example
+  bio: >-
+    Sam has founded three companies and moderates the closing panel on building
+    durable products.
+  sequence: 40
+  photo: images/speaker_sam.png
+  apply_once: true
+
+# --- Agenda (tracks)
+- data_type: EventTrack
+  identifier: demo_track_summit_keynote
+  event: demo_event_summit
+  name: 'Opening Keynote: What''s Next'
+  abstract: A tour of where the platform is heading and why it matters for your team.
+  session_type: Keynote
+  room: demo_room_summit_main
+  stage: event_stage_published
+  speakers: [[set, [demo_speaker_summit_ada]]]
+  date_begin: '@today+45d+9h'
+  duration: 1.0
+  is_published: true
+  sequence: 10
+  apply_once: true
+- data_type: EventTrack
+  identifier: demo_track_summit_scaling
+  event: demo_event_summit
+  name: Scaling Operations Without Scaling Headcount
+  abstract: Practical patterns NovaTech used to grow throughput with the same team.
+  session_type: Talk
+  room: demo_room_summit_main
+  stage: event_stage_published
+  speakers: [[set, [demo_speaker_summit_marco]]]
+  date_begin: '@today+45d+10h'
+  duration: 0.75
+  is_published: true
+  sequence: 20
+  apply_once: true
+- data_type: EventTrack
+  identifier: demo_track_summit_break
+  event: demo_event_summit
+  name: Coffee Break
+  session_type: Break
+  room: demo_room_summit_main
+  stage: event_stage_published
+  date_begin: '@today+45d+11h'
+  duration: 0.5
+  is_published: true
+  sequence: 30
+  apply_once: true
+- data_type: EventTrack
+  identifier: demo_track_summit_workshop
+  event: demo_event_summit
+  name: 'Workshop: Designing for Operators'
+  abstract: A hands-on session designing a real operational screen from scratch.
+  session_type: Workshop
+  room: demo_room_summit_wsa
+  stage: event_stage_published
+  speakers: [[set, [demo_speaker_summit_lena]]]
+  date_begin: '@today+45d+12h'
+  duration: 1.5
+  is_published: true
+  sequence: 40
+  apply_once: true
+- data_type: EventTrack
+  identifier: demo_track_summit_panel
+  event: demo_event_summit
+  name: 'Panel: Building Durable Products'
+  abstract: Founders discuss what makes a product last beyond the first version.
+  session_type: Panel
+  room: demo_room_summit_main
+  stage: event_stage_confirmed
+  speakers: [[set, [demo_speaker_summit_sam, demo_speaker_summit_ada]]]
+  date_begin: '@today+45d+14h'
+  duration: 1.0
+  is_published: true
+  sequence: 50
+  apply_once: true
+- data_type: EventTrack
+  identifier: demo_track_summit_office_hours
+  event: demo_event_summit
+  name: Partner Office Hours
+  abstract: Bring your questions — the team answers them live.
+  session_type: Talk
+  room: demo_room_summit_wsb
+  stage: event_stage_proposal
+  date_begin: '@today+45d+15h'
+  duration: 1.0
+  is_published: false
+  sequence: 60
+  apply_once: true
+
+# --- Registrations (across every state)
+- data_type: Registration
+  identifier: demo_reg_summit_1
+  event: demo_event_summit
+  ticket: demo_ticket_summit_standard
+  attendee: demo_customer_pinnacle_design
+  state: Confirmed
+  source: Website
+  registered_on: '@now-12d'
+  apply_once: true
+- data_type: Registration
+  identifier: demo_reg_summit_2
+  event: demo_event_summit
+  ticket: demo_ticket_summit_early
+  attendee: demo_customer_northwind_traders
+  state: Confirmed
+  source: Purchased
+  registered_on: '@now-10d'
+  apply_once: true
+- data_type: Registration
+  identifier: demo_reg_summit_3
+  event: demo_event_summit
+  ticket: demo_ticket_summit_early
+  attendee: demo_customer_summit_works
+  state: Attended
+  source: Purchased
+  checked_in: true
+  checked_in_on: '@now-1d'
+  registered_on: '@now-9d'
+  apply_once: true
+- data_type: Registration
+  identifier: demo_reg_summit_4
+  event: demo_event_summit
+  ticket: demo_ticket_summit_student
+  attendee: demo_customer_maple_education
+  state: Confirmed
+  source: Website
+  registered_on: '@now-5d'
+  apply_once: true
+- data_type: Registration
+  identifier: demo_reg_summit_5
+  event: demo_event_summit
+  ticket: demo_ticket_summit_standard
+  attendee: demo_customer_oasis_interiors
+  state: Draft
+  source: Website
+  registered_on: '@now-2d'
+  apply_once: true
+- data_type: Registration
+  identifier: demo_reg_summit_6
+  event: demo_event_summit
+  ticket: demo_ticket_summit_standard
+  attendee: demo_customer_vanguard_law
+  state: Cancelled
+  source: Website
+  registered_on: '@now-8d'
+  apply_once: true
+
+# ============================================================================
+# Event 2 — Product Webinar (Online, Published)
+# ============================================================================
+- data_type: Event
+  identifier: demo_event_webinar
+  name: 'Product Webinar: What''s New'
+  slug: product-webinar-whats-new
+  subtitle: A live walkthrough of the latest release
+  description: >-
+    Join the product team for a 45-minute live tour of what shipped this quarter,
+    with time for questions at the end. Free to attend from anywhere.
+  mode: Online
+  state: Published
+  date_begin: '@today+10d+15h'
+  date_end: '@today+10d+16h'
+  timezone: Europe/London
+  online_join_url: https://live.fullfinity.example/webinar-whats-new
+  seats_limited: false
+  auto_confirm: true
+  tags: [[set, [demo_event_tag_webinar, demo_event_tag_free]]]
+  apply_once: true
+
+- data_type: EventTicket
+  identifier: demo_ticket_webinar_free
+  event: demo_event_webinar
+  name: Free
+  description: Free live access.
+  is_free: true
+  price: 0.0
+  sequence: 10
+  apply_once: true
+
+- data_type: EventSpeaker
+  identifier: demo_speaker_webinar_priya
+  event: demo_event_webinar
+  name: Priya Nandakumar
+  job_title: Product Lead
+  company_name: Fullfinity
+  email: priya@fullfinity.example
+  bio: Priya leads product and hosts the quarterly what's-new webinar.
+  sequence: 10
+  photo: images/speaker_priya.png
+  apply_once: true
+- data_type: EventSpeaker
+  identifier: demo_speaker_webinar_tom
+  event: demo_event_webinar
+  name: Tom Becker
+  job_title: Solutions Engineer
+  company_name: Fullfinity
+  email: tom@fullfinity.example
+  bio: Tom demos the new features and answers technical questions.
+  sequence: 20
+  apply_once: true
+
+- data_type: EventTrack
+  identifier: demo_track_webinar_tour
+  event: demo_event_webinar
+  name: The Release Tour
+  abstract: A guided walkthrough of everything new this quarter.
+  session_type: Talk
+  stage: event_stage_published
+  speakers: [[set, [demo_speaker_webinar_priya, demo_speaker_webinar_tom]]]
+  date_begin: '@today+10d+15h'
+  duration: 0.5
+  is_published: true
+  sequence: 10
+  apply_once: true
+- data_type: EventTrack
+  identifier: demo_track_webinar_qa
+  event: demo_event_webinar
+  name: Live Q&A
+  abstract: Bring your questions for the product team.
+  session_type: Panel
+  stage: event_stage_published
+  speakers: [[set, [demo_speaker_webinar_priya]]]
+  date_begin: '@today+10d+16h'
+  duration: 0.25
+  is_published: true
+  sequence: 20
+  apply_once: true
+
+- data_type: Registration
+  identifier: demo_reg_webinar_1
+  event: demo_event_webinar
+  ticket: demo_ticket_webinar_free
+  attendee: demo_customer_clearview_studio
+  state: Confirmed
+  source: Website
+  registered_on: '@now-3d'
+  apply_once: true
+- data_type: Registration
+  identifier: demo_reg_webinar_2
+  event: demo_event_webinar
+  ticket: demo_ticket_webinar_free
+  attendee: demo_customer_greenleaf_organics
+  state: Confirmed
+  source: Website
+  registered_on: '@now-2d'
+  apply_once: true
+- data_type: Registration
+  identifier: demo_reg_webinar_3
+  event: demo_event_webinar
+  ticket: demo_ticket_webinar_free
+  attendee: demo_customer_redwood_health
+  state: Confirmed
+  source: Website
+  registered_on: '@now-1d'
+  apply_once: true
+- data_type: Registration
+  identifier: demo_reg_webinar_4
+  event: demo_event_webinar
+  ticket: demo_ticket_webinar_free
+  attendee: demo_customer_tanaka_electronics
+  state: Confirmed
+  source: Website
+  registered_on: '@now-1d'
+  apply_once: true

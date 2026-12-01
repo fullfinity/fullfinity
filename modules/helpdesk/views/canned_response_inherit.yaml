@@ -1,0 +1,54 @@
+- data_type: UiView
+  name: canned_response_form_view_helpdesk
+  identifier: canned_response_form_view_helpdesk
+  inherited_view: canned_response_form_view
+  type: Form
+  model: CannedResponse
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: canned_response_availability
+      position: inside
+      value:
+        type: field
+        name: team
+        properties:
+          size: sm
+          placeholder: Every team
+- data_type: UiView
+  name: canned_response_list_view_helpdesk
+  identifier: canned_response_list_view_helpdesk
+  inherited_view: canned_response_list_view
+  type: List
+  model: CannedResponse
+  arch:
+    operations:
+    - action: add
+      target:
+        field: owner
+      position: after
+      value:
+        type: field
+        name: team
+
+# `team` is added to CannedResponse by this module, so the grouping for it rides in here
+# rather than in core, where the field does not exist.
+- data_type: UiView
+  name: canned_response_search_view_helpdesk
+  identifier: canned_response_search_view_helpdesk
+  inherited_view: canned_response_search_view
+  type: Search
+  model: CannedResponse
+  arch:
+    operations:
+    - action: add
+      target:
+        type: group
+        identifier: group_canned_response_owner
+      position: before
+      value:
+        type: group
+        identifier: group_canned_response_team
+        name: team
+        description: Team

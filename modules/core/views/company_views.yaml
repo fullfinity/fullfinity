@@ -12,8 +12,6 @@
         fw: 600
     - type: field
       name: phone
-      properties:
-        widget: Text
     - type: field
       name: email
       properties:
@@ -24,12 +22,11 @@
         widget: Text
     - type: field
       name: country
-      properties:
-        widget: DataCombo
     - type: field
       name: currency
-      properties:
-        widget: DataCombo
+        # The base-currency picker offers every currency (including ones not yet
+        # enabled); choosing one here enables it. Explicitly referencing `active`
+        # opts out of the automatic active-only scoping.
 - data_type: UiView
   name: company_kanban_view
   identifier: company_kanban_view
@@ -44,7 +41,8 @@
       properties:
         widget: Image
         h: auto
-        fit: cover
+        fit: contain
+        initials_field: name
     - type: column
       span: 9
       content:
@@ -58,7 +56,7 @@
       - type: field
         name: phone
         properties:
-          widget: Text
+          widget: Phone
           size: sm
           c: dimmed
           style: {}
@@ -75,29 +73,36 @@
   type: Form
   model: Company
   arch:
+  # A short form, so no Properties rail: name, how to reach the company and its logo on top,
+  # then where it is beside its fiscal and legal registration (invoicing adds Legal Identity
+  # after Company Details when the country asks for it).
   - type: row
     content:
     - type: column
-      span: 10
-      properties:
-        style:
-          width: 75%
-          maxWidth: 600px
+      span: 6
       content:
       - type: field
         name: name
         properties:
-          widget: TextInput
           size: lg
+          nolabel: true
           placeholder: Company Name
-          label: Company Name
           required: true
+      - type: field
+        name: email
+      - type: field
+        name: phone
+      - type: field
+        name: website
+        properties:
+          placeholder: https://…
+    # The logo sits at the far right of the title row, level with the name.
     - type: column
       span: 2
       properties:
+        align: end
         style:
           marginLeft: auto
-          justifyItems: end
         mobileStyle:
           order: -1
       content:
@@ -108,81 +113,55 @@
           width: 140
           height: 140
           nolabel: true
+          initials_field: name
   - type: row
     content:
     - type: column
       span: 6
       title: Address
+      anchor: address
       content:
       - type: field
         name: street
         properties:
-          widget: TextInput
+          nolabel: true
           placeholder: Street
       - type: field
         name: street2
         properties:
           nolabel: true
-          widget: TextInput
           placeholder: Street 2
-      - type: row
+      - type: field
+        name: city
         properties:
-          gutter: 16
-        content:
-        - type: column
-          span: 4
-          content:
-          - type: field
-            name: city
-            properties:
-              nolabel: true
-              widget: TextInput
-              placeholder: City
-        - type: column
-          span: 4
-          content:
-          - type: field
-            name: state
-            properties:
-              nolabel: true
-              widget: DataCombo
-              placeholder: State
-        - type: column
-          span: 4
-          content:
-          - type: field
-            name: zip
-            properties:
-              nolabel: true
-              widget: TextInput
-              placeholder: Zip
+          nolabel: true
+          placeholder: City
+      - type: field
+        name: state
+        properties:
+          nolabel: true
+          placeholder: State
+      - type: field
+        name: zip
+        properties:
+          nolabel: true
+          placeholder: Zip
       - type: field
         name: country
         properties:
           nolabel: true
-          widget: DataCombo
           placeholder: Country
     - type: column
       span: 6
       title: Company Details
+      anchor: company_details
       content:
       - type: field
         name: tax_number
-        properties:
-          widget: TextInput
       - type: field
         name: company_registry
-        properties:
-          widget: TextInput
+      # Offers every currency; picking one enables it as this company's base.
       - type: field
         name: currency
-        properties:
-          widget: DataCombo
       - type: field
-        name: phone
-        properties:
-          widget: TextInput
-      - type: field
-        name: email
-        properties:
-          widget: TextInput
+        name: timezone

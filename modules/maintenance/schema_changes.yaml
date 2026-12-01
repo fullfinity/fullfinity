@@ -1,0 +1,25 @@
+# schema_changes.yaml — this module's append-only, ordered ledger of sanctioned
+# breaking schema changes. Appended by `fullfinity-server resolve`. DO NOT
+# reorder entries or reuse/edit ids — ids are the replay clock, monotonic within this
+# module. Replayed by `-u all` against each DB's per-module high-water mark.
+changes:
+- id: 1
+  module: maintenance
+  action: data
+  hook: fullfinity.modules.maintenance.migrations:split_plans_into_units
+  fixture: fullfinity/modules/maintenance/tests/test_schema_replay.py
+- id: 2
+  module: maintenance
+  model: MaintenancePlan
+  action: delete
+  field: equipment
+- id: 3
+  module: maintenance
+  model: MaintenancePlan
+  action: delete
+  field: last_meter_service
+- id: 4
+  module: maintenance
+  model: MaintenancePlan
+  action: delete
+  field: next_due_date

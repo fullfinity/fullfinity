@@ -1,0 +1,95 @@
+# Adds the per-storefront ecommerce settings to the Website form. These fields live on
+# the Website record (WebsiteEcommerce) and are read at runtime by the shop/checkout/review
+# routes — this tab is the single place a merchant edits them per storefront.
+- data_type: UiView
+  name: website_form_view_ecommerce
+  identifier: website_form_view_ecommerce
+  inherited_view: website_form_view
+  type: Form
+  model: Website
+  arch:
+    operations:
+    - action: add
+      target:
+        type: tab
+        anchor: social
+      position: after
+      value:
+        type: tab
+        # `name` is the key the tab strip selects by (name || title), so the Ecommerce
+        # app's Storefronts action can land straight here via `action_ctx.default_tab`.
+        # Keyed on the name rather than the title because a title is translated and
+        # renameable, and a default_tab that matches nothing is ignored in silence.
+        name: shop
+        title: Shop
+        anchor: ecommerce_shop
+        properties:
+          icon: Store
+          groups: [ecommerce_manager_group]
+        content:
+        - type: row
+          content:
+          - type: column
+            span: 6
+            title: Storefront
+            anchor: storefront
+            content:
+            - type: field
+              name: shop_enabled
+            - type: field
+              name: shop_currency
+            - type: field
+              name: shop_pricelist
+            - type: field
+              name: shop_selectable_pricelists
+            - type: field
+              name: shop_salesperson
+              properties:
+                placeholder: Resolves automatically — the first administrator
+          - type: column
+            span: 6
+            title: Catalog & Display
+            anchor: catalog_display
+            content:
+            - type: field
+              name: products_per_page
+            - type: field
+              name: show_product_ratings
+        - type: row
+          content:
+          - type: column
+            span: 6
+            title: Checkout & Reviews
+            anchor: checkout_reviews
+            content:
+            - type: field
+              name: prices_require_login
+            - type: field
+              name: guest_checkout
+              properties:
+                # Hiding prices from visitors already closes guest checkout — a buyer who
+                # may not see a price cannot be walked to a total. The server enforces that
+                # either way, so the switch is withdrawn rather than left showing a value
+                # it no longer has any effect on.
+                visible: Q(prices_require_login=False)
+            - type: field
+              name: review_moderation
+          - type: column
+            span: 6
+            title: Abandoned Cart Recovery
+            anchor: abandoned_cart_recovery
+            content:
+            - type: field
+              name: abandoned_cart_recovery
+            - type: field
+              name: abandoned_cart_delay
+              properties:
+                visible: Q(abandoned_cart_recovery=True)
+            - type: field
+              name: recovery_email_template
+              properties:
+                # Scope lives on the field (Website.recovery_email_template declares
+                # filter="Q(model__model='SaleOrder')") — a recovery email renders against
+                # the abandoned cart whichever form is asking, so the view inherits it.
+                placeholder: Resolves automatically — the built-in Abandoned Cart Recovery template
+                visible: Q(abandoned_cart_recovery=True)

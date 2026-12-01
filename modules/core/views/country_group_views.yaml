@@ -1,0 +1,55 @@
+- data_type: UiView
+  name: country_group_list_view
+  identifier: country_group_list_view
+  type: List
+  model: CountryGroup
+  arch:
+  - content:
+    - type: field
+      name: name
+    - type: field
+      name: countries
+- data_type: UiView
+  name: country_group_form_view
+  identifier: country_group_form_view
+  type: Form
+  model: CountryGroup
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: name
+        properties:
+          size: lg
+          placeholder: e.g. European Union
+          required: true
+  # Full width: a group routinely holds dozens of countries (the EU is 27), and the tag
+  # picker wraps them onto as many lines as it needs.
+  - type: row
+    content:
+    - type: column
+      span: 12
+      title: Countries
+      anchor: country_group_countries
+      content:
+      - type: field
+        name: countries
+        properties:
+          nolabel: true
+          placeholder: Add the countries in this group
+- data_type: WindowAction
+  name: Country Groups
+  identifier: country_group_action
+  model: CountryGroup
+  help_icon: Globe
+  help_message: >-
+    Group countries that are treated alike — the European Union, a sales region — so a tax
+    rule or a price list can apply to all of them at once.
+  modes: List, Form
+  views:
+  - - set
+    - - country_group_list_view
+      - country_group_form_view

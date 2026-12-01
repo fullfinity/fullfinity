@@ -3,7 +3,6 @@
   name: VAT 5%
   rate: 5.0
   computation_method: Exclusive
-  label: VAT 5%
   sequence: 10
   applies_on: Sale
   affect_subsequent_taxes: false
@@ -15,9 +14,10 @@
 - data_type: Tax
   identifier: ae_vat_0
   name: VAT 0%
+  vat_category: Zero Rated
+  exemption_reason: Zero-rated supply
   rate: 0.0
   computation_method: Exclusive
-  label: VAT 0%
   sequence: 20
   applies_on: Sale
   affect_subsequent_taxes: false
@@ -28,9 +28,10 @@
 - data_type: Tax
   identifier: ae_vat_exempt
   name: VAT Exempt
+  vat_category: Exempt
+  exemption_reason: Exempt supply
   rate: 0.0
   computation_method: Exclusive
-  label: Exempt
   sequence: 30
   applies_on: Sale
   affect_subsequent_taxes: false
@@ -43,7 +44,6 @@
   name: VAT 5%
   rate: 5.0
   computation_method: Exclusive
-  label: VAT 5%
   sequence: 110
   applies_on: Purchase
   affect_subsequent_taxes: false
@@ -55,9 +55,10 @@
 - data_type: Tax
   identifier: ae_input_vat_0
   name: VAT 0%
+  vat_category: Zero Rated
+  exemption_reason: Zero-rated supply
   rate: 0.0
   computation_method: Exclusive
-  label: VAT 0%
   sequence: 120
   applies_on: Purchase
   affect_subsequent_taxes: false
@@ -78,6 +79,160 @@
   - chart_of_accounts
   tax: ae_input_vat_5
   sequence: 110
+  account: vat_input
+  percentage: 100
+  refund_account: vat_input
+  apply_once: true
+
+# A zero-rate tax still needs a distribution line: posting books it as a zero-amount
+# tax line, which is what carries its taxable base onto the tax return.
+- data_type: TaxDistribution
+  identifier: ae_vat_0_distribution
+  depends:
+  - chart_of_accounts
+  tax: ae_vat_0
+  sequence: 20
+  account: vat_payable
+  percentage: 100
+  refund_account: vat_payable
+  apply_once: true
+- data_type: TaxDistribution
+  identifier: ae_vat_exempt_distribution
+  depends:
+  - chart_of_accounts
+  tax: ae_vat_exempt
+  sequence: 30
+  account: vat_payable
+  percentage: 100
+  refund_account: vat_payable
+  apply_once: true
+- data_type: TaxDistribution
+  identifier: ae_input_vat_0_distribution
+  depends:
+  - chart_of_accounts
+  tax: ae_input_vat_0
+  sequence: 120
+  account: vat_input
+  percentage: 100
+  refund_account: vat_input
+  apply_once: true
+
+# --- Reverse charge and imports ------------------------------------------------------------
+# Domestic reverse charge (Decree-Law Art. 48; Cabinet Decisions 91/2023 electronic devices,
+# 127/2024 precious metals and stones, 153/2025 metal scrap; crude and refined oil and natural
+# gas): the supplier charges no VAT and reports nothing; the invoice must say the recipient
+# accounts for the tax and cite the provision (Executive Regulation Art. 59(1)(l)).
+- data_type: Tax
+  identifier: ae_vat_rc_domestic
+  name: VAT Domestic Reverse Charge
+  vat_category: Reverse Charge
+  exemption_reason: 'Reverse charge: the recipient is required to account for the tax (Article 48 of Federal Decree-Law No. 8 of 2017)'
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 40
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  apply_once: true
+- data_type: TaxDistribution
+  identifier: ae_vat_rc_domestic_distribution
+  depends:
+  - chart_of_accounts
+  tax: ae_vat_rc_domestic
+  sequence: 40
+  account: vat_payable
+  percentage: 100
+  refund_account: vat_payable
+  apply_once: true
+
+# The recipient's side. Each is self-assessed: owed in Box 3 (or Box 6 for goods declared to
+# UAE Customs) and recovered in Box 10 — "the full net value of the expenses and the
+# recoverable VAT" (FTA VAT Returns User Guide).
+- data_type: Tax
+  identifier: ae_input_vat_rc_import
+  name: VAT 5% Imported Services (Reverse Charge)
+  vat_category: Reverse Charge
+  rate: 5.0
+  computation_method: Exclusive
+  sequence: 130
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  self_assessed: true
+  self_assessed_account: vat_payable
+  tax_box: ae_box_10v
+  base_box: ae_box_10
+  self_assessed_box: ae_box_3v
+  self_assessed_base_box: ae_box_3
+- data_type: TaxDistribution
+  identifier: ae_input_vat_rc_import_distribution
+  depends:
+  - chart_of_accounts
+  tax: ae_input_vat_rc_import
+  sequence: 130
+  account: vat_input
+  percentage: 100
+  refund_account: vat_input
+  apply_once: true
+- data_type: Tax
+  identifier: ae_input_vat_rc_domestic
+  name: VAT 5% Domestic Reverse Charge
+  vat_category: Reverse Charge
+  rate: 5.0
+  computation_method: Exclusive
+  sequence: 140
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  self_assessed: true
+  self_assessed_account: vat_payable
+  tax_box: ae_box_10v
+  base_box: ae_box_10
+  self_assessed_box: ae_box_3v
+  self_assessed_base_box: ae_box_3
+- data_type: TaxDistribution
+  identifier: ae_input_vat_rc_domestic_distribution
+  depends:
+  - chart_of_accounts
+  tax: ae_input_vat_rc_domestic
+  sequence: 140
+  account: vat_input
+  percentage: 100
+  refund_account: vat_input
+  apply_once: true
+# Goods declared to UAE Customs by a registered importer: the VAT is not paid at the border
+# but accounted for in the return (Executive Regulation Art. 48), Box 6, and recovered in
+# Box 10. The base is the customs value including duty and excise tax.
+- data_type: Tax
+  identifier: ae_input_vat_import
+  name: VAT 5% Imported Goods
+  rate: 5.0
+  computation_method: Exclusive
+  sequence: 150
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  self_assessed: true
+  levied_on_customs_value: true
+  self_assessed_account: vat_payable
+  tax_box: ae_box_10v
+  base_box: ae_box_10
+  self_assessed_box: ae_box_6v
+  self_assessed_base_box: ae_box_6
+- data_type: TaxDistribution
+  identifier: ae_input_vat_import_distribution
+  depends:
+  - chart_of_accounts
+  tax: ae_input_vat_import
+  sequence: 150
   account: vat_input
   percentage: 100
   refund_account: vat_input

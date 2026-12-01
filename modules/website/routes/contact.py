@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """
 Contact Form Controller - Handles website contact form submissions.
 
@@ -6,15 +7,19 @@ Sends email to configured recipient using the email infrastructure.
 
 from fastapi import Request
 from pydantic import BaseModel
+from typing import Optional
 import html
 
 import logging
 
+from fullfinity.engine.altcha import verify_solution
 from fullfinity.engine.base import env_ctx, get_model
 from fullfinity.engine.controller import Controller, route
 from fullfinity.engine.models import elevate
 
 logger = logging.getLogger(__name__)
+
+_DEFAULT_SUCCESS = "Thank you for your message. We'll get back to you soon!"
 
 
 class ContactFormSubmission(BaseModel):
@@ -22,6 +27,7 @@ class ContactFormSubmission(BaseModel):
 
     section_id: int  # WebsitePageSection ID to get config
     fields: dict  # Dynamic fields from the form
+    altcha: Optional[str] = None  # Base64 ALTCHA proof-of-work solution
 
 
 class ContactController(Controller):
@@ -41,6 +47,10 @@ class ContactController(Controller):
         body = await request.json()
         data = ContactFormSubmission(**body)
 
+        # Reject bots — the ALTCHA proof-of-work must solve before we send email.
+        if not verify_solution(data.altcha or ""):
+            return {"success": False, "message": "Human verification failed. Please try again."}
+
         with elevate():
             env = env_ctx.get()
             WebsitePageSection = get_model("WebsitePageSection")
@@ -53,14 +63,29 @@ class ContactController(Controller):
 
             settings = section.settings_data or {}
 
+            # Capture the enquiry as a CRM lead FIRST, and independently of the email: the
+            # notification is a convenience for whoever is named on the form, the lead is
+            # the record of the enquiry. A blank recipient or a mail server that is down
+            # must not lose a submission the visitor was told went through. No-op unless
+            # the website_crm bridge is installed.
+            lead = None
+            try:
+                lead = await get_model("Website").capture_contact_lead(data.fields, settings)
+            except Exception:
+                logger.exception("Contact form lead capture failed")
+
             # Get configured recipient email
             send_to_email = settings.get("send_to_email")
             if not send_to_email:
+                if lead:
+                    return {"success": True, "message": settings.get("success_message", _DEFAULT_SUCCESS)}
                 return {"success": False, "message": "Contact form not configured - missing recipient email"}
 
-            # Get field definitions to build a nice email
+            # Get field definitions to build a nice email. A builder-added field
+            # carries only the repeater's generated `_id`; fall back to it so the
+            # label lookup still resolves (matches the template's submission key).
             field_defs = settings.get("fields", [])
-            field_map = {f["id"]: f for f in field_defs}
+            field_map = {(f.get("id") or f.get("_id")): f for f in field_defs}
 
             # Build email content
             subject_parts = []
@@ -107,21 +132,17 @@ class ContactController(Controller):
                     body=email_body,
                     attachments=[],
                     tracking_identifier=None,
-                    use_company_branding=True,
-                    include_signature=False,
+                    layout="Branded",
                     send_immediately=True,  # Send immediately for contact forms
                 )
-            except Exception as e:
-                return {"success": False, "message": "Failed to send message. Please try again later."}
-
-            # Optional CRM lead capture — no-op unless the website_crm bridge is
-            # installed. Never let lead capture break the visitor's submission.
-            try:
-                await get_model("Website").capture_contact_lead(data.fields, settings)
             except Exception:
-                logger.exception("Contact form lead capture failed")
+                # The enquiry is already safe as a lead: tell the visitor it arrived, and
+                # leave the failed notification to the server log.
+                logger.exception("Contact form notification email failed")
+                if not lead:
+                    return {"success": False, "message": "Failed to send message. Please try again later."}
 
             return {
                 "success": True,
-                "message": settings.get("success_message", "Thank you for your message. We'll get back to you soon!"),
+                "message": settings.get("success_message", _DEFAULT_SUCCESS),
             }

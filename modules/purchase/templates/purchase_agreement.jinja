@@ -1,0 +1,89 @@
+<!-- Document Header -->
+<div class="d-flex justify-content-between align-items-start mb-4" data-anchor="pa_header">
+  <div data-anchor="purchase_div">
+    <h1 class="h1 mb-1">{{ t('Purchase Agreement') }}</h1>
+    <p class="h5 mb-0"># {{ name }}</p>
+  </div>
+  <div data-anchor="purchase_div_2" class="text-end">
+    {% if name %}
+    <img data-anchor="purchase_img" src="{{ name | barcode('code128') }}" style="height: 14mm; max-width: 60mm; object-fit: contain;" alt="{{ name }}">
+    <div class="small text-muted" style="letter-spacing: 1px;">{{ name }}</div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Vendor & Validity -->
+<div class="d-flex gap-5 mb-4" data-anchor="pa_parties">
+  <div style="flex: 1;" data-anchor="pa_vendor">
+    <h6 class="section-heading">{{ t('Vendor') }}</h6>
+    {% if vendor %}
+    <p class="fw-semibold mb-1">{{ vendor.display_name }}</p>
+    {% if vendor.street %}<p class="small mb-0">{{ vendor.street }}</p>{% endif %}
+    {% if vendor.city or vendor.zip %}<p class="small mb-0">{{ vendor.city }}{% if vendor.city and vendor.zip %}, {% endif %}{{ vendor.zip }}</p>{% endif %}
+    {% if vendor.country and vendor.country.display_name %}<p class="small mb-0">{{ vendor.country.display_name }}</p>{% endif %}
+    {% if vendor.tax_number %}<p class="small mb-0 mt-2">{{ t('Tax ID') }}: {{ vendor.tax_number }}</p>{% endif %}
+    {% if vendor.email %}<p class="small text-muted mb-0">{{ vendor.email }}</p>{% endif %}
+    {% if vendor.phone %}<p class="small text-muted mb-0">{{ vendor.phone }}</p>{% endif %}
+    {% endif %}
+  </div>
+  <div style="flex: 1;" data-anchor="pa_details">
+    <h6 class="section-heading">{{ t('Agreement Details') }}</h6>
+    {% if state %}<dl data-anchor="purchase_p" class="field small mb-1"><dt>{{ t('Status') }}</dt><dd>{{ t(state) }}</dd></dl>{% endif %}
+    {% if date_start %}<dl data-anchor="purchase_p_2" class="field small mb-1"><dt>{{ t('Valid From') }}</dt><dd>{{ date_start | date }}</dd></dl>{% endif %}
+    {% if date_end %}<dl data-anchor="purchase_p_3" class="field small mb-1"><dt>{{ t('Valid To') }}</dt><dd>{{ date_end | date }}</dd></dl>{% endif %}
+    {% if currency and currency.display_name %}<dl data-anchor="purchase_p_4" class="field small mb-1"><dt>{{ t('Currency') }}</dt><dd>{{ currency.display_name }}</dd></dl>{% endif %}
+  </div>
+</div>
+
+<!-- Agreed Items -->
+{% set ns = namespace(total=0) %}
+<table class="table table-striped" data-anchor="pa_lines_table">
+  <thead data-anchor="purchase_thead">
+    <tr data-anchor="pa_lines_head">
+      <th style="width: 6%;" data-anchor="pa_col_seq">#</th>
+      <th data-anchor="pa_col_desc">{{ t('Product') }}</th>
+      <th class="text-end" style="width: 16%;" data-anchor="pa_col_qty">{{ t('Agreed Quantity') }}</th>
+      <th class="text-end" style="width: 18%;" data-anchor="pa_col_price">{{ t('Agreed Price') }}</th>
+      <th class="text-end" style="width: 18%;" data-anchor="pa_col_total">{{ t('Line Total') }}</th>
+    </tr>
+  </thead>
+  <tbody data-anchor="pa_lines_body">
+    {% if lines %}
+    {% for line in lines %}
+    {% set line_total = (line.quantity or 0) * (line.unit_price or 0) %}
+    {% set ns.total = ns.total + line_total %}
+    <tr data-anchor="purchase_tr">
+      <td class="text-center" data-anchor="pa_cell_seq">{{ loop.index }}</td>
+      <td data-anchor="purchase_td">
+        <span class="fw-semibold">{% if line.product_variant and line.product_variant.display_name %}{{ line.product_variant.display_name }}{% else %}-{% endif %}</span>
+      </td>
+      <td class="text-end">{{ line.quantity | number }}</td>
+      <td class="text-end">{{ line.unit_price | money }}</td>
+      <td class="text-end" data-anchor="pa_cell_total">{{ line_total | money }}</td>
+    </tr>
+    {% endfor %}
+    {% else %}
+    <tr data-anchor="purchase_tr_2"><td colspan="5" class="text-center text-muted p-4">{{ t('No agreed items') }}</td></tr>
+    {% endif %}
+  </tbody>
+</table>
+
+<!-- Totals -->
+{% if lines %}
+<div class="d-flex justify-content-end mt-3" data-anchor="pa_totals">
+  <div data-anchor="purchase_div_3" style="width: 300px;">
+    <div data-anchor="purchase_div_4" class="d-flex justify-content-between py-2 border-top border-2 mt-1" style="background: #f8f9fa; margin: 0 -8px; padding-left: 8px; padding-right: 8px;">
+      <span class="h5 mb-0 fw-bold">{{ t('Total Agreed Value') }}</span>
+      <span class="h5 mb-0 fw-bold">{{ ns.total | money }}</span>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<!-- Terms -->
+{% if notes %}
+<div class="mt-4 pt-3 border-top" data-anchor="pa_terms">
+  <h6 class="section-heading">{{ t('Terms') }}</h6>
+  <div class="small" style="white-space: pre-wrap;">{{ notes }}</div>
+</div>
+{% endif %}

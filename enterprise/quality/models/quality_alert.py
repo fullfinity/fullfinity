@@ -1,3 +1,5 @@
+# Copyright (C) 2026 Fullfinity Inc. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 from fullfinity.engine.base import *
 from fullfinity.engine.context import env_ctx
 
@@ -9,6 +11,20 @@ class QualityAlert(Model):
     _verbose_name = "Quality Alert"
     _track = True
     _order_by = ["name DESC"]
+    _collaborate = True
+    _follow_fields = ["responsible"]
+    # A solved or cancelled alert is the closed record of a non-conformance: its root cause,
+    # corrective action and disposition are what an audit reads back, so they stop changing.
+    # Both states are terminal (no action leaves them), so only `state` itself is excluded.
+    _controlled_edits = [
+        {
+            "id": "closed",
+            "condition": "Q(state__in=['Solved', 'Cancelled'])",
+            "exclusions": ["state"],
+            "message": "This alert is closed, so its findings stay as recorded. Add anything "
+                       "learned since as a note in its discussion.",
+        },
+    ]
 
     name = Char(
         max_length=100,
@@ -37,6 +53,15 @@ class QualityAlert(Model):
         description="Source Check",
         on_delete="SET NULL",
     )
+    # Derive the company from the source check (itself scoped via its location) so
+    # alerts isolate per company; NULL only for a standalone alert with no check.
+    company = ManyToOne(
+        "Company",
+        related_name="quality_alerts",
+        description="Company",
+        related_field="check__company",
+        on_delete="CASCADE",
+    )
     transfer = ManyToOne(
         "Transfer",
         related_name="quality_alerts",
@@ -50,6 +75,9 @@ class QualityAlert(Model):
         on_delete="SET NULL",
     )
 
+    # The day the alert was solved — what the Overview's Alerts Solved counts by period.
+    solved_date = Date(description="Solved On", readonly=True)
+
     root_cause = Text(description="Root Cause")
     corrective_action = Text(description="Corrective Action")
     responsible = ManyToOne(
@@ -57,21 +85,40 @@ class QualityAlert(Model):
         related_name="quality_alerts",
         description="Responsible",
         on_delete="SET NULL",
+        filter="Q(groups__identifier='core_internal')",
     )
     team = ManyToOne(
         "QualityTeam",
         related_name="alerts",
         description="Team",
+        default=lambda self: self._default_team(),
         on_delete="SET NULL",
     )
 
-    @Model.calculate("title")
+    async def _default_team(self):
+        return await get_model("QualityTeam").resolve_default()
+
+    # `id` declared: the reference IS the id (see QualityCheck.compute_name).
+    @Model.calculate("id", "title")
     async def compute_name(self):
         for record in self:
             if not record.id:
                 record.name = "New"
                 continue
-            record.name = f"QA/{str(record.id).zfill(5)}"
+            record.name = f"QA-{str(record.id).zfill(5)}"
+
+    async def create(cls, records):
+        for record in records:
+            if record.get("state") == "Solved" and not record.get("solved_date"):
+                record["solved_date"] = await company_today()
+        return await super().create(records)
+
+    async def update(cls, records, **vals):
+        """An alert that turns Solved dates itself (`solved_date`, DERIVED: the day it was
+        closed), whichever path solves it — that is what the Overview counts by period."""
+        if vals.get("state") == "Solved" and "solved_date" not in vals:
+            vals["solved_date"] = await company_today()
+        return await super().update(records, **vals)
 
     async def action_in_progress(self):
         self.state = "In Progress"
@@ -86,29 +133,14 @@ class QualityAlert(Model):
         await self.save()
 
     async def action_scrap(self):
-        """Create a scrap order for the failed goods from the linked check's line."""
+        """Scrap the failed goods. The check owns the disposition (it holds the product,
+        lot, quantity and control location); this records the decision on it and delegates,
+        so both entry points create exactly the same scrap order."""
         if not self.check:
             raise UserError("This alert has no source check to scrap from.")
         await self.fetch_related("check")
-        check = self.check
-        await check.fetch_related("product_variant", "uom", "lot", "transfer_line", "location")
-        if not check.product_variant:
-            raise UserError("The source check has no product to scrap.")
-        line = check.transfer_line
-        qty = 1.0
-        if line:
-            await line.fetch_related("uom")
-            qty = line.done_qty or line.planned_qty or 1.0
-        ScrapOrder = get_model("ScrapOrder")
-        vals = {
-            "product_variant": check.product_variant_id,
-            "lot": check.lot_id,
-            "quantity": qty,
-            "reason": "Defective",
-        }
-        if check.location_id:
-            vals["source_location"] = check.location_id
-        await ScrapOrder.create(vals)
+        await self.check.update(disposition="Scrap")
+        await self.check.action_scrap()
         self.state = "In Progress"
         await self.save()
         return {"type": "close", "reload": True}

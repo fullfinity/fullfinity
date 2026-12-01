@@ -1,0 +1,149 @@
+- data_type: UiView
+  name: field_service_overview_form_view
+  identifier: field_service_overview_form_view
+  type: Form
+  model: FieldServiceOverview
+  arch:
+  - type: actionButton
+    anchor: action_new_order
+    properties:
+      label: New Job
+      icon: Plus
+      hint: Click on New Job to dispatch a new field service job.
+      method: action_new_order
+      primary: true
+  - type: actionButton
+    anchor: action_open_map
+    properties:
+      label: Dispatch Map
+      icon: Map
+      hint: Click on Dispatch Map to open the live dispatch map.
+      method: action_open_map
+  # --- KPI row ---
+  - type: row
+    content:
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: scheduled
+        properties:
+          widget: Card
+          icon: CalendarCheck
+          color: blue
+          format: integer
+          method: action_view_scheduled
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: in_field
+        properties:
+          widget: Card
+          icon: Truck
+          color: violet
+          format: integer
+          method: action_view_in_field
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: today_count
+        properties:
+          widget: Card
+          icon: Sun
+          color: teal
+          format: integer
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: overdue
+        properties:
+          widget: Card
+          icon: CalendarClock
+          color: red
+          format: integer
+          method: action_view_overdue
+  # --- Charts ---
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: paper
+        title: Jobs Created (30 Days)
+        anchor: jobs_created_30_days
+        content:
+        - type: field
+          name: orders_trend
+          properties:
+            widget: AreaChart
+            dataKey: day
+            h: 250
+            nolabel: true
+    - type: column
+      span: 4
+      content:
+      - type: paper
+        title: Jobs by Status
+        anchor: jobs_by_status
+        content:
+        - type: field
+          name: orders_by_state
+          properties:
+            widget: BarChart
+            dataKey: state
+            h: 250
+            nolabel: true
+  # --- Lists ---
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: paper
+        title: Today's Jobs
+        anchor: todays_jobs
+        content:
+        - type: field
+          name: today_list
+          properties:
+            widget: CompactList
+            method: action_open_order
+            nolabel: true
+            columns:
+            - field: name
+              label: Reference
+              flex: 1
+              bold: true
+            - field: customer
+              label: Customer
+              flex: 2
+            - field: technician
+              label: Technician
+              flex: 2
+    - type: column
+      span: 6
+      content:
+      - type: paper
+        title: Overdue
+        anchor: overdue_jobs
+        content:
+        - type: field
+          name: overdue_list
+          properties:
+            widget: CompactList
+            method: action_open_order
+            nolabel: true
+            columns:
+            - field: name
+              label: Reference
+              flex: 1
+              bold: true
+            - field: customer
+              label: Customer
+              flex: 2
+            - field: technician
+              label: Technician
+              flex: 2

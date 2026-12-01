@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 
 
@@ -48,7 +49,7 @@ class SendPaymentLinkWizard(Model):
         related_name="send_link_wizards",
         on_delete="SET NULL",
     )
-    payment_url = Char(
+    payment_url = Char(url=True,
         max_length=500,
         description="Payment Link",
         readonly=True,
@@ -81,9 +82,9 @@ class SendPaymentLinkWizard(Model):
                     "company",
                 )
 
-                defaults["payment_link"] = link_id
+                defaults["payment_link"] = link
                 defaults["amount"] = link.amount
-                defaults["currency"] = link.currency.id if link.currency else None
+                defaults["currency"] = link.currency
                 defaults["expires_at"] = link.expires_at
 
                 # Get base URL
@@ -101,37 +102,15 @@ class SendPaymentLinkWizard(Model):
 
         return defaults
 
-    async def action_copy_link(self):
-        """Copy payment link to clipboard."""
-        return {
-            "type": "notification",
-            "title": "Link Copied",
-            "message": "Payment link copied to clipboard.",
-            "copy_to_clipboard": self.payment_url,
-        }
-
     async def action_send_email(self):
-        """Open email composer with payment link."""
-        await self.fetch_related(
-            "payment_link",
-            "financial_document",
-            "financial_document__contact",
+        """Open the email composer with the payment link's message ready to send.
+
+        The message is logged against the invoice, so the customer's copy lands in that
+        document's chatter rather than on the link record nobody looks at.
+        """
+        await self.fetch_related("payment_link", "financial_document")
+
+        return await self.payment_link.build_send_message_action(
+            model="FinancialDocument" if self.financial_document else None,
+            record_id=self.financial_document.id if self.financial_document else None,
         )
-
-        return {
-            "type": "send_message",
-            "model": "FinancialDocument",
-            "record_id": self.financial_document.id if self.financial_document else None,
-            "template": "payment_link_email",
-            "ctx": {
-                "payment_url": self.payment_url,
-                "amount": self.amount,
-                "currency_code": self.currency.name if self.currency else "",
-                "document_number": self.document_number,
-                "expires_at": self.expires_at.strftime("%Y-%m-%d %H:%M") if self.expires_at else None,
-            },
-        }
-
-    async def action_close(self):
-        """Just close the wizard."""
-        return {"type": "close", "reload": True}

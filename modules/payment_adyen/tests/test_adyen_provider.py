@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """
 Tests for the Adyen payment provider (AdyenIntegration).
 
@@ -88,7 +89,7 @@ class AdyenProviderTestBase(TestCase):
         cls.integration = await Integration.create(
             name="Adyen Test Gateway",
             integration_category="Online Payment",
-            company=cls.company.id,
+            provides=await get_model("Integration").provides_commands("payments"),
             module=cls.module.id,
         )
         await cls.integration.update(
@@ -162,7 +163,7 @@ class TestAdyenWebhookSignature(AdyenProviderTestBase):
         integration = await Integration.create(
             name="Adyen No Key",
             integration_category="Online Payment",
-            company=self.company.id,
+            provides=await get_model("Integration").provides_commands("payments"),
             module=self.module.id,
         )
         integration = await Integration.filter(id=integration.id).prefetch_related("module").first()
@@ -175,12 +176,44 @@ class TestAdyenWebhookSignature(AdyenProviderTestBase):
 
 
 class TestAdyenProcessWebhook(AdyenProviderTestBase):
+    async def _stored(self, reference="TXN-0001", gateway_reference="PLSTORED0001"):
+        PaymentTransaction = get_model("PaymentTransaction")
+        return await PaymentTransaction.create(
+            reference=reference, integration=self.integration.id, amount=10.0,
+            currency=self.usd.id, company=self.company.id, gateway_reference=gateway_reference,
+        )
+
     async def test_authorisation_success_captured(self):
+        """The route finds a transaction by the reference it STORED (the payment link id);
+        answering with Adyen's merchant reference matched nothing and dropped the event."""
+        await self._stored()
         integration = await self.get_integration()
         payload = make_payload(make_item(eventCode="AUTHORISATION", success="true"), sign=False)
         result = await integration.process_webhook("AUTHORISATION", payload)
         self.assertEqual(result["status"], "captured")
-        self.assertEqual(result["transaction_reference"], "TXN-0001")
+        self.assertEqual(result["transaction_reference"], "PLSTORED0001")
+        # The PSP reference is kept: it is what a refund is made against.
+        self.assertEqual(result["payment_method_details"]["payment_id"], "PSP123456789")
+
+    async def test_a_payment_link_notification_names_its_link(self):
+        integration = await self.get_integration()
+        item = make_item(eventCode="AUTHORISATION", success="true", merchantReference="UNKNOWN")
+        item["additionalData"] = {"paymentLinkId": "PLFROMADYEN"}
+        result = await integration.process_webhook("AUTHORISATION", make_payload(item, sign=False))
+        self.assertEqual(result["transaction_reference"], "PLFROMADYEN")
+
+    async def test_another_integrations_reference_is_not_matched(self):
+        Integration = get_model("Integration")
+        other = await Integration.create(
+            name="Adyen Other", integration_category="Online Payment", provides=await get_model("Integration").provides_commands("payments"), module=self.module.id)
+        PaymentTransaction = get_model("PaymentTransaction")
+        await PaymentTransaction.create(
+            reference="TXN-OTHER", integration=other.id, amount=10.0, currency=self.usd.id,
+            company=self.company.id, gateway_reference="PLOTHER")
+        integration = await self.get_integration()
+        payload = make_payload(make_item(merchantReference="TXN-OTHER"), sign=False)
+        result = await integration.process_webhook("AUTHORISATION", payload)
+        self.assertIsNone(result["transaction_reference"])
 
     async def test_authorisation_failure_failed(self):
         integration = await self.get_integration()
@@ -215,13 +248,67 @@ class TestAdyenProcessWebhook(AdyenProviderTestBase):
         self.assertEqual(result["payment_method_details"]["brand"], "visa")
 
 
+class TestAdyenBatchSignature(AdyenProviderTestBase):
+    async def test_a_forged_item_behind_a_genuine_one_is_rejected(self):
+        """Every item signs itself; a genuine first item must not vouch for the rest."""
+        import json
+
+        genuine = make_payload(make_item())["notificationItems"][0]
+        forged = {"NotificationRequestItem": make_item(
+            pspReference="FORGED", additionalData={"hmacSignature": "Zm9yZ2Vk"})}
+        raw = json.dumps({"notificationItems": [genuine, forged]}).encode()
+        integration = await self.get_integration()
+        self.assertFalse(await integration.verify_webhook_signature(raw, ""))
+
+
+class TestAdyenMinorUnits(TestCase):
+    """Adyen's own currency table (docs.adyen.com/development-resources/currency-codes)."""
+
+    def test_the_table(self):
+        from fullfinity.modules.payment_adyen.models.adyen_provider import _adyen_major, _adyen_minor
+        self.assertEqual(_adyen_minor(10.99, "EUR"), 1099)
+        self.assertEqual(_adyen_minor(1500, "JPY"), 1500)
+        self.assertEqual(_adyen_minor(10, "BHD"), 10000)
+        self.assertEqual(_adyen_minor(5.125, "KWD"), 5125)
+        self.assertEqual(_adyen_minor(1000, "CLP"), 100000)   # two decimals at Adyen, not ISO's 0
+        self.assertEqual(_adyen_minor(50000, "IDR"), 50000)   # zero at Adyen, not ISO's 2
+        self.assertEqual(_adyen_major(5125, "KWD"), 5.125)
+        with self.assertRaises(UserError):
+            _adyen_minor(10.5, "JPY")
+
+
+class TestAdyenLiveEndpoint(AdyenProviderTestBase):
+    async def test_live_uses_the_merchants_own_prefix(self):
+        integration = await self.get_integration()
+        await integration.update(integration_mode="Live", adyen_live_url_prefix="1797a841fbb37ca7-AdyenDemo")
+        integration = await self.get_integration()
+        self.assertEqual(
+            (await integration._adyen_checkout_base_url()),
+            "https://1797a841fbb37ca7-AdyenDemo-checkout-live.adyenpayments.com/checkout")
+
+    async def test_live_without_a_prefix_refuses(self):
+        integration = await self.get_integration()
+        await integration.update(integration_mode="Live", adyen_live_url_prefix=None)
+        integration = await self.get_integration()
+        with self.assertRaises(UserError):
+            (await integration._adyen_checkout_base_url())
+        with self.assertRaises(UserError):
+            await integration.enable_integration()
+
+    async def test_terminals_reach_their_regions_host(self):
+        integration = await self.get_integration()
+        await integration.update(integration_mode="Live", adyen_terminal_region="United States")
+        integration = await self.get_integration()
+        self.assertEqual((await integration._adyen_terminal_base_url()), "https://device-api-live-us.adyen.com")
+
+
 class TestAdyenMisc(AdyenProviderTestBase):
     async def test_enable_requires_credentials(self):
         Integration = get_model("Integration")
         integration = await Integration.create(
             name="Adyen Unconfigured",
             integration_category="Online Payment",
-            company=self.company.id,
+            provides=await get_model("Integration").provides_commands("payments"),
             module=self.module.id,
         )
         integration = await Integration.filter(id=integration.id).prefetch_related("module").first()

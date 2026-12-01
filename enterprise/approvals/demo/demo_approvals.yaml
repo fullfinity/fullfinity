@@ -1,0 +1,152 @@
+# Demo approval workflows for the generic approvals engine. Approvals depends only on
+# `core`, so the demo approves a CORE model — Contact (vendor / customer onboarding) —
+# and never references a model from a module it doesn't depend on. Two rules each with
+# their levels, plus approval requests across every state (Pending / Approved / Rejected
+# / Cancelled) and their approve/reject entries. Approvers and requestors are the admin
+# user; the approver groups are the seeded approvals_manager / approvals_admin groups.
+# Rule `model` is the model class name, resolved against the model registry.
+
+# ── Approval rules ──
+
+- data_type: ApprovalRule
+  identifier: demo_approval_rule_vendor_onboarding
+  name: New Vendor Onboarding
+  sequence: 10
+  model: Contact
+  trigger_condition:
+    type: group
+    match: ALL
+    conditions:
+    - type: condition
+      field: is_vendor
+      operator: equals
+      value: true
+  block_edit: true
+  allow_requestor_cancel: true
+  active: true
+  apply_once: true
+
+- data_type: ApprovalRule
+  identifier: demo_approval_rule_customer_onboarding
+  name: Customer Onboarding
+  sequence: 20
+  model: Contact
+  trigger_condition:
+    type: group
+    match: ALL
+    conditions:
+    - type: condition
+      field: is_customer
+      operator: equals
+      value: true
+  allow_requestor_cancel: true
+  active: true
+  apply_once: true
+
+# ── Levels for the vendor-onboarding rule (two-level chain) ──
+
+- data_type: ApprovalLevel
+  identifier: demo_approval_level_vendor_compliance
+  rule: demo_approval_rule_vendor_onboarding
+  sequence: 10
+  name: Compliance Review
+  min_approvals: 1
+  require_all: false
+  approver_groups: [["link", ["approvals_manager"]]]
+  approver_users: [["link", ["core_system_user"]]]
+  apply_once: true
+
+- data_type: ApprovalLevel
+  identifier: demo_approval_level_vendor_finance
+  rule: demo_approval_rule_vendor_onboarding
+  sequence: 20
+  name: Finance Sign-off
+  min_approvals: 1
+  require_all: false
+  approver_groups: [["link", ["approvals_admin"]]]
+  approver_users: [["link", ["core_system_user"]]]
+  apply_once: true
+
+# ── Level for the customer-onboarding rule (single level) ──
+
+- data_type: ApprovalLevel
+  identifier: demo_approval_level_customer_review
+  rule: demo_approval_rule_customer_onboarding
+  sequence: 10
+  name: Account Review
+  min_approvals: 1
+  require_all: false
+  approver_users: [["link", ["core_system_user"]]]
+  apply_once: true
+
+# ── Approval requests across states ──
+
+# Pending at the first level (vendor onboarding)
+- data_type: ApprovalRequest
+  identifier: demo_approval_req_pending
+  model: Contact
+  record_id: "@ref:Contact:demo_vendor_ironbark_supply"
+  rule: demo_approval_rule_vendor_onboarding
+  state: Pending
+  current_level: demo_approval_level_vendor_compliance
+  current_level_sequence: 10
+  requestor: core_system_user
+  apply_once: true
+
+# Fully approved (customer onboarding) — has an approval entry
+- data_type: ApprovalRequest
+  identifier: demo_approval_req_approved
+  model: Contact
+  record_id: "@ref:Contact:demo_customer_aurora_consulting"
+  rule: demo_approval_rule_customer_onboarding
+  state: Approved
+  current_level: demo_approval_level_customer_review
+  current_level_sequence: 10
+  requestor: core_system_user
+  apply_once: true
+
+- data_type: ApprovalEntry
+  identifier: demo_approval_entry_approved
+  request: demo_approval_req_approved
+  level_sequence: 10
+  level_name: Account Review
+  approver: core_system_user
+  action: Approved
+  comments: "Credit check passed and references confirmed. Approved to onboard."
+  action_date: "@today-26d"
+  apply_once: true
+
+# Rejected (vendor onboarding) — has a rejection entry
+- data_type: ApprovalRequest
+  identifier: demo_approval_req_rejected
+  model: Contact
+  record_id: "@ref:Contact:demo_vendor_nexgen_tech"
+  rule: demo_approval_rule_vendor_onboarding
+  state: Rejected
+  current_level: demo_approval_level_vendor_compliance
+  current_level_sequence: 10
+  requestor: core_system_user
+  apply_once: true
+
+- data_type: ApprovalEntry
+  identifier: demo_approval_entry_rejected
+  request: demo_approval_req_rejected
+  level_sequence: 10
+  level_name: Compliance Review
+  approver: core_system_user
+  action: Rejected
+  comments: "Missing tax registration and bank verification. Please resubmit with documents."
+  action_date: "@today-33d"
+  apply_once: true
+
+# Cancelled (customer onboarding)
+- data_type: ApprovalRequest
+  identifier: demo_approval_req_cancelled
+  model: Contact
+  record_id: "@ref:Contact:demo_customer_summit_works"
+  rule: demo_approval_rule_customer_onboarding
+  state: Cancelled
+  current_level: demo_approval_level_customer_review
+  current_level_sequence: 10
+  requestor: core_system_user
+  apply_once: true

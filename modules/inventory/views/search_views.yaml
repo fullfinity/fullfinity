@@ -1,0 +1,244 @@
+# Curated search presets for the inventory lists that are actually WORKED — the
+# high-volume move/traceability logs and the stock reports. Small configuration lists
+# (warehouses, transfer types, UoMs) deliberately get none: the panel already offers a
+# generic builder, and a Filter By section over a five-row table is chrome, not help.
+- data_type: UiView
+  name: transfer_move_search_view
+  identifier: transfer_move_search_view
+  type: Search
+  model: TransferMove
+  arch:
+  - type: filter
+    identifier: move_receipts
+    description: Receipts
+    filter: (Q(move_type='Receipt'))
+  - type: filter
+    identifier: move_deliveries
+    description: Deliveries
+    filter: (Q(move_type='Delivery'))
+  - type: filter
+    identifier: move_internal
+    description: Internal
+    filter: (Q(move_type='Internal'))
+  - type: filter
+    identifier: move_corrections
+    description: Adjustments & Scrap
+    filter: (Q(move_type__in=['Adjustment', 'Scrap']))
+  - type: filter
+    identifier: move_last_30_days
+    description: Last 30 Days
+    filter: (Q(move_date__gte=D('today', days=-30)))
+  - type: group
+    identifier: group_move_type
+    name: move_type
+    description: Movement Type
+  - type: group
+    identifier: group_move_product
+    name: product_variant
+    description: Product
+  - type: group
+    identifier: group_move_location_to
+    name: location_to
+    description: Destination
+  - type: group
+    identifier: group_move_date
+    name: move_date
+    description: Date
+- data_type: UiView
+  name: lot_traceability_search_view
+  identifier: lot_traceability_search_view
+  type: Search
+  model: LotTraceability
+  arch:
+  - type: filter
+    identifier: trace_incoming
+    description: Incoming
+    filter: (Q(move_type='Receipt'))
+  - type: filter
+    identifier: trace_outgoing
+    description: Outgoing
+    filter: (Q(move_type='Delivery'))
+  - type: filter
+    identifier: trace_last_year
+    description: Last 12 Months
+    filter: (Q(move_date__gte=D('today', months=-12)))
+  - type: group
+    identifier: group_trace_lot
+    name: lot
+    description: Lot / Serial
+  - type: group
+    identifier: group_trace_product
+    name: product_variant
+    description: Product
+  - type: group
+    identifier: group_trace_type
+    name: move_type
+    description: Movement Type
+- data_type: UiView
+  name: inventory_aging_search_view
+  identifier: inventory_aging_search_view
+  type: Search
+  model: InventoryAgingReport
+  arch:
+  - type: filter
+    identifier: aging_over_90
+    description: Idle 90+ Days
+    filter: (Q(last_move_date__lt=D('today', days=-90)))
+  - type: filter
+    identifier: aging_over_180
+    description: Idle 180+ Days
+    filter: (Q(last_move_date__lt=D('today', days=-180)))
+  - type: filter
+    identifier: aging_over_365
+    description: Idle Over A Year
+    filter: (Q(last_move_date__lt=D('today', years=-1)))
+  - type: group
+    identifier: group_aging_product
+    name: product_variant
+    description: Product
+  - type: group
+    identifier: group_aging_location
+    name: location
+    description: Location
+  - type: group
+    identifier: group_aging_lot
+    name: lot
+    description: Lot / Serial
+- data_type: UiView
+  name: inventory_dead_stock_search_view
+  identifier: inventory_dead_stock_search_view
+  type: Search
+  model: InventoryDeadStockReport
+  arch:
+  - type: filter
+    identifier: dead_over_180
+    description: No Movement 180+ Days
+    filter: (Q(last_move_date__lt=D('today', days=-180)))
+  - type: filter
+    identifier: dead_over_365
+    description: No Movement Over A Year
+    filter: (Q(last_move_date__lt=D('today', years=-1)))
+  - type: group
+    identifier: group_dead_product
+    name: product_variant
+    description: Product
+  - type: group
+    identifier: group_dead_location
+    name: location
+    description: Location
+- data_type: UiView
+  name: inventory_turnover_search_view
+  identifier: inventory_turnover_search_view
+  type: Search
+  model: InventoryTurnoverReport
+  arch:
+  - type: group
+    identifier: group_turnover_product
+    name: product_variant
+    description: Product
+  - type: group
+    identifier: group_turnover_location
+    name: location
+    description: Location
+- data_type: UiView
+  name: transfer_group_search_view
+  identifier: transfer_group_search_view
+  type: Search
+  model: TransferGroup
+  arch:
+  - type: filter
+    identifier: transfer_group_due
+    description: Due Today or Earlier
+    filter: (Q(scheduled_date__lte=D('today')))
+  - type: filter
+    identifier: transfer_group_upcoming
+    description: Upcoming
+    filter: (Q(scheduled_date__gt=D('today')))
+  - type: group
+    identifier: group_tg_warehouse
+    name: warehouse
+    description: Warehouse
+  - type: group
+    identifier: group_tg_route
+    name: route
+    description: Route
+  - type: group
+    identifier: group_tg_date
+    name: scheduled_date
+    description: Scheduled Date
+- data_type: UiView
+  name: warehouse_search_view
+  identifier: warehouse_search_view
+  type: Search
+  model: Warehouse
+  arch:
+  - type: filter
+    identifier: warehouse_direct
+    description: Direct
+    filter: (Q(reception_steps='Direct'))
+  - type: filter
+    identifier: warehouse_two_step
+    description: Two-Step
+    filter: (Q(reception_steps='Two-Step'))
+  - type: filter
+    identifier: warehouse_three_step
+    description: Three-Step
+    filter: (Q(reception_steps='Three-Step'))
+  - type: group
+    identifier: group_warehouse_reception_steps
+    name: reception_steps
+    description: Reception Steps
+  - type: group
+    identifier: group_warehouse_delivery_steps
+    name: delivery_steps
+    description: Delivery Steps
+  - type: group
+    identifier: group_warehouse_contact
+    name: contact
+    description: Address
+  - type: group
+    identifier: group_warehouse_location_root
+    name: location_root
+    description: Root Location
+  - type: group
+    identifier: group_warehouse_location_stock
+    name: location_stock
+    description: Stock Location
+- data_type: UiView
+  name: transfer_type_search_view
+  identifier: transfer_type_search_view
+  type: Search
+  model: TransferType
+  arch:
+  - type: filter
+    identifier: transfer_type_inbound
+    description: Inbound
+    filter: (Q(direction='Inbound'))
+  - type: filter
+    identifier: transfer_type_outbound
+    description: Outbound
+    filter: (Q(direction='Outbound'))
+  - type: filter
+    identifier: transfer_type_internal
+    description: Internal
+    filter: (Q(direction='Internal'))
+  - type: group
+    identifier: group_transfer_type_direction
+    name: direction
+    description: Direction
+  - type: group
+    identifier: group_transfer_type_move_type
+    name: move_type
+    description: Move Type
+  - type: group
+    identifier: group_transfer_type_warehouse
+    name: warehouse
+    description: Warehouse
+  - type: group
+    identifier: group_transfer_type_default_source_location
+    name: default_source_location
+    description: Default Source Location
+  - type: group
+    identifier: group_transfer_type_default_dest_location
+    name: default_dest_location
+    description: Default Destination Location

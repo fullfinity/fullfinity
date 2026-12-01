@@ -1,0 +1,189 @@
+# What assistants have done here. Read-only by design — an audit trail that can be edited
+# answers nothing.
+
+- data_type: UiView
+  name: mcp_activity_list_view
+  identifier: mcp_activity_list_view
+  type: List
+  model: McpActivity
+  arch:
+  - type: row
+    content:
+    - type: field
+      name: created_date
+      properties:
+        widget: Text
+    - type: field
+      name: tool
+      properties:
+        widget: Text
+        fw: '600'
+    - type: field
+      name: model_name
+      properties:
+        widget: Text
+        c: dimmed
+    - type: field
+      name: outcome
+      properties:
+        widget: Badge
+    - type: field
+      name: api_key
+    - type: field
+      name: client
+    - type: field
+      name: created_by
+
+- data_type: UiView
+  name: mcp_activity_form_view
+  identifier: mcp_activity_form_view
+  type: Form
+  model: McpActivity
+  arch:
+  # The outcome is the record's standing, so it belongs in the ribbon rather than as a
+  # Badge stuffed into a grid column — where it would render without its label.
+  - type: statusbar
+    name: outcome
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Call
+      anchor: mcp_activity_call
+      content:
+      - type: field
+        name: tool
+        properties:
+          widget: Text
+          readonly: true
+      - type: field
+        name: model_name
+        properties:
+          widget: Text
+          readonly: true
+      - type: field
+        name: record_id
+        properties:
+          widget: Text
+          readonly: true
+      - type: field
+        name: duration_ms
+        properties:
+          widget: Text
+          readonly: true
+    - type: column
+      span: 6
+      title: Caller
+      anchor: mcp_activity_caller
+      content:
+      - type: field
+        name: created_by
+        properties:
+          readonly: true
+      - type: field
+        name: api_key
+        properties:
+          readonly: true
+      - type: field
+        name: client
+        properties:
+          readonly: true
+      - type: field
+        name: company
+        properties:
+          readonly: true
+      - type: field
+        name: created_date
+        properties:
+          widget: Text
+          readonly: true
+  # Wide content on its own row: the arguments are the reason this log exists, and they are
+  # a blob, not a scalar input.
+  - type: row
+    content:
+    - type: column
+      span: 12
+      title: What was asked
+      anchor: mcp_activity_arguments
+      content:
+      - type: field
+        name: arguments
+        properties:
+          readonly: true
+      - type: field
+        name: detail
+        properties:
+          readonly: true
+
+- data_type: UiView
+  name: mcp_activity_search_view
+  identifier: mcp_activity_search_view
+  type: Search
+  model: McpActivity
+  arch:
+  - type: filter
+    identifier: mcp_activity_not_succeeded
+    description: Refused or Failed
+    filter: (Q(outcome__in=['Refused', 'Failed']))
+  - type: filter
+    identifier: mcp_activity_today
+    description: Today
+    filter: (Q(created_date__gte=D('today')))
+  - type: filter
+    identifier: mcp_activity_last_7_days
+    description: Last 7 Days
+    filter: (Q(created_date__gte=D('today', days=-7)))
+  - type: browsepanel
+    name: outcome
+    description: Outcome
+  - type: browsepanel
+    name: client
+    description: Client
+  - type: browsepanel
+    name: api_key
+    description: Key
+  - type: group
+    identifier: mcp_activity_group_outcome
+    name: outcome
+    description: Outcome
+  - type: group
+    identifier: mcp_activity_group_tool
+    name: tool
+    description: Tool
+  - type: group
+    identifier: mcp_activity_group_model_name
+    name: model_name
+    description: Record Type
+  - type: group
+    identifier: mcp_activity_group_client
+    name: client
+    description: Client
+  - type: group
+    identifier: mcp_activity_group_api_key
+    name: api_key
+    description: Key
+  - type: group
+    identifier: mcp_activity_group_created_by
+    name: created_by
+    description: Created By
+  - type: group
+    identifier: mcp_activity_group_created_date
+    name: created_date
+    description: Date
+    interval: day
+
+- data_type: WindowAction
+  name: Assistant Activity
+  identifier: mcp_activity_action
+  model: McpActivity
+  help_icon: Plug
+  help_message: >-
+    Every call an assistant has made to this workspace: what it asked for, whether it was
+    allowed, and which key it presented. Reads are recorded alongside writes — reading is
+    how a workspace leaks, so both are worth seeing.
+  modes: List, Form
+  views:
+  - - set
+    - - mcp_activity_list_view
+      - mcp_activity_form_view
+  search_view: mcp_activity_search_view

@@ -1,0 +1,64 @@
+- data_type: UiView
+  name: Create Backorder?
+  identifier: transfer_backorder_wizard_view
+  type: Wizard
+  model: TransferBackorderWizard
+  arch:
+  - type: text
+    properties:
+      text: You are validating only part of the demand. Do you want to move the remaining quantity to a backorder?
+      size: sm
+  - type: field
+    name: transfer
+    properties:
+      visible: false
+  - type: field
+    name: lines
+    properties:
+      opensRecord: false
+      view: transfer_backorder_line_list_view
+      readonly: true
+      create: false
+  - type: footer
+    buttons:
+    - label: No Backorder
+      method: action_no_backorder
+      variant: outline
+    - label: Create Backorder
+      method: action_create_backorder
+      variant: filled
+
+# The undelivered demand, one row per plan the backorder would carry.
+- data_type: UiView
+  name: transfer_backorder_line_list_view
+  identifier: transfer_backorder_line_list_view
+  type: List
+  model: TransferBackorderLine
+  arch:
+  - content:
+    - type: field
+      name: product_variant
+      properties:
+        readonly: true
+    # Under the Product, as prose — not a column of its own: it is the source
+    # document's own wording about these goods and can run long, which as a column is
+    # clipped to an ellipsis. Blank on a plain restock, so the sub-line simply isn't
+    # drawn there.
+    - type: field
+      name: description
+      properties:
+        widget: TextArea
+        under: product_variant
+        readonly: true
+        autosize: true
+        minRows: 1
+    # Hidden, but requested so the row hydrates its UoM — the quantity cell reads it
+    # to render its unit suffix and its rounding.
+    - type: field
+      name: uom
+      properties:
+        visible: false
+    - type: field
+      name: quantity
+      properties:
+        readonly: true

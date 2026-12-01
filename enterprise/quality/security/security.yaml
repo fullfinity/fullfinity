@@ -1,3 +1,23 @@
+# Inspecting and dispositioning are two authorities, not one. A warehouse operator
+# inspects at the gate (that is what the inspection wizard is for) — but accepting a
+# failed check anyway is a concession, and every quality system keeps that with QA.
+# Implied by the inventory manager so existing installs keep a holder of the authority
+# instead of deadlocking on an override nobody can grant.
+- data_type: Group
+  name: Quality Manager
+  identifier: quality_manager_group
+  description: "Approves concessions: releases a failed quality check with a recorded
+    override reason, and manages control points, teams and non-conformance alerts."
+  category: Quality
+  implied_groups:
+  - - link
+    - inventory_user_group
+- data_type: Group
+  identifier: inventory_manager_group
+  implied_groups:
+  - - link
+    - quality_manager_group
+
 - data_type: ModelAccess
   identifier: quality_control_point_user_access
   name: Quality Control Point (User)
@@ -75,11 +95,11 @@
   group: inventory_manager_group
 
 - data_type: ModelAccess
-  identifier: quality_check_wizard_user_access
-  name: Quality Inspection Wizard (User)
-  model: QualityCheckWizard
+  name: QualityOverview Access (inventory_user_group)
+  identifier: quality_overview_read_access
+  model: QualityOverview
   read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
   group: inventory_user_group

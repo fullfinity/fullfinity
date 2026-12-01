@@ -1,0 +1,39 @@
+{#- Prime: split hero — the copy, then the work.
+
+    The photograph is the argument on a service site: a stranger decides whether to phone by
+    looking at a finished job, not by reading a value proposition. So the image gets the
+    right half at full bleed inside a soft frame, and the copy carries the two actions plus
+    the credential chips this pack is built around.
+
+    Vocabulary is the base module's — eyebrow, heading, subheading, image, image_alt,
+    image_position, show_buttons, primary/secondary button text+link — because a theme varies
+    markup, never the keys a page's content is stored under. -#}
+{%- set image_left = settings.image_position == 'left' -%}
+<section class="section-hero">
+    <div class="container">
+        <div class="row align-items-center g-4 g-lg-5{% if image_left %} flex-row-reverse{% endif %}">
+            <div class="col-lg-6">
+                {% if settings.eyebrow %}<div class="prime-eyebrow">{{ t(settings.eyebrow) }}</div>{% endif %}
+                {% if settings.heading %}<h1 class="prime-hero-title">{{ t(settings.heading) }}</h1>{% endif %}
+                {% if settings.subheading %}<p class="prime-hero-sub">{{ t(settings.subheading) }}</p>{% endif %}
+
+                {% if settings.show_buttons and (settings.primary_button_text or settings.secondary_button_text) %}
+                <div class="prime-hero-actions">
+                    {% if settings.primary_button_text %}
+                    <a href="{{ settings.primary_button_link or '#' }}" class="btn btn-primary btn-lg">{{ t(settings.primary_button_text) }}</a>
+                    {% endif %}
+                    {% if settings.secondary_button_text %}
+                    <a href="{{ settings.secondary_button_link or '#' }}" class="btn btn-outline-secondary btn-lg">{{ t(settings.secondary_button_text) }}</a>
+                    {% endif %}
+                </div>
+                {% endif %}
+            </div>
+
+            <div class="col-lg-6">
+                {% if settings.image or settings.get('video_url') %}
+                <div class="prime-hero-figure">{{ media_slot(settings, css_class='') }}</div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</section>

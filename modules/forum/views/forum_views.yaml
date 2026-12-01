@@ -1,0 +1,322 @@
+# ============================================================================
+# Forum — List / Form / Search
+# ============================================================================
+- data_type: UiView
+  name: forum_list_view
+  identifier: forum_list_view
+  type: List
+  model: Forum
+  arch:
+  - editable: false
+    reorderable: sequence
+    content:
+    - type: field
+      name: sequence
+      properties: {visible: false}
+    - type: field
+      name: name
+      properties: {widget: Text, label: Forum, fw: 600}
+    - type: field
+      name: forum_type
+      properties: {widget: Badge, colors: {Discussions: blue, 'Questions & Answers': violet}}
+    - type: field
+      name: visibility
+      properties: {widget: Badge, colors: {Everyone: green, Signed-in Members: gray}}
+    - type: field
+      name: topic_count
+      properties: {widget: Text}
+    - type: field
+      name: post_count
+      properties: {widget: Text}
+    - type: field
+      name: pending_count
+      properties: {widget: Text}
+    - type: field
+      name: website
+
+- data_type: UiView
+  name: forum_search_view
+  identifier: forum_search_view
+  type: Search
+  model: Forum
+  arch:
+  - type: filter
+    identifier: forum_filter_qa
+    description: Questions & Answers
+    filter: (Q(forum_type='Questions & Answers'))
+  - type: filter
+    identifier: forum_filter_members_only
+    description: Members Only
+    filter: (Q(visibility='Signed-in Members'))
+  - type: filter
+    identifier: forum_filter_archived
+    description: Archived
+    filter: (Q(active=False))
+  - type: group
+    identifier: forum_group_forum_type
+    name: forum_type
+    description: Format
+  - type: group
+    identifier: forum_group_visibility
+    name: visibility
+    description: Who Can Read
+  - type: group
+    identifier: forum_group_moderation
+    name: moderation
+    description: Moderation
+  - type: group
+    identifier: forum_group_website
+    name: website
+    description: Website
+
+- data_type: UiView
+  name: forum_form_view
+  identifier: forum_form_view
+  type: Form
+  model: Forum
+  arch:
+  - type: actionButton
+    anchor: action_open_on_website
+    properties:
+      label: View on Website
+      icon: ExternalLink
+      method: action_open_on_website
+      hint: Click on View on Website to open this forum's public page in a new tab.
+  - type: linkButton
+    name: topic_count
+    properties:
+      label: Topics
+      icon: MessagesSquare
+      method: action_view_topics
+  - type: linkButton
+    name: pending_count
+    properties:
+      label: Awaiting Review
+      icon: Hourglass
+      method: action_view_pending
+      visible: Q(pending_count__gt=0)
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: name
+        properties: {size: xl, nolabel: true, placeholder: Forum name, required: true}
+      - type: field
+        name: slug
+        properties: {placeholder: support}
+      - type: field
+        name: description
+        properties: {rows: 3, placeholder: What members come here to talk about…}
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Format & Access
+      anchor: format_access
+      content:
+      - type: field
+        name: forum_type
+      - type: field
+        name: visibility
+      - type: field
+        name: topic_policy
+    - type: column
+      span: 6
+      title: Moderation & Placement
+      anchor: moderation_placement
+      content:
+      - type: field
+        name: moderation
+      - type: field
+        name: website
+        properties: {placeholder: Every website}
+
+# ============================================================================
+# ForumTopic — List / Form / Search
+# ============================================================================
+- data_type: UiView
+  name: forum_topic_list_view
+  identifier: forum_topic_list_view
+  type: List
+  model: ForumTopic
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: title
+      properties: {widget: Text, label: Topic, fw: 600}
+    - type: field
+      name: forum
+    - type: field
+      name: author
+    - type: field
+      name: reply_count
+      properties: {widget: Text}
+    - type: field
+      name: last_activity_date
+    - type: field
+      name: status
+      properties: {widget: Badge, colors: {Pending: orange, Published: green, Rejected: red}}
+    card:
+    - type: group
+      anchor: topic_card_head
+      properties: {justify: space-between, wrap: false}
+      content:
+      - type: field
+        name: title
+        properties: {widget: Text, fw: 600}
+      - type: field
+        name: status
+        properties: {widget: Badge, size: xs, colors: {Pending: orange, Published: green, Rejected: red}}
+    - type: group
+      anchor: topic_card_meta
+      properties: {justify: space-between, wrap: false}
+      content:
+      - type: field
+        name: forum
+        properties: {widget: Text, size: xs, c: dimmed}
+      - type: field
+        name: reply_count
+        properties: {widget: Text, size: xs, c: dimmed, countLabel: {one: '{count} reply', other: '{count} replies'}}
+
+- data_type: UiView
+  name: forum_topic_search_view
+  identifier: forum_topic_search_view
+  type: Search
+  model: ForumTopic
+  arch:
+  - type: filter
+    identifier: forum_topic_filter_published
+    description: Published
+    filter: (Q(status='Published'))
+  - type: filter
+    identifier: forum_topic_filter_pending
+    description: Awaiting Review
+    filter: (Q(status='Pending'))
+  - type: filter
+    identifier: forum_topic_filter_unanswered
+    description: Unanswered
+    filter: (Q(reply_count=0) & Q(status='Published'))
+  - type: filter
+    identifier: forum_topic_filter_closed
+    description: Closed
+    filter: (Q(state='Closed'))
+  - type: filter
+    identifier: forum_topic_filter_pinned
+    description: Pinned
+    filter: (Q(pinned=True))
+  - name: forum
+    identifier: forum_topic_group_forum
+    description: Forum
+    type: group
+
+- data_type: UiView
+  name: forum_topic_form_view
+  identifier: forum_topic_form_view
+  type: Form
+  model: ForumTopic
+  arch:
+  - type: actionButton
+    anchor: action_close
+    properties:
+      icon: Lock
+      method: action_close
+      visible: Q(state='Open')
+      hint: Click on Close to stop new replies. The topic stays readable.
+  - type: actionButton
+    anchor: action_reopen
+    properties:
+      icon: LockOpen
+      method: action_reopen
+      visible: Q(state='Closed')
+      hint: Click on Reopen to let members reply again.
+  - type: actionButton
+    anchor: action_open_on_website
+    properties:
+      label: View on Website
+      icon: ExternalLink
+      method: action_open_on_website
+      hint: Click on View on Website to open this topic on the forum in a new tab.
+  - type: statusbar
+    name: status
+    properties: {colors: {Pending: orange, Published: green, Rejected: red}}
+  - type: statusbar
+    name: state
+    properties: {colors: {Open: green, Closed: gray}, visible: Q(state='Closed')}
+  - type: propertiesPanel
+    content:
+    - type: column
+      title: Topic
+      anchor: topic_details
+      content:
+      - type: field
+        name: forum
+      - type: field
+        name: author
+      - type: field
+        name: tags
+      - type: field
+        name: pinned
+      - type: field
+        name: is_solved
+        properties: {readonly: true}
+    - type: column
+      title: Activity
+      anchor: topic_activity
+      content:
+      - type: field
+        name: score
+        properties: {widget: Text, readonly: true}
+      - type: field
+        name: view_count
+        properties: {widget: Text, readonly: true}
+      - type: field
+        name: last_activity_date
+        properties: {readonly: true}
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: title
+        properties: {size: xl, nolabel: true, placeholder: Topic title, required: true}
+  - type: tabs
+    content:
+    - type: tab
+      title: Posts
+      anchor: posts
+      properties:
+        icon: MessageSquare
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: posts
+            properties:
+              view: forum_post_topic_list_view
+              create: false
+              nolabel: true
+    - type: tab
+      title: Followers
+      anchor: followers
+      properties:
+        icon: Bell
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: subscriptions
+            properties:
+              opensRecord: false
+              view: forum_subscription_list_view
+              create: false
+              nolabel: true

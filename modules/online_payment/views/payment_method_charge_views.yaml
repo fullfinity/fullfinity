@@ -1,0 +1,67 @@
+# Payment Method Charge (surcharge / discount) config views
+- data_type: UiView
+  name: payment_method_charge_list_view
+  identifier: payment_method_charge_list_view
+  type: List
+  model: PaymentMethodCharge
+  arch:
+  - content:
+    - type: field
+      name: method_type
+      properties: {widget: Text, fw: 600, label: Method}
+    - type: field
+      name: kind
+      properties:
+        widget: Badge
+        colors: {Surcharge: orange, Discount: green}
+    - type: field
+      name: percent
+      properties: {suffix: '%'}
+    - type: field
+      name: fixed
+      properties: {label: Fixed, currency_field: currency}
+    - type: field
+      name: label
+      properties: {widget: Text}
+    - type: field
+      name: active
+
+- data_type: UiView
+  name: payment_method_charge_form_view
+  identifier: payment_method_charge_form_view
+  type: Form
+  model: PaymentMethodCharge
+  arch:
+  - type: statusbar
+    name: active
+    properties:
+      colors: {'true': green, 'false': red}
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Method
+      anchor: method
+      content:
+      - type: field
+        name: method_type
+      - type: field
+        name: kind
+    - type: column
+      span: 6
+      title: Fee Recovery
+      anchor: fee_recovery
+      content:
+      - type: field
+        name: percent
+        properties: {suffix: '%'}
+      - type: field
+        name: fixed
+        properties: {currency_field: currency}
+      - type: field
+        name: label
+        properties: {placeholder: 'e.g. Card processing fee'}
+      - type: field
+        name: currency
+        properties:
+          visible: false

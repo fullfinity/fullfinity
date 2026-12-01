@@ -1,0 +1,119 @@
+- data_type: UiView
+  name: activity_plan_list_view
+  identifier: activity_plan_list_view
+  type: List
+  model: ActivityPlan
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+    - type: field
+      name: description
+      properties:
+        widget: Text
+    - type: field
+      name: step_count
+      properties:
+        widget: Text
+- data_type: UiView
+  name: activity_plan_form_view
+  identifier: activity_plan_form_view
+  type: Form
+  model: ActivityPlan
+  arch:
+  - type: statusbar
+    name: active
+    properties:
+      visible: Q(active=False)
+      colors:
+        'false': red
+      labels:
+        'false': Archived
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: name
+        properties:
+          size: lg
+          placeholder: e.g. New Lead Follow-up
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: description
+        properties:
+          placeholder: When this plan is meant to be used
+  - type: tabs
+    content:
+    - type: tab
+      title: Steps
+      anchor: activity_plan_steps
+      properties:
+        icon: ListChecks
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: lines
+            properties:
+              editable: true
+              create: true
+              view: activity_plan_line_list_view
+- data_type: UiView
+  name: activity_plan_line_list_view
+  identifier: activity_plan_line_list_view
+  type: List
+  model: ActivityPlanLine
+  arch:
+  - editable: true
+    reorderable: sequence
+    content:
+    - type: field
+      name: activity_type
+    - type: field
+      name: summary
+      properties:
+        placeholder: The activity type's name
+    - type: field
+      name: delay_days
+    - type: field
+      name: assign_to
+    - type: field
+      name: user
+      properties:
+        readonly: Q(assign_to__neq='Specific User')
+    - type: field
+      name: note
+      properties:
+        default_hidden: true
+- data_type: UiView
+  name: Launch Activity Plan
+  identifier: activity_plan_launch_wizard_view
+  type: Wizard
+  model: ActivityPlanLaunchWizard
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: plan
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: start_date
+  - type: footer
+    buttons:
+    - label: Schedule Activities
+      method: action_launch
+      variant: primary

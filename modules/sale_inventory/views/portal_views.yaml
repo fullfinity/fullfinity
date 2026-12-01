@@ -1,0 +1,91 @@
+# My Products — the serial numbers a customer has received, with their warranty.
+# A Lot is found by who it was last delivered to (`Lot.delivered_to`, derived from its own
+# moves), so a unit the customer sent back drops off the list by itself. The product is
+# read off the lot's stored `product_name`: a portal customer has no access to the catalogue.
+
+- data_type: UiView
+  name: lot_portal_list
+  identifier: lot_portal_list
+  type: PortalList
+  model: Lot
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+        label: Serial Number
+        fw: 600
+    - type: field
+      name: product_name
+      properties:
+        widget: Text
+        label: Product
+    - type: field
+      name: delivered_on
+      properties:
+        widget: Date
+        label: Delivered
+    - type: field
+      name: warranty_end
+      properties:
+        widget: Date
+        label: Warranty Until
+    - type: field
+      name: warranty_status
+      properties:
+        widget: Badge
+        label: Warranty
+        colors:
+          Under Warranty: teal
+          Warranty Expired: gray
+
+- data_type: UiView
+  name: lot_portal_detail
+  identifier: lot_portal_detail
+  type: PortalDetail
+  model: Lot
+  arch:
+  - type: field
+    name: delivered_on
+    properties:
+      display_mode: info_panel
+      label: Delivered
+      widget: Date
+  - type: field
+    name: warranty_end
+    properties:
+      display_mode: info_panel
+      label: Warranty Until
+      widget: Date
+
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: Text
+          size: xl
+          fw: 700
+          nolabel: true
+      - type: field
+        name: product_name
+        properties:
+          widget: Text
+          nolabel: true
+    - type: column
+      span: 4
+      properties:
+        style: "text-align: right;"
+      content:
+      - type: field
+        name: warranty_status
+        properties:
+          widget: Badge
+          nolabel: true
+          colors:
+            Under Warranty: teal
+            Warranty Expired: gray

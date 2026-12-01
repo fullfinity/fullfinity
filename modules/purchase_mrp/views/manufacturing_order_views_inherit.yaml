@@ -1,0 +1,21 @@
+# Subcontracted work is given out on a purchase order; each document points at the other.
+- data_type: UiView
+  name: Manufacturing Order Form (Purchasing)
+  identifier: manufacturing_order_form_view_purchase_mrp_ext
+  type: Form
+  model: ManufacturingOrder
+  inherited_view: manufacturing_order_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: references
+      position: inside
+      value:
+        type: field
+        name: subcontract_purchase_order
+        properties:
+          readonly: true
+          visible: Q(subcontract_purchase_order__isnull=False)
+          groups:
+          - purchase_user_group

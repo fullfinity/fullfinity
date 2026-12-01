@@ -1,3 +1,5 @@
+# Copyright (C) 2026 Fullfinity Inc. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 """Unit tests for the pure forecasting maths.
 
 These exercise the deterministic core in isolation — no ORM, no fixtures — so a
@@ -15,7 +17,7 @@ from fullfinity.enterprise.inventory_planning.models.forecasting import (
     forecast_bias,
     generate_forecast,
     holt_winters_additive,
-    mape,
+    forecast_error,
     moving_average,
     weighted_moving_average,
 )
@@ -91,10 +93,17 @@ class TestForecastingMaths(TestCase):
         self.assertTrue(all(v >= 0.0 for v in out))
 
     async def test_accuracy_metrics(self):
-        # MAPE: |(-10)/100| and |10/100| -> mean 0.1 -> 10%.
-        self.assertAlmostEqual(mape([100, 100], [90, 110]), 10.0)
-        # Skips zero actuals (undefined percentage), returns None if none usable.
-        self.assertIsNone(mape([0, 0], [5, 5]))
+        # Total miss over total actual: (10 + 10) / 200 -> 10%.
+        self.assertAlmostEqual(forecast_error([100, 100], [90, 110]), 10.0)
+        # A period that sold nothing still counts (#175): (0 + 300) / 100 -> 300%, where
+        # averaging each period's own percentage skipped it and reported 0%.
+        self.assertAlmostEqual(forecast_error([100, 0], [100, 300]), 300.0)
+        # One quiet period no longer swamps the rest: (35 + 0) / 107 -> ~32.7%, not ~250%.
+        self.assertAlmostEqual(forecast_error([7, 100], [42, 100]), 35 / 107 * 100)
+        # Nothing sold at all: any forecast is an entire miss; none to score -> None.
+        self.assertEqual(forecast_error([0, 0], [5, 5]), 100.0)
+        self.assertEqual(forecast_error([0], [0]), 0.0)
+        self.assertIsNone(forecast_error([], []))
         # Bias = mean(forecast - actual).
         self.assertAlmostEqual(forecast_bias([100, 100], [110, 110]), 10.0)
         self.assertAlmostEqual(forecast_bias([100, 100], [90, 110]), 0.0)

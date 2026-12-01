@@ -1,0 +1,75 @@
+# A company keeping German books cannot reopen a record that was posted (GoBD, see
+# models/gobd_bookings.py), so its Reset button is not offered on one: it could only refuse.
+# `reopenable` answers that per record, and is read here — hidden — so the button's `visible`
+# has a value to test. The refusal in the model stays the rule; this is the convenience.
+- data_type: UiView
+  name: financial_document_form_view_gobd
+  identifier: financial_document_form_view_gobd
+  type: Form
+  model: FinancialDocument
+  inherited_view: financial_document_form_view
+  arch:
+    operations:
+    - action: modify
+      target:
+        anchor: reset
+      value:
+        properties:
+          visible: Q(state='Cancelled') & Q(reopenable=True)
+    - action: add
+      target:
+        anchor: reset
+      position: after
+      value:
+        type: field
+        name: reopenable
+        properties:
+          visible: false
+
+- data_type: UiView
+  name: payment_form_view_gobd
+  identifier: payment_form_view_gobd
+  type: Form
+  model: Payment
+  inherited_view: payment_form_view
+  arch:
+    operations:
+    - action: modify
+      target:
+        anchor: reset
+      value:
+        properties:
+          visible: Q(state='Cancelled') & Q(reopenable=True)
+    - action: add
+      target:
+        anchor: reset
+      position: after
+      value:
+        type: field
+        name: reopenable
+        properties:
+          visible: false
+
+- data_type: UiView
+  name: journal_entry_form_view_gobd
+  identifier: journal_entry_form_view_gobd
+  type: Form
+  model: JournalEntry
+  inherited_view: journal_entry_form_view
+  arch:
+    operations:
+    - action: modify
+      target:
+        anchor: reset_to_draft
+      value:
+        properties:
+          visible: Q(state='Cancelled') & Q(owner_count=0) & Q(reopenable=True)
+    - action: add
+      target:
+        anchor: reset_to_draft
+      position: after
+      value:
+        type: field
+        name: reopenable
+        properties:
+          visible: false

@@ -1,0 +1,93 @@
+- depends: consolidation_group_views
+  data_type: WindowAction
+  name: Consolidation Groups
+  identifier: consolidation_group_action
+  model: ConsolidationGroup
+  help_icon: Layers
+  help_message: >-
+    Define a group reporting structure — its presentation currency and the member
+    entities with their ownership and consolidation method. Then create a
+    consolidation for a period.
+  modes: "List,Form"
+  views:
+  - - set
+    - - consolidation_group_list_view
+      - consolidation_group_form_view
+  search_view: consolidation_group_search_view
+
+- depends: consolidation_run_views
+  data_type: WindowAction
+  name: Consolidations
+  identifier: consolidation_run_action
+  model: ConsolidationRun
+  help_icon: Layers
+  help_message: >-
+    Consolidate a group for a period: translate each entity, eliminate intercompany
+    balances, carve out non-controlling interest and review the consolidated
+    statements and worksheet.
+  modes: "List,Form"
+  views:
+  - - set
+    - - consolidation_run_list_view
+      - consolidation_run_form_view
+  search_view: consolidation_run_search_view
+
+# The consolidation worksheet is the working paper — accounts × contribution columns
+# (each entity, then Eliminations/Adjustments/NCI/CTA, then Consolidated) — rendered by
+# the shared DrillDownReport client action as a multi-column tree.
+- data_type: WindowAction
+  name: Consolidation Worksheet
+  identifier: consolidated_worksheet_report_action
+  model: FinancialReportData
+  type: Client
+  client_action: FinancialReport
+  action_ctx:
+    report_type: "Consolidation Worksheet"
+    date_mode: As of Date
+    title: Consolidation Worksheet
+
+- depends: [consolidation_group_views, search_views]
+  data_type: WindowAction
+  name: Account Mapping
+  identifier: consolidation_account_map_action
+  search_view: consolidation_account_map_search_view
+  model: ConsolidationAccountMap
+  modes: List
+  views:
+  - - set
+    - - consolidation_account_map_list_view
+
+# Consolidated statements reuse the shared DrillDownReport client action; the
+# consolidation_run + report_type land in context from the run's buttons.
+- data_type: WindowAction
+  name: Consolidated Balance Sheet
+  identifier: consolidated_balance_sheet_action
+  model: FinancialReportData
+  type: Client
+  client_action: FinancialReport
+  action_ctx:
+    report_type: "Balance Sheet"
+    date_mode: As of Date
+    title: Consolidated Balance Sheet
+
+- data_type: WindowAction
+  name: Consolidated Income Statement
+  identifier: consolidated_income_statement_action
+  model: FinancialReportData
+  type: Client
+  client_action: FinancialReport
+  action_ctx:
+    report_type: "Profit & Loss"
+    date_mode: Date Range
+    title: Consolidated Income Statement
+
+- data_type: WindowAction
+  name: Consolidation Setup
+  identifier: configuration_consolidation_setup_action
+  model: Configuration
+  modes: Form
+  action_ctx:
+    default_tab: consolidation
+  views:
+  - - set
+    - - configuration_form_view

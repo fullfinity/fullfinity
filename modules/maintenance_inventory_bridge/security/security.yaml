@@ -1,0 +1,47 @@
+# Maintenance Part Lines — users create/edit (no delete); managers full.
+# Groups come from the maintenance dependency, already loaded here.
+- data_type: ModelAccess
+  name: Maintenance Part Line Access (User)
+  identifier: maintenance_part_line_access_user
+  model: MaintenancePartLine
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: maintenance_user_group
+- data_type: ModelAccess
+  name: Maintenance Part Line Access (Manager)
+  identifier: maintenance_part_line_access_manager
+  model: MaintenancePartLine
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: maintenance_manager_group
+
+# Team-isolation record rules mirror the parent request: users see the parts on their
+# teams' / assigned requests, managers see all company records. OR-combined.
+- data_type: RecordRule
+  identifier: maintenance_part_line_team_rule
+  name: 'Maintenance Part: Team Requests'
+  model: MaintenancePartLine
+  groups:
+  - - set
+    - - maintenance_user_group
+  rule: Q(request__team__members__id__eq=uid) | Q(request__technician__id__eq=uid)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+- data_type: RecordRule
+  identifier: maintenance_part_line_company_rule
+  name: 'Maintenance Part: All Company Requests'
+  model: MaintenancePartLine
+  groups:
+  - - set
+    - - maintenance_manager_group
+  rule: Q(request__company__id__in=cids)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true

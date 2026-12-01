@@ -1,0 +1,174 @@
+- data_type: UiView
+  name: crm_overview_form_view
+  identifier: crm_overview_form_view
+  type: Form
+  model: CrmOverview
+  arch:
+  - type: field
+    name: currency
+    properties:
+      visible: false
+  - type: row
+    content:
+    - type: column
+      span: 4
+      content:
+      - type: field
+        name: user
+        properties:
+          label: Filter by Salesperson
+          placeholder: All Salespeople
+          hint: Select a salesperson to filter all metrics
+    - type: column
+      span: 4
+      content:
+      - type: field
+        name: period
+  - type: actionButton
+    anchor: action_new_opportunity
+    properties:
+      icon: Plus
+      hint: Click on New Opportunity to add a new opportunity to the pipeline.
+      method: action_new_opportunity
+      primary: true
+  # --- Pipeline KPI row ---
+  - type: row
+    content:
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: open_opps
+        properties:
+          widget: Card
+          icon: Target
+          color: blue
+          format: integer
+          method: action_view_pipeline
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: pipeline_value
+        properties:
+          widget: Card
+          icon: TrendingUp
+          color: violet
+          format: currency
+          currencyField: currency
+          method: action_view_pipeline
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: won
+        properties:
+          widget: Card
+          compareField: won_before
+          compareLabel: the period before
+          icon: Trophy
+          color: teal
+          format: integer
+          method: action_view_won
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: overdue_activities
+        properties:
+          widget: Card
+          icon: CalendarClock
+          color: red
+          format: integer
+          method: action_view_overdue
+  # --- Charts ---
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: paper
+        title: New Opportunities
+        anchor: new_opportunities_30_days
+        content:
+        - type: field
+          name: opps_trend
+          properties:
+            widget: AreaChart
+            dataKey: day
+            h: 250
+            nolabel: true
+    - type: column
+      span: 4
+      content:
+      - type: paper
+        title: Pipeline by Stage
+        anchor: pipeline_by_stage
+        content:
+        - type: field
+          name: pipeline_by_stage
+          properties:
+            widget: BarChart
+            dataKey: stage
+            h: 250
+            nolabel: true
+            currencyField: currency
+  # --- Lists ---
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: paper
+        title: Top Opportunities
+        anchor: top_opportunities
+        content:
+        - type: field
+          name: hot_opps
+          properties:
+            widget: CompactList
+            method: action_open_lead
+            nolabel: true
+            currencyField: currency
+            columns:
+            - field: name
+              label: Opportunity
+              flex: 2
+              bold: true
+            - field: customer
+              label: Customer
+              flex: 2
+            - field: amount
+              label: Weighted
+              align: right
+              format: currency
+              color: blue
+              bold: true
+    - type: column
+      span: 6
+      content:
+      - type: paper
+        title: Overdue Activities
+        anchor: overdue_activities
+        content:
+        - type: field
+          name: overdue_list
+          properties:
+            widget: CompactList
+            method: action_open_lead
+            nolabel: true
+            currencyField: currency
+            columns:
+            - field: name
+              label: Opportunity
+              flex: 2
+              bold: true
+            - field: customer
+              label: Customer
+              flex: 2
+            - field: amount
+              label: Weighted
+              align: right
+              format: currency
+              color: red
+              bold: true

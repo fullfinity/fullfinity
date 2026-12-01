@@ -1,70 +1,67 @@
-# Compensation is sensitive → HR Manager governs contracts; employees read their
-# own (record rule). Salary structures are config (HR Manager); everyone reads them.
+# Contracts carry compensation — a distinct, sensitive domain, NOT part of general
+# HR. Access is governed by its own group: Contract Manager. HR groups (hr_user /
+# hr_assistant / hr_manager) get NO contract access; only a Contract Manager (or a
+# Payroll user, who implies it) does. Contract Manager implies hr_user so it can read
+# the employee directory (pick the employee / position / schedule a contract is for).
+
+# --- Group ---
+- data_type: Group
+  name: Contract Manager
+  identifier: contract_manager
+  description: "Full control of employee contracts, salary structures/components, and per-contract salary lines, plus reading the employee directory."
+  category: Payroll
+  implied_groups:
+  - - link
+    - hr_user
+# Admin retains everything (even when payroll isn't installed).
+- data_type: Group
+  identifier: core_admin
+  description: "Full system administrator: configures all settings, reference data, mail, sequences, modules, views, security and multi-company."
+  implied_groups:
+  - - link
+    - contract_manager
 
 # --- Contract ---
 - data_type: ModelAccess
-  name: Contract Access (Employee)
-  identifier: hr_contract_user_access
-  model: Contract
-  read_perm: true
-  group: hr_user
-- data_type: ModelAccess
-  name: Contract Access (HR Manager)
+  name: Contract Access (Contract Manager)
   identifier: hr_contract_manager_access
   model: Contract
   read_perm: true
   write_perm: true
   create_perm: true
   delete_perm: true
-  group: hr_manager
+  group: contract_manager
 
-# --- SalaryStructure / SalaryComponent (config) ---
+# --- SalaryStructure / SalaryComponent (compensation config) ---
 - data_type: ModelAccess
-  name: Salary Structure Access (Employee)
-  identifier: hr_salary_structure_user_access
-  model: SalaryStructure
-  read_perm: true
-  group: hr_user
-- data_type: ModelAccess
-  name: Salary Structure Access (HR Manager)
+  name: Salary Structure Access (Contract Manager)
   identifier: hr_salary_structure_manager_access
   model: SalaryStructure
   read_perm: true
   write_perm: true
   create_perm: true
   delete_perm: true
-  group: hr_manager
+  group: contract_manager
 - data_type: ModelAccess
-  name: Salary Component Access (Employee)
-  identifier: hr_salary_component_user_access
-  model: SalaryComponent
-  read_perm: true
-  group: hr_user
-- data_type: ModelAccess
-  name: Salary Component Access (HR Manager)
+  name: Salary Component Access (Contract Manager)
   identifier: hr_salary_component_manager_access
   model: SalaryComponent
   read_perm: true
   write_perm: true
   create_perm: true
   delete_perm: true
-  group: hr_manager
+  group: contract_manager
 
-# --- Record rules: employees see only their own contract; HR Manager sees all ---
-- data_type: RecordRule
-  identifier: hr_contract_own_rule
-  name: 'Contract: own'
-  model: Contract
-  groups: [hr_user]
-  rule: Q(employee__user__id__eq=uid)
-  read_perm: true
-- data_type: RecordRule
-  identifier: hr_contract_all_rule
-  name: 'Contract: HR Manager sees all'
-  model: Contract
-  groups: [hr_manager]
-  rule: Q(id__gte=0)
+# --- ContractSalaryLine (per-contract component values — as sensitive as the contract) ---
+- data_type: ModelAccess
+  name: Contract Salary Line Access (Contract Manager)
+  identifier: hr_contract_salary_line_manager_access
+  model: ContractSalaryLine
   read_perm: true
   write_perm: true
   create_perm: true
   delete_perm: true
+  group: contract_manager
+
+# No record rules: a Contract Manager sees every contract (company isolation is
+# automatic for the stored `company` field). There is no employee self-service view.

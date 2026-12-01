@@ -1,0 +1,104 @@
+# Appointments security — two staff tiers (User manages the schedule and bookings;
+# Manager adds deletes, settings and service configuration) plus portal access so a
+# signed-in customer sees only their own appointments. Public booking does NOT rely
+# on these ACLs: the public controller loads under elevate(). Multi-company READ
+# isolation on AppointmentType and Appointment is automatic (stored `company` field).
+
+# ------------------------------------------------------------------ Groups
+- data_type: Group
+  name: User
+  identifier: appointments_user_group
+  description: "Manages the appointment calendar and bookings — confirm, reschedule, cancel, complete; cannot delete or change services and settings."
+  category: Appointments
+  implied_groups:
+  - - link
+    - core_internal
+
+- data_type: Group
+  name: Manager
+  identifier: appointments_manager_group
+  description: "Everything an Appointments User can do, plus configuring services, editing settings and deleting records."
+  category: Appointments
+  implied_groups:
+  - - link
+    - appointments_user_group
+
+- data_type: Group
+  identifier: core_admin
+  description: "Full system administrator: configures all settings, reference data, mail, sequences, modules, views, security and multi-company."
+  implied_groups:
+  - - link
+    - appointments_manager_group
+
+# ============================================================= AppointmentType
+- data_type: ModelAccess
+  name: Appointment Type Access (User)
+  identifier: appointments_type_access_user
+  model: AppointmentType
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: appointments_user_group
+- data_type: ModelAccess
+  name: Appointment Type Access (Manager)
+  identifier: appointments_type_access_manager
+  model: AppointmentType
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: appointments_manager_group
+- data_type: ModelAccess
+  name: Appointment Type Access (Portal)
+  identifier: appointments_type_access_portal
+  model: AppointmentType
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: core_portal
+
+# ==================================================== FkAppointmentTypeStaff (through)
+
+# ================================================================= Appointment
+- data_type: ModelAccess
+  name: Appointment Access (User)
+  identifier: appointments_appointment_access_user
+  model: Appointment
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: appointments_user_group
+- data_type: ModelAccess
+  name: Appointment Access (Manager)
+  identifier: appointments_appointment_access_manager
+  model: Appointment
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: appointments_manager_group
+- data_type: ModelAccess
+  name: Appointment Access (Portal)
+  identifier: appointments_appointment_access_portal
+  model: Appointment
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: core_portal
+# A portal customer sees only their own appointments (scoped to their contact).
+- data_type: RecordRule
+  name: Appointment — own only (Portal)
+  identifier: appointments_appointment_rule_portal
+  model: Appointment
+  groups:
+  - - link
+    - core_portal
+  rule: Q(customer__user__id__eq=uid)
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false

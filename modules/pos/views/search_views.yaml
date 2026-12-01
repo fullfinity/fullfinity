@@ -1,0 +1,154 @@
+# Point of sale generates its volume in sessions and tickets; the registers and tender
+# types behind them are a handful of configured rows and deliberately get no presets.
+- data_type: UiView
+  name: register_session_search_view
+  identifier: register_session_search_view
+  type: Search
+  model: RegisterSession
+  arch:
+  - type: filter
+    identifier: session_open
+    description: Open
+    filter: (Q(state__in=['Opening', 'Open']))
+  - type: filter
+    identifier: session_today
+    description: Today
+    filter: (Q(opened_at__gte=D('today')))
+  - type: filter
+    identifier: session_this_month
+    description: This Month
+    filter: (Q(opened_at__gte=D('start_of_month', 0)) & Q(opened_at__lt=D('start_of_month', 1)))
+  - type: group
+    identifier: group_session_state
+    name: state
+    description: Status
+  - type: group
+    identifier: group_session_register
+    name: register
+    description: Register
+  - type: group
+    identifier: group_session_cashier
+    name: cashier
+    description: Cashier
+- data_type: UiView
+  name: pos_sale_search_view
+  identifier: pos_sale_search_view
+  type: Search
+  model: PosSale
+  arch:
+  - type: filter
+    identifier: pos_sale_refunds
+    description: Refunds
+    filter: (Q(is_refund=True))
+  - type: filter
+    identifier: pos_sale_refunded
+    description: Refunded
+    filter: (Q(refunds__state='Done'))
+  - type: filter
+    identifier: pos_sale_draft
+    description: Draft
+    filter: (Q(state='Draft'))
+  - type: filter
+    identifier: pos_sale_today
+    description: Today
+    filter: (Q(created_date__gte=D('today')))
+  - type: group
+    identifier: group_pos_sale_state
+    name: state
+    description: Status
+  - type: group
+    identifier: group_pos_sale_session
+    name: session
+    description: Session
+  - type: group
+    identifier: group_pos_sale_register
+    name: register
+    description: Register
+  - type: group
+    identifier: group_pos_sale_customer
+    name: customer
+    description: Customer
+- data_type: UiView
+  name: pos_register_search_view
+  identifier: pos_register_search_view
+  type: Search
+  model: PosRegister
+  arch:
+  - type: group
+    identifier: group_pos_register_warehouse
+    name: warehouse
+    description: Warehouse
+- data_type: UiView
+  name: pos_tender_type_search_view
+  identifier: pos_tender_type_search_view
+  type: Search
+  model: PosTenderType
+  arch:
+  - type: filter
+    identifier: pos_tender_type_is_cash
+    description: Cash
+    filter: (Q(is_cash=True))
+  - type: group
+    identifier: group_pos_tender_type_kind
+    name: kind
+    description: Kind
+  - type: group
+    identifier: group_pos_tender_type_journal
+    name: journal
+    description: Journal
+  - type: group
+    identifier: group_pos_tender_type_integration
+    name: integration
+    description: Payment Provider
+- data_type: UiView
+  name: pos_cash_rounding_search_view
+  identifier: pos_cash_rounding_search_view
+  type: Search
+  model: PosCashRounding
+  arch:
+  - type: filter
+    identifier: pos_cash_rounding_only_cash
+    description: Only Cash
+    filter: (Q(applies_to='Only Cash'))
+  - type: filter
+    identifier: pos_cash_rounding_all
+    description: All
+    filter: (Q(applies_to='All'))
+  - type: group
+    identifier: group_pos_cash_rounding_applies_to
+    name: applies_to
+    description: Apply To
+  - type: group
+    identifier: group_pos_cash_rounding_strategy
+    name: strategy
+    description: Strategy
+- data_type: UiView
+  name: integration_pos_search_view
+  identifier: integration_pos_search_view
+  type: Search
+  model: Integration
+  arch:
+  - type: filter
+    identifier: integration_is_sandbox
+    description: Sandbox
+    filter: (Q(is_sandbox=True))
+  - type: group
+    identifier: group_integration_integration_category
+    name: integration_category
+    description: Category
+  - type: group
+    identifier: group_integration_module
+    name: module
+    description: Module
+  - type: group
+    identifier: group_integration_payment_journal
+    name: payment_journal
+    description: Payment Journal
+  - type: group
+    identifier: group_integration_payment_fee_account
+    name: payment_fee_account
+    description: Transaction Fee Account
+  - type: group
+    identifier: group_integration_last_synced_date
+    name: last_synced_date
+    description: Last Synced On

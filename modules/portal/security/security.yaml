@@ -26,33 +26,6 @@
   delete_perm: false
   group: core_portal
 - data_type: ModelAccess
-  name: Portal Action Group (Admin)
-  identifier: portal_action_group_admin
-  model: FkPortalActionGroup
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: core_admin
-- data_type: ModelAccess
-  name: Portal Action Group (Internal)
-  identifier: portal_action_group_internal
-  model: FkPortalActionGroup
-  read_perm: true
-  write_perm: false
-  create_perm: false
-  delete_perm: false
-  group: core_internal
-- data_type: ModelAccess
-  name: Portal Action Group (Portal)
-  identifier: portal_action_group_portal
-  model: FkPortalActionGroup
-  read_perm: true
-  write_perm: false
-  create_perm: false
-  delete_perm: false
-  group: core_portal
-- data_type: ModelAccess
   name: Portal Access Token (Admin)
   identifier: portal_access_admin
   model: PortalAccess
@@ -84,9 +57,45 @@
   identifier: portal_access_own_rule
   model: PortalAccess
   groups:
-  - core_internal
+  - - set
+    - - core_internal
   rule: Q(contact__user__id__eq=uid)
   read_perm: true
   write_perm: true
   create_perm: true
   delete_perm: true
+
+# Document conversation — the message thread the portal shows under a document, and the
+# reply box beneath it. Unlike the view/menu metadata the navigation reads under elevate(),
+# a message IS the customer's data, so it goes through their own ACL + record rule rather
+# than being read on their behalf. Create is granted (the reply box) but NOT write/delete:
+# a customer may add to the conversation, never edit or erase what was said.
+- data_type: ModelAccess
+  name: Message Access (Portal)
+  identifier: portal_message_access_portal
+  model: Message
+  read_perm: true
+  write_perm: false
+  create_perm: true
+  delete_perm: false
+  group: core_portal
+# The read scope: messages addressed to this customer, or written by them. This is the same
+# condition the portal handler applies when it builds the thread — stated here as well so it
+# holds on every path, not just that one. Internal notes and tracking entries are excluded
+# by message_type, which the handler filters and this rule deliberately does not: the rule
+# answers "whose conversation is this", the handler answers "which part of it is public".
+- data_type: RecordRule
+  name: 'Message: Own Conversation Only (Portal)'
+  identifier: portal_message_own_conversation_rule
+  model: Message
+  groups:
+  - - link
+    - core_portal
+  rule: Q(contacts__user__id__eq=uid) | Q(author__user__id__eq=uid)
+  read_perm: true
+  write_perm: false
+  # False on purpose: the rule is a filter on rows that already exist, so it cannot vet a
+  # row being written. The reply handler is what guarantees a customer only posts against a
+  # document of their own — it re-queries the document under their contact scope first.
+  create_perm: false
+  delete_perm: false

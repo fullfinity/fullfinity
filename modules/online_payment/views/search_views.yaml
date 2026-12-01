@@ -1,0 +1,124 @@
+# Everything here is read when a payment did not go through. Failures first.
+- data_type: UiView
+  name: payment_transaction_search_view
+  identifier: payment_transaction_search_view
+  type: Search
+  model: PaymentTransaction
+  arch:
+  - type: filter
+    identifier: txn_failed
+    description: Failed
+    filter: (Q(state__in=['Failed', 'Cancelled']))
+  # Money the gateway has taken but not yet settled — the gap that shows up as a
+  # reconciliation difference.
+  - type: filter
+    identifier: txn_in_flight
+    description: In Flight
+    filter: (Q(state__in=['Pending', 'Authorized', 'Settling']))
+  - type: filter
+    identifier: txn_captured
+    description: Captured
+    filter: (Q(state='Captured'))
+  - type: filter
+    identifier: txn_refunded
+    description: Refunded & Returned
+    filter: (Q(state__in=['Refunded', 'Returned']))
+  - type: filter
+    identifier: txn_last_7_days
+    description: Last 7 Days
+    filter: (Q(initiated_at__gte=D('today', days=-7)))
+  - type: group
+    identifier: group_txn_state
+    name: state
+    description: Status
+  - type: group
+    identifier: group_txn_integration
+    name: integration
+    description: Provider
+  - type: group
+    identifier: group_txn_contact
+    name: contact
+    description: Customer
+
+- data_type: UiView
+  name: payment_link_search_view
+  identifier: payment_link_search_view
+  type: Search
+  model: PaymentLink
+  arch:
+  - type: filter
+    identifier: payment_link_active
+    description: Active
+    filter: (Q(state='Active'))
+  - type: filter
+    identifier: payment_link_expired
+    description: Expired
+    filter: (Q(state='Expired'))
+  # A link that is still live but whose expiry has passed — the ones a customer is about
+  # to click and find broken.
+  - type: filter
+    identifier: payment_link_lapsing
+    description: Past Expiry, Still Active
+    filter: (Q(expires_at__lt=D('today')) & Q(state='Active'))
+  - type: group
+    identifier: group_payment_link_state
+    name: state
+    description: Status
+  - type: group
+    identifier: group_payment_link_contact
+    name: contact
+    description: Customer
+
+- data_type: UiView
+  name: payment_token_search_view
+  identifier: payment_token_search_view
+  type: Search
+  model: PaymentToken
+  arch:
+  - type: filter
+    identifier: payment_token_active
+    description: Active
+    filter: (Q(state='Active'))
+  - type: filter
+    identifier: payment_token_unverified
+    description: Not Verified
+    filter: (Q(verification_status__in=['Pending Verification', 'Failed']))
+  - type: filter
+    identifier: payment_token_revoked
+    description: Revoked & Expired
+    filter: (Q(state__in=['Revoked', 'Expired']))
+  - type: group
+    identifier: group_payment_token_state
+    name: state
+    description: Status
+  - type: group
+    identifier: group_payment_token_integration
+    name: integration
+    description: Provider
+  - type: group
+    identifier: group_payment_token_contact
+    name: contact
+    description: Customer
+
+- data_type: UiView
+  name: payment_method_charge_search_view
+  identifier: payment_method_charge_search_view
+  type: Search
+  model: PaymentMethodCharge
+  arch:
+  - type: filter
+    identifier: payment_method_charge_surcharge
+    description: Surcharge
+    filter: (Q(kind='Surcharge'))
+  - type: filter
+    identifier: payment_method_charge_discount
+    description: Discount
+    filter: (Q(kind='Discount'))
+  - type: group
+    identifier: group_payment_method_charge_kind
+    name: kind
+    description: Type
+  - type: group
+    identifier: group_payment_method_charge_method_type
+    name: method_type
+    description: Payment Method

@@ -1,0 +1,131 @@
+{#- Behaviour macros available to every section template, first-party or not.
+
+    Prepended to a section's source before it is compiled (the same way `_chrome_macros`
+    serves headers and footers), so a pack composes behaviour instead of copying it. The
+    twelve hero templates across six packs differ in how they lay out COPY; how a background
+    video is mounted is identical in all of them, and twelve copies of it is twelve places
+    for one provider quirk to be fixed in eleven.
+-#}
+
+{#- A full-bleed background media layer: a looping video with the image as its poster, or
+    nothing at all when no video is set (the caller keeps drawing its own background image).
+
+    The caller's own element must be positioned — add `position-relative overflow-hidden` to
+    it — because this layer is `inset: 0` against the nearest positioned ancestor, and
+    without one it escapes to the page.
+
+    `scrim` is the darkness the copy is read against, 0–1. Passed rather than read from
+    settings so a pack that ramps a gradient instead (Prime's poster corner) can pass 0 and
+    keep its own treatment.
+-#}
+{%- macro background_video(settings, scrim=0.5) -%}
+  {%- set info = settings.get('video_url')|video -%}
+  {%- if info -%}
+    {%- set poster = settings.get('background_image') or settings.get('image') or '' -%}
+    <div class="ff-media-layer" style="position:absolute;inset:0;overflow:hidden;z-index:0;">
+      {%- if info.kind == 'file' %}
+      {#- A file plays as a real video element: it can `object-fit: cover`, it carries no
+          third-party cookies, and the poster shows while it buffers. The `media` attribute on
+          the source is what honours a reduced-motion preference — no source matches, so
+          nothing loads or plays and the poster is what remains. An unstoppable looping
+          background is an accessibility failure, and hiding it with CSS would still download
+          it. -#}
+      <video autoplay muted loop playsinline preload="metadata"
+             {% if poster %}poster="{{ poster }}"{% endif %}
+             style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;">
+        <source src="{{ info.url }}" media="(prefers-reduced-motion: no-preference)">
+      </video>
+      {%- else %}
+      {#- A platform embed cannot `object-fit: cover`: an iframe has no intrinsic content box
+          to crop. Oversizing it to 16:9 against the larger of the two axes and centring is
+          the standard way to fill an arbitrary frame — it crops rather than letterboxes,
+          which is what a background has to do. -#}
+      <iframe id="ff-bg-video-{{ section_id }}"
+              src="{{ settings.get('video_url')|video_src(background=True) }}"
+              title="" tabindex="-1" aria-hidden="true" frameborder="0"
+              allow="autoplay; fullscreen; picture-in-picture"
+              style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+                     width:100vw;height:56.25vw;min-width:177.78vh;min-height:100%;
+                     border:0;pointer-events:none;"></iframe>
+      {#- Restarts the video when it ends. The URL cannot do it: YouTube loops a single video
+          only by calling it a playlist, and a playlist embed draws previous/pause/next over
+          the picture even with the controls turned off. An empty mount point, because this
+          island renders nothing — see the framework's `innerHTML = ''` on mount. -#}
+      <div data-component="WebsiteVideoLoop"
+           data-props='{"id": "ff-bg-video-{{ section_id }}"}'></div>
+      {%- endif %}
+      {#- The shield is ALWAYS drawn, transparent when the caller wants no darkening. It is
+          not decoration: without an element over the iframe the player's own chrome answers
+          the pointer, and a hero with a pasted YouTube link showed pause and next buttons
+          over the headline. `pointer-events:none` on the iframe is not enough on its own —
+          this is the layer that guarantees nothing behind it is reachable. -#}
+      <div style="position:absolute;inset:0;{% if scrim %}background:rgba(0,0,0,{{ scrim }});{% endif %}"></div>
+    </div>
+  {%- endif -%}
+{%- endmacro -%}
+
+{#- A watchable video player: the merchant's link, played the way they asked for it.
+
+    `autoplay`, `muted`, `loop` and `controls` are the same four questions on every platform
+    and only the spelling differs, so they are answered once here and translated by the
+    `video_src` filter. The markup this replaced built YouTube and Vimeo URLs by hand and
+    passed only `autoplay` through — a merchant who turned `loop` or `controls` off got no
+    change at all, on either platform.
+-#}
+{#- `src_attr='data-src'` defers loading: a player inside a closed modal must not fetch or
+    start its video until the modal opens, which is what the caller's JS swaps it for. -#}
+{%- macro video_player(settings, poster='', src_attr='src', force_autoplay=false,
+                       iframe_class='', video_class='') -%}
+  {%- set info = settings.get('video_url')|video -%}
+  {%- if info -%}
+    {%- set autoplay = force_autoplay or settings.get('autoplay')|default(false, true) -%}
+    {%- set muted = settings.get('muted')|default(false, true) -%}
+    {%- set loop = settings.get('loop')|default(false, true) -%}
+    {%- set controls = settings.get('controls') if settings.get('controls') is not none else true -%}
+    {%- if info.kind == 'file' -%}
+      <video class="{{ video_class }}" style="width:100%;height:100%;display:block;"
+             {% if autoplay and src_attr == 'src' %}autoplay{% endif %}{% if muted or autoplay %} muted{% endif %}
+             {% if loop %}loop{% endif %}{% if controls %}controls{% endif %} playsinline
+             {% if poster %}poster="{{ poster }}"{% endif %}>
+        <source {{ src_attr }}="{{ info.url }}">
+      </video>
+    {%- else -%}
+      <iframe class="{{ iframe_class }}"
+              {{ src_attr }}="{{ settings.get('video_url')|video_src(autoplay=autoplay, muted=muted, loop=loop, controls=controls) }}"
+              frameborder="0" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen
+              style="width:100%;height:100%;border:0;display:block;"></iframe>
+    {%- endif -%}
+  {%- endif -%}
+{%- endmacro -%}
+
+{#- The media slot of a side-by-side section: the video where the image would be, or the
+    image when there is no video. Same poster rule, same reduced-motion rule. -#}
+{%- macro media_slot(settings, css_class='img-fluid rounded') -%}
+  {%- set info = settings.get('video_url')|video -%}
+  {%- if info and info.kind == 'file' -%}
+    {#- A player, not wallpaper — with controls, and it waits to be started. This slot sits
+        beside the copy at reading size, so it is something a visitor CHOOSES to watch.
+
+        It used to autoplay muted on a loop for a file while showing a normal player for a
+        YouTube link: one field, one label, two behaviours, and nothing on screen saying
+        which you would get. The link a merchant happens to paste is not a design decision. -#}
+    <video class="{{ css_class }}" controls playsinline preload="metadata"
+           {% if settings.get('image') %}poster="{{ settings.get('image') }}"{% endif %}
+           style="width:100%;height:auto;">
+      <source src="{{ info.url }}">
+    </video>
+  {%- elif info -%}
+    <div class="{{ css_class }}" style="position:relative;aspect-ratio:16/9;overflow:hidden;">
+      <iframe src="{{ settings.get('video_url')|video_src(autoplay=False, muted=True, loop=False, controls=True) }}"
+              frameborder="0" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen
+              style="position:absolute;inset:0;width:100%;height:100%;border:0;"></iframe>
+    </div>
+  {%- elif settings.get('image') -%}
+    {#- Falling back to the heading beats an empty alt: a decorative-but-unlabelled image is
+        what a screen reader announces as "image", and every pack had already made that
+        choice in its own markup. -#}
+    <img src="{{ settings.get('image') }}"
+         alt="{{ t(settings.get('image_alt') or settings.get('heading') or '') }}"
+         class="{{ css_class }}">
+  {%- endif -%}
+{%- endmacro -%}

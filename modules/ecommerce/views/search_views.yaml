@@ -1,0 +1,94 @@
+# Search presets for this module's lists. Generated from each model's own fields
+# and restricted to fields this module can see (its own plus its dependencies), so a
+# view can never name a column another module contributes. Reference/lookup tables
+# with nothing to filter or group on are deliberately left without one.
+- data_type: UiView
+  name: ecommerce_category_search_view
+  identifier: ecommerce_category_search_view
+  type: Search
+  model: EcommerceCategory
+  arch:
+  - type: filter
+    identifier: ecommerce_category_published
+    description: Published
+    filter: (Q(published=True))
+  - type: filter
+    identifier: ecommerce_category_featured
+    description: Featured
+    filter: (Q(featured=True))
+  - type: group
+    identifier: group_ecommerce_category_parent
+    name: parent
+    description: Parent Category
+  - type: group
+    identifier: group_ecommerce_category_website
+    name: website
+    description: Website
+- data_type: UiView
+  name: website_storefront_search_view
+  identifier: website_storefront_search_view
+  type: Search
+  model: Website
+  arch:
+  - type: filter
+    identifier: website_storefront_shop_enabled
+    description: Shop Enabled
+    filter: (Q(shop_enabled=True))
+  - type: group
+    identifier: group_website_storefront_pricelist
+    name: shop_pricelist
+    description: Default Shop Pricelist
+  - type: group
+    identifier: group_website_storefront_currency
+    name: shop_currency
+    description: Shop Currency
+- data_type: UiView
+  name: product_review_search_view
+  identifier: product_review_search_view
+  type: Search
+  model: ProductReview
+  arch:
+  - type: filter
+    identifier: product_review_pending
+    description: Pending
+    filter: (Q(state='Pending'))
+  - type: filter
+    identifier: product_review_published
+    description: Published
+    filter: (Q(state='Published'))
+  - type: filter
+    identifier: product_review_rejected
+    description: Rejected
+    filter: (Q(state='Rejected'))
+  - type: filter
+    identifier: product_review_verified_purchase
+    description: Verified Purchase
+    filter: (Q(verified_purchase=True))
+  - type: filter
+    identifier: product_review_this_month
+    description: This Month
+    filter: (Q(created_date__gte=D('start_of_month', 0)) & Q(created_date__lt=D('start_of_month', 1)))
+  - type: filter
+    identifier: product_review_this_year
+    description: This Year
+    filter: (Q(created_date__gte=D('start_of_year', 0)) & Q(created_date__lt=D('start_of_year', 1)))
+  - type: group
+    identifier: group_product_review_state
+    name: state
+    description: Status
+  - type: group
+    identifier: group_product_review_product
+    name: product
+    description: Product
+  - type: group
+    identifier: group_product_review_contact
+    name: contact
+    description: Reviewer
+  - type: group
+    identifier: group_product_review_website
+    name: website
+    description: Website
+  - type: group
+    identifier: group_product_review_admin_reply_date
+    name: admin_reply_date
+    description: Reply Date

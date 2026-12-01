@@ -4,34 +4,60 @@
   type: List
   model: Attendance
   arch:
-  - editable: false
+  - editable: true
     content:
     - type: field
       name: employee
       properties:
-        label: Employee
+        required: true
     - type: field
       name: check_in
       properties:
-        label: Check In
+        required: true
     - type: field
       name: check_out
+    - type: field
+      name: check_in_photo
       properties:
-        label: Check Out
+        widget: Image
+        label: In Photo
+        h: 36
+        fit: cover
+        zoom: true
+        default_hidden: true
+    - type: field
+      name: check_out_photo
+      properties:
+        widget: Image
+        label: Out Photo
+        h: 36
+        fit: cover
+        zoom: true
+        default_hidden: true
     - type: field
       name: worked_hours
       properties:
-        label: Worked Hours
+        readonly: true
     - type: field
       name: overtime_hours
       properties:
         label: Overtime
+        readonly: true
     - type: field
       name: company
+    - type: field
+      name: anomaly
       properties:
-        label: Company
-        groups:
-        - core_multi_company
+        widget: Badge
+        variant: dot
+        nolabel: true
+        readonly: true
+        colors:
+          Overlapping: red
+          Reversed: red
+          Late: orange
+          Early Leave: orange
+          Late & Early Leave: red
 
 - data_type: UiView
   name: attendance_search_view
@@ -47,66 +73,28 @@
     type: filter
     identifier: attendance_overtime_filter
     filter: (Q(overtime_hours__gt=0))
+  - description: Late
+    type: filter
+    identifier: attendance_late_filter
+    filter: (Q(anomaly__in=['Late', 'Late & Early Leave']))
+  - description: Early Leave
+    type: filter
+    identifier: attendance_early_filter
+    filter: (Q(anomaly__in=['Early Leave', 'Late & Early Leave']))
+  - description: Any Anomaly
+    type: filter
+    identifier: attendance_anomaly_filter
+    filter: (Q(anomaly__isnull=False))
+  # Bounded facets only. `employee` used to be faceted here, but its value list is one
+  # entry per person on the payroll — unusable at real headcount, and the search bar
+  # already finds a person (an attendance record's display name is "<employee> — <when>").
   - type: browsepanel
-    name: employee
-    description: Employee
-
-- data_type: UiView
-  name: attendance_form_view
-  identifier: attendance_form_view
-  type: Form
-  model: Attendance
-  arch:
-  - type: actionButton
-    properties:
-      label: Check Out
-      icon: LogOut
-      variant: primary
-      method: action_check_out
-      visible: Q(check_out__isnull=True)
-  - type: row
-    content:
-    - type: column
-      span: 6
-      title: Attendance
-      content:
-      - type: field
-        name: employee
-        properties:
-          widget: DataCombo
-          label: Employee
-          required: true
-      - type: field
-        name: check_in
-        properties:
-          widget: DateTimePicker
-          label: Check In
-          required: true
-      - type: field
-        name: check_out
-        properties:
-          widget: DateTimePicker
-          label: Check Out
-    - type: column
-      span: 6
-      title: Hours
-      content:
-      - type: field
-        name: worked_hours
-        properties:
-          widget: NumberInput
-          label: Worked Hours
-          readonly: true
-      - type: field
-        name: overtime_hours
-        properties:
-          widget: NumberInput
-          label: Overtime Hours
-          readonly: true
-      - type: field
-        name: company
-        properties:
-          widget: DataCombo
-          label: Company
-          groups:
-          - core_multi_company
+    name: anomaly
+    description: Anomaly
+  - type: browsepanel
+    name: punch_source
+    description: Source
+  - type: group
+    identifier: group_attendance_anomaly
+    name: anomaly
+    description: Anomaly

@@ -1,0 +1,13 @@
+# Sent to each meeting attendee: the invitation, an update when the meeting moves or its
+# place changes, and a cancellation. One email per attendee, in their own language, with the
+# calendar file (.ics) attached and their personal answer link.
+- data_type: EmailTemplate
+  identifier: meeting_invitation_email
+  apply_once: true   # wording the customer may rewrite: seed it, never overwrite it
+  name: Meeting Invitation
+  subject: '{% if kind == "cancel" %}{{ t("Cancelled: {name}", name=meeting_name) }}{% elif kind == "update" %}{{ t("Updated invitation: {name}", name=meeting_name) }}{% else %}{{ t("Invitation: {name}", name=meeting_name) }}{% endif %}'
+  content: ../templates/email_meeting_invitation.jinja
+  module: meetings
+  # No bound model: rendered per ATTENDEE with their own answer link passed in at send
+  # time, so it is a system template and stays out of the manual composer's picker.
+  system: true

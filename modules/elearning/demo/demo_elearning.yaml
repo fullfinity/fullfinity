@@ -1,0 +1,565 @@
+# Demo eLearning — a partner-certification track that looks alive on first run:
+# a published "Certified Consultant" course (video + web-page + quiz lessons),
+# two graded quizzes, and four partner learners at every stage of the journey
+# (enrolled, in progress, certified, and lapsed → up for recertification).
+
+# ============================================================================
+# Categories
+# ============================================================================
+- data_type: CourseCategory
+  identifier: demo_cat_certification
+  name: Certification
+  slug: certification
+  sequence: 10
+  apply_once: true
+- data_type: CourseCategory
+  identifier: demo_cat_onboarding
+  name: Onboarding
+  slug: onboarding
+  sequence: 20
+  apply_once: true
+
+# ============================================================================
+# Quizzes (graded surveys, logged-in — so the learner is identified)
+# ============================================================================
+- data_type: Survey
+  identifier: demo_quiz_foundations
+  title: Foundations Quiz
+  description: Check your understanding of the platform basics.
+  access_mode: Logged-in users
+  is_quiz: true
+  scoring_mode: Percentage
+  passing_score: 50
+  state: Open
+  apply_once: true
+- data_type: SurveyQuestion
+  identifier: demo_qq_found_1
+  survey: demo_quiz_foundations
+  question_type: Single Choice
+  title: What is a module in Fullfinity?
+  is_scored: true
+  points: 1
+  required: true
+  sequence: 10
+  apply_once: true
+- data_type: SurveyChoice
+  identifier: demo_qc_found_1a
+  question: demo_qq_found_1
+  label: A packaged set of models, views and logic
+  is_correct: true
+  points: 1
+  sequence: 10
+  apply_once: true
+- data_type: SurveyChoice
+  identifier: demo_qc_found_1b
+  question: demo_qq_found_1
+  label: A single database row
+  sequence: 20
+  apply_once: true
+- data_type: SurveyQuestion
+  identifier: demo_qq_found_2
+  survey: demo_quiz_foundations
+  question_type: Single Choice
+  title: Where is app configuration edited?
+  is_scored: true
+  points: 1
+  required: true
+  sequence: 20
+  apply_once: true
+- data_type: SurveyChoice
+  identifier: demo_qc_found_2a
+  question: demo_qq_found_2
+  label: In the Configuration settings form
+  is_correct: true
+  points: 1
+  sequence: 10
+  apply_once: true
+- data_type: SurveyChoice
+  identifier: demo_qc_found_2b
+  question: demo_qq_found_2
+  label: In a Setup menu of submenus
+  sequence: 20
+  apply_once: true
+
+- data_type: Survey
+  identifier: demo_quiz_config
+  title: Configuration Quiz
+  description: Confirm you can set an app up correctly.
+  access_mode: Logged-in users
+  is_quiz: true
+  scoring_mode: Percentage
+  passing_score: 50
+  state: Open
+  apply_once: true
+- data_type: SurveyQuestion
+  identifier: demo_qq_config_1
+  survey: demo_quiz_config
+  question_type: Single Choice
+  title: How do you add a separately-installable add-on?
+  is_scored: true
+  points: 1
+  required: true
+  sequence: 10
+  apply_once: true
+- data_type: SurveyChoice
+  identifier: demo_qc_config_1a
+  question: demo_qq_config_1
+  label: A single toggle on the parent app's Configuration
+  is_correct: true
+  points: 1
+  sequence: 10
+  apply_once: true
+- data_type: SurveyChoice
+  identifier: demo_qc_config_1b
+  question: demo_qq_config_1
+  label: By editing the compiled binary
+  sequence: 20
+  apply_once: true
+
+# ============================================================================
+# Course + curriculum
+# ============================================================================
+- data_type: Course
+  identifier: demo_course_consultant
+  title: Fullfinity Certified Consultant
+  slug: certified-consultant
+  subtitle: Everything a partner needs to implement and certify on the platform.
+  description: >-
+    A hands-on track covering the platform foundations, configuring apps the
+    right way, and taking a customer live. Pass both quizzes to earn your
+    partner certificate.
+  state: Published
+  access_mode: Enrolled only
+  allow_self_enroll: true
+  is_certification: true
+  passing_policy: All quizzes passed
+  certificate_report: course_certificate_report
+  certificate_validity_months: 12
+  category: demo_cat_certification
+  apply_once: true
+
+- data_type: CourseSection
+  identifier: demo_sec_foundations
+  course: demo_course_consultant
+  title: Foundations
+  sequence: 10
+  apply_once: true
+- data_type: CourseSection
+  identifier: demo_sec_configuration
+  course: demo_course_consultant
+  title: Configuration
+  sequence: 20
+  apply_once: true
+- data_type: CourseSection
+  identifier: demo_sec_golive
+  course: demo_course_consultant
+  title: Going Live
+  sequence: 30
+  apply_once: true
+
+# --- Foundations ---
+- data_type: Lesson
+  identifier: demo_lesson_welcome
+  section: demo_sec_foundations
+  course: demo_course_consultant
+  title: Welcome to Fullfinity
+  slug: welcome
+  content_type: Web Page
+  duration_minutes: 5
+  is_preview: true
+  is_required: true
+  sequence: 10
+  apply_once: true
+- data_type: WebPageLayout
+  identifier: demo_lesson_welcome_section
+  lesson: demo_lesson_welcome
+  template_identifier: content
+  order: 1
+  settings_data:
+    heading: Welcome, future Certified Consultant
+    content: >-
+      <p>Over the next few lessons you'll learn how the platform is structured,
+      how to configure apps the right way, and how to take a customer live.
+      Watch each video, complete the quizzes, and you'll earn a verifiable
+      partner certificate valid for a year.</p>
+  apply_once: true
+
+- data_type: Lesson
+  identifier: demo_lesson_overview
+  section: demo_sec_foundations
+  course: demo_course_consultant
+  title: Platform Overview
+  slug: platform-overview
+  content_type: Video
+  video_provider: YouTube
+  video_url: https://www.youtube.com/watch?v=aqz-KE-bpKQ
+  duration_minutes: 12
+  is_required: true
+  sequence: 20
+  apply_once: true
+
+- data_type: Lesson
+  identifier: demo_lesson_found_quiz
+  section: demo_sec_foundations
+  course: demo_course_consultant
+  title: Foundations Quiz
+  slug: foundations-quiz
+  content_type: Quiz
+  quiz: demo_quiz_foundations
+  duration_minutes: 5
+  is_required: true
+  sequence: 30
+  apply_once: true
+
+# --- Configuration ---
+- data_type: Lesson
+  identifier: demo_lesson_modules
+  section: demo_sec_configuration
+  course: demo_course_consultant
+  title: Modules & Apps
+  slug: modules-and-apps
+  content_type: Video
+  video_provider: YouTube
+  video_url: https://www.youtube.com/watch?v=aqz-KE-bpKQ
+  duration_minutes: 15
+  is_required: true
+  sequence: 10
+  apply_once: true
+
+- data_type: Lesson
+  identifier: demo_lesson_config_quiz
+  section: demo_sec_configuration
+  course: demo_course_consultant
+  title: Configuration Quiz
+  slug: configuration-quiz
+  content_type: Quiz
+  quiz: demo_quiz_config
+  duration_minutes: 5
+  is_required: true
+  sequence: 20
+  apply_once: true
+
+# --- Going Live ---
+- data_type: Lesson
+  identifier: demo_lesson_deploy
+  section: demo_sec_golive
+  course: demo_course_consultant
+  title: Taking a Customer Live
+  slug: going-live
+  content_type: Web Page
+  duration_minutes: 8
+  is_required: true
+  sequence: 10
+  apply_once: true
+- data_type: WebPageLayout
+  identifier: demo_lesson_deploy_section
+  lesson: demo_lesson_deploy
+  template_identifier: content
+  order: 1
+  settings_data:
+    heading: Taking a customer live
+    content: >-
+      <p>A clean go-live is about sequencing: load master data, reconcile
+      opening balances, train the team on their daily flows, then cut over.
+      Keep the first week's scope tight and expand once the core is humming.</p>
+  apply_once: true
+
+# ============================================================================
+# Learners (partner staff) — children of demo partner organizations
+# ============================================================================
+- data_type: Contact
+  identifier: demo_learner_asha
+  name: Asha Menon
+  parent: demo_customer_aurora_consulting
+  email: asha.menon@example.com
+  apply_once: true
+- data_type: Contact
+  identifier: demo_learner_diego
+  name: Diego Alvarez
+  parent: demo_customer_aurora_consulting
+  email: diego.alvarez@example.com
+  apply_once: true
+- data_type: Contact
+  identifier: demo_learner_lena
+  name: Lena Novak
+  parent: demo_customer_nordic_spaces
+  email: lena.novak@example.com
+  apply_once: true
+- data_type: Contact
+  identifier: demo_learner_tom
+  name: Tom Becker
+  parent: demo_customer_summit_works
+  email: tom.becker@example.com
+  apply_once: true
+
+# ============================================================================
+# Enrollments — one at each stage of the journey
+# ============================================================================
+# Certified (fresh) — Asha
+- data_type: Enrollment
+  identifier: demo_enroll_asha
+  course: demo_course_consultant
+  student: demo_learner_asha
+  partner_org: demo_customer_aurora_consulting
+  source: Invited
+  state: Certified
+  enrolled_on: '@today-60d'
+  completed_on: '@today-30d'
+  certified_on: '@today-30d'
+  certificate_expires_on: '@today+335d'
+  apply_once: true
+# In progress — Diego (foundations done, config pending)
+- data_type: Enrollment
+  identifier: demo_enroll_diego
+  course: demo_course_consultant
+  student: demo_learner_diego
+  partner_org: demo_customer_aurora_consulting
+  source: Self
+  state: In Progress
+  enrolled_on: '@today-10d'
+  apply_once: true
+# Newly enrolled — Lena
+- data_type: Enrollment
+  identifier: demo_enroll_lena
+  course: demo_course_consultant
+  student: demo_learner_lena
+  partner_org: demo_customer_nordic_spaces
+  source: Self
+  state: Enrolled
+  enrolled_on: '@today-2d'
+  apply_once: true
+# Lapsed certificate — Tom (up for recertification)
+- data_type: Enrollment
+  identifier: demo_enroll_tom
+  course: demo_course_consultant
+  student: demo_learner_tom
+  partner_org: demo_customer_summit_works
+  source: Invited
+  state: Expired
+  enrolled_on: '@today-400d'
+  completed_on: '@today-380d'
+  certified_on: '@today-380d'
+  certificate_expires_on: '@today-15d'
+  apply_once: true
+
+# Lesson progress — completed lessons for Asha (all) and Diego (foundations).
+- data_type: LessonProgress
+  identifier: demo_prog_asha_welcome
+  enrollment: demo_enroll_asha
+  lesson: demo_lesson_welcome
+  state: Completed
+  completed_on: '@today-40d'
+  apply_once: true
+- data_type: LessonProgress
+  identifier: demo_prog_asha_overview
+  enrollment: demo_enroll_asha
+  lesson: demo_lesson_overview
+  state: Completed
+  completed_on: '@today-38d'
+  watch_pct: 100
+  apply_once: true
+- data_type: LessonProgress
+  identifier: demo_prog_asha_foundquiz
+  enrollment: demo_enroll_asha
+  lesson: demo_lesson_found_quiz
+  state: Completed
+  completed_on: '@today-37d'
+  apply_once: true
+- data_type: LessonProgress
+  identifier: demo_prog_asha_modules
+  enrollment: demo_enroll_asha
+  lesson: demo_lesson_modules
+  state: Completed
+  completed_on: '@today-35d'
+  watch_pct: 100
+  apply_once: true
+- data_type: LessonProgress
+  identifier: demo_prog_asha_configquiz
+  enrollment: demo_enroll_asha
+  lesson: demo_lesson_config_quiz
+  state: Completed
+  completed_on: '@today-33d'
+  apply_once: true
+- data_type: LessonProgress
+  identifier: demo_prog_asha_deploy
+  enrollment: demo_enroll_asha
+  lesson: demo_lesson_deploy
+  state: Completed
+  completed_on: '@today-31d'
+  apply_once: true
+- data_type: LessonProgress
+  identifier: demo_prog_diego_welcome
+  enrollment: demo_enroll_diego
+  lesson: demo_lesson_welcome
+  state: Completed
+  completed_on: '@today-8d'
+  apply_once: true
+- data_type: LessonProgress
+  identifier: demo_prog_diego_overview
+  enrollment: demo_enroll_diego
+  lesson: demo_lesson_overview
+  state: Completed
+  completed_on: '@today-6d'
+  watch_pct: 100
+  apply_once: true
+- data_type: LessonProgress
+  identifier: demo_prog_diego_foundquiz
+  enrollment: demo_enroll_diego
+  lesson: demo_lesson_found_quiz
+  state: Completed
+  completed_on: '@today-5d'
+  apply_once: true
+
+# ============================================================================
+# Discussion
+# ============================================================================
+- data_type: CourseComment
+  identifier: demo_comment_1
+  lesson: demo_lesson_overview
+  course: demo_course_consultant
+  student: demo_learner_diego
+  author_name: Diego Alvarez
+  content: The overview really helped the module concept click. Loved the examples.
+  status: Approved
+  apply_once: true
+- data_type: CourseComment
+  identifier: demo_comment_2
+  lesson: demo_lesson_deploy
+  course: demo_course_consultant
+  student: demo_learner_asha
+  author_name: Asha Menon
+  content: Sequencing the go-live tightly made all the difference on my first project.
+  status: Approved
+  apply_once: true
+
+# ============================================================================
+# A short self-paced course (no certificate) — Diego finished it. His progress is
+# recorded by `post_install` through the same lesson-complete step a learner's
+# browser takes, which is what moves the enrollment to Completed.
+# ============================================================================
+- data_type: Course
+  identifier: demo_course_reporting
+  title: Reporting Essentials
+  slug: reporting-essentials
+  subtitle: Build the three reports every customer asks for in their first week.
+  state: Published
+  access_mode: Enrolled only
+  allow_self_enroll: true
+  is_certification: false
+  category: demo_cat_onboarding
+  apply_once: true
+- data_type: CourseSection
+  identifier: demo_sec_reporting_basics
+  course: demo_course_reporting
+  title: Basics
+  sequence: 10
+  apply_once: true
+- data_type: Lesson
+  identifier: demo_lesson_reporting_lists
+  section: demo_sec_reporting_basics
+  course: demo_course_reporting
+  title: Grouping and Totals in Lists
+  slug: grouping-and-totals
+  content_type: Web Page
+  duration_minutes: 8
+  is_required: true
+  sequence: 10
+  apply_once: true
+- data_type: Lesson
+  identifier: demo_lesson_reporting_pivot
+  section: demo_sec_reporting_basics
+  course: demo_course_reporting
+  title: Pivot Tables and Charts
+  slug: pivot-tables-and-charts
+  content_type: Web Page
+  duration_minutes: 10
+  is_required: true
+  sequence: 20
+  apply_once: true
+- data_type: Enrollment
+  identifier: demo_enroll_diego_reporting
+  course: demo_course_reporting
+  student: demo_learner_diego
+  partner_org: demo_customer_aurora_consulting
+  source: Self
+  enrolled_on: '@today-20d'
+  apply_once: true
+
+# Tom's record matches his certificate: every lesson completed before he certified (his
+# certificate has since lapsed), and the reporting course under way — so his My Learning page
+# shows a finished course, one in progress, and where to continue.
+- data_type: LessonProgress
+  identifier: demo_prog_tom_welcome
+  enrollment: demo_enroll_tom
+  lesson: demo_lesson_welcome
+  state: Completed
+  completed_on: '@today-385d'
+  apply_once: true
+- data_type: LessonProgress
+  identifier: demo_prog_tom_overview
+  enrollment: demo_enroll_tom
+  lesson: demo_lesson_overview
+  state: Completed
+  completed_on: '@today-384d'
+  apply_once: true
+- data_type: LessonProgress
+  identifier: demo_prog_tom_foundquiz
+  enrollment: demo_enroll_tom
+  lesson: demo_lesson_found_quiz
+  state: Completed
+  completed_on: '@today-383d'
+  apply_once: true
+- data_type: LessonProgress
+  identifier: demo_prog_tom_modules
+  enrollment: demo_enroll_tom
+  lesson: demo_lesson_modules
+  state: Completed
+  completed_on: '@today-382d'
+  apply_once: true
+- data_type: LessonProgress
+  identifier: demo_prog_tom_configquiz
+  enrollment: demo_enroll_tom
+  lesson: demo_lesson_config_quiz
+  state: Completed
+  completed_on: '@today-381d'
+  apply_once: true
+- data_type: LessonProgress
+  identifier: demo_prog_tom_deploy
+  enrollment: demo_enroll_tom
+  lesson: demo_lesson_deploy
+  state: Completed
+  completed_on: '@today-380d'
+  apply_once: true
+- data_type: Enrollment
+  identifier: demo_enroll_tom_reporting
+  course: demo_course_reporting
+  student: demo_learner_tom
+  partner_org: demo_customer_summit_works
+  source: Self
+  state: In Progress
+  enrolled_on: '@today-6d'
+  apply_once: true
+- data_type: LessonProgress
+  identifier: demo_prog_tom_reporting_lists
+  enrollment: demo_enroll_tom_reporting
+  lesson: demo_lesson_reporting_lists
+  state: Completed
+  completed_on: '@today-4d'
+  apply_once: true
+
+# A course still being written — not yet published, so no learner sees it.
+- data_type: Course
+  identifier: demo_course_automation
+  title: Automating Your Workflows
+  slug: automating-your-workflows
+  subtitle: Automations, scheduled actions and approvals, step by step.
+  state: Draft
+  access_mode: Enrolled only
+  category: demo_cat_onboarding
+  apply_once: true
+- data_type: CourseSection
+  identifier: demo_sec_automation_intro
+  course: demo_course_automation
+  title: Introduction
+  sequence: 10
+  apply_once: true

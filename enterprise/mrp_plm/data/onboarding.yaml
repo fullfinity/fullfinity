@@ -1,0 +1,36 @@
+# Getting Started onboarding for Engineering (PLM) — the change-management journey: raise a
+# change against a bill of materials, back it with engineering documents, then apply the approved
+# change to spin a new BoM revision. Each step self-ticks off real records.
+- data_type: OnboardingStep
+  identifier: onboarding_mrp_plm_first_eco
+  apply_once: true
+  title: Raise an engineering change
+  description: Open a change order against a bill of materials and route it for review.
+  icon: GitPullRequest
+  app: plm_menu
+  action: eco_action
+  sequence: 10
+  check_model: EngineeringChangeOrder
+
+- data_type: OnboardingStep
+  identifier: onboarding_mrp_plm_attach_document
+  apply_once: true
+  title: Attach an engineering document
+  description: Add the drawing, spec or work instruction that backs the change.
+  icon: FileText
+  app: plm_menu
+  action: engineering_document_action
+  sequence: 20
+  check_model: EngineeringDocument
+
+- data_type: OnboardingStep
+  identifier: onboarding_mrp_plm_apply_eco
+  apply_once: true
+  title: Apply an approved change
+  description: Approve and apply a change order to publish the new BoM revision.
+  icon: GitMerge
+  app: plm_menu
+  action: eco_action
+  sequence: 30
+  check_model: EngineeringChangeOrder
+  check_filter: Q(state="Applied")

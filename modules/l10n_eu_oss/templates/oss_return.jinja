@@ -1,0 +1,87 @@
+{% block content %}
+<div class="report-content" data-anchor="oss_return_report">
+  <div class="d-flex justify-content-between align-items-start mb-4" data-anchor="oss_return_header">
+    <div data-anchor="oss_return_header_left">
+      <h1 class="h1 mb-1" data-anchor="oss_return_title">{{ t('OSS Return') }}</h1>
+      <dl data-anchor="oss_return_company" class="field"><dt>{{ t('Company') }}</dt><dd>{{ report_data.company_name }}</dd></dl>
+      <dl data-anchor="oss_return_company_vat" class="field"><dt>{{ t('VAT Number') }}</dt><dd>{{ report_data.company_vat_number }}</dd></dl>
+    </div>
+    <div data-anchor="oss_return_header_right" class="text-end">
+      <dl data-anchor="oss_return_quarter" class="field"><dt>{{ t('Quarter') }}</dt><dd>{{ report_data.period }}</dd></dl>
+      <dl data-anchor="oss_return_period" class="field"><dt>{{ t('Period') }}</dt><dd>{{ report_data.date_from | date }} &ndash; {{ report_data.date_to | date }}</dd></dl>
+      <dl data-anchor="oss_return_currency" class="field"><dt>{{ t('Currency') }}</dt><dd data-anchor="oss_return_currency_value">EUR</dd></dl>
+    </div>
+  </div>
+
+  {% if report_data.converted_from %}
+  <p data-anchor="oss_return_converted" class="text-muted"><em>{{ t('Converted from {currency} at the exchange rate on the last day of the period.', currency=report_data.converted_from) }}</em></p>
+  {% endif %}
+  {% if report_data.unclassified_note %}
+  <p data-anchor="oss_return_unclassified" class="text-muted"><em>{{ report_data.unclassified_note }}</em></p>
+  {% endif %}
+
+  <table class="table line-table" data-anchor="oss_return_table">
+    <thead data-anchor="oss_return_thead">
+      <tr data-anchor="oss_return_head">
+        <th data-anchor="oss_return_col_country">{{ t('Country of Consumption') }}</th>
+        <th data-anchor="oss_return_col_supply">{{ t('Supply') }}</th>
+        <th data-anchor="oss_return_col_rate">{{ t('Rate') }}</th>
+        <th data-anchor="oss_return_col_base">{{ t('Taxable Amount') }}</th>
+        <th data-anchor="oss_return_col_vat">{{ t('VAT') }}</th>
+      </tr>
+    </thead>
+    <tbody data-anchor="oss_return_body">
+      {% for country in report_data.countries %}
+      {% for line in country.lines %}
+      <tr data-anchor="oss_return_row">
+        <td>{% if loop.first %}{{ country.country_code }} &middot; {{ country.country }}{% endif %}</td>
+        <td>{{ t(line.supply) }}</td>
+        <td>{{ '%g' % line.rate }}%</td>
+        <td>{{ line.base | money(show_symbol=False) }}</td>
+        <td>{{ line.vat | money(show_symbol=False) }}</td>
+      </tr>
+      {% endfor %}
+      <tr data-anchor="oss_return_country_total" class="subtotal">
+        <td colspan="4">{{ t('Total {country}', country=country.country) }}</td>
+        <td>{{ country.total_vat | money(show_symbol=False) }}</td>
+      </tr>
+      {% else %}
+      <tr data-anchor="oss_return_empty"><td class="text-muted" colspan="5">{{ t('No VAT charged to consumers in other EU countries in this period.') }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  {% if report_data.corrections %}
+  <h2 class="h3 mt-4" data-anchor="oss_return_corrections_title">{{ t('Corrections to Previous Returns') }}</h2>
+  <table class="table line-table" data-anchor="oss_return_corrections_table">
+    <thead data-anchor="oss_return_corrections_thead">
+      <tr data-anchor="oss_return_corrections_head">
+        <th data-anchor="oss_return_corrections_col_country">{{ t('Country of Consumption') }}</th>
+        <th data-anchor="oss_return_corrections_col_period">{{ t('Quarter Corrected') }}</th>
+        <th data-anchor="oss_return_corrections_col_vat">{{ t('VAT') }}</th>
+      </tr>
+    </thead>
+    <tbody data-anchor="oss_return_corrections_body">
+      {% for line in report_data.corrections %}
+      <tr data-anchor="oss_return_corrections_row">
+        <td>{{ line.country_code }} &middot; {{ line.country }}</td>
+        <td>{{ line.period }}</td>
+        <td>{{ line.vat | money(show_symbol=False) }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+
+  <table class="table line-table" data-anchor="oss_return_totals">
+    <tfoot data-anchor="oss_return_tfoot">
+      <tr data-anchor="oss_return_total" class="total">
+        <td>{{ t('Total VAT Payable') }}</td>
+        <td>{{ report_data.total_vat | money(show_symbol=False) }}</td>
+      </tr>
+    </tfoot>
+  </table>
+
+  <p data-anchor="oss_return_threshold" class="text-muted"><em>{{ t('Sales to consumers in other EU countries this calendar year: {amount} EUR, against the {threshold} EUR threshold.', amount=report_data.year_to_date_sales | money(show_symbol=False), threshold=report_data.threshold | money(show_symbol=False)) }}</em></p>
+</div>
+{% endblock %}

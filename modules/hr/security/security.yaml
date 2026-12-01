@@ -7,28 +7,32 @@
 - data_type: Group
   name: Employee
   identifier: hr_user
+  description: "Read-only access to the employee directory, departments, job positions, skills, tags, and evaluation templates."
   category: Human Resources
   implied_groups:
-  - - L
+  - - link
     - core_internal
 - data_type: Group
   name: HR Assistant
   identifier: hr_assistant
+  description: "Everything an Employee can do, plus creating and editing directory records like employees, departments, positions, skills, and tags (no delete)."
   category: Human Resources
   implied_groups:
-  - - L
+  - - link
     - hr_user
 - data_type: Group
   name: HR Manager
   identifier: hr_manager
+  description: "Everything an HR Assistant can do, plus deleting directory records and configuring skills taxonomy and evaluation templates."
   category: Human Resources
   implied_groups:
-  - - L
+  - - link
     - hr_assistant
 - data_type: Group
   identifier: core_admin
+  description: "Full system administrator: configures all settings, reference data, mail, sequences, modules, views, security and multi-company."
   implied_groups:
-  - - L
+  - - link
     - hr_manager
 
 # --- Directory records: Employee read everyone, Assistant operates, Manager governs ---
@@ -154,24 +158,6 @@
   delete_perm: true
   group: hr_assistant
 
-- data_type: ModelAccess
-  name: Employee Tag Relation Access (Employee)
-  identifier: hr_fk_employee_tag_user_access
-  model: FkEmployeeTag
-  read_perm: true
-  write_perm: false
-  create_perm: false
-  delete_perm: false
-  group: hr_user
-- data_type: ModelAccess
-  name: Employee Tag Relation Access (HR Assistant)
-  identifier: hr_fk_employee_tag_assistant_access
-  model: FkEmployeeTag
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: hr_assistant
 
 # --- Skills taxonomy: configuration → HR Manager only (Assistant inherits read) ---
 - data_type: ModelAccess
@@ -249,3 +235,12 @@
   create_perm: true
   delete_perm: true
   group: hr_manager
+- data_type: ModelAccess
+  name: HrOverview Access (hr_user)
+  identifier: hr_overview_read_access
+  model: HrOverview
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: hr_user

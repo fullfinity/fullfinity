@@ -1,0 +1,222 @@
+- data_type: UiView
+  name: sales_overview_form_view
+  identifier: sales_overview_form_view
+  type: Form
+  model: SalesOverview
+  arch:
+  - type: field
+    name: currency
+    properties:
+      visible: false
+  - type: field
+    name: monthly_target
+    properties:
+      visible: false
+  - type: row
+    content:
+    - type: column
+      span: 4
+      content:
+      - type: field
+        name: user
+        properties:
+          label: Filter by Salesperson
+          placeholder: All Salespeople
+          hint: Select a salesperson to filter all metrics
+    - type: column
+      span: 4
+      content:
+      - type: field
+        name: period
+  - type: actionButton
+    anchor: action_new_quote
+    properties:
+      label: New Quotation
+      icon: FilePlus
+      hint: Click on New Quotation to start a new quotation for a customer.
+      method: action_new_quote
+      primary: true
+  # --- Pipeline KPI row ---
+  - type: row
+    content:
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: quotation_count
+        properties:
+          widget: Card
+          label: Open Quotations
+          icon: FileText
+          color: blue
+          format: integer
+          method: action_view_quotations
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: quotation_value
+        properties:
+          widget: Card
+          icon: Tag
+          color: violet
+          format: currency
+          currencyField: currency
+          method: action_view_quotations
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: to_invoice_count
+        properties:
+          widget: Card
+          icon: Receipt
+          color: orange
+          format: integer
+          method: action_view_to_invoice
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: expiring_quotes
+        properties:
+          widget: Card
+          icon: CalendarClock
+          color: red
+          format: integer
+          method: action_view_expiring
+  # --- Revenue KPI row ---
+  - type: row
+    content:
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: revenue
+        properties:
+          widget: Card
+          compareField: revenue_before
+          compareLabel: the period before
+          icon: TrendingUp
+          color: teal
+          format: currency
+          currencyField: currency
+          method: action_view_orders
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: orders
+        properties:
+          widget: Card
+          compareField: orders_before
+          compareLabel: the period before
+          icon: ShoppingCart
+          color: green
+          format: integer
+          method: action_view_orders
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: avg_order_value
+        properties:
+          widget: Card
+          compareField: avg_order_value_before
+          compareLabel: the period before
+          icon: Calculator
+          color: gray
+          format: currency
+          currencyField: currency
+  # --- Charts ---
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: paper
+        title: Revenue Trend (6 Months)
+        anchor: revenue_trend_30_days
+        content:
+        - type: field
+          name: revenue_trend
+          properties:
+            widget: AreaChart
+            dataKey: month
+            h: 250
+            nolabel: true
+            currencyField: currency
+            targetField: monthly_target
+    - type: column
+      span: 4
+      content:
+      - type: paper
+        title: Orders by Status
+        anchor: orders_by_status
+        content:
+        - type: field
+          name: orders_by_state
+          properties:
+            widget: BarChart
+            dataKey: state
+            h: 250
+            nolabel: true
+  # --- Lists ---
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: paper
+        title: Quotations to Follow Up
+        anchor: quotations_to_follow_up
+        content:
+        - type: field
+          name: quotes_to_follow
+          properties:
+            widget: CompactList
+            method: action_open_quote
+            nolabel: true
+            currencyField: currency
+            columns:
+            - field: name
+              label: Quotation
+              flex: 1
+              bold: true
+            - field: customer
+              label: Customer
+              flex: 2
+            - field: amount
+              label: Total
+              align: right
+              format: currency
+              color: blue
+              bold: true
+    - type: column
+      span: 6
+      content:
+      - type: paper
+        title: Orders to Invoice
+        anchor: orders_to_invoice
+        content:
+        - type: field
+          name: orders_to_invoice
+          properties:
+            widget: CompactList
+            method: action_open_order
+            nolabel: true
+            currencyField: currency
+            columns:
+            - field: name
+              label: Order
+              flex: 1
+              bold: true
+            - field: customer
+              label: Customer
+              flex: 2
+            - field: amount
+              label: Total
+              align: right
+              format: currency
+              color: orange
+              bold: true

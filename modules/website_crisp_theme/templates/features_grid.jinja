@@ -1,73 +1,52 @@
-{#- Crisp Theme: Features Grid - Stripe-Inspired Minimal Design -#}
-{%- set tv = theme_variables or {} -%}
-{%- set primary = tv.primary or '#0a2540' -%}
-{%- set secondary = tv.secondary or '#635bff' -%}
-{%- set accent = tv.accent or '#00d4ff' -%}
-{%- set heading_color = settings.heading_color or tv.heading_color or primary -%}
-{%- set text_color = settings.subheading_color or tv.text_color or '#425466' -%}
-{%- set border_color = tv.border or '#e6e6e6' -%}
+{#- Crisp Theme: Features — spotlight copy beside a hairline list.
 
-<section class="section-features py-5 py-lg-6" style="background: linear-gradient(180deg, #fafafa 0%, #ffffff 100%);">
+    Base sets three equal cards in a centred grid. Here the section heading holds a narrow
+    column that stays put while the features scroll past it in two hairline-separated columns —
+    no card, no border around anything, because a feature is read rather than clicked and a box
+    around prose is the thing this pack is trying not to be.
+
+    Vocabulary is the base module's plus this pack's `eyebrow`: heading, subheading, show_cta,
+    cta_text, cta_link, features -> title/description/icon. -#}
+<section class="section-features py-5" style="background: var(--theme-background);">
     <div class="container py-4">
-        {# Section header - clean, centered, minimal #}
-        {% if settings.heading or settings.subheading %}
-        <div class="text-center mb-5" data-animate>
-            {# Eyebrow badge - matches hero style #}
-            {% if settings.eyebrow %}
-            <div class="d-inline-flex align-items-center gap-2 mb-3" style="background: color-mix(in srgb, {{ secondary }} 8%, transparent); border: 1px solid color-mix(in srgb, {{ secondary }} 15%, transparent); border-radius: 100px; padding: 0.375rem 1rem; font-size: 0.8125rem; font-weight: 500; color: {{ secondary }};">
-                <span style="display: inline-flex; width: 6px; height: 6px; background: {{ secondary }}; border-radius: 50%;"></span>
-                {{ settings.eyebrow }}
+        <div class="crisp-spotlight">
+            <div class="crisp-aside" data-animate>
+                {% if settings.eyebrow %}
+                <div class="crisp-eyebrow">{{ t(settings.eyebrow) }}</div>
+                {% endif %}
+                {% if settings.heading %}
+                <h2 class="crisp-aside-title">{{ t(settings.heading) }}</h2>
+                {% endif %}
+                {% if settings.subheading %}
+                <p class="crisp-aside-text">{{ t(settings.subheading) }}</p>
+                {% endif %}
+                {% if settings.show_cta and settings.cta_text %}
+                <a href="{{ settings.cta_link or '#' }}" class="crisp-aside-link">
+                    {{ t(settings.cta_text) }}
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M1 8a.5.5 0 0 1 .5-.5h11.793l-3.147-3.146a.5.5 0 0 1 .708-.708l4 4a.5.5 0 0 1 0 .708l-4 4a.5.5 0 0 1-.708-.708L13.293 8.5H1.5A.5.5 0 0 1 1 8z"/></svg>
+                </a>
+                {% endif %}
             </div>
-            {% endif %}
 
-            {% if settings.heading %}
-            <h2 class="display-5 fw-bold mb-3" style="letter-spacing: -0.02em; color: {{ heading_color }};">
-                {{ settings.heading }}
-            </h2>
-            {% endif %}
-
-            {% if settings.subheading %}
-            <p class="lead mx-auto mb-0" style="max-width: 580px; color: {{ text_color }}; line-height: 1.7;">
-                {{ settings.subheading }}
-            </p>
-            {% endif %}
-        </div>
-        {% endif %}
-
-        {# Features grid - minimal cards with clean borders #}
-        <div class="row g-4 g-lg-5">
-            {% for feature in settings.features or [] %}
-            <div class="col-md-6 col-lg-4">
-                <div class="h-100 p-4" data-animate data-animate-delay="{{ (loop.index0 % 3) * 100 }}" style="background: white; border: 1px solid {{ border_color }}; border-radius: 12px; transition: all 0.3s ease;">
-                    {# Small, subtle icon - Stripe style #}
-                    {% if feature.icon %}
-                    <div class="mb-4" style="width: 44px; height: 44px; background: color-mix(in srgb, {{ secondary }} 8%, transparent); border-radius: 10px; display: flex; align-items: center; justify-content: center;">
-                        <i class="bi bi-{{ feature.icon }}" style="font-size: 1.125rem; color: {{ secondary }};"></i>
+            <div class="crisp-hairlines crisp-hairline-two-wrap">
+                {% for feature in settings.features or [] %}
+                <div class="crisp-hairline" data-animate data-animate-delay="{{ (loop.index0 % 3) * 60 }}">
+                    <div class="crisp-hairline-mark">
+                        {% if feature.icon %}
+                        <i class="bi bi-{{ feature.icon }}" aria-hidden="true"></i>
+                        {% else %}
+                        <span class="crisp-hairline-index">{{ '%02d' % loop.index }}</span>
+                        {% endif %}
                     </div>
-                    {% endif %}
-
-                    <h5 class="fw-semibold mb-2" style="font-size: 1.125rem; color: {{ heading_color }}; letter-spacing: -0.01em;">
-                        {{ feature.title }}
-                    </h5>
-
-                    <p class="mb-0" style="font-size: 0.9375rem; color: {{ text_color }}; line-height: 1.65;">
-                        {{ feature.description }}
-                    </p>
+                    <div>
+                        <h3 class="crisp-hairline-title">{{ t(feature.title) }}</h3>
+                        {% if feature.description %}
+                        <p class="crisp-hairline-text">{{ t(feature.description) }}</p>
+                        {% endif %}
+                    </div>
                 </div>
+                {% endfor %}
             </div>
-            {% endfor %}
         </div>
-
-        {# Optional CTA - clean, minimal style #}
-        {% if settings.show_cta %}
-        <div class="text-center mt-5 pt-3" data-animate>
-            <a href="{{ settings.cta_link or '#' }}" class="d-inline-flex align-items-center gap-2" style="color: {{ secondary }}; font-weight: 500; font-size: 0.9375rem; transition: gap 0.2s ease;">
-                {{ settings.cta_text or 'Learn more' }}
-                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
-                    <path fill-rule="evenodd" d="M1 8a.5.5 0 0 1 .5-.5h11.793l-3.147-3.146a.5.5 0 0 1 .708-.708l4 4a.5.5 0 0 1 0 .708l-4 4a.5.5 0 0 1-.708-.708L13.293 8.5H1.5A.5.5 0 0 1 1 8z"/>
-                </svg>
-            </a>
-        </div>
-        {% endif %}
     </div>
 </section>

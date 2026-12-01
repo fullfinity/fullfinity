@@ -1,0 +1,26 @@
+{% inherit "bom_template" %}
+{% add inside="[data-anchor=bom_operations]" %}
+{% if operations %}
+<h6 class="section-heading">{{ t('Operations') }}</h6>
+<table class="table table-striped">
+  <thead>
+    <tr>
+      <th style="width: 5%;">#</th>
+      <th>{{ t('Operation') }}</th>
+      <th>{{ t('Work Center') }}</th>
+      <th class="text-end" style="width: 18%;">{{ t('Duration') }}</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for op in operations %}
+    <tr>
+      <td class="text-center">{{ loop.index }}</td>
+      <td><span class="fw-semibold">{% if op.name %}{{ op.name }}{% elif op.display_name %}{{ op.display_name }}{% else %}&mdash;{% endif %}</span></td>
+      <td>{% if op.work_center and op.work_center.display_name %}{{ op.work_center.display_name }}{% else %}&mdash;{% endif %}</td>
+      <td class="text-end">{% if op.duration %}{{ op.duration }} {{ t('min') }}{% else %}&mdash;{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endadd %}

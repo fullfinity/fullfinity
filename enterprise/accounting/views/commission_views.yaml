@@ -15,7 +15,6 @@
       name: users
       properties:
         widget: MultiCombo
-        label: Salespeople
     - type: field
       name: trigger_on
       properties:
@@ -28,7 +27,6 @@
       name: active
       properties:
         widget: Switch
-        label: Active
 
 - data_type: UiView
   name: commission_plan_form_view
@@ -39,12 +37,11 @@
   - type: row
     content:
     - type: column
-      span: 8
+      span: 6
       content:
       - type: field
         name: name
         properties:
-          widget: TextInput
           nolabel: true
           size: xl
           placeholder: Plan Name
@@ -56,9 +53,6 @@
       content:
       - type: field
         name: users
-        properties:
-          widget: MultiCombo
-          label: Salespeople
     - type: column
       span: 6
       content:
@@ -66,18 +60,15 @@
         name: trigger_on
         properties:
           widget: Radio
-          label: Calculate Commission
       - type: field
         name: company
-        properties:
-          widget: DataCombo
-          label: Company
-          groups:
-          - core_multi_company
   - type: tabs
     content:
     - type: tab
       title: Commission Rules
+      anchor: commission_rules
+      properties:
+        icon: Percent
       content:
       - type: row
         content:
@@ -87,8 +78,9 @@
           - type: field
             name: rules
             properties:
-              widget: List
-              editable: true
+              # A rule opens in its form: products, categories and the amount thresholds
+              # don't fit a row, and an inline grid left them unreachable.
+              editable: modal
               create: true
               view: commission_rule_list_view
               ctx:
@@ -100,8 +92,7 @@
   type: List
   model: CommissionRule
   arch:
-  - editable: true
-    reorderable: sequence
+  - reorderable: sequence
     content:
     - type: field
       name: sequence
@@ -110,7 +101,6 @@
     - type: field
       name: name
       properties:
-        widget: TextInput
         label: Name
     - type: field
       name: commission_type
@@ -119,24 +109,20 @@
         label: Type
     - type: field
       name: rate
-      properties:
-        widget: NumberInput
-        label: Rate
     - type: field
       name: based_on
       properties:
         widget: SelectCombo
-        label: Based On
     - type: field
       name: product_categories
       properties:
-        widget: MultiCombo
         label: Categories
+    - type: field
+      name: products
     - type: field
       name: active
       properties:
         widget: Switch
-        label: Active
 
 - data_type: UiView
   name: commission_rule_form_view
@@ -147,12 +133,11 @@
   - type: row
     content:
     - type: column
-      span: 8
+      span: 6
       content:
       - type: field
         name: name
         properties:
-          widget: TextInput
           size: lg
           placeholder: Rule Name
           required: true
@@ -165,25 +150,13 @@
         name: commission_type
         properties:
           widget: Radio
-          label: Commission Type
       - type: field
         name: rate
-        properties:
-          widget: NumberInput
-          label: Rate
     - type: column
       span: 6
       content:
       - type: field
         name: based_on
-        properties:
-          widget: SelectCombo
-          label: Based On
-      - type: field
-        name: sequence
-        properties:
-          widget: NumberInput
-          label: Sequence
   - type: row
     content:
     - type: column
@@ -192,8 +165,6 @@
       - type: field
         name: product_categories
         properties:
-          widget: MultiCombo
-          label: Product Categories
           hint: Leave empty for all categories
     - type: column
       span: 6
@@ -201,7 +172,6 @@
       - type: field
         name: products
         properties:
-          widget: MultiCombo
           label: Specific Products
           hint: Leave empty for all products
   - type: row
@@ -210,18 +180,16 @@
       span: 6
       content:
       - type: field
-        name: min_amount
+        name: currency
         properties:
-          widget: Monetary
-          label: Minimum Amount
+          visible: false
+      - type: field
+        name: min_amount
     - type: column
       span: 6
       content:
       - type: field
         name: max_amount
-        properties:
-          widget: Monetary
-          label: Maximum Amount
 
 - data_type: UiView
   name: commission_list_view
@@ -230,50 +198,27 @@
   model: Commission
   arch:
   - group_aggregates:
-    - field: commission_amount
+    - field: net_amount
       type: sum
     content:
     - type: field
       name: invoice
-      properties:
-        widget: DataCombo
-        label: Invoice
     - type: field
       name: invoice_date
-      properties:
-        widget: DatePickerInput
-        label: Invoice Date
     - type: field
       name: user
-      properties:
-        widget: DataCombo
-        label: Salesperson
-    - type: field
-      name: plan
-      properties:
-        widget: DataCombo
-        label: Plan
-    - type: field
-      name: base_amount
-      properties:
-        widget: Monetary
-        label: Base Amount
-    - type: field
-      name: rate
-      properties:
-        widget: NumberInput
-        label: "Rate %"
     - type: field
       name: commission_amount
       properties:
-        widget: Monetary
-        label: Commission
+        label: Computed
+    - type: field
+      name: net_amount
+      properties:
         fw: 600
     - type: field
       name: state
       properties:
         widget: Badge
-        label: Status
         colors:
           Draft: gray
           Confirmed: blue
@@ -287,32 +232,44 @@
   model: Commission
   arch:
   - type: actionButton
+    anchor: action_confirm
     properties:
-      label: Confirm
       icon: Check
-      variant: primary
       method: action_confirm
+      groups: [invoicing_admin]
       visible: "Q(state='Draft')"
+      hint: Click on Confirm to lock in this commission's amount so it's ready to be paid out.
+      primary: true
   - type: actionButton
+    anchor: action_mark_paid
     properties:
       label: Mark as Paid
       icon: DollarSign
-      variant: primary
       method: action_mark_paid
+      groups: [invoicing_admin]
       visible: "Q(state='Confirmed')"
+      hint: Click on Mark as Paid to record today's payout and settle this commission with the salesperson.
+      primary: true
   - type: actionButton
+    anchor: action_adjust_commission
     properties:
-      label: Cancel
+      icon: PencilRuler
+      method: action_adjust_commission
+      groups: [invoicing_admin]
+      visible: "Q(state__in=['Draft', 'Confirmed'])"
+      hint: Click on Adjust Commission to correct the payable amount up or down, with a reason, without losing the computed figure.
+  - type: actionButton
+    anchor: action_cancel
+    properties:
       icon: X
-      variant: secondary
       color: red
       method: action_cancel
+      groups: [invoicing_admin]
       visible: "Q(state__in=['Draft', 'Confirmed'])"
+      hint: Click on Cancel to void this commission so it no longer counts toward payout.
   - type: statusbar
     name: state
     properties:
-      widget: Badge
-      variant: dot
       colors:
         Draft: gray
         Confirmed: blue
@@ -326,46 +283,55 @@
       - type: field
         name: invoice
         properties:
-          widget: DataCombo
-          label: Invoice
           readonly: true
       - type: field
         name: user
         properties:
-          widget: DataCombo
-          label: Salesperson
+          readonly: true
       - type: field
         name: plan
         properties:
-          widget: DataCombo
-          label: Commission Plan
+          readonly: true
     - type: column
       span: 6
       content:
       - type: field
         name: invoice_date
         properties:
-          widget: DatePickerInput
-          label: Invoice Date
           readonly: true
+      - type: field
+        name: currency
+        properties:
+          visible: false
       - type: field
         name: base_amount
         properties:
-          widget: Monetary
-          label: Base Amount
           readonly: true
       - type: field
         name: rate
         properties:
-          widget: NumberInput
           label: "Rate %"
           readonly: true
       - type: field
         name: commission_amount
         properties:
-          widget: Monetary
-          label: Commission Amount
+          label: Computed Commission
+          readonly: true
+      - type: field
+        name: adjustment
+        properties:
+          readonly: true
+          visible: "Q(adjustment__neq=0)"
+      - type: field
+        name: adjustment_reason
+        properties:
+          readonly: true
+          visible: "Q(adjustment__neq=0)"
+      - type: field
+        name: net_amount
+        properties:
           fw: 600
+          readonly: true
   - type: row
     properties:
       visible: "Q(state='Paid')"
@@ -375,17 +341,11 @@
       content:
       - type: field
         name: payment_date
-        properties:
-          widget: DatePickerInput
-          label: Payment Date
     - type: column
       span: 6
       content:
       - type: field
         name: payment_reference
-        properties:
-          widget: TextInput
-          label: Payment Reference
 
 - data_type: UiView
   name: commission_search_view
@@ -409,6 +369,10 @@
     identifier: paid
     description: Paid
     filter: "Q(state='Paid')"
+  - type: filter
+    identifier: adjusted
+    description: Adjusted
+    filter: "Q(adjustment__neq=0)"
   - type: group
     identifier: group_user
     name: user
@@ -420,3 +384,40 @@
   - type: browsepanel
     name: user
     description: Salesperson
+
+- data_type: UiView
+  name: Adjust Commission
+  identifier: adjust_commission_wizard_view
+  type: Wizard
+  model: AdjustCommissionWizard
+  arch:
+  - type: field
+    name: commission
+    properties:
+      visible: false
+  - type: row
+    properties:
+      gutter: 16
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: computed_amount
+        properties:
+          readonly: true
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: new_amount
+  - type: field
+    name: reason
+    properties:
+      placeholder: e.g. partial return, rule error, guarantee top-up
+  - type: footer
+    buttons:
+    - label: Apply
+      method: action_apply
+      variant: filled
+      icon: Check

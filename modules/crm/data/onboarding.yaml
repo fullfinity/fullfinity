@@ -1,0 +1,49 @@
+# Getting Started onboarding for CRM — the journey from an empty pipeline to a won deal:
+# stand up a team, capture a lead, qualify it into an opportunity, and close it. Stages and
+# lost reasons ship seeded, so setup starts at the sales team (not seeded). Each step
+# self-ticks off real records.
+- data_type: OnboardingStep
+  identifier: onboarding_crm_first_team
+  apply_once: true
+  title: Set up a sales team
+  description: Create a team so leads route to the right people and pipelines stay separate.
+  icon: Users
+  app: core_crm_menu
+  action: sales_team_action
+  sequence: 10
+  check_model: SalesTeam
+
+- data_type: OnboardingStep
+  identifier: onboarding_crm_first_lead
+  apply_once: true
+  title: Capture your first lead
+  description: Add a lead so your pipeline has something to work.
+  icon: Sparkles
+  app: core_crm_menu
+  action: crm_leads_action
+  sequence: 20
+  check_model: CrmLead
+
+- data_type: OnboardingStep
+  identifier: onboarding_crm_first_opportunity
+  apply_once: true
+  title: Qualify a lead into an opportunity
+  description: Promote a promising lead to the pipeline where you track it to a close.
+  icon: TrendingUp
+  app: core_crm_menu
+  action: pipeline_action
+  sequence: 30
+  check_model: CrmLead
+  check_filter: Q(type='Opportunity')
+
+- data_type: OnboardingStep
+  identifier: onboarding_crm_win_deal
+  apply_once: true
+  title: Win your first deal
+  description: Move an opportunity to a won stage and watch it land in your sales figures.
+  icon: Trophy
+  app: core_crm_menu
+  action: pipeline_action
+  sequence: 40
+  check_model: CrmLead
+  check_filter: Q(stage__is_won=True)

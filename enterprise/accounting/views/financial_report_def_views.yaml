@@ -13,36 +13,28 @@
       name: label
       properties:
         widget: Text
-        label: Label
         fw: 600
     - type: field
       name: code
       properties:
         widget: Text
-        label: Code
         width: 140
     - type: field
       name: style
       properties:
         widget: SelectCombo
-        label: Style
         width: 120
     - type: field
       name: engine
       properties:
         widget: SelectCombo
-        label: Engine
         width: 120
     - type: field
       name: group
-      properties:
-        widget: DataCombo
-        label: Account Group
     - type: field
       name: formula
       properties:
         widget: FormulaInput
-        label: Formula
         placeholder: e.g. revenue - cogs
         # Variables = the sibling lines' codes (live, including unsaved rows); a
         # formula line references other lines by code, e.g. 'revenue - cogs'.
@@ -52,14 +44,12 @@
       name: sign
       properties:
         widget: SelectCombo
-        label: Sign
         width: 140
     # Hidden: the parent is set by dragging rows in the tree (the field is still
     # fetched so the hierarchy can read it), so the column itself is redundant.
     - type: field
       name: parent
       properties:
-        widget: DataCombo
         label: Parent
         visible: false
 
@@ -82,7 +72,6 @@
       name: code
       properties:
         widget: Text
-        label: Code
         width: 140
     - type: field
       name: report_kind
@@ -113,81 +102,61 @@
   - type: statusbar
     name: active
     properties:
-      widget: Badge
-      variant: dot
       colors:
         'true': green
         'false': red
-  - type: row
+  - type: propertiesPanel
     content:
+    - type: field
+      name: name
+      properties:
+        nolabel: true
+        size: xl
+        fw: 600
+        placeholder: Report Name
     - type: column
-      span: 8
-      content:
-      - type: field
-        name: name
-        properties:
-          widget: TextInput
-          nolabel: true
-          size: xl
-          fw: 600
-          placeholder: Report Name
-  - type: row
-    content:
-    - type: column
-      span: 6
       title: Definition
+      anchor: definition
       content:
       - type: field
         name: code
         properties:
-          widget: TextInput
           hint: Stable handle (unique).
       - type: field
         name: report_kind
-        properties:
-          widget: SelectCombo
       - type: field
         name: date_mode
         properties:
-          widget: SelectCombo
+          widget: Radio
           hint: 'as_of: balances at a date; range: movement over a period.'
     - type: column
-      span: 6
       title: Scope
+      anchor: scope
       content:
       - type: field
         name: company
         properties:
-          widget: DataCombo
           hint: Leave blank to share across all companies.
-  - type: row
-    content:
-    - type: column
-      span: 6
-      content:
-      - type: field
-        name: show_in_menu
-        properties:
-          widget: Switch
-          hint: List under Accounting → Reports.
-    - type: column
-      span: 6
-      content:
-      - type: field
-        name: is_system
-        properties:
-          widget: Switch
-          readonly: true
-          hint: Standard report — edit via Duplicate & Customize; cannot be deleted.
+    - type: field
+      name: show_in_menu
+      properties:
+        hint: List under Accounting → Reports.
+    - type: field
+      name: is_system
+      properties:
+        readonly: true
+        hint: Standard report — edit via Duplicate & Customize; cannot be deleted.
   - type: tabs
     content:
     - type: tab
       title: Lines
+      anchor: lines
+      properties:
+        icon: List
       content:
       - type: field
         name: lines
         properties:
-          widget: List
           editable: true
           create: true
           view: financial_report_line_list_view

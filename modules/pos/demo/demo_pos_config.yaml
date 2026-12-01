@@ -1,0 +1,92 @@
+# POS configuration demo: cash-rounding rule, tender types, and two registers (tills).
+# References seed journals/accounts (invoicing/data) and the main warehouse
+# (inventory/demo).
+#
+# Neither register sets `default_customer`: a walk-in sale is one with NO customer,
+# which is what a counter till rings all day. The field is an override for the rare
+# register that bills a standing account, and pointing it at a named contact makes
+# every fresh ticket look like that customer was auto-selected.
+
+# ══════════════════════════════════════════════════════════════════════
+# CASH ROUNDING
+# ══════════════════════════════════════════════════════════════════════
+
+- data_type: PosCashRounding
+  identifier: demo_pos_rounding_nickel
+  name: Nearest 0.05
+  rounding: 0.05
+  strategy: Half-Up
+  applies_to: Only Cash
+  apply_once: true
+
+# ══════════════════════════════════════════════════════════════════════
+# TENDER TYPES (how customers pay at the till)
+# ══════════════════════════════════════════════════════════════════════
+
+- data_type: PosTenderType
+  identifier: demo_pos_tender_cash
+  name: Cash
+  kind: Cash
+  journal: cash_journal
+  is_cash: true
+  apply_once: true
+
+- data_type: PosTenderType
+  identifier: demo_pos_tender_card
+  name: Card
+  kind: Card
+  journal: bank_journal
+  is_cash: false
+  apply_once: true
+
+- data_type: PosTenderType
+  identifier: demo_pos_tender_qr
+  name: QR / Bank Transfer
+  kind: QR
+  journal: bank_journal
+  is_cash: false
+  apply_once: true
+
+# ══════════════════════════════════════════════════════════════════════
+# REGISTERS (tills)
+# ══════════════════════════════════════════════════════════════════════
+
+- data_type: PosRegister
+  identifier: demo_pos_register_front
+  name: Front Counter
+  code: FC
+  warehouse: demo_warehouse_main
+  pricelist: default_pricelist
+  cash_rounding: demo_pos_rounding_nickel
+  sale_journal: sale_journal
+  invoice_journal: sale_journal
+  sales_account: revenue_product_sales
+  cash_difference_account: cash_difference
+  gift_card_account: gift_card_liability
+  tip_account: tip_liability
+  tender_types: [["link", ["demo_pos_tender_cash", "demo_pos_tender_card", "demo_pos_tender_qr"]]]
+  receipt_printer: Browser
+  auto_print_receipt: true
+  cash_drawer: true
+  customer_display: true
+  apply_once: true
+
+- data_type: PosRegister
+  identifier: demo_pos_register_kiosk
+  name: Express Kiosk
+  code: EK
+  warehouse: demo_warehouse_main
+  pricelist: default_pricelist
+  cash_rounding: demo_pos_rounding_nickel
+  sale_journal: sale_journal
+  invoice_journal: sale_journal
+  sales_account: revenue_product_sales
+  cash_difference_account: cash_difference
+  gift_card_account: gift_card_liability
+  tip_account: tip_liability
+  tender_types: [["link", ["demo_pos_tender_cash", "demo_pos_tender_card", "demo_pos_tender_qr"]]]
+  receipt_printer: Browser
+  auto_print_receipt: false
+  cash_drawer: true
+  allow_offline_card: true
+  apply_once: true

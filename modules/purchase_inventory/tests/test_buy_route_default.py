@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Tests that new products default to the Buy supply route.
 
 Run with:
@@ -15,7 +16,7 @@ class TestBuyRouteDefault(TestCase):
         buy = await get_model("Route").filter(identifier="buy_route").first()
         self.assertIsNotNone(buy, "buy_route must exist (purchase_inventory data)")
 
-        product = await Product.create(name="Buy Default Storable", product_type="Storable")
+        product = await Product.create(name="Buy Default Storable", track_inventory=True)
         await product.fetch_related("routes")
         route_ids = [r.id for r in (product.routes or [])]
         self.assertIn(buy.id, route_ids, "new product should default to the Buy route")
@@ -26,7 +27,7 @@ class TestBuyRouteDefault(TestCase):
         Route = get_model("Route")
         buy = await Route.filter(identifier="buy_route").first()
         # Create with an empty route set explicitly.
-        product = await Product.create(name="No Route Storable", product_type="Storable", routes=[])
+        product = await Product.create(name="No Route Storable", track_inventory=True, routes=[])
         await product.fetch_related("routes")
         self.assertEqual(list(product.routes or []), [], "explicit empty routes must be respected")
 
@@ -50,22 +51,23 @@ class TestBuyRouteDefault(TestCase):
         )
         await RouteStep.create(route=replacement, sequence=10, name="Buy", action="Buy")
 
-        product = await Product.create(name="Fallback Storable", product_type="Storable")
+        product = await Product.create(name="Fallback Storable", track_inventory=True)
         await product.fetch_related("routes")
         route_ids = [r.id for r in (product.routes or [])]
         self.assertIn(replacement.id, route_ids, "should fall back to a replacement Buy supply route")
 
-    async def test_default_get_returns_command(self):
-        """_default_get returns the M2M default in command notation."""
+    async def test_default_is_declared_as_a_command(self):
+        """The routes default is written in command notation — what create persists."""
         Product = get_model("Product")
         buy = await get_model("Route").filter(identifier="buy_route").first()
-        defaults = await Product._default_get({})
+        holder = await Product.new({})
+        defaults = {"routes": await Product._fields["routes"].get_default(holder)}
         self.assertEqual(
-            defaults.get("routes"), [["L", buy.id]], "default should be command notation, not bare instances"
+            defaults.get("routes"), [["link", buy.id]], "default should be command notation, not bare instances"
         )
 
     async def test_new_resolves_command_to_chip(self):
-        """The new-record form path (new()) resolves the [L, id] command default to
+        """The new-record form path (new()) resolves the [link, id] command default to
         a Route instance so the form can render a chip."""
         Product = get_model("Product")
         buy = await get_model("Route").filter(identifier="buy_route").first()
@@ -77,15 +79,15 @@ class TestBuyRouteDefault(TestCase):
 
 class TestO2MDefaultOnCreate(TestCase):
     def _install_steps_default(self):
-        """Install a [C, {...}] default on Route.steps for the test; returns a restore fn."""
+        """Install a [create, {...}] default on Route.steps for the test; returns a restore fn."""
         Route = get_model("Route")
         steps_field = Route._fields["steps"]
         original = steps_field.default
-        steps_field.default = lambda _=None: [["C", {"name": "Auto Step", "action": "Buy"}]]
+        steps_field.default = lambda _=None: [["create", {"name": "Auto Step", "action": "Buy"}]]
         return lambda: setattr(steps_field, "default", original)
 
     async def test_o2m_default_creates_children(self):
-        """An OneToMany default expressed as a [C, {...}] command creates child rows
+        """An OneToMany default expressed as a [create, {...}] command creates child rows
         on create."""
         Route = get_model("Route")
         RouteStep = get_model("RouteStep")
@@ -99,7 +101,7 @@ class TestO2MDefaultOnCreate(TestCase):
             restore()
 
     async def test_new_resolves_o2m_default_to_rows(self):
-        """The new-record form path resolves a [C, {...}] O2M default to draft child
+        """The new-record form path resolves a [create, {...}] O2M default to draft child
         rows so the lines grid can render them."""
         Route = get_model("Route")
         restore = self._install_steps_default()

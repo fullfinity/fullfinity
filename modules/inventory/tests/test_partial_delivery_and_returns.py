@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """
 Tests for partial delivery workflows and return transfer creation/validation.
 
@@ -49,13 +50,13 @@ class TestPartialDelivery(TestCase):
             warehouse=self.warehouse,
             default_source_location=self.stock_location,
             default_dest_location=self.customer_location,
-            create_backorder=True,
+            backorder_policy="Ask",
             reservation_policy="Partial",
         )
 
         self.product = await Product.create(
             name="PD Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="None",
         )
         self.variant = await ProductVariant.filter(product=self.product).first()
@@ -90,7 +91,7 @@ class TestPartialDelivery(TestCase):
         lines = await TransferLine.filter(transfer=transfer).all()
         for line in lines:
             await line.update(done_qty=6)
-        await transfer.action_validate()
+        await transfer.with_ctx(create_backorder=True).action_validate()
 
         stock = await StockLevel.filter(
             product_variant=self.variant,
@@ -111,7 +112,7 @@ class TestPartialDelivery(TestCase):
         # Create second product
         product2 = await Product.create(
             name="PD Product 2",
-            product_type="Storable",
+            track_inventory=True,
             tracking="None",
         )
         variant2 = await ProductVariant.filter(product=product2).first()
@@ -153,7 +154,7 @@ class TestPartialDelivery(TestCase):
             else:
                 await line.update(done_qty=3)  # partial
 
-        await transfer.action_validate()
+        await transfer.with_ctx(create_backorder=True).action_validate()
 
         # Backorder should exist for remaining product 2 qty
         backorder = await Transfer.filter(backorder_of=transfer.id).first()
@@ -222,7 +223,7 @@ class TestReturnTransfer(TestCase):
 
         self.product = await Product.create(
             name="Return Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="None",
         )
         self.variant = await ProductVariant.filter(product=self.product).first()
@@ -406,7 +407,7 @@ class TestReturnWithLots(TestCase):
 
         self.product = await Product.create(
             name="Ret Lot Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="Lot",
         )
         self.variant = await ProductVariant.filter(product=self.product).first()

@@ -1,30 +1,38 @@
 - data_type: Group
   name: User
   identifier: inventory_user_group
+  description: "Day-to-day warehouse operations: adjust stock levels, run transfers, picking and inventory counts, manage lots, packages and product variants, and read routes/warehouses."
   category: Inventory
   implied_groups:
-  - - L
+  - - link
     - core_internal
 - data_type: Group
   name: Manager
   identifier: inventory_manager_group
+  description: "Everything an Inventory User can do, plus configuring warehouses, locations, routes, UoM, categories, replenishment rules and reason codes, and deleting records."
   category: Inventory
   implied_groups:
-  - - L
+  - - link
     - inventory_user_group
 - data_type: Group
   identifier: core_admin
+  description: "Full system administrator: configures all settings, reference data, mail, sequences, modules, views, security and multi-company."
   implied_groups:
-  - - L
+  - - link
     - inventory_manager_group
 - data_type: ModelAccess
   name: Stock Level Access
   identifier: stock_level_access
   model: StockLevel
+  # StockLevel is a projection of the stock ledger, not an editable table: on-hand only
+  # changes through a TransferMove (which keeps StockLedger + CostLayer in sync), and that
+  # machinery runs elevated. So NO group gets direct write/create/delete — a user editing a
+  # quant here would desync stock/valuation from the audit trail. Read-only. The model also
+  # enforces this in create/update/delete (see stock_level.py) as defense in depth.
   read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
   group: inventory_user_group
 - data_type: ModelAccess
   name: Transfer Move Access
@@ -279,15 +287,6 @@
   delete_perm: true
   group: inventory_user_group
 - data_type: ModelAccess
-  name: Import Count Lines Wizard Access
-  identifier: import_count_lines_wizard_access
-  model: ImportCountLinesWizard
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: inventory_user_group
-- data_type: ModelAccess
   name: Scrap Order Access (User)
   identifier: scrap_order_user_access
   model: ScrapOrder
@@ -359,6 +358,17 @@
   create_perm: true
   delete_perm: false
   group: inventory_manager_group
+# The cost pool's change history is written only by the cost engine (elevated) — read-only
+# for everyone, like the cost layers it describes.
+- data_type: ModelAccess
+  name: Cost Pool Change Access (User)
+  identifier: cost_pool_change_user_access
+  model: CostPoolChange
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: inventory_user_group
 - data_type: ModelAccess
   name: Route Access (User)
   identifier: route_user_access
@@ -486,78 +496,6 @@
   delete_perm: true
   group: inventory_manager_group
 - data_type: ModelAccess
-  name: Warehouse Route Link Access
-  identifier: fk_warehouse_route_access
-  model: FkWarehouseRoute
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: inventory_manager_group
-- data_type: ModelAccess
-  name: Product Route Link Access
-  identifier: fk_product_route_access
-  model: FkProductRoute
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: inventory_manager_group
-- data_type: ModelAccess
-  name: Product Category Route Link Access
-  identifier: fk_product_category_route_access
-  model: FkProductCategoryRoute
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: inventory_manager_group
-- data_type: ModelAccess
-  name: Contact Route Link Access
-  identifier: fk_contact_route_access
-  model: FkContactRoute
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: inventory_manager_group
-- data_type: ModelAccess
-  name: Route Step Product Link Access
-  identifier: fk_route_step_product_access
-  model: FkRouteStepProduct
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: inventory_manager_group
-- data_type: ModelAccess
-  name: Route Step Exclude Product Link Access
-  identifier: fk_route_step_exclude_product_access
-  model: FkRouteStepExcludeProduct
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: inventory_manager_group
-- data_type: ModelAccess
-  name: Route Step Product Category Link Access
-  identifier: fk_route_step_product_category_access
-  model: FkRouteStepProductCategory
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: inventory_manager_group
-- data_type: ModelAccess
-  name: Route Step Product Tag Link Access
-  identifier: fk_route_step_product_tag_access
-  model: FkRouteStepProductTag
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: inventory_manager_group
-- data_type: ModelAccess
   name: Storage Rule Access (User)
   identifier: storage_rule_user_access
   model: StorageRule
@@ -639,24 +577,6 @@
   delete_perm: true
   group: inventory_manager_group
 - data_type: ModelAccess
-  name: Product Attr Line Value Link Access
-  identifier: fk_product_attr_line_value_access
-  model: FkProductAttrLineValue
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: inventory_user_group
-- data_type: ModelAccess
-  name: Variant Attribute Value Link Access
-  identifier: fk_variant_attribute_value_access
-  model: FkVariantAttributeValue
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: inventory_user_group
-- data_type: ModelAccess
   name: Stock Reservation Access (User)
   identifier: stock_reservation_user_access
   model: StockReservation
@@ -711,15 +631,6 @@
   delete_perm: true
   group: inventory_manager_group
 - data_type: ModelAccess
-  name: Picking Batch Transfer Link Access
-  identifier: fk_picking_batch_transfer_access
-  model: FkPickingBatchTransfer
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: inventory_user_group
-- data_type: ModelAccess
   name: Wave Schedule Access (User)
   identifier: wave_schedule_user_access
   model: WaveSchedule
@@ -732,24 +643,6 @@
   name: Wave Schedule Access (Manager)
   identifier: wave_schedule_manager_access
   model: WaveSchedule
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: inventory_manager_group
-- data_type: ModelAccess
-  name: Replenishment History Access (User)
-  identifier: replenishment_history_user_access
-  model: ReplenishmentHistory
-  read_perm: true
-  write_perm: false
-  create_perm: false
-  delete_perm: false
-  group: inventory_user_group
-- data_type: ModelAccess
-  name: Replenishment History Access (Manager)
-  identifier: replenishment_history_manager_access
-  model: ReplenishmentHistory
   read_perm: true
   write_perm: true
   create_perm: true
@@ -773,15 +666,6 @@
   create_perm: true
   delete_perm: true
   group: inventory_manager_group
-- data_type: ModelAccess
-  name: Inventory Overview Access (User)
-  identifier: inventory_overview_user_access
-  model: InventoryOverview
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: false
-  group: inventory_user_group
 - data_type: ModelAccess
   name: Package Type Access (User)
   identifier: package_type_user_access
@@ -873,29 +757,11 @@
   delete_perm: true
   group: inventory_manager_group
 - data_type: ModelAccess
-  identifier: landed_cost_access_user
-  name: Landed Cost Access (User)
-  model: LandedCost
+  name: InventoryOverview Access (inventory_user_group)
+  identifier: inventory_overview_read_access
+  model: InventoryOverview
   read_perm: true
-  write_perm: true
-  create_perm: true
+  write_perm: false
+  create_perm: false
   delete_perm: false
-  group: inventory_user_group
-- data_type: ModelAccess
-  identifier: landed_cost_access_manager
-  name: Landed Cost Access (Manager)
-  model: LandedCost
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: inventory_manager_group
-- data_type: ModelAccess
-  identifier: landed_cost_line_access_user
-  name: Landed Cost Line Access (User)
-  model: LandedCostLine
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
   group: inventory_user_group

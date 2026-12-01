@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """POS electronic-payment plumbing that is provider-agnostic: the QR / account-to-
 account path where a provider webhook (not the cashier) confirms the payment. We
 drive `PaymentTransaction.process_gateway_response` directly — exactly what
@@ -16,7 +17,7 @@ import uuid
 from unittest.mock import patch
 
 from fullfinity.engine.testing import TestCase
-from fullfinity.engine.base import get_model, UserError
+from fullfinity.engine.base import get_model, UserError, as_company
 
 
 class PosElectronicBase(TestCase):
@@ -57,8 +58,8 @@ class PosElectronicBase(TestCase):
         cls.sales_account = await cls.Account.create(name=f"Sales {u}", code=f"4000-{u}", type="Income")
         cls.cash_account = await cls.Account.create(name=f"Cash {u}", code=f"1000-{u}", type="Bank and Cash")
         cls.diff_account = await cls.Account.create(name=f"Diff {u}", code=f"6900-{u}", type="Expense")
-        sseq = await cls.Sequence.create(identifier=f"sj_{u}", prefix=f"SJ{u}/", size=5, next_number=1)
-        cseq = await cls.Sequence.create(identifier=f"cj_{u}", prefix=f"CJ{u}/", size=5, next_number=1)
+        sseq = await cls.Sequence.create(identifier=f"sj_{u}", prefix=f"SJ{u}-", size=5, next_number=1)
+        cseq = await cls.Sequence.create(identifier=f"cj_{u}", prefix=f"CJ{u}-", size=5, next_number=1)
         cls.sale_journal = await cls.Journal.create(
             name=f"SJ {u}", type="Sale", default_account=cls.sales_account.id,
             company=cls.company.id, currency=cls.currency.id, numbering_sequence=sseq.id,
@@ -74,13 +75,13 @@ class PosElectronicBase(TestCase):
     async def _qr_tender(self):
         u = uuid.uuid4().hex[:6]
         qr_account = await self.Account.create(name=f"QR Clearing {u}", code=f"1020-{u}", type="Bank and Cash")
-        qr_seq = await self.Sequence.create(identifier=f"pos_qr_{u}", prefix="POSQ/", size=5, next_number=1)
+        qr_seq = await self.Sequence.create(identifier=f"pos_qr_{u}", prefix="POSQ-", size=5, next_number=1)
         qr_journal = await self.Journal.create(
             name=f"POS QR {u}", type="Bank", default_account=qr_account.id,
             company=self.company.id, currency=self.currency.id, numbering_sequence=qr_seq.id,
         )
         integ = await self.Integration.create(
-            name=f"UPI {u}", integration_category="Online Payment", company=self.company.id, enabled=True,
+            name=f"UPI {u}", integration_category="Online Payment", provides=await get_model("Integration").provides_commands("payments"),  enabled=True,
         )
         tender = await self.PosTenderType.create(
             name=f"UPI {u}", kind="QR", journal=qr_journal.id, integration=integ.id, company=self.company.id
@@ -90,13 +91,13 @@ class PosElectronicBase(TestCase):
     async def _card_tender(self):
         u = uuid.uuid4().hex[:6]
         card_account = await self.Account.create(name=f"Card {u}", code=f"1030-{u}", type="Bank and Cash")
-        card_seq = await self.Sequence.create(identifier=f"pos_card_{u}", prefix="POSK/", size=5, next_number=1)
+        card_seq = await self.Sequence.create(identifier=f"pos_card_{u}", prefix="POSK-", size=5, next_number=1)
         card_journal = await self.Journal.create(
             name=f"POS Card {u}", type="Bank", default_account=card_account.id,
             company=self.company.id, currency=self.currency.id, numbering_sequence=card_seq.id,
         )
         integ = await self.Integration.create(
-            name=f"Card Provider {u}", integration_category="Online Payment", company=self.company.id, enabled=True,
+            name=f"Card Provider {u}", integration_category="Online Payment", provides=await get_model("Integration").provides_commands("payments"),  enabled=True,
         )
         tender = await self.PosTenderType.create(
             name=f"Card {u}", kind="Card", journal=card_journal.id, integration=integ.id, company=self.company.id
@@ -112,12 +113,12 @@ class PosElectronicBase(TestCase):
             warehouse=self.warehouse.id, stock_location=self.stock_loc.id,
             customer_location=self.customer_loc.id, sale_journal=self.sale_journal.id,
             sales_account=self.sales_account.id, cash_difference_account=self.diff_account.id,
-            tender_types=[["L", self.cash_tender.id], ["L", card_tender.id]],
+            tender_types=[["link", self.cash_tender.id], ["link", card_tender.id]],
         )
         if reader is not None:
-            Link = get_model("FkPosRegisterTenderType")
-            link = await Link.filter(pos_register=reg.id, pos_tender_type=card_tender.id).first()
-            await link.update(terminal_reference=reader)
+            # One reader per TILL — it lives on the register beside the other hardware, not
+            # on the register↔tender link (a till has a single card reader).
+            await reg.update(terminal_reference=reader)
         return reg
 
     async def _register(self):
@@ -127,12 +128,12 @@ class PosElectronicBase(TestCase):
             warehouse=self.warehouse.id, stock_location=self.stock_loc.id,
             customer_location=self.customer_loc.id, sale_journal=self.sale_journal.id,
             sales_account=self.sales_account.id, cash_difference_account=self.diff_account.id,
-            tender_types=[["L", self.cash_tender.id]],
+            tender_types=[["link", self.cash_tender.id]],
         )
 
     async def _product(self, price):
         u = uuid.uuid4().hex[:6]
-        product = await self.Product.create(name=f"Item {u}", product_type="Storable", sale_price=price)
+        product = await self.Product.create(name=f"Item {u}", track_inventory=True, sale_price=price)
         variant = await self.ProductVariant.filter(product=product.id).first()
         await self.TransferMove.record(
             product_variant=variant, quantity=20, dest_location=self.stock_loc,
@@ -272,18 +273,26 @@ class TestPosCardCollect(PosElectronicBase):
 
 
 class TestPosAutoTender(PosElectronicBase):
-    """Enabling a payment provider auto-provisions the matching POS tender."""
+    """Enabling a payment provider auto-provisions the matching POS tender.
+
+    Every enable below runs inside `as_company(...)`, and that is not ceremony: `enabled` is
+    company_scoped, so "enabled" is only meaningful for a company, and the provisioning reads
+    `env.company_id` to decide which company's journal the tender posts to. With no company in
+    force — which is where a bare test env starts, since its user has no default company —
+    that resolves to None, the journal lookup returns nothing and provisioning bails silently.
+    A settings save cannot reach that state; it always acts for a company.
+    """
 
     async def test_terminal_provider_creates_card_tender(self):
         Integration = get_model("Integration")
         integ = await Integration.create(
-            name=f"Stripey {uuid.uuid4().hex[:6]}", integration_category="Online Payment", company=self.company.id
+            name=f"Stripey {uuid.uuid4().hex[:6]}", integration_category="Online Payment", provides=await get_model("Integration").provides_commands("payments"), 
         )
 
         async def yes(self):
             return True
 
-        with patch.object(Integration, "supports_terminal", yes):
+        with patch.object(Integration, "supports_terminal", yes), as_company(self.company.id):
             await integ.update(enabled=True)  # the enabled-watch fires provisioning
             await integ.update(enabled=True)  # idempotent
 
@@ -295,30 +304,37 @@ class TestPosAutoTender(PosElectronicBase):
     async def test_non_enable_update_provisions_nothing(self):
         Integration = get_model("Integration")
         integ = await Integration.create(
-            name=f"Stripey {uuid.uuid4().hex[:6]}", integration_category="Online Payment", company=self.company.id
+            name=f"Stripey {uuid.uuid4().hex[:6]}", integration_category="Online Payment", provides=await get_model("Integration").provides_commands("payments"), 
         )
 
         async def yes(self):
             return True
 
-        with patch.object(Integration, "supports_terminal", yes):
+        with patch.object(Integration, "supports_terminal", yes), as_company(self.company.id):
             await integ.update(name="renamed")  # no `enabled` in vals -> no provisioning
         self.assertEqual(await self.PosTenderType.filter(integration=integ.id).count(), 0)
 
-    async def test_qr_type_provider_creates_qr_tender_only(self):
+    async def test_qr_capable_provider_creates_qr_tender_only(self):
         Integration = get_model("Integration")
         integ = await Integration.create(
-            name=f"UPIish {uuid.uuid4().hex[:6]}", integration_category="Online Payment", company=self.company.id
+            name=f"UPIish {uuid.uuid4().hex[:6]}", integration_category="Online Payment", provides=await get_model("Integration").provides_commands("payments"),
         )
-        # supports_terminal defaults False -> QR (by type), no Card. Enabled-watch fires it.
-        await integ.update(payment_integration_type="QR Code", enabled=True)
+
+        async def yes(self):
+            return True
+
+        # QR is a provider CAPABILITY (supports_qr), independent of the web
+        # payment_integration_type — so a Checkout-on-web provider still gets a POS QR
+        # tender. supports_terminal defaults False → QR only, no Card.
+        with patch.object(Integration, "supports_qr", yes), as_company(self.company.id):
+            await integ.update(enabled=True)
         self.assertEqual(await self.PosTenderType.filter(integration=integ.id, kind="QR").count(), 1)
         self.assertEqual(await self.PosTenderType.filter(integration=integ.id, kind="Card").count(), 0)
 
     async def test_non_payment_integration_creates_nothing(self):
         Integration = get_model("Integration")
         integ = await Integration.create(
-            name=f"Shipper {uuid.uuid4().hex[:6]}", integration_category="Shipping", company=self.company.id
+            name=f"Shipper {uuid.uuid4().hex[:6]}", integration_category="Shipping", provides=await get_model("Integration").provides_commands("shipping"), 
         )
         await integ.pos_ensure_tenders()
         self.assertEqual(await self.PosTenderType.filter(integration=integ.id).count(), 0)

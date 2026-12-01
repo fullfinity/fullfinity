@@ -1,37 +1,46 @@
 - data_type: Group
   name: Multi Company
   identifier: core_multi_company
+  description: "Optional toggle that unlocks multi-company features, letting the user work across and switch between several companies' records."
   category: Others
   exclusive: false
 - data_type: Group
   name: Internal
   identifier: core_internal
+  description: "Day-to-day staff access: reads reference data and manages own attachments, messages, chats, activities, contacts, filters and dashboards."
   category: User Type
+  category_required: true
 - data_type: Group
   name: Portal
   identifier: core_portal
+  description: "External customer login: read-only access to published web pages and their own commercial entity's contacts."
   category: User Type
+  category_required: true
 - data_type: Group
   name: Public
   identifier: core_public
+  description: "Anonymous visitor access: read-only viewing of published website pages and blocks."
   category: User Type
+  category_required: true
 - data_type: Group
   name: Access Management
   identifier: core_access_management
+  description: "Everything an Internal user can do, plus creating and editing users and assigning security groups (no deletions)."
   category: Administration
   exclusive: true
   implied_groups:
-  - - L
+  - - link
     - core_internal
 - data_type: Group
   name: Settings
   identifier: core_admin
+  description: "Full system administrator: configures all settings, reference data, mail, sequences, modules, views, security and multi-company."
   category: Administration
   exclusive: true
   implied_groups:
-  - - L
+  - - link
     - core_access_management
-  - - L
+  - - link
     - core_multi_company
 - data_type: ModelAccess
   name: UoM Admin Access
@@ -51,6 +60,17 @@
   create_perm: false
   delete_perm: false
   group: core_internal
+# The unit is printed after every quantity a customer reads — "3 Units" on their quote, order
+# and invoice. Unreadable, it serialized as its id and the portal printed "3.00 7".
+- data_type: ModelAccess
+  name: UoM Access (Portal)
+  identifier: uom_portal_access
+  model: UoM
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: core_portal
 - data_type: ModelAccess
   name: UoM Category Admin Access
   identifier: uom_category_admin_access
@@ -79,14 +99,98 @@
   delete_perm: true
   group: core_admin
 - data_type: ModelAccess
+  name: API Documentation Access
+  identifier: api_docs_share_admin_access
+  model: ApiDocsShare
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: core_admin
+# Issuing a key mints authority, so the register is administrator-only. The creation wizards
+# are transient and therefore carry no ACL of their own (nothing is persisted to grant on) —
+# they are reached from this action, and `ApiKeyNewWizard.action_create` enforces the inner
+# rule that nobody may grant a group they do not themselves hold.
+- data_type: ModelAccess
+  name: API Key Access
+  identifier: user_api_key_admin_access
+  model: UserApiKey
+  read_perm: true
+  write_perm: true
+  # NO create grant, deliberately — and this is what removes the "New" button rather than a
+  # separate UI flag. A key cannot be typed into existence: its stored form is a hash of a
+  # value only `issue()` ever holds, so a hand-filled form could only ever produce a broken
+  # row. Creation goes through the wizard, which calls `issue()` under `elevate()`.
+  create_perm: false
+  delete_perm: false
+  group: core_admin
+- data_type: ModelAccess
+  name: EmailTemplate Access (Admin)
+  identifier: email_template_admin_access
+  model: EmailTemplate
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: core_admin
+- data_type: ModelAccess
   name: EmailTemplate Access (User)
   identifier: email_template_user_access
   model: EmailTemplate
   read_perm: true
-  write_perm: false
-  create_perm: false
-  delete_perm: false
+  write_perm: true
+  create_perm: true
+  delete_perm: true
   group: core_internal
+# Regular users may read/use every template (read + create unrestricted) but only edit/delete the
+# ones they created — a shared/system template (created_by = admin/system on install) stays
+# read-only to them. Admin (core_admin) bypasses record rules, so it manages all. `read_perm:
+# false` here means the rule does NOT constrain reads (everyone can still select any template).
+- data_type: RecordRule
+  name: 'Email Template: Edit Own Only (User)'
+  identifier: email_template_own_rule
+  model: EmailTemplate
+  groups:
+  - - set
+    - - core_internal
+  rule: Q(created_by=uid)
+  read_perm: false
+  write_perm: true
+  create_perm: false
+  delete_perm: true
+- data_type: ModelAccess
+  name: CannedResponse Access (Admin)
+  identifier: canned_response_admin_access
+  model: CannedResponse
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: core_admin
+- data_type: ModelAccess
+  name: CannedResponse Access (User)
+  identifier: canned_response_user_access
+  model: CannedResponse
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: core_internal
+# Same shape as the email-template rule above: everyone may read (and therefore insert) every
+# response they can see, and write their own. A shared response is authored by an admin, so it
+# stays read-only to regular users while their personal ones remain fully theirs.
+- data_type: RecordRule
+  name: 'Canned Response: Edit Own Only (User)'
+  identifier: canned_response_own_rule
+  model: CannedResponse
+  groups:
+  - - set
+    - - core_internal
+  rule: Q(created_by=uid)
+  read_perm: false
+  write_perm: true
+  create_perm: false
+  delete_perm: true
 - data_type: ModelAccess
   name: PaperFormat Access (User)
   identifier: paperformat_user_access
@@ -105,6 +209,17 @@
   create_perm: false
   delete_perm: false
   group: core_internal
+# Written by enabling or reloading a language, as the administrator — see the ReportAction
+# admin access below.
+- data_type: ModelAccess
+  name: ReportTemplate Access (Admin)
+  identifier: template_admin_access
+  model: ReportTemplate
+  read_perm: true
+  write_perm: true
+  create_perm: false
+  delete_perm: false
+  group: core_admin
 - data_type: ModelAccess
   name: ReportAction Access (User)
   identifier: report_action_user_access
@@ -114,6 +229,32 @@
   create_perm: false
   delete_perm: false
   group: core_internal
+# Enabling or reloading a language copies the shipped translation of each report's name onto
+# the report (Language._fill_shipped_record_translations), as the administrator who pressed
+# it. Without write here the administrator — the only role shown Reload Translations — was
+# refused on the first report. Reports are still created and removed only by the data files.
+# Pinned for every model with a translatable field by core/tests/test_language_reload_access.py.
+- data_type: ModelAccess
+  name: ReportAction Access (Admin)
+  identifier: report_action_admin_access
+  model: ReportAction
+  read_perm: true
+  write_perm: true
+  create_perm: false
+  delete_perm: false
+  group: core_admin
+# A bookkeeping queue, not a user-facing record: rows are written by the engine when an
+# attachment is deleted and removed by the reclaim sweep. Nobody browses it, so only an
+# administrator is granted it at all — and even that is for support visibility rather than use.
+- data_type: ModelAccess
+  name: Filestore Reclaim Access (Admin)
+  identifier: filestore_reclaim_admin_access
+  model: FilestoreReclaim
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: core_admin
 - data_type: ModelAccess
   name: Attachment Access (Admin)
   identifier: attachment_admin_access
@@ -132,15 +273,25 @@
   create_perm: true
   delete_perm: false
   group: core_internal
-- data_type: ModelAccess
-  name: Followers Access
-  identifier: followers_user_access
-  model: Followers
+# The bytes are already safe — the filestore route re-resolves the parent record under the
+# caller's own scope before serving a file, and the contents never sit on this row. What the
+# unscoped grant still exposed is the INDEX: filename, type, and the model/record each file
+# hangs off, which is enough to learn that a payslip or a signed contract exists and whose
+# it is. Attachments name their parent polymorphically, so `readable_models` is what a rule
+# can decide on; a file with no parent (an upload in flight, a mail attachment) belongs to
+# whoever created it.
+- data_type: RecordRule
+  name: 'Attachment: Readable Documents'
+  identifier: attachment_document_scope_rule
+  model: Attachment
+  groups:
+  - - set
+    - - core_internal
+  rule: Q(model__in=readable_models) | Q(model__isnull=True) | Q(created_by__id__eq=uid)
   read_perm: true
   write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: core_internal
+  create_perm: false
+  delete_perm: false
 - data_type: ModelAccess
   name: Language Access (Admin)
   identifier: language_admin_access
@@ -159,6 +310,28 @@
   create_perm: false
   delete_perm: false
   group: core_internal
+# A public page's chrome resolves the languages the site offers — it is what draws the
+# language switcher a visitor uses — so the two audiences that browse a website read it,
+# exactly as they read the site, its theme and its menus. This was the next denial waiting
+# in the same code path behind WebsiteTemplatePage.
+- data_type: ModelAccess
+  name: Language Access (Public)
+  identifier: language_public_access
+  model: Language
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: core_public
+- data_type: ModelAccess
+  name: Language Access (Portal)
+  identifier: language_portal_access
+  model: Language
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: core_portal
 - data_type: ModelAccess
   name: Translation Access
   identifier: translation_admin_access
@@ -231,6 +404,22 @@
   create_perm: true
   delete_perm: true
   group: core_internal
+# An activity is somebody's to-do. Anyone who can see the record sees its activity list —
+# that is the point of the list — but rescheduling, completing or cancelling one is the
+# business of the person carrying it, or of whoever put it there. Read stays open (the rule
+# is write/delete only) and admins are unrestricted, as they are for every record rule.
+- data_type: RecordRule
+  name: 'Activity: Own or Assigned Only (User)'
+  identifier: activity_own_rule
+  model: Activity
+  groups:
+  - - set
+    - - core_internal
+  rule: Q(assigned_to=uid) | Q(created_by=uid)
+  read_perm: false
+  write_perm: true
+  create_perm: false
+  delete_perm: true
 - data_type: ModelAccess
   name: Currency Access (Admin)
   identifier: currency_admin_access
@@ -308,7 +497,8 @@
   name: 'Company: Allowed Companies Only'
   model: Company
   groups:
-  - core_internal
+  - - set
+    - - core_internal
   rule: Q(id__in=cids)
   read_perm: true
   write_perm: true
@@ -332,6 +522,31 @@
   create_perm: true
   delete_perm: false
   group: core_internal
+# A portal (customer) user must read their own contact to render the portal — their
+# linked contact, its parent company, and the siblings/children in the same commercial
+# entity (the set the portal scopes documents by). Read-only; the record rule below keeps
+# it to their own commercial entity so one customer can never see another's contacts.
+- data_type: ModelAccess
+  name: Contact Access (Portal)
+  identifier: contact_portal_access
+  model: Contact
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: core_portal
+- data_type: RecordRule
+  name: 'Contact: Portal Own Commercial Entity'
+  identifier: contact_portal_rule
+  model: Contact
+  groups:
+  - - set
+    - - core_portal
+  rule: Q(user__id__eq=uid) | Q(contacts__user__id__eq=uid) | Q(parent__user__id__eq=uid) | Q(parent__contacts__user__id__eq=uid)
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
 - data_type: ModelAccess
   name: Industry Access (Admin)
   identifier: industry_admin_access
@@ -368,6 +583,33 @@
   create_perm: true
   delete_perm: false
   group: core_internal
+# A Message is either a CHAT message (it has a channel) or a document's CHATTER (it has
+# a model/document). The two need different scoping and the grant above covers both, so
+# without this rule one employee could read every private conversation and every record's
+# discussion straight from the data API.
+#
+#   chat     — mirrors what the chat routes already enforce: Public channels are open to
+#              any internal user, Private and Direct require membership. Moving it here is
+#              what makes the Private/Direct distinction mean something to the database
+#              rather than only to the screens that honor it.
+#   chatter  — scoped to models the reader holds read access on. The parent is referenced
+#              polymorphically by NAME, so no relational path can reach it and no Q can
+#              ask "may I read record 42 of whatever model this names"; `readable_models`
+#              is the closest thing that is decidable up front, and it is what stops a
+#              user with no HR rights from reading appraisal or payroll threads. Row-level
+#              parent scoping still comes from the record fetch that loads the thread.
+- data_type: RecordRule
+  name: 'Message: Own Channels and Readable Documents'
+  identifier: message_internal_scope_rule
+  model: Message
+  groups:
+  - - set
+    - - core_internal
+  rule: Q(channel__kind='Public') | Q(channel__members__id__eq=uid) | (Q(channel__isnull=True) & Q(model__in=readable_models)) | (Q(channel__isnull=True) & Q(model__isnull=True)) | Q(author__user__id__eq=uid)
+  read_perm: true
+  write_perm: true
+  create_perm: false
+  delete_perm: false
 - data_type: ModelAccess
   name: Channel Access (Admin)
   identifier: channel_admin_access
@@ -386,24 +628,78 @@
   create_perm: true
   delete_perm: false
   group: core_internal
+# `kind` already says Public / Private / Direct; this is what makes the database agree.
+# Read follows the browse list (Public channels are discoverable so people can join one);
+# write is members-only, because the member list is edited through the channel and an
+# outsider who can write it can add themselves to a conversation they can't otherwise see.
+- data_type: RecordRule
+  name: 'Channel: Public or Member'
+  identifier: channel_visibility_rule
+  model: Channel
+  groups:
+  - - set
+    - - core_internal
+  rule: Q(kind='Public') | Q(members__id__eq=uid)
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+- data_type: RecordRule
+  name: 'Channel: Members Edit'
+  identifier: channel_edit_rule
+  model: Channel
+  groups:
+  - - set
+    - - core_internal
+  rule: Q(members__id__eq=uid)
+  read_perm: false
+  write_perm: true
+  create_perm: false
+  delete_perm: false
 - data_type: ModelAccess
-  name: Channel Member Access (Admin)
-  identifier: channel_member_admin_access
-  model: ChannelMember
+  name: Message Reaction Access (Admin)
+  identifier: message_reaction_admin_access
+  model: MessageReaction
   read_perm: true
   write_perm: true
   create_perm: true
   delete_perm: true
   group: core_admin
 - data_type: ModelAccess
-  name: Channel Member Access (User)
-  identifier: channel_member_user_access
-  model: ChannelMember
+  name: Message Reaction Access (User)
+  identifier: message_reaction_user_access
+  model: MessageReaction
   read_perm: true
-  write_perm: true
+  write_perm: false
   create_perm: true
   delete_perm: true
   group: core_internal
+# A reaction is visible where its message is (a Public channel, or one you are in), and it is
+# its reactor's own: nobody adds or takes back an emoji in someone else's name.
+- data_type: RecordRule
+  name: 'Message Reaction: Visible Conversations'
+  identifier: message_reaction_visibility_rule
+  model: MessageReaction
+  groups:
+  - - set
+    - - core_internal
+  rule: Q(message__channel__kind='Public') | Q(message__channel__members__id__eq=uid)
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+- data_type: RecordRule
+  name: 'Message Reaction: Own'
+  identifier: message_reaction_own_rule
+  model: MessageReaction
+  groups:
+  - - set
+    - - core_internal
+  rule: Q(user__id__eq=uid)
+  read_perm: false
+  write_perm: false
+  create_perm: true
+  delete_perm: true
 - data_type: ModelAccess
   name: ContactCategory Access (Admin)
   identifier: contactcategory_admin_access
@@ -552,10 +848,16 @@
   name: Module Access (Admin)
   identifier: module_admin_access
   model: Module
+  # An app is a fact about the deployment, not a record anybody edits: the row is written
+  # by the loader scanning manifest.yaml, and install/update/uninstall are actions that
+  # write `state` under elevate() as system operations. So NO group — admin included —
+  # gets create, write or delete on Module. Read-only ACLs are what drop New/Import/Save
+  # and the delete action from the Apps screen; the install buttons are unaffected because
+  # they never write as the user.
   read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
   group: core_admin
 - data_type: ModelAccess
   name: Module Access (User)
@@ -579,6 +881,42 @@
   name: UiView Access (User)
   identifier: uiview_user_access
   model: UiView
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: core_internal
+- data_type: ModelAccess
+  name: Onboarding Step Access (Admin)
+  identifier: onboardingstep_admin_access
+  model: OnboardingStep
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: core_admin
+- data_type: ModelAccess
+  name: Onboarding Step Access (User)
+  identifier: onboardingstep_user_access
+  model: OnboardingStep
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: core_internal
+- data_type: ModelAccess
+  name: Industry Preset Access (Admin)
+  identifier: industrypreset_admin_access
+  model: IndustryPreset
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: core_admin
+- data_type: ModelAccess
+  name: Industry Preset Access (User)
+  identifier: industrypreset_user_access
+  model: IndustryPreset
   read_perm: true
   write_perm: false
   create_perm: false
@@ -656,6 +994,35 @@
   create_perm: true
   delete_perm: true
   group: core_internal
+# A saved filter belongs to whoever saved it. `shared` is the opt-in that puts one in front
+# of everybody else — so read follows owner-or-shared, while editing and deleting stay with
+# the owner. Without this the grant above lets any user rewrite or delete a colleague's
+# saved views, which is the same shape as every other per-user row here (dashboard
+# preferences, push subscriptions, canned responses) and was the only one missing it.
+- data_type: RecordRule
+  name: 'Saved Filter: Own or Shared'
+  identifier: user_filter_own_rule
+  model: UserFilter
+  groups:
+  - - set
+    - - core_internal
+  rule: Q(user__id__eq=uid) | Q(shared=True)
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+- data_type: RecordRule
+  name: 'Saved Filter: Owner Edits'
+  identifier: user_filter_owner_edit_rule
+  model: UserFilter
+  groups:
+  - - set
+    - - core_internal
+  rule: Q(user__id__eq=uid)
+  read_perm: false
+  write_perm: true
+  create_perm: false
+  delete_perm: true
 - data_type: ModelAccess
   name: Dashboard Preference Access
   identifier: dashboard_preference_internal_access
@@ -670,7 +1037,8 @@
   name: 'Dashboard Preference: Own Records Only'
   model: DashboardPreference
   groups:
-  - core_internal
+  - - set
+    - - core_internal
   rule: Q(user=uid)
   read_perm: true
   write_perm: true
@@ -730,6 +1098,22 @@
   create_perm: true
   delete_perm: true
   group: core_internal
+# Whether someone wants email, in-app or nothing is theirs to set, on their own row. The
+# grant is necessarily broad (everyone manages their own), so the rule is what keeps one
+# user out of another's — including out of muting someone else's notifications for them,
+# which is why it covers CREATE too (a row naming another user is refused at the write).
+- data_type: RecordRule
+  name: 'Notification Preference: Own Only'
+  identifier: notification_preference_own_rule
+  model: NotificationPreference
+  groups:
+  - - set
+    - - core_internal
+  rule: Q(user__id__eq=uid)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
 - data_type: ModelAccess
   name: WebPage Public Read Access
   identifier: web_page_public_access
@@ -936,9 +1320,56 @@
   name: 'Push Subscription: Own Records Only'
   model: PushSubscription
   groups:
-  - core_internal
+  - - set
+    - - core_internal
   rule: Q(user=uid)
   read_perm: true
   write_perm: true
   create_perm: true
   delete_perm: true
+# ── Automations & webhooks (admin-managed) ────────────────────────────────────
+- data_type: ModelAccess
+  name: Automation Admin Access
+  identifier: automation_rule_admin_access
+  model: AutomationRule
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: core_admin
+- data_type: ModelAccess
+  name: Automation Action Admin Access
+  identifier: automation_action_admin_access
+  model: AutomationAction
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: core_admin
+- data_type: ModelAccess
+  name: Automation Log Admin Access
+  identifier: automation_log_admin_access
+  model: AutomationLog
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: true
+  group: core_admin
+- data_type: ModelAccess
+  name: Webhook Admin Access
+  identifier: webhook_admin_access
+  model: Webhook
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: core_admin
+- data_type: ModelAccess
+  name: Webhook Delivery Admin Access
+  identifier: webhook_delivery_admin_access
+  model: WebhookDelivery
+  read_perm: true
+  write_perm: true
+  create_perm: false
+  delete_perm: true
+  group: core_admin

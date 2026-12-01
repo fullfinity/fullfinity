@@ -1,3 +1,70 @@
+# === Every vendor price, across products (Purchase → Vendor Pricelists) ===
+# The product tab shows one product's vendors; this is the other axis — a vendor's whole
+# price list, a product's every quote — editable in place and importable.
+- data_type: UiView
+  name: product_vendor_list_view
+  identifier: product_vendor_list_view
+  type: List
+  model: ProductVendor
+  arch:
+  # Six columns a buyer scans; the rest are one click away in the columns menu.
+  - editable: true
+    content:
+    - type: field
+      name: vendor
+      properties:
+        filter: Q(is_vendor=True)
+        ctx:
+          default_is_vendor: true
+    - type: field
+      name: product
+    - type: field
+      name: product_variant
+      properties:
+        filter: Q(product=product)
+        default_hidden: true
+    - type: field
+      name: vendor_product_code
+      properties:
+        default_hidden: true
+    - type: field
+      name: min_qty
+      properties:
+        suffix_field: false
+        label: Min. Qty
+    - type: field
+      name: vendor_uom
+      properties:
+        default_hidden: true
+    - type: field
+      name: price
+    - type: field
+      name: currency
+      properties:
+        visible_setting: Q(enable_multi_currency=True)
+        default_hidden: true
+    - type: field
+      name: last_purchase_price
+      properties:
+        readonly: true
+    - type: field
+      name: last_purchase_date
+      properties:
+        readonly: true
+        default_hidden: true
+    - type: field
+      name: lead_time
+      properties:
+        label: Lead Time
+    - type: field
+      name: date_start
+      properties:
+        default_hidden: true
+    - type: field
+      name: date_end
+      properties:
+        default_hidden: true
+
 # === ProductVendor inline list view (used inside Product form O2M) ===
 - data_type: UiView
   name: product_vendor_inline_list_view
@@ -15,38 +82,31 @@
     - type: field
       name: vendor
       properties:
-        widget: DataCombo
-        label: Vendor
         filter: Q(is_vendor=True)
+        ctx:
+          default_is_vendor: true
     - type: field
       name: vendor_product_code
-      properties:
-        widget: TextInput
-        label: Vendor Code
     - type: field
       name: min_qty
       properties:
-        widget: NumberInput
+        suffix_field: false
         label: Min. Qty
     - type: field
       name: vendor_uom
-      properties:
-        widget: DataCombo
-        label: Vendor UoM
     - type: field
       name: price
-      properties:
-        widget: Monetary
-        label: Price
     - type: field
       name: currency
       properties:
-        widget: DataCombo
-        label: Currency
+        visible_setting: Q(enable_multi_currency=True)
+    - type: field
+      name: last_purchase_price
+      properties:
+        readonly: true
     - type: field
       name: lead_time
       properties:
-        widget: NumberInput
         label: Lead Time
 
 # === ProductVendor form view (for modal editing from inline list) ===
@@ -61,74 +121,56 @@
     - type: column
       span: 6
       title: Vendor
+      anchor: vendor
       content:
       - type: field
         name: vendor
         properties:
-          widget: DataCombo
-          label: Vendor
           filter: Q(is_vendor=True)
           required: true
+          ctx:
+            default_is_vendor: true
       - type: field
         name: vendor_product_name
-        properties:
-          widget: TextInput
-          label: Vendor Product Name
       - type: field
         name: vendor_product_code
-        properties:
-          widget: TextInput
-          label: Vendor Code
       - type: field
         name: vendor_uom
-        properties:
-          widget: DataCombo
-          label: Vendor UoM
     - type: column
       span: 6
       title: Pricing
+      anchor: pricing
       content:
       - type: field
         name: price
         properties:
-          widget: Monetary
-          label: Price
           required: true
       - type: field
         name: currency
         properties:
-          widget: DataCombo
-          label: Currency
+          visible_setting: Q(enable_multi_currency=True)
       - type: field
         name: min_qty
         properties:
-          widget: NumberInput
-          label: Min. Quantity
+          suffix_field: false
   - type: row
     content:
     - type: column
       span: 6
       title: Delivery
+      anchor: delivery
       content:
       - type: field
         name: lead_time
-        properties:
-          widget: NumberInput
-          label: Lead Time (Days)
     - type: column
       span: 6
       title: Validity
+      anchor: validity
       content:
       - type: field
         name: date_start
-        properties:
-          widget: DatePickerInput
-          label: Start Date
       - type: field
         name: date_end
-        properties:
-          widget: DatePickerInput
-          label: End Date
 
 # === Add "Purchase" tab to Product form ===
 - data_type: UiView
@@ -139,27 +181,70 @@
   inherited_view: product_form_view
   arch:
     operations:
+    # Purchases of this product, across every variant — confirmed orders only. Opens Purchase from a product screen,
+    # so it names Purchase's group: its count is fetched for every reader otherwise.
     - action: add
       target:
-        tab: Details
+        field: currency
+      position: before
+      value:
+        type: linkButton
+        name: purchase_count
+        properties:
+          label: Purchase Orders
+          icon: Truck
+          method: action_view_purchases
+          groups:
+          - purchase_user_group
+          visible: Q(purchase_count__gt=0)
+    - action: add
+      target:
+        field: currency
+      position: before
+      value:
+        type: linkButton
+        name: total_qty_purchased
+        properties:
+          label: Qty Purchased
+          icon: PackagePlus
+          method: action_view_purchases
+          groups:
+          - purchase_user_group
+          visible: Q(purchase_count__gt=0)
+    - action: add
+      target:
+        anchor: details
       position: after
       value:
         type: tab
         title: Purchase
         anchor: purchase
         properties:
+          icon: Truck
           visible: Q(purchase_allowed=True)
         content:
         - type: row
           content:
           - type: column
+            span: 6
+            title: Billing
+            anchor: billing
+            content:
+            - type: field
+              name: bill_policy
+              properties:
+                widget: Radio
+                orientation: vertical
+        - type: row
+          content:
+          - type: column
             span: 12
             title: Vendor Pricelists
+            anchor: vendor_pricelists
             content:
             - type: field
               name: vendor_pricelists
               properties:
-                widget: List
                 editable: true
                 create: true
                 view: product_vendor_inline_list_view
@@ -168,10 +253,10 @@
           - type: column
             span: 12
             title: Purchase Description
+            anchor: purchase_description
             content:
             - type: field
               name: purchase_description
               properties:
-                widget: TextArea
                 nolabel: true
                 minRows: 3

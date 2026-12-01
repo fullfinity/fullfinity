@@ -1,0 +1,459 @@
+# The Website app's Traffic screen and the daily figures behind it.
+- data_type: UiView
+  name: website_traffic_overview_form_view
+  identifier: website_traffic_overview_form_view
+  type: Form
+  model: WebsiteTrafficOverview
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: website
+        properties:
+          placeholder: All Websites
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: period
+  - type: row
+    content:
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: visitors
+        properties:
+          widget: Card
+          icon: Users
+          color: blue
+          format: integer
+          compareField: visitors_before
+          compareLabel: the period before
+          method: action_view_days
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: views
+        properties:
+          widget: Card
+          icon: Eye
+          color: teal
+          format: integer
+          compareField: views_before
+          compareLabel: the period before
+          method: action_view_pages
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: visits
+        properties:
+          widget: Card
+          icon: LogIn
+          color: violet
+          format: integer
+          compareField: visits_before
+          compareLabel: the period before
+          method: action_view_visits
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: pages_per_visit
+        properties:
+          widget: Card
+          icon: Layers
+          color: orange
+          format: number
+          precision: 1
+          compareField: pages_per_visit_before
+          compareLabel: the period before
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: paper
+        title: Visitors and Page Views
+        anchor: website_traffic_trend
+        content:
+        - type: field
+          name: trend
+          properties:
+            widget: AreaChart
+            dataKey: day
+            h: 260
+            nolabel: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: paper
+        title: Channels
+        anchor: website_traffic_channels
+        content:
+        - type: field
+          name: channels
+          properties:
+            widget: BarChart
+            dataKey: channel
+            h: 240
+            nolabel: true
+    - type: column
+      span: 6
+      content:
+      - type: paper
+        title: Devices
+        anchor: website_traffic_devices
+        content:
+        - type: field
+          name: devices
+          properties:
+            widget: BarChart
+            dataKey: device
+            h: 240
+            nolabel: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: paper
+        title: Top Pages
+        anchor: website_traffic_top_pages
+        content:
+        - type: field
+          name: top_pages
+          properties:
+            widget: CompactList
+            method: action_open_page
+            nolabel: true
+            columns:
+            - field: path
+              label: Page
+              flex: 3
+              bold: true
+            - field: views
+              label: Views
+              align: right
+              format: integer
+            - field: visitors
+              label: Visitors
+              align: right
+              format: integer
+              color: blue
+    - type: column
+      span: 6
+      content:
+      - type: paper
+        title: Entry Pages
+        anchor: website_traffic_entry_pages
+        content:
+        - type: field
+          name: entry_pages
+          properties:
+            widget: CompactList
+            method: action_open_entry_page
+            nolabel: true
+            columns:
+            - field: path
+              label: Page
+              flex: 3
+              bold: true
+            - field: entries
+              label: Entries
+              align: right
+              format: integer
+              color: violet
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: paper
+        title: Top Sources
+        anchor: website_traffic_sources
+        content:
+        - type: field
+          name: sources
+          properties:
+            widget: CompactList
+            method: action_open_source
+            nolabel: true
+            columns:
+            - field: source
+              label: Source
+              flex: 2
+              bold: true
+            - field: channel
+              label: Channel
+              flex: 1
+            - field: visits
+              label: Visits
+              align: right
+              format: integer
+              color: violet
+    - type: column
+      span: 6
+      content:
+      - type: paper
+        title: Campaigns
+        anchor: website_traffic_campaigns
+        content:
+        - type: field
+          name: campaigns
+          properties:
+            widget: CompactList
+            method: action_open_campaign
+            nolabel: true
+            columns:
+            - field: campaign
+              label: Campaign
+              flex: 2
+              bold: true
+            - field: source
+              label: Source
+              flex: 1
+            - field: medium
+              label: Medium
+              flex: 1
+            - field: visits
+              label: Visits
+              align: right
+              format: integer
+              color: violet
+
+# ── Daily figures ────────────────────────────────────────────────────────────────────────────
+
+- data_type: UiView
+  name: website_traffic_day_list_view
+  identifier: website_traffic_day_list_view
+  type: List
+  model: WebsiteTrafficDay
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: day
+    - type: field
+      name: website
+    - type: field
+      name: visitors
+    - type: field
+      name: views
+    - type: field
+      name: visits
+
+- data_type: UiView
+  name: website_traffic_day_pivot_view
+  identifier: website_traffic_day_pivot_view
+  type: Pivot
+  model: WebsiteTrafficDay
+  arch:
+  - row_fields:
+    - field: website
+    column_fields:
+    - field: day
+      interval: week
+    measures:
+    - Sum_of_visitors
+    - Sum_of_views
+    - Sum_of_visits
+    heatmap: false
+
+- data_type: UiView
+  name: website_traffic_day_search_view
+  identifier: website_traffic_day_search_view
+  type: Search
+  model: WebsiteTrafficDay
+  arch:
+  - type: group
+    identifier: group_traffic_day_website
+    name: website
+    description: Website
+
+- data_type: UiView
+  name: website_traffic_page_list_view
+  identifier: website_traffic_page_list_view
+  type: List
+  model: WebsiteTrafficPage
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: day
+    - type: field
+      name: path
+      properties:
+        fw: '600'
+    - type: field
+      name: website
+    - type: field
+      name: views
+    - type: field
+      name: visitors
+    - type: field
+      name: entries
+
+- data_type: UiView
+  name: website_traffic_page_pivot_view
+  identifier: website_traffic_page_pivot_view
+  type: Pivot
+  model: WebsiteTrafficPage
+  arch:
+  - row_fields:
+    - field: path
+    column_fields:
+    - field: day
+      interval: week
+    measures:
+    - Sum_of_views
+    - Sum_of_visitors
+    - Sum_of_entries
+    heatmap: false
+
+- data_type: UiView
+  name: website_traffic_page_search_view
+  identifier: website_traffic_page_search_view
+  type: Search
+  model: WebsiteTrafficPage
+  arch:
+  - type: filter
+    identifier: traffic_page_entries
+    description: Where Visits Began
+    filter: Q(entries__gt=0)
+  - type: group
+    identifier: group_traffic_page_path
+    name: path
+    description: Page
+  - type: group
+    identifier: group_traffic_page_website
+    name: website
+    description: Website
+
+- data_type: UiView
+  name: website_traffic_visit_list_view
+  identifier: website_traffic_visit_list_view
+  type: List
+  model: WebsiteTrafficVisit
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: day
+    - type: field
+      name: source
+      properties:
+        fw: '600'
+    - type: field
+      name: channel
+      properties:
+        widget: Badge
+    - type: field
+      name: campaign
+    - type: field
+      name: device
+    - type: field
+      name: website
+    - type: field
+      name: visits
+
+- data_type: UiView
+  name: website_traffic_visit_pivot_view
+  identifier: website_traffic_visit_pivot_view
+  type: Pivot
+  model: WebsiteTrafficVisit
+  arch:
+  - row_fields:
+    - field: channel
+    column_fields:
+    - field: day
+      interval: week
+    measures:
+    - Sum_of_visits
+    heatmap: false
+
+- data_type: UiView
+  name: website_traffic_visit_search_view
+  identifier: website_traffic_visit_search_view
+  type: Search
+  model: WebsiteTrafficVisit
+  arch:
+  - type: filter
+    identifier: traffic_visit_tagged
+    description: From a Campaign
+    filter: ~Q(campaign='')
+  - type: group
+    identifier: group_traffic_visit_channel
+    name: channel
+    description: Channel
+  - type: group
+    identifier: group_traffic_visit_source
+    name: source
+    description: Source
+  - type: group
+    identifier: group_traffic_visit_device
+    name: device
+    description: Device
+  - type: group
+    identifier: group_traffic_visit_website
+    name: website
+    description: Website
+
+# ── Actions ──────────────────────────────────────────────────────────────────────────────────
+
+- data_type: WindowAction
+  name: Overview
+  identifier: website_traffic_overview_action
+  model: WebsiteTrafficOverview
+  help_icon: ChartLine
+  help_message: >-
+    How many people visit your website, what they read, and where they come from. Counted
+    without cookies, so no consent banner is needed; your own staff and search-engine crawlers
+    are left out.
+  modes: Form
+  action_ctx:
+    editable: false
+    pagination: false
+  views:
+  - - set
+    - - website_traffic_overview_form_view
+
+- data_type: WindowAction
+  name: Website Traffic
+  identifier: website_traffic_day_action
+  model: WebsiteTrafficDay
+  search_view: website_traffic_day_search_view
+  modes: List, Pivot
+  views:
+  - - set
+    - - website_traffic_day_list_view
+      - website_traffic_day_pivot_view
+
+- data_type: WindowAction
+  name: Page Traffic
+  identifier: website_traffic_page_action
+  model: WebsiteTrafficPage
+  search_view: website_traffic_page_search_view
+  modes: Pivot, List
+  views:
+  - - set
+    - - website_traffic_page_pivot_view
+      - website_traffic_page_list_view
+
+- data_type: WindowAction
+  name: Traffic Sources
+  identifier: website_traffic_visit_action
+  model: WebsiteTrafficVisit
+  search_view: website_traffic_visit_search_view
+  modes: Pivot, List
+  views:
+  - - set
+    - - website_traffic_visit_pivot_view
+      - website_traffic_visit_list_view

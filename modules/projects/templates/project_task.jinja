@@ -1,0 +1,143 @@
+<!-- Document Header -->
+<div class="d-flex justify-content-between align-items-start mb-4" data-anchor="task_header">
+  <div data-anchor="projects_div" style="flex: 1; padding-right: 12mm;">
+    <h1 class="h1 mb-1">{{ t('Task') }}</h1>
+    <p class="h5 mb-0">{{ name }}</p>
+    {% if project and project.display_name %}
+    <p class="small text-muted mb-0 mt-1">{{ t('Project') }}: {{ project.display_name }}</p>
+    {% endif %}
+  </div>
+  <div data-anchor="projects_div_2" class="text-end">
+    {% if name %}
+    <img data-anchor="projects_img" src="{{ name | barcode('code128') }}" style="height: 14mm; max-width: 60mm; object-fit: contain;" alt="{{ name }}">
+    {% endif %}
+    <table style="margin-left: auto; margin-top: 4px;" data-anchor="task_meta">
+      {% if stage and stage.display_name %}
+      <tr data-anchor="projects_tr">
+        <td class="text-muted pe-3">{{ t('Stage') }}:</td>
+        <td class="fw-semibold text-end">{{ stage.display_name }}</td>
+      </tr>
+      {% endif %}
+      {% if priority %}
+      <tr data-anchor="projects_tr_2">
+        <td class="text-muted pe-3">{{ t('Priority') }}:</td>
+        <td class="fw-semibold text-end">{{ priority }}</td>
+      </tr>
+      {% endif %}
+      {% if deadline %}
+      <tr data-anchor="projects_tr_3">
+        <td class="text-muted pe-3">{{ t('Deadline') }}:</td>
+        <td class="fw-semibold text-end{% if is_overdue %} text-danger{% endif %}">{{ deadline | date }}{% if is_overdue %} ({{ t('Overdue') }}){% endif %}</td>
+      </tr>
+      {% endif %}
+    </table>
+  </div>
+</div>
+
+<!-- Parties: Assignee / Customer / Milestone -->
+<div class="d-flex gap-5 mb-3" data-anchor="task_parties">
+  <div data-anchor="projects_div_3" style="flex: 1;">
+    <h6 class="section-heading">{{ t('Assigned To') }}</h6>
+    {% if assigned_user and assigned_user.display_name %}
+    <p class="fw-semibold mb-1">{{ assigned_user.display_name }}</p>
+    {% if assigned_user.email %}<p class="small text-muted mb-0">{{ assigned_user.email }}</p>{% endif %}
+    {% else %}
+    <p class="small text-muted mb-0">{{ t('Unassigned') }}</p>
+    {% endif %}
+  </div>
+  <div data-anchor="projects_div_4" style="flex: 1;">
+    <h6 class="section-heading">{{ t('Customer') }}</h6>
+    {% if project and project.contact and project.contact.display_name %}
+    <p class="fw-semibold mb-1">{{ project.contact.display_name }}</p>
+    {% if project.contact.email %}<p class="small text-muted mb-0">{{ project.contact.email }}</p>{% endif %}
+    {% else %}
+    <p data-anchor="projects_p" class="small text-muted mb-0">&mdash;</p>
+    {% endif %}
+  </div>
+  <div data-anchor="projects_div_5" style="flex: 1;">
+    <h6 class="section-heading">{{ t('Schedule') }}</h6>
+    {% if project and project.manager and project.manager.display_name %}<dl data-anchor="projects_field" class="field small mb-1"><dt>{{ t('Manager') }}</dt><dd>{{ project.manager.display_name }}</dd></dl>{% endif %}
+    {% if planned_start %}<dl data-anchor="projects_field_2" class="field small mb-0"><dt>{{ t('Start') }}</dt><dd>{{ planned_start | date }}</dd></dl>{% endif %}
+    {% if planned_end %}<dl data-anchor="projects_field_3" class="field small mb-0"><dt>{{ t('End') }}</dt><dd>{{ planned_end | date }}</dd></dl>{% endif %}
+    {% if milestone and milestone.display_name %}<dl data-anchor="projects_field_4" class="field small mb-0"><dt>{{ t('Milestone') }}</dt><dd>{{ milestone.display_name }}</dd></dl>{% endif %}
+  </div>
+</div>
+
+<!-- Description -->
+{% if description %}
+<div class="mb-4" data-anchor="task_description">
+  <h6 class="section-heading">{{ t('Description') }}</h6>
+  <div class="small" style="white-space: pre-wrap;">{{ description }}</div>
+</div>
+{% endif %}
+
+<!-- Effort panel -->
+<div class="d-flex gap-4 mb-4" data-anchor="task_effort">
+  <div data-anchor="projects_div_6" style="flex: 1; background: #f8f9fa; padding: 10px 14px; border-radius: 4px;">
+    <div class="small text-muted">{{ t('Estimated Hours') }}</div>
+    <div class="h4 mb-0">{{ '%.2f' | format(estimated_hours or 0) }}</div>
+  </div>
+  <div data-anchor="projects_div_7" style="flex: 1; background: #f8f9fa; padding: 10px 14px; border-radius: 4px;">
+    <div class="small text-muted">{{ t('Actual Hours') }}</div>
+    <div class="h4 mb-0">{{ (actual_hours or 0) | number(2) }}</div>
+  </div>
+  <div data-anchor="projects_div_8" style="flex: 1; background: #f8f9fa; padding: 10px 14px; border-radius: 4px;">
+    <div class="small text-muted">{{ t('Remaining') }}</div>
+    <div class="h4 mb-0">{{ ((estimated_hours or 0) - (actual_hours or 0)) | number(2) }}</div>
+  </div>
+  <div data-anchor="projects_div_9" style="flex: 1; background: #f8f9fa; padding: 10px 14px; border-radius: 4px;">
+    <div class="small text-muted">{{ t('Progress') }}</div>
+    <div class="h4 mb-0">{{ '%.0f' | format(progress or 0) }}%</div>
+  </div>
+</div>
+
+<!-- Timesheet / effort log -->
+<h6 class="section-heading" data-anchor="task_timesheet_heading">{{ t('Logged Time') }}</h6>
+<table class="table table-striped" data-anchor="task_timesheet_table">
+  <thead data-anchor="projects_thead">
+    <tr data-anchor="task_timesheet_head">
+      <th style="width: 5%;" data-anchor="task_col_seq">#</th>
+      <th style="width: 18%;" data-anchor="task_col_date">{{ t('Date') }}</th>
+      <th style="width: 27%;" data-anchor="task_col_user">{{ t('User') }}</th>
+      <th data-anchor="task_col_work">{{ t('Work Description') }}</th>
+      <th class="text-end" style="width: 15%;" data-anchor="task_col_hours">{{ t('Hours') }}</th>
+    </tr>
+  </thead>
+  <tbody data-anchor="task_timesheet_body">
+    {% if timesheets %}
+    {% for line in timesheets %}
+    <tr data-anchor="projects_tr_4">
+      <td class="text-center">{{ loop.index }}</td>
+      <td>{{ line.date | date }}</td>
+      <td>{% if line.user and line.user.display_name %}{{ line.user.display_name }}{% else %}&mdash;{% endif %}</td>
+      <td>{% if line.description %}{{ line.description }}{% else %}<span data-anchor="projects_span" class="text-muted">&mdash;</span>{% endif %}</td>
+      <td class="text-end">{{ '%.2f' | format(line.hours or 0) }}</td>
+    </tr>
+    {% endfor %}
+    <tr data-anchor="task_timesheet_total">
+      <td colspan="4" class="text-end fw-bold pt-2" style="border-top: 2px solid #dee2e6;" data-anchor="task_total_label">{{ t('Total') }}</td>
+      <td class="text-end fw-bold pt-2" style="border-top: 2px solid #dee2e6;" data-anchor="task_total_hours">{{ (actual_hours or 0) | number(2) }}</td>
+    </tr>
+    {% else %}
+    <tr data-anchor="projects_tr_5"><td colspan="5" class="text-center text-muted p-4">{{ t('No time logged') }}</td></tr>
+    {% endif %}
+  </tbody>
+</table>
+
+<!-- Sign-off -->
+<div class="mt-5 pt-3" data-anchor="task_signoff">
+  <div data-anchor="projects_div_10" class="d-flex gap-5">
+    <div data-anchor="projects_div_11" style="flex: 1;">
+      <p class="small text-muted mb-4">{{ t('Completed by') }}</p>
+      <div data-anchor="projects_div_12" class="border-top pt-1"><span class="small text-muted">{{ t('Name & Signature') }}</span></div>
+    </div>
+    <div data-anchor="projects_div_13" style="flex: 1;">
+      <p class="small text-muted mb-4">{{ t('Approved by (Customer)') }}</p>
+      <div data-anchor="projects_div_14" class="border-top pt-1"><span class="small text-muted">{{ t('Name & Signature') }}</span></div>
+    </div>
+    <div data-anchor="projects_div_15" style="flex: 1;">
+      <p class="small text-muted mb-4">{{ t('Date') }}</p>
+      <div data-anchor="projects_div_16" class="border-top pt-1"><span data-anchor="projects_span_2" class="small text-muted">&nbsp;</span></div>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,51 @@
+# Getting Started onboarding for Purchase — the procure-to-pay journey: add a vendor, ask
+# for a quote, confirm the order, then record the bill. RFQ and PO are the same model, so
+# the two steps use the state field to stay independent. Nothing here ships seeded; each
+# step self-ticks off real records.
+- data_type: OnboardingStep
+  identifier: onboarding_purchase_first_vendor
+  apply_once: true
+  title: Add a vendor
+  description: Set up a supplier you buy from so you can raise orders against them.
+  icon: Truck
+  app: purchase_menu
+  action: vendors_action
+  sequence: 10
+  check_model: Contact
+  check_filter: Q(is_vendor=True)
+
+- data_type: OnboardingStep
+  identifier: onboarding_purchase_first_rfq
+  apply_once: true
+  title: Send a request for quotation
+  description: Ask a vendor for prices before you commit to buying.
+  icon: FileText
+  app: purchase_menu
+  action: purchase_rfq_action
+  sequence: 20
+  check_model: PurchaseOrder
+  check_filter: Q(state__in=['RFQ','Sent'])
+
+- data_type: OnboardingStep
+  identifier: onboarding_purchase_confirm_order
+  apply_once: true
+  title: Confirm a purchase order
+  description: Turn a quotation into a committed order to bring stock or services in.
+  icon: ShoppingBag
+  app: purchase_menu
+  action: purchase_order_action
+  sequence: 30
+  check_model: PurchaseOrder
+  check_filter: Q(state__in=['Purchase Order','Done'])
+
+- data_type: OnboardingStep
+  identifier: onboarding_purchase_first_bill
+  apply_once: true
+  title: Record a vendor bill
+  description: Log the supplier's invoice so what you owe is tracked and ready to pay.
+  icon: ReceiptText
+  app: purchase_menu
+  action: financial_document_vendor_bill_action
+  sequence: 40
+  check_model: FinancialDocument
+  check_filter: Q(type='Vendor Bill')

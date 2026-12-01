@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ document_lang }}" dir="{{ document_dir }}">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -18,46 +18,32 @@
         margin-bottom: {{ paper_format.margin_bottom if paper_format else 20 }}mm;
         margin-left: {{ paper_format.margin_left if paper_format else 15 }}mm;
         margin-right: {{ paper_format.margin_right if paper_format else 15 }}mm;
+        {# Physical page corner: the single footer line sits at the reading start, which is
+           the right corner in an RTL document. #}
+        @bottom-{{ 'right' if document_dir == 'rtl' else 'left' }} {
+          content: element(pageFooter);
+          vertical-align: bottom;
+          padding-bottom: 8mm;
+        }
       }
 
-      /* === Fixed Footer (appears on every page) === */
+      /* === Page Footer (runs in the bottom page margin on every page) ===
+         Split into two running elements so the content spans the full page
+         width (company info bottom-left, page number bottom-right). A single
+         centered margin box would shrink-wrap and bunch the text together. */
+      /* This layout's OWN footer: a single START-aligned SERIF line (the serif identity carries
+         into the footer), unlike the split or centered footers of the other layouts. */
       .page-footer {
-        position: fixed;
-        bottom: -{{ ((paper_format.margin_bottom + (paper_format.footer_height or 12)) / 2) | round | int if paper_format else 16 }}mm;
-        left: 0;
-        right: 0;
-        height: {{ paper_format.footer_height if paper_format else 12 }}mm;
-        font-size: 8pt;
-        font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+        position: running(pageFooter);
+        font-size: var(--rt-text-sm);
         color: #495057;
-        border-top: 1px solid #495057;
-        padding-top: 2mm;
       }
+      .page-footer strong { color: #212529; }
+      .page-footer .page-number::after { content: {{ page_counter() }}; }
 
-      .page-footer table {
-        width: 100%;
-        border-collapse: collapse;
-      }
-
-      .page-footer td {
-        padding: 0;
-        vertical-align: top;
-      }
-
-      .page-footer-left {
-        text-align: left;
-      }
-
-      .page-footer-left strong {
-        color: #212529;
-      }
-
-      .page-footer-right {
-        text-align: right;
-      }
-
-      .page-footer .page-number::after {
-        content: counter(page) " of " counter(pages);
+      /* Divider above the footer; appearance shared in report.css (.page-footer-rule). */
+      .page-footer-rule {
+        bottom: {{ (15 - (paper_format.margin_bottom if paper_format else 20)) | round | int }}mm;
       }
 
       /* === Base === */
@@ -66,15 +52,31 @@
 
       body {
         font-family: {{ company.font_family or "'Libre Baskerville', Georgia, serif" }};
-        font-size: 9pt;
         line-height: 1.6;
         color: #212529;
       }
 
       /* === Typography - Traditional serif === */
       h1, .h1 { font-family: {{ company.font_family or "'Libre Baskerville', Georgia, serif" }}; }
-      h6, .h6 { color: #6c757d; text-transform: uppercase; letter-spacing: 1px; font-family: -apple-system, BlinkMacSystemFont, sans-serif; font-weight: 400; font-size: 8pt; }
+      /* Size comes from the --rt-text-* ladder in report.css. A layout's job is the
+         CHARACTER of the type — face, case, colour, rules, spacing — never its size:
+         when each layout set its own, the same document printed 9pt or 10pt body with
+         a title welded to 17pt either way, so `.h1` was 1.70x body here and 1.89x there. */
+      h6, .h6 { color: #6c757d; text-transform: uppercase; letter-spacing: 1px; font-family: -apple-system, BlinkMacSystemFont, sans-serif; font-weight: 400; }
       .small, small { font-family: -apple-system, BlinkMacSystemFont, sans-serif; }
+
+      /* Classic's OWN take on the section-heading role: title-case serif (not the default caps).
+         It reads as a heading through FACE and WEIGHT, not size — at 11pt against a 9pt body it
+         was 37% larger than the same eyebrow in the other four layouts, on the role that appears
+         124 times across the documents. */
+      .section-heading {
+        text-transform: none;
+        font-family: {{ company.font_family or "'Libre Baskerville', Georgia, serif" }};
+        color: #495057;
+        letter-spacing: 0;
+        font-size: var(--rt-text-md);
+        font-weight: 700;
+      }
 
       /* === Table Styling - Classic with dark borders === */
       .table { font-family: -apple-system, BlinkMacSystemFont, sans-serif; }
@@ -82,7 +84,7 @@
       .table thead th {
         background: #f8f9fa;
         color: #495057;
-        font-size: 8pt;
+        font-size: var(--rt-text-sm);
         font-weight: 600;
         text-transform: uppercase;
         letter-spacing: 0.5px;
@@ -97,32 +99,33 @@
       .report-header {
         padding: 0 0 10px 0;
         margin-bottom: 16px;
-        border-bottom: 2px solid #495057;
+        border-bottom: 2px solid var(--brand-color, #495057); /* brand-tinted header rule */
       }
-      .header-row { display: flex; align-items: flex-start; gap: 16px; }
-      .header-logo img { height: 40px; width: auto; max-width: 150px; }
-      .header-info { flex: 1; }
+      /* A traditional STACKED letterhead: a small logo on top, the company identity beneath it,
+         aligned to the reading start (no logo-beside-name row). */
+      .header-logo img { height: 30px; width: auto; max-width: 150px; display: block; margin-bottom: 10px; }
       .header-company-name {
         font-family: {{ company.font_family or "'Libre Baskerville', Georgia, serif" }};
-        font-size: 18pt;
+        font-size: var(--rt-text-xl);
         font-weight: 700;
         color: #212529;
         margin: 0 0 4px 0;
         letter-spacing: -0.01em;
       }
       .header-company-address {
-        font-size: 9pt;
+        font-size: var(--rt-text-sm);
         color: #495057;
         margin: 0 0 2px 0;
         font-family: -apple-system, BlinkMacSystemFont, sans-serif;
       }
       .header-company-contact {
-        font-size: 9pt;
+        font-size: var(--rt-text-sm);
         color: #6c757d;
         margin: 0;
         font-family: -apple-system, BlinkMacSystemFont, sans-serif;
       }
       .header-company-contact span { margin-right: 12px; }
+      [dir="rtl"] .header-company-contact span { margin-right: 0; margin-left: 12px; }
 
       /* === Main Content === */
       main { flex: 1; }
@@ -135,48 +138,47 @@
     </style>
   </head>
   <body>
-    <header class="report-header">
-      <div class="header-row">
-        <div class="header-logo">
-          {% if company_image %}
-          <img src="{{ company_image }}" alt="{{ company.name }}" />
-          {% endif %}
-        </div>
-        <div class="header-info">
-          <div class="header-company-name">{{ company.name }}</div>
-          {% set addr = [] %}
-          {% if company.street %}{% set _ = addr.append(company.street) %}{% endif %}
-          {% if company.city %}{% set _ = addr.append(company.city) %}{% endif %}
-          {% if company.zip %}{% set _ = addr.append(company.zip) %}{% endif %}
-          {% if addr %}
-          <p class="header-company-address">{{ addr | join(', ') }}</p>
-          {% endif %}
-          <p class="header-company-contact">
-            {% if company.phone %}<span>Tel: {{ company.phone }}</span>{% endif %}
-            {% if company.email %}<span>{{ company.email }}</span>{% endif %}
-            {% if company.website %}<span>{{ company.website }}</span>{% endif %}
-          </p>
-        </div>
-      </div>
-    </header>
+    <!-- Footer runs in the page margin; declared first so it registers from page 1. -->
+    <div class="page-footer-rule"></div>
+    <div class="page-footer"><strong>{{ company.name }}</strong>{% if company.tax_number %} &mdash; {{ t('Tax ID:') }} {{ company.tax_number }}{% endif %} &mdash; {{ t('Page') }} <span class="page-number"></span></div>
 
-    <main>
-      {% block content %}{% endblock %}
-    </main>
-
-    <div class="page-footer">
-      <table>
+    <!-- The letterhead lives in the frame's thead so it REPEATS on every page at its
+         own natural height (see .page-frame in report.css). As a plain block it was
+         laid out once and page 2 of any multi-page document had no letterhead. -->
+    <table class="page-frame">
+      <thead>
         <tr>
-          <td class="page-footer-left">
-            <strong>{{ company.name }}</strong>
-            {% if company.tax_number %} &bull; Tax ID: {{ company.tax_number }}{% endif %}
-          </td>
-          <td class="page-footer-right">
-            {% if company.website %}{{ company.website }} &bull; {% endif %}
-            <span class="page-number"></span>
+          <td>
+          <header class="report-header">
+            {% if company_image %}
+            <div class="header-logo"><img src="{{ company_image }}" alt="{{ company.name }}" /></div>
+            {% endif %}
+            <div class="header-company-name">{{ company.name }}</div>
+            {% set addr = [] %}
+            {% if company.street %}{% set _ = addr.append(company.street) %}{% endif %}
+            {% if company.city %}{% set _ = addr.append(company.city) %}{% endif %}
+            {% if company.zip %}{% set _ = addr.append(company.zip) %}{% endif %}
+            {% if addr %}
+            <p class="header-company-address">{{ addr | join(', ') }}</p>
+            {% endif %}
+            <p class="header-company-contact">
+              {% if company.phone %}<span>{{ t('Tel:') }} {{ company.phone }}</span>{% endif %}
+              {% if company.email %}<span>{{ company.email }}</span>{% endif %}
+              {% if company.website %}<span>{{ company.website }}</span>{% endif %}
+            </p>
+          </header>
           </td>
         </tr>
-      </table>
-    </div>
+      </thead>
+      <tbody>
+        <tr>
+          <td>
+          <main>
+            {% block content %}{% endblock %}
+          </main>
+          </td>
+        </tr>
+      </tbody>
+    </table>
   </body>
 </html>

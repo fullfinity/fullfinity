@@ -1,0 +1,285 @@
+- data_type: UiView
+  name: board_list_view
+  identifier: board_list_view
+  type: List
+  model: Board
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+    - type: field
+      name: owner
+    - type: field
+      name: visibility
+      properties:
+        widget: Badge
+        colors:
+          Private: gray
+          Team: blue
+    - type: field
+      name: card_count
+      properties:
+        widget: Text
+    - type: field
+      name: company
+
+- data_type: UiView
+  name: board_kanban_view
+  identifier: board_kanban_view
+  type: Kanban
+  model: Board
+  # Ungrouped grid — this is the shelf of boards, not a board. Clicking one opens its
+  # own board screen (see Board.action_open_board).
+  arch:
+  # The card's ⋮ menu. At the arch ROOT, as a sibling of the container — a button nested in
+  # the card's content is never found (the menu is built by filtering the arch's top-level
+  # nodes by type, exactly as the action bar is).
+  #
+  # Clicking the card opens the BOARD, so the settings need a door of their own — and so
+  # does deleting, which otherwise has nowhere to be at all.
+  - type: inlineButton
+    anchor: edit_board
+    properties:
+      icon: Settings
+      method: action_edit_board
+  - type: inlineButton
+    anchor: delete_board
+    properties:
+      icon: Trash2
+      color: red
+      method: action_delete_board
+      confirm: This deletes the board and every card on it. This cannot be undone.
+  - open: action_open_board
+    type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      # The title alone on the top line: the card's ⋮ menu is absolutely positioned in that
+      # corner, so anything sharing the row lands underneath it.
+      - type: field
+        name: name
+        properties:
+          widget: Text
+          size: sm
+          fw: '600'
+      - type: field
+        name: description
+        properties:
+          widget: Text
+          size: xs
+          c: dimmed
+          lineClamp: 2
+      - type: group
+        properties:
+          justify: space-between
+          wrap: false
+        content:
+        - type: group
+          properties:
+            gap: 8
+          content:
+          - type: field
+            name: card_count
+            properties:
+              widget: Text
+              size: xs
+              c: dimmed
+              countLabel: {one: '{count} card', other: '{count} cards'}
+          # Down here with the other facts about the board, out of the menu's corner.
+          - type: field
+            name: visibility
+            properties:
+              widget: Badge
+              size: xs
+              colors:
+                Private: gray
+                Team: blue
+        - type: field
+          name: owner
+          properties:
+            widget: Avatar
+            size: 1.5rem
+            radius: xl
+    # The shell's own New button routes through this — a name and who can see it — rather
+    # than the settings form. Everything else about a board has a sensible answer already.
+    - type: QuickCreate
+      ctx:
+        form_identifier: board_quick_create_form_view
+
+- data_type: UiView
+  name: board_form_view
+  identifier: board_form_view
+  type: Form
+  model: Board
+  arch:
+  # The board screen itself is one click from here, and the count is the honest label for
+  # it. Stays inside its own app, so it declares no groups.
+  - type: linkButton
+    name: card_count
+    properties:
+      label: Open Board
+      icon: SquareKanban
+      method: action_open_board
+  # Identity and settings live in the right-hand rail so the canvas stays on the thing this
+  # form is actually for — the board's columns. A settings form whose main area is a column
+  # of pickers has nothing to look at. Narrow rail, so fields stack in one column.
+  - type: propertiesPanel
+    content:
+    - type: field
+      name: name
+      properties:
+        size: lg
+        placeholder: Board Name
+        nolabel: true
+    - type: field
+      name: owner
+    - type: field
+      name: visibility
+      properties:
+        widget: Radio
+    - type: field
+      name: company
+    - type: field
+      name: members
+      properties:
+        hint: Members can open a private board and work its cards.
+    - type: field
+      name: color
+      properties:
+        widget: ColorInput
+  - type: tabs
+    content:
+    - type: tab
+      title: Columns
+      anchor: columns
+      properties:
+        icon: Columns3
+      content:
+      - type: field
+        name: columns
+        properties:
+          view: board_column_list_view
+          editable: inline
+          nolabel: true
+    - type: tab
+      title: Labels
+      anchor: labels
+      properties:
+        icon: Tags
+        visible_setting: Q(boards_use_labels=True)
+      content:
+      - type: field
+        name: labels
+        properties:
+          view: board_label_list_view
+          editable: inline
+          nolabel: true
+    - type: tab
+      title: Description
+      anchor: description
+      properties:
+        icon: FileText
+      content:
+      - type: field
+        name: description
+        properties:
+          widget: RichTextEditor
+          nolabel: true
+
+- data_type: UiView
+  name: board_search_view
+  identifier: board_search_view
+  type: Search
+  model: Board
+  arch:
+  - type: filter
+    identifier: my_boards
+    description: My Boards
+    filter: (Q(owner__id=uid) | Q(members__id=uid))
+  - type: filter
+    identifier: team_boards
+    description: Team Boards
+    filter: (Q(visibility='Team'))
+  - type: group
+    identifier: group_owner
+    name: owner
+    description: Owner
+  - type: group
+    identifier: group_visibility
+    name: visibility
+    description: Visibility
+
+- data_type: UiView
+  name: board_column_list_view
+  identifier: board_column_list_view
+  type: List
+  model: BoardColumn
+  # Columns are reordered on the BOARD, by dragging their headers — this list is for the
+  # settings the header cannot express (which column completes a card, its limit).
+  arch:
+  - content:
+    - type: field
+      name: name
+    - type: field
+      name: is_done
+    - type: field
+      name: fold
+    - type: field
+      name: wip_limit
+      properties:
+        visible_setting: Q(boards_use_card_limits=True)
+    - type: field
+      name: card_count
+      properties:
+        widget: Text
+
+- data_type: UiView
+  name: board_label_list_view
+  identifier: board_label_list_view
+  type: List
+  model: BoardLabel
+  arch:
+  - reorderable: sequence
+    content:
+    - type: field
+      name: name
+    - type: field
+      name: color
+      properties:
+        widget: ColorInput
+        swatches: true
+        hint: Palette position. Easier picked from the label chip on a card, which shows the swatches.
+
+# Small on purpose — a name and who can see it. The columns come with the board (see
+# Board.action_open_board), and everything else lives on the settings form.
+- data_type: UiView
+  name: board_quick_create_form_view
+  identifier: board_quick_create_form_view
+  # Not the model's default form — the short create form, not the board's settings. Lowest priority wins.
+  priority: 10
+  type: Form
+  model: Board
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: name
+        properties:
+          size: lg
+          placeholder: What is this board for?
+          nolabel: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: visibility
+        properties:
+          widget: Radio

@@ -1,0 +1,247 @@
+# Events security — two staff tiers (User plans events & manages registrations;
+# Manager has full control incl. deletes) plus portal-attendee access (read own
+# registrations). Public event browsing does NOT rely on these ACLs: the public
+# controller loads under elevate(). Multi-company READ isolation on Event and
+# Registration is automatic (stored `company` field); child records (tickets,
+# tracks, speakers, rooms) inherit scope through their CASCADE parent.
+
+# ------------------------------------------------------------------ Groups
+- data_type: Group
+  name: User
+  identifier: events_user_group
+  description: "Plans events (tickets, agenda, speakers, rooms) and manages registrations and check-in; cannot delete events or registrations."
+  category: Events
+  implied_groups:
+  - - link
+    - core_internal
+
+- data_type: Group
+  name: Manager
+  identifier: events_manager_group
+  description: "Everything an Events User can do, plus deleting events and registrations and editing Events settings and reference data."
+  category: Events
+  implied_groups:
+  - - link
+    - events_user_group
+
+- data_type: Group
+  identifier: core_admin
+  description: "Full system administrator: configures all settings, reference data, mail, sequences, modules, views, security and multi-company."
+  implied_groups:
+  - - link
+    - events_manager_group
+
+# ================================================================== Event
+- data_type: ModelAccess
+  name: Event Access (User)
+  identifier: events_event_access_user
+  model: Event
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: events_user_group
+- data_type: ModelAccess
+  name: Event Access (Manager)
+  identifier: events_event_access_manager
+  model: Event
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: events_manager_group
+
+# ================================================================== EventTicket
+- data_type: ModelAccess
+  name: Event Ticket Access (User)
+  identifier: events_ticket_access_user
+  model: EventTicket
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: events_user_group
+- data_type: ModelAccess
+  name: Event Ticket Access (Portal)
+  identifier: events_ticket_access_portal
+  model: EventTicket
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: core_portal
+
+# ================================================================== Registration
+- data_type: ModelAccess
+  name: Registration Access (User)
+  identifier: events_registration_access_user
+  model: Registration
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: events_user_group
+- data_type: ModelAccess
+  name: Registration Access (Manager)
+  identifier: events_registration_access_manager
+  model: Registration
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: events_manager_group
+- data_type: ModelAccess
+  name: Registration Access (Portal)
+  identifier: events_registration_access_portal
+  model: Registration
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: core_portal
+# A portal attendee sees only their own registrations (scoped to their contact).
+- data_type: RecordRule
+  name: Registration — own only (Portal)
+  identifier: events_registration_rule_portal
+  model: Registration
+  groups:
+  - - link
+    - core_portal
+  rule: Q(attendee__user__id__eq=uid)
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+
+# ================================================================== EventTrack
+- data_type: ModelAccess
+  name: Event Track Access (User)
+  identifier: events_track_access_user
+  model: EventTrack
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: events_user_group
+- data_type: ModelAccess
+  name: Event Track Access (Portal)
+  identifier: events_track_access_portal
+  model: EventTrack
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: core_portal
+
+# ================================================================== EventTrackSpeaker (through)
+
+# ================================================================== EventSpeaker
+- data_type: ModelAccess
+  name: Event Speaker Access (User)
+  identifier: events_speaker_access_user
+  model: EventSpeaker
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: events_user_group
+- data_type: ModelAccess
+  name: Event Speaker Access (Portal)
+  identifier: events_speaker_access_portal
+  model: EventSpeaker
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: core_portal
+
+# ================================================================== EventRoom
+- data_type: ModelAccess
+  name: Event Room Access (User)
+  identifier: events_room_access_user
+  model: EventRoom
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: events_user_group
+- data_type: ModelAccess
+  name: Event Room Access (Portal)
+  identifier: events_room_access_portal
+  model: EventRoom
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: core_portal
+
+# ================================================================== EventTag
+- data_type: ModelAccess
+  name: Event Tag Access (User)
+  identifier: events_tag_access_user
+  model: EventTag
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: events_user_group
+- data_type: ModelAccess
+  name: Event Tag Access (Portal)
+  identifier: events_tag_access_portal
+  model: EventTag
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: core_portal
+
+# ================================================================== EventEventTag (through)
+
+# ================================================================== EventType (reference)
+- data_type: ModelAccess
+  name: Event Type Access (User)
+  identifier: events_type_access_user
+  model: EventType
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: events_user_group
+- data_type: ModelAccess
+  name: Event Type Access (Manager)
+  identifier: events_type_access_manager
+  model: EventType
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: events_manager_group
+
+# ================================================================== EventStage (reference)
+- data_type: ModelAccess
+  name: Track Stage Access (User)
+  identifier: events_stage_access_user
+  model: EventStage
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: events_user_group
+- data_type: ModelAccess
+  name: Track Stage Access (Manager)
+  identifier: events_stage_access_manager
+  model: EventStage
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: events_manager_group
+- data_type: ModelAccess
+  name: EventOverview Access (events_user_group)
+  identifier: event_overview_read_access
+  model: EventOverview
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: events_user_group

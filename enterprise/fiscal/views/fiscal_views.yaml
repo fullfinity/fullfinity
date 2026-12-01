@@ -1,0 +1,246 @@
+# ---------------- Fiscal Series ----------------
+- data_type: UiView
+  name: pos_fiscal_series_list_view
+  identifier: pos_fiscal_series_list_view
+  type: List
+  model: FiscalSeries
+  arch:
+  - content:
+    - type: field
+      name: name
+    - type: field
+      name: code
+    - type: field
+      name: document_type
+      properties:
+        widget: Badge
+    - type: field
+      name: company
+    - type: field
+      name: active
+
+- data_type: UiView
+  name: pos_fiscal_series_form_view
+  identifier: pos_fiscal_series_form_view
+  type: Form
+  model: FiscalSeries
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: name
+        properties:
+          size: lg
+          placeholder: Receipts 2026
+          required: true
+      - type: field
+        name: code
+        properties:
+          placeholder: FT 2026
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Scope
+      anchor: scope
+      content:
+      - type: field
+        name: document_type
+        properties:
+          widget: Radio
+      - type: field
+        name: company
+    - type: column
+      span: 6
+      title: Numbering
+      anchor: numbering
+      content:
+      - type: field
+        name: validation_code
+        properties:
+          placeholder: issued by the tax authority
+
+# ---------------- Fiscal Record (evidence — read only) ----------------
+- data_type: UiView
+  name: pos_fiscal_record_list_view
+  identifier: pos_fiscal_record_list_view
+  type: List
+  model: FiscalRecord
+  arch:
+  - content:
+    - type: field
+      name: document_number
+    - type: field
+      name: series
+    - type: field
+      name: issued_at
+    - type: field
+      name: gross_total
+    - type: field
+      name: regime
+      properties:
+        widget: Badge
+
+- data_type: UiView
+  name: pos_fiscal_record_form_view
+  identifier: pos_fiscal_record_form_view
+  type: Form
+  model: FiscalRecord
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Document
+      anchor: document
+      content:
+      - type: field
+        name: document_number
+        properties:
+          readonly: true
+      - type: field
+        name: series
+        properties:
+          readonly: true
+      - type: field
+        name: sequence_number
+        properties:
+          readonly: true
+      - type: field
+        name: issued_at
+        properties:
+          readonly: true
+    - type: column
+      span: 6
+      title: Chain
+      anchor: chain
+      content:
+      - type: field
+        name: regime
+        properties:
+          readonly: true
+      - type: field
+        name: previous_digest
+        properties:
+          readonly: true
+      - type: field
+        name: digest
+        properties:
+          readonly: true
+  - type: row
+    content:
+    - type: column
+      span: 12
+      title: Evidence
+      anchor: evidence
+      content:
+      - type: field
+        name: canonical
+        properties:
+          readonly: true
+          hint: Exactly what was hashed, kept so an audit can re-derive the digest rather than trust it.
+      - type: field
+        name: signature
+        properties:
+          readonly: true
+
+# ---------------- Fiscal Event ----------------
+- data_type: UiView
+  name: pos_fiscal_event_list_view
+  identifier: pos_fiscal_event_list_view
+  type: List
+  model: FiscalEvent
+  arch:
+  - content:
+    - type: field
+      name: occurred_at
+    - type: field
+      name: kind
+      properties:
+        widget: Badge
+    - type: field
+      name: detail
+    - type: field
+      name: actor
+
+- data_type: UiView
+  name: Fiscal Series Search View
+  identifier: pos_fiscal_series_search_view
+  type: Search
+  model: FiscalSeries
+  arch:
+  - type: browsepanel
+    name: document_type
+    description: Document Type
+  - type: group
+    identifier: pos_fiscal_series_group_document_type
+    name: document_type
+    description: Document Type
+  - type: group
+    identifier: pos_fiscal_series_group_company
+    name: company
+    description: Company
+
+- data_type: UiView
+  name: Fiscal Record Search View
+  identifier: pos_fiscal_record_search_view
+  type: Search
+  model: FiscalRecord
+  arch:
+  - type: filter
+    identifier: pos_fiscal_record_today
+    description: Issued Today
+    filter: (Q(issued_at__gte=D('today')))
+  - type: filter
+    identifier: pos_fiscal_record_this_month
+    description: Issued This Month
+    filter: (Q(issued_at__gte=D('start_of_month', 0)) & Q(issued_at__lt=D('start_of_month', 1)))
+  - type: browsepanel
+    name: series
+    description: Series
+  - type: group
+    identifier: pos_fiscal_record_group_series
+    name: series
+    description: Series
+  - type: group
+    identifier: pos_fiscal_record_group_issued_at
+    name: issued_at
+    description: Issued At
+    interval: day
+  - type: group
+    identifier: pos_fiscal_record_group_regime
+    name: regime
+    description: Regime
+
+- data_type: UiView
+  name: Fiscal Event Search View
+  identifier: pos_fiscal_event_search_view
+  type: Search
+  model: FiscalEvent
+  arch:
+  - type: filter
+    identifier: pos_fiscal_event_today
+    description: Today
+    filter: (Q(occurred_at__gte=D('today')))
+  - type: browsepanel
+    name: kind
+    description: Event
+  - type: browsepanel
+    name: actor
+    description: User
+  - type: group
+    identifier: pos_fiscal_event_group_kind
+    name: kind
+    description: Event
+  - type: group
+    identifier: pos_fiscal_event_group_actor
+    name: actor
+    description: User
+  - type: group
+    identifier: pos_fiscal_event_group_occurred_at
+    name: occurred_at
+    description: Occurred At
+    interval: day

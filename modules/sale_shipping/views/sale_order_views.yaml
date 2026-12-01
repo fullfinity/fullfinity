@@ -1,0 +1,32 @@
+- data_type: UiView
+  name: Sale Order Form (Shipping)
+  identifier: sale_order_form_view_shipping_ext
+  type: Form
+  model: SaleOrder
+  inherited_view: sale_order_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        linkButton: invoices_count
+      position: before
+      value:
+        type: actionButton
+        anchor: action_add_shipping
+        properties:
+          icon: Truck
+          method: action_add_shipping
+          visible: Q(state__in=['Quote', 'Sent', 'Confirmed'])
+    # Scoped by the Shipping column's anchor — see the same hook in sale_inventory. A bare
+    # {field: incoterm} would follow incoterm into whatever section it was moved to, silently.
+    - action: add
+      target:
+        anchor: shipping
+        field: incoterm
+      position: before
+      value:
+        type: field
+        name: shipping_method
+        properties:
+          readonly: true
+          hint: Set via the Add Shipping action

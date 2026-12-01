@@ -1,0 +1,107 @@
+- data_type: UiView
+  name: Change Costing Method
+  identifier: costing_method_wizard_view
+  type: Wizard
+  model: CostingMethodWizard
+  arch:
+  - type: field
+    name: category
+    properties: {visible: false}
+  - type: field
+    name: currency
+    properties: {visible: false}
+  - type: text
+    properties:
+      text: >-
+        Changing the costing method re-values the stock already on hand: each product's
+        cost layers are closed at their current value and reopened at the new method's
+        cost. Moving between FIFO and Average preserves value. Moving to or from Standard
+        does not, and posts the difference to your books.
+      size: sm
+      c: dimmed
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: current_method
+        properties: {widget: Text, readonly: true}
+      - type: field
+        name: new_method
+        properties:
+          widget: Radio
+      - type: field
+        name: effective_date
+    - type: column
+      span: 6
+      title: Impact
+      anchor: costing_impact
+      content:
+      - type: field
+        name: company
+        properties: {readonly: true}
+      - type: field
+        name: affected_variants
+        properties: {readonly: true}
+      - type: field
+        name: value_before
+        properties:
+          readonly: true
+          visible: Q(mixed_currencies=False)
+      - type: field
+        name: value_after
+        properties:
+          readonly: true
+          visible: Q(mixed_currencies=False)
+      - type: field
+        name: revaluation
+        properties:
+          readonly: true
+          visible: Q(mixed_currencies=False)
+      - type: field
+        name: companies
+        properties:
+          readonly: true
+          # Only worth a line once more than one company is involved — otherwise it says
+          # "1" beside totals that are obviously that one company's.
+          visible: Q(companies__gt=1)
+  # No single total exists across companies keeping different books, and inventory converts
+  # nothing. Say so instead of showing a sum of two currencies.
+  - type: alert
+    properties:
+      color: blue
+      variant: light
+      icon: Info
+      visible: Q(mixed_currencies=True)
+      text: >-
+        The companies holding this stock do not share a currency, so there is no single
+        total to show. Each company's revaluation is reported when you apply.
+  - type: field
+    name: mixed_currencies
+    properties: {visible: false}
+  # Standard costing carries stock at the cost set on the product. Saying so here, before
+  # Apply refuses, is the difference between a wizard that explains itself and one that
+  # rejects you after you have made your choice.
+  - type: alert
+    properties:
+      color: red
+      variant: light
+      icon: AlertTriangle
+      visible: Q(new_method='Standard') & Q(missing_standard_cost__isnull=False)
+      text: >-
+        Standard costing values stock at the cost set on each product, and these have
+        none — applying it would write their stock off entirely. Set a cost on them first.
+  - type: field
+    name: missing_standard_cost
+    properties:
+      widget: Text
+      nolabel: true
+      readonly: true
+      visible: Q(new_method='Standard') & Q(missing_standard_cost__isnull=False)
+  - type: footer
+    buttons:
+    - label: Apply
+      method: action_confirm
+      variant: filled
+      icon: Check

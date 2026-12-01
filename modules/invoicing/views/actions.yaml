@@ -2,26 +2,28 @@
   name: Invoicing Setup
   identifier: configuration_invoicing_setup_action
   model: Configuration
-  default_view: configuration_form_view
   modes: Form
   action_ctx:
     default_tab: invoicing
   views:
-  - - R
+  - - set
     - - configuration_form_view
 - data_type: WindowAction
   name: Customers
   identifier: customers_action
   model: Contact
-  default_view: contact_kanban_view
+  help_icon: Users
+  help_message: >-
+    Everyone you bill. Add a customer and their billing details so you can raise
+    invoices for them.
   modes: Kanban,List, Form
   action_ctx:
-    form_identifier: contact_form_view
     default_is_customer: true
-    default_filters:
-    - customer_filter
+    view:
+      filters:
+      - customer_filter
   views:
-  - - R
+  - - set
     - - contact_kanban_view
       - contact_list_view
       - contact_form_view
@@ -31,15 +33,18 @@
   name: Vendors
   identifier: vendors_action
   model: Contact
-  default_view: contact_kanban_view
+  help_icon: Truck
+  help_message: >-
+    Everyone you buy from. Add a vendor and their details so you can record and
+    pay their bills.
   modes: Kanban,List, Form
   action_ctx:
-    form_identifier: contact_form_view
     default_is_vendor: true
-    default_filters:
-    - vendor_filter
+    view:
+      filters:
+      - vendor_filter
   views:
-  - - R
+  - - set
     - - contact_kanban_view
       - contact_list_view
       - contact_form_view
@@ -49,13 +54,15 @@
   data_type: WindowAction
   name: Accounts
   identifier: account_action
+  search_view: account_search_view
   model: Account
-  default_view: account_list_view
+  help_icon: Landmark
+  help_message: >-
+    The accounts your bookkeeping posts to. Review or add accounts to organise
+    how your books are structured.
   modes: List, Form
-  action_ctx:
-    form_identifier: account_form_view
   views:
-  - - R
+  - - set
     - - account_list_view
       - account_form_view
 - depends:
@@ -65,10 +72,12 @@
   name: Invoices
   identifier: financial_document_customer_invoice_action
   model: FinancialDocument
-  default_view: customer_invoice_list_view
+  help_icon: ReceiptText
+  help_message: >-
+    Bill your customers. Create an invoice, add products or services, post it and send it
+    for payment — then record payments against it.
   modes: List, Kanban, Form
   action_ctx:
-    form_identifier: financial_document_form_view
     default_type: Customer Invoice
     stats:
     - type: stat
@@ -104,7 +113,7 @@
         scope: Q(state='Posted')
         color: teal
   views:
-  - - R
+  - - set
     - - customer_invoice_list_view
       - customer_invoice_kanban_view
       - financial_document_form_view
@@ -117,10 +126,12 @@
   name: Bills
   identifier: financial_document_vendor_bill_action
   model: FinancialDocument
-  default_view: vendor_bill_list_view
+  help_icon: FileText
+  help_message: >-
+    Record what you owe your suppliers. Enter a bill, add its lines, post it and
+    pay it.
   modes: List, Kanban, Form
   action_ctx:
-    form_identifier: financial_document_form_view
     default_type: Vendor Bill
     stats:
     - type: stat
@@ -156,7 +167,7 @@
         scope: Q(state='Posted')
         color: teal
   views:
-  - - R
+  - - set
     - - vendor_bill_list_view
       - vendor_bill_kanban_view
       - financial_document_form_view
@@ -169,10 +180,12 @@
   name: Credit Notes
   identifier: financial_document_credit_note_action
   model: FinancialDocument
-  default_view: customer_invoice_list_view
+  help_icon: FileMinus
+  help_message: >-
+    Refund or cancel part of a customer invoice. Create a credit note to reduce
+    what a customer owes you.
   modes: List, Kanban, Form
   action_ctx:
-    form_identifier: financial_document_form_view
     default_type: Credit Note
     stats:
     - type: stat
@@ -208,7 +221,7 @@
         scope: Q(state='Posted')
         color: teal
   views:
-  - - R
+  - - set
     - - customer_invoice_list_view
       - customer_invoice_kanban_view
       - financial_document_form_view
@@ -221,10 +234,12 @@
   name: Debit Notes
   identifier: financial_document_debit_note_action
   model: FinancialDocument
-  default_view: vendor_bill_list_view
+  help_icon: FilePlus
+  help_message: >-
+    Adjust what you owe a supplier. Create a debit note against a vendor bill for
+    returns or corrections.
   modes: List, Kanban, Form
   action_ctx:
-    form_identifier: financial_document_form_view
     default_type: Debit Note
     stats:
     - type: stat
@@ -260,7 +275,7 @@
         scope: Q(state='Posted')
         color: teal
   views:
-  - - R
+  - - set
     - - vendor_bill_list_view
       - vendor_bill_kanban_view
       - financial_document_form_view
@@ -273,27 +288,26 @@
   name: Payments
   identifier: payment_action
   model: Payment
-  default_view: payment_list_view
+  help_icon: Wallet
+  help_message: >-
+    Money in and out. Register a customer payment or a payment to a vendor and
+    match it against invoices and bills.
   modes: List, Kanban, Form
-  action_ctx:
-    form_identifier: payment_form_view
   views:
-  - - R
+  - - set
     - - payment_list_view
       - payment_kanban_view
       - payment_form_view
   search_view: payment_search_view
-- depends: journal_views
+- depends: [journal_views, search_views]
   data_type: WindowAction
   name: Journals
   identifier: journal_action
+  search_view: journal_search_view
   model: Journal
-  default_view: journal_list_view
   modes: List, Form
-  action_ctx:
-    form_identifier: journal_form_view
   views:
-  - - R
+  - - set
     - - journal_list_view
       - journal_form_view
 - depends:
@@ -303,26 +317,25 @@
   name: Journal Entries
   identifier: journal_entry_action
   model: JournalEntry
-  default_view: journal_entry_list_view
+  help_icon: BookOpen
+  help_message: >-
+    The accounting entries behind your invoices and payments. Review them or post
+    a manual entry.
   modes: List, Form
-  action_ctx:
-    form_identifier: journal_entry_form_view
   views:
-  - - R
+  - - set
     - - journal_entry_list_view
       - journal_entry_form_view
   search_view: journal_entry_search_view
-- depends: tax_views
+- depends: [tax_views, search_views]
   data_type: WindowAction
   name: Taxes
   identifier: tax_action
+  search_view: tax_search_view
   model: Tax
-  default_view: tax_list_view
   modes: List, Form
-  action_ctx:
-    form_identifier: tax_form_view
   views:
-  - - R
+  - - set
     - - tax_list_view
       - tax_form_view
 - depends: payment_terms_views
@@ -330,12 +343,9 @@
   name: Payment Terms
   identifier: payment_terms_action
   model: PaymentTerm
-  default_view: payment_terms_list_view
   modes: List, Form
-  action_ctx:
-    form_identifier: payment_terms_form_view
   views:
-  - - R
+  - - set
     - - payment_terms_list_view
       - payment_terms_form_view
 - depends: report_wizard_views
@@ -343,148 +353,173 @@
   name: Aged Receivables
   identifier: aged_receivables_wizard_action
   model: AgedReceivablesWizard
-  default_view: aged_receivables_wizard_form_view
+  help_icon: Hourglass
+  help_message: >-
+    See how overdue your customer invoices are. Pick a date to group what's unpaid
+    by age and chase what's due.
   modes: Form
-  action_ctx:
-    form_identifier: aged_receivables_wizard_form_view
   views:
-  - - R
+  - - set
     - - aged_receivables_wizard_form_view
 - depends: report_wizard_views
   data_type: WindowAction
   name: Aged Payables
   identifier: aged_payables_wizard_action
   model: AgedPayablesWizard
-  default_view: aged_payables_wizard_form_view
+  help_icon: Hourglass
+  help_message: >-
+    See how overdue your vendor bills are. Pick a date to group what's unpaid by
+    age and plan what to pay next.
   modes: Form
-  action_ctx:
-    form_identifier: aged_payables_wizard_form_view
   views:
-  - - R
+  - - set
     - - aged_payables_wizard_form_view
 - depends: report_wizard_views
   data_type: WindowAction
   name: Profit & Loss
   identifier: profit_loss_wizard_action
   model: ProfitLossWizard
-  default_view: profit_loss_wizard_form_view
+  help_icon: TrendingUp
+  help_message: >-
+    See how you're doing — income minus expenses over a period. Pick a date range
+    to run the report.
   modes: Form
-  action_ctx:
-    form_identifier: profit_loss_wizard_form_view
   views:
-  - - R
+  - - set
     - - profit_loss_wizard_form_view
 - depends: report_wizard_views
   data_type: WindowAction
   name: Trial Balance
   identifier: trial_balance_wizard_action
   model: TrialBalanceWizard
-  default_view: trial_balance_wizard_form_view
+  help_icon: Scale
+  help_message: >-
+    Check every account's balance at a glance. Pick a period to run the report and
+    confirm your books balance.
   modes: Form
-  action_ctx:
-    form_identifier: trial_balance_wizard_form_view
   views:
-  - - R
+  - - set
     - - trial_balance_wizard_form_view
 - depends: report_wizard_views
   data_type: WindowAction
   name: General Ledger
   identifier: general_ledger_wizard_action
   model: GeneralLedgerWizard
-  default_view: general_ledger_wizard_form_view
+  help_icon: BookOpen
+  help_message: >-
+    See every posting for each account. Pick a period to run a full ledger of your
+    transactions.
   modes: Form
-  action_ctx:
-    form_identifier: general_ledger_wizard_form_view
   views:
-  - - R
+  - - set
     - - general_ledger_wizard_form_view
 - depends: report_wizard_views
   data_type: WindowAction
   name: Balance Sheet
   identifier: balance_sheet_wizard_action
   model: BalanceSheetWizard
-  default_view: balance_sheet_wizard_form_view
+  help_icon: Scale
+  help_message: >-
+    See what you own and owe at a point in time. Pick a date to run the report.
   modes: Form
-  action_ctx:
-    form_identifier: balance_sheet_wizard_form_view
   views:
-  - - R
+  - - set
     - - balance_sheet_wizard_form_view
 - depends: report_wizard_views
   data_type: WindowAction
   name: Ledger
   identifier: ledger_report_wizard_action
   model: LedgerReportWizard
-  default_view: ledger_report_wizard_form_view
+  help_icon: BookUser
+  help_message: >-
+    See every invoice, bill and payment for one contact. Pick a contact and period
+    to run their ledger.
   modes: Form
-  action_ctx:
-    form_identifier: ledger_report_wizard_form_view
   views:
-  - - R
+  - - set
     - - ledger_report_wizard_form_view
 - depends: report_wizard_views
   data_type: WindowAction
   name: Cash Flow Statement
   identifier: cash_flow_statement_wizard_action
   model: CashFlowStatementWizard
-  default_view: cash_flow_statement_wizard_form_view
+  help_icon: Banknote
+  help_message: >-
+    See where your cash came from and where it went. Pick a period to run the
+    report.
   modes: Form
-  action_ctx:
-    form_identifier: cash_flow_statement_wizard_form_view
   views:
-  - - R
+  - - set
     - - cash_flow_statement_wizard_form_view
-- depends: currency_rate_views
+- depends: report_wizard_views
+  data_type: WindowAction
+  name: EC Sales List
+  identifier: ec_sales_list_wizard_action
+  model: EcSalesListWizard
+  help_icon: Globe
+  help_message: >-
+    List the goods and services you supplied to VAT-registered businesses in other EU
+    countries, per customer VAT number — the statement filed beside your VAT return.
+  modes: Form
+  views:
+  - - set
+    - - ec_sales_list_wizard_form_view
+- depends: [currency_rate_views, search_views]
   data_type: WindowAction
   name: Currency Rates
   identifier: currency_rate_action
+  search_view: currency_rate_search_view
   model: CurrencyRate
-  default_view: currency_rate_list_view
   modes: List, Form
-  action_ctx:
-    form_identifier: currency_rate_form_view
   views:
-  - - R
+  - - set
     - - currency_rate_list_view
       - currency_rate_form_view
-- depends: recurring_invoice_views
+- depends: recurring_entry_views
   data_type: WindowAction
-  name: Recurring Invoices
-  identifier: recurring_invoice_action
-  model: RecurringInvoice
-  default_view: recurring_invoice_list_view
+  name: Recurring Entries
+  identifier: recurring_entry_action
+  model: RecurringEntry
+  help_icon: CalendarClock
+  help_message: >-
+    Post invoices, bills, credit/debit notes and journal entries automatically on a
+    schedule. Set up a template and how often it repeats, and the documents are
+    generated for you.
   modes: List, Form
-  action_ctx:
-    form_identifier: recurring_invoice_form_view
   views:
-  - - R
-    - - recurring_invoice_list_view
-      - recurring_invoice_form_view
-  search_view: recurring_invoice_search_view
-- depends: tax_rule_views
+  - - set
+    - - recurring_entry_list_view
+      - recurring_entry_form_view
+  search_view: recurring_entry_search_view
+- depends: [tax_rule_views, search_views]
   data_type: WindowAction
   name: Tax Rules
   identifier: tax_rule_action
+  search_view: tax_rule_search_view
   model: TaxRule
-  default_view: tax_rule_list_view
   modes: List, Form
-  action_ctx:
-    form_identifier: tax_rule_form_view
   views:
-  - - R
+  - - set
     - - tax_rule_list_view
       - tax_rule_form_view
+- depends: invoice_regime_views
+  data_type: WindowAction
+  name: Invoicing Regimes
+  identifier: invoice_regime_action
+  model: InvoiceRegime
+  modes: List, Form
+  views:
+  - - set
+    - - invoice_regime_list_view
+      - invoice_regime_form_view
 - depends: incoterm_views
   data_type: WindowAction
   name: Incoterms
   identifier: incoterm_action
   model: Incoterm
-  default_view: incoterm_list_view
   modes: List, Form
-  action_ctx:
-    form_identifier: incoterm_form_view
   views:
-  - - R
+  - - set
     - - incoterm_list_view
       - incoterm_form_view
 - depends: currency_views
@@ -492,12 +527,10 @@
   name: Currencies
   identifier: currency_action
   model: Currency
-  default_view: currency_list_view
   modes: List, Form
-  action_ctx:
-    form_identifier: currency_form_view
+  search_view: currency_search_view
   views:
-  - - R
+  - - set
     - - currency_list_view
       - currency_form_view
 - depends: customer_statement_wizard_views
@@ -505,41 +538,48 @@
   name: Customer Statements
   identifier: customer_statement_wizard_action
   model: CustomerStatementWizard
-  default_view: customer_statement_wizard_form_view
+  help_icon: ClipboardList
+  help_message: >-
+    Send a customer a summary of what they owe. Pick a customer and date to produce
+    and send their statement.
   modes: Form
-  action_ctx:
-    form_identifier: customer_statement_wizard_form_view
   views:
-  - - R
+  - - set
     - - customer_statement_wizard_form_view
 - depends: invoicing_overview_views
   data_type: WindowAction
   name: Overview
   identifier: accounting_overview_action
   model: InvoicingOverview
-  default_view: invoicing_overview_form_view
+  help_icon: LayoutDashboard
+  help_message: >-
+    Your invoicing at a glance — what's owed, overdue and collected. Start here,
+    then jump into invoices, bills or payments.
   modes: Form
   action_ctx:
-    form_identifier: invoicing_overview_form_view
     editable: false
     pagination: false
   views:
-  - - R
+  - - set
     - - invoicing_overview_form_view
 - depends: invoice_reports_views
   data_type: WindowAction
   name: Invoice Analysis
   identifier: invoice_reports_action
   model: FinancialDocumentLine
-  default_view: invoice_reports_pivot_view
+  help_icon: BarChart3
+  help_message: >-
+    Slice your invoicing by product, customer or period. Explore the numbers to
+    spot trends.
   modes: Pivot, Chart
   action_ctx:
-    default_groups:
-    - invoice_reports_product
-    default_filters:
-    - invoice_reports_posted
+    view:
+      groups:
+      - invoice_reports_product
+      filters:
+      - invoice_reports_posted
   views:
-  - - R
+  - - set
     - - invoice_reports_pivot_view
       - invoice_reports_chart_view
   search_view: invoice_reports_search_view
@@ -548,12 +588,43 @@
   data_type: WindowAction
   name: Tax Report Boxes
   identifier: tax_report_box_action
+  search_view: tax_report_box_search_view
   model: TaxReportBox
-  default_view: tax_report_box_list_view
   modes: List, Form
-  action_ctx:
-    form_identifier: tax_report_box_form_view
   views:
-  - - R
+  - - set
     - - tax_report_box_list_view
       - tax_report_box_form_view
+- depends: [account_role_views, search_views]
+  data_type: WindowAction
+  name: Key Accounts
+  identifier: account_role_mapping_action
+  search_view: account_role_mapping_search_view
+  model: AccountRoleMapping
+  help_icon: KeyRound
+  help_message: >-
+    The accounts your books post to — default income, bank charges, payroll, and the rest.
+    Every one is pre-filled from your chart: confirm them and everything that posts a
+    journal entry just works. Leave one blank and posting still lands somewhere valid, but
+    the account is chosen for you — the Status column names it. If you import your own
+    chart of accounts, point each key account at yours here.
+  modes: List, Form
+  action_ctx:
+    # Ensure the viewed companies' role mappings exist before the list renders, so a
+    # database installed before roles (or an older company) self-heals to the pre-filled
+    # checklist instead of showing an empty list.
+    on_open: AccountRole.materialize_current_company
+  views:
+  - - set
+    - - account_role_mapping_list_view
+      - account_role_mapping_form_view
+- depends: tax_basis_change_views
+  data_type: WindowAction
+  name: Tax Basis
+  identifier: tax_basis_change_action
+  model: TaxBasisChange
+  modes: List, Form
+  views:
+  - - set
+    - - tax_basis_change_list_view
+      - tax_basis_change_form_view

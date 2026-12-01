@@ -1,32 +1,48 @@
-from datetime import date
+# SPDX-License-Identifier: Apache-2.0
+"""Project billing — the sales-order-driven path.
+
+Billable time is invoiced through the sale order, not off the project: logged
+hours on a task push into the linked order line's delivered quantity (priced
+from the customer's pricelist), and the order's Create-Invoice flow bills it.
+This module therefore keeps only what's intrinsic to the *project* side —
+internal cost rate and the profitability roll-up. The order linkage lives in
+sale_project.py.
+"""
 
 from fullfinity.engine.base import *
-from fullfinity.engine.context import env_ctx
-from fullfinity.engine.Q import Q
 
 
 class ProjectBilling(Model):
-    """Billing extension for Project: invoice billable timesheets to the customer."""
+    """Profitability for a project: internal cost vs invoiced revenue."""
 
     __inherit__ = "Project"
 
-    billable = Boolean(default=False, description="Billable", hint="Allow invoicing this project's timesheets")
-    service_product = ManyToOne(
-        "ProductVariant",
-        related_name="billed_projects",
-        on_delete="SET NULL",
-        description="Service Product",
-        hint="The service product invoice lines are created from",
-    )
-    timesheet_rate = Monetary(
-        default=0.0,
-        description="Rate / Hour",
-        hint="Amount billed per logged hour",
-    )
+    # The five figures below are gated to project managers. `Field(groups=...)` is the gate
+    # that actually withholds them: serialize() drops the value per record and the aggregate
+    # / group-by paths refuse them by name, so the numbers never reach the browser. A
+    # `groups:` on the view node is presentation only — the arch node is hidden client-side
+    # while the values still ship in the record payload — so it is the complement, not the
+    # control.
+    #
+    # All five together, not the sensitive-looking two: margin is revenue minus cost, so
+    # gating any subset hands the rest back by subtraction. Until now none was gated, and a
+    # project's record rule lets every member of the team read the project — so a contractor
+    # on one task could read the company's internal cost per hour and the project's margin.
     timesheet_cost_rate = Monetary(
         default=0.0,
         description="Cost / Hour",
         hint="Internal cost per logged hour, used for profitability.",
+        currency_field="currency",
+        groups=["projects_manager_group"],
+    )
+    # Currency the cost/revenue figures are in — the project's own company's.
+    currency = ManyToOne(
+        "Currency",
+        related_name="projects_currency",
+        description="Currency",
+        related_field="company__currency",
+        store=False,
+        on_delete="SET NULL",
     )
 
     # === Profitability (revenue vs cost) ===
@@ -35,47 +51,64 @@ class ProjectBilling(Model):
         description="Cost",
         calculate="compute_profitability",
         store=False,
+        currency_field="currency",
+        groups=["projects_manager_group"],
     )
     project_revenue = Monetary(
         default=0.0,
         description="Invoiced",
         calculate="compute_profitability",
         store=False,
+        currency_field="currency",
+        groups=["projects_manager_group"],
     )
     project_margin = Monetary(
         default=0.0,
         description="Margin",
         calculate="compute_profitability",
         store=False,
+        currency_field="currency",
+        groups=["projects_manager_group"],
     )
     project_margin_percent = Float(
         default=0.0,
         description="Margin %",
         calculate="compute_profitability",
         store=False,
+        groups=["projects_manager_group"],
     )
 
     @Model.calculate("tasks")
     async def compute_profitability(self):
-        Timesheet = get_model("ProjectTimesheet")
-        FinancialDocumentLine = get_model("FinancialDocumentLine")
+        Timesheet = get_model("Timesheet")
+        ProjectTask = get_model("ProjectTask")
+        SaleOrderLine = get_model("SaleOrderLine")
         for record in self:
             if not record.id:
                 record.project_cost = record.project_revenue = 0.0
                 record.project_margin = record.project_margin_percent = 0.0
                 continue
 
-            timesheets = await Timesheet.filter(project__id__eq=record.id).all()
-            hours = sum(t.hours or 0 for t in timesheets)
-            record.project_cost = round(hours * (record.timesheet_cost_rate or 0.0), 2)
+            # Cost = all logged hours × the internal cost rate. Only the total is wanted,
+            # so the database adds it up — the rows never cross the wire.
+            hours = await Timesheet.filter(project__id__eq=record.id).sum("hours") or 0
+            record.project_cost = round(hours * record.timesheet_cost_rate, 2)
 
-            # Revenue = the distinct invoice lines these timesheets were billed on
-            # (one line aggregates many timesheets, so dedupe by line id).
-            line_ids = {t.invoice_line_id for t in timesheets if t.invoice_line_id}
+            # Revenue = invoiced amount of the order lines this project's tasks
+            # deliver (qty invoiced × net unit price).
+            line_ids = {
+                line_id
+                for line_id in await ProjectTask.filter(project__id__eq=record.id)
+                .values_list("sale_line", flat=True)
+                .all()
+                if line_id
+            }
             revenue = 0.0
             if line_ids:
-                lines = await FinancialDocumentLine.filter(id__in=list(line_ids)).all()
-                revenue = sum(l.subtotal or 0.0 for l in lines)
+                lines = await SaleOrderLine.filter(id__in=list(line_ids)).all()
+                revenue = sum(
+                    l.qty_invoiced * l.unit_price * (1 - l.discount / 100) for l in lines
+                )
             record.project_revenue = round(revenue, 2)
 
             record.project_margin = round(record.project_revenue - record.project_cost, 2)
@@ -83,128 +116,75 @@ class ProjectBilling(Model):
                 round(record.project_margin / record.project_revenue * 100, 1) if record.project_revenue else 0.0
             )
 
-    async def action_create_invoice(self):
-        """Create a customer invoice from this project's billable, un-invoiced timesheets.
-
-        One invoice line per task (aggregated hours x the project rate). Each
-        timesheet is linked to its created line so it isn't billed twice.
-        """
-        await self.fetch_related("contact", "company", "company__currency", "service_product")
-
-        if not self.contact:
-            raise UserError("Set a customer (Contact) on the project before invoicing.")
-        if not self.service_product:
-            raise UserError("Set a Service Product on the project's Billing tab before invoicing.")
-        rate = self.timesheet_rate or 0.0
-        if rate <= 0:
-            raise UserError("Set a Rate / Hour on the project's Billing tab before invoicing.")
-
-        company = self.company
-        if not company:
-            raise UserError("Set a company on the project before invoicing.")
-
-        Timesheet = get_model("ProjectTimesheet")
-        timesheets = (
-            await Timesheet.filter(Q(project__id__eq=self.id) & Q(is_billable=True) & Q(invoice_line__isnull=True))
-            .prefetch_related("task")
-            .all()
-        )
-        billable = [t for t in (timesheets or []) if (t.hours or 0) > 0]
-        if not billable:
-            raise UserError("No billable, un-invoiced time on this project.")
-
-        Journal = get_model("Journal")
-        journal = await Journal.filter(type="Sale", company=company).first()
-        if not journal:
-            raise UserError("No sales journal configured for this company.")
-
-        FinancialDocument = get_model("FinancialDocument")
-        FinancialDocumentLine = get_model("FinancialDocumentLine")
-
-        invoice = await FinancialDocument.create(
-            type="Customer Invoice",
-            contact=self.contact,
-            company=company,
-            currency=company.currency,
-            journal=journal,
-            date=date.today(),
-            due_date=date.today(),
-            reference=self.name,
-        )
-
-        account = await self._get_project_income_account(company)
-
-        # Aggregate billable hours per task -> one invoice line each.
-        by_task = {}
-        for t in billable:
-            bucket = by_task.setdefault(
-                t.task_id, {"hours": 0.0, "task_name": t.task.name if t.task else "", "lines": []}
-            )
-            bucket["hours"] += t.hours or 0.0
-            bucket["lines"].append(t)
-
-        seq = 10
-        for bucket in by_task.values():
-            inv_line = await FinancialDocumentLine.create(
-                financial_document=invoice,
-                product=self.service_product,
-                description=f"{self.name} — {bucket['task_name']}",
-                quantity=bucket["hours"],
-                unit_price=rate,
-                account=account,
-                sequence=seq,
-            )
-            seq += 10
-            for t in bucket["lines"]:
-                await t.update(invoice_line=inv_line.id)
-
-        return await get_action(model="FinancialDocument", record_id=invoice.id)
-
-    async def _get_project_income_account(self, company):
-        """Income account for project service lines — service product category,
-        else the company default, else any income account."""
-        await self.fetch_related("service_product", "service_product__product", "service_product__product__category")
-        variant = self.service_product
-        if variant and variant.product and variant.product.category:
-            category = variant.product.category
-            if category.income_account:
-                return category.income_account
-
-        Configuration = get_model("Configuration")
-        account_id = await Configuration.get_config("default_income_account", company.id)
-        Account = get_model("Account")
-        if account_id:
-            account = await Account.filter(id=account_id).first()
-            if account:
-                return account
-
-        account = await Account.filter(type="Income", companies__in=[company]).first()
-        if not account:
-            raise UserError("No income account configured. Set one up in the Invoicing module.")
-        return account
-
 
 class ProjectTimesheetBilling(Model):
-    """Billing extension for ProjectTimesheet: billable flag + invoice link."""
+    """Billing behaviour for task timesheets.
 
-    __inherit__ = "ProjectTimesheet"
+    Logged hours roll up into the delivered quantity of the order line linked to
+    the timesheet's task (only billable hours count), so the order invoices the
+    time actually spent. The `is_billable` flag itself is provided by
+    `timesheet_invoicing`; this layer only reacts to task-linked timesheets.
+    """
 
-    is_billable = Boolean(default=True, description="Billable")
-    invoice_line = ManyToOne(
-        "FinancialDocumentLine",
-        related_name="project_timesheets",
-        on_delete="SET NULL",
-        description="Invoice Line",
-        hint="Set once this timesheet has been invoiced",
-    )
-    invoiced = Boolean(
-        default=False,
-        calculate="compute_invoiced",
-        store=True,
-        description="Invoiced",
-    )
+    __inherit__ = "Timesheet"
 
-    @Model.calculate("invoice_line")
-    async def compute_invoiced(self):
-        for record in self:
-            record.invoiced = bool(record.invoice_line_id)
+    async def create(cls, records):
+        result = await super().create(records)
+        await cls._resync_task_delivery({r.task_id for r in result if r.task_id})
+        return result
+
+    async def update(cls, records, **vals):
+        affected = {r.task_id for r in records if r.task_id}
+        result = await super().update(records, **vals)
+        affected |= {r.task_id for r in records if r.task_id}  # capture re-assignments
+        await cls._resync_task_delivery(affected)
+        return result
+
+    async def delete(cls, records):
+        affected = {r.task_id for r in records if r.task_id}
+        result = await super().delete(records)
+        await cls._resync_task_delivery(affected)
+        return result
+
+    @staticmethod
+    async def _resync_task_delivery(task_ids):
+        """Push Σ billable hours of each task into its linked order line.
+
+        Hours are recorded in hours; the line's delivered quantity is expressed
+        in the line's UoM (timesheet-tracked products should sell in an
+        hours-based unit, so this converts via the time category's base).
+        """
+        task_ids = {t for t in task_ids if t}
+        if not task_ids:
+            return
+        ProjectTask = get_model("ProjectTask")
+        Timesheet = get_model("Timesheet")
+        SaleOrderLine = get_model("SaleOrderLine")
+        UoMCategory = get_model("UoMCategory")
+        time_category = await UoMCategory.filter(identifier="uom_category_time").first()
+        time_category_id = time_category.id if time_category else None
+        # Rolling logged hours into the order line's delivered quantity is system bookkeeping
+        # that a timesheet is *entitled* to trigger — the person logging time (a consultant)
+        # isn't a salesperson and must not need sale-order write access for their entry to
+        # save. So run the sync elevated, the same way billing side effects are minted.
+        with elevate():
+            for tid in task_ids:
+                task = await ProjectTask.filter(id=tid).prefetch_related("sale_line").first()
+                if not task or not task.sale_line:
+                    continue
+                line = task.sale_line
+                # Through the shared billable seam: delivered quantity is what the customer
+                # gets invoiced for, so time excluded from billing must not inflate it.
+                sheets = await Timesheet.filter(Timesheet.billable_filter() & Q(task__id__eq=tid)).all()
+                hours = sum(s.hours for s in sheets)
+                # Convert ONLY when the line is actually sold in a unit of time. Conversion
+                # divides by the unit's factor and rounds to its precision without regard to
+                # category, so a service sold in Units turned 6.5 logged hours into 7
+                # delivered — half an hour of billable work invented by a rounding step that
+                # had no business running. A non-time unit is taken one-per-hour, which is
+                # what selling a service "per unit" already means.
+                await line.fetch_related("uom", "uom__category")
+                qty = hours
+                if line.uom and line.uom.category_id == time_category_id:
+                    qty = line.uom.convert_from_base(hours)
+                await SaleOrderLine.update([line], ctx={"delivery_sync": True}, qty_delivered=qty)

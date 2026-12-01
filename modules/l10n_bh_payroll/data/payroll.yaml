@@ -1,45 +1,190 @@
-- data_type: SalaryStructure
-  identifier: l10n_bh_payroll_structure
-  name: Bahrain Standard
-- data_type: SalaryComponent
-  identifier: l10n_bh_payroll_basic
-  structure: l10n_bh_payroll_structure
-  name: Basic Salary
-  code: basic
-  component_type: Base
-  amount_type: Code
-  formula: wage * 0.6 * paid_days / working_days
-  sequence: 10
-- data_type: SalaryComponent
-  identifier: l10n_bh_payroll_housing
-  structure: l10n_bh_payroll_structure
-  name: Housing Allowance
-  code: housing
-  component_type: Allowance
-  amount_type: Code
-  formula: wage * 0.25 * paid_days / working_days
-  sequence: 20
-- data_type: SalaryComponent
-  identifier: l10n_bh_payroll_transport
-  structure: l10n_bh_payroll_structure
-  name: Transport Allowance
-  code: transport
-  component_type: Allowance
-  amount_type: Code
-  formula: wage * 0.15 * paid_days / working_days
-  sequence: 30
+# Bahrain payroll — built from the Social Insurance Organization's and LMRA's own texts
+# (checked November 2026):
+#   - Social Insurance Law (Decree-Law 24/1976) arts. 33, 47, as amended by Law 14/2022, and
+#     SIO's year-by-year rate table for the private sector;
+#   - Unemployment Insurance Decree-Law 78/2006 art. 6 (the employer's 1% is borne by the
+#     Labour Fund for private-sector employers, so it is not a payroll cost);
+#   - SIO FAQ on contributory wages: basic plus fixed allowances, the allowances counting
+#     up to 100% of basic, the whole capped at BHD 4,000;
+#   - PM Decision 109/2023 (expat end-of-service via SIO from 1 March 2024: 4.2% for the
+#     first three years, 8.4% after, on basic + social allowance) and Labour Law 36/2012
+#     art. 116 (the employer's own indemnity for service before that date).
+#
+# Social insurance is calculated for Bahraini nationals (nationality = the company's
+# country); expats contribute to work injury, unemployment and end of service. GCC
+# nationals pay into their home scheme and are treated like other non-Bahrainis here.
 
-# Leaving indemnity: 15 days' wage per year for the first 3 years, one month (30 days)
-# per year thereafter, on the last wage (daily = wage/30). years_of_service is tenure.
+# --- Rate tables (Piecewise: a band's formula is the value for a base inside it) --------
+
+# Pension, employer share, by payslip period (Law 14/2022 art. 4; SIO's table).
+- {data_type: TaxBracketTable, identifier: l10n_bh_sio_pension_er, is_system: true, name: SIO Pension Rate (Employer), code: bh_sio_pension_er, mode: Piecewise}
+- {data_type: TaxBracket, identifier: l10n_bh_sio_pension_er_1, is_system: true, table: l10n_bh_sio_pension_er, from_amount: 0, to_amount: 20221231, formula: "11", sequence: 10}
+- {data_type: TaxBracket, identifier: l10n_bh_sio_pension_er_2, is_system: true, table: l10n_bh_sio_pension_er, from_amount: 20221231, to_amount: 20231231, formula: "12", sequence: 20}
+- {data_type: TaxBracket, identifier: l10n_bh_sio_pension_er_3, is_system: true, table: l10n_bh_sio_pension_er, from_amount: 20231231, to_amount: 20241231, formula: "13", sequence: 30}
+- {data_type: TaxBracket, identifier: l10n_bh_sio_pension_er_4, is_system: true, table: l10n_bh_sio_pension_er, from_amount: 20241231, to_amount: 20251231, formula: "14", sequence: 40}
+- {data_type: TaxBracket, identifier: l10n_bh_sio_pension_er_5, is_system: true, table: l10n_bh_sio_pension_er, from_amount: 20251231, to_amount: 20261231, formula: "15", sequence: 50}
+- {data_type: TaxBracket, identifier: l10n_bh_sio_pension_er_6, is_system: true, table: l10n_bh_sio_pension_er, from_amount: 20261231, to_amount: 20271231, formula: "16", sequence: 60}
+- {data_type: TaxBracket, identifier: l10n_bh_sio_pension_er_7, is_system: true, table: l10n_bh_sio_pension_er, from_amount: 20271231, to_amount: 0, formula: "17", sequence: 70}
+
+# Pension, employee share: 6% in 2022, 7% from 2023.
+- {data_type: TaxBracketTable, identifier: l10n_bh_sio_pension_ee, is_system: true, name: SIO Pension Rate (Employee), code: bh_sio_pension_ee, mode: Piecewise}
+- {data_type: TaxBracket, identifier: l10n_bh_sio_pension_ee_1, is_system: true, table: l10n_bh_sio_pension_ee, from_amount: 0, to_amount: 20221231, formula: "6", sequence: 10}
+- {data_type: TaxBracket, identifier: l10n_bh_sio_pension_ee_2, is_system: true, table: l10n_bh_sio_pension_ee, from_amount: 20221231, to_amount: 0, formula: "7", sequence: 20}
+
+# Expat end-of-service contribution, by years of service (PM Decision 109/2023 arts. 5, 13).
+# Years are measured to two decimals, so the band sits half a hundredth below three.
+- {data_type: TaxBracketTable, identifier: l10n_bh_sio_eos_rate, is_system: true, name: SIO End-of-Service Rate (Expatriates), code: bh_sio_eos_rate, mode: Piecewise}
+- {data_type: TaxBracket, identifier: l10n_bh_sio_eos_rate_1, is_system: true, table: l10n_bh_sio_eos_rate, from_amount: -1, to_amount: 2.995, formula: "4.2", sequence: 10}
+- {data_type: TaxBracket, identifier: l10n_bh_sio_eos_rate_2, is_system: true, table: l10n_bh_sio_eos_rate, from_amount: 2.995, to_amount: 0, formula: "8.4", sequence: 20}
+
+# The BHD 350 contributory-wage floor (Decree-Law 44/2026 art. 19 bis; PM Decision 59/2026,
+# published 12 November 2026): for Bahrainis first registered from 9 October 2026, from
+# 13 November 2026.
+- {data_type: TaxBracketTable, identifier: l10n_bh_sio_floor_member, is_system: true, name: SIO Minimum Wage Applies (Registration), code: bh_sio_floor_member, mode: Piecewise}
+- {data_type: TaxBracket, identifier: l10n_bh_sio_floor_member_1, is_system: true, table: l10n_bh_sio_floor_member, from_amount: 20261008, to_amount: 0, formula: "1", sequence: 10}
+- {data_type: TaxBracketTable, identifier: l10n_bh_sio_floor_in_force, is_system: true, name: SIO Minimum Wage Applies (Period), code: bh_sio_floor_in_force, mode: Piecewise}
+- {data_type: TaxBracket, identifier: l10n_bh_sio_floor_in_force_1, is_system: true, table: l10n_bh_sio_floor_in_force, from_amount: 20261112, to_amount: 0, formula: "1", sequence: 10}
+
+# --- Structures ------------------------------------------------------------------------
+
 - data_type: SalaryStructure
   identifier: l10n_bh_eosb_structure
-  name: Bahrain End-of-Service (Leaving Indemnity)
+  is_system: true
+  name: Bahrain Leaving Indemnity (Service before March 2024)
+# Leave pay for untaken days (Labour Law art. 59(c)) is reckoned on the last basic wage plus
+# the social allowance (art. 47) — not on the whole wage the generic Leave Encashment uses.
+- data_type: SalaryStructure
+  identifier: l10n_bh_leave_salary_structure
+  is_system: true
+  name: Bahrain Leave Salary
+- data_type: SalaryStructure
+  identifier: l10n_bh_payroll_structure
+  is_system: true
+  name: Bahrain Standard
+  end_of_service_structure: l10n_bh_eosb_structure
+  leave_salary_structure: l10n_bh_leave_salary_structure
+
+- {data_type: SalaryComponent, identifier: l10n_bh_payroll_basic, is_system: true, structure: l10n_bh_payroll_structure, name: Basic Salary, code: basic, component_type: Base, amount_type: Fixed, sequence: 10}
+- {data_type: SalaryComponent, identifier: l10n_bh_payroll_social, is_system: true, structure: l10n_bh_payroll_structure, name: Social Allowance, code: social_allowance, component_type: Allowance, amount_type: Fixed, sequence: 20}
+- {data_type: SalaryComponent, identifier: l10n_bh_payroll_housing, is_system: true, structure: l10n_bh_payroll_structure, name: Housing Allowance, code: housing, component_type: Allowance, amount_type: Fixed, sequence: 30}
+- {data_type: SalaryComponent, identifier: l10n_bh_payroll_transport, is_system: true, structure: l10n_bh_payroll_structure, name: Transport Allowance, code: transport, component_type: Allowance, amount_type: Fixed, sequence: 40}
+- {data_type: SalaryComponent, identifier: l10n_bh_payroll_other, is_system: true, structure: l10n_bh_payroll_structure, name: Other Allowances, code: other_allowances, component_type: Allowance, amount_type: Fixed, sequence: 50}
+
+# Days not paid: unpaid time off. (Leave salary paid in advance is taken back on its own
+# line by the payroll engine, whatever the structure — see Payslip._leave_advance_recoveries.)
 - data_type: SalaryComponent
-  identifier: l10n_bh_eosb_component
-  structure: l10n_bh_eosb_structure
-  name: Leaving Indemnity
-  code: eosb
+  identifier: l10n_bh_payroll_unpaid
+  is_system: true
+  structure: l10n_bh_payroll_structure
+  name: Unpaid Days
+  code: unpaid_days
+  component_type: Deduction
+  amount_type: Code
+  formula: (basic + social_allowance + housing + transport + other_allowances) * (working_days - paid_days) / max(working_days, 1)
+  sequence: 60
+
+# The contributory wage: the wage registered with SIO for the year (the contract's Social
+# Insurance Wage; SIO bills on January's), else basic plus the fixed allowances, the
+# allowances counting up to 100% of basic — at most BHD 4,000 either way.
+- data_type: SalaryComponent
+  identifier: l10n_bh_sio_pension_employee
+  is_system: true
+  structure: l10n_bh_payroll_structure
+  name: SIO Pension (Employee)
+  code: sio_pension_ee
+  component_type: Deduction
+  amount_type: Code
+  formula: is_national * max(min(si_wage_set * si_wage + (1 - si_wage_set) * (basic + min(social_allowance + housing + transport + other_allowances, basic)), 4000), 350 * is_national * bh_sio_floor_member(si_registration) * bh_sio_floor_in_force(period)) * bh_sio_pension_ee(period) / 100
+  sequence: 70
+- data_type: SalaryComponent
+  identifier: l10n_bh_sio_unemployment_employee
+  is_system: true
+  structure: l10n_bh_payroll_structure
+  name: SIO Unemployment Insurance (Employee)
+  code: sio_unemployment_ee
+  component_type: Deduction
+  amount_type: Code
+  formula: max(min(si_wage_set * si_wage + (1 - si_wage_set) * (basic + min(social_allowance + housing + transport + other_allowances, basic)), 4000), 350 * is_national * bh_sio_floor_member(si_registration) * bh_sio_floor_in_force(period)) * 0.01
+  sequence: 80
+- data_type: SalaryComponent
+  identifier: l10n_bh_sio_pension_employer
+  is_system: true
+  structure: l10n_bh_payroll_structure
+  name: SIO Pension (Employer)
+  code: sio_pension_er
+  component_type: Employer Contribution
+  amount_type: Code
+  formula: is_national * max(min(si_wage_set * si_wage + (1 - si_wage_set) * (basic + min(social_allowance + housing + transport + other_allowances, basic)), 4000), 350 * is_national * bh_sio_floor_member(si_registration) * bh_sio_floor_in_force(period)) * bh_sio_pension_er(period) / 100
+  sequence: 90
+- data_type: SalaryComponent
+  identifier: l10n_bh_sio_injury_employer
+  is_system: true
+  structure: l10n_bh_payroll_structure
+  name: SIO Work Injury (Employer)
+  code: sio_injury_er
+  component_type: Employer Contribution
+  amount_type: Code
+  formula: max(min(si_wage_set * si_wage + (1 - si_wage_set) * (basic + min(social_allowance + housing + transport + other_allowances, basic)), 4000), 350 * is_national * bh_sio_floor_member(si_registration) * bh_sio_floor_in_force(period)) * 0.03
+  sequence: 100
+- data_type: SalaryComponent
+  identifier: l10n_bh_sio_eos_employer
+  is_system: true
+  structure: l10n_bh_payroll_structure
+  name: SIO End-of-Service (Employer)
+  code: sio_eos_er
+  component_type: Employer Contribution
+  amount_type: Code
+  formula: (1 - is_national) * (basic + social_allowance) * bh_sio_eos_rate(years_of_service) / 100
+  sequence: 110
+
+# The employer's own leaving indemnity, owed only for an expat's service BEFORE 1 March
+# 2024 (SIO pays for service after it): half a month's wage for each of the first three
+# years, a month for each year after, parts of a year in proportion (Labour Law art. 116),
+# on the last wage — basic + social allowance, as the SIO regulation defines it.
+- data_type: SalaryComponent
+  identifier: l10n_bh_leave_salary_component
+  is_system: true
+  structure: l10n_bh_leave_salary_structure
+  name: Leave Salary
+  code: leave_salary
   component_type: Allowance
   amount_type: Code
-  formula: (min(years_of_service, 3) * 15 + max(years_of_service - 3, 0) * 30) * (wage / 30)
+  formula: time_off_days * basic_wage / 30
   sequence: 10
+
+- data_type: SalaryComponent
+  identifier: l10n_bh_eosb_component
+  is_system: true
+  structure: l10n_bh_eosb_structure
+  name: Leaving Indemnity
+  code: indemnity
+  component_type: Allowance
+  amount_type: Code
+  formula: (1 - is_national) * (min(service_years_before(20240301), 3) * 0.5 + max(service_years_before(20240301) - 3, 0)) * basic_wage
+  sequence: 10
+
+# --- Sick leave ------------------------------------------------------------------------
+
+# Labour Law 36/2012 Art. 65: after three continuous months' service, in each year 15 days
+# on full pay, 20 on half pay, 20 without pay; the full- and half-pay balance accumulates
+# up to 240 days. The law does not define the year or name the wage; read here as each
+# year of service, on the full wage.
+# Days are calendar days of sick leave. Seeded once: a company that pays more by contract
+# raises the tiers, and its change is kept.
+- data_type: TimeOffType
+  identifier: l10n_bh_leave_sick
+  apply_once: true   # user-editable configuration: seed it, never overwrite it
+  name: Sick
+  color: "#EF4444"
+  unit: Day
+  is_paid: true
+  requires_approval: true
+  allow_negative: true
+  accrue_liability: false
+  pay_tier_year: Year of Service
+  paid_after_months: 3
+  pay_tier_carry_over: 240
+  replaces: hr_timeoff_type_sick
+- {data_type: TimeOffPayTier, identifier: l10n_bh_leave_sick_tier_1, apply_once: true, time_off_type: l10n_bh_leave_sick, sequence: 10, days: 15, pay_percent: 100}
+- {data_type: TimeOffPayTier, identifier: l10n_bh_leave_sick_tier_2, apply_once: true, time_off_type: l10n_bh_leave_sick, sequence: 20, days: 20, pay_percent: 50}
+- {data_type: TimeOffPayTier, identifier: l10n_bh_leave_sick_tier_3, apply_once: true, time_off_type: l10n_bh_leave_sick, sequence: 30, days: 20, pay_percent: 0}

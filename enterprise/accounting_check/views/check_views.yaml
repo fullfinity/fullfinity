@@ -1,0 +1,514 @@
+# The bank journal's check stock and Positive Pay layout, in its Vendor Payments tab.
+- data_type: UiView
+  name: journal_form_check
+  identifier: journal_form_check
+  inherited_view: journal_form_vendor_payments
+  type: Form
+  model: Journal
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: vendor_payments
+      position: inside
+      value:
+        type: row
+        content:
+        - type: column
+          span: 6
+          title: Check Stock
+          anchor: check_stock
+          content:
+          - type: field
+            name: check_next_number
+          - type: field
+            name: check_layout
+          - type: field
+            name: check_offset_top
+          - type: field
+            name: check_offset_left
+          - type: field
+            name: check_print_address
+        - type: column
+          span: 6
+          title: Positive Pay
+          anchor: positive_pay
+          content:
+          - type: field
+            name: positive_pay_date_format
+          - type: field
+            name: positive_pay_amount_format
+          - type: field
+            name: positive_pay_header
+          - type: field
+            name: positive_pay_include_payee
+          - type: field
+            name: positive_pay_issue_code
+          - type: field
+            name: positive_pay_void_code
+
+# Printing a payment's check, voiding it, and the number it was printed under.
+- data_type: UiView
+  name: payment_form_check
+  identifier: payment_form_check
+  inherited_view: payment_form_bank_payments
+  type: Form
+  model: Payment
+  arch:
+    operations:
+    - action: add
+      target: {anchor: post}
+      position: after
+      value:
+        type: actionButton
+        anchor: action_print_checks
+        properties:
+          label: Print Check
+          icon: Printer
+          method: action_print_checks
+          primary: true
+          visible: Q(state='Posted') & Q(type='Send') & Q(payment_method_code='check') & Q(issued_check__isnull=True)
+          groups: [invoicing_bookkeeper]
+          hint: Click on Print Check to number this payment's check from the stock in your printer and print it.
+    - action: add
+      target: {anchor: cancel}
+      position: after
+      value:
+        type: actionButton
+        anchor: action_void_check
+        properties:
+          icon: Ban
+          color: red
+          method: action_void_check
+          visible: Q(issued_check_state='Issued')
+          groups: [invoicing_bookkeeper]
+          confirm: Void this check? Its number stays used; the payment goes back to the checks to print.
+          hint: Click on Void Check when the printed check was spoiled or must not be cashed. The payment can then be printed again under a new number.
+    - action: add
+      target:
+        anchor: payment_type_col
+        field: payment_batch
+      position: after
+      value:
+        type: field
+        name: check_number
+        properties:
+          readonly: true
+          visible: Q(check_number__isnull=False)
+    - action: add
+      target:
+        anchor: payment_type_col
+        field: check_number
+      position: after
+      value:
+        type: field
+        name: issued_check
+        properties:
+          visible: false
+    - action: add
+      target:
+        anchor: payment_type_col
+        field: issued_check
+      position: after
+      value:
+        type: field
+        name: issued_check_state
+        properties:
+          visible: false
+
+# Checks to print: posted check payments not printed yet.
+- data_type: UiView
+  name: payment_check_list_view
+  identifier: payment_check_list_view
+  type: List
+  model: Payment
+  arch:
+  - type: actionButton
+    anchor: action_print_checks
+    properties:
+      icon: Printer
+      method: action_print_checks
+      groups: [invoicing_bookkeeper]
+  - editable: false
+    content:
+    - type: field
+      name: contact
+      properties: {label: Payee, fw: 600}
+    - type: field
+      name: number
+      properties: {label: Payment}
+    - type: field
+      name: date
+    - type: field
+      name: journal
+    - type: field
+      name: total_amount
+      properties: {label: Amount}
+    - type: field
+      name: check_number
+    - type: field
+      name: currency
+      properties: {visible: false}
+
+- data_type: WindowAction
+  depends:
+  - check_views
+  name: Checks to Print
+  identifier: payment_checks_to_print_action
+  model: Payment
+  modes: List, Form
+  help_icon: Printer
+  help_message: >-
+    Vendor payments to be paid by check that have not been printed yet. Tick the ones to
+    print, load your check stock and click Print Checks.
+  global_filter: (Q(type='Send') & Q(state='Posted') & Q(payment_method__code='check') & Q(issued_check__isnull=True))
+  views:
+  - - set
+    - - payment_check_list_view
+      - payment_form_view
+
+- data_type: UiMenu
+  name: Checks to Print
+  identifier: accounting_checks_to_print_menu
+  parent: invoicing_banking_menu
+  action: payment_checks_to_print_action
+  sequence: 46
+
+# The check register: every number used, issued or voided.
+- data_type: UiView
+  name: issued_check_list_view
+  identifier: issued_check_list_view
+  type: List
+  model: IssuedCheck
+  arch:
+  - type: actionButton
+    anchor: action_void
+    properties:
+      icon: Ban
+      color: red
+      method: action_void
+      groups: [invoicing_bookkeeper]
+      confirm: Void the selected checks? Their payments go back to the checks to print.
+  - editable: false
+    content:
+    - type: field
+      name: number
+      properties: {fw: 600}
+    - type: field
+      name: issue_date
+    - type: field
+      name: payee
+    - type: field
+      name: amount
+    - type: field
+      name: journal
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        colors:
+          Issued: green
+          Voided: red
+    - type: field
+      name: currency
+      properties: {visible: false}
+
+- data_type: UiView
+  name: issued_check_form_view
+  identifier: issued_check_form_view
+  type: Form
+  model: IssuedCheck
+  arch:
+  - type: actionButton
+    anchor: action_void
+    properties:
+      icon: Ban
+      color: red
+      method: action_void
+      visible: Q(state='Issued')
+      groups: [invoicing_bookkeeper]
+      confirm: Void this check? Its payment goes back to the checks to print.
+  - type: statusbar
+    name: state
+    properties:
+      colors:
+        Issued: green
+        Voided: red
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: number
+        properties: {readonly: true}
+      - type: field
+        name: issue_date
+        properties: {readonly: true}
+      - type: field
+        name: payee
+        properties: {readonly: true}
+      - type: field
+        name: amount
+        properties: {readonly: true}
+      - type: field
+        name: currency
+        properties: {readonly: true}
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: payment
+        properties: {readonly: true}
+      - type: field
+        name: journal
+        properties: {readonly: true}
+      - type: field
+        name: company
+        properties: {readonly: true}
+      - type: field
+        name: void_date
+        properties: {readonly: true, visible: Q(state='Voided')}
+      - type: field
+        name: issue_reported
+        properties: {readonly: true}
+      - type: field
+        name: void_reported
+        properties: {readonly: true, visible: Q(state='Voided')}
+
+- data_type: UiView
+  name: issued_check_search_view
+  identifier: issued_check_search_view
+  type: Search
+  model: IssuedCheck
+  arch:
+  - type: filter
+    identifier: issued_check_issued
+    description: Issued
+    filter: (Q(state='Issued'))
+  - type: filter
+    identifier: issued_check_voided
+    description: Voided
+    filter: (Q(state='Voided'))
+  - type: filter
+    identifier: issued_check_unreported
+    description: Not Sent to Bank
+    filter: (Q(issue_reported__isnull=True) | (Q(state='Voided') & Q(void_reported__isnull=True)))
+  - type: group
+    identifier: group_issued_check_journal
+    name: journal
+    description: Bank Journal
+  - type: group
+    identifier: group_issued_check_state
+    name: state
+    description: Status
+
+- data_type: WindowAction
+  depends:
+  - check_views
+  name: Check Register
+  identifier: issued_check_action
+  model: IssuedCheck
+  modes: List, Form
+  help_icon: Printer
+  help_message: >-
+    Every check number printed, and which were voided. A number is used once: a spoiled
+    check stays here as Voided and its payment is printed again under the next number.
+  search_view: issued_check_search_view
+  views:
+  - - set
+    - - issued_check_list_view
+      - issued_check_form_view
+
+- data_type: UiMenu
+  name: Check Register
+  identifier: accounting_check_register_menu
+  parent: invoicing_banking_menu
+  action: issued_check_action
+  sequence: 47
+
+# Positive Pay files.
+- data_type: UiView
+  name: positive_pay_check_list_view
+  identifier: positive_pay_check_list_view
+  type: List
+  model: IssuedCheck
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: number
+      properties: {fw: 600}
+    - type: field
+      name: issue_date
+    - type: field
+      name: payee
+    - type: field
+      name: amount
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        colors:
+          Issued: green
+          Voided: red
+    - type: field
+      name: currency
+      properties: {visible: false}
+
+- data_type: UiView
+  name: positive_pay_file_list_view
+  identifier: positive_pay_file_list_view
+  type: List
+  model: PositivePayFile
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties: {fw: 600}
+    - type: field
+      name: journal
+    - type: field
+      name: generated_date
+    - type: field
+      name: check_count
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        colors:
+          Draft: gray
+          Generated: green
+
+- data_type: UiView
+  name: positive_pay_file_form_view
+  identifier: positive_pay_file_form_view
+  type: Form
+  model: PositivePayFile
+  arch:
+  - type: actionButton
+    anchor: action_generate
+    properties:
+      label: Generate File
+      icon: FileCheck
+      method: action_generate
+      visible: Q(state='Draft')
+      primary: true
+      hint: Click on Generate File to list every check on this journal not yet sent to the bank — new issues and voids — in your bank's Positive Pay format.
+  - type: statusbar
+    name: state
+    properties:
+      colors:
+        Draft: gray
+        Generated: teal
+  - type: propertiesPanel
+    content:
+    - type: field
+      name: name
+      properties: {size: lg, nolabel: true, placeholder: Reference, readonly: "Q(state__neq='Draft')"}
+    - type: column
+      title: File
+      anchor: positive_pay_details
+      content:
+      - type: field
+        name: journal
+        properties: {readonly: "Q(state__neq='Draft')"}
+      - type: field
+        name: company
+        properties: {readonly: true}
+      - type: field
+        name: check_count
+        properties: {readonly: true}
+      - type: field
+        name: generated_date
+        properties: {readonly: true, visible: Q(state='Generated')}
+      - type: field
+        name: file
+        properties: {readonly: true, visible: Q(state='Generated')}
+  - type: tabs
+    content:
+    - type: tab
+      title: Issued
+      anchor: positive_pay_issues
+      properties:
+        icon: Printer
+      content:
+      - type: field
+        name: issues
+        properties:
+          view: positive_pay_check_list_view
+          readonly: true
+    - type: tab
+      title: Voided
+      anchor: positive_pay_voids
+      properties:
+        icon: Ban
+      content:
+      - type: field
+        name: voids
+        properties:
+          view: positive_pay_check_list_view
+          readonly: true
+
+- data_type: WindowAction
+  depends:
+  - check_views
+  name: Positive Pay
+  identifier: positive_pay_file_action
+  model: PositivePayFile
+  modes: List, Form
+  help_icon: ShieldCheck
+  help_message: >-
+    Send your bank the checks you issued and voided, so it pays only those. Create a file for
+    a bank journal, generate it and upload it in your bank's Positive Pay screen.
+  views:
+  - - set
+    - - positive_pay_file_list_view
+      - positive_pay_file_form_view
+
+- data_type: UiMenu
+  name: Positive Pay
+  identifier: accounting_positive_pay_menu
+  parent: invoicing_banking_menu
+  action: positive_pay_file_action
+  sequence: 48
+
+- data_type: UiView
+  name: Print Checks
+  identifier: print_checks_wizard_view
+  type: Wizard
+  model: PrintChecksWizard
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: journal
+        properties: {readonly: true}
+      - type: field
+        name: first_number
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: check_count
+        properties: {readonly: true}
+      - type: field
+        name: total_amount
+        properties: {readonly: true}
+      - type: field
+        name: currency
+        properties: {visible: false}
+  - type: text
+    properties:
+      text: Load the check stock with the first number above on top. Checks print in the order the payments were selected.
+      size: xs
+      c: dimmed
+  - type: footer
+    buttons:
+    - label: Print
+      method: action_print
+      variant: filled
+      icon: Printer

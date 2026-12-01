@@ -1,0 +1,42 @@
+# The API key on the Integration form. Without this the integration is a description and
+# an Enable button with nowhere to put the credential it needs.
+- data_type: UiView
+  name: AI Integration Form Extension
+  identifier: ai_integration_form_extension
+  type: Form
+  model: Integration
+  inherited_view: integration_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: integration_description_col
+        field: description
+      position: after
+      value:
+        type: field
+        name: ai_api_key
+        properties:
+          widget: PasswordInput
+          hint: Create one at console.anthropic.com — Settings → API keys. Calls are made from this server and billed to your own Anthropic account.
+          # Gated on the record's OWN identifier, not `module__identifier`: an M2O
+          # serializes as {id, display_name}, so the related record's identifier never
+          # reaches the client and a dotted clause reads false. See the base view.
+          visible: Q(identifier='ai') & Q(state__neq='Not Installed')
+    # Whether the key works, asked while the admin is looking at it — not discovered the first
+    # time someone drops in a bill. Shown once a key can be stored; the key itself is Encrypted
+    # and never reaches the browser, so the method says so when none is set.
+    - action: add
+      target:
+        anchor: sync_now
+      position: after
+      value:
+        type: actionButton
+        anchor: action_test_ai_key
+        properties:
+          label: Test API Key
+          icon: PlugZap
+          method: action_test_ai_key
+          visible: Q(identifier='ai') & Q(state__neq='Not Installed')
+          groups:
+          - core_admin

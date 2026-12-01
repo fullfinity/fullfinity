@@ -1,0 +1,74 @@
+{# Forum Index — the /forum page's dynamic core section.
+
+   Locked, and placed on the "Forum Page" template page: it is what makes /forum the forum.
+   The forum rows come from the route's render context (or, in the builder's live preview,
+   from this section's context_provider); anything the site owner arranges above and below
+   it is ordinary sections on the same page.
+
+   Topic titles are typed by members, so they are escaped explicitly (`|e`) whatever the
+   rendering environment's own escaping is. #}
+{% set show_header = settings.get('show_header', True) %}
+{% set show_latest = settings.get('show_latest', True) %}
+
+{% if show_header %}
+<section class="py-5 bg-body-tertiary">
+  <div class="container">
+    <h1 class="display-5 fw-bold mb-2">{{ t(settings.get('heading') or 'Community Forum') }}</h1>
+    {% if settings.get('subheading') %}
+    <p class="lead text-body-secondary mb-0">{{ t(settings.subheading) }}</p>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+
+<section class="py-5">
+  <div class="container">
+    {% if forum_rows %}
+    <div class="list-group shadow-sm">
+      {% for row in forum_rows %}
+      {% set forum = row.forum %}
+      <div class="list-group-item p-4">
+        <div class="row align-items-center g-3">
+          <div class="col-lg-6">
+            <h2 class="h5 fw-bold mb-1">
+              <a href="{{ row.path }}" class="text-reset text-decoration-none">{{ forum.name|e }}</a>
+              {% if forum.forum_type == 'Questions & Answers' %}
+              <span class="badge bg-primary-subtle text-primary-emphasis ms-1 align-middle small">{{ t('Q&A') }}</span>
+              {% endif %}
+              {% if forum.visibility != 'Everyone' %}
+              <span class="badge bg-secondary-subtle text-secondary-emphasis ms-1 align-middle small"><i class="bi bi-lock me-1"></i>{{ t('Members') }}</span>
+              {% endif %}
+            </h2>
+            {% if forum.description %}<p class="text-body-secondary mb-0 small">{{ forum.description|e }}</p>{% endif %}
+          </div>
+          <div class="col-6 col-lg-2 text-lg-center">
+            <div class="fw-bold">{{ forum.topic_count or 0 }}</div>
+            <div class="text-body-secondary small">{{ t('Topics') }}</div>
+          </div>
+          <div class="col-6 col-lg-1 text-lg-center">
+            <div class="fw-bold">{{ forum.post_count or 0 }}</div>
+            <div class="text-body-secondary small">{{ t('Posts') }}</div>
+          </div>
+          {% if show_latest %}
+          <div class="col-lg-3 small">
+            {% if row.latest %}
+            <div class="text-body-secondary">{{ t('Latest') }}</div>
+            <a href="{{ row.latest_path }}" class="text-truncate d-block">{{ row.latest.title|e }}</a>
+            {% if row.latest.last_activity_date %}<div class="text-body-secondary">{{ row.latest.last_activity_date|relative_date }}</div>{% endif %}
+            {% else %}
+            <span class="text-body-secondary">{{ t('No topics yet') }}</span>
+            {% endif %}
+          </div>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="text-center py-5 text-body-secondary">
+      <i class="bi bi-chat-square-text display-4 d-block mb-3"></i>
+      <p class="mb-0">{{ t('There are no forums here yet.') }}</p>
+    </div>
+    {% endif %}
+  </div>
+</section>

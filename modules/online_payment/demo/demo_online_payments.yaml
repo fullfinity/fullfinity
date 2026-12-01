@@ -1,0 +1,173 @@
+# Demo online payments: a built-in sandbox payment gateway (enabled, fully working),
+# shareable payment links against demo customer invoices, and a spread of payment
+# transactions across the lifecycle (captured / pending / failed / refunded).
+# References invoicing demo invoices.
+
+# ── Sandbox payment provider (built-in test gateway — enabled, fully working) ──
+# is_sandbox drives the payer to the internal /online_payment/sandbox checkout page,
+# which runs the real capture → payment → reconcile path without touching a live
+# gateway. This is what makes "Pay Now" appear and work in the portal on the demo.
+
+- data_type: Integration
+  identifier: demo_payment_provider
+  name: Demo Card Gateway
+  description: "Built-in sandbox gateway for the demo — simulates card payment end to end. No real charge."
+  integration_category: Online Payment
+  # No module backs this record, so nothing links its kind from a manifest — it is declared
+  # here, or every payment flow (which looks providers up by kind) would pass it by.
+  provides:
+  - - set
+    - - integration_kind_payments
+  is_sandbox: true
+  enabled: true
+  integration_mode: Test
+  payment_integration_type: Redirect
+  payment_display_name: Pay by Card
+  apply_once: true
+
+# ── Payment links (shareable pay-by-link URLs for invoices) ──
+
+- data_type: PaymentLink
+  identifier: demo_paylink_pinnacle
+  state: Active
+  financial_document: demo_invoice_pinnacle_001
+  contact: demo_customer_pinnacle_design
+  amount: 3850.00
+  integration: demo_payment_provider
+  expires_at: "2026-07-31T23:59:59"
+  max_uses: 1
+  message: "Thanks for your order! Please use this secure link to settle invoice for the standing desks and chairs."
+  apply_once: true
+
+- data_type: PaymentLink
+  identifier: demo_paylink_aurora
+  state: Active
+  financial_document: demo_invoice_aurora_001
+  contact: demo_customer_aurora_consulting
+  amount: 5200.00
+  allow_partial: true
+  minimum_amount: 1000.00
+  expires_at: "2026-08-15T23:59:59"
+  max_uses: 1
+  message: "You can pay the full balance or a partial amount toward this advisory invoice."
+  apply_once: true
+
+- data_type: PaymentLink
+  identifier: demo_paylink_clearview_used
+  state: Used
+  financial_document: demo_invoice_clearview_001
+  contact: demo_customer_clearview_studio
+  amount: 2750.00
+  integration: demo_payment_provider
+  max_uses: 1
+  use_count: 1
+  apply_once: true
+
+- data_type: PaymentLink
+  identifier: demo_paylink_oasis_expired
+  state: Expired
+  financial_document: demo_invoice_oasis_001
+  contact: demo_customer_oasis_interiors
+  amount: 4100.00
+  expires_at: "2026-05-31T23:59:59"
+  max_uses: 1
+  apply_once: true
+
+# ── Payment transactions (lifecycle spread) ──
+
+- data_type: PaymentTransaction
+  identifier: demo_paytxn_clearview_captured
+  reference: "TXN-CLEARVIEW01"
+  integration: demo_payment_provider
+  state: Captured
+  financial_document: demo_invoice_clearview_001
+  payment_link: demo_paylink_clearview_used
+  contact: demo_customer_clearview_studio
+  amount: 2750.00
+  fees: 82.50
+  gateway_reference: "pi_demo_clearview_3f8a"
+  gateway_status: "succeeded"
+  payment_method_type: "card"
+  initiated_at: "2026-06-10T11:02:00"
+  completed_at: "2026-06-10T11:02:14"
+  apply_once: true
+
+- data_type: PaymentTransaction
+  identifier: demo_paytxn_pinnacle_pending
+  reference: "TXN-PINNACLE01"
+  integration: demo_payment_provider
+  state: Pending
+  financial_document: demo_invoice_pinnacle_001
+  payment_link: demo_paylink_pinnacle
+  contact: demo_customer_pinnacle_design
+  amount: 3850.00
+  gateway_reference: "pi_demo_pinnacle_7b21"
+  gateway_status: "requires_action"
+  initiated_at: "2026-06-29T15:40:00"
+  apply_once: true
+
+- data_type: PaymentTransaction
+  identifier: demo_paytxn_oasis_failed
+  reference: "TXN-OASIS01"
+  integration: demo_payment_provider
+  state: Failed
+  financial_document: demo_invoice_oasis_001
+  contact: demo_customer_oasis_interiors
+  amount: 4100.00
+  gateway_reference: "pi_demo_oasis_9c44"
+  gateway_status: "card_declined"
+  payment_method_type: "card"
+  error_message: "Your card was declined. Please try a different payment method."
+  initiated_at: "2026-05-28T09:15:00"
+  completed_at: "2026-05-28T09:15:08"
+  apply_once: true
+
+- data_type: PaymentTransaction
+  identifier: demo_paytxn_tanaka_refunded
+  reference: "TXN-TANAKA01"
+  integration: demo_payment_provider
+  state: Refunded
+  financial_document: demo_invoice_tanaka_001
+  contact: demo_customer_tanaka_electronics
+  amount: 1980.00
+  fees: 59.40
+  gateway_reference: "pi_demo_tanaka_1a09"
+  gateway_status: "refunded"
+  payment_method_type: "card"
+  initiated_at: "2026-04-18T14:22:00"
+  completed_at: "2026-04-25T10:05:00"
+  apply_once: true
+
+# A checkout the payer opened and walked away from before choosing how to pay: the attempt
+# exists (the checkout page creates it) but was never handed to the gateway.
+- data_type: PaymentTransaction
+  identifier: demo_paytxn_aurora_abandoned
+  reference: "TXN-AURORA01"
+  integration: demo_payment_provider
+  state: Draft
+  financial_document: demo_invoice_aurora_001
+  contact: demo_customer_aurora_consulting
+  amount: 1200.00
+  initiated_at: "@now-2h"
+  apply_once: true
+
+# ── Saved payment methods ──
+# A verified bank-debit mandate. `post_install` submits a debit against it, so the demo
+# holds a bank payment still settling — recorded against the in-transit account, the
+# invoice reading paid until the bank confirms it.
+- data_type: PaymentToken
+  identifier: demo_paytoken_northwind_ach
+  display_name: Sandbox Bank ••6789
+  token_reference: SANDBOX-ACH-DEMO-NORTHWIND
+  mandate_reference: SANDBOX-MANDATE-DEMO-NORTHWIND
+  integration: demo_payment_provider
+  contact: demo_customer_northwind_traders
+  payment_method_type: ach
+  payment_method_details:
+    bank_name: Sandbox Bank
+    last4: "6789"
+    account_type: checking
+  verification_status: Verified
+  state: Active
+  is_default: true
+  apply_once: true

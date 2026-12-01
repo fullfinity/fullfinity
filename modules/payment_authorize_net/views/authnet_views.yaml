@@ -1,0 +1,53 @@
+# Extend the Integration form with Authorize.Net credentials + eCheck toggle.
+- data_type: UiView
+  name: Authorize.Net Integration Form Extension
+  identifier: authnet_integration_form_extension
+  type: Form
+  model: Integration
+  inherited_view: integration_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: integration_description_col
+        field: description
+      position: after
+      value:
+        type: field
+        name: authnet_api_login_id
+        properties:
+          visible: Q(identifier='payment_authorize_net') & Q(state__neq='Not Installed')
+    - action: add
+      target:
+        anchor: integration_description_col
+        field: authnet_api_login_id
+      position: after
+      value:
+        type: field
+        name: authnet_transaction_key
+        properties:
+          widget: PasswordInput
+          visible: Q(identifier='payment_authorize_net') & Q(state__neq='Not Installed')
+    - action: add
+      target:
+        anchor: integration_description_col
+        field: authnet_transaction_key
+      position: after
+      value:
+        type: field
+        name: authnet_signature_key
+        properties:
+          widget: PasswordInput
+          hint: For webhook verification
+          visible: Q(identifier='payment_authorize_net') & Q(state__neq='Not Installed')
+    - action: add
+      target:
+        anchor: integration_description_col
+        field: authnet_signature_key
+      position: after
+      value:
+        type: field
+        name: authnet_echeck_enabled
+        properties:
+          hint: Offer bank-account (eCheck.Net) payment alongside cards. USD only; requires eCheck.Net on your account.
+          visible: Q(identifier='payment_authorize_net') & Q(state__neq='Not Installed')

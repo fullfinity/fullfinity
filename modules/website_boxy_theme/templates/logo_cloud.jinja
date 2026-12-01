@@ -1,0 +1,32 @@
+{#- Boxy: Logo cloud — a ruled strip, matching the figures.
+
+    Customer logos and headline figures do the same job in the same visual register, so they
+    get the same construction: one strip closed by a rule top and bottom, cells divided by
+    vertical rules. Logos arrive in a dozen different colours and weights and will never sit
+    together on their own, so they are set in greyscale at rest and come up to full colour on
+    hover — the row stays quiet until someone looks at it.
+
+    `logos.url` is in the shared schema and the base template drops it; a logo with a link is
+    wrapped here, one without renders as plain.
+    Vocabulary is the base module's: heading, logos -> image/name/url. -#}
+<section class="section-logos">
+    <div class="container">
+        {% if settings.heading %}
+        <div class="section-eyebrow">{{ t(settings.heading) }}</div>
+        {% endif %}
+
+        <div class="bx-marks" data-animate>
+            {% for logo in settings.logos or [] %}
+            <div class="bx-mark">
+                {% if logo.url %}
+                <a href="{{ logo.url }}" class="bx-mark-link">
+                    <img src="{{ logo.image }}" alt="{{ t(logo.name or '') }}" class="bx-mark-image">
+                </a>
+                {% else %}
+                <img src="{{ logo.image }}" alt="{{ t(logo.name or '') }}" class="bx-mark-image">
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</section>

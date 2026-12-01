@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 
 
@@ -44,7 +45,7 @@ class PosPaymentTransaction(Model):
         sale = await PosSale.filter(id=self.document_id).first()
         if not sale:
             return
-        if await PosTender.filter(transaction=self.id).first():
+        if await PosTender.filter(transaction=self.id).exists():
             return
 
         data = self.pending_action_data or {}
@@ -53,7 +54,7 @@ class PosPaymentTransaction(Model):
             return
         base_amount = data.get("pos_amount")
         if base_amount is None:
-            base_amount = float(self.amount or 0)
+            base_amount = float(self.amount)
         await PosTender.create(
             sale=sale.id,
             tender_type=tender_type_id,

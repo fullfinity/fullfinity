@@ -1,0 +1,55 @@
+# schema_changes.yaml — this module's append-only, ordered ledger of sanctioned
+# breaking schema changes. Appended by `fullfinity-server resolve`. DO NOT
+# reorder entries or reuse/edit ids — ids are the replay clock, monotonic within this
+# module. Replayed by `-u all` against each DB's per-module high-water mark.
+changes:
+- id: 1
+  module: product
+  model: ProductAttribute
+  action: rename
+  from: create_variant
+  to: default_create_variant
+- id: 2
+  module: product
+  action: data
+  hook: fullfinity.modules.product.migrations:backfill_line_create_variant
+  fixture: fullfinity/modules/product/tests/test_schema_replay.py
+- id: 3
+  module: product
+  action: data
+  hook: fullfinity.modules.product.migrations:drop_legacy_variant_combination_constraint
+  fixture: fullfinity/modules/product/tests/test_schema_replay.py
+- id: 4
+  module: product
+  model: ProductVariant
+  action: complex
+  field: cost_extra
+  hook: fullfinity.modules.product.migrations:migrate_variant_cost
+  fixture: fullfinity/modules/product/tests/test_schema_replay.py
+- id: 5
+  module: product
+  model: ProductVariant
+  action: delete
+  field: extra_price
+- id: 6
+  module: product
+  model: ProductCategory
+  action: delete
+  field: routes
+- id: 7
+  module: product
+  model: ProductTag
+  action: complex
+  field: color
+  hook: fullfinity.modules.product.migrations:product_tag_color_to_hex
+  fixture: fullfinity/modules/product/tests/test_tag_color_replay.py
+- id: 8
+  module: product
+  action: data
+  hook: fullfinity.modules.product.migrations:non_stocked_products_are_services
+  fixture: fullfinity/modules/product/tests/test_supply_type_migration.py
+- id: 9
+  module: product
+  action: data
+  hook: fullfinity.modules.product.migrations:variant_cost_per_company
+  fixture: fullfinity/modules/product/tests/test_variant_cost_per_company.py

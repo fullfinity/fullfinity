@@ -1,0 +1,32 @@
+name: Exchange Rate Sync
+identifier: currency_sync
+version: '1.0'
+requires_engine: 1
+category: module_category_integrations
+integration_category: Accounting
+description: Keep exchange rates current automatically. Pulls daily reference rates for
+  every currency you have enabled and files them against each company, so foreign-currency
+  invoices, bills, payments, revaluation and consolidation all value at the right rate
+  without anyone typing one in.
+dependencies:
+- invoicing
+- integrations
+icon: RefreshCw
+image: /static/img/exchange_rates_logo.png
+cron_sync_method: sync_exchange_rates
+static_paths:
+- img
+publisher: 'Fullfinity, Inc.'
+integration_release:
+  status: Ready
+  verified_on: '2026-11-23'
+  api: Fullfinity rate service GET /v1/rates/latest (rates.fullfinity.com, fx_service/) — ECB euro foreign exchange
+    reference rates, statutory pegs and a broad feed for the rest
+  docs: https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html
+  inbound: [Polled]
+  tests:
+    happy_path: tests/test_currency_sync.py::TestRateFiling::test_quote_is_inverted_into_what_currency_rate_stores
+    failure_modes:
+    - tests/test_currency_sync.py::TestAFailedFetchWritesNothing::test_a_service_error_writes_nothing_and_is_reported
+    - tests/test_currency_sync.py::TestAFailedFetchWritesNothing::test_non_rates_are_never_filed
+    - tests/test_currency_sync.py::TestAFailedFetchWritesNothing::test_an_unreachable_service_writes_nothing

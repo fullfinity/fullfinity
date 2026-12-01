@@ -1,107 +1,39 @@
-{#- Crisp Theme: Services - Stripe-Inspired Minimal Design -#}
-{%- set tv = theme_variables or {} -%}
-{%- set primary = tv.primary or '#0a2540' -%}
-{%- set secondary = tv.secondary or '#635bff' -%}
-{%- set accent = tv.accent or '#00d4ff' -%}
-{%- set heading_color = settings.heading_color or tv.heading_color or primary -%}
-{%- set text_color = settings.subheading_color or tv.text_color or '#425466' -%}
-{%- set border_color = tv.border or '#e6e6e6' -%}
-{%- set success = tv.success or '#00d924' -%}
+{#- Crisp: services as a hairline list.
 
-<section class="section-services py-5 py-lg-6" style="background: linear-gradient(180deg, #fafafa 0%, #ffffff 100%);">
+    Business and obsidian both shipped a card grid here, and so did this pack. A light, airy
+    theme does not need a border around every service — a rule and generous leading does it,
+    with the price aligned right where the eye already is.
+
+    `columns` flows the rows into that many tracks on a wide screen rather than sizing cards,
+    which is what the setting means for a list.
+
+    Vocabulary unchanged: services[].title/description/icon/image/price/features/button_text/
+    button_link/featured, columns, hover_effect, heading, subheading. -#}
+<section class="section-services py-5">
     <div class="container py-4">
-        {# Section header #}
         {% if settings.heading or settings.subheading %}
-        <div class="text-center mb-5" data-animate>
-            {% if settings.heading %}
-            <h2 class="display-5 fw-bold mb-3" style="letter-spacing: -0.02em; color: {{ heading_color }};">
-                {{ settings.heading }}
-            </h2>
-            {% endif %}
-            {% if settings.subheading %}
-            <p class="lead mx-auto mb-0" style="max-width: 580px; color: {{ text_color }}; line-height: 1.7;">
-                {{ settings.subheading }}
-            </p>
-            {% endif %}
+        <div class="mb-5">
+            {% if settings.heading %}<h2 data-animate>{{ t(settings.heading) }}</h2>{% endif %}
+            {% if settings.subheading %}<p class="lead" data-animate>{{ t(settings.subheading) }}</p>{% endif %}
         </div>
         {% endif %}
 
-        {# Services grid #}
-        <div class="row g-4">
+        <div class="crisp-list{% if settings.hover_effect %} crisp-list-lift{% endif %}"
+             style="--crisp-list-columns: {{ settings.columns or 1 }};">
             {% for service in settings.services or [] %}
-            <div class="col-md-6 col-lg-{{ 12 // (settings.columns or 3) }}" data-animate data-animate-delay="{{ (loop.index0 % 3) * 100 }}">
-                <div class="card h-100 border-0 service-card" style="background: white; border: 1px solid {{ border_color }} !important; border-radius: 16px; transition: all 0.3s ease; overflow: hidden; {% if service.featured %}border-color: {{ secondary }} !important;{% endif %}">
-                    {% if service.image %}
-                    <div class="position-relative overflow-hidden" style="height: 180px;">
-                        <img src="{{ service.image }}" alt="{{ service.title }}" class="w-100 h-100" style="object-fit: cover; transition: transform 0.5s ease;">
-                        {% if service.featured %}
-                        <div class="position-absolute top-0 end-0 m-3">
-                            <span style="background: {{ secondary }}; color: white; padding: 0.25rem 0.75rem; border-radius: 100px; font-size: 0.75rem; font-weight: 600;">Featured</span>
-                        </div>
-                        {% endif %}
-                    </div>
-                    {% endif %}
-
-                    <div class="card-body p-4">
-                        {# Icon #}
-                        {% if service.icon and not service.image %}
-                        <div class="mb-4" style="width: 48px; height: 48px; background: color-mix(in srgb, {{ secondary }} 8%, transparent); border-radius: 12px; display: flex; align-items: center; justify-content: center;">
-                            <i class="bi bi-{{ service.icon }}" style="font-size: 1.25rem; color: {{ secondary }};"></i>
-                        </div>
-                        {% endif %}
-
-                        <h4 class="card-title fw-semibold mb-2" style="font-size: 1.125rem; color: {{ heading_color }}; letter-spacing: -0.01em;">
-                            {{ service.title }}
-                        </h4>
-
-                        <p class="card-text mb-3" style="font-size: 0.9375rem; color: {{ text_color }}; line-height: 1.65;">
-                            {{ service.description }}
-                        </p>
-
-                        {% if service.features %}
-                        <ul class="list-unstyled mb-3">
-                            {% for feature in service.features %}
-                            <li class="d-flex align-items-start gap-2 mb-2">
-                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="{{ success }}" viewBox="0 0 16 16" style="flex-shrink: 0; margin-top: 3px;">
-                                    <path d="M13.854 3.646a.5.5 0 0 1 0 .708l-7 7a.5.5 0 0 1-.708 0l-3.5-3.5a.5.5 0 1 1 .708-.708L6.5 10.293l6.646-6.647a.5.5 0 0 1 .708 0"/>
-                                </svg>
-                                <span style="font-size: 0.875rem; color: {{ text_color }};">{{ feature }}</span>
-                            </li>
-                            {% endfor %}
-                        </ul>
-                        {% endif %}
-
-                        {% if service.price %}
-                        <p class="fw-semibold mb-3" style="font-size: 1rem; color: {{ secondary }};">
-                            {{ service.price }}
-                        </p>
-                        {% endif %}
-
-                        {% if service.button_text %}
-                        <a href="{{ service.button_link or '#' }}" class="d-inline-flex align-items-center gap-2" style="color: {{ secondary }}; font-weight: 500; font-size: 0.9375rem; transition: gap 0.2s ease;">
-                            {{ service.button_text }}
-                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
-                                <path fill-rule="evenodd" d="M1 8a.5.5 0 0 1 .5-.5h11.793l-3.147-3.146a.5.5 0 0 1 .708-.708l4 4a.5.5 0 0 1 0 .708l-4 4a.5.5 0 0 1-.708-.708L13.293 8.5H1.5A.5.5 0 0 1 1 8z"/>
-                            </svg>
-                        </a>
-                        {% endif %}
-                    </div>
-                </div>
-            </div>
+            <a class="crisp-list-row{% if service.featured %} crisp-list-featured{% endif %}"
+               href="{{ service.button_link or '#' }}" data-animate data-animate-delay="{{ loop.index0 * 50 }}">
+                <span class="crisp-list-mark">
+                    {% if service.icon %}<i class="bi bi-{{ service.icon }}"></i>{% else %}{{ '%02d' | format(loop.index) }}{% endif %}
+                </span>
+                <span class="crisp-list-body">
+                    {% if service.title %}<span class="crisp-list-title">{{ t(service.title) }}</span>{% endif %}
+                    {% if service.description %}<span class="crisp-list-note">{{ t(service.description) }}</span>{% endif %}
+                </span>
+                {% if service.price %}<span class="crisp-list-price">{{ service.price }}</span>{% endif %}
+                <i class="bi bi-arrow-right crisp-list-go"></i>
+            </a>
             {% endfor %}
         </div>
     </div>
 </section>
-
-<style>
-.section-services .service-card:hover {
-    transform: translateY(-4px);
-    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.08);
-}
-.section-services .service-card:hover img {
-    transform: scale(1.05);
-}
-.section-services .service-card:hover a {
-    gap: 0.75rem !important;
-}
-</style>

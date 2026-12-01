@@ -11,11 +11,8 @@
       name: name
       properties:
         widget: Text
-        label: Tax Name
     - type: field
       name: rate
-      properties:
-        widget: NumberInput
     - type: field
       name: computation_method
       properties:
@@ -32,51 +29,73 @@
   type: Form
   model: Tax
   arch:
-  - type: row
+  - type: propertiesPanel
     content:
+    - type: field
+      name: name
+      properties:
+        size: lg
+        placeholder: Tax Name
+        required: true
+        nolabel: true
     - type: column
-      span: 8
-      content:
-      - type: field
-        name: name
-        properties:
-          widget: TextInput
-          size: lg
-          placeholder: Tax Name
-          required: true
-  - type: row
-    content:
-    - type: column
-      span: 6
       title: Tax Details
+      anchor: tax_details
       content:
       - type: field
         name: applies_on
         properties:
-          widget: SelectCombo
           required: true
       - type: field
         name: rate
         properties:
-          widget: NumberInput
           required: true
+      - type: field
+        name: vat_category
+      - type: field
+        name: exemption_reason
+        properties:
+          visible: Q(vat_category__neq='Standard Rate')
+      - type: field
+        name: exemption_reason_code
+        properties:
+          visible: Q(vat_category__nin=['Standard Rate', 'Zero Rated'])
     - type: column
-      span: 6
       title: Computation
+      anchor: computation
       content:
       - type: field
         name: computation_method
         properties:
-          widget: SelectCombo
+          widget: Radio
           required: true
       - type: field
         name: affect_subsequent_taxes
+      - type: field
+        name: self_assessed
         properties:
-          widget: Switch
+          visible: Q(applies_on='Purchase')
+      - type: field
+        name: self_assessed_account
+        properties:
+          visible: Q(self_assessed=True)
+          placeholder: The company's tax payable account
+      - type: field
+        name: levied_on_customs_value
+        properties:
+          visible: Q(self_assessed=True)
+      - type: field
+        name: companies
+        properties:
+          readonly: true
+          hint: Companies that have adopted this tax via their fiscal localization. Blank means the tax is global — available to every company.
   - type: tabs
     content:
     - type: tab
       title: Distribution Lines
+      anchor: distribution_lines
+      properties:
+        icon: Split
       content:
       - type: row
         content:
@@ -86,29 +105,71 @@
           - type: field
             name: distribution_lines
             properties:
-              widget: List
               view: tax_distribution_list_view
+    - type: tab
+      title: Tax Return
+      anchor: tax_return
+      properties:
+        icon: FileSpreadsheet
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: tax_box
+          - type: field
+            name: base_box
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: self_assessed_box
+            properties:
+              visible: Q(self_assessed=True)
+          - type: field
+            name: self_assessed_base_box
+            properties:
+              visible: Q(self_assessed=True)
 - data_type: UiView
   name: tax_distribution_list_view
   identifier: tax_distribution_list_view
   type: List
   model: TaxDistribution
   arch:
-  - content:
+  - editable: true
+    content:
     - type: field
       name: tax
+    - type: field
+      name: tax_component
       properties:
-        widget: DataCombo
+        placeholder: e.g. CGST
     - type: field
       name: account
-      properties:
-        widget: DataCombo
     - type: field
       name: refund_account
-      properties:
-        widget: DataCombo
+    - type: field
+      name: owed_account
     - type: field
       name: percentage
       properties:
-        widget: NumberInput
         rightSection: '%'
+    - type: field
+      name: kept
+    # Only where a return reports this component in a column of its own (India's CGST/SGST).
+    - type: field
+      name: tax_box
+      properties:
+        placeholder: The tax's own
+    # Only where the component is a share of the purchase whose base the return splits too
+    # (New Zealand's claimed and not-claimed share of a reverse-charged service).
+    - type: field
+      name: base_box
+      properties:
+        placeholder: The tax's own
+    - type: field
+      name: self_assessed_box
+      properties:
+        placeholder: The tax's own

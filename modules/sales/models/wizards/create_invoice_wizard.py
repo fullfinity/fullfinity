@@ -1,7 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 from fullfinity.engine.context import env_ctx
 from fullfinity.engine.exceptions import UserError, ValidationError
-from datetime import date
+from fullfinity.engine.utils import is_zero, round_float
 
 
 class CreateInvoiceWizard(Model):
@@ -41,7 +42,7 @@ class CreateInvoiceWizard(Model):
     # === Invoice Details ===
     invoice_date = Date(
         description="Invoice Date",
-        default=lambda self: date.today(),
+        default=lambda self: company_today(),
     )
 
     # === Related ===
@@ -102,57 +103,50 @@ class CreateInvoiceWizard(Model):
         FinancialDocument = get_model("FinancialDocument")
         FinancialDocumentLine = get_model("FinancialDocumentLine")
 
-        # Create the invoice
-        if self.invoice_type == "Regular":
-            invoice = await self._create_regular_invoice(order, FinancialDocument, FinancialDocumentLine)
-        else:
-            invoice = await self._create_down_payment_invoice(order, FinancialDocument, FinancialDocumentLine)
+        # Invoicing a confirmed order is an authorized salesperson action, but the
+        # invoice is an invoicing-domain document (FinancialDocument/Line — invoicing_admin/
+        # bookkeeper only). A sales_user isn't an invoicing user, so mint the invoice as a
+        # system consequence rather than granting sales users invoice-create.
+        with elevate():
+            # Create the invoice
+            if self.invoice_type == "Regular":
+                invoice = await self._create_regular_invoice(order, FinancialDocument, FinancialDocumentLine)
+            else:
+                invoice = await self._create_down_payment_invoice(order, FinancialDocument, FinancialDocumentLine)
 
         if not invoice:
             raise UserError("No invoiceable lines found.")
 
-        # Return action to view the created invoice
-        return await get_action(
-            model="FinancialDocument",
-            record_id=invoice.id,
-        )
+        # A draft has no number yet (it is earned at posting), so the message names the order.
+        return await open_created("FinancialDocument", invoice.id,
+                                  t("Draft invoice created for {order}.", order=order.name))
 
     async def _create_regular_invoice(self, order, FinancialDocument, FinancialDocumentLine):
         """Create a regular invoice from order lines."""
         env = env_ctx.get()
-        from datetime import timedelta
 
-        # Get default journal
+        # Resolve the Sale journal without forcing setup: the company's own → the
+        # shipped company-less one. Only raise if no Sale journal exists at all.
         Journal = get_model("Journal")
-        journal = await Journal.filter(
-            type="Sale",
-            company=order.company,
-        ).first()
+        journal = await Journal.resolve_default(order.company_id, "Sale")
 
         if not journal:
             raise UserError("No sales journal configured for this company.")
 
-        # Calculate due date from payment terms
-        invoice_date = self.invoice_date or date.today()
-        due_date = invoice_date
-        if order.payment_terms:
-            await order.payment_terms.fetch_related("lines")
-            if order.payment_terms.lines:
-                max_days = max(line.days or 0 for line in order.payment_terms.lines)
-                due_date = invoice_date + timedelta(days=max_days)
+        # The due date follows the payment terms on the invoice itself
+        # (FinancialDocument.compute_due_date).
+        invoice_date = self.invoice_date or await company_today(order.company_id)
 
         # Create invoice header
         invoice = await FinancialDocument.create(
             type="Customer Invoice",
             contact=order.contact,
-            different_address=order.different_address,
             invoice_address=order.invoice_address,
             delivery_address=order.delivery_address,
             company=order.company,
             currency=order.currency,
             journal=journal,
             date=invoice_date,
-            due_date=due_date,
             payment_terms=order.payment_terms,
             tax_rule=order.tax_rule,
             reference=order.name,
@@ -170,10 +164,10 @@ class CreateInvoiceWizard(Model):
         for i, line in enumerate(order_lines):
             if line.display_type != "Product":
                 continue
-            if order.invoice_policy == "Delivered Quantities":
-                qty = (line.qty_delivered or 0.0) - (line.qty_invoiced or 0.0)
+            if await line.invoice_on_delivered():
+                qty = line.qty_delivered - line.qty_invoiced
             else:
-                qty = (line.quantity or 0.0) - (line.qty_invoiced or 0.0)
+                qty = line.quantity - line.qty_invoiced
             if qty > 0:
                 invoiceable_indices.add(i)
 
@@ -208,6 +202,16 @@ class CreateInvoiceWizard(Model):
                 include_indices.update(pending_notes)
                 pending_notes = []
 
+        # The order's document-level (global) discount is a VAT allowance: it reduces the
+        # taxable base proportionally. We carry it onto the invoice by folding the surviving
+        # fraction into each product line's discount (compounded with the line's own
+        # discount), so the invoice reduces its taxable base — and therefore its tax and
+        # total — by exactly the same factor as the order. This needs no header field or
+        # posting change: FinancialDocumentLine.discount already flows through the invoice's
+        # totals, tax breakdown and journal entry. Partial/progress invoices invoice a
+        # proportional slice of the discount automatically (same factor, fewer lines).
+        gfactor = order._global_discount_factor(order.subtotal)
+
         # Create invoice lines in sequence order
         lines_created = 0
         seq = 10
@@ -225,29 +229,46 @@ class CreateInvoiceWizard(Model):
                 )
                 seq += 10
             else:
-                # Product line
-                if order.invoice_policy == "Delivered Quantities":
-                    qty_to_invoice = (line.qty_delivered or 0.0) - (line.qty_invoiced or 0.0)
+                # Product line — basis is per-line (timesheet lines bill delivered)
+                if await line.invoice_on_delivered():
+                    qty_to_invoice = line.qty_delivered - line.qty_invoiced
                 else:
-                    qty_to_invoice = (line.quantity or 0.0) - (line.qty_invoiced or 0.0)
+                    qty_to_invoice = line.quantity - line.qty_invoiced
 
                 account = await self._get_income_account(line, order)
 
                 await line.fetch_related("taxes")
-                tax_ids = [["L", t.id] for t in (line.taxes or [])]
+                tax_ids = [["link", t.id] for t in (line.taxes or [])]
+
+                # Per-line discount compounded with the order's global discount factor,
+                # so the invoice line reduces its base by both (line + document-level).
+                line_discount = line.discount
+                combined_discount = 100.0 * (1.0 - (1.0 - line_discount / 100.0) * gfactor)
 
                 inv_line = await FinancialDocumentLine.create(
                     financial_document=invoice,
                     product=line.product_variant,
                     description=line.description,
                     quantity=qty_to_invoice,
+                    # The order line's own unit, not the product's default: quantity and
+                    # unit price are both expressed in it, so billing 2 at £120 with the
+                    # unit left blank invoices "2" of something the customer must guess.
+                    uom=line.uom_id,
                     unit_price=line.unit_price,
+                    # The order's cost snapshot, so the invoice reports the margin that
+                    # was quoted (under perpetual inventory, the books' realised cost
+                    # replaces it once the goods have shipped).
+                    cost=line.cost,
+                    discount=round(combined_discount, 4),
                     account=account,
                     taxes=tax_ids,
                     sequence=seq,
+                    # The shipping the order charges is a charge on the invoice as a whole,
+                    # which an e-invoice states as a document-level charge, not an item.
+                    adjustment="Freight" if line.is_shipping_line else None,
                 )
 
-                await line.update(invoice_lines=[["L", inv_line.id]])
+                await line.update(invoice_lines=[["link", inv_line.id]])
                 lines_created += 1
                 seq += 10
 
@@ -261,53 +282,108 @@ class CreateInvoiceWizard(Model):
         # and the customer is billed only the remaining balance.
         await self._apply_down_payments(order, invoice, FinancialDocumentLine, seq)
 
+        # Document-level discounts an add-on owns (coupons, gift cards). The base has no
+        # coupon awareness — same split as `SaleOrder.get_additional_discounts()`, which
+        # is where the matching amount comes from on the order side. Sequenced off the
+        # lines that exist by now, because down-payment netting has already consumed some.
+        await self._apply_additional_discounts(order, invoice, FinancialDocumentLine)
+
         return invoice
 
+    async def _apply_additional_discounts(self, order, invoice, FinancialDocumentLine):
+        """Seam: append the invoice's share of any document-level discount beyond the
+        line and global ones. Base does nothing — the promotions module overrides it.
+
+        Without this the order and its invoice disagree: `get_additional_discounts()`
+        takes the coupon off the ORDER total, and nothing carried it across, so an order
+        discounted to 90 invoiced at 100."""
+        return None
+
     async def _apply_down_payments(self, order, invoice, FinancialDocumentLine, seq):
-        """Append negative netting lines for the order's outstanding down payments."""
+        """Append negative netting lines for the order's outstanding down payments.
+
+        The deduction is capped at what this invoice actually bills. A partial invoice
+        (progress billing, or invoicing on delivery) can be smaller than the advance
+        taken against the whole order, and deducting the full advance would turn it into
+        a negative document — a customer invoice that is really a refund. So each advance
+        nets as much as this invoice can absorb and carries the rest forward on
+        `applied_amount` for the next one.
+        """
         SaleOrderDownPayment = get_model("SaleOrderDownPayment")
         down_payments = await SaleOrderDownPayment.filter(order=order.id, applied=False).all()
         if not down_payments:
             return
 
-        applied = []
+        rounding = order.currency.rounding if order.currency else 0.01
+
+        # Untaxed amount billed by the lines created above — the ceiling for all
+        # deductions on this invoice. Taxes ride along on the netting lines themselves,
+        # so the cap is computed (and consumed) untaxed on both sides.
+        billed_lines = await FinancialDocumentLine.filter(financial_document=invoice.id).all()
+        available = sum(l.subtotal for l in billed_lines if l.display_type == "Product")
+
         for dp in down_payments:
+            if available <= 0:
+                break
+
             await dp.fetch_related("invoice")
             dp_inv = dp.invoice
             if not dp_inv or dp_inv.state != "Posted":
                 continue  # only realised advances are netted
 
-            dp_lines = await FinancialDocumentLine.filter(financial_document=dp_inv.id).all()
+            dp_lines = [
+                l
+                for l in await FinancialDocumentLine.filter(financial_document=dp_inv.id).all()
+                if l.display_type == "Product"
+            ]
+            # Mirror basis, not the line's own subtotal: the netting line copies quantity
+            # and unit price, so the cap has to be measured on exactly what it will bill.
+            dp_total = sum((l.quantity or 1.0) * l.unit_price for l in dp_lines)
+            remaining = dp_total - dp.applied_amount
+            if remaining <= 0:
+                await dp.update(applied=True)
+                continue
+
+            deduct = round_float(min(remaining, available), rounding=rounding)
+            if deduct <= 0:
+                break
+            factor = deduct / dp_total if dp_total else 0.0
+
             for dpl in dp_lines:
-                if dpl.display_type and dpl.display_type != "Product":
-                    continue
                 await dpl.fetch_related("taxes", "account")
-                tax_ids = [["L", t.id] for t in (dpl.taxes or [])]
+                tax_ids = [["link", t.id] for t in (dpl.taxes or [])]
                 await FinancialDocumentLine.create(
                     financial_document=invoice,
                     description=f"Down payment deducted — {dpl.description}",
                     quantity=dpl.quantity or 1.0,
-                    unit_price=-(dpl.unit_price or 0.0),
+                    unit_price=-dpl.unit_price * factor,
                     account=dpl.account,
                     taxes=tax_ids,
                     sequence=seq,
                 )
                 seq += 10
-            applied.append(dp)
 
-        for dp in applied:
-            await dp.update(applied=True)
+            applied_amount = dp.applied_amount + deduct
+            await dp.update(
+                applied_amount=applied_amount,
+                applied=is_zero(dp_total - applied_amount, rounding=rounding) or applied_amount >= dp_total,
+            )
+            available -= deduct
 
     async def _create_down_payment_invoice(self, order, FinancialDocument, FinancialDocumentLine):
         """Create a down payment invoice."""
         env = env_ctx.get()
-        from datetime import timedelta
 
         # Calculate down payment amount
         if self.invoice_type == "Down Payment (Percentage)":
             if not self.down_payment_percentage or self.down_payment_percentage <= 0:
                 raise UserError("Please specify a valid down payment percentage.")
-            amount = (order.total or 0.0) * (self.down_payment_percentage / 100)
+            # The percentage is of what the customer owes, and the line below carries the
+            # order's taxes — so take it off the UNTAXED amount and let the tax be added
+            # on top. Taking it off the tax-inclusive total instead taxes an amount that
+            # already included tax, and a "20% down payment" bills 22%.
+            untaxed_total = order.total - order.total_tax
+            amount = untaxed_total * (self.down_payment_percentage / 100)
             description = f"Down Payment ({self.down_payment_percentage}%)"
         else:  # Fixed amount
             if not self.down_payment_amount or self.down_payment_amount <= 0:
@@ -315,12 +391,9 @@ class CreateInvoiceWizard(Model):
             amount = self.down_payment_amount
             description = f"Down Payment"
 
-        # Get default journal
+        # Resolve the Sale journal without forcing setup (see _create_regular_invoice).
         Journal = get_model("Journal")
-        journal = await Journal.filter(
-            type="Sale",
-            company=order.company,
-        ).first()
+        journal = await Journal.resolve_default(order.company_id, "Sale")
 
         if not journal:
             raise UserError("No sales journal configured for this company.")
@@ -328,39 +401,38 @@ class CreateInvoiceWizard(Model):
         # Get down payment account (or default income account)
         account = await self._get_down_payment_account(order)
 
-        # Calculate due date from payment terms
-        invoice_date = self.invoice_date or date.today()
-        due_date = invoice_date
-        if order.payment_terms:
-            await order.payment_terms.fetch_related("lines")
-            if order.payment_terms.lines:
-                max_days = max(line.days or 0 for line in order.payment_terms.lines)
-                due_date = invoice_date + timedelta(days=max_days)
+        # The due date follows the payment terms on the invoice itself
+        # (FinancialDocument.compute_due_date).
+        invoice_date = self.invoice_date or await company_today(order.company_id)
 
         # Create invoice header
         invoice = await FinancialDocument.create(
             type="Customer Invoice",
             contact=order.contact,
-            different_address=order.different_address,
             invoice_address=order.invoice_address,
             delivery_address=order.delivery_address,
             company=order.company,
             currency=order.currency,
             journal=journal,
             date=invoice_date,
-            due_date=due_date,
             payment_terms=order.payment_terms,
             tax_rule=order.tax_rule,
             reference=f"{order.name} - Down Payment",
             user=order.user,
         )
 
-        # Get taxes from order (use first line's taxes or default)
+        # Get taxes from order (use first line's taxes or default).
+        # Fetch BEFORE testing: `line.taxes` on an unfetched relation is not the tax list,
+        # so gating the fetch on it meant the loop never matched and the down payment was
+        # billed untaxed — a 20% down payment on a 1,000 + 10% VAT order came out at 200
+        # instead of 220, and the VAT was never charged on the advance at all.
         taxes = []
         for line in order.lines or []:
-            if line.display_type == "Product" and line.taxes:
-                await line.fetch_related("taxes")
-                taxes = [["L", t.id] for t in (line.taxes or [])]
+            if line.display_type != "Product":
+                continue
+            await line.fetch_related("taxes")
+            if line.taxes:
+                taxes = [["link", t.id] for t in line.taxes]
                 break
 
         # Create single down payment line
@@ -394,56 +466,23 @@ class CreateInvoiceWizard(Model):
                 if category.income_account:
                     return category.income_account
 
-        # Fall back to company default from Configuration
-        company_id = order.company.id
-        Configuration = get_model("Configuration")
-        account_id = await Configuration.get_config("default_income_account", company_id)
-        if account_id:
-            Account = get_model("Account")
-            account = await Account.filter(id=account_id).first()
-            if account:
-                return account
-
-        # Last resort - find any income account
-        Account = get_model("Account")
-        account = await Account.filter(
-            type="Income",
-            companies__in=[order.company],
-        ).first()
-
-        if not account:
-            raise UserError("No income account configured. Please set up accounts in the Invoicing module.")
-
-        return account
+        # No category account -> resolve the default_income role (mapping → chart);
+        # raises a clear "Key Accounts" error only if the chart has no income account.
+        return await get_model("Account").resolve_role(
+            "default_income", company_id=order.company.id
+        )
 
     async def _get_down_payment_account(self, order):
         """Get the dedicated liability account that holds customer down payments until
         the final invoice nets them off.
 
-        A customer advance is unearned revenue, so it must sit in a specific
-        down-payment liability account. There is no safe heuristic for this — any other
-        account (income, tax payable, a loan, …) would mis-state the books — so it must
-        be configured explicitly; otherwise we fail clearly.
+        A customer advance is unearned revenue, so it must sit in a specific down-payment
+        liability account. It resolves the `customer_down_payments` role (mapping → chart)
+        and only fails — clearly, pointing at Setup → Key Accounts — if the chart has no
+        such account at all.
         """
-        Account = get_model("Account")
-        Configuration = get_model("Configuration")
-
-        account_id = await Configuration.get_config("default_downpayment_account", order.company.id)
-        if account_id:
-            account = await Account.filter(id=account_id).first()
-            if account:
-                return account
-
-        # Make the error actionable: the toast shows an "Open Invoicing Settings" button
-        # that navigates to the configuration screen where the Down Payment Account is set.
-        raise UserError(
-            "No down-payment account configured. Set a Down Payment Account "
-            "(a Current Liability) in Invoicing settings before invoicing a down payment.",
-            action={
-                "type": "window_action",
-                "identifier": "configuration_invoicing_setup_action",
-                "label": "Open Invoicing Settings",
-            },
+        return await get_model("Account").resolve_role(
+            "customer_down_payments", company_id=order.company.id
         )
 
     # =========================================================================

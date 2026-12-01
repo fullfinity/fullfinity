@@ -1,4 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
+from fullfinity.modules.core.models._client_actions import app_reload
 
 
 class WebsiteThemeExt(Model):
@@ -13,7 +15,7 @@ class WebsiteThemeExt(Model):
     __inherit__ = "WebsiteTheme"
 
     # Computed field for theme preview URL (renders actual website with this theme)
-    preview_url = Char(
+    preview_url = Char(url=True,
         max_length=500,
         calculate="calculate_preview_url",
         store=False,
@@ -31,7 +33,6 @@ class WebsiteThemeExt(Model):
     async def calculate_preview_url(self):
         """Calculate the preview URL for the theme (shows user's website with this theme)."""
         for record in self:
-            await record.fetch_related("theme_module")
             if record.theme_module:
                 # Use homepage with preview_theme query param
                 record.preview_url = f"/?preview_theme={record.theme_module.identifier}"
@@ -40,17 +41,36 @@ class WebsiteThemeExt(Model):
 
     @Model.calculate("theme_module")
     async def calculate_is_current_theme(self):
-        """Check if this theme is currently active on any website."""
-        for record in self:
-            Website = get_model("Website")
-            website = await Website.filter(theme__id__eq=record.id).first()
-            record.is_current_theme = "Current Theme" if website is not None else None
+        """Which of these themes is live on some website — ONE query for the page."""
+        records = [record for record in self]
+        for record in records:
+            record.is_current_theme = None
+        ids = [record.id for record in records if record.id]
+        if not ids:
+            return
+
+        in_use = {
+            row["theme__id"]
+            for row in await get_model("Website")
+            .filter(theme__in=ids)
+            .order_by()
+            .annotate(sites=Count())
+            .group_by("theme__id")
+            .all()
+            if row.get("sites")
+        }
+        for record in records:
+            record.is_current_theme = "Current Theme" if record.id in in_use else None
 
     async def install_module(self):
         """Install the theme module."""
         await self.fetch_related("theme_module")
         if self.theme_module:
+            name = self.theme_module.name
             await self.theme_module.immediate_install()
+            # An install changes the views and menus this client is holding, so refetching
+            # the theme list isn't enough — it has to boot again.
+            return app_reload(t("{name} has been installed.", name=name))
 
     async def action_activate(self):
         """Activate theme on website. If only one website, apply directly. Otherwise show wizard."""
@@ -61,20 +81,15 @@ class WebsiteThemeExt(Model):
             # Only one website - activate directly
             website = websites[0]
 
-            # Install theme module if not already installed
-            await self.fetch_related("theme_module")
-            if self.theme_module and self.theme_module.state != "Installed":
-                await self.theme_module.immediate_install()
+            installed_module = await website._adopt_theme(self)
 
-            # Refetch website after module operations
-            website = await Website.filter(id=website.id).first()
-            website.theme = self.id
-            await website.save()
-
-            return {
-                "type": "reload",
-                "notify": f"{self.name} activated on {website.name}",
-            }
+            notice = t("{theme} activated on {website}", theme=self.name, website=website.name)
+            # Activating a theme that wasn't installed yet ran a module install, which
+            # changes the views and menus this client is holding — refetching the theme
+            # list isn't enough, the client has to boot again.
+            if installed_module:
+                return app_reload(notice)
+            return {"type": "reload", "notify": notice}
 
         # Multiple websites - show wizard
         return {
@@ -91,7 +106,14 @@ class WebsiteThemeExt(Model):
         """Open theme preview in new tab (shows user's website with this theme)."""
         await self.fetch_related("theme_module")
         if not self.theme_module:
-            return {"type": "notify", "message": "Theme module not found", "color": "red"}
+            # Nothing happened — the theme could not even be resolved — so leave the
+            # view exactly as it is rather than refetching it.
+            return {
+                "type": "notify",
+                "message": "Theme module not found",
+                "color": "red",
+                "reload": False,
+            }
 
         return {
             "type": "url",
@@ -103,7 +125,14 @@ class WebsiteThemeExt(Model):
         """Open theme showcase in new tab (shows all section templates with default settings)."""
         await self.fetch_related("theme_module")
         if not self.theme_module:
-            return {"type": "notify", "message": "Theme module not found", "color": "red"}
+            # Nothing happened — the theme could not even be resolved — so leave the
+            # view exactly as it is rather than refetching it.
+            return {
+                "type": "notify",
+                "message": "Theme module not found",
+                "color": "red",
+                "reload": False,
+            }
 
         return {
             "type": "url",

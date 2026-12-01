@@ -1,0 +1,674 @@
+# ============================================================================
+# Course — List / Kanban / Form / Search
+# ============================================================================
+- data_type: UiView
+  name: course_list_view
+  identifier: course_list_view
+  type: List
+  model: Course
+  arch:
+  - content:
+    - type: field
+      name: title
+      properties: {widget: Text, fw: 600}
+    - type: field
+      name: category
+    - type: field
+      name: lesson_count
+      properties: {widget: Text}
+    - type: field
+      name: enrollment_count
+      properties: {widget: Text}
+    - type: field
+      name: completion_rate
+      properties: {label: Completion, suffix: '%', precision: 0}
+    - type: field
+      name: is_certification
+    - type: field
+      name: company
+      properties: {visible: false}
+    - type: field
+      name: state
+      properties: {widget: Badge, colors: {Draft: gray, Published: green, Retired: red}}
+
+- data_type: UiView
+  name: course_kanban_view
+  identifier: course_kanban_view
+  type: Kanban
+  model: Course
+  arch:
+  # No drag_fields: a course's state moves through Publish/Retire, which guard the
+  # transition. Dragging a card would write the field raw and skip them.
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: group
+        properties: {justify: space-between, wrap: false}
+        content:
+        - type: field
+          name: title
+          properties: {widget: Text, size: sm, fw: '600'}
+        - type: field
+          name: state
+          properties: {widget: Badge, size: xs, colors: {Draft: gray, Published: green, Retired: red}}
+      - type: field
+        name: subtitle
+        properties: {widget: Text, size: xs, c: dimmed}
+      - type: group
+        properties: {justify: space-between, wrap: false, style: {marginTop: 4px}}
+        content:
+        - type: field
+          name: lesson_count
+          properties: {widget: Text, size: xs, c: dimmed, countLabel: {one: '{count} lesson', other: '{count} lessons'}}
+        - type: field
+          name: enrollment_count
+          properties: {widget: Text, size: xs, c: dimmed, suffix: ' enrolled'}
+
+- data_type: UiView
+  name: course_search_view
+  identifier: course_search_view
+  type: Search
+  model: Course
+  arch:
+  - type: filter
+    identifier: course_published_filter
+    description: Published
+    filter: (Q(state='Published'))
+  - type: filter
+    identifier: course_draft_filter
+    description: Draft
+    filter: (Q(state='Draft'))
+  - type: filter
+    identifier: course_certification_filter
+    description: Certifications
+    filter: (Q(is_certification=True))
+  - name: category
+    identifier: course_group_category
+    description: Category
+    type: group
+
+- data_type: UiView
+  name: course_form_view
+  identifier: course_form_view
+  type: Form
+  model: Course
+  arch:
+  - type: actionButton
+    anchor: action_publish
+    properties:
+      icon: Send
+      primary: true
+      method: action_publish
+      hint: Click on Publish to publish the course to the catalog.
+      visible: Q(state='Draft')
+  - type: actionButton
+    anchor: action_retire
+    properties:
+      icon: Archive
+      method: action_retire
+      hint: Click on Retire to remove the course from the catalog.
+      visible: Q(state='Published')
+  - type: actionButton
+    anchor: action_preview
+    properties:
+      icon: Eye
+      method: action_preview
+      hint: Click on Preview to open the public course page in a new tab.
+  - type: statusbar
+    name: state
+    properties: {colors: {Draft: gray, Published: green, Retired: red}}
+  - type: propertiesPanel
+    content:
+    - type: field
+      name: image
+      properties: {widget: ImageInput, nolabel: true, height: 140}
+    - type: field
+      name: category
+    - type: field
+      name: tags
+    - type: field
+      name: access_mode
+    - type: field
+      name: allow_self_enroll
+      properties: {label: Allow self-enrollment}
+    - type: field
+      name: is_certification
+      properties: {label: Issues a certificate}
+    - type: field
+      name: max_attempts
+    - type: field
+      name: attempt_period_days
+      properties:
+        visible: Q(max_attempts__gt=0)
+        placeholder: Every attempt
+    - type: field
+      name: retake_wait_days
+    - type: field
+      name: author
+    - type: field
+      name: company
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: title
+        properties: {size: xl, nolabel: true, placeholder: Course title, required: true}
+      - type: field
+        name: subtitle
+        properties: {nolabel: true, placeholder: Short tagline shown in the catalog…}
+      - type: field
+        name: description
+        properties: {nolabel: true, rows: 2, placeholder: What the learner will achieve…}
+  - type: tabs
+    content:
+    - type: tab
+      title: Curriculum
+      anchor: curriculum
+      properties:
+        icon: BookOpen
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: sections
+            properties:
+              editable: modal
+              create: true
+              view: course_section_list_view
+              ctx:
+                form_identifier: course_section_form_view
+                default_course: id
+    - type: tab
+      title: Certification
+      anchor: certification
+      properties: {icon: Award, visible: Q(is_certification=True)}
+      content:
+      - type: row
+        properties: {gutter: 12}
+        content:
+        - type: column
+          span: 6
+          title: Passing Policy
+          anchor: passing_policy
+          content:
+          - type: field
+            name: passing_policy
+          - type: field
+            name: final_exam
+            properties: {visible: Q(passing_policy='Final exam only')}
+        - type: column
+          span: 6
+          title: Certificate
+          anchor: certificate
+          content:
+          - type: field
+            name: certificate_report
+          - type: field
+            name: certificate_validity_months
+            properties: {label: Valid For (months), suffix: ' months'}
+    - type: tab
+      title: Enrollments
+      anchor: enrollments
+      properties:
+        icon: UserPlus
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: enrollments
+            properties:
+              editable: false
+              create: true
+              view: enrollment_list_view
+              ctx:
+                form_identifier: enrollment_form_view
+                default_course: id
+    - type: tab
+      title: Discussion
+      anchor: discussion
+      properties:
+        icon: MessagesSquare
+        visible_setting: Q(elearning_enable_discussion=True)
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: comments
+            properties:
+              editable: false
+              create: false
+              view: course_comment_list_view
+
+# ============================================================================
+# CourseSection — embedded list
+# ============================================================================
+- data_type: UiView
+  name: course_section_list_view
+  identifier: course_section_list_view
+  type: List
+  model: CourseSection
+  arch:
+  - editable: true
+    reorderable: sequence
+    content:
+    - type: field
+      name: title
+      properties: {label: Section, placeholder: Section title…, fw: 600}
+    - type: field
+      name: lesson_count
+      properties: {widget: Text}
+
+- data_type: UiView
+  name: course_section_form_view
+  identifier: course_section_form_view
+  type: Form
+  model: CourseSection
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: title
+        properties: {size: lg, nolabel: true, placeholder: Section title, required: true}
+      - type: field
+        name: course
+        properties: {visible: false}
+  - type: row
+    content:
+    - type: column
+      span: 12
+      title: Lessons
+      anchor: lessons
+      content:
+      - type: field
+        name: lessons
+        properties:
+          editable: modal
+          create: true
+          view: course_lesson_list_view
+          ctx:
+            form_identifier: course_lesson_form_view
+            default_section: id
+
+# ============================================================================
+# Lesson — embedded list + editor form
+# ============================================================================
+- data_type: UiView
+  name: course_lesson_list_view
+  identifier: course_lesson_list_view
+  type: List
+  model: Lesson
+  arch:
+  - editable: true
+    reorderable: sequence
+    content:
+    - type: field
+      name: title
+      properties: {label: Lesson, placeholder: Lesson title…, fw: 500}
+    - type: field
+      name: content_type
+      properties: {widget: Badge, label: Type, colors: {Web Page: gray, Video: blue, PDF: orange, Slides: grape, Quiz: teal, Resource: cyan}}
+    - type: field
+      name: duration_minutes
+      properties: {label: Min, suffix: ' min'}
+    - type: field
+      name: is_preview
+      properties: {label: Preview}
+    - type: field
+      name: is_required
+
+- data_type: UiView
+  name: course_lesson_form_view
+  identifier: course_lesson_form_view
+  type: Form
+  model: Lesson
+  arch:
+  - type: actionButton
+    anchor: action_open_page_builder
+    properties:
+      label: Edit Page Content
+      icon: LayoutList
+      primary: true
+      method: action_open_page_builder
+      hint: Click on Edit Page Content to design this lesson's page in the website builder.
+      visible: Q(content_type='Web Page')
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: title
+        properties: {size: lg, nolabel: true, placeholder: Lesson title, required: true}
+  - type: row
+    properties: {gutter: 12}
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: section
+      - type: field
+        name: content_type
+      - type: field
+        name: duration_minutes
+        properties: {suffix: ' min'}
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: is_required
+        properties: {label: Required to complete course}
+      - type: field
+        name: is_preview
+        properties: {label: Free preview}
+      - type: field
+        name: course
+        properties: {visible: false}
+  - type: row
+    properties: {gutter: 12, visible: Q(content_type='Video')}
+    content:
+    - type: column
+      span: 6
+      title: Video
+      anchor: video
+      content:
+      - type: field
+        name: video_provider
+        properties: {label: Provider}
+      - type: field
+        name: video_url
+        properties: {placeholder: 'https://www.youtube.com/watch?v=…'}
+  - type: row
+    properties:
+      visible: Q(content_type__in=['PDF', 'Slides', 'Resource'])
+    content:
+    - type: column
+      span: 6
+      title: Document
+      anchor: document
+      content:
+      - type: field
+        name: document
+        properties: {label: File}
+  - type: row
+    properties: {visible: Q(content_type='Quiz')}
+    content:
+    - type: column
+      span: 6
+      title: Quiz
+      anchor: quiz
+      content:
+      - type: field
+        name: quiz
+        properties: {label: Quiz (Survey)}
+
+# ============================================================================
+# Enrollment — List / Form
+# ============================================================================
+- data_type: UiView
+  name: enrollment_list_view
+  identifier: enrollment_list_view
+  type: List
+  model: Enrollment
+  arch:
+  - content:
+    - type: field
+      name: student
+    - type: field
+      name: course
+    - type: field
+      name: partner_org
+      properties: {label: Organization}
+    - type: field
+      name: progress_pct
+      properties: {label: Progress, suffix: '%', precision: 0}
+    - type: field
+      name: certificate_expires_on
+      properties: {widget: DatePickerInput, label: Expires}
+    - type: field
+      name: state
+      properties: {widget: Badge, colors: {Enrolled: gray, In Progress: blue, Completed: teal, Certified: green, Expired: red}}
+
+- data_type: UiView
+  name: enrollment_search_view
+  identifier: enrollment_search_view
+  type: Search
+  model: Enrollment
+  arch:
+  - type: filter
+    identifier: enrollment_active_filter
+    description: In Progress
+    filter: (Q(state__in=['Enrolled', 'In Progress']))
+  - type: filter
+    identifier: enrollment_certified_filter
+    description: Certified
+    filter: (Q(state='Certified'))
+  - name: course
+    identifier: enrollment_group_course
+    description: Course
+    type: group
+  - name: partner_org
+    identifier: enrollment_group_org
+    description: Organization
+    type: group
+
+- data_type: UiView
+  name: enrollment_form_view
+  identifier: enrollment_form_view
+  type: Form
+  model: Enrollment
+  arch:
+  - type: statusbar
+    name: state
+    properties: {colors: {Enrolled: gray, In Progress: blue, Completed: teal, Certified: green, Expired: red}}
+  - type: propertiesPanel
+    content:
+    - type: field
+      name: source
+    - type: field
+      name: progress_pct
+      properties: {readonly: true, suffix: '%'}
+    - type: field
+      name: enrolled_on
+      properties: {widget: DatePickerInput, readonly: true}
+    - type: field
+      name: completed_on
+      properties: {widget: DatePickerInput, readonly: true}
+    - type: field
+      name: certified_on
+      properties: {widget: DatePickerInput, readonly: true}
+    - type: field
+      name: certificate_expires_on
+      properties: {widget: DatePickerInput, readonly: true}
+    - type: field
+      name: renewal_reminded_on
+      properties:
+        visible: Q(renewal_reminded_on__isnull=False)
+  - type: tabs
+    content:
+    - type: tab
+      title: Details
+      anchor: details
+      properties:
+        icon: Info
+      content:
+      - type: row
+        properties: {gutter: 12}
+        content:
+        - type: column
+          span: 6
+          title: Learner
+          anchor: learner
+          content:
+          - type: field
+            name: student
+          - type: field
+            name: partner_org
+            properties: {label: Organization}
+        - type: column
+          span: 6
+          title: Course
+          anchor: course
+          content:
+          - type: field
+            name: course
+          - type: field
+            name: certificate
+            properties: {widget: FileInput, readonly: true, visible: Q(certificate__neq=None)}
+    - type: tab
+      title: Progress
+      anchor: progress
+      properties:
+        icon: TrendingUp
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: lesson_progress
+            properties:
+              opensRecord: false
+              editable: false
+              create: false
+              view: lesson_progress_list_view
+
+- data_type: UiView
+  name: lesson_progress_list_view
+  identifier: lesson_progress_list_view
+  type: List
+  model: LessonProgress
+  arch:
+  - content:
+    - type: field
+      name: lesson
+    - type: field
+      name: watch_pct
+      properties: {label: Watched, suffix: '%', precision: 0}
+    - type: field
+      name: attempts
+      properties: {widget: Text}
+    - type: field
+      name: completed_on
+      properties: {widget: DatePickerInput, label: Completed}
+    - type: field
+      name: state
+      properties: {widget: Badge, colors: {Not Started: gray, In Progress: blue, Completed: green}}
+
+# ============================================================================
+# CourseComment — embedded list + form (moderation)
+# ============================================================================
+- data_type: UiView
+  name: course_comment_list_view
+  identifier: course_comment_list_view
+  type: List
+  model: CourseComment
+  arch:
+  - content:
+    - type: field
+      name: author_name
+      properties: {widget: Text, label: Author, fw: 500}
+    - type: field
+      name: lesson
+    - type: field
+      name: content
+      properties: {widget: Text}
+    - type: field
+      name: status
+      properties: {widget: Badge, colors: {Pending: orange, Approved: green, Spam: red}}
+
+- data_type: UiView
+  name: course_comment_form_view
+  identifier: course_comment_form_view
+  type: Form
+  model: CourseComment
+  arch:
+  - type: actionButton
+    anchor: action_approve
+    properties:
+      icon: Check
+      primary: true
+      method: action_approve
+      visible: Q(status='Pending')
+  - type: actionButton
+    anchor: action_mark_spam
+    properties:
+      icon: Ban
+      method: action_mark_spam
+      visible: Q(status__neq='Spam')
+  - type: statusbar
+    name: status
+    properties: {colors: {Pending: orange, Approved: green, Spam: red}}
+  - type: row
+    properties: {gutter: 12}
+    content:
+    - type: column
+      span: 6
+      title: Author
+      anchor: author
+      content:
+      - type: field
+        name: author_email
+        properties: {readonly: true}
+      - type: field
+        name: lesson
+        properties: {readonly: true}
+    - type: column
+      span: 6
+      title: Comment
+      anchor: comment
+      content:
+      - type: field
+        name: content
+        properties: {nolabel: true, rows: 5, readonly: true}
+
+# ============================================================================
+# CourseCategory / CourseTag — reference config (opened from Setup links)
+# ============================================================================
+- data_type: UiView
+  name: course_category_list_view
+  identifier: course_category_list_view
+  type: List
+  model: CourseCategory
+  arch:
+  - editable: true
+    reorderable: sequence
+    content:
+    - type: field
+      name: name
+      properties: {label: Category, fw: 500}
+    - type: field
+      name: slug
+      properties: {widget: Text, label: Slug}
+
+- data_type: UiView
+  name: course_tag_list_view
+  identifier: course_tag_list_view
+  type: List
+  model: CourseTag
+  arch:
+  - editable: true
+    content:
+    - type: field
+      name: name
+      properties: {label: Tag, fw: 500}
+    - type: field
+      name: color
+      properties: {widget: ColorInput, swatches: true}

@@ -1,0 +1,32 @@
+{# GSTR-3B Table 3.2: of the supplies in 3.1(a), the inter-State ones made to unregistered
+   persons, composition taxable persons and UIN holders, by place of supply. Present only for
+   a company on the Indian localization (in_table_3_2 is None otherwise); an empty list still
+   prints the table, as the return asks for it. #}
+{% inherit "tax_return_template" %}
+{% add after="[data-anchor=tax_statutory_table]" %}
+{% if report_data.in_table_3_2 is not none %}
+<h3 class="h4 mt-4 mb-2" data-anchor="in_table_3_2_title">{{ t('3.2 Of the supplies shown in 3.1(a), inter-State supplies made to unregistered persons, composition taxable persons and UIN holders') }}</h3>
+<table class="table line-table" data-anchor="in_table_3_2">
+  <thead data-anchor="in_table_3_2_head">
+    <tr data-anchor="in_table_3_2_head_row">
+      <th data-anchor="in_table_3_2_col_pos">{{ t('Place of Supply') }}</th>
+      <th data-anchor="in_table_3_2_col_category">{{ t('Supplies Made To') }}</th>
+      <th data-anchor="in_table_3_2_col_value" class="text-end">{{ t('Total Taxable Value') }}</th>
+      <th data-anchor="in_table_3_2_col_igst" class="text-end">{{ t('Integrated Tax') }}</th>
+    </tr>
+  </thead>
+  <tbody data-anchor="in_table_3_2_body">
+    {% for row in report_data.in_table_3_2 %}
+    <tr data-anchor="in_table_3_2_row">
+      <td data-anchor="in_table_3_2_cell_pos">{{ row.place_of_supply }}</td>
+      <td data-anchor="in_table_3_2_cell_category">{{ row.category_label }}</td>
+      <td data-anchor="in_table_3_2_cell_value" class="text-end">{{ row.taxable_value | money(show_symbol=False) }}</td>
+      <td data-anchor="in_table_3_2_cell_igst" class="text-end">{{ row.igst | money(show_symbol=False) }}</td>
+    </tr>
+    {% else %}
+    <tr data-anchor="in_table_3_2_empty"><td colspan="4" class="text-muted">{{ t('None in this period.') }}</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endadd %}

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 from fullfinity.engine.context import env_ctx
 
@@ -16,6 +17,7 @@ class ProductAttribute(Model):
         required=True,
         description="Attribute Name",
         hint="e.g., Color, Size, Material",
+        translate=True,
     )
     active = Boolean(default=True, description="Active")
     sequence = Integer(
@@ -30,12 +32,19 @@ class ProductAttribute(Model):
         description="Display Type",
         hint="How attribute values are displayed in the UI",
     )
-    create_variant = Selection(
+    default_create_variant = Selection(
         choices=["Always", "Dynamic", "Never"],
         default="Always",
         max_length=20,
-        description="Variant Creation",
-        hint="Always: Create variants immediately. Dynamic: Create on-demand. Never: Don't create variants.",
+        description="Default Variant Creation",
+        hint=(
+            (
+                "Default mode applied to a product's attribute line when it first uses this attribute — each product can override it.\n"
+                "Always: variants generated up front.\n"
+                "Dynamic: created on demand.\n"
+                "Never: values ride on the order line, no variants."
+            )
+        ),
     )
 
     # Values for this attribute (defined via OneToMany)
@@ -43,10 +52,12 @@ class ProductAttribute(Model):
         related_model="ProductAttributeValue",
         related_name="attribute",
         description="Attribute Values",
+        clone=True,
     )
 
     async def get_display_name(self) -> str:
-        self.display_name = self.name
+        for record in self:
+            record.display_name = record.name
 
 
 class ProductAttributeValue(Model):
@@ -70,6 +81,7 @@ class ProductAttributeValue(Model):
         required=True,
         description="Value",
         hint="e.g., Red, Large, Cotton",
+        translate=True,
     )
     sequence = Integer(
         default=10,
@@ -85,11 +97,76 @@ class ProductAttributeValue(Model):
         description="Custom Value",
         hint="Allow customers to enter custom value",
     )
+    price_extra = Monetary(
+        default=0.0,
+        description="Extra Price",
+        hint="Surcharge added to the product price when this value is selected",
+        currency_field="currency",
+    )
+    # The surcharge is a price, so it needs a currency to render as one. Attribute values
+    # are shared master data with no parent document to inherit from, so this mirrors
+    # Product.currency — the same field, the same company-currency default.
+    currency = ManyToOne(
+        "Currency",
+        related_name="product_attribute_values",
+        description="Currency",
+        on_delete="SET NULL",
+        default=lambda self: get_user_company_currency(self),
+    )
+
+    async def extend_name(cls, base_name, value_ids, custom_values=None):
+        """`base_name` with the LINE-CARRIED choices named after it.
+
+        Never-mode values and the text typed for a custom one exist only on the document
+        line — a variant's display name cannot carry them, because they do not define a
+        variant. So every document that offers them has to say so itself, and they must all
+        say it the same way: an order line, a POS line and anything added later read as one
+        product, not three dialects.
+
+        Only the values passed in are named — the caller passes the ones the variant does
+        NOT already carry, since a variant's own display name already parenthesises those
+        and naming the whole selection printed them twice.
+
+        The variant's values sit in a trailing `(...)` group, so this extends that group
+        rather than opening a second: `(Walnut, Gift Wrap : Gift Box)`, never
+        `(Walnut) (Gift Wrap : Gift Box)`.
+        """
+        ids = [v.id if hasattr(v, "id") else v for v in (value_ids or [])]
+        if not ids:
+            return base_name
+        custom = dict(custom_values or {})
+        # Read as whole records: `fetch_related` on the owning line hands back partials, and
+        # `is_custom` decides whether the typed text replaces the option's own name.
+        values = await cls.filter(id__in=ids).prefetch_related("attribute").all()
+        parts = []
+        for value in values:
+            label = value.attribute.name if value.attribute else ""
+            typed = custom.get(str(value.id)) if value.is_custom else None
+            parts.append(f"{label} : {typed or value.name}")
+        if not parts:
+            return base_name
+        joined = ", ".join(parts)
+        if base_name.endswith(")"):
+            return f"{base_name[:-1]}, {joined})"
+        return f"{base_name} ({joined})"
+
+    async def surcharge_of(cls, value_ids):
+        """What the given line-carried values add to a unit price.
+
+        Variant-defining surcharges are NOT summed by any caller: they are already inside
+        the variant's own list price, and adding them again double-counts. Callers pass the
+        Never-mode values only.
+        """
+        ids = [v.id if hasattr(v, "id") else v for v in (value_ids or [])]
+        if not ids:
+            return 0.0
+        values = await cls.filter(id__in=ids).all()
+        return sum(v.price_extra for v in values)
 
     async def get_display_name(self) -> str:
-        self.display_name = self.name
-        await self.fetch_related("attribute")
-        self.display_name = f"{self.attribute.name}: {self.name}" if self.attribute else self.name
+        for record in self:
+            await record.fetch_related("attribute")
+            record.display_name = f"{record.attribute.name}: {record.name}" if record.attribute else record.name
 
 
 class ProductTemplateAttributeLine(Model):
@@ -111,6 +188,7 @@ class ProductTemplateAttributeLine(Model):
         required=True,
         description="Product Template",
         on_delete="CASCADE",
+        searchable=True,
     )
     attribute = ManyToOne(
         "ProductAttribute",
@@ -118,6 +196,7 @@ class ProductTemplateAttributeLine(Model):
         required=True,
         description="Attribute",
         on_delete="CASCADE",
+        searchable=True,
     )
     # Which values of the attribute are available for this product
     value_ids = ManyToMany(
@@ -125,18 +204,58 @@ class ProductTemplateAttributeLine(Model):
         related_name="product_lines",
         through="FkProductAttrLineValue",
         description="Values",
+        filter="Q(attribute=attribute)",
+    )
+    # How this product treats the attribute's values. Lives on the line (not the global
+    # attribute) so a change re-syncs exactly ONE product — bounded blast radius, and an
+    # import row can only reshape the product it targets. Starts from the attribute's
+    # default_create_variant (`compute_create_variant`), and the line owns it from there.
+    create_variant = Selection(
+        choices=["Always", "Dynamic", "Never"],
+        calculate="compute_create_variant",
+        store=True,
+        readonly=False,
+        max_length=20,
+        description="Variant Creation",
+        hint=(
+            (
+                "Always: variants generated up front.\n"
+                "Dynamic: created on demand at selection time.\n"
+                "Never: values ride on the order line, no variants."
+            )
+        ),
     )
 
     async def get_display_name(self) -> str:
+        for record in self:
+            await record.fetch_related("attribute")
+            record.display_name = record.attribute.name if record.attribute else "Attribute"
+
+    @Model.calculate("attribute")
+    async def compute_create_variant(self):
+        """Seed the variant-creation mode from the attribute.
+
+        The mode is per-product — the line owns it once set — but its STARTING value belongs
+        to the attribute. It used to be seeded twice: by a form effect, and in `create()`
+        only when the key was absent — which the form never left it, since the field's own
+        default put a value in the payload. An attribute configured Dynamic or Never
+        produced a line that said Always. One derivation now, on every path; a value the
+        caller gives stands, and only a change of attribute seeds it again.
+        """
         await self.fetch_related("attribute")
-        self.display_name = self.attribute.name if self.attribute else "Attribute"
+        for line in self:
+            line.create_variant = (
+                line.attribute.default_create_variant
+                if line.attribute and line.attribute.default_create_variant
+                else line.create_variant or "Always"
+            )
 
     async def create(cls, records):
         """Override create to trigger variant sync after attribute line creation."""
         result = await super().create(records)
 
         for instance in result:
-            if not getattr(instance, "_ctx", {}).get("skip_variant_sync"):
+            if not instance.ctx.get("skip_variant_sync"):
                 # Only sync if this line already has values (e.g., passed inline via
                 # save_related). If no values yet, wait for the subsequent update()
                 # call so we don't create a spurious default variant in the interim.
@@ -147,13 +266,15 @@ class ProductTemplateAttributeLine(Model):
         return result
 
     async def update(cls, records, **vals):
-        """Override update to trigger variant sync after value_ids changes."""
+        """Override update to trigger variant sync after value or mode changes."""
         result = await super().update(records, **vals)
 
-        # Sync variants if value_ids was updated
-        if "value_ids" in vals:
+        # Re-sync when the values OR the variant-creation mode changed. A mode flip
+        # (e.g. Dynamic/Never → Always) reshapes which combinations must be materialized,
+        # so it re-syncs this one product — the reason the mode lives on the line.
+        if "value_ids" in vals or "create_variant" in vals:
             for record in records:
-                if not getattr(record, "_ctx", {}).get("skip_variant_sync"):
+                if not record.ctx.get("skip_variant_sync"):
                     await record._sync_product_variants()
 
         return result

@@ -1,0 +1,22 @@
+# Report the carrier's quote in the Add Shipping dialog, so a live rate is visible
+# before it is committed to the order (and a carrier that refuses says why, here,
+# rather than through a traceback on Apply).
+- data_type: UiView
+  name: Add Shipping (Carrier Quote)
+  identifier: add_shipping_wizard_form_view_carrier_ext
+  type: Wizard
+  model: AddShippingWizard
+  inherited_view: add_shipping_wizard_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        field: shipping_price
+      position: after
+      value:
+        type: field
+        name: carrier_quote
+        properties:
+          widget: Text
+          readonly: true
+          visible: Q(carrier_quote__neq='')

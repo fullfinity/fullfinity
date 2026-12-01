@@ -7,9 +7,6 @@
   - content:
     - type: field
       name: product
-      properties:
-        widget: DataCombo
-        label: Product
     - type: field
       name: author_name
       properties:
@@ -17,9 +14,6 @@
         label: Author
     - type: field
       name: rating
-      properties:
-        widget: NumberInput
-        label: Rating
     - type: field
       name: title
       properties:
@@ -29,7 +23,6 @@
       name: state
       properties:
         widget: Badge
-        label: Status
         colors:
           Pending: orange
           Published: green
@@ -42,7 +35,6 @@
     - type: field
       name: created_date
       properties:
-        widget: DateTimePicker
         label: Submitted
 
 - data_type: UiView
@@ -61,93 +53,83 @@
   - type: row
     content:
     - type: column
-      span: 8
+      span: 6
       content:
       - type: field
         name: title
         properties:
-          widget: Text
           nolabel: true
-          size: xl
-          fw: 600
+          size: lg
+          placeholder: Review Title
   - type: row
     content:
     - type: column
       span: 6
       title: Review Details
+      anchor: review_details
       content:
       - type: field
         name: product
-        properties:
-          widget: DataCombo
-          label: Product
       - type: field
         name: author_name
         properties:
           widget: Text
-          label: Author Name
           readonly: true
       - type: field
         name: author_email
         properties:
           widget: Text
-          label: Author Email
           readonly: true
       - type: field
         name: rating
-        properties:
-          widget: NumberInput
-          label: Rating
       - type: field
         name: body
-        properties:
-          widget: TextArea
-          label: Review Text
       - type: field
         name: verified_purchase
-        properties:
-          widget: Switch
-          label: Verified Purchase
     - type: column
       span: 6
       title: Admin Response
+      anchor: admin_response
       content:
       - type: field
         name: contact
         properties:
-          widget: DataCombo
           label: Contact
       - type: field
         name: website
-        properties:
-          widget: DataCombo
-          label: Website
       - type: field
         name: helpful_count
         properties:
-          widget: NumberInput
-          label: Helpful Votes
+          readonly: true
       - type: field
         name: admin_reply
-        properties:
-          widget: TextArea
-          label: Admin Reply
       - type: field
         name: admin_reply_date
         properties:
-          widget: DateTimePicker
-          label: Reply Date
-  - type: actions
-    content:
-    - type: action
-      name: action_publish
-      properties:
-        label: Publish
-        color: green
-        visible: Q(state='Pending')
-    - type: action
-      name: action_reject
-      properties:
-        label: Reject
-        color: red
-        visible: Q(state='Pending')
+          readonly: true
+  - type: actionButton
+    anchor: action_publish
+    properties:
+      groups: [ecommerce_manager_group]  # only managers moderate reviews
+      icon: Check
+      method: action_publish
+      primary: Q(state='Pending')
+      visible: Q(state__in=['Pending', 'Rejected'])
+      hint: Click on Publish to make this review live on your store for shoppers to see.
+  - type: actionButton
+    anchor: action_unpublish
+    properties:
+      groups: [ecommerce_manager_group]  # only managers moderate reviews
+      icon: EyeOff
+      method: action_unpublish
+      visible: Q(state='Published')
+      confirm: Take this review off your store? It goes back to Pending for you to decide on.
+      hint: Click on Unpublish to remove this review from your store and return it to the moderation queue.
+  - type: actionButton
+    anchor: action_reject
+    properties:
+      groups: [ecommerce_manager_group]  # only managers moderate reviews
+      icon: X
+      method: action_reject
+      visible: Q(state__in=['Pending', 'Published'])
+      hint: Click on Reject to keep this review off your store.

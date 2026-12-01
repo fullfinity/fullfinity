@@ -1,0 +1,54 @@
+# Adjustment reasons are a short, flat vocabulary — a name, a code, a line of
+# explanation — so they are edited in place in the list and ordered by dragging. The form
+# is what a picker's link (or a click-through from the list) opens. Archiving, and the
+# Records facet to bring an archived reason back, come with the model's `active` field.
+- data_type: UiView
+  name: adjustment_reason_list_view
+  identifier: adjustment_reason_list_view
+  type: List
+  model: StockAdjustmentReason
+  arch:
+  - reorderable: sequence
+    editable: true
+    content:
+    - type: field
+      name: name
+    - type: field
+      name: code
+    - type: field
+      name: description
+- data_type: UiView
+  name: adjustment_reason_form_view
+  identifier: adjustment_reason_form_view
+  type: Form
+  model: StockAdjustmentReason
+  arch:
+  - type: statusbar
+    name: active
+    properties:
+      visible: Q(active=False)
+      labels:
+        'true': Active
+        'false': Archived
+      colors:
+        'true': green
+        'false': red
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: name
+        properties:
+          size: lg
+          placeholder: e.g. Damaged Goods
+      - type: field
+        name: code
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: description

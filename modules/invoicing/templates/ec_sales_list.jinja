@@ -1,0 +1,53 @@
+{% block content %}
+<div class="report-content" data-anchor="ec_sales_list_report">
+  <div class="d-flex justify-content-between align-items-start mb-4" data-anchor="ec_sales_list_header">
+    <div data-anchor="ec_sales_list_header_left">
+      <h1 class="h1 mb-1" data-anchor="ec_sales_list_title">{{ t('EC Sales List') }}</h1>
+      <dl data-anchor="ec_sales_list_company" class="field"><dt>{{ t('Company') }}</dt><dd>{{ report_data.company_name }}</dd></dl>
+      <dl data-anchor="ec_sales_list_company_vat" class="field"><dt>{{ t('VAT Number') }}</dt><dd>{{ report_data.company_vat_number }}</dd></dl>
+    </div>
+    <div data-anchor="ec_sales_list_header_right" class="text-end">
+      <dl data-anchor="ec_sales_list_period" class="field"><dt>{{ t('Period') }}</dt><dd>{{ report_data.date_from | date }} &ndash; {{ report_data.date_to | date }}</dd></dl>
+    </div>
+  </div>
+
+  {% if report_data.missing_vat_numbers %}
+  <p data-anchor="ec_sales_list_missing" class="text-muted"><em>{{ t('These customers have no VAT number and must be corrected before filing: {customers}.', customers=report_data.missing_vat_numbers | join(', ')) }}</em></p>
+  {% endif %}
+
+  <table class="table line-table" data-anchor="ec_sales_list_table">
+    <thead data-anchor="ec_sales_list_thead">
+      <tr data-anchor="ec_sales_list_head">
+        <th data-anchor="ec_sales_list_col_country">{{ t('Country') }}</th>
+        <th data-anchor="ec_sales_list_col_vat">{{ t('VAT Number') }}</th>
+        <th data-anchor="ec_sales_list_col_customer">{{ t('Customer') }}</th>
+        <th data-anchor="ec_sales_list_col_kind">{{ t('Supply') }}</th>
+        <th data-anchor="ec_sales_list_col_amount">{{ t('Amount') }}</th>
+      </tr>
+    </thead>
+    <tbody data-anchor="ec_sales_list_body">
+      {% for line in report_data.lines %}
+      <tr data-anchor="ec_sales_list_row">
+        <td>{{ line.country_code }}</td>
+        <td>{{ line.vat_number }}</td>
+        <td>{{ line.customer }}</td>
+        <td>{{ t(line.kind) }}</td>
+        <td>{{ line.amount | money(show_symbol=False) }}</td>
+      </tr>
+      {% else %}
+      <tr data-anchor="ec_sales_list_empty"><td class="text-muted" colspan="5">{{ t('No supplies to businesses in other EU countries in this period.') }}</td></tr>
+      {% endfor %}
+    </tbody>
+    <tfoot data-anchor="ec_sales_list_tfoot">
+      <tr data-anchor="ec_sales_list_total_goods" class="total">
+        <td colspan="4">{{ t('Total Goods') }}</td>
+        <td>{{ report_data.total_goods | money(show_symbol=False) }}</td>
+      </tr>
+      <tr data-anchor="ec_sales_list_total_services" class="total">
+        <td colspan="4">{{ t('Total Services') }}</td>
+        <td>{{ report_data.total_services | money(show_symbol=False) }}</td>
+      </tr>
+    </tfoot>
+  </table>
+</div>
+{% endblock %}

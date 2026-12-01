@@ -1,0 +1,135 @@
+{# The document that TRAVELS WITH THE GOODS — the customer's or supplier's copy. It answers
+   what arrived, against which order, in how many packs, and where to sign. It deliberately
+   answers nothing about our warehouse: no internal location names, no ownership, no source
+   packages, and no demand-versus-done pair (a customer reading "Demand 1 / Done 0" is
+   reading a picking sheet by mistake). All of that is on the Picking Slip. #}
+{% set direction = transfer_type.direction if transfer_type else None %}
+{% if direction == 'Inbound' %}{% set doc_title = 'Receipt' %}
+{% else %}{% set doc_title = 'Delivery Slip' %}{% endif %}
+{% if is_return %}{% set doc_title = 'Return ' + doc_title %}{% endif %}
+{# One quantity column, and it says what actually travelled: the picked amount once the
+   transfer is validated, the intended amount before that. Two columns is the worksheet's
+   question, not the customer's. #}
+{% set shipped = state == 'Done' %}
+{% set rows = lines if lines else (plans or []) %}
+{% set show_packs = config.inventory_use_packaging and (rows | selectattr('packaging') | list) %}
+{% set col_count = 3 + (1 if config.inventory_use_lots else 0) + (1 if show_packs else 0) %}
+
+<!-- Document Header -->
+<div class="d-flex justify-content-between align-items-start mb-4" data-anchor="dn_header">
+  <div data-anchor="dn_header_title">
+    <h1 class="h1 mb-1">{{ doc_title }}</h1>
+    <p class="h5 mb-0"># {{ name }}</p>
+  </div>
+  <div data-anchor="dn_header_code" class="text-end">
+    {% if name %}
+    <img data-anchor="dn_barcode" src="{{ name | barcode('code128') }}" style="height: 14mm; max-width: 60mm; object-fit: contain;" alt="{{ name }}">
+    <div class="small text-muted" style="letter-spacing: 1px;">{{ name }}</div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Details -->
+<table class="small mb-4" style="width: 100%; border-collapse: collapse;" data-anchor="dn_meta">
+  <tr data-anchor="dn_meta_row">
+    {% if effective_date or scheduled_date %}
+    <td data-anchor="dn_meta_date" class="pb-1 pe-4"><dl data-anchor="dn_field_date" class="field"><dt>{% if effective_date %}{{ t('Date') }}{% else %}{{ t('Expected') }}{% endif %}</dt><dd>{{ (effective_date or scheduled_date) | date }}</dd></dl></td>
+    {% endif %}
+    {% if origin %}
+    <td data-anchor="dn_meta_origin" class="pb-1 pe-4"><dl data-anchor="dn_field_origin" class="field"><dt>{{ t('Order') }}</dt><dd>{{ origin }}</dd></dl></td>
+    {% endif %}
+  </tr>
+</table>
+
+<!-- Party -->
+{% if contact %}
+<div class="mb-3" data-anchor="dn_party">
+  <div data-anchor="dn_party_address" style="max-width: 60%;">
+    <h6 class="section-heading">{% if direction == 'Inbound' %}{{ t('Supplier') }}{% else %}{{ t('Deliver To') }}{% endif %}</h6>
+    <p class="fw-semibold mb-1">{{ contact.display_name }}</p>
+    {% if contact.street %}<p class="small mb-0">{{ contact.street }}</p>{% endif %}
+    {% if contact.city or contact.zip %}<p class="small mb-0">{{ contact.city }}{% if contact.city and contact.zip %}, {% endif %}{{ contact.zip }}</p>{% endif %}
+    {% if contact.country and contact.country.display_name %}<p class="small mb-0">{{ contact.country.display_name }}</p>{% endif %}
+    {% if contact.phone %}<p class="small text-muted mb-0">{{ contact.phone }}</p>{% endif %}
+  </div>
+</div>
+{% endif %}
+
+<!-- Line Items -->
+<table class="table table-striped" data-anchor="dn_lines_table">
+  <thead data-anchor="dn_lines_thead">
+    <tr data-anchor="dn_lines_head">
+      <th style="width: 5%;" data-anchor="dn_col_seq">#</th>
+      <th data-anchor="dn_col_product">{{ t('Product') }}</th>
+      {% if config.inventory_use_lots %}<th style="width: 22%;" data-anchor="dn_col_lot">{{ t('Lot / Serial') }}</th>{% endif %}
+      {% if show_packs %}<th class="text-end" style="width: 18%;" data-anchor="dn_col_packs">{{ t('Packs') }}</th>{% endif %}
+      <th class="text-end" style="width: 16%;" data-anchor="dn_col_qty">{% if shipped %}{{ t('Delivered') }}{% else %}{{ t('Quantity') }}{% endif %}</th>
+    </tr>
+  </thead>
+  <tbody data-anchor="dn_lines_body">
+    {% if lines %}
+    {% for line in lines %}
+    <tr data-anchor="dn_line_row">
+      <td class="text-center">{{ loop.index }}</td>
+      <td data-anchor="dn_line_product">
+        <span class="fw-semibold">{% if line.product_variant and line.product_variant.display_name %}{{ line.product_variant.display_name }}{% else %}-{% endif %}</span>
+        {# Only ever what the source line said BEYOND naming the product — the row already
+           prints the name in bold above (see TransferPlan.demand_description). #}
+        {% if line.description %}<br><small style="white-space: pre-line;">{{ line.description }}</small>{% endif %}
+        {# The pack the goods LEFT in — how many boxes to expect on the pallet. The source
+           package is ours and stays on the picking slip. #}
+        {% if config.inventory_use_packages and line.result_package and line.result_package.display_name %}<br><small class="text-muted">{{ t('Package:') }} {{ line.result_package.display_name }}</small>{% endif %}
+      </td>
+      {% if config.inventory_use_lots %}
+      <td>
+        {% if line.lot and line.lot.display_name %}{{ line.lot.display_name }}{% elif line.lot_name %}{{ line.lot_name }}{% else %}-{% endif %}
+        {% if config.inventory_use_expiration_dates and line.lot and line.lot.expiration_date %}<br><small class="text-muted">{{ t('Exp:') }} {{ line.lot.expiration_date | date }}</small>{% endif %}
+      </td>
+      {% endif %}
+      {% if show_packs %}
+      <td class="text-end" data-anchor="dn_cell_packs">
+        {% if line.packaging and line.packaging.display_name %}<span class="fw-semibold">{{ line.packaging_qty | number }} &times; {{ line.packaging.display_name }}</span>{% else %}-{% endif %}
+      </td>
+      {% endif %}
+      <td class="text-end fw-semibold">{{ (line.done_qty if shipped else line.planned_qty) | number(rounding=(line.uom and line.uom.rounding)) }}{% if line.uom and line.uom.display_name %} {{ line.uom.display_name }}{% endif %}</td>
+    </tr>
+    {% endfor %}
+    {% elif plans %}
+    {# Not yet reserved: the note still has to say what is coming, so it is written from the
+       demand rows. Only ever printed ahead of the goods — a validated transfer always has
+       operation lines. #}
+    {% for plan in plans %}
+    <tr data-anchor="dn_plan_row">
+      <td class="text-center">{{ loop.index }}</td>
+      <td data-anchor="dn_plan_product">
+        <span class="fw-semibold">{% if plan.product_variant and plan.product_variant.display_name %}{{ plan.product_variant.display_name }}{% else %}-{% endif %}</span>
+        {% if plan.description %}<br><small style="white-space: pre-line;">{{ plan.description }}</small>{% endif %}
+      </td>
+      {% if config.inventory_use_lots %}<td>{% if plan.lot and plan.lot.display_name %}{{ plan.lot.display_name }}{% else %}-{% endif %}</td>{% endif %}
+      {% if show_packs %}
+      <td class="text-end" data-anchor="dn_cell_packs_plan">
+        {% if plan.packaging and plan.packaging.display_name %}<span class="fw-semibold">{{ plan.packaging_qty | number }} &times; {{ plan.packaging.display_name }}</span>{% else %}-{% endif %}
+      </td>
+      {% endif %}
+      <td class="text-end fw-semibold">{{ plan.quantity | number(rounding=(plan.uom and plan.uom.rounding)) }}{% if plan.uom and plan.uom.display_name %} {{ plan.uom.display_name }}{% endif %}</td>
+    </tr>
+    {% endfor %}
+    {% else %}
+    <tr data-anchor="dn_empty_row"><td colspan="{{ col_count }}" class="text-center text-muted p-4">{{ t('No products') }}</td></tr>
+    {% endif %}
+  </tbody>
+</table>
+
+<!-- Signature -->
+<div class="mt-5 pt-3" data-anchor="dn_signature">
+  <div data-anchor="dn_signature_row" class="d-flex gap-5">
+    <div data-anchor="dn_signature_received" style="flex: 1;">
+      <p class="small text-muted mb-4">{{ t('Received by') }}</p>
+      <div data-anchor="dn_signature_received_rule" class="border-top pt-1"><span class="small text-muted">{{ t('Name & Signature') }}</span></div>
+    </div>
+    <div data-anchor="dn_signature_date" style="flex: 1;">
+      <p class="small text-muted mb-4">{{ t('Date') }}</p>
+      <div data-anchor="dn_signature_date_rule" class="border-top pt-1"><span data-anchor="dn_signature_date_blank" class="small text-muted">&nbsp;</span></div>
+    </div>
+  </div>
+</div>

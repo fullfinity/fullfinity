@@ -45,7 +45,8 @@
   type: PortalDetail
   model: PurchaseOrder
   arch:
-  # Info panel fields (displayed in left sidebar)
+  # Info panel fields — rendered in the document header (amount beside the actions,
+  # everything else as the meta line beneath the title).
   - type: field
     name: user
     properties:
@@ -58,20 +59,21 @@
       label: Total Amount
       widget: Monetary
 
-  # Actions (displayed in left sidebar)
+  # Actions — rendered in the document header, primary first.
   - type: actionButton
+    anchor: button
     properties:
       label: Download PDF
       icon: bi-download
       report: purchase_order_print
-      variant: secondary
   - type: actionButton
+    anchor: action_vendor_confirm
     properties:
       label: Confirm Order
       icon: bi-check-circle
       method: action_vendor_confirm
-      variant: primary
       visible: Q(state__in=['RFQ', 'Sent'])
+      primary: true
 
   # Document Header
   - type: row
@@ -85,7 +87,7 @@
           widget: Text
           size: xl
           fw: 700
-          noLabel: true
+          nolabel: true
     - type: column
       span: 4
       properties:
@@ -95,7 +97,7 @@
         name: state
         properties:
           widget: Badge
-          noLabel: true
+          nolabel: true
           colors:
             RFQ: gray
             Sent: blue
@@ -162,16 +164,16 @@
       title: Order Lines
       icon: bi-box-seam
       totals:
-        - name: subtotal
-          label: Subtotal
-          widget: Monetary
-        - name: total_tax
-          label: Tax
-          widget: Monetary
-        - name: total
-          label: Total
-          widget: Monetary
-          fw: 600
+      - name: subtotal
+        label: Subtotal
+        widget: Monetary
+      - name: tax_breakdown
+        breakdown: true
+        widget: Monetary
+      - name: total
+        label: Total
+        widget: Monetary
+        fw: 600
 
   # Terms & Conditions
   - type: card
@@ -184,7 +186,7 @@
       name: terms_conditions
       properties:
         widget: Html
-        noLabel: true
+        nolabel: true
 
   # Messages
   - type: messages

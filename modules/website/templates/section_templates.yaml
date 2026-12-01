@@ -19,13 +19,21 @@
   - type: image
     id: background_image
     label: Background Image (optional)
+  - type: url
+    id: video_url
+    label: Background Video (muted, looped)
+    placeholder: e.g., /filestore/view/… or https://…/hero.mp4
+    info: >-
+      A YouTube, Vimeo or direct .mp4/.webm link. Plays muted and looped behind the copy,
+      with no player controls, and the background image above as its poster. A YouTube or
+      Vimeo video is cropped to fill the frame, so keep the subject near the centre.
   - type: number
     id: overlay_opacity
     label: Overlay Darkness (0-1)
     min: 0
     max: 1
     step: 0.1
-  - type: checkbox
+  - type: switch
     id: show_buttons
     label: Show Buttons
     default: true
@@ -49,9 +57,9 @@
     overlay_opacity: 0.5
     show_buttons: true
     primary_button_text: Get Started
-    primary_button_link: /contact
+    primary_button_link: '#'
     secondary_button_text: Learn More
-    secondary_button_link: /about
+    secondary_button_link: '#'
 - data_type: WebsiteSectionTemplate
   identifier: hero_split
   name: Hero with Image
@@ -73,6 +81,14 @@
   - type: image
     id: image
     label: Image
+  - type: url
+    id: video_url
+    label: Video (with controls)
+    placeholder: e.g., https://youtu.be/… or https://…/demo.mp4
+    info: >-
+      A YouTube, Vimeo or direct .mp4/.webm link, shown in place of the image with normal
+      player controls for a visitor to start. The image above becomes its poster. For video
+      that plays by itself behind the copy, use a hero with a background video.
   - type: text
     id: image_alt
     label: Image Alt Text
@@ -85,7 +101,7 @@
     - value: left
       label: Left
     default: right
-  - type: checkbox
+  - type: switch
     id: show_buttons
     label: Show Buttons
     default: true
@@ -110,9 +126,9 @@
     image_position: right
     show_buttons: true
     primary_button_text: Get Started
-    primary_button_link: /contact
+    primary_button_link: '#'
     secondary_button_text: Learn More
-    secondary_button_link: /about
+    secondary_button_link: '#'
 - data_type: WebsiteSectionTemplate
   identifier: features_grid
   name: Features Grid
@@ -127,7 +143,7 @@
   - type: textarea
     id: subheading
     label: Subheading
-  - type: checkbox
+  - type: switch
     id: show_cta
     label: Show CTA Button
     default: false
@@ -159,7 +175,7 @@
     subheading: Powerful tools designed to help your business grow faster.
     show_cta: false
     cta_text: Learn More
-    cta_link: /features
+    cta_link: '#'
     features:
     - title: Easy to Use
       description: Intuitive interface that anyone can learn in minutes.
@@ -361,7 +377,7 @@
   - type: textarea
     id: subheading
     label: Subheading
-  - type: checkbox
+  - type: switch
     id: show_toggle
     label: Show Monthly/Yearly Toggle
     default: false
@@ -406,7 +422,7 @@
     - type: url
       id: button_link
       label: Button Link
-    - type: checkbox
+    - type: switch
       id: featured
       label: Featured/Highlighted
   default_settings:
@@ -463,7 +479,7 @@
   - type: textarea
     id: subheading
     label: Subheading
-  - type: checkbox
+  - type: switch
     id: show_buttons
     label: Show Buttons
     default: true
@@ -484,9 +500,9 @@
     subheading: Join thousands of satisfied customers today.
     show_buttons: true
     primary_button_text: Start Free Trial
-    primary_button_link: /contact
+    primary_button_link: '#'
     secondary_button_text: Learn More
-    secondary_button_link: /about
+    secondary_button_link: '#'
 - data_type: WebsiteSectionTemplate
   identifier: cta_split
   name: CTA with Image
@@ -516,7 +532,7 @@
     - value: right
       label: Right
     default: left
-  - type: checkbox
+  - type: switch
     id: show_buttons
     label: Show Buttons
     default: true
@@ -540,7 +556,7 @@
     image_position: left
     show_buttons: true
     primary_button_text: Get Started
-    primary_button_link: /contact
+    primary_button_link: '#'
     secondary_button_text: Watch Demo
     secondary_button_link: '#'
 - data_type: WebsiteSectionTemplate
@@ -582,7 +598,7 @@
       label: LinkedIn URL (optional)
     - type: url
       id: twitter
-      label: Twitter URL (optional)
+      label: X URL (optional)
   default_settings:
     heading: Meet Our Team
     subheading: The people behind the product.
@@ -618,7 +634,7 @@
     id: subheading
     label: Subheading
   - type: repeater
-    id: items
+    id: questions
     label: FAQ Items
     itemLabel: Question
     fields:
@@ -633,7 +649,7 @@
   default_settings:
     heading: Frequently Asked Questions
     subheading: Find answers to common questions.
-    items:
+    questions:
     - question: How do I get started?
       answer: Simply sign up for a free account and follow our quick setup guide. You'll be up and running in minutes.
     - question: Can I cancel anytime?
@@ -660,6 +676,11 @@
     id: send_to_email
     label: Send Submissions To (Email)
     required: true
+  - type: switch
+    id: show_info
+    label: Show Contact Info Sidebar
+    default: true
+    info: Off renders just the form, centered full-width.
   - type: text
     id: contact_email
     label: Display Contact Email
@@ -675,9 +696,54 @@
   - type: text
     id: success_message
     label: Success Message
+  - type: header
+    content: Form Fields
+  - type: repeater
+    id: fields
+    label: Form Fields
+    itemLabel: Field
+    info: The inputs shown on the form. Reorder by dragging.
+    fields:
+    - type: text
+      id: label
+      label: Label
+    - type: select
+      id: type
+      label: Field Type
+      options:
+      - value: text
+        label: Short text
+      - value: email
+        label: Email
+      - value: tel
+        label: Phone
+      - value: textarea
+        label: Paragraph
+      - value: select
+        label: Dropdown
+    - type: switch
+      id: required
+      label: Required
+    - type: select
+      id: width
+      label: Width
+      options:
+      - value: full
+        label: Full width
+      - value: half
+        label: Half width
+    - type: textarea
+      id: options
+      label: Dropdown Options
+      info: One option per line. Only used when Field Type is Dropdown.
+    - type: crm_field
+      id: crm_map
+      label: Map to CRM Field
+      info: Where this answer lands on the CRM lead. Unmapped answers are added to the lead's notes.
   default_settings:
     heading: Get in Touch
     description: Have questions? We'd love to hear from you. Send us a message and we'll respond as soon as possible.
+    show_info: true
     send_to_email: ''
     contact_email: hello@example.com
     phone: +1 (555) 123-4567
@@ -694,22 +760,26 @@
       type: text
       required: true
       width: half
+      crm_map: contact_name
     - id: email
       label: Email
       type: email
       required: true
       width: half
+      crm_map: email_from
     - id: subject
       label: Subject
       type: text
       required: false
       width: full
+      crm_map: name
     - id: message
       label: Message
       type: textarea
       required: true
       width: full
       rows: 5
+      crm_map: description
 - data_type: WebsiteSectionTemplate
   identifier: content
   name: Content Block
@@ -740,7 +810,7 @@
   - type: text
     id: heading
     label: Heading
-  - type: textarea
+  - type: richtext
     id: content
     label: Content
   - type: image
@@ -785,7 +855,7 @@
     default: 500
     min: 200
     max: 1000
-  - type: checkbox
+  - type: switch
     id: autoplay
     label: Autoplay
     default: true
@@ -795,11 +865,11 @@
     default: 5000
     min: 1000
     max: 15000
-  - type: checkbox
+  - type: switch
     id: show_arrows
     label: Show Navigation Arrows
     default: true
-  - type: checkbox
+  - type: switch
     id: show_indicators
     label: Show Slide Indicators
     default: true
@@ -830,7 +900,7 @@
       id: button_link
       label: Button Link
   default_settings:
-    height: 500px
+    height: 500
     autoplay: true
     interval: 5000
     show_arrows: true
@@ -841,19 +911,19 @@
       heading: Welcome to Our Platform
       subheading: Discover what we can do for your business
       button_text: Get Started
-      button_link: /contact
+      button_link: '#'
     - image: /website/static/images/hero-office.jpg
       overlay_opacity: 0.4
       heading: Powerful Tools
       subheading: Everything you need to succeed
       button_text: Learn More
-      button_link: /about
+      button_link: '#'
     - image: /website/static/images/cta-workspace.jpg
       overlay_opacity: 0.4
       heading: Join Thousands of Happy Customers
       subheading: See why companies choose us
       button_text: View Pricing
-      button_link: /pricing
+      button_link: '#'
 - data_type: WebsiteSectionTemplate
   identifier: parallax
   name: Parallax
@@ -902,7 +972,7 @@
     id: text_color
     label: Text Color
     default: '#ffffff'
-  - type: checkbox
+  - type: switch
     id: show_buttons
     label: Show Buttons
     default: false
@@ -922,19 +992,20 @@
     background_image: /website/static/images/hero-building.jpg
     heading: Ready to Transform Your Business?
     subheading: Join thousands of companies already using our platform to grow faster.
-    height: 400px
+    height: 400
     speed: 0.5
     overlay_opacity: 0.5
     text_color: '#ffffff'
     show_buttons: true
     primary_button_text: Get Started
-    primary_button_link: /contact
+    primary_button_link: '#'
     secondary_button_text: Learn More
-    secondary_button_link: /about
+    secondary_button_link: '#'
 - data_type: WebsiteSectionTemplate
   identifier: footer
-  name: Footer
+  name: Footer — Columns
   category: Footer
+  slot: Footer
   icon: IconLayoutBottombar
   sequence: 100
   template: footer.jinja
@@ -951,7 +1022,7 @@
   - type: text
     id: copyright
     label: Copyright Text
-  - type: checkbox
+  - type: switch
     id: show_social
     label: Show Social Links
     default: true
@@ -960,14 +1031,14 @@
     label: Facebook URL
   - type: url
     id: social_twitter
-    label: Twitter URL
+    label: X URL
   - type: url
     id: social_linkedin
     label: LinkedIn URL
   - type: url
     id: social_instagram
     label: Instagram URL
-  - type: checkbox
+  - type: switch
     id: show_legal_links
     label: Show Legal Links
     default: true
@@ -994,7 +1065,7 @@
 
         Pricing|/pricing'
   default_settings:
-    company_name: Fullfinity
+    company_name: Acme Inc
     description: Building the future of business software.
     show_social: true
     social_twitter: '#'
@@ -1010,13 +1081,14 @@
     - title: Company
       links:
       - label: About
-        url: /about
+        url: '#'
       - label: Contact
-        url: /contact
+        url: '#'
 - data_type: WebsiteSectionTemplate
   identifier: mega_menu_columns
   name: Mega Menu - Columns
   category: Navigation
+  slot: Navigation
   icon: IconLayoutColumns
   sequence: 110
   template: mega_menu_columns.jinja
@@ -1027,64 +1099,120 @@
   - type: textarea
     id: description
     label: Description (optional)
+  - type: repeater
+    id: columns
+    label: Link Columns
+    itemLabel: Column
+    max: 4
+    info: Each column is a heading with its own list of links.
+    fields:
+    - type: text
+      id: title
+      label: Column Title
+      placeholder: e.g., Products
+    - type: icon
+      id: icon
+      label: Icon (optional)
+      placeholder: e.g., box, lightbulb, book
+    - type: repeater
+      id: links
+      label: Links
+      itemLabel: Link
+      fields:
+      - type: text
+        id: label
+        label: Label
+        placeholder: e.g., Analytics
+      - type: text
+        id: description
+        label: Description (optional)
+        placeholder: One short line under the label
+      - type: url
+        id: url
+        label: Link
+        placeholder: '#'
+      - type: icon
+        id: icon
+        label: Icon (optional)
+        placeholder: e.g., graph-up, gear, plug
+  - type: switch
+    id: featured_show
+    label: Show Featured Panel
+    info: Adds a promo panel to the right of the link columns.
+  - type: text
+    id: featured_title
+    label: Featured Title
+  - type: textarea
+    id: featured_description
+    label: Featured Description
+  - type: image
+    id: featured_image
+    label: Featured Image
+  - type: text
+    id: featured_button_text
+    label: Featured Button Text
+  - type: url
+    id: featured_button_url
+    label: Featured Button Link
+    placeholder: '#'
   default_settings:
     columns:
     - title: Products
-      icon: bi-box
+      icon: box
       links:
       - label: Analytics
         description: Track your metrics
-        url: /products/analytics
-        icon: bi-graph-up
+        url: '#'
+        icon: graph-up
       - label: Automation
         description: Streamline workflows
-        url: /products/automation
-        icon: bi-gear
+        url: '#'
+        icon: gear
       - label: Integrations
         description: Connect your tools
-        url: /products/integrations
-        icon: bi-plug
+        url: '#'
+        icon: plug
     - title: Solutions
-      icon: bi-lightbulb
+      icon: lightbulb
       links:
       - label: For Startups
         description: Scale faster
-        url: /solutions/startups
-        icon: bi-rocket
+        url: '#'
+        icon: rocket
       - label: For Enterprise
         description: Enterprise-grade
-        url: /solutions/enterprise
-        icon: bi-building
+        url: '#'
+        icon: building
       - label: For Agencies
         description: Manage clients
-        url: /solutions/agencies
-        icon: bi-people
+        url: '#'
+        icon: people
     - title: Resources
-      icon: bi-book
+      icon: book
       links:
       - label: Documentation
         description: Learn the platform
-        url: /docs
-        icon: bi-file-text
+        url: '#'
+        icon: file-text
       - label: API Reference
         description: Build integrations
-        url: /api
-        icon: bi-code-slash
+        url: '#'
+        icon: code-slash
       - label: Blog
         description: Latest updates
-        url: /blog
-        icon: bi-newspaper
-    featured:
-      show: true
-      title: What's New
-      description: Check out our latest features and updates.
-      image: /website/static/images/hero-office.jpg
-      button_text: Learn More
-      button_url: /whats-new
+        url: '#'
+        icon: newspaper
+    featured_show: true
+    featured_title: What's New
+    featured_description: Check out our latest features and updates.
+    featured_image: /website/static/images/hero-office.jpg
+    featured_button_text: Learn More
+    featured_button_url: '#'
 - data_type: WebsiteSectionTemplate
   identifier: mega_menu_cards
   name: Mega Menu - Cards
   category: Navigation
+  slot: Navigation
   icon: IconLayoutGrid
   sequence: 111
   template: mega_menu_cards.jinja
@@ -1092,27 +1220,66 @@
   - type: text
     id: heading
     label: Heading (optional)
+  - type: repeater
+    id: cards
+    label: Cards
+    itemLabel: Card
+    max: 8
+    info: Each card is a tinted tile linking somewhere.
+    fields:
+    - type: text
+      id: title
+      label: Title
+      placeholder: e.g., Getting Started
+    - type: textarea
+      id: description
+      label: Description
+      placeholder: One or two lines under the title
+    - type: icon
+      id: icon
+      label: Icon
+      placeholder: e.g., play-circle, grid, people
+    - type: url
+      id: url
+      label: Link
+      placeholder: '#'
+    - type: select
+      id: color
+      label: Accent Colour
+      options:
+      - value: primary
+        label: Theme
+      - value: secondary
+        label: Grey
+      - value: success
+        label: Green
+      - value: danger
+        label: Red
+      - value: warning
+        label: Amber
+      - value: info
+        label: Blue
   default_settings:
     cards:
     - title: Getting Started
       description: Quick setup guide to get you running in minutes
-      icon: bi-play-circle
-      url: /getting-started
+      icon: play-circle
+      url: '#'
       color: primary
     - title: Templates
       description: Pre-built templates to jumpstart your project
-      icon: bi-grid
-      url: /templates
+      icon: grid
+      url: '#'
       color: success
     - title: API & Developers
       description: Full API documentation and SDKs
-      icon: bi-code-slash
-      url: /developers
+      icon: code-slash
+      url: '#'
       color: info
     - title: Community
       description: Join thousands of users and contributors
-      icon: bi-people
-      url: /community
+      icon: people
+      url: '#'
       color: warning
 - data_type: WebsiteSectionTemplate
   identifier: section_heading
@@ -1158,7 +1325,7 @@
     id: max_width
     label: Max Width
     placeholder: e.g., 800px
-  - type: checkbox
+  - type: switch
     id: show_divider
     label: Show Divider Line
     default: false
@@ -1202,7 +1369,7 @@
   - type: color
     id: line_color
     label: Line/Divider Color
-  - type: checkbox
+  - type: switch
     id: full_width
     label: Full Width
     default: false
@@ -1284,11 +1451,11 @@
     - value: '4'
       label: Extra Large
     default: '3'
-  - type: checkbox
+  - type: switch
     id: enable_lightbox
     label: Enable Lightbox
     default: true
-  - type: checkbox
+  - type: switch
     id: show_captions
     label: Show Captions on Hover
     default: true
@@ -1349,38 +1516,31 @@
   - type: textarea
     id: subheading
     label: Subheading
-  - type: select
-    id: video_type
-    label: Video Type
-    options:
-    - value: youtube
-      label: YouTube
-    - value: vimeo
-      label: Vimeo
-    - value: custom
-      label: Custom URL
-    default: youtube
-  - type: text
-    id: video_id
-    label: Video ID
-    placeholder: YouTube or Vimeo video ID
   - type: url
     id: video_url
-    label: Video URL (for custom)
-    placeholder: https://example.com/video.mp4
+    label: Video Link
+    placeholder: e.g., https://youtu.be/… or https://…/demo.mp4
+    info: >-
+      Paste the link from YouTube, Vimeo, or a direct .mp4/.webm file. Nothing else to pick —
+      which service it is, and the video's id, are read from the link.
   - type: text
     id: max_width
     label: Max Width
     placeholder: e.g., 960px
-  - type: checkbox
+  - type: switch
     id: autoplay
-    label: Autoplay (muted)
+    label: Autoplay
     default: false
-  - type: checkbox
+    info: Forced to muted — every browser blocks an autoplaying video with sound.
+  - type: switch
+    id: muted
+    label: Muted
+    default: false
+  - type: switch
     id: loop
     label: Loop
     default: false
-  - type: checkbox
+  - type: switch
     id: controls
     label: Show Controls
     default: true
@@ -1390,9 +1550,7 @@
   default_settings:
     heading: Watch Our Story
     subheading: Learn more about what drives us forward.
-    video_type: youtube
-    video_id: qp0HIF3SfI4
-    video_url: ''
+    video_url: https://www.youtube.com/watch?v=qp0HIF3SfI4
     max_width: 960px
     autoplay: false
     loop: false
@@ -1418,25 +1576,13 @@
   - type: text
     id: thumbnail_alt
     label: Thumbnail Alt Text
-  - type: select
-    id: video_type
-    label: Video Type
-    options:
-    - value: youtube
-      label: YouTube
-    - value: vimeo
-      label: Vimeo
-    - value: custom
-      label: Custom URL
-    default: youtube
-  - type: text
-    id: video_id
-    label: Video ID
-    placeholder: YouTube or Vimeo video ID
   - type: url
     id: video_url
-    label: Video URL (for custom)
-    placeholder: https://example.com/video.mp4
+    label: Video Link
+    placeholder: e.g., https://youtu.be/… or https://…/demo.mp4
+    info: >-
+      Paste the link from YouTube, Vimeo, or a direct .mp4/.webm file. Nothing else to pick —
+      which service it is, and the video's id, are read from the link.
   - type: text
     id: max_width
     label: Max Width
@@ -1465,9 +1611,7 @@
     subheading: Watch a quick demo of our platform.
     thumbnail: /website/static/images/hero-office.jpg
     thumbnail_alt: Video thumbnail
-    video_type: youtube
-    video_id: qp0HIF3SfI4
-    video_url: ''
+    video_url: https://www.youtube.com/watch?v=qp0HIF3SfI4
     max_width: 960px
     overlay_opacity: 0.3
     play_button_size: 80
@@ -1496,11 +1640,11 @@
     - value: vertical
       label: Vertical
     default: horizontal
-  - type: checkbox
+  - type: switch
     id: show_numbers
     label: Show Step Numbers
     default: true
-  - type: checkbox
+  - type: switch
     id: show_connectors
     label: Show Connectors (horizontal only)
     default: true
@@ -1607,7 +1751,7 @@
   - type: textarea
     id: subheading
     label: Subheading
-  - type: checkbox
+  - type: switch
     id: show_cta_row
     label: Show CTA Buttons Row
     default: true
@@ -1625,7 +1769,7 @@
       id: price
       label: Price
       placeholder: e.g., $9/mo
-    - type: checkbox
+    - type: switch
       id: featured
       label: Featured/Highlighted
     - type: text
@@ -1722,7 +1866,7 @@
     - value: '4'
       label: 4 Columns
     default: '3'
-  - type: checkbox
+  - type: switch
     id: hover_effect
     label: Enable Hover Effect
     default: true
@@ -1759,7 +1903,7 @@
     - type: url
       id: button_link
       label: Button Link
-    - type: checkbox
+    - type: switch
       id: featured
       label: Featured
   default_settings:
@@ -1826,11 +1970,11 @@
     - value: light
       label: Light Gray
     default: none
-  - type: checkbox
+  - type: switch
     id: show_cards
     label: Show as Cards (Grid only)
     default: false
-  - type: checkbox
+  - type: switch
     id: grayscale
     label: Grayscale Images
     default: false
@@ -1878,3 +2022,316 @@
       icon: award
     - title: Best in Class 2023
       icon: trophy
+
+- data_type: WebsiteSectionTemplate
+  identifier: header_classic
+  name: Header — Classic
+  category: Header
+  slot: Header
+  icon: IconLayoutNavbar
+  sequence: 1
+  template: header_classic.jinja
+  schema:
+  - type: switch
+    id: sticky
+    label: Stick to top on scroll
+    default: true
+
+
+- data_type: WebsiteSectionTemplate
+  identifier: header_centered
+  name: Header — Centered
+  category: Header
+  slot: Header
+  icon: IconLayoutRows
+  sequence: 2
+  template: header_centered.jinja
+  schema:
+  - type: switch
+    id: sticky
+    label: Stick to top on scroll
+    default: true
+
+
+- data_type: WebsiteSectionTemplate
+  identifier: header_transparent
+  name: Header — Transparent
+  category: Header
+  slot: Header
+  icon: IconSquareOff
+  sequence: 3
+  template: header_transparent.jinja
+  schema:
+  - type: number
+    id: scroll_threshold
+    label: Solidify after (px)
+    min: 0
+    step: 8
+    default: 24
+
+
+- data_type: WebsiteSectionTemplate
+  identifier: header_contact
+  name: Header — Contact Bar
+  category: Header
+  slot: Header
+  icon: IconPhone
+  sequence: 4
+  template: header_contact.jinja
+  schema:
+  - type: switch
+    id: sticky
+    label: Stick to top on scroll
+    default: true
+  - type: switch
+    id: show_utility
+    label: Show the information strip
+    info: The tinted line above the header. Hidden when there is nothing to put in it.
+    default: true
+  - type: text
+    id: utility_text
+    label: Strip text
+    info: Opening hours, service area, a licence number — whatever a visitor checks first.
+    default: Mon–Fri 8am–6pm
+  - type: text
+    id: phone
+    label: Phone
+    info: Leave empty to use the company's own phone number.
+  - type: text
+    id: cta_label
+    label: Button label
+    default: Book Now
+  - type: url
+    id: cta_link
+    label: Button link
+    # '#' until the owner points it somewhere: a fresh install ships one page, so a default
+    # of /contact 404s for every visitor of every site that has not built that page yet.
+    default: '#'
+
+
+- data_type: WebsiteSectionTemplate
+  identifier: header_drawer
+  name: Header — Drawer
+  category: Header
+  slot: Header
+  icon: IconMenu2
+  sequence: 5
+  template: header_drawer.jinja
+  schema:
+  - type: switch
+    id: sticky
+    label: Stick to top on scroll
+    default: true
+
+
+- data_type: WebsiteSectionTemplate
+  identifier: footer_minimal
+  name: Footer — Minimal
+  category: Footer
+  slot: Footer
+  icon: IconMinus
+  sequence: 101
+  template: footer_minimal.jinja
+  schema:
+  - type: image
+    id: logo
+    label: Logo
+  - type: text
+    id: company_name
+    label: Company Name
+  - type: text
+    id: copyright
+    label: Copyright Text
+  - type: switch
+    id: show_social
+    label: Show Social Links
+    default: true
+  - type: url
+    id: social_facebook
+    label: Facebook URL
+  - type: url
+    id: social_twitter
+    label: X URL
+  - type: url
+    id: social_linkedin
+    label: Linkedin URL
+  - type: url
+    id: social_instagram
+    label: Instagram URL
+  - type: url
+    id: social_youtube
+    label: Youtube URL
+  - type: url
+    id: social_tiktok
+    label: Tiktok URL
+  - type: url
+    id: social_github
+    label: Github URL
+
+
+- data_type: WebsiteSectionTemplate
+  identifier: footer_mega
+  name: Footer — Mega
+  category: Footer
+  slot: Footer
+  icon: IconLayoutGrid
+  sequence: 102
+  template: footer_mega.jinja
+  schema:
+  - type: image
+    id: logo
+    label: Logo
+  - type: text
+    id: company_name
+    label: Company Name
+  - type: textarea
+    id: description
+    label: Description
+  - type: repeater
+    id: link_columns
+    label: Link Columns
+    itemLabel: Column
+    max: 4
+    fields:
+    - type: text
+      id: title
+      label: Column Title
+      placeholder: e.g., Product, Company
+    - type: textarea
+      id: links_text
+      label: 'Links (one per line: Label|URL)'
+      placeholder: 'Features|/features
+
+        Pricing|/pricing'
+  - type: switch
+    id: show_newsletter
+    label: Show Newsletter Sign-up
+    info: Shown when the Newsletter app is installed; sign-ups join its first public list.
+    default: true
+  - type: text
+    id: newsletter_title
+    label: Newsletter Title
+  - type: textarea
+    id: newsletter_text
+    label: Newsletter Text
+  - type: text
+    id: newsletter_cta
+    label: Newsletter Button Label
+  - type: text
+    id: copyright
+    label: Copyright Text
+  - type: switch
+    id: show_social
+    label: Show Social Links
+    default: true
+  - type: url
+    id: social_facebook
+    label: Facebook URL
+  - type: url
+    id: social_twitter
+    label: X URL
+  - type: url
+    id: social_linkedin
+    label: Linkedin URL
+  - type: url
+    id: social_instagram
+    label: Instagram URL
+  - type: url
+    id: social_youtube
+    label: Youtube URL
+  - type: url
+    id: social_tiktok
+    label: Tiktok URL
+  - type: url
+    id: social_github
+    label: Github URL
+
+
+- data_type: WebsiteSectionTemplate
+  identifier: footer_cta
+  name: Footer — Call to Action
+  category: Footer
+  slot: Footer
+  icon: IconSpeakerphone
+  sequence: 103
+  template: footer_cta.jinja
+  schema:
+  - type: text
+    id: cta_heading
+    label: CTA Heading
+  - type: textarea
+    id: cta_text
+    label: CTA Text
+  - type: text
+    id: cta_button_label
+    label: CTA Button Label
+  - type: url
+    id: cta_button_url
+    label: CTA Button URL
+  - type: text
+    id: copyright
+    label: Copyright Text
+  - type: switch
+    id: show_social
+    label: Show Social Links
+    default: true
+  - type: url
+    id: social_facebook
+    label: Facebook URL
+  - type: url
+    id: social_twitter
+    label: X URL
+  - type: url
+    id: social_linkedin
+    label: Linkedin URL
+  - type: url
+    id: social_instagram
+    label: Instagram URL
+  - type: url
+    id: social_youtube
+    label: Youtube URL
+  - type: url
+    id: social_tiktok
+    label: Tiktok URL
+  - type: url
+    id: social_github
+    label: Github URL
+
+# The 404 page's locked body. It is a section like any other so the page it sits on is a real
+# editable page: the owner can put a search box or their best posts around it, and it still
+# renders in the site's own theme rather than as a page from somewhere else.
+- data_type: WebsiteSectionTemplate
+  identifier: not_found_message
+  name: Not Found Message
+  category: Content
+  icon: IconAlertTriangle
+  sequence: 90
+  slot: Page
+  # Locked: it is what makes that page a 404 rather than an empty page, so it cannot be
+  # deleted like an ordinary band. Everything the owner adds around it stays theirs.
+  locked: true
+  template: not_found_message.jinja
+  schema:
+  - type: text
+    id: code
+    label: Code
+    placeholder: e.g., 404
+  - type: text
+    id: heading
+    label: Heading
+  - type: textarea
+    id: message
+    label: Message
+  - type: text
+    id: button_label
+    label: Button Label
+  - type: checkbox
+    id: show_back
+    label: Offer "Go Back"
+    info: Only useful when the visitor arrived from another page on the site.
+  default_settings:
+    code: "404"
+    heading: This page could not be found
+    message: The link may be out of date, or the page may have been moved.
+    button_label: Go to Homepage
+    show_back: true

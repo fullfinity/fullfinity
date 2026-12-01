@@ -1,0 +1,418 @@
+# Quality control demo data
+# Quality teams, control points (bound by product, product category, OR control
+# location — the location binding uses the stable Input/receiving location shipped
+# in inventory's data/location_data.yaml), plus a spread of generated checks and
+# non-conformance alerts across all states.
+#
+# These control-point identifiers (demo_quality_point_*) are referenced by the
+# mrp_quality bridge demo, which adds the manufacturing (work-center) binding.
+
+# ══════════════════════════════════════════════════════════════════════
+# Teams
+# ══════════════════════════════════════════════════════════════════════
+
+- data_type: QualityTeam
+  identifier: demo_quality_team_incoming
+  name: Incoming Inspection
+  responsible: core_system_user
+  active: true
+  apply_once: true
+
+- data_type: QualityTeam
+  identifier: demo_quality_team_electronics
+  name: Electronics QA
+  responsible: core_system_user
+  active: true
+  apply_once: true
+
+- data_type: QualityTeam
+  identifier: demo_quality_team_furniture
+  name: Furniture & Assembly QA
+  responsible: core_system_user
+  active: true
+  apply_once: true
+
+# ══════════════════════════════════════════════════════════════════════
+# Control Points (the "what / how / how often" templates)
+# ══════════════════════════════════════════════════════════════════════
+
+# Electronics — functional power-on test (Pass-Fail, mandatory, blocks)
+- data_type: QualityControlPoint
+  identifier: demo_quality_point_laptop_poweron
+  name: Ultrabook Power-On Test
+  instruction: >-
+    Press the power button and hold until the fan spins. Confirm the unit reaches the
+    firmware splash and then the OS login screen, and that the charge LED lights when
+    the adapter is connected. Fail on no power-on, a boot loop, or no charge indication.
+  products: [[set, [demo_product_ultrabook]]]
+  check_type: Pass-Fail
+  frequency: Every
+  is_mandatory: true
+  gate_policy: Block
+  team: demo_quality_team_electronics
+  responsible: core_system_user
+  active: true
+  apply_once: true
+
+# Electronics — display dead-pixel inspection on a sample (Random 25%)
+- data_type: QualityControlPoint
+  identifier: demo_quality_point_monitor_pixels
+  name: Display Dead-Pixel Inspection
+  products: [[set, [demo_product_widescreen]]]
+  check_type: Instruction
+  instruction: >-
+    Power the display on a white then black full-screen pattern. Scan the panel
+    for stuck or dead pixels and backlight bleed. Acknowledge once inspected.
+  frequency: Random
+  frequency_value: 25
+  is_mandatory: true
+  gate_policy: Warn
+  team: demo_quality_team_electronics
+  responsible: core_system_user
+  active: true
+  apply_once: true
+
+# Electronics — USB-C cable continuity measurement against tolerance
+- data_type: QualityControlPoint
+  identifier: demo_quality_point_cable_resistance
+  name: USB-C Cable Continuity (Ω)
+  instruction: >-
+    Clip the meter to pin A1 and its opposite end, set to resistance (ohms) and read the
+    steady value. Record the reading below. Anything above 0.5 is excess contact
+    resistance — fail it and set the cable aside.
+  products: [[set, [demo_product_usbc_cable]]]
+  check_type: Measure
+  tolerance_min: 0.0
+  tolerance_max: 0.5
+  uom: uom_unit
+  frequency: Periodic
+  frequency_value: 10
+  is_mandatory: true
+  gate_policy: Block
+  team: demo_quality_team_electronics
+  responsible: core_system_user
+  active: true
+  apply_once: true
+
+# Furniture — desk height-mechanism travel measurement (Measure, mandatory)
+- data_type: QualityControlPoint
+  identifier: demo_quality_point_desk_travel
+  name: Standing Desk Travel Range (cm)
+  instruction: >-
+    Run the desk to its lowest stop, measure the deck height from the floor, then run it
+    to its highest stop and measure again. Record the top height. Both stops must engage
+    without stalling or juddering.
+  products: [[set, [demo_product_standing_desk]]]
+  check_type: Measure
+  tolerance_min: 60.0
+  tolerance_max: 125.0
+  uom: uom_cm
+  frequency: Every
+  is_mandatory: true
+  gate_policy: Block
+  team: demo_quality_team_furniture
+  responsible: core_system_user
+  active: true
+  apply_once: true
+
+# Furniture — chair adjustment acknowledgement (Instruction, warn-only)
+- data_type: QualityControlPoint
+  identifier: demo_quality_point_chair_adjust
+  name: Ergo Chair Adjustment Check
+  products: [[set, [demo_product_ergo_chair]]]
+  check_type: Instruction
+  instruction: >-
+    Confirm seat-height lever, tilt-lock, lumbar and armrest adjustments all move
+    freely and lock. Acknowledge once verified.
+  frequency: Every
+  is_mandatory: false
+  gate_policy: Warn
+  team: demo_quality_team_furniture
+  responsible: core_system_user
+  active: true
+  apply_once: true
+
+# Category-wide — safety equipment visual conformance (any product in category)
+- data_type: QualityControlPoint
+  identifier: demo_quality_point_safety_visual
+  name: Safety Equipment Visual Conformance
+  instruction: >-
+    Check the CE / EN marking is present and legible, the certification date has not
+    expired, and the shell, straps and buckles are free of cracks, fraying and UV
+    chalking. Fail on any missing marking or visible damage.
+  product_categories: [[set, [demo_category_safety_equipment]]]
+  check_type: Pass-Fail
+  frequency: Periodic
+  frequency_value: 5
+  is_mandatory: true
+  gate_policy: Quarantine
+  team: demo_quality_team_incoming
+  responsible: core_system_user
+  active: true
+  apply_once: true
+
+# Consumables — toner cartridge incoming sample test
+- data_type: QualityControlPoint
+  identifier: demo_quality_point_toner_sample
+  name: Toner Cartridge Print-Test Sample
+  instruction: >-
+    Fit the cartridge to the test printer and run one full-page print. Confirm even
+    coverage with no streaking, banding or toner spill in the packaging. Fail on any
+    print defect or loose toner.
+  products: [[set, [demo_product_toner_cartridge]]]
+  check_type: Pass-Fail
+  frequency: Random
+  frequency_value: 15
+  is_mandatory: false
+  gate_policy: Warn
+  team: demo_quality_team_incoming
+  responsible: core_system_user
+  active: true
+  apply_once: true
+
+# Location-scoped — every batch of goods arriving at the Input/receiving location gets a
+# visual conformance check, regardless of product (incoming inspection at the door). This
+# is the control-location binding, as opposed to the product/category ones above.
+- data_type: QualityControlPoint
+  identifier: demo_quality_point_incoming_visual
+  name: Incoming Goods Visual Inspection
+  instruction: >-
+    Before putting the pallet away: confirm the carton count matches the delivery note,
+    no carton is crushed, torn or damp, and the seals are intact. Photograph anything
+    damaged and fail the check — quarantined goods stay at the door.
+  control_location: location_input
+  check_type: Pass-Fail
+  frequency: Periodic
+  frequency_value: 20
+  is_mandatory: true
+  gate_policy: Quarantine
+  team: demo_quality_team_incoming
+  responsible: core_system_user
+  active: true
+  apply_once: true
+
+# ══════════════════════════════════════════════════════════════════════
+# Checks (instances — as if generated against arriving / inspected goods)
+# ══════════════════════════════════════════════════════════════════════
+
+- data_type: QualityCheck
+  identifier: demo_quality_check_laptop_pass
+  control_point: demo_quality_point_laptop_poweron
+  check_type: Pass-Fail
+  is_mandatory: true
+  gate_policy: Block
+  product: demo_product_ultrabook
+  product_variant: demo_variant_ultrabook
+  state: Pass
+  note: Booted to firmware and OS on first attempt. Battery charging confirmed.
+  apply_once: true
+
+- data_type: QualityCheck
+  identifier: demo_quality_check_laptop_fail
+  control_point: demo_quality_point_laptop_poweron
+  check_type: Pass-Fail
+  is_mandatory: true
+  gate_policy: Block
+  product: demo_product_ultrabook
+  product_variant: demo_variant_ultrabook
+  state: Fail
+  note: No power-on. Suspected faulty mainboard — routed to non-conformance.
+  apply_once: true
+
+- data_type: QualityCheck
+  identifier: demo_quality_check_cable_pass
+  control_point: demo_quality_point_cable_resistance
+  check_type: Measure
+  is_mandatory: true
+  gate_policy: Block
+  tolerance_min: 0.0
+  tolerance_max: 0.5
+  uom: uom_unit
+  product: demo_product_usbc_cable
+  product_variant: demo_variant_usbc_cable
+  measured_value: 0.21
+  state: Pass
+  apply_once: true
+
+- data_type: QualityCheck
+  identifier: demo_quality_check_cable_fail
+  control_point: demo_quality_point_cable_resistance
+  check_type: Measure
+  is_mandatory: true
+  gate_policy: Block
+  tolerance_min: 0.0
+  tolerance_max: 0.5
+  uom: uom_unit
+  product: demo_product_usbc_cable
+  product_variant: demo_variant_usbc_cable
+  measured_value: 0.94
+  state: Fail
+  note: Continuity reading above tolerance — intermittent connection.
+  apply_once: true
+
+- data_type: QualityCheck
+  identifier: demo_quality_check_desk_todo
+  control_point: demo_quality_point_desk_travel
+  check_type: Measure
+  is_mandatory: true
+  gate_policy: Block
+  tolerance_min: 60.0
+  tolerance_max: 125.0
+  uom: uom_cm
+  product: demo_product_standing_desk
+  product_variant: demo_variant_standing_desk
+  state: To Do
+  apply_once: true
+
+- data_type: QualityCheck
+  identifier: demo_quality_check_desk_pass
+  control_point: demo_quality_point_desk_travel
+  check_type: Measure
+  is_mandatory: true
+  gate_policy: Block
+  tolerance_min: 60.0
+  tolerance_max: 125.0
+  uom: uom_cm
+  product: demo_product_standing_desk
+  product_variant: demo_variant_standing_desk
+  measured_value: 121.5
+  state: Pass
+  apply_once: true
+
+- data_type: QualityCheck
+  identifier: demo_quality_check_chair_todo
+  control_point: demo_quality_point_chair_adjust
+  check_type: Instruction
+  is_mandatory: false
+  gate_policy: Warn
+  instruction: >-
+    Confirm seat-height lever, tilt-lock, lumbar and armrest adjustments all move
+    freely and lock.
+  product: demo_product_ergo_chair
+  product_variant: demo_variant_ergo_chair
+  state: To Do
+  apply_once: true
+
+- data_type: QualityCheck
+  identifier: demo_quality_check_safety_glasses_pass
+  control_point: demo_quality_point_safety_visual
+  check_type: Pass-Fail
+  is_mandatory: true
+  gate_policy: Quarantine
+  product: demo_product_safety_glasses
+  product_variant: demo_variant_safety_glasses
+  state: Pass
+  apply_once: true
+
+- data_type: QualityCheck
+  identifier: demo_quality_check_first_aid_override
+  control_point: demo_quality_point_safety_visual
+  check_type: Pass-Fail
+  is_mandatory: true
+  gate_policy: Quarantine
+  product: demo_product_first_aid_kit
+  product_variant: demo_variant_first_aid_kit
+  state: Fail
+  overridden: true
+  override_reason: >-
+    Minor label misprint only; contents complete and in-date. Concession granted
+    by QA manager pending corrective action with the supplier.
+  apply_once: true
+
+# Location-scoped checks — generated at the Input location as goods arrive, so they
+# carry the control location rather than being tied to a single product's control point.
+- data_type: QualityCheck
+  identifier: demo_quality_check_incoming_pass
+  control_point: demo_quality_point_incoming_visual
+  check_type: Pass-Fail
+  is_mandatory: true
+  gate_policy: Quarantine
+  location: location_input
+  product: demo_product_toner_cartridge
+  product_variant: demo_variant_toner_cartridge
+  state: Pass
+  note: Cartons intact, seals unbroken, labels legible. Released to stock.
+  apply_once: true
+
+- data_type: QualityCheck
+  identifier: demo_quality_check_incoming_todo
+  control_point: demo_quality_point_incoming_visual
+  check_type: Pass-Fail
+  is_mandatory: true
+  gate_policy: Quarantine
+  location: location_input
+  product: demo_product_first_aid_kit
+  product_variant: demo_variant_first_aid_kit
+  state: To Do
+  apply_once: true
+
+# ══════════════════════════════════════════════════════════════════════
+# Alerts (non-conformance / corrective action) — all workflow states
+# ══════════════════════════════════════════════════════════════════════
+
+- data_type: QualityAlert
+  identifier: demo_quality_alert_laptop_mainboard
+  title: Ultrabook batch — recurring power-on failures
+  state: In Progress
+  severity: High
+  check: demo_quality_check_laptop_fail
+  product: demo_product_ultrabook
+  team: demo_quality_team_electronics
+  responsible: core_system_user
+  root_cause: >-
+    Mainboard supplier shipped a sub-lot with an out-of-spec power IC. Three of
+    forty units in the batch failed power-on.
+  corrective_action: >-
+    Quarantine the affected sub-lot, return to supplier, and 100%-inspect the
+    next two incoming batches before sampling resumes.
+  apply_once: true
+
+- data_type: QualityAlert
+  identifier: demo_quality_alert_cable_continuity
+  title: USB-C cable continuity out of tolerance
+  state: New
+  severity: Medium
+  check: demo_quality_check_cable_fail
+  product: demo_product_usbc_cable
+  team: demo_quality_team_electronics
+  responsible: core_system_user
+  root_cause: Crimp tooling drift on the connector line.
+  apply_once: true
+
+- data_type: QualityAlert
+  identifier: demo_quality_alert_first_aid_label
+  title: First-aid kit label misprint
+  state: Solved
+  severity: Low
+  check: demo_quality_check_first_aid_override
+  product: demo_product_first_aid_kit
+  team: demo_quality_team_incoming
+  responsible: core_system_user
+  root_cause: Supplier printed an outdated expiry-table revision on the lid.
+  corrective_action: >-
+    Supplier reprinted and re-labelled at their cost; artwork revision locked in
+    the supplier agreement. Released under concession.
+  apply_once: true
+
+- data_type: QualityAlert
+  identifier: demo_quality_alert_toner_streaking
+  title: Toner cartridge print streaking (manual report)
+  state: New
+  severity: Medium
+  product: demo_product_toner_cartridge
+  team: demo_quality_team_incoming
+  responsible: core_system_user
+  root_cause: Reported by warehouse during sample print-test — vertical streaking.
+  apply_once: true
+
+- data_type: QualityAlert
+  identifier: demo_quality_alert_desk_squeak
+  title: Standing desk frame squeak (cancelled — not reproducible)
+  state: Cancelled
+  severity: Low
+  product: demo_product_standing_desk
+  team: demo_quality_team_furniture
+  responsible: core_system_user
+  root_cause: >-
+    Single customer report could not be reproduced across the batch on retest.
+  apply_once: true

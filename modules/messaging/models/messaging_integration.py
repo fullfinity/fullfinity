@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 
 
@@ -12,16 +13,14 @@ class MessagingIntegration(Model):
 
     __inherit__ = "Integration"
 
+    @Model.client_callable
     async def available_messaging_channels(cls):
         """Channels the active company can send on — the union over its enabled messaging
         integrations. Drives the composer's channel options; [] means Email-only."""
-        env = env_ctx.get()
-        company_id = env.active_company_ids[0] if env.active_company_ids else None
-        q = Q(enabled=True) & Q(integration_category="Messaging")
-        if company_id:
-            q = q & (Q(company=company_id) | Q(company__isnull=True))
+        # `Integration` is a shared record; `enabled` is company_scoped, so the enabled
+        # providers already resolve against the company in force — no company FK.
         out = []
-        for integ in await cls.filter(q).prefetch_related("module").all():
+        for integ in await get_model("Integration").providers("messaging"):
             for ch in await integ.messaging_channels():
                 if ch not in out:
                     out.append(ch)
@@ -29,13 +28,13 @@ class MessagingIntegration(Model):
 
     async def messaging_integration_for(cls, channel, company_id=None):
         """The enabled messaging integration that can send `channel` for the company."""
-        q = Q(enabled=True) & Q(integration_category="Messaging")
-        if company_id:
-            q = q & (Q(company=company_id) | Q(company__isnull=True))
-        for integ in await cls.filter(q).prefetch_related("module").all():
-            if channel in await integ.messaging_channels():
-                return integ
-        return None
+        # `enabled` is company_scoped — act as the requested company so it resolves for
+        # that company. `as_company` nests and restores, and a falsy id is a no-op.
+        with as_company(company_id):
+            for integ in await get_model("Integration").providers("messaging"):
+                if channel in await integ.messaging_channels():
+                    return integ
+            return None
 
     async def supports_messaging(self) -> bool:
         """Whether this integration can send SMS/WhatsApp."""
@@ -56,13 +55,20 @@ class MessagingIntegration(Model):
         template_variables=None,
     ) -> dict:
         """Send one message. Returns
-        {"provider_message_id": str, "status": "Sent"|"Failed", "error_message": str|None}.
+        {"provider_message_id": str, "status": "Sent"|"Failed"|"Opted Out", "error_message": str|None}.
+
+        "Opted Out" means the provider refused because the recipient opted out on its side
+        (e.g. replied STOP to the carrier) — permanent until they opt back in — so the
+        message is withheld rather than retried, and the number is recorded as opted out.
+        A temporary refusal (a rate or engagement limit) is "Failed", which is retried.
         """
         raise NotImplementedError(f"{self.name}: this integration does not implement messaging.")
 
     async def verify_message_webhook_signature(self, body: bytes, signature: str, headers: dict = None) -> bool:
-        """Verify an inbound messaging webhook's signature. Base raises NotImplementedError
-        so the route can decide whether to proceed (mirrors the payment webhook)."""
+        """Verify an inbound messaging webhook's signature. Raise NotImplementedError when
+        verification cannot be performed (no implementation, or a provider setting it needs
+        is missing) — the webhook route then REFUSES the callback with 401. There is no
+        unverified path: an accepted callback files messages as a contact."""
         raise NotImplementedError
 
     async def sync_whatsapp_templates(self) -> int:
@@ -75,10 +81,10 @@ class MessagingIntegration(Model):
         """Form action: sync WhatsApp templates from the provider, then toast the count."""
         count = await self.sync_whatsapp_templates()
         return {
-            "type": "notification",
+            "type": "notify",
             "title": "WhatsApp Templates",
-            "message": f"Synced {count} template(s).",
-            "notification_type": "success",
+            "message": t_plural("Synced {count} template.", "Synced {count} templates.", count=count),
+            "color": "green",
         }
 
     async def process_message_webhook(self, payload: dict, headers: dict = None) -> dict:

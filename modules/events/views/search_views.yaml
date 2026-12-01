@@ -1,0 +1,42 @@
+- data_type: UiView
+  name: event_registration_checkin_search_view
+  identifier: event_registration_checkin_search_view
+  type: Search
+  model: Registration
+  # Check-in is worked at the door: who has arrived, who has not, for this event.
+  arch:
+  - type: filter
+    identifier: checkin_not_arrived
+    description: Not Checked In
+    filter: (Q(checked_in=False))
+  - type: filter
+    identifier: checkin_arrived
+    description: Checked In
+    filter: (Q(checked_in=True))
+  - type: filter
+    identifier: checkin_today
+    description: Arrived Today
+    filter: (Q(checked_in_on__gte=D('today')))
+  - type: group
+    identifier: group_checkin_event
+    name: event
+    description: Event
+  - type: group
+    identifier: group_checkin_ticket
+    name: ticket
+    description: Ticket
+
+- data_type: UiView
+  name: event_speaker_search_view
+  identifier: event_speaker_search_view
+  type: Search
+  model: EventSpeaker
+  arch:
+  - type: group
+    identifier: group_event_speaker_event
+    name: event
+    description: Event
+  - type: group
+    identifier: group_event_speaker_contact
+    name: contact
+    description: Contact

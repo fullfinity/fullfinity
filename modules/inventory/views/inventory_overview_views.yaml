@@ -7,11 +7,8 @@
   - type: field
     name: currency
     properties:
-      widget: DataCombo
       visible: false
   - type: row
-    properties:
-      gutter: 16
     content:
     - type: column
       span: 4
@@ -19,31 +16,30 @@
       - type: field
         name: warehouse
         properties:
-          widget: DataCombo
           label: Filter by Warehouse
           placeholder: All Warehouses
           hint: Select a warehouse to filter all metrics
   - type: actionButton
+    anchor: action_new_receipt
     properties:
-      label: New Receipt
       icon: PackagePlus
-      variant: primary
+      hint: Click on New Receipt to bring goods in from a supplier.
       method: action_new_receipt
+      primary: true
   - type: actionButton
+    anchor: action_new_delivery
     properties:
-      label: New Delivery
       icon: Truck
-      variant: light
+      hint: Click on New Delivery to ship goods out to a customer.
       method: action_new_delivery
   - type: actionButton
+    anchor: action_new_internal_transfer
     properties:
       label: New Transfer
       icon: ArrowLeftRight
-      variant: light
+      hint: Click on New Transfer to move stock between your own locations.
       method: action_new_internal_transfer
   - type: row
-    properties:
-      gutter: 16
     content:
     - type: column
       span: 3
@@ -52,7 +48,6 @@
         name: total_stock_value
         properties:
           widget: Card
-          label: Total Stock Value
           icon: Warehouse
           color: blue
           format: currency
@@ -65,7 +60,6 @@
         name: products_in_stock
         properties:
           widget: Card
-          label: Products in Stock
           icon: Package
           color: teal
           format: integer
@@ -76,7 +70,6 @@
         name: low_stock_count
         properties:
           widget: Card
-          label: Low Stock Items
           icon: AlertTriangle
           color: orange
           format: integer
@@ -88,14 +81,11 @@
         name: expiring_soon_count
         properties:
           widget: Card
-          label: Expiring Soon
           icon: Clock
           color: red
           format: integer
           method: action_view_expiring
   - type: row
-    properties:
-      gutter: 16
     content:
     - type: column
       span: 3
@@ -104,7 +94,6 @@
         name: pending_receipts
         properties:
           widget: Card
-          label: Pending Receipts
           icon: PackageCheck
           color: green
           format: integer
@@ -116,7 +105,6 @@
         name: pending_deliveries
         properties:
           widget: Card
-          label: Pending Deliveries
           icon: Truck
           color: violet
           format: integer
@@ -128,7 +116,6 @@
         name: backorders_count
         properties:
           widget: Card
-          label: Backorders
           icon: RotateCcw
           color: yellow
           format: integer
@@ -140,20 +127,18 @@
         name: pending_counts
         properties:
           widget: Card
-          label: Pending Counts
           icon: ClipboardList
           color: gray
           format: integer
           method: action_view_counts
   - type: row
-    properties:
-      gutter: 16
     content:
     - type: column
       span: 8
       content:
       - type: paper
         title: Stock Movement Trends (30 Days)
+        anchor: stock_movement_trends_30_days
         content:
         - type: field
           name: movement_trends
@@ -167,6 +152,7 @@
       content:
       - type: paper
         title: Transfers by State
+        anchor: transfers_by_state
         content:
         - type: field
           name: transfers_by_state
@@ -176,19 +162,19 @@
             h: 250
             nolabel: true
   - type: row
-    properties:
-      gutter: 16
     content:
     - type: column
       span: 6
       content:
       - type: paper
         title: Top Products by Stock Value
+        anchor: top_products_by_stock_value
         content:
         - type: field
           name: top_products
           properties:
             widget: CompactList
+            method: action_open_product
             nolabel: true
             currencyField: currency
             columns:
@@ -212,11 +198,13 @@
       content:
       - type: paper
         title: Items Needing Replenishment
+        anchor: items_needing_replenishment
         content:
         - type: field
           name: replenishment_needed
           properties:
             widget: CompactList
+            method: action_open_replenishment_rule
             nolabel: true
             columns:
             - field: product

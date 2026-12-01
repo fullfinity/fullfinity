@@ -1,0 +1,12 @@
+# schema_changes.yaml — this module's append-only, ordered ledger of sanctioned
+# breaking schema changes. Appended by `fullfinity-server resolve`. DO NOT
+# reorder entries or reuse/edit ids — ids are the replay clock, monotonic within this
+# module. Replayed by `-u all` against each DB's per-module high-water mark.
+changes:
+- id: 1
+  module: online_payment
+  model: Integration
+  action: complex
+  field: payment_state
+  hook: fullfinity.modules.online_payment.migrations:payment_state_to_integration_mode
+  fixture: fullfinity/modules/integrations/tests/test_mode_carry_migration.py

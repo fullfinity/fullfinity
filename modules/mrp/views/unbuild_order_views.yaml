@@ -18,8 +18,6 @@
       name: quantity
     - type: field
       name: unbuild_date
-      properties:
-        widget: DateTimePicker
     - type: field
       name: state
       properties:
@@ -36,80 +34,87 @@
   model: UnbuildOrder
   arch:
   - type: actionButton
+    anchor: action_unbuild
     properties:
-      label: Unbuild
       icon: Hammer
-      variant: primary
       method: action_unbuild
       visible: Q(state='Draft')
-  - type: stepflow
+      primary: true
+      hint: Click on Unbuild to disassemble this product and return its components to stock.
+  - type: statusbar
     name: state
+    properties:
+      colors:
+        Draft: gray
+        Done: teal
   - type: row
     content:
     - type: column
       span: 6
       title: Product
+      anchor: product
       content:
+      # Only a finished order can have built what is being taken apart — and choosing one
+      # fills in its product, bill and lot. Once an order is named, what is taken apart IS
+      # what it built, so those stop being choices (`validate_matches_order` refuses any
+      # other on every path).
+      - type: field
+        name: manufacturing_order
+        properties:
+          readonly: Q(state='Done')
+          filter: Q(state='Done')
       - type: field
         name: product
         properties:
-          widget: DataCombo
           placeholder: Select Product
-          readonly: Q(state='Done')
+          readonly: Q(state='Done') | Q(manufacturing_order__isnull=False)
       - type: field
         name: product_variant
         properties:
-          widget: DataCombo
-          readonly: Q(state='Done')
+          readonly: Q(state='Done') | Q(manufacturing_order__isnull=False)
+          visible_setting: Q(product_use_variants=True)
       - type: field
         name: bom
         properties:
-          widget: DataCombo
-          readonly: Q(state='Done')
+          readonly: Q(state='Done') | Q(manufacturing_order__isnull=False)
       - type: field
         name: quantity
         properties:
-          widget: NumberInput
+          suffix_field: false
           readonly: Q(state='Done')
       - type: field
         name: uom
         properties:
-          widget: DataCombo
           readonly: true
     - type: column
       span: 6
       title: Locations
+      anchor: locations
       content:
       - type: field
         name: source_location
         properties:
-          widget: DataCombo
           readonly: Q(state='Done')
+          visible_setting: Q(inventory_use_multi_locations=True)
       - type: field
         name: dest_location
         properties:
-          widget: DataCombo
           readonly: Q(state='Done')
+          visible_setting: Q(inventory_use_multi_locations=True)
+      # A named order narrows the picker to the lots and serials it produced.
       - type: field
         name: lot
         properties:
-          widget: DataCombo
           readonly: Q(state='Done')
-      - type: field
-        name: manufacturing_order
-        properties:
-          widget: DataCombo
-          readonly: Q(state='Done')
+          visible_setting: Q(inventory_use_lots=True)
+          filter: Q(product=product)
+          ctx:
+            produced_by_order: '[manufacturing_order]'
       - type: field
         name: unbuild_date
         properties:
-          widget: DateTimePicker
           readonly: true
           visible: Q(state='Done')
-  - type: field
-    name: note
-    properties:
-      widget: TextArea
 
 # Unbuild Order - Search View
 - data_type: UiView

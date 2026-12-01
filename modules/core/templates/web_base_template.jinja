@@ -3,18 +3,21 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  {#- The reader's number punctuation, so an island's `fullfinity.formatMoney` writes a figure
+      exactly as this page's server-side `|money` did. #}
+  {% if _locale %}<script>window.__ffNumberLocale = {{ _locale | tojson }};</script>{% endif %}
   <title>{% block title %}{{ meta_title or page_title or (page.name if page is defined else none) or "Default Title" }}{% endblock %}</title>
 
   <!-- SEO Meta Tags -->
+  {% set seo_title = meta_title or page_title or (page.name if page is defined else none) or 'Default Title' %}
+  {# Absolute social image: pass relative /filestore paths through the site base URL. #}
+  {% set og_image_abs = (og_image if (og_image and (og_image.startswith('http://') or og_image.startswith('https://'))) else ((seo_base_url ~ og_image) if (og_image and seo_base_url) else og_image)) %}
+  {# noindex first so it's honoured even if a crawler stops reading early. #}
+  {% if seo_noindex %}
+    <meta name="robots" content="noindex, nofollow">
+  {% endif %}
   {% if meta_description %}
     <meta name="description" content="{{ meta_description }}">
-  {% endif %}
-  {% if og_image %}
-    <meta property="og:image" content="{{ og_image }}">
-  {% endif %}
-  <meta property="og:title" content="{{ meta_title or page_title or (page.name if page is defined else none) or 'Default Title' }}">
-  {% if meta_description %}
-    <meta property="og:description" content="{{ meta_description }}">
   {% endif %}
   {% if meta_keywords %}
     <meta name="keywords" content="{{ meta_keywords }}">
@@ -22,11 +25,63 @@
   {% if canonical_url %}
     <link rel="canonical" href="{{ canonical_url }}">
   {% endif %}
-  {% if seo_noindex %}
-    <meta name="robots" content="noindex, nofollow">
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="{{ og_type or 'website' }}">
+  <meta property="og:title" content="{{ seo_title }}">
+  {% if meta_description %}
+    <meta property="og:description" content="{{ meta_description }}">
   {% endif %}
-  <meta property="og:type" content="website">
-  <meta name="twitter:card" content="{{ 'summary_large_image' if og_image else 'summary' }}">
+  {% if og_image_abs %}
+    <meta property="og:image" content="{{ og_image_abs }}">
+  {% endif %}
+  {% if seo_url %}
+    <meta property="og:url" content="{{ seo_url }}">
+  {% endif %}
+  {% if seo_site_name %}
+    <meta property="og:site_name" content="{{ seo_site_name }}">
+  {% endif %}
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="{{ 'summary_large_image' if og_image_abs else 'summary' }}">
+  <meta name="twitter:title" content="{{ seo_title }}">
+  {% if meta_description %}
+    <meta name="twitter:description" content="{{ meta_description }}">
+  {% endif %}
+  {% if og_image_abs %}
+    <meta name="twitter:image" content="{{ og_image_abs }}">
+  {% endif %}
+
+  {# The page's questions and answers, from every FAQ section on it, as ONE FAQPage block —
+     what lets search engines show the answers directly. Sections emit none themselves. #}
+  {% if faq_schema %}
+  <script type="application/ld+json">{{ faq_schema | tojson }}</script>
+  {% endif %}
+
+  {# Site-level structured data: identifies the site + its search action to engines.
+     Only emitted once we know the site's absolute URL and name. #}
+  {% if seo_base_url and seo_site_name %}
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "url": {{ seo_base_url|tojson }},
+        "name": {{ seo_site_name|tojson }}{% if seo_logo_url %},
+        "publisher": { "@id": {{ (seo_base_url ~ '#organization')|tojson }} }{% endif %}
+      },
+      {
+        "@type": "Organization",
+        "@id": {{ (seo_base_url ~ '#organization')|tojson }},
+        "url": {{ seo_base_url|tojson }},
+        "name": {{ seo_site_name|tojson }}{% if seo_logo_url %},
+        "logo": {{ seo_logo_url|tojson }}{% endif %}
+      }
+    ]
+  }
+  </script>
+  {% endif %}
   {% if hreflang_links %}
     {% for alt in hreflang_links %}
     <link rel="alternate" hreflang="{{ alt.code }}" href="{{ alt.url }}">
@@ -40,47 +95,529 @@
     window.dataLayer = window.dataLayer || [];
     function gtag(){dataLayer.push(arguments);}
     gtag('js', new Date());
-    gtag('config', '{{ google_analytics_id }}');
+    gtag('config', {{ google_analytics_id|tojson }});
   </script>
   {% endif %}
 
-  <!-- Bootstrap 5 CSS (foundation for website sections) -->
-  <link rel="stylesheet" href="/core/static/src/css/bootstrap.min.css">
-  <!-- Bootstrap Icons -->
-  <link rel="stylesheet" href="/core/static/dist/bootstrap-icons/bootstrap-icons.min.css">
+  <!-- Bootstrap 5 CSS (foundation for website sections).
+       RTL gets Bootstrap's OWN right-to-left build, not the LTR one under `dir="rtl"`.
+       Bootstrap 5 compiles its directional utilities to PHYSICAL properties — `me-1` is
+       `margin-right`, `ms-2` is `margin-left`, and the same goes for padding, float,
+       text-start/end, border-start/end and the dropdown alignments. Under `dir="rtl"` every
+       one of them lands on the wrong side, so spacing meant to separate two elements pushes
+       them together instead: the header's account icon and the name beside it overlapped,
+       and that was one visible instance of a whole-page problem. The RTL build is the same
+       stylesheet with those sides mirrored, so it fixes the entire class rather than the
+       symptom. `dir` is already on <html> above, which is what these rules key on. -->
+  {% if _language_direction == 'rtl' %}
+  <link rel="stylesheet" href="{{ '/core/static/src/css/bootstrap.rtl.min.css'|asset }}">
+  {% else %}
+  <link rel="stylesheet" href="{{ '/core/static/src/css/bootstrap.min.css'|asset }}">
+  {% endif %}
+  <!-- Bootstrap Icons — loaded without holding up the first paint: 84 KB of icon rules that no
+       text needs. An icon appears a moment after the page does. -->
+  <link rel="stylesheet" href="{{ '/core/static/dist/bootstrap-icons/bootstrap-icons.min.css'|asset }}" media="print" onload="this.media='all'">
+  <noscript><link rel="stylesheet" href="{{ '/core/static/dist/bootstrap-icons/bootstrap-icons.min.css'|asset }}"></noscript>
+  <!-- Bootstrap's brand blue → the active theme's colour. Generated from bootstrap.min.css
+       (scripts/generate_theme_bridge.py); must load after Bootstrap and before theme CSS,
+       so a theme can still override anything it sets. -->
+  <link rel="stylesheet" href="{{ '/core/static/src/css/bootstrap-theme-bridge.css'|asset }}">
 
+  <!-- Extension point: modules inject their head assets before this anchor -->
+  <meta data-anchor="head-module-assets">
   <!-- Core Component Styles -->
   <style>
-    /* Default theme variables (monochrome, matches React app) */
-    /* Themes override these via theme_css and theme_variables */
+    /* The neutral palette for a page with NO theme installed — the application's own
+       scale from app/src/theme.js, role for role, so a plain database's public pages
+       look like the product instead of like a framework default.
+
+       These are also the single place the light/dark values live. A consumer (the portal,
+       the login page) maps to these variables 1:1 and never derives a missing one with
+       color-mix: a manufactured token is how the portal ended up with one rule for light
+       and a different rule for dark. If a role is missing here, add it here.
+
+       Themes override any of these via theme_css / theme_variables, which are emitted
+       after this block. A theme that overrides only some roles inherits the rest, which
+       is intended — these are defaults, not required inputs. */
     :root {
+      /* One NEUTRAL grey family. The app's own ramp is deliberately cool-tinted (its
+         #e9ecef carries 6 points more blue than red), which reads as a blue cast the moment
+         it sits beside a neutral page ground — a table header looked faintly blue on white.
+         Each grey below is the neutral at the SAME relative luminance as the app value it
+         replaces, so lightness relationships and every contrast ratio are unchanged and only
+         the hue is gone. Mixing two grey families is the thing to avoid, not either one. */
       --theme-primary: #1a1a1a;
       --theme-primary-foreground: #fff;
-      --theme-primary-hover: #333;
-      --theme-secondary: #6c757d;
-      --theme-background: #fafbfc;
-      --theme-surface: #fff;
-      --theme-hover: #f0f0f0;
-      --theme-text: #212529;
-      --theme-text_muted: #6c757d;
+      --theme-primary-hover: #393939;
+      --theme-secondary: #8d8d8d;
+      --theme-background: #f7f7f7;           /* A neutral page ground. theme.js labels
+                                                gray[0] (#f8f9fa) as body/background, but the
+                                                app pairs it with borders in a dense grid; a
+                                                document page of large cards needs a real
+                                                step, and gray[0] on a white card is only
+                                                1.05:1. This is that step, untinted. */
+      --theme-surface: #fff;                 /* the raised card, always lighter than the page */
+      --theme-band: #efefef;                 /* Table heads, totals strips. A band sits INSIDE a
+                                                card, so it cannot reuse --theme-background; that
+                                                omission is what made table headers invisible. */
+      /* Derived, never a literal: hover is the only palette role a site cannot set, so a
+         frozen value stays the shipped grey while every colour around it becomes the
+         customer's — picking a themed palette left the portal's active nav pill on the
+         theme author's beige. Mixed from `text` INTO `surface`, which also makes the
+         direction self-correcting: a light palette's ink darkens the card, a dark one's
+         lightens it, so one formula serves both blocks. Deliberately stronger than the
+         page: hover and the active nav pill only ever land INSIDE a card, so they are read
+         against `surface`, not against the ground — a value tuned to sit just off the page
+         ground is nearly invisible where it is actually used. 12% is what keeps that true
+         for a theme whose ink is MUTED rather than near-black: at 8% the same formula gave
+         Crisp and Obsidian a fainter state than the literal it replaced, which would have
+         traded a wrong colour for an invisible one. */
+      --theme-hover: color-mix(in srgb, var(--theme-text) 12%, var(--theme-surface));
+      --theme-text: #1a1a1a;                 /* gray[9] */
+      --theme-text_muted: #4f4f4f;
       --theme-heading_color: #1a1a1a;
-      --theme-border: #dee2e6;
+      --theme-border: #e1e1e1;
       --theme-border_radius: 0.5rem;
+      /* Status roles. Four themes declared these privately and one (Prime) did not, so every
+         consumer wrote `var(--theme-success, #16a34a)` and Prime silently rendered the
+         literal — a "New" badge, a verified-review chip and the order-confirmation tick that
+         ignored the palette entirely. They are roles like any other, so they belong here.
+         Each carries its own foreground because the readable pairing differs per hue: white
+         on green and red, but near-black on amber, which no single rule can derive. */
+      --theme-success: #15803d;
+      --theme-success-foreground: #fff;
+      --theme-warning: #f59e0b;
+      --theme-warning-foreground: #1a1a1a;
+      --theme-danger: #dc2626;
+      --theme-danger-foreground: #fff;
+      /* Layout roles. `content_width: none` is today's full-bleed shell, so declaring these
+         changes nothing until a theme sets a width. A boxed theme sets `content_width` and
+         gets a centred page whose ground is `canvas`; `gutter` tunes the inline padding
+         where the box's own padding would otherwise double up with a section's .container. */
+      --theme-content_width: none;
+      --theme-gutter: 1.5rem;
+      --theme-canvas: var(--theme-background);
+      /* Typeface defaults, matching the application. Themes that declare a font emit
+         their own --theme-body_font/--theme-heading_font after this and override it. */
+      --theme-body_font: Geist, Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+      --theme-heading_font: var(--theme-body_font);
+
+      /* The type scale steps off ONE dial, for the same reason the radius scale does: six
+         independent per-theme literals are six values a site cannot move together, and they
+         drift — which is how three packs ended up declaring byte-identical header type. Set
+         `font_size` and the whole scale follows; a theme that sets nothing renders at 1rem.
+         Sizes are the half of "typography" that had no roles at all, so a theme could only
+         express them by restyling base chrome's selectors — the thing this scale replaces. */
+      --theme-font_size: 1rem;
+      --theme-text-xs: calc(var(--theme-font_size) * 0.75);
+      --theme-text-sm: calc(var(--theme-font_size) * 0.875);
+      --theme-text-base: var(--theme-font_size);
+      --theme-text-lg: calc(var(--theme-font_size) * 1.125);
+      --theme-text-xl: calc(var(--theme-font_size) * 1.25);
+      --theme-text-2xl: calc(var(--theme-font_size) * 1.5);
+      --theme-text-3xl: calc(var(--theme-font_size) * 1.875);
+
+      /* ------------------------------------------------------------------
+         The rest of the contract. Every role below was declared privately by
+         all five shipped themes and by nothing else, so each consumer wrote
+         `var(--theme-radius, 6px)` and a theme that omitted one silently froze
+         to that literal instead of following the palette. They are roles, so
+         they live here; a theme now overrides a real default rather than
+         supplying the only value in existence.
+
+         All DERIVED wherever a formula exists, for the reason --theme-hover is:
+         a literal here is a value a site cannot change, and it stops tracking
+         the moment anything around it becomes the customer's.
+         ------------------------------------------------------------------ */
+
+      /* Radius steps off the theme's single dial, so a square theme
+         (border_radius: 0) stays square at every step and a round one scales
+         proportionally — no step needs its own per-theme value. */
+      --theme-radius-sm: calc(var(--theme-border_radius) * 0.5);
+      --theme-radius: var(--theme-border_radius);
+      --theme-radius-lg: calc(var(--theme-border_radius) * 1.5);
+      --theme-radius-xl: calc(var(--theme-border_radius) * 2);
+      --theme-radius-2xl: calc(var(--theme-border_radius) * 3);
+      --theme-radius-3xl: calc(var(--theme-border_radius) * 4);
+      --theme-radius-full: 9999px;
+
+      /* Shadows are stated per mode rather than derived: depth on a light ground
+         comes from a translucent black, and on a dark one from a denser black
+         plus a lighter rim — opposite recipes, not one formula with a variable. */
+      --theme-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.06);
+      --theme-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.08);
+      --theme-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+      --theme-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.10);
+      --theme-shadow-lg: 0 16px 48px rgba(0, 0, 0, 0.12);
+      --theme-shadow-colored: 0 8px 24px color-mix(in srgb, var(--theme-primary) 22%, transparent);
+
+      --theme-transition-fast: 0.1s ease;
+      --theme-transition: 0.15s ease;
+      --theme-transition-slow: 0.3s ease;
+      --theme-transition-smooth: 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+
+      /* Mixed toward the ink, so it darkens a light border and lightens a dark
+         one from the same declaration. */
+      --theme-border-hover: color-mix(in srgb, var(--theme-border) 55%, var(--theme-text));
+
+      --theme-accent: var(--theme-primary);
+      --theme-secondary-hover: color-mix(in srgb, var(--theme-secondary) 85%, var(--theme-text));
+      --theme-subheading_color: var(--theme-text_muted);
+
+      /* Chrome defaults to the card and the band — a theme that styles neither
+         still gets a header that reads as raised and a footer that reads as
+         grounded, instead of both inheriting the page. */
+      --theme-navbar_bg: var(--theme-surface);
+      --theme-navbar_text: var(--theme-text);
+      --theme-footer_bg: var(--theme-band);
+      --theme-footer_text: var(--theme-text);
+      --theme-footer_text_muted: var(--theme-text_muted);
+
+      /* ------------------------------------------------------------------
+         The header's remaining roles. The docs promise a header "follows your
+         palette, typography and radius for free" — it did not: only the two
+         roles above reached it, and everything else (size, weight, tracking,
+         padding, the brand's typeface) came from Bootstrap or from a private
+         `.navbar` block in each theme. Four packs wrote one, one wrote none,
+         and two wrote byte-identical ones, so five themes rendered one header.
+
+         Every role below is DERIVED, so a theme that declares only a palette
+         and a typeface gets a coherent header, and the dials above move it.
+         Themes set these; they do not restyle the selectors that read them.
+
+         `brand_font` is the load-bearing one. `heading_font` is the role themes
+         actually diverge on, so a brand pointed at `body_font` is what made
+         five different packs draw the same masthead. */
+      --theme-navbar_padding: 1rem 0;
+      --theme-navbar_border: 1px solid var(--theme-border);
+      --theme-navbar_backdrop: none;
+      /* The blur an OVERLAY header lays over whatever it floats on. Separate from
+         `navbar_backdrop` (which applies to a header that already has its own ground) because
+         this one only exists while the bar is transparent. */
+      --theme-navbar_overlay_backdrop: saturate(180%) blur(14px);
+      /* How much of the bar's own colour survives on an overlay header. Enough to be a
+         surface; little enough to still read as floating. */
+      --theme-navbar_overlay_veil: 72%;
+      --theme-navbar_overlay_veil_dark: 38%;
+      /* The scrolled state is a landed header, never a resized one: changing the
+         padding here shifts every control in the bar as the page moves. Only the
+         ground and the depth may change. */
+      --theme-navbar_scrolled_bg: var(--theme-navbar_bg);
+      --theme-navbar_scrolled_shadow: var(--theme-shadow-xs);
+
+      --theme-navbar_brand_font: var(--theme-heading_font);
+      --theme-navbar_brand_size: var(--theme-text-xl);
+      --theme-navbar_brand_weight: 700;
+      --theme-navbar_brand_tracking: -0.025em;
+      --theme-navbar_brand_hover_color: var(--theme-primary);
+      --theme-navbar_logo_height: 32px;
+
+      /* 0.9375 rather than a scale step: 15px is the size four packs independently
+         chose for a nav link, and it sits between `text-sm` and `text-base`. Taken
+         off the dial rather than written as a literal so it still tracks `font_size`
+         — a literal here is a value a site cannot change. */
+      --theme-navbar_link_size: calc(var(--theme-font_size) * 0.9375);
+      --theme-navbar_link_weight: 500;
+      --theme-navbar_link_color: var(--theme-navbar_text);
+      --theme-navbar_link_hover_color: var(--theme-primary);
+      --theme-navbar_link_hover_bg: transparent;
+      --theme-navbar_link_padding: 0.5rem 0.875rem;
+      --theme-navbar_link_gap: 0;
+      --theme-navbar_link_radius: var(--theme-radius);
+      --theme-navbar_link_border: 1px solid transparent;
+      --theme-navbar_link_hover_border_color: transparent;
+
+      /* An OVERLAY header has no ground of its own — its ink is read against the hero behind
+         it, which the palette knows nothing about. These are the roles it borrows while it is
+         over a dark-backed section; a theme states what its light-on-dark header looks like
+         rather than the shell hardcoding white.
+
+         The scrim is not belt-and-braces. A hero's own overlay opacity is a site-owner setting
+         that can be turned off, and even at its default the TOP strip of a photograph is where
+         skies are — the brightest part of the image, directly under the nav. Without it, light
+         chrome over a "dark" hero is readable in the mock and unreadable on a real photo. */
+      --theme-navbar_overlay_text: #fff;
+      --theme-navbar_overlay_hover_color: rgba(255, 255, 255, 0.75);
+      --theme-navbar_overlay_scrim: linear-gradient(to bottom, rgba(0, 0, 0, 0.35), transparent);
+
+      /* Button roles exist so a theme can restyle its CTA without every consumer
+         learning the theme's name for it. Defaulted to the palette's own accent
+         pair, which is what a theme that declares no button roles wants. */
+      --theme-btn-primary-bg: var(--theme-primary);
+      --theme-btn-primary-text: var(--theme-primary-foreground);
+      --theme-btn-primary-border: var(--theme-primary);
+      --theme-btn-primary-hover-bg: var(--theme-primary-hover);
+      --theme-btn-secondary-bg: transparent;
+      --theme-btn-secondary-text: var(--theme-text);
+      --theme-btn-secondary-border: var(--theme-border);
+      --theme-btn-secondary-hover-bg: var(--theme-hover);
+
+      /* A flat "gradient" on purpose: a theme with no gradient must still render
+         a coherent surface where one is used, not a transparent hole. */
+      --theme-gradient: linear-gradient(135deg, var(--theme-primary), var(--theme-primary));
+      --theme-gradient-subtle: linear-gradient(135deg, var(--theme-surface), var(--theme-band));
+
+      /* Identity assets are left untouched unless a theme needs to invert them. */
+      --theme-icon-filter: none;
+    }
+
+    /* The same roles in dark, from the application's `dark` scale. Only reachable when a
+       theme declares supports_dark_mode (nothing sets data-theme otherwise), so this is
+       the fallback for a dark-capable theme that leaves a role undefined — it is NOT a
+       second set of rules for consumers to branch on. Consumers stay mode-agnostic.
+
+       Qualified with :root so it outranks any plain `:root` palette (0,2,0 vs 0,1,0). A
+       mode-specific value must beat a mode-less one no matter which stylesheet loaded last;
+       leaving these tied on specificity made the winner an accident of source order. */
+    :root[data-theme="dark"] {
+      --theme-primary: #fff;                 /* the app inverts its accent in dark */
+      --theme-primary-foreground: #000;
+      --theme-primary-hover: #ececec;
+      --theme-secondary: #8d8d8d;
+      --theme-background: #0f0f0f;           /* dark[7] — "main background" */
+      --theme-surface: #171717;              /* dark[6] — "cards/elevated surfaces" */
+      --theme-band: #0a0a0a;                 /* dark[8] — "darker background (tables)" */
+      /* Same mix as the light block — the ink is light here, so it lightens the card. */
+      --theme-hover: color-mix(in srgb, var(--theme-text) 12%, var(--theme-surface));
+      --theme-text: #f8f8f8;
+      --theme-text_muted: #8d8d8d;
+      --theme-heading_color: #f8f8f8;
+      --theme-border: #2d2d2d;               /* dark[4] — "borders" */
+      /* Status roles lightened for a dark ground, and their foregrounds flipped to match.
+         A hue tuned to carry white text on a white page is too dark to read on a near-black
+         one — which is the whole reason these are declared per mode rather than mixed. */
+      --theme-success: #22c55e;
+      --theme-success-foreground: #052e16;
+      --theme-warning: #fbbf24;
+      --theme-warning-foreground: #1a1a1a;
+      --theme-danger: #f87171;
+      --theme-danger-foreground: #450a0a;
+      /* The only other roles restated here: a translucent black is invisible on a
+         near-black ground, so dark depth needs a denser shadow. Everything else in
+         the contract derives from roles this block already redefines and follows
+         automatically — which is the point of deriving them. */
+      --theme-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4);
+      --theme-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.5);
+      --theme-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+      --theme-shadow-md: 0 8px 24px rgba(0, 0, 0, 0.6);
+      --theme-shadow-lg: 0 16px 48px rgba(0, 0, 0, 0.7);
     }
 
     /* Prevent horizontal layout shift from scrollbar appearing/disappearing between pages */
     html { scrollbar-gutter: stable; }
 
+    /* Declare which scheme this page IS, so browser-drawn widgets match it — the scrollbar,
+       default form controls, date pickers. Without this the page states no preference, and
+       the browser falls back to the OS setting (or, inside an iframe, the embedding
+       document's), which is why a light page rendered a dark scrollbar in the builder
+       preview. Keyed to the same data-theme the toggle sets, so it follows the page. */
+    :root { color-scheme: light; }
+    :root[data-theme="dark"] { color-scheme: dark; }
+
     /* Sticky footer layout */
+    /* The box. With content_width: none (the default) these rules are inert and every
+       existing site renders exactly as before; a theme becomes boxed by declaring one
+       variable. Applied to the shell's three children rather than to sections, so none of
+       the ~120 section templates change: Bootstrap's .container then resolves to
+       min(its breakpoint, the box), which is the wanted behaviour.
+
+       A surface opts out by class — e.g. `body.ff-surface-portal { --theme-content_width: none }`
+       — which is why the surface is stamped on <body>. */
+    /* The canvas is set on the SURFACE class, not on `body`, so it outranks the theme.
+       Every shipped theme declares `body { background-color: var(--theme-background) }` and
+       theme CSS loads after this block — an equally-specific `body` rule here always lost,
+       which made the Canvas setting look inert no matter what it was set to. An attribute
+       selector plus the element beats a bare element selector, and the canvas genuinely
+       belongs to the shell rather than to the theme's body styling. */
+    body[class*="ff-surface-"] {
+      background-color: var(--theme-canvas, var(--theme-background));
+    }
+
+    body > header,
+    body > main,
+    body > footer {
+      max-width: var(--theme-content_width, none);
+      margin-inline: auto;
+      width: 100%;
+      background: var(--theme-background);
+    }
+
+    /* The box's inner padding — padding INSIDE the box, so it exists only when there is a
+       box. The shell applies it rather than each theme, because leaving it to themes meant
+       exactly one remembered and the Content Gutter control did nothing on the other three.
+
+       It goes on the section's CONTENT container, not on the section or its wrapper. The
+       intent has always been that a section's own background still reaches the box edges and
+       only its content is inset — but padding the wrapper insets the whole section, so a
+       boxed page put a strip of page background down both sides of every full-bleed hero
+       photo, 32px wide, while the header's background ran to the box edge above it.
+
+       `max()` keeps Bootstrap's own container gutter as the floor: this rule sets the
+       property outright, and on a full-width page (where the boxed gutter is 0) simply
+       assigning it would have stripped the 12px that keeps text off the screen edge on a
+       phone. One shipped section out of 146 has no container — a mega-menu panel, which
+       renders inside a dropdown rather than as a page section.
+
+       `--theme-boxed_gutter` is the switch: the emitter sets it to the gutter on a boxed
+       page and to 0 on a full-width one. It has to be decided there, not here — CSS cannot
+       branch on whether `content_width` is a length or `none`, and applying the gutter
+       unconditionally inset every full-width page by 24px, which is not what a gutter is. */
+    body[class*="ff-surface-"] > main :is(.container, .container-fluid, .container-sm,
+    .container-md, .container-lg, .container-xl, .container-xxl) {
+      padding-inline: max(var(--theme-boxed_gutter, 0px), calc(var(--bs-gutter-x, 1.5rem) * .5));
+    }
+
+    /* A header that asks to stick has to BE the sticky element.
+
+       Bootstrap's `.sticky-top` pins an element within its CONTAINING BLOCK, and a chrome
+       variant's nav sits inside <header>, which is exactly as tall as the nav — so there is
+       no room to stick in and it scrolls away with the page. The setting appeared to work
+       only on the three themes that happen to pin <header> in their own CSS; on the others
+       "Stick to top on scroll" was a tick box that did nothing, and no screenshot of those
+       three could reveal it.
+
+       Owned here rather than asked of every theme: it is the same rule for all of them, and
+       a theme that forgets it produces a header that quietly fails to stick.
+
+       TWO ways to ask, and the second is the general one. `.sticky-top` is Bootstrap's class and
+       the five base headers carry it. `chrome-sticky` is stamped on the wrapper from the header's
+       own resolved `sticky` setting, because keying only on a Bootstrap class name left a header
+       built on anything else unable to express the request at all — it declared `sticky: true`,
+       pinned itself, and still scrolled away. */
+    body > header:has(.sticky-top),
+    body > header.chrome-sticky {
+      position: sticky;
+      top: 0;
+      z-index: 1030;
+    }
+
+    /* Chrome that leaves the flow has to be boxed on its own terms. A fixed-position header
+       (the transparent overlay style, and any theme header pinned the same way) is
+       positioned against the VIEWPORT, so a max-width on its host <header> cannot reach it:
+       it ran to both screen edges while the content sat in the box. Bootstrap's .fixed-top
+       already sets left:0 and right:0, so a definite max-width plus auto inline margins is
+       what centres it — the same two properties the box rule above uses, for the same
+       reason. Sticky headers stay in flow and are already boxed by that rule. */
+    body[class*="ff-surface-"] > header .fixed-top,
+    body[class*="ff-surface-"] > header.fixed-top {
+      max-width: var(--theme-content_width, none);
+      margin-inline: auto;
+    }
+
+    /* Stick below the site header — the primitive, so no surface hand-rolls it.
+       Every sticky element on a public page sits under a header that may stay on screen, so
+       every one of them needs the same offset. Written out per element, each was a separate
+       chance to forget: the portal menu, the shop's order summary and its product gallery
+       all pinned themselves to the VIEWPORT and spent every scroll behind the header, in
+       three different files and two different languages.
+       Declare intent with the class; override the gap with --ff-sticky-gap where a surface
+       wants more or less breathing room. */
+    .ff-sticky {
+      position: sticky;
+      top: calc(var(--theme-header_height, 0px) + var(--ff-sticky-gap, 1rem));
+    }
+
+    /* An overlay header (the transparent style, and any theme header pinned the same way)
+       sits ON the first section rather than above it, so that section either RESERVES the
+       header's height or it renders underneath the nav — which is what happened to every
+       shop page: the breadcrumb and the first line of the product started at y=0 behind an
+       83px navbar.
+
+       Reserving is the DEFAULT, and it is deliberate that a section has to be excused rather
+       than enrolled. A section this shell has never seen — from a third-party theme, a
+       module, a future one of ours — gets the safe behaviour without anyone doing anything.
+       The opposite default hides content, silently, on somebody else's site.
+
+       The exception is a HERO: it paints a full-bleed background and the nav floating over
+       it is the entire point of the transparent style. Which sections those are is decided
+       by the FRAMEWORK, not by the theme — the renderer marks the wrapper `ff-overlay-host`
+       for a section registered under the Hero category, which every theme already fills in
+       to have its section appear in the builder's Hero group. So a third-party theme gets
+       the same behaviour as ours with nothing new to learn, and no CSS class contract to
+       get wrong.
+
+       Marking the WRAPPER rather than reading the section's own markup is what keeps this
+       independent of how any theme builds a hero.
+
+       The reserve is padding on that wrapper, which paints nothing — so it reads as page
+       background. That is right for a section with no background of its own, and is exactly
+       why a hero must not get it: reserving there put a strip of empty page between the
+       header and the hero image. A hero clears the nav with its own top padding instead,
+       which is the theme's to design and which `--theme-header_height` is published for.
+
+       Scoped by :has() to pages that actually carry an overlay header, so every other page
+       is untouched.
+
+       The reserve is on MAIN, not on the first child, because a child cannot be relied upon
+       to accept it: almost every section opens with a Bootstrap spacing utility, and those
+       are declared `!important`. `py-5` therefore beat this rule outright and held the top
+       padding at its own 3rem against a 4.5rem header — a blog post's breadcrumb and the top
+       of its category badge sat behind the navbar, while the bottom of the same band kept
+       its full padding, so the section read as lopsided rather than as broken. Putting the
+       reserve on the parent takes the child's utilities out of the argument entirely, which
+       is worth more than winning a specificity race that any future utility class re-opens.
+
+       Cancelled for a hero, which clears the nav with its own top padding — reserving above
+       one put a strip of empty page between the header and the hero image. */
+    body:has(> header .fixed-top) > main {
+      padding-top: var(--theme-header_height, 4.5rem);
+    }
+    body:has(> header .fixed-top) > main:has(> .ff-overlay-host:first-child) {
+      padding-top: 0;
+    }
+
+    /* …and the hero's clearance has a floor, so hosting the header costs a theme nothing.
+
+       A hero owns its own spacing, and the shipped themes each add the header's height to
+       their designed top padding — a more specific selector than this one, so their design
+       wins wherever they say so. This is for everyone else: a theme that never read any of
+       this, whose hero happens to carry little or no top padding of its own, would put its
+       first line behind the navbar. (Ours did — the boxy pack's masthead has no section
+       padding at all, its rhythm comes from a block inside it.)
+
+       So the floor lives here rather than in a documentation page nobody has to read. The
+       cost is that a hero designed with unusually generous top padding renders at this
+       value on an overlay page unless the theme states its own; that is a visible
+       difference a theme author can see and override, which is the better failure than
+       content hidden under a navbar. */
+    body:has(> header .fixed-top) > main > .ff-overlay-host:first-child > * {
+      padding-top: calc(var(--theme-header_height, 4.5rem) + var(--theme-gutter, 1.5rem));
+    }
+
     body {
       display: flex;
       flex-direction: column;
       min-height: 100vh;
       margin: 0;
+      font-family: var(--theme-body_font);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+    h1, h2, h3, h4, h5, h6 { font-family: var(--theme-heading_font); }
+
+    /* One focus ring for every public page. Bootstrap's reset only suppresses the
+       MOUSE-focus outline (button:focus:not(:focus-visible)), so any control without a
+       focus style of its own still fell through to the browser's default ring on
+       keyboard or programmatic focus — a heavy two-tone ring that matches nothing in the
+       design. Do not delete it instead: the ring is the only affordance a keyboard user
+       has for where they are. :where() keeps specificity at 0 so a component can still
+       style its own focus, and the offset puts the ring on the page rather than inside a
+       filled button where an accent-on-accent ring would be invisible. */
+    :where(a, button, [role="button"], input, select, textarea, summary):focus-visible {
+      outline: 2px solid var(--theme-primary, #1a1a1a);
+      outline-offset: 2px;
     }
     main {
       flex: 1;
     }
+    /* The dark-mode toggle sits IN THE BAR, so it takes the bar's ink — `--theme-navbar_text`,
+       not the page's `--theme-text` — for the same reason the two pickers below do. Reading the
+       page palette left the icon dark-on-dark over a transparent header: the links beside it
+       turned white against the hero and the toggle rendered as an empty bordered box, the moon
+       drawn in the page's near-black ink on a photograph. The overlay rule further down flips
+       `--theme-navbar_text`; this was the third control not listening to it.
+       Border, hover and the icon all resolve from `currentColor` so they follow that one flip —
+       a fixed border colour would be the identical bug one property along. */
     .theme-toggle {
       display: flex;
       align-items: center;
@@ -89,36 +626,49 @@
       height: 36px;
       padding: 0;
       background: transparent;
-      border: 1px solid var(--theme-border, #dee2e6);
+      border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
       border-radius: 0.375rem;
-      color: var(--theme-text, #212529);
+      color: var(--theme-navbar_text, var(--theme-text, #212529));
       cursor: pointer;
       transition: all 0.15s ease;
     }
     .theme-toggle:hover {
-      background: var(--theme-surface, #f8f9fa);
-      border-color: var(--theme-text_muted, #6c757d);
+      background: color-mix(in srgb, currentColor 12%, transparent);
+      border-color: color-mix(in srgb, currentColor 55%, transparent);
     }
-    .language-selector { position: relative; }
-    .language-toggle {
+    /* Header picker chrome. Named for the language selector it was written for, but the
+       shape — a bordered toggle that drops a menu — is what every header picker wants, so
+       the neutral `chrome-picker*` aliases carry the same rules rather than a second copy
+       of them appearing beside each new one (the shop's currency picker is the second). */
+    .language-selector, .chrome-picker { position: relative; }
+    /* These sit IN THE BAR, so they take the bar's ink — `--theme-navbar_text`, not the
+       page's `--theme-text`. Reading the page palette left them dark-on-dark over a
+       transparent header: the links beside them turned white against the hero and the two
+       pickers stayed as grey-bordered chips with near-black labels. The overlay rule further
+       down flips `--theme-navbar_text` for exactly this reason; these were the two controls
+       not listening to it.
+       Border and hover are mixed from `currentColor` so they follow the same flip without a
+       second override — a fixed border colour would be the identical bug one property along. */
+    .language-toggle, .chrome-picker-toggle {
       display: flex;
       align-items: center;
       gap: 6px;
       padding: 6px 10px;
       background: transparent;
-      border: 1px solid var(--theme-border, #dee2e6);
+      border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
       border-radius: 0.375rem;
-      color: var(--theme-text, #212529);
+      color: var(--theme-navbar_text, var(--theme-text, #212529));
       font-size: 14px;
       cursor: pointer;
       transition: all 0.15s ease;
     }
-    .language-toggle:hover {
-      background: var(--theme-surface, #f8f9fa);
-      border-color: var(--theme-text_muted, #6c757d);
+    .language-toggle:hover, .chrome-picker-toggle:hover {
+      background: color-mix(in srgb, currentColor 12%, transparent);
+      border-color: color-mix(in srgb, currentColor 55%, transparent);
     }
-    .language-toggle .language-code { font-weight: 500; }
-    .language-dropdown {
+    .language-toggle .language-code,
+    .chrome-picker-toggle .chrome-picker-code { font-weight: 500; }
+    .language-dropdown, .chrome-picker-dropdown {
       position: absolute;
       top: 100%;
       right: 0;
@@ -132,7 +682,7 @@
       border-radius: 0.375rem;
       box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
     }
-    .language-option {
+    .language-option, .chrome-picker-option {
       display: block;
       width: 100%;
       padding: 8px 12px;
@@ -143,17 +693,213 @@
       color: var(--theme-text, #212529);
       cursor: pointer;
       transition: background 0.1s ease;
+      text-decoration: none;
     }
-    .language-option:hover { background: var(--theme-surface, #f8f9fa); }
-    .language-option.active {
+    .language-option:hover, .chrome-picker-option:hover { background: var(--theme-surface, #f8f9fa); }
+    .language-option.active, .chrome-picker-option.active {
       font-weight: 600;
-      color: var(--theme-primary, #0d6efd);
+      color: var(--theme-primary, #1a1a1a);
+    }
+    /* The currency picker names a list and its currency on two lines. */
+    .chrome-picker-option .chrome-picker-option-note {
+      display: block;
+      font-size: 12px;
+      font-weight: 400;
+      color: var(--theme-text_muted, #6c757d);
     }
 
-    /* Bootstrap overrides - tie to theme variables */
-    .navbar { background: var(--theme-surface, #fff); border-bottom: 1px solid var(--theme-border, #dee2e6); }
-    .navbar .nav-link { color: var(--theme-text, #212529); }
-    .navbar .nav-link:hover { color: var(--theme-heading_color, #1a1a1a); }
+    /* The site header, drawn entirely from the roles declared above.
+
+       This is the ONE place the header's appearance lives. It used to be split three ways —
+       these few lines, Bootstrap's defaults for everything they missed, and a private
+       `.navbar` block in four of the five shipped themes — which meant no owner: the pack
+       that wrote no block rendered raw Bootstrap, and the two that copied each other's
+       rendered the same header in the same size at the same weight.
+
+       A theme customises the header by overriding a role, never by restyling these
+       selectors. That is what keeps a header style added later from arriving unstyled in
+       every theme that shipped before it. */
+    .navbar {
+      padding: var(--theme-navbar_padding);
+      background: var(--theme-navbar_bg);
+      border-bottom: var(--theme-navbar_border);
+      backdrop-filter: var(--theme-navbar_backdrop);
+      -webkit-backdrop-filter: var(--theme-navbar_backdrop);
+      transition: background-color var(--theme-transition-smooth), box-shadow var(--theme-transition-smooth);
+    }
+    /* Applied by the shell's own scroll listener, for every header style. */
+    .navbar.scrolled {
+      background: var(--theme-navbar_scrolled_bg);
+      box-shadow: var(--theme-navbar_scrolled_shadow);
+    }
+
+    .navbar-brand {
+      font-family: var(--theme-navbar_brand_font);
+      font-size: var(--theme-navbar_brand_size);
+      font-weight: var(--theme-navbar_brand_weight);
+      letter-spacing: var(--theme-navbar_brand_tracking);
+      color: var(--theme-navbar_text);
+      text-decoration: none;
+      transition: color var(--theme-transition);
+    }
+    .navbar-brand:hover, .navbar-brand:focus { color: var(--theme-navbar_brand_hover_color); }
+    /* The brand mark is sized by a role rather than by the macro, so a theme with a tall
+       wordmark and one with a square glyph are not forced to the same height. */
+    .navbar-brand img { max-height: var(--theme-navbar_logo_height); width: auto; }
+    /* A site with a Dark Mode Logo ships both images in its brand; the scheme shows one. Keyed
+       on the same `data-theme` the toggle sets, so a theme without dark mode (nothing sets it)
+       always shows the light one. Every chrome — any theme's header or footer — draws its
+       logo with these classes, so this is the one place the swap is decided. `!important`
+       because a theme's own `.logo img { display: block }` would otherwise resurrect the
+       hidden image and show both. */
+    .brand-logo-dark { display: none !important; }
+    :root[data-theme="dark"] .brand-logo-light { display: none !important; }
+    :root[data-theme="dark"] .brand-logo-dark { display: inline-block !important; }
+
+    .navbar .nav-link {
+      font-family: var(--theme-body_font);
+      font-size: var(--theme-navbar_link_size);
+      font-weight: var(--theme-navbar_link_weight);
+      color: var(--theme-navbar_link_color);
+      padding: var(--theme-navbar_link_padding);
+      margin: var(--theme-navbar_link_gap);
+      border: var(--theme-navbar_link_border);
+      border-radius: var(--theme-navbar_link_radius);
+      text-decoration: none;
+      transition: color var(--theme-transition), background-color var(--theme-transition),
+                  border-color var(--theme-transition);
+    }
+    .navbar .nav-link:hover, .navbar .nav-link:focus-visible {
+      color: var(--theme-navbar_link_hover_color);
+      background: var(--theme-navbar_link_hover_bg);
+      border-color: var(--theme-navbar_link_hover_border_color);
+    }
+    /* The account name is a label, not a target — it takes the bar's text colour and no
+       hover treatment, so it does not read as a link that fails to respond. */
+    .navbar .nav-link.disabled { color: var(--theme-navbar_text); opacity: 0.65; }
+
+    .navbar-toggler { border: none; padding: 0.5rem; color: var(--theme-navbar_text); }
+    .navbar-toggler:focus { box-shadow: none; }
+    /* The burger is painted from the bar's own text colour, like every other icon in the
+       header. Bootstrap draws it as a background-image data-URI SVG with the stroke baked in
+       (near-black), and `color` cannot reach inside a background image — so it was the one
+       piece of chrome the role redefinition below could not move, and it stayed dark over a
+       dark hero while the bar's glyph icons went light. Re-using the same URI as a MASK and
+       filling it with currentColor makes it follow `--theme-navbar_text` everywhere for free:
+       overlay, scrolled, dark mode, any theme. --theme-icon-filter stays for a theme that
+       deliberately inverts identity assets. */
+    .navbar-toggler-icon {
+      background-image: none;
+      background-color: currentColor;
+      -webkit-mask: var(--bs-navbar-toggler-icon-bg) center / 100% 100% no-repeat;
+              mask: var(--bs-navbar-toggler-icon-bg) center / 100% 100% no-repeat;
+      filter: var(--theme-icon-filter);
+    }
+
+    /* An overlay header over a DARK-backed first section takes light chrome.
+
+       This REDEFINES the roles on the header element rather than restating each rule with a
+       colour — so the brand, the links, their hover states and the toggler all follow with no
+       second copy of the header's styling to keep in step. Adding a role above means it works
+       here too, automatically.
+
+       Scoped to `:not(.is-scrolled)`: once the bar has landed it has a real background and is
+       read against that, not against the hero. `:has()` on the body because the header is an
+       EARLIER sibling of <main> — nothing else can look forward to what the page starts with.
+       A light-backed hero needs no rule: the palette's own ink is already correct for it. */
+    /* An overlay header is a SURFACE, not a hole.
+       Fully transparent only works over material that happens to suit it: a light hero swallows
+       light chrome, a busy photograph swallows anything, and a scrim gradient only helps when
+       what is behind is dark. So the bar keeps a veil of its own colour and blurs what passes
+       under it — there is always a ground to read against, whatever the page starts with,
+       while enough shows through that it still reads as floating rather than landed.
+       A theme opts out by setting `--theme-navbar_overlay_backdrop: none`. */
+    /* A module-contributed header control, drawn by the header from a descriptor (see
+       `WebController.navbar_actions`). Styled here, once, so the shop's cart and a third-party
+       module's control are the same size and weight in every base header — previously each module
+       shipped its own button CSS and they matched only by coincidence. */
+    .chrome-action {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      width: 36px;
+      height: 36px;
+      padding: 0;
+      border-radius: var(--theme-radius);
+      color: var(--theme-navbar_text);
+      text-decoration: none;
+      position: relative;
+      transition: background 0.15s;
+    }
+
+    .chrome-action:hover {
+      background: var(--theme-hover);
+      color: var(--theme-navbar_text);
+    }
+
+    /* Wider than a square when the control carries text beside its icon (a currency code). */
+    .chrome-action:has(.chrome-action-text) {
+      width: auto;
+      padding-inline: 8px;
+    }
+
+    .chrome-action-text {
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    /* Bootstrap's own caret is a CSS triangle made of borders. Every other glyph in the bar comes
+       from Bootstrap Icons, so the triangle reads as an artefact beside them — the chrome macros
+       emit `bi-chevron-down` instead and this suppresses the built-in one. Keyed on the class
+       rather than removing it from the markup: `.dropdown-toggle` also carries Bootstrap's own
+       spacing, and other surfaces style against it. */
+    .dropdown-toggle::after {
+      display: none;
+    }
+
+    .chrome-caret {
+      display: inline-block;
+      margin-inline-start: 0.35em;
+      font-size: 0.75em;
+      /* Nudged up: a chevron's mass sits low in its box, so on a shared baseline it reads as
+         having slipped below the label. */
+      vertical-align: 0.08em;
+      opacity: 0.7;
+      transition: transform 0.18s ease;
+    }
+
+    /* Turns when the menu is open, so the control says which state it is in and not only which
+       action is available. */
+    .dropdown-toggle[aria-expanded="true"] .chrome-caret {
+      transform: rotate(180deg);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .chrome-caret {
+        transition: none;
+      }
+    }
+
+    .site-header--transparent:not(.is-scrolled) {
+      background: color-mix(in srgb, var(--theme-navbar_bg) var(--theme-navbar_overlay_veil), transparent);
+      backdrop-filter: var(--theme-navbar_overlay_backdrop);
+      -webkit-backdrop-filter: var(--theme-navbar_overlay_backdrop);
+    }
+
+    /* Over a dark hero the veil is drawn from BLACK rather than the bar's own colour, so the
+       light chrome below still has something dark to sit on. Tinting a white bar down would
+       wash the hero out; darkening the veil keeps the photograph and the contrast. */
+    body:has(> main > .ff-overlay-host.ff-overlay-tone-dark:first-child) > header .site-header--transparent:not(.is-scrolled) {
+      --theme-navbar_text: var(--theme-navbar_overlay_text);
+      --theme-navbar_link_color: var(--theme-navbar_overlay_text);
+      --theme-navbar_link_hover_color: var(--theme-navbar_overlay_hover_color);
+      --theme-navbar_brand_hover_color: var(--theme-navbar_overlay_hover_color);
+      background:
+        linear-gradient(rgb(0 0 0 / var(--theme-navbar_overlay_veil_dark)),
+                        rgb(0 0 0 / var(--theme-navbar_overlay_veil_dark))),
+        var(--theme-navbar_overlay_scrim);
+    }
     .dropdown-menu {
       background: var(--theme-surface, #fff);
       border-color: var(--theme-border, #dee2e6);
@@ -166,6 +912,90 @@
     }
     .dropdown-divider { border-color: var(--theme-border, #dee2e6); }
 
+    /* A mega menu is a full-width PANEL, not a dropdown list. Bootstrap's .dropdown-menu is
+       an auto-width popup (min-width 10rem) anchored to its toggle, so a three-column layout
+       with a featured image rendered inside a ~160px sliver — the markup was right and the
+       result unusable. Anchored to the navbar rather than the item so the panel spans the
+       page, which is what makes the columns readable. */
+    .navbar .nav-item.mega-menu { position: static; }
+    .navbar .mega-menu > .mega-menu-content {
+      width: 100%;
+      max-width: 100%;
+      /* The navbar is the offset parent (position: static above), so 0/0 pins the panel to
+         the full content width instead of to the toggle. */
+      left: 0;
+      right: 0;
+      padding: 0;
+      margin-top: 0;
+      border-radius: var(--theme-radius, 0.5rem);
+      overflow-x: hidden;
+    }
+    /* Collapsed navbar: the toggle opens an in-flow stack, so a panel positioned against the
+       navbar would sit over the links it belongs to. Inside the collapse it becomes an
+       ordinary block that pushes the rest down, and its inner grid reflows to one column. */
+    @media (max-width: 991.98px) {
+      .navbar .mega-menu > .mega-menu-content {
+        position: static;
+        border: 0;
+        box-shadow: none;
+        background: transparent;
+      }
+    }
+
+    /* --bs-primary is the single source the generated bridge sheet points at: bind it to
+       the theme here, and every Bootstrap component follows. A site with no theme (a
+       portal-only install) resolves monochrome rather than Bootstrap blue.
+
+       The .{text,bg,border,link}-primary utilities below can't be handled by the bridge
+       and stay hand-written: Bootstrap defines them as rgba(var(--bs-primary-rgb), …),
+       and CSS cannot synthesise an "r,g,b" tuple from a hex custom property. */
+    :root { --bs-primary: var(--theme-primary, #1a1a1a); }
+    .text-primary { color: var(--theme-primary, #1a1a1a) !important; }
+    /* A background remap MUST carry its own foreground. Bootstrap's .badge/.bg-primary
+       assume primary is dark and default the text to white; a theme whose primary is
+       light (a dark theme's primary is often near-white) then paints white on white.
+       --theme-background is the contrasting pole of --theme-primary in every theme,
+       so it reads correctly in both modes. !important so it also wins over a template's
+       hardcoded .text-white, which is exactly the pairing that breaks. */
+    .bg-primary {
+      background-color: var(--theme-primary, #1a1a1a) !important;
+      color: var(--theme-background, #fff) !important;
+    }
+    .bg-primary-subtle { background-color: color-mix(in srgb, var(--theme-primary, #1a1a1a) 12%, var(--theme-surface, #fff)) !important; }
+    .text-primary-emphasis { color: var(--theme-primary, #1a1a1a) !important; }
+    .border-primary { border-color: var(--theme-primary, #1a1a1a) !important; }
+    .link-primary { color: var(--theme-primary, #1a1a1a) !important; }
+    .link-primary:hover, .link-primary:focus { color: var(--theme-primary-hover, #333) !important; }
+
+    /* The neutral surface utilities, for the same reason and with the same limitation: they
+       resolve `rgba(var(--bs-light-rgb), …)` and carry `!important`, so a theme rule like
+       `section.bg-light { background: var(--theme-band) }` always loses and the section
+       renders Bootstrap's fixed grey instead of the theme's own tint. Section templates use
+       these utilities heavily, so until now every theme's banded sections were off-palette —
+       most visible on a warm or boxed theme, where a cool grey band sits inside a warm page.
+       `!important` here only has to beat Bootstrap; a theme can still target the element. */
+    .bg-light { background-color: var(--theme-band, #efefef) !important; }
+    .bg-white { background-color: var(--theme-surface, #fff) !important; }
+    .bg-body, .bg-body-tertiary { background-color: var(--theme-background, #f7f7f7) !important; }
+    .border { border-color: var(--theme-border, #e1e1e1) !important; }
+    .text-body-secondary { color: var(--theme-text_muted, #4f4f4f) !important; }
+    /* Bootstrap's own grey (#6c757d) reads at only ~4.1:1 on the theme's banded and page
+       grounds — under WCAG 1.4.3's 4.5:1 — and it is what `.text-muted`, `.text-secondary`
+       and the outline-secondary button draw in. The theme's muted ink is chosen per mode to
+       clear that bar on its own grounds, so those three use it too. */
+    .text-muted, .text-secondary { color: var(--theme-text_muted, #4f4f4f) !important; }
+    .btn-outline-secondary { --bs-btn-color: var(--theme-text_muted, #4f4f4f); }
+
+    /* Component accent variables (.accordion, .nav-pills, .list-group, .pagination,
+       .btn-outline-primary, .progress, form focus rings, …) are remapped by the generated
+       bootstrap-theme-bridge.css linked above — it covers every one of them, not just the
+       handful anyone thought to write out here — including the foreground paired with every
+       solid primary fill. Only the non-accent pagination colours stay below. */
+    .pagination {
+      --bs-pagination-color: var(--theme-text, #212529);
+      --bs-pagination-hover-color: var(--theme-primary, #1a1a1a);
+    }
+
     /* Theme toggle placeholder - show correct icon based on data-theme set in <head> script */
     .theme-toggle .theme-icon-dark { display: none; }
     [data-theme="dark"] .theme-toggle .theme-icon-light { display: none; }
@@ -173,21 +1003,30 @@
   </style>
 
   <!-- Google Fonts - dynamically loaded based on theme font settings -->
+  {% set fonts_to_load = [] %}
   {% if theme_variables %}
-    {% set fonts_to_load = [] %}
     {% for key, value in theme_variables.items() %}
-      {% if key in ['heading', 'body'] and value and "'" in value %}
+      {# The role names are heading_font/body_font — the same names the shell's own defaults
+         and every theme's CSS use. They were `heading`/`body` here and in the settings
+         schema, which loaded the webfont and then set a variable no stylesheet read: the
+         font downloaded and the page kept rendering in the old face. #}
+      {% if key in ['heading_font', 'body_font'] and value and "'" in value %}
         {% set font_name = value.split("'")[1] %}
         {% if font_name and font_name not in ['Georgia', 'system-ui'] and font_name not in fonts_to_load %}
           {% set _ = fonts_to_load.append(font_name) %}
         {% endif %}
       {% endif %}
     {% endfor %}
-    {% if fonts_to_load %}
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?{% for font in fonts_to_load %}family={{ font | replace(' ', '+') }}:wght@400;500;600;700{% if not loop.last %}&{% endif %}{% endfor %}&display=swap" rel="stylesheet">
-    {% endif %}
+  {% endif %}
+  {% if fonts_to_load %}
+  {# Served from this site (engine/web_fonts.py): no extra hosts to reach before text shows. #}
+  <link href="/fonts/css2?{% for font in fonts_to_load %}family={{ font | replace(' ', '+') }}:wght@400;500;600;700{% if not loop.last %}&{% endif %}{% endfor %}&display=swap" rel="stylesheet">
+  {% else %}
+  {# No theme is installed, or the installed one declares no typeface. Without this a
+     public page inherits Bootstrap's default UI stack (Segoe UI / Roboto / Helvetica),
+     which is why theme-less portal and login pages did not look like the product.
+     Geist is the application's own typeface; any theme font still wins above. #}
+  <link href="/fonts/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
   {% endif %}
 
   <!-- Theme CSS (loaded first so inline variables can override) -->
@@ -201,52 +1040,63 @@
   {% if theme_variables %}
   {# Map border_radius select values to actual CSS values #}
   {% set border_radius_map = {'none': '0', 'small': '0.375rem', 'medium': '0.5rem', 'large': '1rem'} %}
-  {# Color keys that need special handling for dark mode themes #}
-  {% set color_keys = ['primary', 'secondary', 'accent', 'text', 'text_muted', 'heading_color', 'subheading_color', 'background', 'surface', 'border', 'navbar_bg', 'navbar_text', 'footer_bg', 'footer_text', 'footer_text_muted', 'success', 'warning', 'danger'] %}
+
+  {# TWO rules, and only two.
+
+     (1) A bare key is a theme ROLE and becomes --theme-<role>; a key already written as a
+     custom property is emitted verbatim. Nothing is special-cased for spelling. Earlier
+     code prefixed every key unconditionally, so a theme writing the full
+     "--theme-background" form got "--theme---theme-background" — a variable nothing reads,
+     which is why two shipped themes' declared palettes never reached a page. Roles are
+     declared by bare name; test_theme_contract enforces it.
+
+     (2) A theme carrying two palettes splits them into `light` and `dark` maps, because one
+     flat value cannot express two modes. `light` merges into the :root block; `dark` gets
+     its own, emitted at HIGHER specificity — see below.
+
+     There is deliberately no allowlist of "which roles are mode-dependent". There used to
+     be: a hand-maintained `color_keys` list, and three branches keyed on it, whose job was
+     to keep a mode-less default from beating a mode-specific one. That is a CASCADE problem,
+     not a classification problem, and it failed the moment a role was added without being
+     added to the list — `canvas` was, so every dual-mode theme rendered dark mode with its
+     LIGHT canvas. Specificity solves it once, for every role, including ones not invented
+     yet: `:root[data-theme="dark"]` (0,2,0) outranks `:root` (0,1,0), so mode always wins
+     over mode-less regardless of which stylesheet loaded last. Themes must use that same
+     qualified selector in their own CSS for the same reason. #}
+  {% set roles = {} %}
+  {% set raw = {} %}
+  {% for key, value in theme_variables.items() %}
+    {% if key.startswith('--') %}{% set _ = raw.update({key: value}) %}
+    {% elif key not in ('light', 'dark') %}{% set _ = roles.update({key: value}) %}
+    {% endif %}
+  {% endfor %}
+  {% set _ = roles.update(theme_variables.light or {}) %}
+
+  {# The gutter is padding INSIDE the box, so it exists only when there is a box. CSS cannot
+     branch on whether `content_width` is a length or the keyword `none`, so the decision is
+     made here and published as one variable the stylesheet uses directly. It resolves
+     THROUGH --theme-gutter rather than copying its value, so changing the Content Gutter
+     setting still takes effect without this needing to know about it. #}
+  {% set _boxed = (roles.get('content_width') or 'none') | string | trim not in ('none', '') %}
+  {# `0px`, never a bare `0`. This value is consumed inside `max()`, and mixing a unitless
+     zero with a length makes the whole expression invalid at computed-value time — the
+     declaration is thrown away rather than falling back, so every `.container` on a
+     full-width page lost its 12px padding and each `.row`'s negative margins overhung the
+     viewport by 13–24px. A page that scrolls sideways on a phone, from one missing unit. #}
+  {% set _ = roles.update({'boxed_gutter': 'var(--theme-gutter, 1.5rem)' if _boxed else '0px'}) %}
   <style>
-    {# For dark mode themes with light/dark preset structure #}
-    {% if supports_dark_mode and theme_variables.light is defined %}
     :root {
-      {% for key, value in theme_variables.items() %}
-      {% if key == 'light' or key == 'dark' %}
-      {# Skip light/dark objects, handled separately #}
-      {% elif key == 'border_radius' %}
-      --theme-{{ key }}: {{ border_radius_map.get(value, '0.5rem') }};
-      {% elif key not in color_keys %}
-      --theme-{{ key }}: {{ value }};
-      {% endif %}
+      {% for key, value in roles.items() %}
+      {#- `|css_value`: inside <style> an entity is not decoded, so escaping would corrupt a
+          font stack's quotes — what is removed instead is what could end the declaration. -#}
+      --theme-{{ key|css_value }}: {{ (border_radius_map.get(value, '0.5rem') if key == 'border_radius' else value)|css_value }};
       {% endfor %}
-      {% for key, value in theme_variables.light.items() %}
-      --theme-{{ key }}: {{ value }};
-      {% endfor %}
+      {% for key, value in raw.items() %}{{ key|css_value }}: {{ value|css_value }};{% endfor %}
     }
-    [data-theme="dark"] {
+    {% if theme_variables.dark %}
+    :root[data-theme="dark"] {
       {% for key, value in theme_variables.dark.items() %}
-      --theme-{{ key }}: {{ value }};
-      {% endfor %}
-    }
-    {% elif supports_dark_mode %}
-    {# Dark mode theme without preset colors - skip color injection, let CSS handle it #}
-    :root {
-      {% for key, value in theme_variables.items() %}
-      {% if key in color_keys %}
-      {# Skip - CSS handles light/dark colors #}
-      {% elif key == 'border_radius' %}
-      --theme-{{ key }}: {{ border_radius_map.get(value, '0.5rem') }};
-      {% else %}
-      --theme-{{ key }}: {{ value }};
-      {% endif %}
-      {% endfor %}
-    }
-    {% else %}
-    {# Standard single-mode theme - inject all variables #}
-    :root {
-      {% for key, value in theme_variables.items() %}
-      {% if key == 'border_radius' %}
-      --theme-{{ key }}: {{ border_radius_map.get(value, '0.5rem') }};
-      {% else %}
-      --theme-{{ key }}: {{ value }};
-      {% endif %}
+      --theme-{{ key|css_value }}: {{ value|css_value }};
       {% endfor %}
     }
     {% endif %}
@@ -280,32 +1130,126 @@
           theme = 'light';
         }
       }
+      // Mirror onto data-bs-theme too: our --theme-* variables only drive our own
+      // CSS, while every Bootstrap component carries its own light-mode surface
+      // (accordion active band, list-group, .bg-light, the .bg-*-subtle badge
+      // tints). Without this they stay light on a dark page — light text on a
+      // light chip. Bootstrap reads this attribute, so one flip themes both.
       document.documentElement.setAttribute('data-theme', theme);
+      document.documentElement.setAttribute('data-bs-theme', theme);
     })();
   </script>
   {% endif %}
+  <style>
+    /* Island boot primitive: any data-component mount that hasn't hydrated yet
+       (still empty) shows a standard spinner — so islands never hand-roll their own
+       "Loading…" placeholder. On hydration the framework sets [data-hydrated] on the
+       node, so the spinner disappears even for a HEADLESS island that renders nothing
+       (e.g. a WebSocket owner returning null) and stays :empty. Emit mounts with no
+       inner whitespace: <div data-component="X" data-props='...'></div>. Language-neutral. */
+    /* Boot spinner for an island that has not hydrated yet. `data-headless` opts out: an
+       island with no UI (a WebSocket owner, a notification listener) has nothing to reserve
+       space for, and `data-hydrated` only clears the spinner once the mount SUCCEEDS — so a
+       headless island that fails to mount left a spinner sitting on the page forever, for a
+       component the visitor was never meant to see. */
+    [data-component]:empty:not([data-hydrated]):not([data-headless]) { display: block; min-height: 72px; position: relative; }
+    [data-component]:empty:not([data-hydrated]):not([data-headless])::after {
+      content: ""; position: absolute; top: 50%; left: 50%;
+      width: 22px; height: 22px; margin: -11px 0 0 -11px; box-sizing: border-box;
+      border: 2px solid var(--theme-border, #e5e7eb);
+      border-top-color: var(--theme-primary, #111); border-radius: 50%;
+      animation: ff-island-boot .7s linear infinite;
+    }
+    @keyframes ff-island-boot { to { transform: rotate(360deg); } }
+    /* Skip link: off-screen until focused, then pinned top-left above any chrome. The
+       target <main> takes focus programmatically (tabindex="-1") and draws no ring. */
+    .ff-skip-link { position: fixed; inset-inline-start: 8px; top: -100px; z-index: 100000;
+      padding: 8px 16px; border-radius: 6px; font-weight: 600; text-decoration: none;
+      background: var(--theme-background, #fff); color: var(--theme-text, #111);
+      border: 2px solid currentColor; }
+    .ff-skip-link:focus { top: 8px; outline: 2px solid currentColor; outline-offset: 2px; }
+    main#main-content:focus { outline: none; }
+  </style>
 </head>
-<body{% if _website_id %} data-website-id="{{ _website_id }}"{% endif %}>
-  <header>
+<body class="ff-surface-{{ _surface | default('web') }}{% if theme_identifier %} ff-theme-{{ theme_identifier }}{% endif %}"{% if _website_id %} data-website-id="{{ _website_id }}"{% endif %} data-supports-dark="{{ 1 if supports_dark_mode else 0 }}">
+  {#- A standalone page draws no chrome at all. The whole element is skipped: leaving it and
+      emptying `header_html` would select the fallback navbar below, so the page would get a
+      DIFFERENT header rather than none. -#}
+  {#- WCAG 2.4.1 Bypass Blocks: the first Tab stop jumps past the header to the content. -#}
+  <a class="ff-skip-link" href="#main-content">{{ t("Skip to main content") }}</a>
+  {% if not standalone %}
+  <header{% if header_sticky %} class="chrome-sticky"{% endif %}>
     {% block header %}
-    {% if nav_items %}
+    {# A site may choose its header the same way it chooses its footer. When it has not
+       (or the website module isn't installed at all) the built-in navigation bar below
+       renders instead — so no existing site changes appearance until someone picks one,
+       and standalone public pages (portal, help centre, surveys) are never chrome-less.
+
+       The built-in bar stays here rather than becoming "just another variant": it is the
+       floor every public surface falls back to, and a fallback that lives in the same
+       optional data it is meant to back up is not a fallback. #}
+    {% if header_html %}
+      {{ header_html|safe }}
+    {% else %}
     <nav class="navbar navbar-expand-lg navbar-light">
       <div class="container">
-        <a class="navbar-brand fw-bold d-flex align-items-center" href="/">
-          <img src="{{ website_logo or '/static/img/your_logo.png' }}" alt="{{ website_name or 'Website' }}" style="max-height: 40px; width: auto;">
+        {# No `fw-bold` and no inline height — both outrank the brand roles above, which is
+           what kept every theme's masthead at one weight and one size. #}
+        <a class="navbar-brand d-flex align-items-center" href="/">
+          {# No logo uploaded → the business's name as text, never a "your logo" placeholder
+             a visitor would read. Same answer as the website module's `chrome_brand`. #}
+          {% if website_logo or company_logo %}
+          <img class="brand-logo{% if website_logo_dark %} brand-logo-light{% endif %}" src="{{ website_logo or company_logo }}" alt="{{ website_name or site_name or 'Home' }}">
+          {% if website_logo_dark %}<img class="brand-logo brand-logo-dark" src="{{ website_logo_dark }}" alt="{{ website_name or site_name or 'Home' }}">{% endif %}
+          {% else %}
+          <span>{{ website_name or site_name or 'Home' }}</span>
+          {% endif %}
         </a>
-        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
-          <span class="navbar-toggler-icon"></span>
-        </button>
+        {# Pinned actions and the burger travel together, at the end of the bar — the same
+           split the chosen header styles make, because this bar is the floor they fall back
+           to and a fallback that behaves differently is not one. `ms-auto` on a phone pushes
+           them right of the brand; from lg up the collapse takes the free space and
+           `order-lg-last` keeps them right of the navigation. #}
+        <div class="d-flex align-items-center gap-2 ms-auto ms-lg-0 order-lg-last">
+          {# OUTSIDE the collapse at every width. The cart, wishlist and currency picker are
+             controls a visitor is mid-task with, not menu entries — inside the collapse they
+             became three more rows at the bottom of an open hamburger on a phone, which is
+             where most shoppers are. Settings a visitor opens the menu to change (account,
+             language, dark mode) stay in the collapse below. #}
+          <ul class="navbar-nav flex-row align-items-center site-header__bar-actions">
+            {# Module-contributed controls, from DATA (see `WebController.navbar_actions`). The
+               same descriptors the chosen header styles draw, rendered here for a site that has
+               chosen none. A link first, with the island layered over it, so the control works
+               before hydration and with no JavaScript. #}
+            {% for action in navbar_actions | default([]) %}
+            <li class="nav-item ms-2">
+              {% if action.component %}
+              <div data-component="{{ action.component }}"{% if action.props %} data-props='{{ action.props | tojson }}'{% endif %}>
+              {% endif %}
+                <a class="chrome-action" href="{{ action.url }}"
+                   aria-label="{{ t(action.label) }}" title="{{ t(action.label) }}">
+                  {{ lucide(action.icon or 'Box', size=20) }}
+                  {%- if action.text %}<span class="chrome-action-text">{{ action.text }}</span>{% endif %}
+                </a>
+              {% if action.component %}
+              </div>
+              {% endif %}
+            </li>
+            {% endfor %}
+          </ul>
+          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false" aria-label="{{ t('Toggle navigation') }}">
+            <span class="navbar-toggler-icon"></span>
+          </button>
+        </div>
         <div class="collapse navbar-collapse" id="navbarNav">
           <ul class="navbar-nav ms-auto align-items-center">
-            {% for item in nav_items %}
+            {% for item in nav_items or [] %}
             {% if item.mega_menu_html %}
             {# Section-based mega menu - full creative control via section templates #}
             <li class="nav-item dropdown mega-menu">
               <a class="nav-link dropdown-toggle" href="{{ item.url }}" role="button" data-bs-toggle="dropdown" aria-expanded="false"{% if item.open_in_new_tab %} target="_blank"{% endif %}>
                 {% if item.icon %}<i class="{{ item.icon }} me-1"></i>{% endif %}
-                {{ item.label }}
+                {{ t(item.label) }}
               </a>
               <div class="dropdown-menu mega-menu-content">
                 {{ item.mega_menu_html | safe }}
@@ -316,14 +1260,14 @@
             <li class="nav-item dropdown">
               <a class="nav-link dropdown-toggle" href="{{ item.url }}" role="button" data-bs-toggle="dropdown" aria-expanded="false"{% if item.open_in_new_tab %} target="_blank"{% endif %}>
                 {% if item.icon %}<i class="{{ item.icon }} me-1"></i>{% endif %}
-                {{ item.label }}
+                {{ t(item.label) }}
               </a>
               <ul class="dropdown-menu">
                 {% for child in item.children %}
                 <li>
                   <a class="dropdown-item" href="{{ child.url }}"{% if child.open_in_new_tab %} target="_blank"{% endif %}>
                     {% if child.icon %}<i class="{{ child.icon }} me-2"></i>{% endif %}
-                    {{ child.label }}
+                    {{ t(child.label) }}
                   </a>
                 </li>
                 {% endfor %}
@@ -334,7 +1278,7 @@
             <li class="nav-item">
               <a class="nav-link" href="{{ item.url }}"{% if item.open_in_new_tab %} target="_blank"{% endif %}>
                 {% if item.icon %}<i class="{{ item.icon }} me-1"></i>{% endif %}
-                {{ item.label }}
+                {{ t(item.label) }}
               </a>
             </li>
             {% endif %}
@@ -347,22 +1291,38 @@
                 {{ user_display_name }}
               </a>
               <ul class="dropdown-menu dropdown-menu-end">
-                <li><a class="dropdown-item" href="/portal"><i class="bi bi-grid me-2"></i>My Account</a></li>
-                <li><hr class="dropdown-divider"></li>
-                <li><a class="dropdown-item" href="/portal/logout"><i class="bi bi-box-arrow-right me-2"></i>Log out</a></li>
+                {# Account links are contributed per-request by whichever module owns them #}
+                {# (e.g. portal adds "My Account") — never hardcoded, so no dead link when #}
+                {# that module isn't installed. #}
+                {% for item in user_menu_items or [] %}
+                <li><a class="dropdown-item" href="{{ item.url }}">{% if item.icon %}<i class="{{ item.icon }} me-2"></i>{% endif %}{{ t(item.label) }}</a></li>
+                {% endfor %}
+                {% if user_menu_items %}<li><hr class="dropdown-divider"></li>{% endif %}
+                {# Logout is a core route — always present regardless of installed modules. #}
+                <li><a class="dropdown-item" href="/web/logout"><i class="bi bi-box-arrow-right me-2"></i>{{ t('Log out') }}</a></li>
               </ul>
             </li>
             {% else %}
             <li class="nav-item">
-              <a class="nav-link" href="/app">Sign in</a>
+              {# Sign in goes to the core login page (rendered in this same shell), NOT /app: #}
+              {# a guest/non-internal visitor sent to the internal app just gets a wall of #}
+              {# ACCESS_DENIED_INTERNAL_ONLY errors. /login is a core system page, so this #}
+              {# works even with no website module installed. #}
+              <a class="nav-link" href="{{ login_url or '/login' }}">{{ t('Sign in') }}</a>
             </li>
             {% endif %}
+            {# Module-contributed action items (the shop's cart) are NOT here — they are #}
+            {# pinned in the bar above, outside this collapse, because a basket is something #}
+            {# a visitor is mid-task with rather than a setting they opened a menu to change. #}
+            {# They come from `WebController.navbar_actions` as DATA and every header draws #}
+            {# them, so a module's control cannot exist on one header and be missing on the #}
+            {# rest — which is what happened when a module patched a single bar. #}
             {% if _languages %}
             {# Language Selector - Preact component with SSR placeholder to prevent layout shift #}
             <li class="nav-item ms-2">
               <div data-component="LanguageSelector" data-props='{"languages": {{ _languages | tojson }}, "currentLanguage": "{{ _language }}"}'>
                 <div class="language-selector" style="position:relative">
-                  <button class="language-toggle" aria-label="Select language">
+                  <button class="language-toggle" aria-label="{{ t('Select language') }}">
                     <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
                     <span class="language-code">{{ _language | upper }}</span>
                     <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
@@ -375,7 +1335,7 @@
             {# Theme Toggle - placeholder button prevents layout shift before JS loads #}
             <li class="nav-item ms-2">
               <div data-component="ThemeToggle" data-props='{"websiteId": {{ _website_id or 0 }}}'>
-                <button class="theme-toggle" aria-label="Toggle theme" style="width: 36px; height: 36px;">
+                <button class="theme-toggle" aria-label="{{ t('Toggle theme') }}" style="width: 36px; height: 36px;">
                   <svg class="theme-icon-light" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
                   <svg class="theme-icon-dark" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
                 </button>
@@ -389,8 +1349,9 @@
     {% endif %}
     {% endblock %}
   </header>
+  {% endif %}
 
-  <main>
+  <main id="main-content" tabindex="-1">
     {% block main %}
 
    
@@ -402,16 +1363,79 @@
     {% endblock %}
   </main>
 
+  {% if not standalone %}
   <footer>
     {% block footer %}
+    {# Free-edition attribution sits at the FAR RIGHT of the copyright row, opposite the
+       company name — one footer line, not a second stacked one. It renders only where the
+       surface opts in via `show_attribution` (a controller property; website pages keep the
+       default of off, as they are the customer's own brand and SEO surface).
+
+       `show_attribution` is already the resolved AND of "this surface opts in" and "this is
+       not a licensed install" — the template never negates a licence flag, because an
+       undefined variable is falsy in Jinja and `not is_enterprise` would then read TRUE and
+       stamp a PAYING customer. Resolved server-side, every omission fails closed.
+
+       `nofollow` costs nothing: the opted-in surfaces are noindex, so a followed link passes
+       no authority anyway, and it keeps the pattern clear of any link-scheme reading.
+
+       Removable: this template is Apache-2.0 and the licence grants that right explicitly,
+       so it is deliberately one plain block with no obfuscation. #}
+    {% set attribution %}
+      {%- if show_attribution -%}
+        <span style="white-space: nowrap;">{{ t('Powered by') }} <a href="https://fullfinity.com" target="_blank" rel="noopener nofollow" style="color: inherit;">Fullfinity</a></span>
+      {%- endif -%}
+    {% endset %}
     {% if footer_html %}
       {{ footer_html|safe }}
+      {% if show_attribution %}
+      <div class="container" style="padding: 0 0 1rem; text-align: right; color: var(--theme-text_muted, #6c757d); font-size: 0.75rem;">
+        {{ attribution }}
+      </div>
+      {% endif %}
+    {% else %}
+      {# Minimal built-in footer when no website footer is configured. #}
+      <div class="container" style="padding: 1.25rem 0; border-top: 1px solid var(--theme-border, #dee2e6); color: var(--theme-text_muted, #6c757d); font-size: 0.8125rem; display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap;">
+        <span>{% if website_name or site_name %}{{ website_name or site_name }} &middot; {% endif %}&copy; {{ (now.year if now else '') }}</span>
+        {{ attribution }}
+      </div>
     {% endif %}
     {% endblock %}
   </footer>
+  {% endif %}
 
   <!-- Bootstrap 5 JS (for navbar toggle, modals, etc.) -->
-  <script src="/core/static/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="{{ '/core/static/dist/js/bootstrap.bundle.min.js'|asset }}"></script>
+
+  <!-- Page Builder editor affordances. Gated by html.ff-builder, which is only added when
+       the page is rendered inside the builder iframe (see initPreviewHandlers), so these
+       hover/selected outlines never appear on the live public site. Dotted greys match the
+       email builder's block outlines. -->
+  <style>
+    /* Editor hover/selected affordance drawn as an OVERLAY pseudo-element, not `outline`.
+       An inset `outline` (offset -2px) is painted *under* the section's own stacked/positioned
+       content, so on real pages it's invisible even though it computes. This ::after overlay
+       sits at a very high z-index and pointer-events:none, so it paints on top of the section
+       and never blocks clicks. Scoped to html.ff-builder → builder iframe only; the live site
+       (never in that iframe) is unaffected. Dotted greys match the email builder. */
+    /* `scroll-margin-top`: selecting a section scrolls the preview to it, and a header that
+       stays on screen covers whatever the scroll parks under it — the section's heading, or
+       with a two-tier header (utility strip over the bar) its first two lines. Reuse the
+       measured header height rather than a guess: it differs per variant, per breakpoint, and
+       is 0 when the author switched "stick to top" off, in which case this correctly leaves
+       only the breathing gap. */
+    html.ff-builder [data-section-id] {
+      cursor: pointer; position: relative;
+      scroll-margin-top: calc(var(--theme-header_height, 0px) + 8px);
+    }
+    html.ff-builder [data-section-id]:hover::after,
+    html.ff-builder [data-section-id].ff-selected::after {
+      content: ""; position: absolute; inset: 0; box-sizing: border-box;
+      pointer-events: none; z-index: 2147483646;
+      border: 2px dotted #cbd5e1;
+    }
+    html.ff-builder [data-section-id].ff-selected::after { border-color: #94a3b8; }
+  </style>
 
   <!-- Page Builder Preview Support -->
   <script>
@@ -420,8 +1444,26 @@
       var scrollObserver = null;
       var currentVisibleSection = null;
 
+      // Reflect the selected section with a dotted outline (see the ff-builder <style> above).
+      // Pass null to clear the selection (e.g. when the header/footer is selected instead).
+      function markSelectedSection(sectionId) {
+        var previouslySelected = document.querySelectorAll('[data-section-id].ff-selected');
+        for (var i = 0; i < previouslySelected.length; i++) {
+          previouslySelected[i].classList.remove('ff-selected');
+        }
+        if (sectionId) {
+          var section = document.querySelector('[data-section-id="' + sectionId + '"]');
+          if (section) section.classList.add('ff-selected');
+        }
+      }
+
       // Listen for preview update messages from page builder
       window.addEventListener('message', function(event) {
+        // Only the page builder that FRAMES this page, on this origin, may drive it. Any site
+        // can postMessage to a window it opened, and these messages write HTML into the page
+        // and navigate it — unchecked, that is script on this origin for whoever sent it.
+        if (window.parent === window || event.source !== window.parent) return;
+        if (event.origin !== window.location.origin) return;
         if (!event.data) return;
         parentSource = event.source;
 
@@ -464,12 +1506,74 @@
           }
         }
 
+        // Handle adding a new (unsaved) section in place — no full-page reload. The builder
+        // renders the section fragment and posts it here; we wrap it in its data-section-id node
+        // and insert it (after `afterSectionId` if given, else at the end). Islands inside the
+        // fragment auto-hydrate via the framework's MutationObserver.
+        if (event.data.type === 'section-add') {
+          var addId = event.data.sectionId;
+          var addHtml = event.data.html;
+          if (addId != null && addHtml != null && !document.querySelector('[data-section-id="' + addId + '"]')) {
+            // Where sections live on THIS page: a template that renders them into a slot
+            // of its own (a blog post's article) marks it; otherwise they are <main>'s
+            // direct children.
+            var main = document.querySelector('[data-sections-root]') || document.querySelector('main') || document.body;
+            var existing = document.querySelectorAll('[data-section-id]');
+            // Remove the "No sections yet" placeholder — that node ONLY. Clearing `main`
+            // instead assumed every section-less page is an empty website page, and wiped
+            // the body of every page whose content isn't sections: a blog post lost its
+            // title, breadcrumb, tags and sidebar the moment a section was dropped on it.
+            var placeholder = main.querySelector('[data-builder-placeholder]');
+            if (placeholder) { placeholder.remove(); }
+            var node = document.createElement('div');
+            // The same wrapper the page render emits, marker included — the builder wraps
+            // the fragment here rather than on the server, so without it a hero dropped onto
+            // an empty page previews with a band of blank page above it until the next
+            // reload.
+            node.className = 'ff-section' + (event.data.overlayHost ? ' ff-overlay-host' : '');
+            node.setAttribute('data-section-id', String(addId));
+            node.innerHTML = addHtml;
+            var afterId = event.data.afterSectionId;
+            var anchor = afterId ? document.querySelector('[data-section-id="' + afterId + '"]') : null;
+            if (anchor && anchor.parentNode) {
+              anchor.parentNode.insertBefore(node, anchor.nextSibling);
+            } else if (existing.length && existing[existing.length - 1].parentNode) {
+              var last = existing[existing.length - 1];
+              last.parentNode.insertBefore(node, last.nextSibling);
+            } else {
+              main.appendChild(node);
+            }
+            if (event.source) { event.source.postMessage({ type: 'section-added', sectionId: addId }, '*'); }
+          }
+        }
+
+        // Handle removing a section in place — no reload.
+        if (event.data.type === 'section-remove') {
+          var remId = event.data.sectionId;
+          if (remId != null) {
+            var remEl = document.querySelector('[data-section-id="' + remId + '"]');
+            if (remEl) { remEl.remove(); }
+            if (event.source) { event.source.postMessage({ type: 'section-removed', sectionId: remId }, '*'); }
+          }
+        }
+
+        // Reflect the builder's current selection by outlining that section — WITHOUT scrolling
+        // (scroll-to-section scrolls; this only marks). Sent on every selection change, so a
+        // section selected by clicking it in the preview (or by being added) gets the same
+        // selected outline as one picked from the sidebar. Pass null to clear.
+        if (event.data.type === 'set-selected') {
+          markSelectedSection(event.data.sectionId || null);
+        }
+
         // Handle scroll-to-section command from page builder
         if (event.data.type === 'scroll-to-section') {
           var sectionId = event.data.sectionId;
           if (sectionId) {
+            markSelectedSection(sectionId);
             var sectionWrapper = document.querySelector('[data-section-id="' + sectionId + '"]');
             if (sectionWrapper) {
+              // Lands below the header, not under it — see the `scroll-margin-top` rule in the
+              // ff-builder styles above.
               sectionWrapper.scrollIntoView({ behavior: 'smooth', block: 'start' });
             }
           }
@@ -478,6 +1582,29 @@
         // Handle request to start observing scroll position
         if (event.data.type === 'start-scroll-observer') {
           startScrollObserver();
+        }
+
+        // Browse to a page the builder cannot open for editing (a blog listing, a search
+        // result — a route with no record behind it). The preview follows the link so the
+        // author can keep moving through the site and click something editable when they
+        // reach it; the builder stays on the record it was editing and says so.
+        if (event.data.type === 'preview-browse' && event.data.path) {
+          var target = String(event.data.path);
+          // A path on this site — never another origin or a `javascript:` URL.
+          if (target.charAt(0) !== '/' || target.charAt(1) === '/' || target.charAt(1) === '\\') return;
+          // Carry the preview's own query (website identifier, preview=1) across the hop,
+          // or the next page renders as a plain public visit — unpublished pages 404 and
+          // the wrong site answers on a multi-site install.
+          var carried = new URLSearchParams(window.location.search);
+          var keep = new URLSearchParams();
+          ['website', 'preview', 'preview_token'].forEach(function(key) {
+            if (carried.get(key)) keep.set(key, carried.get(key));
+          });
+          var query = keep.toString();
+          if (query) {
+            target += (target.indexOf('?') === -1 ? '?' : '&') + query;
+          }
+          window.location.href = target;
         }
       });
 
@@ -534,9 +1661,34 @@
             e.stopPropagation();
           }
 
+          // A link to a page on THIS site navigates the builder to that page — the way a
+          // visitor moves through the site is the way its author does. The click is still
+          // not allowed to navigate the iframe itself: the builder loads the record, so the
+          // preview and the panels stay describing the same thing.
+          var link = e.target.closest('a');
+          if (link) {
+            var href = link.getAttribute('href') || '';
+            var opensAway = link.target === '_blank' || link.hasAttribute('download');
+            // Same-document and off-site links are left alone: an in-page anchor is content,
+            // and an external URL has no record behind it to open.
+            if (!opensAway && href && href.charAt(0) === '/' && href.charAt(1) !== '/') {
+              // Carry the section the link sits in: the builder asks whether to follow the
+              // link, and "stay here" then means "select the section I just clicked" —
+              // which is what a click on any other part of that section would have done.
+              var linkSection = link.closest('[data-section-id]');
+              window.parent.postMessage({
+                type: 'navigate',
+                path: href,
+                sectionId: linkSection ? linkSection.getAttribute('data-section-id') : null
+              }, '*');
+              return;
+            }
+          }
+
           // Check if clicked on footer
           var footer = e.target.closest('footer');
           if (footer) {
+            markSelectedSection(null);
             window.parent.postMessage({
               type: 'footer-clicked'
             }, '*');
@@ -546,6 +1698,7 @@
           // Check if clicked on navbar/header
           var navbar = e.target.closest('header, .navbar, nav.navbar');
           if (navbar) {
+            markSelectedSection(null);
             window.parent.postMessage({
               type: 'navbar-clicked'
             }, '*');
@@ -556,6 +1709,7 @@
           var section = e.target.closest('[data-section-id]');
           if (section) {
             var sectionId = section.getAttribute('data-section-id');
+            markSelectedSection(sectionId);
             // Use window.parent directly - more reliable than waiting for parentSource
             window.parent.postMessage({
               type: 'section-clicked',
@@ -573,6 +1727,9 @@
       // Setup handlers when DOM is ready
       function initPreviewHandlers() {
         if (window.parent !== window) {
+          // Enable the editor-only hover/selected outlines (scoped to html.ff-builder so
+          // they stay inert on the live public site, which is never inside an iframe).
+          document.documentElement.classList.add('ff-builder');
           startScrollObserver();
           setupClickHandlers();
         }
@@ -588,12 +1745,11 @@
     })();
   </script>
 
+  <!-- ALTCHA proof-of-work solver (global; used by the Altcha island + auth forms) -->
+  <script src="{{ '/core/static/src/js/altcha.js'|asset }}"></script>
+
   <!-- Fullfinity Framework (Preact-based) -->
   <script type="module" src="/core/static/src/js/framework.js"></script>
-
-  <!-- Live chat: auto-injects the published website widget if helpdesk_livechat is installed
-       (serves a no-op script otherwise). Toggle off per widget via "Show on Website". -->
-  <script src="/livechat/auto.js" async></script>
 
   <!-- Module JS (loaded in dependency order) -->
   {% if module_js %}
@@ -615,5 +1771,63 @@
       <script type="module" src="{{ js_file }}"></script>
     {% endfor %}
   {% endif %}
+
+  <!-- How much of the viewport the header permanently occupies, published once for everyone.
+
+       A header that stays on screen — sticky or fixed — covers the top of the page, so
+       anything else that sticks has to start below it. Nothing was publishing that number,
+       so every sticky element picked its own offset from the viewport and slid underneath
+       the header: the portal's document menu stuck 1rem from the top and spent every scroll
+       half-hidden behind the site header.
+
+       Measured rather than assumed, because it varies with the brand logo, the chosen header
+       and whether the nav has wrapped. A header that scrolls away contributes 0 — it stops
+       covering anything the moment you scroll, so offsetting for it would leave a gap. -->
+  <script>
+    (function () {
+      var header = document.querySelector('body > header');
+      if (!header) return;
+      function candidates() {
+        return [header].concat(
+          Array.prototype.slice.call(header.querySelectorAll('nav, .navbar, .site-header'))
+        );
+      }
+      function sync() {
+        // Ask the browser what is actually pinned rather than trusting a class name. Three
+        // of the four shipped themes make the header sticky in their own CSS
+        // (`header { position: sticky }`) and never use Bootstrap's .sticky-top, so a
+        // class-based check reported 0 for them and the bug survived on exactly the themes
+        // most people use.
+        //
+        // Take the TALLEST pinned element, not the first one found. Those same themes pin
+        // the <header> wrapper while an overlay chrome style pins the nav INSIDE it with
+        // .fixed-top — and a fixed child leaves the flow, so the sticky wrapper measures
+        // zero. Stopping at the first match published 0px for exactly that combination:
+        // the shop's breadcrumb and first section sat underneath an 83px navbar, and every
+        // .ff-sticky element pinned itself to the top of the viewport behind it.
+        var pinned = candidates();
+        var height = 0;
+        for (var i = 0; i < pinned.length; i++) {
+          var position = window.getComputedStyle(pinned[i]).position;
+          if (position === 'sticky' || position === 'fixed') {
+            height = Math.max(height, pinned[i].getBoundingClientRect().height);
+          }
+        }
+        document.documentElement.style.setProperty('--theme-header_height', height + 'px');
+      }
+      sync();
+      window.addEventListener('resize', sync, { passive: true });
+      if (window.ResizeObserver) {
+        // Observe the nav as well as its host: when the nav is fixed the header's own box
+        // never changes, so watching only the header misses the logo finishing loading or
+        // the nav wrapping to a second line.
+        var observer = new ResizeObserver(sync);
+        candidates().forEach(function (element) { observer.observe(element); });
+      }
+    })();
+  </script>
+
+  <!-- Extension point: optional modules inject end-of-body scripts here (e.g. live chat). -->
+  <meta data-anchor="body-scripts-end">
 </body>
 </html>

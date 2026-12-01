@@ -1,3 +1,5 @@
+# Copyright (C) 2026 Fullfinity Inc. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 """
 mrp_aps tests — the scenario solve (global load leveling), apply, and guards.
 
@@ -31,6 +33,13 @@ class TestMrpAps(TestCase):
         self.WorkOrder = get_model("WorkOrder")
         self.Scenario = get_model("SchedulingScenario")
 
+        # Isolate from demo data: action_solve() schedules EVERY confirmed MO, so move any
+        # pre-existing (demo) confirmed MOs out of scope — these tests assert only about the
+        # MOs they create.
+        demo_mos = await self.MO.filter(state="Confirmed").all()
+        if demo_mos:
+            await self.MO.update(demo_mos, state="Draft")
+
         self.currency = await Currency.filter(name="USD").first()
         if not self.currency:
             self.currency = await Currency.create(name="USD", symbol="$", rounding=0.01)
@@ -48,7 +57,7 @@ class TestMrpAps(TestCase):
             hours_per_day=8.0, company=self.company, currency=self.currency,
         )
 
-        self.bom = (await Bom.create(product=self.finished, quantity=1.0, type="Normal"))[0]
+        self.bom = (await Bom.create(product=self.finished, quantity=1.0))[0]
         await BomLine.create(bom=self.bom, component_variant=self.component_v, quantity=1.0, sequence=10)
         await BomOperation.create(
             bom=self.bom, name="Assemble", sequence=10, work_center=self.work_center,
@@ -73,7 +82,9 @@ class TestMrpAps(TestCase):
         scenario = await self.Scenario.filter(id=scenario.id).first()
         self.assertEqual(scenario.state, "Solved")
         self.assertEqual(scenario.scheduled_count, 2)
-        self.assertEqual(scenario.solver_used, "Heuristic")
+        # Either backend is valid — CP-SAT when OR-Tools is installed, Heuristic otherwise.
+        # The leveling behaviour is asserted by scheduled_count and the ordering below.
+        self.assertIn(scenario.solver_used, ("Heuristic", "CP-SAT"))
 
         Line = get_model("SchedulingScenarioLine")
         lines = await Line.filter(scenario=scenario.id).order_by("proposed_start ASC").all()
@@ -167,3 +178,40 @@ class TestMrpAps(TestCase):
         self.assertEqual(scenario.state, "Draft")
         Line = get_model("SchedulingScenarioLine")
         self.assertEqual(await Line.filter(scenario=scenario.id).count(), 0)
+
+    # --- the Applied freeze (SchedulingScenario._controlled_edits) — run as a real planner
+    # role, since the harness's ambient elevate() bypasses the freeze.
+
+    async def _applied(self):
+        await self._confirm_mo()
+        scenario = (await self.Scenario.create(name="S", reference="Test"))[0]
+        await scenario.action_solve()
+        await scenario.action_apply_schedule()
+        return await self.Scenario.filter(id=scenario.id).first()
+
+    async def test_applied_settings_are_frozen(self):
+        scenario = await self._applied()
+        async with self.act_as_role("mrp_manager_group"):
+            type(self).env.active_company_ids = frozenset({scenario.company_id})
+            with self.assertRaises(UserError):
+                await self.Scenario.update([scenario], direction="Just In Time")
+            with self.assertRaises(UserError):
+                await self.Scenario.delete([scenario])
+        scenario = await self.Scenario.filter(id=scenario.id).first()
+        self.assertIsNotNone(scenario)
+        self.assertEqual(scenario.direction, "As Soon As Possible")
+
+    async def test_applied_scenario_renames_and_discards(self):
+        """The label stays editable, and Discard Proposal — which clears the solve metrics
+        in the same write as the state — still works on an applied scenario."""
+        scenario = await self._applied()
+        async with self.act_as_role("mrp_user_group"):
+            type(self).env.active_company_ids = frozenset({scenario.company_id})
+            await self.Scenario.update([scenario], reference="Renamed")
+            scenario = await self.Scenario.filter(id=scenario.id).first()
+            await scenario.action_draft()
+        scenario = await self.Scenario.filter(id=scenario.id).first()
+        self.assertEqual(scenario.reference, "Renamed")
+        self.assertEqual(scenario.state, "Draft")
+        self.assertEqual(scenario.scheduled_count, 0)
+        self.assertIsNone(scenario.solver_used)

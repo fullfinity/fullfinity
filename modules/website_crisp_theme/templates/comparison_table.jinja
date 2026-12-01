@@ -1,99 +1,76 @@
-{#- Crisp Theme: Comparison Table - Stripe-Inspired Minimal Design -#}
-{%- set tv = theme_variables or {} -%}
-{%- set primary = tv.primary or '#0a2540' -%}
-{%- set secondary = tv.secondary or '#635bff' -%}
-{%- set accent = tv.accent or '#00d4ff' -%}
-{%- set heading_color = settings.heading_color or tv.heading_color or primary -%}
-{%- set text_color = settings.subheading_color or tv.text_color or '#425466' -%}
-{%- set border_color = tv.border or '#e6e6e6' -%}
-{%- set success = tv.success or '#00d924' -%}
+{#- Crisp Theme: Comparison table — hairline rows, no filled column.
 
-<section class="section-comparison py-5 py-lg-6" style="background: linear-gradient(180deg, #fafafa 0%, #ffffff 100%);">
-    <div class="container py-4">
-        {# Section header #}
-        {% if settings.heading or settings.subheading %}
-        <div class="text-center mb-5" data-animate>
-            {% if settings.heading %}
-            <h2 class="display-5 fw-bold mb-3" style="letter-spacing: -0.02em; color: {{ heading_color }};">
-                {{ settings.heading }}
-            </h2>
-            {% endif %}
-            {% if settings.subheading %}
-            <p class="lead mx-auto mb-0" style="max-width: 580px; color: {{ text_color }}; line-height: 1.7;">
-                {{ settings.subheading }}
-            </p>
-            {% endif %}
-        </div>
-        {% endif %}
+    Base fills the featured column with the accent colour and prints white on it, which turns a
+    comparison into an advert and makes that column the only thing on the page. Here the table
+    is hairline rows on the open background and the featured plan is marked by a tinted header
+    cell and a pill, matching how the pricing row marks the same plan.
 
-        {# Comparison table #}
-        <div class="table-responsive" data-animate style="border-radius: 16px; overflow: hidden; border: 1px solid {{ border_color }}; box-shadow: 0 4px 30px rgba(0, 0, 0, 0.04);">
-            <table class="table table-borderless align-middle mb-0" style="background: white;">
-                <thead>
-                    <tr>
-                        <th class="py-4 px-4" style="width: 30%; background: #f8fafc; border-bottom: 1px solid {{ border_color }};"></th>
-                        {% for plan in settings.plans or [] %}
-                        <th class="text-center py-4 px-3" style="border-bottom: 1px solid {{ border_color }}; {% if plan.featured %}background: {{ secondary }}; color: white;{% else %}background: #f8fafc;{% endif %}">
-                            <div class="fw-semibold" style="font-size: 1.125rem; letter-spacing: -0.01em;">{{ plan.name }}</div>
-                            {% if plan.price %}
-                            <div class="{% if plan.featured %}{% else %}text-muted{% endif %} mt-1" style="{% if plan.featured %}opacity: 0.85;{% endif %} font-size: 0.875rem;">{{ plan.price }}</div>
-                            {% endif %}
-                        </th>
-                        {% endfor %}
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for feature in settings.features or [] %}
-                    <tr style="border-bottom: 1px solid {{ border_color }};">
-                        <td class="py-3 px-4 fw-medium" style="color: {{ heading_color }}; font-size: 0.9375rem;">
-                            {{ feature.name }}
-                            {% if feature.tooltip %}
-                            <i class="bi bi-info-circle ms-1" style="color: {{ text_color }}; opacity: 0.5; cursor: help;" data-bs-toggle="tooltip" title="{{ feature.tooltip }}"></i>
-                            {% endif %}
-                        </td>
-                        {% for plan in settings.plans or [] %}
-                        <td class="text-center py-3 px-3" style="{% if plan.featured %}background: color-mix(in srgb, {{ secondary }} 4%, transparent);{% endif %}">
-                            {% set value = feature['values'][loop.index0] if feature['values'] and loop.index0 < feature['values'] | length else '' %}
-                            {% if value == true or value == 'true' or value == 'yes' %}
-                            <div class="d-inline-flex align-items-center justify-content-center" style="width: 24px; height: 24px; background: color-mix(in srgb, {{ success }} 15%, transparent); border-radius: 6px;">
-                                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" fill="{{ success }}" viewBox="0 0 16 16">
-                                    <path d="M13.854 3.646a.5.5 0 0 1 0 .708l-7 7a.5.5 0 0 1-.708 0l-3.5-3.5a.5.5 0 1 1 .708-.708L6.5 10.293l6.646-6.647a.5.5 0 0 1 .708 0z"/>
-                                </svg>
-                            </div>
-                            {% elif value == false or value == 'false' or value == 'no' %}
-                            <div class="d-inline-flex align-items-center justify-content-center" style="width: 24px; height: 24px; background: #f1f5f9; border-radius: 6px;">
-                                <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" fill="#94a3b8" viewBox="0 0 16 16">
-                                    <path d="M2.146 2.854a.5.5 0 1 1 .708-.708L8 7.293l5.146-5.147a.5.5 0 0 1 .708.708L8.707 8l5.147 5.146a.5.5 0 0 1-.708.708L8 8.707l-5.146 5.147a.5.5 0 0 1-.708-.708L7.293 8z"/>
-                                </svg>
-                            </div>
-                            {% elif value %}
-                            <span class="fw-medium" style="font-size: 0.9375rem; color: {{ heading_color }};">{{ value }}</span>
-                            {% else %}
-                            <span style="color: {{ text_color }}; opacity: 0.4;">—</span>
-                            {% endif %}
-                        </td>
-                        {% endfor %}
-                    </tr>
-                    {% endfor %}
-                </tbody>
-                {% if settings.show_cta_row %}
-                <tfoot>
-                    <tr>
-                        <td class="py-4 px-4" style="background: #f8fafc;"></td>
-                        {% for plan in settings.plans or [] %}
-                        <td class="text-center py-4 px-3" style="{% if plan.featured %}background: color-mix(in srgb, {{ secondary }} 4%, transparent);{% else %}background: #f8fafc;{% endif %}">
-                            <a href="{{ plan.button_link or '#' }}" class="btn px-4 py-2" style="{% if plan.featured %}background: {{ secondary }}; color: white;{% else %}background: transparent; color: {{ heading_color }}; border: 1px solid color-mix(in srgb, {{ heading_color }} 20%, transparent);{% endif %} border-radius: 8px; font-weight: 600; font-size: 0.875rem; transition: all 0.2s ease;">
-                                {{ plan.button_text or 'Get started' }}
-                                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" class="ms-1" style="vertical-align: -0.1em;">
-                                    <path fill-rule="evenodd" d="M1 8a.5.5 0 0 1 .5-.5h11.793l-3.147-3.146a.5.5 0 0 1 .708-.708l4 4a.5.5 0 0 1 0 .708l-4 4a.5.5 0 0 1-.708-.708L13.293 8.5H1.5A.5.5 0 0 1 1 8z"/>
-                                </svg>
-                            </a>
-                        </td>
-                        {% endfor %}
-                    </tr>
-                </tfoot>
-                {% endif %}
-            </table>
-        </div>
+    `values` vs `values_text`: the base schema declares `values_text` while the base template
+    reads feature['values'] — and Jinja's subscript falls back to getattr, so on a feature
+    authored through the editor that returns the dict's own `.values` METHOD, which is truthy,
+    so the guard never fires and `| length` raises. Both shapes are accepted here.
+    Vocabulary is the base module's: heading, subheading, show_cta_row, plans ->
+    name/price/featured/button_text/button_link, features -> name/tooltip/values_text. -#}
+<section class="section-comparison py-5" style="background: var(--theme-background);">
+  <div class="container py-4">
+    {% if settings.heading or settings.subheading %}
+    <div class="text-center mb-5" data-animate>
+      {% if settings.heading %}<h2 class="crisp-aside-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="crisp-aside-text mx-auto mb-0" style="max-width: 36rem;">{{ t(settings.subheading) }}</p>{% endif %}
     </div>
+    {% endif %}
+
+    <div class="table-responsive" data-animate>
+      <table class="crisp-compare">
+        <thead>
+          <tr>
+            <th></th>
+            {% for plan in settings.plans or [] %}
+            <th class="{% if plan.featured %}crisp-compare-featured{% endif %}">
+              <div class="crisp-compare-plan">{{ t(plan.name) }}</div>
+              {% if plan.price %}<div class="crisp-compare-price">{{ t(plan.price) }}</div>{% endif %}
+              {% if plan.featured %}<span class="crisp-plan-flag">{{ t('Most Popular') }}</span>{% endif %}
+            </th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for feature in settings.features or [] %}
+          {% set values = feature.get('values') or (feature.get('values_text').split('\n') if feature.get('values_text') else []) %}
+          <tr>
+            <td class="crisp-compare-name">
+              {{ t(feature.name) }}
+              {% if feature.tooltip %}
+              <i class="bi bi-info-circle crisp-compare-hint" data-bs-toggle="tooltip" title="{{ t(feature.tooltip) }}"></i>
+              {% endif %}
+            </td>
+            {% for plan in settings.plans or [] %}
+            {% set value = values[loop.index0] | trim if values and loop.index0 < values | length else '' %}
+            <td class="{% if plan.featured %}crisp-compare-featured{% endif %}">
+              {% if value == true or value == 'true' or value == 'yes' %}
+              <i class="bi bi-check-lg crisp-compare-yes" aria-label="{{ t('Included') }}"></i>
+              {% elif value == false or value == 'false' or value == 'no' %}
+              <i class="bi bi-dash crisp-compare-no" aria-label="{{ t('Not included') }}"></i>
+              {% elif value %}<span>{{ t(value) }}</span>
+              {% else %}<i class="bi bi-dash crisp-compare-no" aria-hidden="true"></i>{% endif %}
+            </td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+        {% if settings.show_cta_row %}
+        <tfoot>
+          <tr>
+            <td></td>
+            {% for plan in settings.plans or [] %}
+            <td class="{% if plan.featured %}crisp-compare-featured{% endif %}">
+              <a href="{{ plan.button_link or '#' }}" class="btn {% if plan.featured %}btn-primary{% else %}btn-secondary{% endif %}">{{ t(plan.button_text or 'Get Started') }}</a>
+            </td>
+            {% endfor %}
+          </tr>
+        </tfoot>
+        {% endif %}
+      </table>
+    </div>
+  </div>
 </section>

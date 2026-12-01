@@ -1,0 +1,82 @@
+# Demo deferred entries, left in Draft — the safe demo state (confirming would build a
+# schedule and posting would write GL entries, which demo data must not do automatically).
+# Anchors: misc_journal (invoicing/data/journals.yaml), USD (core/data/currency.yaml).
+# The deferral/recognition accounts are left blank so they resolve from their roles.
+
+# ── Deferred revenue: an annual SaaS plan invoiced up front, earned monthly ──────
+- data_type: DeferredEntry
+  identifier: demo_deferred_saas_annual
+  name: Annual Support Plan — Clearview Studio
+  deferral_type: Revenue
+  state: Draft
+  start_date: "@today-60d"
+  total_amount: 12000.00
+  method_number: 12
+  method_period: Monthly
+  journal: misc_journal
+  apply_once: true
+
+# ── Deferred revenue: a 3-year maintenance contract, earned yearly ───────────────
+- data_type: DeferredEntry
+  identifier: demo_deferred_maintenance
+  name: 3-Year Maintenance Contract — Northwind Corp
+  deferral_type: Revenue
+  state: Draft
+  start_date: "@today-30d"
+  total_amount: 45000.00
+  method_number: 3
+  method_period: Yearly
+  journal: misc_journal
+  apply_once: true
+
+# ── Deferred expense: prepaid annual insurance, expensed monthly ─────────────────
+- data_type: DeferredEntry
+  identifier: demo_deferred_insurance
+  name: Prepaid Business Insurance (Annual)
+  deferral_type: Expense
+  state: Draft
+  start_date: "@today-90d"
+  total_amount: 9600.00
+  method_number: 12
+  method_period: Monthly
+  journal: misc_journal
+  apply_once: true
+
+# ── Deferred expense: prepaid software licenses, expensed yearly ─────────────────
+- data_type: DeferredEntry
+  identifier: demo_deferred_licenses
+  name: Prepaid Software Licenses (2-Year)
+  deferral_type: Expense
+  state: Draft
+  start_date: "@today-45d"
+  total_amount: 24000.00
+  method_number: 2
+  method_period: Yearly
+  journal: misc_journal
+  apply_once: true
+
+# ── A deferral that was undone: a prepaid maintenance bill, deferred over a year, then
+# withdrawn by the vendor (sent in error). The install hook posts the bill, defers it and
+# cancels it — cancelling the bill is what cancels its deferral, so the entry shows how a
+# withdrawn document takes its recognition schedule with it.
+- data_type: FinancialDocument
+  identifier: demo_bill_deferred_withdrawn
+  date: "@today-40d"
+  due_date: "@today-10d"
+  type: Vendor Bill
+  contact: demo_vendor_ironbark_supply
+  journal: purchase_journal
+  state: Draft
+  reference: "IB-MNT-2026-014"
+  apply_once: true
+
+- data_type: FinancialDocumentLine
+  identifier: demo_billline_deferred_withdrawn
+  financial_document: demo_bill_deferred_withdrawn
+  sequence: 10
+  display_type: Product
+  description: "Annual equipment maintenance plan (prepaid)"
+  quantity: 1
+  unit_price: 3600.00
+  account: demo_account_expense
+  apply_once: true

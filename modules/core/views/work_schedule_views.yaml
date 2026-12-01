@@ -34,12 +34,11 @@
   - type: row
     content:
     - type: column
-      span: 8
+      span: 6
       content:
       - type: field
         name: name
         properties:
-          widget: TextInput
           size: lg
           placeholder: e.g. Day Shift
   - type: row
@@ -47,49 +46,41 @@
     - type: column
       span: 6
       title: General
+      anchor: general
       content:
       - type: field
         name: code
-        properties:
-          widget: TextInput
       - type: field
         name: color
         properties:
-          widget: TextInput
+          widget: ColorInput
     - type: column
       span: 6
       title: Default Times
+      anchor: default_times
       content:
       - type: field
         name: default_start_time
-        properties:
-          widget: NumberInput
       - type: field
         name: default_end_time
-        properties:
-          widget: NumberInput
   - type: row
     content:
     - type: column
       span: 6
       title: Cost & Capacity
+      anchor: cost_capacity
       content:
       - type: field
         name: cost_multiplier
-        properties:
-          widget: NumberInput
       - type: field
         name: capacity_factor
-        properties:
-          widget: NumberInput
     - type: column
       span: 6
       title: Company
+      anchor: company
       content:
       - type: field
         name: company
-        properties:
-          widget: DataCombo
 
 # Work Schedule - List View
 - data_type: UiView
@@ -117,58 +108,52 @@
   type: Form
   model: WorkSchedule
   arch:
-  - type: row
+  - type: propertiesPanel
     content:
     - type: column
-      span: 6
       title: General
+      anchor: general
       content:
       - type: field
         name: name
         properties:
-          widget: TextInput
           placeholder: e.g. Standard 8-5
           size: lg
           required: true
       - type: field
         name: timezone
-        properties:
-          widget: TextInput
     - type: column
-      span: 6
       title: Summary
+      anchor: summary
       content:
       - type: field
         name: hours_per_week
         properties:
-          widget: NumberInput
           readonly: true
       - type: field
         name: company
-        properties:
-          widget: DataCombo
-  - type: row
+  # Two line tables, so two tabs: stacked, the holidays sat below every schedule line and
+  # read as more of the same.
+  - type: tabs
     content:
-    - type: column
-      span: 12
+    - type: tab
       title: Schedule Lines
+      anchor: schedule_lines
+      properties: {icon: Clock}
       content:
       - type: field
         name: lines
         properties:
-          widget: List
           editable: true
           view: work_schedule_line_inline_list
-  - type: row
-    content:
-    - type: column
-      span: 12
+    - type: tab
       title: Holidays & Closures
+      anchor: holidays_closures
+      properties: {icon: CalendarX}
       content:
       - type: field
         name: holidays
         properties:
-          widget: List
           editable: true
           view: work_schedule_holiday_inline_list
 
@@ -185,20 +170,12 @@
       name: name
     - type: field
       name: date_from
-      properties:
-        widget: DatePickerInput
     - type: field
       name: date_to
-      properties:
-        widget: DatePickerInput
     - type: field
       name: start_time
-      properties:
-        widget: NumberInput
     - type: field
       name: end_time
-      properties:
-        widget: NumberInput
 
 # Work Schedule Holiday - List View (standalone, incl. company-wide holidays)
 - data_type: UiView
@@ -233,12 +210,11 @@
   - type: row
     content:
     - type: column
-      span: 8
+      span: 6
       content:
       - type: field
         name: name
         properties:
-          widget: TextInput
           size: lg
           placeholder: e.g. Christmas Day
           required: true
@@ -247,41 +223,32 @@
     - type: column
       span: 6
       title: Dates
+      anchor: dates
       content:
       - type: field
         name: date_from
-        properties:
-          widget: DatePickerInput
       - type: field
         name: date_to
-        properties:
-          widget: DatePickerInput
     - type: column
       span: 6
       title: Half-day Closure (optional)
+      anchor: half_day_closure_optional
       content:
       - type: field
         name: start_time
-        properties:
-          widget: NumberInput
       - type: field
         name: end_time
-        properties:
-          widget: NumberInput
   - type: row
     content:
     - type: column
       span: 6
       title: Scope
+      anchor: scope
       content:
       - type: field
         name: schedule
-        properties:
-          widget: DataCombo
       - type: field
         name: company
-        properties:
-          widget: DataCombo
 
 # Work Schedule Line - Inline List (embedded in schedule form)
 - data_type: UiView
@@ -298,13 +265,7 @@
         widget: SelectCombo
     - type: field
       name: start_time
-      properties:
-        widget: NumberInput
     - type: field
       name: end_time
-      properties:
-        widget: NumberInput
     - type: field
       name: shift
-      properties:
-        widget: DataCombo

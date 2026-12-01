@@ -1,0 +1,61 @@
+# Getting Started onboarding for Rental — the journey from a static product to a full rental
+# cycle: make a product rentable, price it by duration, quote it out, confirm the rental, and
+# take the goods back. Nothing here ships seeded (products default to non-rentable), so every
+# step self-ticks off real records.
+- data_type: OnboardingStep
+  identifier: onboarding_rental_first_rentable
+  apply_once: true
+  title: Make a product rentable
+  description: Flag an item for rent so it can go out by the hour, day or week.
+  icon: Tag
+  app: rental_menu
+  action: rentable_products_action
+  sequence: 10
+  check_model: Product
+  check_filter: Q(is_rentable=True)
+
+- data_type: OnboardingStep
+  identifier: onboarding_rental_first_pricing
+  apply_once: true
+  title: Set duration-based pricing
+  description: Add per-hour, day or week prices so rentals quote the right amount automatically.
+  icon: Coins
+  app: rental_menu
+  action: rentable_products_action
+  sequence: 20
+  check_model: RentalPricing
+
+- data_type: OnboardingStep
+  identifier: onboarding_rental_first_order
+  apply_once: true
+  title: Create a rental quotation
+  description: Quote an item out for a date range and let the system price the duration.
+  icon: CalendarClock
+  app: rental_menu
+  action: rental_quote_action
+  sequence: 30
+  check_model: RentalOrder
+
+- data_type: OnboardingStep
+  identifier: onboarding_rental_confirm_order
+  apply_once: true
+  title: Confirm a rental
+  description: Lock in the booking so the item is reserved for the customer's dates.
+  icon: CalendarCheck
+  app: rental_menu
+  action: rental_order_action
+  sequence: 40
+  check_model: RentalOrder
+  check_filter: Q(state__in=['Confirmed','Picked Up','Returned','Done'])
+
+- data_type: OnboardingStep
+  identifier: onboarding_rental_first_return
+  apply_once: true
+  title: Take a rental back
+  description: Record the return to free the stock and settle any deposit or late fee.
+  icon: Undo2
+  app: rental_menu
+  action: rental_order_action
+  sequence: 50
+  check_model: RentalOrder
+  check_filter: Q(state='Returned')

@@ -1,3 +1,5 @@
+# Copyright (C) 2026 Fullfinity Inc. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 """Deterministic Week / Month bucketing for the planning horizon and history.
 
 Pure date arithmetic (stdlib only) so the bucketing — which underpins both the

@@ -1,0 +1,40 @@
+# The Zoom provider's setup screen: the one Zoom app's credentials. Each person then
+# connects their own Zoom account from My Profile.
+- data_type: UiView
+  name: zoom_integration_form_view
+  identifier: zoom_integration_form_view
+  type: Form
+  model: Integration
+  inherited_view: integration_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: integration_description_col
+        field: description
+      position: after
+      value:
+        type: field
+        name: zoom_client_id
+        properties:
+          visible: Q(identifier='integration_zoom') & Q(state__neq='Not Installed')
+    - action: add
+      target:
+        anchor: integration_description_col
+        field: zoom_client_id
+      position: after
+      value:
+        type: field
+        name: zoom_client_secret
+        properties:
+          visible: Q(identifier='integration_zoom') & Q(state__neq='Not Installed')
+    - action: add
+      target:
+        anchor: integration_description_col
+        field: zoom_client_secret
+      position: after
+      value:
+        type: field
+        name: zoom_webhook_secret
+        properties:
+          visible: Q(identifier='integration_zoom') & Q(state__neq='Not Installed')

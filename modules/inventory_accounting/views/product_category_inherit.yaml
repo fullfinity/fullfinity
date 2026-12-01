@@ -1,0 +1,65 @@
+- data_type: UiView
+  name: Product Category Form View Inventory Accounting
+  identifier: product_category_form_view_inventory_accounting
+  type: Form
+  model: ProductCategory
+  inherited_view: product_category_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        # Second band: Accounting (invoicing) and Inventory (inventory) already
+        # fill the first one.
+        anchor: category_settings_secondary
+      position: inside
+      value:
+        type: column
+        span: 6
+        title: Stock Valuation
+        anchor: category_stock_valuation
+        properties:
+          # Only relevant when the company runs perpetual valuation. `visible_setting`
+          # resolves this company-scoped setting per request (see _fetch_config_values),
+          # so enabling automated valuation reveals the column on the next form open.
+          visible_setting: Q(perpetual_inventory=True)
+        content:
+        - type: field
+          name: stock_valuation_account
+          properties:
+            # Filters mirror the company-level defaults on Settings → Inventory, so an
+            # override and the default it overrides are always the same kind of account.
+            # Blank is the normal state — valuation falls back to the company's
+            # account — so say so on the field, not only in the hover hint.
+            placeholder: Resolves automatically — the company's Stock Valuation account
+            hint: Asset account holding the on-hand value of products in this category.
+              Leave blank to use the company's Stock Valuation account.
+        - type: field
+          name: stock_adjustment_account
+          properties:
+            placeholder: Resolves automatically — the company's Inventory Adjustment account
+            hint: P&L account for scrap and inventory count gains/losses. Leave blank to
+              use the company's Inventory Adjustment account.
+    # The clearing accounts sit in their own column beside Stock Valuation rather than
+    # under it: GRNI (receipt → vendor bill) and Deferred COGS (delivery → customer
+    # invoice, added by sale_inventory_accounting) are interim balances that net to
+    # zero, not the permanent on-hand asset and its P&L offset. Same visibility gate,
+    # so the two columns appear and disappear together and the band is never half-full.
+    - action: add
+      target:
+        anchor: category_settings_secondary
+      position: inside
+      value:
+        type: column
+        span: 6
+        title: Clearing Accounts
+        anchor: category_stock_clearing
+        properties:
+          visible_setting: Q(perpetual_inventory=True)
+        content:
+        - type: field
+          name: grni_account
+          properties:
+            placeholder: Resolves automatically — the company's GRNI Clearing account
+            hint: Goods-received-not-invoiced (GR/IR) clearing account, credited on
+              receipt and cleared by the vendor bill. Leave blank to use the company's
+              GRNI Clearing account.

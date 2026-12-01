@@ -1,0 +1,149 @@
+{% set is_inbound = (type == 'Receive') %}
+{% set doc_title = 'Payment Receipt' if is_inbound else 'Remittance Advice' %}
+{% set amount_label = 'Amount Received' if is_inbound else 'Amount Paid' %}
+{% set party_label = 'Received From' if is_inbound else 'Paid To' %}
+
+<!-- Document Header -->
+<div class="d-flex justify-content-between align-items-start mb-4" data-anchor="pay_header">
+  <div data-anchor="invoicing_div">
+    <h1 class="h1 mb-1">{{ doc_title }}</h1>
+    <p class="h5 mb-0"># {{ number }}</p>
+  </div>
+  <div data-anchor="invoicing_div_2" class="text-end">
+    {% if number %}
+    <img data-anchor="invoicing_img" src="{{ number | barcode('code128') }}" style="height: 14mm; max-width: 60mm; object-fit: contain;" alt="{{ number }}">
+    <div class="small text-muted" style="letter-spacing: 1px;">{{ number }}</div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Meta + Party -->
+<div class="d-flex gap-5 mb-4" data-anchor="pay_parties">
+  <!-- Party block -->
+  <div data-anchor="invoicing_div_3" style="flex: 1;">
+    <h6 class="section-heading">{{ party_label }}</h6>
+    {% if contact %}
+    <p class="fw-semibold mb-1">{{ contact.display_name }}</p>
+    {% if contact.street %}<p class="small mb-0">{{ contact.street }}</p>{% endif %}
+    {% if contact.city or contact.zip %}<p class="small mb-0">{{ contact.city }}{% if contact.city and contact.zip %}, {% endif %}{{ contact.zip }}</p>{% endif %}
+    {% if contact.country and contact.country.display_name %}<p class="small mb-0">{{ contact.country.display_name }}</p>{% endif %}
+    {% if contact.tax_number %}<p class="small mb-0 mt-2">{{ t('VAT:') }} {{ contact.tax_number }}</p>{% endif %}
+    {% if contact.email %}<p class="small text-muted mb-0">{{ contact.email }}</p>{% endif %}
+    {% if contact.phone %}<p class="small text-muted mb-0">{{ contact.phone }}</p>{% endif %}
+    {% endif %}
+  </div>
+  <!-- Metadata -->
+  <div data-anchor="invoicing_div_4" class="text-end" style="flex: 1;">
+    <table style="margin-left: auto;" data-anchor="pay_meta">
+      <tr data-anchor="invoicing_tr">
+        <td class="text-muted pe-3">{{ t('Payment Date:') }}</td>
+        <td class="fw-semibold text-end">{{ date | date }}</td>
+      </tr>
+      {% if state %}
+      <tr data-anchor="invoicing_tr_2">
+        <td class="text-muted pe-3">{{ t('Status:') }}</td>
+        <td class="fw-semibold text-end">{{ state }}</td>
+      </tr>
+      {% endif %}
+      {% if journal and journal.display_name %}
+      <tr data-anchor="invoicing_tr_3">
+        <td class="text-muted pe-3">{{ t('Method:') }}</td>
+        <td class="fw-semibold text-end">{{ journal.display_name }}</td>
+      </tr>
+      {% endif %}
+      {% if currency and currency.display_name %}
+      <tr data-anchor="invoicing_tr_4">
+        <td class="text-muted pe-3">{{ t('Currency:') }}</td>
+        <td class="fw-semibold text-end">{{ currency.display_name }}</td>
+      </tr>
+      {% endif %}
+      {% if exchange_rate and exchange_rate != 1.0 %}
+      <tr data-anchor="invoicing_tr_5">
+        <td class="text-muted pe-3">{{ t('Exchange Rate:') }}</td>
+        <td class="fw-semibold text-end">{{ exchange_rate }}</td>
+      </tr>
+      {% endif %}
+    </table>
+  </div>
+</div>
+
+<!-- Prominent Amount -->
+<div class="d-flex justify-content-between align-items-center py-3 px-4 mb-4" data-anchor="pay_amount"
+     style="background: #f8f9fa; border: 1px solid #dee2e6; border-radius: 4px;">
+  <h6 class="section-heading">{{ amount_label }}</h6>
+  <span class="h2 mb-0 fw-bold">{{ total_amount | money }}</span>
+</div>
+
+<!-- Remittance Advice: report.allocations to invoices/bills -->
+{% if report.allocations %}
+<h6 class="section-heading" data-anchor="pay_alloc_heading">{% if is_inbound %}{{ t('Invoices Settled') }}{% else %}{{ t('Bills Settled') }}{% endif %}</h6>
+<table class="table table-striped" data-anchor="pay_alloc_table">
+  <thead data-anchor="invoicing_thead">
+    <tr data-anchor="pay_alloc_head">
+      <th style="width: 5%;" data-anchor="pay_col_seq">#</th>
+      <th data-anchor="pay_col_document">{{ t('Document') }}</th>
+      <th data-anchor="pay_col_type">{{ t('Type') }}</th>
+      <th class="text-end" style="width: 15%;" data-anchor="pay_col_date">{{ t('Date') }}</th>
+      <th class="text-end" style="width: 18%;" data-anchor="pay_col_total">{{ t('Document Total') }}</th>
+      <th class="text-end" style="width: 18%;" data-anchor="pay_col_applied">{{ t('Applied') }}</th>
+    </tr>
+  </thead>
+  <tbody data-anchor="pay_alloc_body">
+    {% for alloc in report.allocations %}
+    <tr data-anchor="invoicing_tr_6">
+      <td class="text-center">{{ loop.index }}</td>
+      <td class="fw-semibold">{{ alloc.number or '-' }}</td>
+      <td>{{ alloc.type or '-' }}</td>
+      <td class="text-end">{% if alloc.date %}{{ alloc.date | date }}{% else %}-{% endif %}</td>
+      <td class="text-end">{{ alloc.doc_total | money }}</td>
+      <td class="text-end fw-semibold">{{ alloc.allocated | money }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<!-- Allocation summary -->
+<div class="d-flex justify-content-end mt-2" data-anchor="pay_alloc_summary">
+  <div data-anchor="invoicing_div_5" style="width: 280px;">
+    <div data-anchor="invoicing_div_6" class="d-flex justify-content-between py-1">
+      <span class="text-muted">{{ t('Total Applied') }}</span>
+      <span class="fw-semibold">{{ report.allocated_total | money }}</span>
+    </div>
+    {% if report.unallocated_amount and report.unallocated_amount > 0 %}
+    <div data-anchor="invoicing_div_7" class="d-flex justify-content-between py-1">
+      <span class="text-muted">{{ t('On Account (Unapplied)') }}</span>
+      <span class="fw-semibold">{{ report.unallocated_amount | money }}</span>
+    </div>
+    {% endif %}
+    <div data-anchor="invoicing_div_8" class="d-flex justify-content-between py-2 border-top border-2 mt-1"
+         style="background: #f8f9fa; margin: 0 -8px; padding-left: 8px; padding-right: 8px;">
+      <span class="h6 mb-0 fw-bold">{{ amount_label }}</span>
+      <span class="h6 mb-0 fw-bold">{{ total_amount | money }}</span>
+    </div>
+  </div>
+</div>
+{% else %}
+<p class="small text-muted" data-anchor="pay_on_account">{{ t('This payment is recorded on account and is not applied to a specific document.') }}</p>
+{% endif %}
+
+<!-- Memo -->
+{% if memo %}
+<div class="mt-4 pt-3 border-top" data-anchor="pay_memo">
+  <h6 class="section-heading">{{ t('Memo') }}</h6>
+  <div class="small" style="white-space: pre-wrap;">{{ memo }}</div>
+</div>
+{% endif %}
+
+<!-- Signature -->
+<div class="mt-5 pt-3" data-anchor="pay_signature">
+  <div data-anchor="invoicing_div_9" class="d-flex gap-5">
+    <div data-anchor="invoicing_div_10" style="flex: 1;">
+      <p class="small text-muted mb-4">{% if is_inbound %}{{ t('Received by') }}{% else %}{{ t('Authorised by') }}{% endif %}</p>
+      <div data-anchor="invoicing_div_11" class="border-top pt-1"><span class="small text-muted">{{ t('Name &amp; Signature') }}</span></div>
+    </div>
+    <div data-anchor="invoicing_div_12" style="flex: 1;">
+      <p class="small text-muted mb-4">{{ t('Date') }}</p>
+      <div data-anchor="invoicing_div_13" class="border-top pt-1"><span data-anchor="invoicing_span" class="small text-muted">&nbsp;</span></div>
+    </div>
+  </div>
+</div>

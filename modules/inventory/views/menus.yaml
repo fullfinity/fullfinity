@@ -8,7 +8,7 @@
   menu_color: '#5F7C92'
   category: Operations
   groups:
-  - - L
+  - - link
     - inventory_user_group
 - data_type: UiMenu
   depends:
@@ -41,7 +41,11 @@
   action: internal_transfer_action
   sequence: 30
   parent: inventory_transfers_menu
-  visible_setting: Q(inventory_use_multi_locations=True)
+  # Stock moves internally in two situations, and either one on its own earns the screen:
+  # between bins of one warehouse (Storage Locations) or between two warehouses. Every
+  # warehouse gets its own "<CODE>: Internal Transfers" type on creation, so a second
+  # warehouse makes the operation real whether or not locations are in play.
+  visible_setting: Q(inventory_use_multi_locations=True) | Q(inventory_use_multi_warehouses=True)
 - data_type: UiMenu
   name: All Transfers
   identifier: inventory_all_transfers_menu
@@ -66,25 +70,9 @@
   sequence: 12
   parent: inventory_products_parent_menu
   visible_setting: Q(product_use_variants=True)
-- data_type: UiMenu
-  name: Attributes
-  identifier: inventory_product_attributes_menu
-  action: product_attribute_action
-  sequence: 30
-  parent: inventory_products_parent_menu
-  groups:
-  - - L
-    - inventory_manager_group
-  visible_setting: Q(product_use_variants=True)
-- data_type: UiMenu
-  name: Product Categories
-  identifier: inventory_config_product_categories_menu
-  action: product_category_action
-  sequence: 20
-  parent: inventory_products_parent_menu
-  groups:
-  - - L
-    - inventory_manager_group
+# Attributes and Product Categories are configuration, not operational lists — they are reached
+# from the Products tab of the setup screen (product/views/configuration_inherit.yaml), which is
+# also where a Sales-only install finds them.
 - data_type: UiMenu
   name: Lots/Serial Numbers
   identifier: inventory_lots_menu
@@ -109,21 +97,13 @@
 - data_type: UiMenu
   depends:
   - actions
-  name: Pick Lines
-  identifier: inventory_batch_pick_lines_menu
-  action: batch_pick_line_action
-  sequence: 20
-  parent: inventory_batch_picking_parent_menu
-- data_type: UiMenu
-  depends:
-  - actions
   name: Wave Schedules
   identifier: inventory_wave_schedules_menu
   action: wave_schedule_action
   sequence: 30
   parent: inventory_batch_picking_parent_menu
   groups:
-  - - L
+  - - link
     - inventory_manager_group
 - data_type: UiMenu
   name: Inventory Control
@@ -149,10 +129,10 @@
   sequence: 30
   parent: inventory_control_menu
   groups:
-  - - L
+  - - link
     - inventory_manager_group
 - data_type: UiMenu
-  name: Reporting
+  name: Reports
   identifier: inventory_reporting_menu
   sequence: 80
   parent: inventory_menu
@@ -187,7 +167,7 @@
   sequence: 50
   parent: inventory_reporting_menu
   groups:
-  - - L
+  - - link
     - inventory_manager_group
 - data_type: UiMenu
   name: Traceability
@@ -221,7 +201,7 @@
   parent: inventory_menu
   action: configuration_inventory_setup_action
   groups:
-  - - L
+  - - link
     - inventory_manager_group
 - data_type: UiMenu
   name: Packages
@@ -231,21 +211,8 @@
   parent: inventory_menu
   visible_setting: Q(inventory_use_packages=True)
 - data_type: UiMenu
-  name: Product Packaging
-  identifier: inventory_product_packaging_menu
-  action: product_packaging_action
-  sequence: 15
-  parent: inventory_products_parent_menu
-  visible_setting: Q(inventory_use_packaging=True)
-- data_type: UiMenu
   name: Kits
   identifier: inventory_bom_menu
   action: bom_action
   sequence: 14
   parent: inventory_products_parent_menu
-- data_type: UiMenu
-  name: Landed Costs
-  identifier: inventory_landed_costs_menu
-  action: landed_cost_action
-  sequence: 50
-  parent: inventory_transfers_menu

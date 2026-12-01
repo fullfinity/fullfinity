@@ -1,0 +1,91 @@
+{#- Prime: footer — the details a visitor scrolls to the bottom for.
+
+    Hours, area covered, phone and email, in that order, because that is what someone
+    checks at 8pm before deciding to call in the morning. The phone is a `tel:` link here
+    too — the footer is where a visitor lands after reading, and asking them to scroll back
+    to the header to call is how a lead is lost.
+
+    Values come from the site's own settings, merged from the website record. -#}
+<footer class="prime-footer">
+  <div class="container">
+    <div class="row g-4">
+      <div class="col-lg-4">
+        {# A footer logo/name set here overrides the site brand: a service business often
+           signs the footer with the licensed trading name rather than the shop sign. #}
+        {% if settings.logo %}
+        <img src="{{ settings.logo }}" class="mb-3" style="max-height: 40px;"
+             alt="{{ t(settings.company_name or website_name or site_name or '') }}">
+        {% elif settings.company_name %}
+        <div class="prime-footer-title mb-3">{{ t(settings.company_name) }}</div>
+        {% else %}
+        {{ chrome_brand('navbar-brand d-inline-flex align-items-center mb-3') }}
+        {% endif %}
+        {% if settings.description %}<p class="prime-footer-note">{{ t(settings.description) }}</p>{% endif %}
+        {{ chrome_social('prime-footer-social') }}
+      </div>
+
+      <div class="col-lg-4">
+        <div class="prime-footer-title">{{ t('Get in touch') }}</div>
+        {% set phone = settings.phone or company_phone %}
+        {% if phone %}
+        <a class="prime-footer-line" href="tel:{{ phone | replace(' ', '') | replace('(', '') | replace(')', '') | replace('-', '') }}">
+          <i class="bi bi-telephone-fill"></i>{{ phone }}
+        </a>
+        {% endif %}
+        {% set email = settings.email or company_email %}
+        {% if email %}
+        <a class="prime-footer-line" href="mailto:{{ email }}"><i class="bi bi-envelope-fill"></i>{{ email }}</a>
+        {% endif %}
+        {% if settings.address %}
+        <div class="prime-footer-line"><i class="bi bi-geo-alt-fill"></i>{{ t(settings.address) }}</div>
+        {% endif %}
+        {% if settings.hours %}
+        <div class="prime-footer-line"><i class="bi bi-clock-fill"></i>{{ t(settings.hours) }}</div>
+        {% endif %}
+      </div>
+
+      {# Authored link columns win over the site's own pages: once someone has grouped
+         Services / Areas / Company by hand, listing every page beside it is noise. #}
+      {% if settings.link_columns %}
+      {% for column in settings.link_columns %}
+      <div class="col-6 col-lg-2">
+        {% if column.title %}<div class="prime-footer-title">{{ t(column.title) }}</div>{% endif %}
+        <ul class="list-unstyled mb-0">
+          {% for link in column.links or [] %}
+          <li><a class="prime-footer-link" href="{{ link.url }}">{{ t(link.label) }}</a></li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endfor %}
+      {% else %}
+      <div class="col-lg-4">
+        {% if nav_items %}
+        <div class="prime-footer-title">{{ t('Pages') }}</div>
+        <ul class="list-unstyled mb-0">
+          {% for item in nav_items %}
+          <li><a class="prime-footer-link" href="{{ item.url }}">{{ t(item.label) }}</a></li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+      </div>
+      {% endif %}
+    </div>
+
+    <div class="prime-footer-base">
+      <span>
+        {%- if settings.copyright -%}
+          {{ t(settings.copyright) }}
+        {%- else -%}
+          &copy; {{ now.year if now else '' }} {{ settings.company_name or website_name or site_name or '' }}
+        {%- endif -%}
+      </span>
+      {% if settings.show_legal_links %}
+      <span class="prime-footer-legal">
+        <a class="prime-footer-link d-inline" href="{{ settings.privacy_link or '#' }}">{{ t('Privacy Policy') }}</a>
+        <a class="prime-footer-link d-inline" href="{{ settings.terms_link or '#' }}">{{ t('Terms of Service') }}</a>
+      </span>
+      {% endif %}
+      {% if show_attribution %}<span class="prime-footer-note">{{ t('Built with Fullfinity') }}</span>{% endif %}
+    </div>
+  </div>
+</footer>

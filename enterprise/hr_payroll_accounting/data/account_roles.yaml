@@ -1,0 +1,52 @@
+# Employee-benefit provision roles (IAS 19). Remeasurement and benefit payouts name these
+# roles, never an account — and, unlike most roles, a provision is never borrowed from the
+# first account of its type: the true-up sets the account's balance, so it must be the
+# provision's own account (the mapping, else the shipped one below).
+- data_type: AccountRole
+  identifier: end_of_service_provision
+  apply_once: true
+  name: End-of-Service Provision
+  description: Obligation for end-of-service gratuity earned to date; settled when a leaver is paid.
+  account_type: Non-Current Liability
+  fallback_type: Non-Current Liability
+  default_account_identifier: end_of_service_provision_account
+  category: Payroll & Expenses
+  sequence: 260
+
+- data_type: AccountRole
+  identifier: leave_provision
+  apply_once: true
+  name: Leave Liability Provision
+  description: Salary owed for paid leave earned but not yet taken.
+  account_type: Current Liability
+  fallback_type: Current Liability
+  default_account_identifier: leave_provision_account
+  category: Payroll & Expenses
+  sequence: 261
+
+- data_type: AccountRole
+  identifier: employee_benefit_expense
+  apply_once: true
+  name: Employee Benefits Expense
+  description: Cost of end-of-service and leave benefits as they are earned.
+  account_type: Expense
+  fallback_type: Expense
+  default_account_identifier: employee_benefit_expense_account
+  category: Payroll & Expenses
+  sequence: 262
+
+# Salary paid before it is earned — a leave salary advance. An ASSET until the payslips
+# covering the leave take it back; expensing it when paid would put the leave's salary in the
+# wrong period and then expense the same days again on the monthly payslip. Named or absent,
+# like the provisions: an advance parked on a borrowed account (the first current asset — a
+# bank, say) would be cleared off it by every recovery.
+- data_type: AccountRole
+  identifier: salary_advance
+  apply_once: true
+  name: Salary Advances
+  description: Salary paid to employees ahead of the period it is for, until it is recovered.
+  account_type: Current Assets
+  fallback_type: Current Assets
+  default_account_identifier: salary_advance_account
+  category: Payroll & Expenses
+  sequence: 263

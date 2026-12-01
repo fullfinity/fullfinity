@@ -1,0 +1,48 @@
+{#- Boxy: Split hero — asymmetric, with a rule down the middle.
+
+    Base splits 6/6, which gives the copy and the photograph equal claim and reads as a slide.
+    An editorial opening is asymmetric: the text takes seven columns, the image five, and a
+    2px rule runs between them so the two halves are one object rather than two floated boxes.
+    The photograph stays unframed and bleeds to the edge of its column — the theme's own rule
+    about images, which a border plus offset shadow would break.
+
+    `image_position` is honoured by flipping the row, so the rule stays between the columns
+    either way.
+    Vocabulary is the base module's: eyebrow, heading, subheading, image, image_alt,
+    image_position, show_buttons, primary/secondary button text+link. -#}
+{%- set image_left = settings.image_position == 'left' -%}
+
+<section class="section-hero bx-split">
+    <div class="container">
+        <div class="row g-0 bx-split-row{% if image_left %} flex-lg-row-reverse{% endif %}">
+            <div class="col-lg-7 bx-split-copy{% if image_left %} bx-split-copy-right{% endif %}">
+                {% if settings.eyebrow %}
+                <div class="section-eyebrow">{{ t(settings.eyebrow) }}</div>
+                {% endif %}
+
+                {% if settings.heading %}
+                <h1 class="bx-split-heading">{{ t(settings.heading) }}</h1>
+                {% endif %}
+
+                {% if settings.subheading %}
+                <p class="bx-split-sub">{{ t(settings.subheading) }}</p>
+                {% endif %}
+
+                {% if settings.show_buttons and (settings.primary_button_text or settings.secondary_button_text) %}
+                <div class="bx-split-actions">
+                    {% if settings.primary_button_text %}
+                    <a href="{{ settings.primary_button_link or '#' }}" class="btn btn-primary btn-lg">{{ t(settings.primary_button_text) }}</a>
+                    {% endif %}
+                    {% if settings.secondary_button_text %}
+                    <a href="{{ settings.secondary_button_link or '#' }}" class="btn btn-secondary btn-lg">{{ t(settings.secondary_button_text) }}</a>
+                    {% endif %}
+                </div>
+                {% endif %}
+            </div>
+
+            <div class="col-lg-5 bx-split-figure">
+                {{ media_slot(settings, css_class='bx-split-image') }}
+            </div>
+        </div>
+    </div>
+</section>

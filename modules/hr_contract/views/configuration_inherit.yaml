@@ -1,3 +1,7 @@
+# Salary structures are set up from the Employees app's one Setup screen — the Employees
+# tab's Setup panel — not a second "Contracts Setup" menu and tab. The link is shown only
+# to people who can read salary structures (Contract Managers); the tab and the Setup menu
+# open to Contract Managers too, so one who isn't an HR Manager still reaches it.
 - data_type: UiView
   name: configuration_form_view_hr_contract
   identifier: configuration_form_view_hr_contract
@@ -8,22 +12,17 @@
     operations:
     - action: add
       target:
-        type: pageTabs
+        anchor: hr_setup
       position: inside
       value:
-        type: tab
-        name: hr_contract
-        title: Contracts
+        type: settingsLink
         properties:
-          icon: FileSignature
-          groups: [hr_manager]
-        content:
-        - type: settingsPanel
-          properties:
-            title: Setup
-          content:
-          - type: settingsLink
-            properties:
-              label: Salary Structures
-              description: Define salary structures and their components
-              action: hr_salary_structure_action
+          label: Salary Structures
+          description: Define salary structures and their components
+          action: hr_salary_structure_action
+    - action: modify
+      target:
+        anchor: employees
+      value:
+        properties:
+          groups: [[add, [contract_manager]]]

@@ -1,10 +1,12 @@
+# Copyright (C) 2026 Fullfinity Inc. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 from datetime import date
 
 from fullfinity.engine.base import *
 
 from fullfinity.enterprise.inventory_planning.models.forecasting import (
     forecast_bias,
-    mape,
+    forecast_error,
 )
 
 
@@ -18,6 +20,7 @@ class DemandForecast(Model):
     """
 
     _verbose_name = "Demand Forecast"
+    _name_field = "product_variant"
     _order_by = ["period_start ASC", "product_variant ASC"]
 
     product_variant = ManyToOne(
@@ -84,6 +87,7 @@ class DemandForecast(Model):
         default=False,
         description="Overridden",
         calculate="compute_is_overridden",
+        track=True,
         store=True,
         hint="Statistical row whose quantity was manually edited away from the generated value.",
     )
@@ -100,8 +104,9 @@ class DemandForecast(Model):
     error_pct = Float(
         default=0.0,
         precision=2,
-        description="Error (MAPE %)",
-        hint="Absolute percentage error of forecast vs. actual for this closed period.",
+        description="Error %",
+        hint="How far the forecast missed actual sales in this closed period, as a share of "
+        "actual sales. Nothing sold against any forecast is a 100% miss.",
     )
     bias = Float(
         default=0.0,
@@ -118,6 +123,7 @@ class DemandForecast(Model):
         on_delete="CASCADE",
         default=lambda self: get_user_company(self),
         description="Company",
+        required=True,
     )
 
     @Model.calculate("quantity", "statistical_qty", "forecast_type")
@@ -126,8 +132,8 @@ class DemandForecast(Model):
             if record.forecast_type != "Statistical":
                 record.is_overridden = False
                 continue
-            stat = record.statistical_qty or 0.0
-            qty = record.quantity or 0.0
+            stat = record.statistical_qty
+            qty = record.quantity
             record.is_overridden = abs(qty - stat) > 1e-9
 
     @Model.validate("period_start", "period_end")
@@ -137,7 +143,7 @@ class DemandForecast(Model):
 
     @Model.validate("quantity")
     async def validate_quantity(self):
-        if (self.quantity or 0) < 0:
+        if (self.quantity) < 0:
             raise ValidationError("Forecast quantity cannot be negative.")
 
     # --- accuracy ---
@@ -145,21 +151,24 @@ class DemandForecast(Model):
     async def _actual_demand(self):
         """Realised confirmed sales demand within this forecast's period."""
         SaleOrderLine = get_model("SaleOrderLine")
-        total = await SaleOrderLine.filter(
-            product_variant=self.product_variant_id,
-            order__warehouse=self.warehouse_id,
-            order__state__in=["Confirmed", "Done"],
-            order__date__gte=self.period_start,
-            order__date__lt=self.period_end,
-            display_type="Product",
-        ).sum("quantity")
+        # Elevated for the same reason as ForecastProfile._collect_history: a sum of
+        # quantities, which a planner without Sales rights still measures accuracy against.
+        with elevate():
+            total = await SaleOrderLine.filter(
+                product_variant=self.product_variant_id,
+                order__warehouse=self.warehouse_id,
+                order__state__in=["Confirmed", "Done"],
+                order__date__gte=self.period_start,
+                order__date__lt=self.period_end,
+                display_type="Product",
+            ).sum("quantity")
         return total or 0.0
 
     async def close_period(self):
         """Snapshot actual demand and per-period error once the period is over."""
         actual = await self._actual_demand()
-        forecast = self.quantity or 0.0
-        err = mape([actual], [forecast])
+        forecast = self.quantity
+        err = forecast_error([actual], [forecast])
         await self.update(
             actual_qty=actual,
             is_closed=True,
@@ -192,6 +201,6 @@ class DemandForecast(Model):
         )
         if not rows:
             return None, None
-        actuals = [r.actual_qty or 0.0 for r in rows]
-        forecasts = [r.quantity or 0.0 for r in rows]
-        return mape(actuals, forecasts), forecast_bias(actuals, forecasts)
+        actuals = [r.actual_qty for r in rows]
+        forecasts = [r.quantity for r in rows]
+        return forecast_error(actuals, forecasts), forecast_bias(actuals, forecasts)

@@ -1,0 +1,88 @@
+# Shown when "New Quotation" is clicked on an opportunity with no linked customer.
+# Prefilled from the opportunity's free-text customer fields; confirm creates/links
+# the Contact and then the quotation. See QuotationCustomerWizard.
+- data_type: UiView
+  name: quotation_customer_wizard_form_view
+  identifier: quotation_customer_wizard_form_view
+  type: Wizard
+  model: QuotationCustomerWizard
+  arch:
+  - type: field
+    name: opportunity
+    properties: {visible: false}
+  - type: field
+    name: customer_mode
+    properties:
+      widget: Radio
+      # "Customer Type", as the opportunity's own form calls the same choice — and so it
+      # doesn't repeat the title of the section it sits above.
+      label: Customer Type
+
+  # --- Use an existing customer ---
+  - type: row
+    properties:
+      visible: Q(customer_mode='Use Existing Customer')
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: existing_customer
+        properties:
+          # Required only in the mode that shows it. Validation keys on `required`
+          # alone and never asks whether the field is on screen, so an unconditional
+          # `true` here blocks the new-customer mode on a field it never displays.
+          required: Q(customer_mode='Use Existing Customer')
+
+  # --- Create a new customer ---
+  # Two balanced columns — who they are on the left, where they are on the right. The
+  # address was split down the middle (street/city on one side, zip/state/country on the
+  # other, under no heading of their own), which read as two unrelated sets of fields.
+  - type: row
+    properties:
+      visible: Q(customer_mode='Create New Customer')
+    content:
+    - type: column
+      span: 6
+      title: Customer
+      anchor: customer
+      content:
+      - type: field
+        name: company_name
+      - type: field
+        name: contact_name
+      - type: field
+        name: job_position
+      - type: field
+        name: email
+      - type: field
+        name: phone
+        properties: {widget: TextInput}
+      - type: field
+        name: website
+    - type: column
+      span: 6
+      title: Address
+      anchor: address
+      content:
+      # Postal order, one field per line: the panel is a drawer, and the opportunity's own
+      # form groups an address the same way.
+      - type: field
+        name: street
+      - type: field
+        name: street2
+      - type: field
+        name: city
+      - type: field
+        name: zip
+      - type: field
+        name: state
+      - type: field
+        name: country
+
+  - type: footer
+    buttons:
+    - label: Create Quotation
+      method: action_confirm
+      variant: filled
+      icon: FilePlus

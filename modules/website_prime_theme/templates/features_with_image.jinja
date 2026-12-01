@@ -1,0 +1,37 @@
+{#- Prime: features beside a photograph — the crew, the van, the finished job.
+
+    The base pack stacks icon rows next to a picture. Here the picture is the point and gets
+    the taller half at full bleed, with the reassurances as ticked lines beside it, because
+    the photograph is what a visitor is actually reading.
+
+    Vocabulary is the base module's (features[].title/description/icon, image, image_alt,
+    image_position, heading, subheading). -#}
+{%- set image_left = settings.image_position == 'left' -%}
+<section>
+  <div class="container">
+    <div class="row align-items-center g-4 g-lg-5{% if image_left %} flex-row-reverse{% endif %}">
+      <div class="col-lg-6">
+        {% if settings.heading %}<h2 class="mb-3">{{ t(settings.heading) }}</h2>{% endif %}
+        {% if settings.subheading %}<p class="lead mb-4">{{ t(settings.subheading) }}</p>{% endif %}
+
+        {% for feature in settings.features or [] %}
+        <div class="prime-reason mb-4">
+          <span class="prime-reason-mark"><i class="bi bi-{{ feature.icon or 'check2' }}"></i></span>
+          <div>
+            {% if feature.title %}<h3 class="prime-card-title">{{ t(feature.title) }}</h3>{% endif %}
+            {% if feature.description %}<p>{{ t(feature.description) }}</p>{% endif %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+
+      <div class="col-lg-6">
+        {% if settings.image %}
+        <div class="prime-hero-figure prime-figure-tall">
+          <img src="{{ settings.image }}" alt="{{ t(settings.image_alt or settings.heading or '') }}">
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</section>

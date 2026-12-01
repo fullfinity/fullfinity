@@ -1,3 +1,5 @@
+# Copyright (C) 2026 Fullfinity Inc. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 from fullfinity.engine.base import *
 
 # How a report is computed/presented. Drives the default date mode and which
@@ -13,6 +15,7 @@ LINE_STYLES = ["Header", "Line", "Subtotal", "Total"]
 
 # Sign handling so liabilities/income/equity present positive without per-report code.
 LINE_SIGNS = ["Debit - Credit", "Credit - Debit", "As-is"]
+LINE_PERIODS = ["Report Period", "Current Fiscal Year", "Earlier Fiscal Years"]
 
 
 class FinancialReport(Model):
@@ -29,7 +32,7 @@ class FinancialReport(Model):
     _name_field = "name"
     _order_by = ["sequence ASC", "name ASC"]
 
-    name = Char(max_length=255, required=True, description="Report Name")
+    name = Char(max_length=255, required=True, description="Report Name", translate=True)
     code = Char(max_length=64, description="Code", hint="Stable handle (unique).")
     report_kind = Selection(
         choices=REPORT_KINDS,
@@ -42,7 +45,7 @@ class FinancialReport(Model):
         choices=["As of Date", "Date Range"],
         default="Date Range",
         description="Date Mode",
-        hint="As of Date: balances at a date (Balance Sheet); Date Range: movement over a period (P&L).",
+        hint="As of Date: balances at a date (Balance Sheet)\nDate Range: movement over a period (P&L).",
     )
     report_format = Selection(
         choices=["Tree", "Table", "Ledger"],
@@ -70,7 +73,7 @@ class FinancialReport(Model):
         description="Show in Reports Menu",
         hint="List this report under Accounting → Reports.",
     )
-    lines = OneToMany(related_model="FinancialReportLine", related_name="report")
+    lines = OneToMany(related_model="FinancialReportLine", related_name="report", clone=True)
     is_system = Boolean(
         default=False,
         description="Standard Report",
@@ -180,7 +183,7 @@ class FinancialReport(Model):
                 "parent": parent.id,
                 "action": action.id,
                 "module": "accounting",
-                "sequence": 100 + (self.sequence or 0),
+                "sequence": 100 + (self.sequence),
             },
         )
 
@@ -263,14 +266,34 @@ class FinancialReportLine(Model):
         description="Tax Box / Tag",
         hint="engine=tax_tag: sum tax lines mapped to this statutory box code.",
     )
-    domain = Char(
-        max_length=512,
-        description="Extra Filter",
-        hint="Optional extra Q(...) clause narrowing the postings (date is injected).",
+
+    # Which postings the line sums, relative to the company's FISCAL year (not 1 January):
+    # the report's own period, or — on a balance sheet, where equity splits profit into
+    # this year's and earlier years' — just the current fiscal year to the report date, or
+    # everything before it. Only Group and Accounts lines read it.
+    period = Selection(
+        choices=LINE_PERIODS,
+        default="Report Period",
+        description="Period",
+        hint="Report Period: the dates the report is run for. Current Fiscal Year: from the "
+        "start of the fiscal year containing the report date. Earlier Fiscal Years: "
+        "everything before that start (e.g. retained earnings).",
     )
 
     show_total = Boolean(default=False, description="Show Total")
     is_system = Boolean(default=False, description="Standard Line")
+
+    async def create(cls, records):
+        result = await super().create(records)
+        from fullfinity.engine.reference_surfaces import check_references_on_save
+        await check_references_on_save(result)
+        return result
+
+    async def update(cls, records, **vals):
+        result = await super().update(records, **vals)
+        from fullfinity.engine.reference_surfaces import check_references_on_save
+        await check_references_on_save(records, only_fields=set(vals))
+        return result
 
     @Model.validate("engine", "formula")
     async def _validate_formula(self):

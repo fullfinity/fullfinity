@@ -14,14 +14,77 @@
         type: tab
         name: hr_attendance
         title: Attendances
+        anchor: attendances
         properties:
           icon: Clock
           groups: [hr_manager]
         content:
         - type: settingsPanel
+          anchor: hr_attendance_punctuality
+          properties:
+            title: Punctuality
+          content:
+          - type: settingsRow
+            properties:
+              label: Grace Period
+              description: >-
+                Minutes of leeway before a check-in is flagged Late or a check-out an Early
+                Leave, measured against the employee's expected start/end for the day — their
+                work schedule, or their rostered shift when Employee Scheduling is installed.
+            content:
+            - type: field
+              name: hr_attendance_grace_minutes
+        - type: settingsPanel
+          anchor: hr_attendance_terminal
+          properties:
+            title: Attendance Terminal
+          content:
+          - type: settingsRow
+            properties:
+              label: Attendance Terminal
+              description: >-
+                Run a self-service terminal on a shared device (a wall tablet) where
+                employees clock in and out. No login — the generated link is the device's key.
+            content:
+            - type: field
+              name: hr_attendance_terminal_enabled
+          - type: settingsRow
+            properties:
+              label: Identification
+              description: >-
+                How an employee identifies themselves at the terminal. PIN = type a personal
+                code; Badge / RFID = scan a badge; Name Only = tap your name (no secret).
+              visible: Q(hr_attendance_terminal_enabled=True)
+            content:
+            - type: field
+              name: hr_attendance_terminal_mode
+          - type: settingsRow
+            properties:
+              label: Require Photo
+              description: >-
+                Capture a webcam photo on every punch and attach it to the record — the
+                standard deterrent against buddy punching. Off for camera-less terminals.
+              visible: Q(hr_attendance_terminal_enabled=True)
+            content:
+            - type: field
+              name: hr_attendance_terminal_require_photo
+        - type: settingsPanel
+          anchor: hr_attendance_setup
           properties:
             title: Setup
           content:
+          - type: settingsLink
+            properties:
+              label: Pair Terminal Device
+              description: Show a QR code and link to open the terminal on a tablet or shared device
+              action: hr_attendance_terminal_pairing_action
+              visible: Q(hr_attendance_terminal_enabled=True)
+          - type: settingsLink
+            properties:
+              label: Paired Devices
+              description: The tablets paired to this terminal. Remove one to revoke a lost or unrecognized device.
+              action: hr_attendance_terminal_device_action
+              visible: Q(hr_attendance_terminal_enabled=True)
           - type: settingsLink
             properties:
               label: Overtime Categories

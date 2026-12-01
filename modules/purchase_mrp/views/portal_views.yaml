@@ -1,0 +1,150 @@
+# Subcontractor portal views — what an outside assembler sees of the work we gave them.
+
+- data_type: UiView
+  name: subcontract_order_portal_list
+  identifier: subcontract_order_portal_list
+  type: PortalList
+  model: ManufacturingOrder
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+        label: Reference
+        fw: 600
+    - type: field
+      name: product
+      properties:
+        widget: Text
+        label: Product
+    - type: field
+      name: quantity
+      properties:
+        widget: Number
+        label: To Build
+    - type: field
+      name: scheduled_start
+      properties:
+        widget: Date
+        label: Start By
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        label: Status
+        colors:
+          Draft: gray
+          Confirmed: blue
+          In Progress: orange
+          Done: teal
+          Cancelled: red
+
+- data_type: UiView
+  name: subcontract_order_line_portal_list
+  identifier: subcontract_order_line_portal_list
+  type: PortalList
+  model: ManufacturingOrderLine
+  arch:
+  - content:
+    - type: field
+      name: product_variant
+      properties:
+        widget: Text
+        label: Component
+    - type: field
+      name: quantity
+      properties:
+        widget: Number
+        label: Quantity
+    # No separate Unit column: the quantity carries the line's own unit (the model's
+    # `suffix_field`), so a Unit column beside it printed the unit twice.
+
+- data_type: UiView
+  name: subcontract_order_portal_detail
+  identifier: subcontract_order_portal_detail
+  type: PortalDetail
+  model: ManufacturingOrder
+  arch:
+  - type: field
+    name: quantity
+    properties:
+      display_mode: info_panel
+      label: To Build
+  - type: field
+    name: scheduled_start
+    properties:
+      display_mode: info_panel
+      label: Start By
+      widget: Date
+
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: Text
+          size: xl
+          fw: 700
+          nolabel: true
+    - type: column
+      span: 4
+      properties:
+        style: "text-align: right;"
+      content:
+      - type: field
+        name: state
+        properties:
+          widget: Badge
+          nolabel: true
+          colors:
+            Draft: gray
+            Confirmed: blue
+            In Progress: orange
+            Done: teal
+            Cancelled: red
+
+  - type: card
+    title: What To Build
+    icon: bi-box-seam
+    content:
+    - type: row
+      content:
+      - type: column
+        span: 6
+        content:
+        - type: field
+          name: product
+          properties:
+            widget: Text
+            label: Product
+      - type: column
+        span: 3
+        content:
+        - type: field
+          name: quantity
+          properties:
+            widget: Number
+            label: Quantity
+      - type: column
+        span: 3
+        content:
+        - type: field
+          name: origin
+          properties:
+            widget: Text
+            label: Our Reference
+
+  # The parts we ship out for this build. Read-only on purpose: how many were
+  # actually built has ONE answer — what we receive back on the purchase order —
+  # and a second figure typed here could only ever disagree with it.
+  - type: field
+    name: lines
+    properties:
+      widget: List
+      view: subcontract_order_line_portal_list
+      title: Components Supplied
+      icon: bi-list-ul

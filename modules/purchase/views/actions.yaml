@@ -2,22 +2,39 @@
   name: Purchase Setup
   identifier: configuration_purchase_setup_action
   model: Configuration
-  default_view: configuration_form_view
   modes: Form
   action_ctx:
     default_tab: purchase
   views:
-  - - R
+  - - set
     - - configuration_form_view
+- depends: purchase_overview_views
+  data_type: WindowAction
+  name: Overview
+  identifier: purchase_overview_action
+  model: PurchaseOverview
+  help_icon: LayoutDashboard
+  help_message: >-
+    Your purchasing operation at a glance. Track the RFQ and order pipeline, spend and
+    the orders awaiting billing — and jump straight into a new request for quotation.
+  modes: Form
+  action_ctx:
+    editable: false
+    pagination: false
+  views:
+  - - set
+    - - purchase_overview_form_view
 - depends: purchase_order_views
   data_type: WindowAction
   name: Requests for Quotation
   identifier: purchase_rfq_action
   model: PurchaseOrder
-  default_view: purchase_rfq_list_view
+  help_icon: FileText
+  help_message: >-
+    Ask your vendors for pricing. Create a request for quotation, add the products
+    you need, then send it out — once a vendor confirms, turn it into a purchase order.
   modes: List, Form, Kanban
   action_ctx:
-    form_identifier: purchase_order_form_view
     stats:
     - type: stat
       name: total
@@ -50,7 +67,7 @@
         date_field: expected_date
         filter: Q(state__in=['RFQ','Sent'])
   views:
-  - - R
+  - - set
     - - purchase_rfq_list_view
       - purchase_order_form_view
       - purchase_order_kanban_view
@@ -60,11 +77,13 @@
   name: Purchase Orders
   identifier: purchase_order_action
   model: PurchaseOrder
-  default_view: purchase_order_list_view
+  help_icon: ShoppingCart
+  help_message: >-
+    Track what you've ordered from your vendors. Follow each order through receiving
+    the goods and creating the bill until it's fully received and paid.
   modes: List, Form, Kanban
   global_filter: Q(state__in=['Purchase Order','Done'])
   action_ctx:
-    form_identifier: purchase_order_form_view
     stats:
     - type: stat
       name: total
@@ -99,7 +118,7 @@
         date_field: date
         filter: Q(state__in=['Purchase Order','Done'])
   views:
-  - - R
+  - - set
     - - purchase_order_list_view
       - purchase_order_form_view
       - purchase_order_kanban_view
@@ -109,55 +128,79 @@
   name: Purchase Analysis
   identifier: purchase_reports_action
   model: PurchaseOrderLine
-  default_view: purchase_reports_pivot_view
+  help_icon: BarChart3
+  help_message: >-
+    See where your money goes. Slice your purchasing by vendor, product or period to
+    spot your biggest costs and best-value suppliers.
   modes: Pivot, Chart
   action_ctx:
-    default_groups:
-    - purchase_reports_product
-    default_filters:
-    - purchase_reports_confirmed
+    view:
+      groups:
+      - purchase_reports_product
+      filters:
+      - purchase_reports_confirmed
   views:
-  - - R
+  - - set
     - - purchase_reports_pivot_view
       - purchase_reports_chart_view
   search_view: purchase_reports_search_view
   global_filter: (Q(display_type__eq='Product'))
-- depends: purchase_return_views
+- depends: [purchase_return_views, search_views]
   data_type: WindowAction
   name: Returns
   identifier: purchase_return_action
+  search_view: purchase_return_search_view
   model: PurchaseReturn
-  default_view: purchase_return_list_view
+  help_icon: Undo2
+  help_message: >-
+    Send goods back to a vendor. Create a return for the items you're returning and
+    confirm it to ship them out and raise the matching debit note.
   modes: List, Form
-  action_ctx:
-    form_identifier: purchase_return_form_view
   views:
-  - - R
+  - - set
     - - purchase_return_list_view
       - purchase_return_form_view
-- depends: purchase_requisition_views
+- depends: [purchase_requisition_views, search_views]
   data_type: WindowAction
   name: Requisitions
   identifier: purchase_requisition_action
+  search_view: purchase_requisition_search_view
   model: PurchaseRequisition
-  default_view: purchase_requisition_list_view
+  help_icon: ClipboardList
+  help_message: >-
+    Gather internal purchase requests in one place. List what your team needs, then
+    turn an approved requisition into a purchase order.
   modes: List, Form
-  action_ctx:
-    form_identifier: purchase_requisition_form_view
   views:
-  - - R
+  - - set
     - - purchase_requisition_list_view
       - purchase_requisition_form_view
-- depends: purchase_agreement_views
+- depends: [purchase_agreement_views, search_views]
   data_type: WindowAction
   name: Agreements
   identifier: purchase_agreement_action
+  search_view: purchase_agreement_search_view
   model: PurchaseAgreement
-  default_view: purchase_agreement_list_view
+  help_icon: Handshake
+  help_message: >-
+    Set up long-term deals with your vendors. Agree prices and terms up front, then
+    draw purchase orders against the agreement whenever you need to restock.
   modes: List, Form
-  action_ctx:
-    form_identifier: purchase_agreement_form_view
   views:
-  - - R
+  - - set
     - - purchase_agreement_list_view
       - purchase_agreement_form_view
+- depends: [product_vendor_views, search_views]
+  data_type: WindowAction
+  name: Vendor Pricelists
+  identifier: product_vendor_action
+  search_view: product_vendor_search_view
+  model: ProductVendor
+  help_icon: Tags
+  help_message: >-
+    What each vendor charges for each product, and how soon they deliver. Purchase
+    orders, replenishment and requisitions price from here and pick the vendor from it.
+  modes: List
+  views:
+  - - set
+    - - product_vendor_list_view

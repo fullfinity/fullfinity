@@ -1,35 +1,280 @@
-# Australian BAS — GST section, owned by the l10n_au fiscal localization.
-# NOTE: the official BAS label G1 is GST-INCLUSIVE; this reference reports the
-# GST-exclusive sales/purchase totals (the figures the tax-line data carries) and
-# labels them as such. 1A / 1B / net are exact.
+# Australia's Business Activity Statement, GST section — owned by the l10n_au fiscal localization.
+# The ATO's "Completing your BAS for GST": the labels lodged under full reporting are G1, G2,
+# G3, G10, G11, 1A and 1B (Simpler BAS: G1, 1A and 1B only); G4-G9 and G12-G20 are the
+# calculation worksheet, kept in the records. G1, G10 and G11 INCLUDE GST; every label is in
+# whole dollars, cents dropped. 1A and 1B are the GST in the books (the accounts method), so a
+# supply not taxed at one-eleventh (margin scheme, luxury cars) is right; G9 and G20 are the
+# worksheet's one-eleventh. Worksheet-only helper lines (TS, CN, CF, NN, NF, IN, ITX, 1BC,
+# 1BN) hold the amounts the labels are built from. 7A is deferred GST on imports.
 - data_type: TaxReportBox
-  identifier: au_box_g1
+  identifier: au_box_ts
+  is_system: true
   localization: l10n_au
-  code: G1
-  name: Total sales (excluding GST)
-  sequence: 10
+  code: "TS"
+  name: "Worksheet: taxable sales, excluding GST"
+  sequence: 5
 - data_type: TaxReportBox
   identifier: au_box_1a
+  is_system: true
   localization: l10n_au
-  code: 1A
-  name: GST on sales
+  code: "1A"
+  name: "GST on sales"
+  sequence: 6
+  whole_units: true
+- data_type: TaxReportBox
+  identifier: au_box_g2
+  is_system: true
+  localization: l10n_au
+  code: "G2"
+  name: "Export sales"
+  sequence: 7
+  whole_units: true
+- data_type: TaxReportBox
+  identifier: au_box_g3
+  is_system: true
+  localization: l10n_au
+  code: "G3"
+  name: "Other GST-free sales"
+  sequence: 8
+  whole_units: true
+- data_type: TaxReportBox
+  identifier: au_box_g4
+  is_system: true
+  localization: l10n_au
+  code: "G4"
+  name: "Input taxed sales (worksheet only, not lodged)"
+  sequence: 9
+  whole_units: true
+- data_type: TaxReportBox
+  identifier: au_box_g1
+  is_system: true
+  localization: l10n_au
+  code: "G1"
+  name: "Total sales (including any GST)"
+  sequence: 10
+  whole_units: true
+  formula: "BTS + B1A + BG2 + BG3 + BG4"
+- data_type: TaxReportBox
+  identifier: au_box_g5
+  is_system: true
+  localization: l10n_au
+  code: "G5"
+  name: "G2 + G3 + G4"
+  sequence: 11
+  whole_units: true
+  formula: "BG2 + BG3 + BG4"
+- data_type: TaxReportBox
+  identifier: au_box_g6
+  is_system: true
+  localization: l10n_au
+  code: "G6"
+  name: "Total sales subject to GST (G1 minus G5)"
+  sequence: 12
+  whole_units: true
+  formula: "BG1 - BG5"
+- data_type: TaxReportBox
+  identifier: au_box_g7
+  is_system: true
+  localization: l10n_au
+  code: "G7"
+  name: "Adjustments (increasing)"
+  sequence: 13
+  whole_units: true
+- data_type: TaxReportBox
+  identifier: au_box_g8
+  is_system: true
+  localization: l10n_au
+  code: "G8"
+  name: "Total sales subject to GST after adjustments (G6 + G7)"
+  sequence: 14
+  whole_units: true
+  formula: "BG6 + BG7"
+- data_type: TaxReportBox
+  identifier: au_box_g9
+  is_system: true
+  localization: l10n_au
+  code: "G9"
+  name: "GST on sales (G8 divided by 11)"
+  sequence: 15
+  whole_units: true
+  formula: "BG8 / 11"
+- data_type: TaxReportBox
+  identifier: au_box_cn
+  is_system: true
+  localization: l10n_au
+  code: "CN"
+  name: "Worksheet: capital purchases with GST, excluding GST"
   sequence: 20
 - data_type: TaxReportBox
-  identifier: au_box_g11
+  identifier: au_box_cf
+  is_system: true
   localization: l10n_au
-  code: G11
-  name: Total purchases (excluding GST)
-  sequence: 30
+  code: "CF"
+  name: "Worksheet: capital purchases without GST in the price"
+  sequence: 21
+- data_type: TaxReportBox
+  identifier: au_box_nn
+  is_system: true
+  localization: l10n_au
+  code: "NN"
+  name: "Worksheet: non-capital purchases with GST, excluding GST"
+  sequence: 22
+- data_type: TaxReportBox
+  identifier: au_box_nf
+  is_system: true
+  localization: l10n_au
+  code: "NF"
+  name: "Worksheet: non-capital purchases without GST in the price"
+  sequence: 23
+- data_type: TaxReportBox
+  identifier: au_box_in
+  is_system: true
+  localization: l10n_au
+  code: "IN"
+  name: "Worksheet: purchases for making input taxed sales, excluding GST"
+  sequence: 24
+- data_type: TaxReportBox
+  identifier: au_box_itx
+  is_system: true
+  localization: l10n_au
+  code: "ITX"
+  name: "Worksheet: GST in purchases for making input taxed sales (not claimable)"
+  sequence: 25
 - data_type: TaxReportBox
   identifier: au_box_1b
+  is_system: true
   localization: l10n_au
-  code: 1B
-  name: GST on purchases
+  code: "1B"
+  name: "GST on purchases"
+  sequence: 30
+  whole_units: true
+- data_type: TaxReportBox
+  identifier: au_box_1bc
+  is_system: true
+  localization: l10n_au
+  code: "1BC"
+  name: "Worksheet: GST on capital purchases"
+  sequence: 31
+  parent: au_box_1b
+- data_type: TaxReportBox
+  identifier: au_box_1bn
+  is_system: true
+  localization: l10n_au
+  code: "1BN"
+  name: "Worksheet: GST on non-capital purchases"
+  sequence: 32
+  parent: au_box_1b
+- data_type: TaxReportBox
+  identifier: au_box_g10
+  is_system: true
+  localization: l10n_au
+  code: "G10"
+  name: "Capital purchases (including any GST)"
   sequence: 40
+  whole_units: true
+  formula: "BCN + BCF + B1BC"
+- data_type: TaxReportBox
+  identifier: au_box_g11
+  is_system: true
+  localization: l10n_au
+  code: "G11"
+  name: "Non-capital purchases (including any GST)"
+  sequence: 41
+  whole_units: true
+  formula: "BNN + BIN + BNF + B1BN + BITX"
+- data_type: TaxReportBox
+  identifier: au_box_g12
+  is_system: true
+  localization: l10n_au
+  code: "G12"
+  name: "G10 + G11"
+  sequence: 42
+  whole_units: true
+  formula: "BG10 + BG11"
+- data_type: TaxReportBox
+  identifier: au_box_g13
+  is_system: true
+  localization: l10n_au
+  code: "G13"
+  name: "Purchases for making input taxed sales"
+  sequence: 43
+  whole_units: true
+  formula: "BIN + BITX"
+- data_type: TaxReportBox
+  identifier: au_box_g14
+  is_system: true
+  localization: l10n_au
+  code: "G14"
+  name: "Purchases without GST in the price"
+  sequence: 44
+  whole_units: true
+  formula: "BCF + BNF"
+- data_type: TaxReportBox
+  identifier: au_box_g15
+  is_system: true
+  localization: l10n_au
+  code: "G15"
+  name: "Estimated purchases for private use or not income tax deductible"
+  sequence: 45
+  whole_units: true
+- data_type: TaxReportBox
+  identifier: au_box_g16
+  is_system: true
+  localization: l10n_au
+  code: "G16"
+  name: "G13 + G14 + G15"
+  sequence: 46
+  whole_units: true
+  formula: "BG13 + BG14 + BG15"
+- data_type: TaxReportBox
+  identifier: au_box_g17
+  is_system: true
+  localization: l10n_au
+  code: "G17"
+  name: "Total purchases subject to GST (G12 minus G16)"
+  sequence: 47
+  whole_units: true
+  formula: "BG12 - BG16"
+- data_type: TaxReportBox
+  identifier: au_box_g18
+  is_system: true
+  localization: l10n_au
+  code: "G18"
+  name: "Adjustments (decreasing)"
+  sequence: 48
+  whole_units: true
+- data_type: TaxReportBox
+  identifier: au_box_g19
+  is_system: true
+  localization: l10n_au
+  code: "G19"
+  name: "Total purchases subject to GST after adjustments (G17 + G18)"
+  sequence: 49
+  whole_units: true
+  formula: "BG17 + BG18"
+- data_type: TaxReportBox
+  identifier: au_box_g20
+  is_system: true
+  localization: l10n_au
+  code: "G20"
+  name: "GST on purchases (G19 divided by 11)"
+  sequence: 50
+  whole_units: true
+  formula: "BG19 / 11"
+- data_type: TaxReportBox
+  identifier: au_box_7a
+  is_system: true
+  localization: l10n_au
+  code: "7A"
+  name: "Deferred GST on imports"
+  sequence: 60
+  whole_units: true
 - data_type: TaxReportBox
   identifier: au_box_9
+  is_system: true
   localization: l10n_au
   code: "9"
-  name: Net amount (payable to / refund from ATO)
-  sequence: 50
-  formula: "B1A - B1B"
+  name: "Net amount: 1A + 7A minus 1B (payable, or refundable if negative)"
+  sequence: 90
+  whole_units: true
+  formula: "B1A + B7A - B1B"

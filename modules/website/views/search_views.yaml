@@ -1,0 +1,69 @@
+- data_type: UiView
+  name: website_redirect_search_view
+  identifier: website_redirect_search_view
+  type: Search
+  model: WebsiteRedirect
+  # Redirect tables grow long and are audited by kind — a permanent 301 and a temporary
+  # 302 mean different things to search engines.
+  arch:
+  - type: filter
+    identifier: redirect_permanent
+    description: Permanent (301)
+    filter: (Q(redirect_type='301'))
+  - type: filter
+    identifier: redirect_temporary
+    description: Temporary (302)
+    filter: (Q(redirect_type='302'))
+  - type: group
+    identifier: group_redirect_type
+    name: redirect_type
+    description: Redirect Type
+  - type: group
+    identifier: group_redirect_website
+    name: website
+    description: Website
+
+- data_type: UiView
+  name: website_search_view
+  identifier: website_search_view
+  type: Search
+  model: Website
+  arch:
+  - type: filter
+    identifier: website_is_default
+    description: Default
+    filter: (Q(is_default=True))
+  - type: group
+    identifier: group_website_theme
+    name: theme
+    description: Active Theme
+  - type: group
+    identifier: group_website_homepage
+    name: homepage
+    description: Homepage
+  - type: group
+    identifier: group_website_default_menu
+    name: default_menu
+    description: Main Navigation Menu
+- data_type: UiView
+  name: web_page_search_view
+  identifier: web_page_search_view
+  type: Search
+  model: WebPage
+  arch:
+  - type: filter
+    identifier: web_page_is_system
+    description: System
+    filter: (Q(is_system=True))
+  - type: filter
+    identifier: web_page_seo_noindex
+    description: No Index
+    filter: (Q(seo_noindex=True))
+  - type: group
+    identifier: group_web_page_website
+    name: website
+    description: Website
+  - type: group
+    identifier: group_web_page_publish_date
+    name: publish_date
+    description: Date when page was published

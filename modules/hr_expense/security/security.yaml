@@ -67,7 +67,7 @@
   identifier: hr_expense_report_own_rule
   name: 'Expense Report: own and direct reports'
   model: ExpenseReport
-  groups: [hr_user]
+  groups: [[set, [hr_user]]]
   rule: Q(employee__user__id__eq=uid) | Q(employee__manager__user__id__eq=uid)
   read_perm: true
   write_perm: true
@@ -76,7 +76,7 @@
   identifier: hr_expense_report_all_rule
   name: 'Expense Report: HR sees all'
   model: ExpenseReport
-  groups: [hr_assistant]
+  groups: [[set, [hr_assistant]]]
   rule: Q(id__gte=0)
   read_perm: true
   write_perm: true
@@ -85,7 +85,7 @@
   identifier: hr_expense_own_rule
   name: 'Expense: own and direct reports'
   model: Expense
-  groups: [hr_user]
+  groups: [[set, [hr_user]]]
   rule: Q(report__employee__user__id__eq=uid) | Q(report__employee__manager__user__id__eq=uid)
   read_perm: true
   write_perm: true
@@ -95,9 +95,29 @@
   identifier: hr_expense_all_rule
   name: 'Expense: HR sees all'
   model: Expense
-  groups: [hr_assistant]
+  groups: [[set, [hr_assistant]]]
   rule: Q(id__gte=0)
   read_perm: true
   write_perm: true
   create_perm: true
   delete_perm: true
+# --- The accounting team books every report, not just their own ---
+# Posting, reimbursing and cancelling are the Invoicing Bookkeeper's job (ExpenseReport
+# enforces it in the methods). Accountants are employees too (Employee gives the model
+# access), but the own-and-reports rule above would show them only their own claims — so
+# the role that books the reports sees them all.
+- data_type: RecordRule
+  identifier: hr_expense_report_accounting_rule
+  name: 'Expense Report: accounting sees all'
+  model: ExpenseReport
+  groups: [[set, [invoicing_bookkeeper]]]
+  rule: Q(id__gte=0)
+  read_perm: true
+  write_perm: true
+- data_type: RecordRule
+  identifier: hr_expense_accounting_rule
+  name: 'Expense: accounting sees all'
+  model: Expense
+  groups: [[set, [invoicing_bookkeeper]]]
+  rule: Q(id__gte=0)
+  read_perm: true

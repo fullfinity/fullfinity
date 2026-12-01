@@ -11,12 +11,12 @@
         <div class="text-center mb-5 pb-3" data-animate>
             {% if settings.heading %}
             <h2 class="display-5 fw-bold mb-3" style="letter-spacing: -0.02em; background: linear-gradient(135deg, {{ heading_color }} 0%, {{ primary }} 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;">
-                {{ settings.heading }}
+                {{ t(settings.heading) }}
             </h2>
             {% endif %}
             {% if settings.subheading %}
             <p class="lead mx-auto mb-0" style="max-width: 600px; color: {{ text_color }}; line-height: 1.7;">
-                {{ settings.subheading }}
+                {{ t(settings.subheading) }}
             </p>
             {% endif %}
         </div>
@@ -27,15 +27,15 @@
             <div class="position-relative cursor-pointer video-trigger"
                  data-bs-toggle="modal"
                  data-bs-target="#videoModal-{{ section_id }}"
-                 style="border-radius: 20px; overflow: hidden; box-shadow: 0 25px 50px rgba(0, 0, 0, 0.15); transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);">
+                 style="border-radius: var(--theme-radius-3xl); overflow: hidden; box-shadow: var(--theme-shadow-lg); transition: all var(--theme-transition-smooth);">
 
                 {# Thumbnail #}
                 <div style="aspect-ratio: 16/9;">
                     {% if settings.thumbnail %}
                     <img src="{{ settings.thumbnail }}"
-                         alt="{{ settings.thumbnail_alt or 'Video thumbnail' }}"
+                         alt="{{ t(settings.thumbnail_alt or 'Video thumbnail') }}"
                          class="w-100 h-100"
-                         style="object-fit: cover; transition: transform 0.5s cubic-bezier(0.4, 0, 0.2, 1);">
+                         style="object-fit: cover; transition: transform var(--theme-transition-smooth);">
                     {% else %}
                     <div class="w-100 h-100" style="background: linear-gradient(135deg, {{ primary }}, {{ secondary }});"></div>
                     {% endif %}
@@ -47,7 +47,7 @@
 
                     {# Play Button - Business theme styled #}
                     <div class="play-button d-flex align-items-center justify-content-center text-white"
-                         style="width: {{ settings.play_button_size or '80' }}px; height: {{ settings.play_button_size or '80' }}px; background: linear-gradient(135deg, {{ primary }}, {{ secondary }}); border-radius: 50%; box-shadow: 0 8px 30px color-mix(in srgb, {{ primary }} 50%, transparent); transition: all 0.3s ease;">
+                         style="width: {{ settings.play_button_size or '80' }}px; height: {{ settings.play_button_size or '80' }}px; background: {{ settings.play_button_color or 'linear-gradient(135deg, ' ~ primary ~ ', ' ~ secondary ~ ')' }}; border-radius: 50%; box-shadow: var(--theme-shadow-colored); transition: all var(--theme-transition-slow);">
                         <svg xmlns="http://www.w3.org/2000/svg" width="{{ ((settings.play_button_size or 80) * 0.4) | int }}" height="{{ ((settings.play_button_size or 80) * 0.4) | int }}" fill="currentColor" viewBox="0 0 16 16" style="margin-left: 4px;">
                             <path d="m11.596 8.697-6.363 3.692c-.54.313-1.233-.066-1.233-.697V4.308c0-.63.692-1.01 1.233-.696l6.363 3.692a.802.802 0 0 1 0 1.393z"/>
                         </svg>
@@ -56,7 +56,7 @@
             </div>
 
             {% if settings.caption %}
-            <p class="text-center mt-4" style="color: {{ text_color }}; font-size: 0.9375rem;">{{ settings.caption }}</p>
+            <p class="text-center mt-4" style="color: {{ text_color }}; font-size: 0.9375rem;">{{ t(settings.caption) }}</p>
             {% endif %}
         </div>
     </div>
@@ -64,37 +64,14 @@
     <!-- Video Modal - Business theme styled -->
     <div class="modal fade" id="videoModal-{{ section_id }}" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered modal-xl">
-            <div class="modal-content border-0" style="background: rgba(0,0,0,0.95); border-radius: 20px; overflow: hidden;">
+            <div class="modal-content border-0" style="background:rgba(0,0,0,0.95); border-radius: var(--theme-radius-3xl); overflow: hidden;">
                 <div class="modal-header border-0 p-3">
-                    <button type="button" class="btn-close p-2" data-bs-dismiss="modal" aria-label="Close" style="background-color: white; border-radius: 10px; opacity: 1; box-shadow: 0 4px 15px rgba(0,0,0,0.3);"></button>
+                    <button type="button" class="btn-close p-2" data-bs-dismiss="modal" aria-label="Close" style="background-color:white; border-radius: var(--theme-radius-xl); opacity: 1; box-shadow: var(--theme-shadow);"></button>
                 </div>
                 <div class="modal-body p-0 pb-3 px-3">
-                    <div class="ratio ratio-16x9" style="border-radius: 16px; overflow: hidden;">
-                        {% if settings.video_type == 'youtube' %}
-                        <iframe
-                            class="video-iframe"
-                            data-src="https://www.youtube.com/embed/{{ settings.video_id }}?autoplay=1"
-                            title="{{ settings.heading or 'Video' }}"
-                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                            allowfullscreen>
-                        </iframe>
-                        {% elif settings.video_type == 'vimeo' %}
-                        <iframe
-                            class="video-iframe"
-                            data-src="https://player.vimeo.com/video/{{ settings.video_id }}?autoplay=1"
-                            title="{{ settings.heading or 'Video' }}"
-                            allow="autoplay; fullscreen; picture-in-picture"
-                            allowfullscreen>
-                        </iframe>
-                        {% else %}
-                        <video
-                            class="video-element"
-                            controls
-                            playsinline>
-                            <source src="{{ settings.video_url }}" type="video/mp4">
-                            Your browser does not support the video tag.
-                        </video>
-                        {% endif %}
+                    <div class="ratio ratio-16x9" style="border-radius: var(--theme-radius-2xl); overflow: hidden;">
+                        {{ video_player(settings, src_attr='data-src', force_autoplay=true,
+                iframe_class='video-iframe', video_class='video-element') }}
                     </div>
                 </div>
             </div>
@@ -105,13 +82,13 @@
 <style>
 .section-video-modal .video-trigger:hover {
     transform: translateY(-4px);
-    box-shadow: 0 30px 60px rgba(0, 0, 0, 0.2);
+    box-shadow: var(--theme-shadow-lg);
 }
 .section-video-modal .video-trigger:hover img {
     transform: scale(1.02);
 }
 .section-video-modal .video-trigger:hover .play-button {
     transform: scale(1.1);
-    box-shadow: 0 12px 40px color-mix(in srgb, {{ primary }} 60%, transparent);
+    box-shadow: var(--theme-shadow-colored)}} 60%, transparent);
 }
 </style>

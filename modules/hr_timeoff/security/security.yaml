@@ -1,0 +1,162 @@
+# Policy/config (TimeOffType, AccrualPlan, AccrualLevel) → HR Manager only;
+# everyone reads it to file requests. TimeOffLedger (allocations) is HR Assistant
+# operate. TimeOffRequest is filed by employees (rwc); Manager governs (delete).
+
+# --- TimeOffType (config) ---
+- data_type: ModelAccess
+  name: Time Off Type Access (Employee)
+  identifier: hr_timeoff_type_user_access
+  model: TimeOffType
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: hr_user
+- data_type: ModelAccess
+  name: Time Off Type Access (HR Manager)
+  identifier: hr_timeoff_type_manager_access
+  model: TimeOffType
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: hr_manager
+
+# --- AccrualPlan / AccrualLevel (config) ---
+- data_type: ModelAccess
+  name: Accrual Plan Access (Employee)
+  identifier: hr_accrual_plan_user_access
+  model: AccrualPlan
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: hr_user
+- data_type: ModelAccess
+  name: Accrual Plan Access (HR Manager)
+  identifier: hr_accrual_plan_manager_access
+  model: AccrualPlan
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: hr_manager
+- data_type: ModelAccess
+  name: Accrual Tier Access (Employee)
+  identifier: hr_accrual_level_user_access
+  model: AccrualLevel
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: hr_user
+- data_type: ModelAccess
+  name: Accrual Tier Access (HR Manager)
+  identifier: hr_accrual_level_manager_access
+  model: AccrualLevel
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: hr_manager
+
+# --- TimeOffLedger (allocations/adjustments = operate) ---
+- data_type: ModelAccess
+  name: Time Off Ledger Access (Employee)
+  identifier: hr_timeoff_ledger_user_access
+  model: TimeOffLedger
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: hr_user
+- data_type: ModelAccess
+  name: Time Off Ledger Access (HR Assistant)
+  identifier: hr_timeoff_ledger_assistant_access
+  model: TimeOffLedger
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: hr_assistant
+- data_type: ModelAccess
+  name: Time Off Ledger Access (HR Manager)
+  identifier: hr_timeoff_ledger_manager_access
+  model: TimeOffLedger
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: hr_manager
+
+# --- TimeOffRequest (employees file their own; Manager governs) ---
+- data_type: ModelAccess
+  name: Time Off Request Access (Employee)
+  identifier: hr_timeoff_request_user_access
+  model: TimeOffRequest
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: hr_user
+- data_type: ModelAccess
+  name: Time Off Request Access (HR Manager)
+  identifier: hr_timeoff_request_manager_access
+  model: TimeOffRequest
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: hr_manager
+
+# --- Record rules: employees see their own + their reports' time off; HR sees all ---
+# Read/write scope: an employee sees & edits their own and their direct reports'
+# requests. CREATE scope is broader (self + the whole org subtree) and can't be
+# expressed as a uid-only Q, so it's enforced in TimeOffRequest._assert_can_file — hence
+# no create_perm here (a create_perm rule would wrongly reject filing for an indirect
+# report). HR's all-rule below still covers HR creates.
+- data_type: RecordRule
+  identifier: hr_timeoff_request_own_rule
+  name: 'Time Off Request: own and direct reports'
+  model: TimeOffRequest
+  groups: [[set, [hr_user]]]
+  rule: Q(employee__user__id__eq=uid) | Q(employee__manager__user__id__eq=uid)
+  read_perm: true
+  write_perm: true
+- data_type: RecordRule
+  identifier: hr_timeoff_request_all_rule
+  name: 'Time Off Request: HR sees all'
+  model: TimeOffRequest
+  groups: [[set, [hr_assistant]]]
+  rule: Q(id__gte=0)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+- data_type: RecordRule
+  identifier: hr_timeoff_ledger_own_rule
+  name: 'Time Off Ledger: own and direct reports'
+  model: TimeOffLedger
+  groups: [[set, [hr_user]]]
+  rule: Q(employee__user__id__eq=uid) | Q(employee__manager__user__id__eq=uid)
+  read_perm: true
+- data_type: RecordRule
+  identifier: hr_timeoff_ledger_all_rule
+  name: 'Time Off Ledger: HR sees all'
+  model: TimeOffLedger
+  groups: [[set, [hr_assistant]]]
+  rule: Q(id__gte=0)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+
+# --- TimeOffBalance (computed, stores nothing): ui_balances scopes the rows itself —
+# own and direct reports, or everyone for HR (the ledger rules' own split).
+- data_type: ModelAccess
+  name: Time Off Balance Access (Employee)
+  identifier: hr_timeoff_balance_user_access
+  model: TimeOffBalance
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: hr_user

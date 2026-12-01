@@ -36,3 +36,58 @@
       name: owner
     - type: field
       name: origin
+
+# The lot trace tree — a read-only hierarchical List fed by a computed data_method.
+# `hierarchy: parent` indents the tree; `data_method: ui_trace` builds the rows from the
+# lot id + direction ("Backward" / "Forward") the opening button puts in the context.
+- data_type: UiView
+  name: lot_trace_list_view
+  identifier: lot_trace_list_view
+  type: List
+  model: LotTraceReport
+  arch:
+  - hierarchy: parent
+    data_method: ui_trace
+    content:
+    - type: field
+      name: name
+    - type: field
+      name: product
+    - type: field
+      name: kind
+      properties:
+        widget: Badge
+        colors:
+          Lot: gray
+          Serial: gray
+          Receipt: green
+          Delivery: blue
+          Dropship: cyan
+          Customer Return: yellow
+          Vendor Return: yellow
+          Scrap: red
+          Adjustment: orange
+          In Stock: teal
+          Manufactured: violet
+          Consumed: violet
+    - type: field
+      name: date
+    - type: field
+      name: contact
+    - type: field
+      name: quantity
+    - type: field
+      name: reference
+
+# Single-mode List action on the transient trace model; data_method is mirrored into
+# action_ctx so the shell drops the search bar + Browse panel for this computed board.
+- data_type: WindowAction
+  name: Lot Trace
+  identifier: lot_trace_action
+  model: LotTraceReport
+  modes: List
+  action_ctx:
+    data_method: ui_trace
+  views:
+  - - set
+    - - lot_trace_list_view

@@ -1,0 +1,193 @@
+# =============================================================================
+# The week Schedule grid is a client (React) view — see the ShiftScheduler client
+# action in actions.yaml. These List/Form/Search views back the edit modal the grid
+# opens on a card, the Open Shifts surface, and a plain searchable shift list.
+# =============================================================================
+# List
+# =============================================================================
+- data_type: UiView
+  name: work_shift_list_view
+  identifier: work_shift_list_view
+  type: List
+  model: WorkShift
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: name
+    - type: field
+      name: employee
+    - type: field
+      name: role
+    - type: field
+      name: department
+    - type: field
+      name: start_datetime
+    - type: field
+      name: end_datetime
+    - type: field
+      name: allocated_hours
+    - type: field
+      name: bid_count
+    - type: field
+      name: has_conflict
+      properties:
+        widget: Badge
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+
+# =============================================================================
+# Form
+# =============================================================================
+- depends:
+  - shift_bid_views
+  - shift_swap_views
+  data_type: UiView
+  name: work_shift_form_view
+  identifier: work_shift_form_view
+  type: Form
+  model: WorkShift
+  arch:
+  - type: actionButton
+    anchor: bid
+    properties:
+      label: Bid for this Shift
+      icon: Hand
+      method: action_bid
+      visible: Q(employee__isnull=True) & Q(state='Published')
+      primary: true
+      hint: Click on Bid for this Shift to put your name in for this open shift — the planner picks from the bids.
+  - type: actionButton
+    anchor: offer_swap
+    properties:
+      label: Offer for Swap
+      icon: ArrowLeftRight
+      method: action_offer_swap
+      visible: Q(employee__isnull=False) & Q(state='Published')
+      hint: Click on Offer for Swap to put your shift on the swap board for a colleague to take over.
+  - type: actionButton
+    anchor: repeat
+    properties:
+      label: Repeat Weekly
+      icon: Repeat
+      method: action_repeat
+      groups: [scheduling_manager_group]
+      hint: Click on Repeat Weekly to clone this shift forward every week up to the repeat horizon, as drafts.
+  - type: statusbar
+    name: state
+  - type: propertiesPanel
+    content:
+    - type: column
+      title: Assignment
+      anchor: assignment
+      content:
+      - type: field
+        name: employee
+      - type: field
+        name: role
+      - type: field
+        name: department
+    - type: column
+      title: Schedule
+      anchor: schedule
+      content:
+      - type: field
+        name: template
+        properties:
+          placeholder: Pick a shift to fill the times
+      - type: field
+        name: start_datetime
+        properties:
+          required: true
+      - type: field
+        name: end_datetime
+        properties:
+          required: true
+      - type: field
+        name: allocated_hours
+        properties:
+          readonly: true
+  - type: tabs
+    content:
+    - type: tab
+      title: Notes
+      anchor: notes
+      properties:
+        icon: StickyNote
+      content:
+      - type: field
+        name: notes
+    - type: tab
+      title: Bids
+      anchor: bids
+      properties:
+        icon: Gavel
+        groups: [scheduling_manager_group]
+      content:
+      - type: field
+        name: bids
+        properties:
+          view: shift_bid_list_view
+          ctx:
+            form_identifier: shift_bid_form_view
+    - type: tab
+      title: Swaps
+      anchor: swaps
+      properties:
+        icon: ArrowLeftRight
+        groups: [scheduling_manager_group]
+      content:
+      - type: field
+        name: swaps
+        properties:
+          view: shift_swap_list_view
+          ctx:
+            form_identifier: shift_swap_form_view
+
+# =============================================================================
+# Search — filters + Organize By
+# =============================================================================
+- data_type: UiView
+  name: work_shift_search_view
+  identifier: work_shift_search_view
+  type: Search
+  model: WorkShift
+  arch:
+  - type: filter
+    identifier: my_shifts
+    description: My Shifts
+    filter: (Q(employee__user__id=uid))
+  - type: filter
+    identifier: open_shifts
+    description: Open Shifts
+    filter: (Q(employee__isnull=True))
+  - type: filter
+    identifier: draft_shifts
+    description: Draft
+    filter: (Q(state='Draft'))
+  - type: filter
+    identifier: published_shifts
+    description: Published
+    filter: (Q(state='Published'))
+  - type: filter
+    identifier: conflict_shifts
+    description: Conflicts
+    filter: (Q(has_conflict=True))
+  - type: group
+    identifier: group_shift_department
+    name: department
+    description: Department
+  - type: group
+    identifier: group_shift_role
+    name: role
+    description: Role
+  - type: group
+    identifier: group_shift_employee
+    name: employee
+    description: Employee
+  - type: group
+    identifier: group_shift_state
+    name: state
+    description: Status

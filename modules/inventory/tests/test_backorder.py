@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """
 Tests for backorder creation from partial deliveries/receipts.
 
@@ -54,7 +55,7 @@ class TestBackorderCreation(TestCase):
             warehouse=self.warehouse,
             default_source_location=self.stock_location,
             default_dest_location=self.customer_location,
-            create_backorder=True,
+            backorder_policy="Ask",
             reservation_policy="Partial",
         )
 
@@ -67,7 +68,7 @@ class TestBackorderCreation(TestCase):
             warehouse=self.warehouse,
             default_source_location=self.stock_location,
             default_dest_location=self.customer_location,
-            create_backorder=False,
+            backorder_policy="Never",
             reservation_policy="Partial",
         )
 
@@ -80,12 +81,12 @@ class TestBackorderCreation(TestCase):
             warehouse=self.warehouse,
             default_source_location=self.supplier_location,
             default_dest_location=self.stock_location,
-            create_backorder=True,
+            backorder_policy="Ask",
         )
 
         self.product = await Product.create(
             name="BO Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="None",
         )
         self.variant = await ProductVariant.filter(product=self.product).first()
@@ -129,7 +130,7 @@ class TestBackorderCreation(TestCase):
         for line in lines:
             await line.update(done_qty=6)
 
-        await transfer.action_validate()
+        await transfer.with_ctx(create_backorder=True).action_validate()
 
         # Original should be Done
         transfer = await Transfer.filter(id=transfer.id).first()
@@ -150,7 +151,7 @@ class TestBackorderCreation(TestCase):
         for line in lines:
             await line.update(done_qty=6)
 
-        await transfer.action_validate()
+        await transfer.with_ctx(create_backorder=True).action_validate()
 
         backorder = await Transfer.filter(backorder_of=transfer.id).first()
         self.assertIsNotNone(backorder)
@@ -168,7 +169,7 @@ class TestBackorderCreation(TestCase):
         for line in lines:
             await line.update(done_qty=6)
 
-        await transfer.action_validate()
+        await transfer.with_ctx(create_backorder=True).action_validate()
 
         backorder = await Transfer.filter(backorder_of=transfer.id).first()
         self.assertIsNotNone(backorder)
@@ -186,7 +187,7 @@ class TestBackorderCreation(TestCase):
         for line in lines:
             await line.update(done_qty=6)
 
-        await transfer.action_validate()
+        await transfer.with_ctx(create_backorder=True).action_validate()
 
         backorder = await Transfer.filter(backorder_of=transfer.id).first()
         self.assertIsNotNone(backorder)
@@ -213,7 +214,7 @@ class TestBackorderCreation(TestCase):
         self.assertIsNone(backorder)
 
     async def test_no_backorder_when_disabled(self):
-        """TransferType.create_backorder=False → no backorder on partial."""
+        """TransferType.backorder_policy=Never → no backorder on partial."""
         Transfer = get_model("Transfer")
         TransferLine = get_model("TransferLine")
 
@@ -227,6 +228,139 @@ class TestBackorderCreation(TestCase):
 
         backorder = await Transfer.filter(backorder_of=transfer.id).first()
         self.assertIsNone(backorder)
+
+    async def test_partial_validate_prompts_backorder_wizard(self):
+        """Partial validate with no decision returns the backorder wizard action."""
+        Transfer = get_model("Transfer")
+        TransferLine = get_model("TransferLine")
+
+        transfer = await self._create_and_confirm_delivery(10)
+
+        lines = await TransferLine.filter(transfer=transfer).all()
+        for line in lines:
+            await line.update(done_qty=6)
+
+        result = await transfer.action_validate()
+
+        # A wizard action is returned instead of completing the transfer
+        self.assertIsInstance(result, dict)
+        self.assertEqual(result.get("type"), "wizard")
+        self.assertEqual(result.get("model"), "TransferBackorderWizard")
+
+        # Transfer is untouched — still awaiting the user's decision
+        transfer = await Transfer.filter(id=transfer.id).first()
+        self.assertNotEqual(transfer.state, "Done")
+        self.assertIsNone(await Transfer.filter(backorder_of=transfer.id).first())
+
+    async def test_no_backorder_choice_drops_remainder(self):
+        """Choosing No Backorder validates and drops the undelivered quantity."""
+        Transfer = get_model("Transfer")
+        TransferLine = get_model("TransferLine")
+
+        transfer = await self._create_and_confirm_delivery(10)
+
+        lines = await TransferLine.filter(transfer=transfer).all()
+        for line in lines:
+            await line.update(done_qty=6)
+
+        await transfer.with_ctx(create_backorder=False).action_validate()
+
+        transfer = await Transfer.filter(id=transfer.id).first()
+        self.assertEqual(transfer.state, "Done")
+        self.assertIsNone(await Transfer.filter(backorder_of=transfer.id).first())
+
+    async def test_no_backorder_releases_what_was_held_for_the_remainder(self):
+        """Dropping the balance drops its reservation too. A Done transfer used to keep the
+        undelivered units reserved forever — available stock read short with nothing open
+        that would ever move them."""
+        StockReservation = get_model("StockReservation")
+        TransferLine = get_model("TransferLine")
+
+        transfer = await self._create_and_confirm_delivery(10)
+        for line in await TransferLine.filter(transfer=transfer).all():
+            await line.update(done_qty=6)
+
+        await transfer.with_ctx(create_backorder=False).action_validate()
+
+        still_held = await StockReservation.filter(
+            origin_model="Transfer", origin_id=transfer.id,
+            state__in=["Reserved", "Partially Consumed"],
+        ).count()
+        self.assertEqual(still_held, 0)
+
+    async def test_backorder_wizard_create_action(self):
+        """TransferBackorderWizard.action_create_backorder creates the backorder."""
+        Transfer = get_model("Transfer")
+        TransferLine = get_model("TransferLine")
+        TransferBackorderWizard = get_model("TransferBackorderWizard")
+
+        transfer = await self._create_and_confirm_delivery(10)
+
+        lines = await TransferLine.filter(transfer=transfer).all()
+        for line in lines:
+            await line.update(done_qty=6)
+
+        wizard = await TransferBackorderWizard.new(
+            {"transfer": transfer.id}, ctx={"active_id": transfer.id}
+        )
+        await wizard.action_create_backorder()
+
+        transfer = await Transfer.filter(id=transfer.id).first()
+        self.assertEqual(transfer.state, "Done")
+        self.assertIsNotNone(await Transfer.filter(backorder_of=transfer.id).first())
+
+    async def test_backorder_wizard_lists_remainder_with_uom(self):
+        """The wizard's grid reports each outstanding plan with its product and unit."""
+        TransferLine = get_model("TransferLine")
+        TransferPlan = get_model("TransferPlan")
+        TransferBackorderWizard = get_model("TransferBackorderWizard")
+
+        transfer = await self._create_and_confirm_delivery(10)
+
+        lines = await TransferLine.filter(transfer=transfer).all()
+        for line in lines:
+            await line.update(done_qty=6)
+
+        defaults = await TransferBackorderWizard._default_get({"active_id": transfer.id})
+
+        rows = defaults.get("lines") or []
+        self.assertEqual(len(rows), 1)
+        row = rows[0]
+
+        plan = await TransferPlan.filter(transfer=transfer.id).first()
+        await plan.fetch_related("product_variant", "uom")
+        await row.fetch_related("product_variant", "uom")
+
+        self.assertEqual(row.product_variant.id, plan.product_variant.id)
+        # The unit travels with the quantity so the cell can round and label it —
+        # falling back to the product's stocking unit for a plan that carries none,
+        # which is the unit its own quantity is already measured in.
+        expected_uom = plan.uom or await plan.product_variant.stock_uom()
+        self.assertIsNotNone(expected_uom)
+        self.assertIsNotNone(row.uom)
+        self.assertEqual(row.uom.id, expected_uom.id)
+        self.assertAlmostEqual(row.quantity, 4)
+
+    async def test_backorder_wizard_no_action(self):
+        """TransferBackorderWizard.action_no_backorder drops the remainder."""
+        Transfer = get_model("Transfer")
+        TransferLine = get_model("TransferLine")
+        TransferBackorderWizard = get_model("TransferBackorderWizard")
+
+        transfer = await self._create_and_confirm_delivery(10)
+
+        lines = await TransferLine.filter(transfer=transfer).all()
+        for line in lines:
+            await line.update(done_qty=6)
+
+        wizard = await TransferBackorderWizard.new(
+            {"transfer": transfer.id}, ctx={"active_id": transfer.id}
+        )
+        await wizard.action_no_backorder()
+
+        transfer = await Transfer.filter(id=transfer.id).first()
+        self.assertEqual(transfer.state, "Done")
+        self.assertIsNone(await Transfer.filter(backorder_of=transfer.id).first())
 
 
 class TestBackorderChain(TestCase):
@@ -265,13 +399,13 @@ class TestBackorderChain(TestCase):
             warehouse=self.warehouse,
             default_source_location=self.stock_location,
             default_dest_location=self.customer_location,
-            create_backorder=True,
+            backorder_policy="Ask",
             reservation_policy="Partial",
         )
 
         self.product = await Product.create(
             name="BO Chain Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="None",
         )
         self.variant = await ProductVariant.filter(product=self.product).first()
@@ -307,7 +441,7 @@ class TestBackorderChain(TestCase):
         lines = await TransferLine.filter(transfer=transfer).all()
         for line in lines:
             await line.update(done_qty=4)
-        await transfer.action_validate()
+        await transfer.with_ctx(create_backorder=True).action_validate()
 
         # First backorder should exist with 6 remaining
         backorder1 = await Transfer.filter(backorder_of=transfer.id).first()
@@ -317,7 +451,7 @@ class TestBackorderChain(TestCase):
         bo_lines = await TransferLine.filter(transfer=backorder1).all()
         for line in bo_lines:
             await line.update(done_qty=3)
-        await backorder1.action_validate()
+        await backorder1.with_ctx(create_backorder=True).action_validate()
 
         # Second backorder should exist with 3 remaining
         backorder2 = await Transfer.filter(backorder_of=backorder1.id).first()
@@ -358,7 +492,7 @@ class TestBackorderChain(TestCase):
         lines = await TransferLine.filter(transfer=transfer).all()
         for line in lines:
             await line.update(done_qty=6)
-        await transfer.action_validate()
+        await transfer.with_ctx(create_backorder=True).action_validate()
 
         # Find and validate backorder (deliver remaining 4)
         backorder = await Transfer.filter(backorder_of=transfer.id).first()
@@ -416,12 +550,12 @@ class TestBackorderReceipt(TestCase):
             warehouse=self.warehouse,
             default_source_location=self.supplier_location,
             default_dest_location=self.stock_location,
-            create_backorder=True,
+            backorder_policy="Ask",
         )
 
         self.product = await Product.create(
             name="BO Receipt Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="None",
         )
         self.variant = await ProductVariant.filter(product=self.product).first()
@@ -448,7 +582,7 @@ class TestBackorderReceipt(TestCase):
         # Receive 7 of 10
         line = await TransferLine.filter(transfer=transfer).first()
         await line.update(done_qty=7)
-        await transfer.action_validate()
+        await transfer.with_ctx(create_backorder=True).action_validate()
 
         # Backorder should have plan for remaining 3
         backorder = await Transfer.filter(backorder_of=transfer.id).first()
@@ -481,7 +615,7 @@ class TestBackorderReceipt(TestCase):
         # Receive 7
         line = await TransferLine.filter(transfer=transfer).first()
         await line.update(done_qty=7)
-        await transfer.action_validate()
+        await transfer.with_ctx(create_backorder=True).action_validate()
 
         # Receive remaining 3 from backorder
         backorder = await Transfer.filter(backorder_of=transfer.id).first()

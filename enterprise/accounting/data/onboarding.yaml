@@ -1,0 +1,37 @@
+# Getting Started onboarding for Accounting — the full-ledger workflow layered on top of
+# Invoicing. Sequences start at 60 so these sit AFTER the invoicing steps in the shared
+# invoicing_menu checklist: bring the bank in, reconcile it, then chase what you're owed.
+- data_type: OnboardingStep
+  identifier: onboarding_accounting_import_statement
+  apply_once: true
+  title: Import a bank statement
+  description: Load your bank activity from a file so it's ready to match against your books.
+  icon: Upload
+  app: invoicing_menu
+  action: bank_statement_import_action
+  sequence: 60
+  check_model: BankStatement
+
+- data_type: OnboardingStep
+  identifier: onboarding_accounting_reconcile
+  apply_once: true
+  title: Reconcile your bank transactions
+  description: Match statement lines to payments and invoices so your cash ties out.
+  icon: Scale
+  app: invoicing_menu
+  action: bank_reconciliation_action
+  sequence: 70
+  check_model: BankStatementLine
+  check_filter: Q(status="Matched")
+
+- data_type: OnboardingStep
+  identifier: onboarding_accounting_followup
+  apply_once: true
+  title: Chase an overdue customer
+  description: Process a payment follow-up to send a reminder and stay on top of what you're owed.
+  icon: CalendarClock
+  app: invoicing_menu
+  action: followup_status_action
+  sequence: 80
+  check_model: FollowUpStatus
+  check_filter: Q(last_followup_date__isnull=False)

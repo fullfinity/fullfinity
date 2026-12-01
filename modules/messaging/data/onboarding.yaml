@@ -1,0 +1,36 @@
+# Getting Started onboarding for Messaging — the journey from an empty app to sending
+# SMS/WhatsApp: connect a provider, prepare a reusable template, then send your first message.
+- data_type: OnboardingStep
+  identifier: onboarding_messaging_connect_channel
+  apply_once: true
+  title: Connect a messaging channel
+  description: Enable an SMS or WhatsApp provider so you can send and receive messages.
+  icon: PlugZap
+  app: messaging_menu
+  action: integration_action
+  sequence: 10
+  check_model: Integration
+  check_filter: Q(provides__code="messaging") & Q(enabled=True)
+
+- data_type: OnboardingStep
+  identifier: onboarding_messaging_first_template
+  apply_once: true
+  title: Create a WhatsApp template
+  description: Draft a reusable, approvable message so you can reach people outside the 24-hour window.
+  icon: FileText
+  app: messaging_menu
+  action: whatsapp_template_action
+  sequence: 20
+  check_model: WhatsAppTemplate
+
+- data_type: OnboardingStep
+  identifier: onboarding_messaging_first_message
+  apply_once: true
+  title: Send your first message
+  description: Message a contact over SMS or WhatsApp and follow its delivery in the log.
+  icon: Send
+  app: messaging_menu
+  action: message_log_action
+  sequence: 30
+  check_model: Message
+  check_filter: Q(delivery_channel__in=["SMS", "WhatsApp"])

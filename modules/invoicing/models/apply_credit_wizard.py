@@ -1,7 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
-from fullfinity.engine.utils import round_float, is_zero
-from datetime import date
-import math
+from fullfinity.engine.template_compiler import format_monetary
+from fullfinity.engine.jinja_filters import ambient_number_locale
+from fullfinity.engine.utils import is_zero, round_float
 
 
 class ApplyCreditWizard(Model):
@@ -108,28 +109,13 @@ class ApplyCreditWizard(Model):
         # Set target document info
         defaults["target_document"] = target_id
         defaults["target_number"] = target.number or ""
-        defaults["target_due"] = float(target.total_due or 0)
+        defaults["target_due"] = float(target.total_due)
 
-        # Set currency from target document (include full object for form display)
+        # Set currency from target document. Assign the record: serialize() renders it with
+        # the symbol/position/rounding the Monetary widget needs, and the M2O setter rejects
+        # a hand-built dict.
         if target.currency:
-            defaults["currency"] = {
-                "id": target.currency.id,
-                "symbol": target.currency.symbol,
-                "position": target.currency.position,
-                "rounding": float(target.currency.rounding) if target.currency.rounding else 0.01,
-            }
-
-        # Helper to format amount with currency
-        def format_amount(amount, currency):
-            if currency:
-                rounding = float(currency.rounding) if currency.rounding else 0.01
-                precision = max(0, -int(round_float(math.log10(rounding), digits=0))) if rounding > 0 else 2
-                formatted = f"{amount:,.{precision}f}"
-                symbol = currency.symbol or ""
-                if currency.position and currency.position.lower() == "before":
-                    return f"{symbol}{formatted}"
-                return f"{formatted} {symbol}"
-            return f"{amount:,.2f}"
+            defaults["currency"] = target.currency
 
         if credit_id:
             # Applying a credit document (Credit Note / Debit Note)
@@ -138,11 +124,15 @@ class ApplyCreditWizard(Model):
                 await credit.fetch_related("currency", "contact")
                 defaults["credit_document"] = credit_id
                 defaults["credit_number"] = credit.number or ""
-                available = float(credit.total_due or 0)
-                defaults["credit_available"] = format_amount(available, target.currency)
+                available = float(credit.total_due)
+                # `credit_available` is a Monetary field (currency_field="currency") — give
+                # it the NUMBER and let the widget format it. Assigning a pre-formatted
+                # string lands a str in a numeric field (it fails float conversion when the
+                # wizard is materialized) and re-implements the widget's own formatting.
+                defaults["credit_available"] = available
 
                 # Default amount is the minimum of due and available
-                max_apply = min(target.total_due or 0, available)
+                max_apply = min(target.total_due, available)
                 defaults["amount"] = float(max_apply)
 
         elif payment_id:
@@ -158,43 +148,15 @@ class ApplyCreditWizard(Model):
                 defaults["payment"] = payment_id
                 defaults["credit_number"] = payment.number or ""
 
-                # Calculate unallocated amount from JEL amount_residual
-                unallocated_payment_currency = 0
-                if payment.entry:
-                    for line in payment.entry.lines or []:
-                        if line.account and line.account.type in ("Receivable", "Payable"):
-                            unallocated_payment_currency += abs(line.amount_residual or 0)
-
-                # Convert unallocated to target document's currency if different
-                payment_currency_id = payment.currency.id if payment.currency else None
-                target_currency_id = target.currency.id if target.currency else None
-                # Handle company as either Model object or int (FK)
-                target_company = target.company
-                payment_company = payment.company
-                company_id = target_company.id if target_company else payment_company.id if payment_company else None
-
-                if (
-                    payment_currency_id
-                    and target_currency_id
-                    and payment_currency_id != target_currency_id
-                    and company_id
-                ):
-                    CurrencyRate = get_model("CurrencyRate")
-                    # Use payment date for conversion rate
-                    unallocated_target_currency = await CurrencyRate.convert(
-                        unallocated_payment_currency,
-                        payment_currency_id,
-                        target_currency_id,
-                        company_id,
-                        payment.date or date.today(),
-                    )
-                else:
-                    unallocated_target_currency = unallocated_payment_currency
-
-                defaults["credit_available"] = format_amount(unallocated_target_currency, target.currency)
+                # What is still unallocated, in the TARGET's currency — the one answer
+                # (Payment.unallocated_amount) that confirming checks against too. It used to sum
+                # the control lines' residuals, which are in the COMPANY's currency, and read
+                # them as the payment's: a 0.50 EUR receipt in a dinar company offered 0.206.
+                unallocated_target_currency = await payment.unallocated_amount(in_currency=target.currency)
+                defaults["credit_available"] = float(unallocated_target_currency)
 
                 # Default amount is the minimum of due and unallocated (both now in target currency)
-                max_apply = min(target.total_due or 0, unallocated_target_currency)
+                max_apply = min(target.total_due, unallocated_target_currency)
                 defaults["amount"] = float(max_apply)
 
         return defaults
@@ -242,115 +204,30 @@ class ApplyCreditWizard(Model):
         if target.state != "Posted":
             raise UserError("Target document must be posted.")
 
-        env = env_ctx.get()
-        Reconciliation = get_model("Reconciliation")
-
         if self.payment:
-            # Applying an unallocated payment
+            # Applying an unallocated payment. The reconciliation itself lives on
+            # Payment.apply_to_document — this wizard is the manual entry point to it, and
+            # the automatic allocation of a sales-order prepayment is another, so neither
+            # carries its own copy of the matching logic.
             payment = self.payment
-            await payment.fetch_related(
-                "contact", "currency", "journal", "company", "entry", "entry__lines", "entry__lines__account"
-            )
+            await payment.fetch_related("contact", "currency", "journal", "company")
 
             if payment.state != "Posted":
                 raise UserError("Payment must be posted.")
-
-            # Validate same contact
             if target.contact.id != payment.contact.id:
                 raise UserError("Payment and document must belong to the same contact.")
 
-            # Validate amount doesn't exceed target document's due amount
             rounding = target.currency.rounding if target.currency else 0.01
+            if self.amount > (target.total_due) + rounding:
+                raise UserError(t("Amount ({amount}) exceeds amount due on target document ({total_due}).", amount=self.amount, total_due=target.total_due))
 
-            if self.amount > (target.total_due or 0) + rounding:
-                raise UserError(f"Amount ({self.amount}) exceeds amount due on target document ({target.total_due}).")
-
-            # Calculate unallocated from JEL amount_residual
-            await payment.fetch_related("entry", "entry__lines", "entry__lines__account")
-            unallocated_payment_currency = 0
-            if payment.entry:
-                for line in payment.entry.lines or []:
-                    if line.account and line.account.type in ("Receivable", "Payable"):
-                        unallocated_payment_currency += abs(line.amount_residual or 0)
-
-            # Handle multi-currency: convert amounts for proper validation
-            payment_currency_id = payment.currency.id if payment.currency else None
-            target_currency_id = target.currency.id if target.currency else None
-            # Handle company as either Model object or int (FK)
-            target_company = target.company
-            payment_company = payment.company
-            company_id = target_company.id if target_company else payment_company.id if payment_company else None
-
-            exchange_rate = 1.0
-            if payment_currency_id and target_currency_id and payment_currency_id != target_currency_id and company_id:
-                CurrencyRate = get_model("CurrencyRate")
-                # Get rates using payment date
-                payment_rate = await CurrencyRate.get_rate(
-                    payment_currency_id, company_id, payment.date or date.today()
-                )
-                target_rate = await CurrencyRate.get_rate(target_currency_id, company_id, payment.date or date.today())
-
-                if target_rate > 0:
-                    # Exchange rate: how many units of target currency per 1 unit of payment currency
-                    exchange_rate = payment_rate / target_rate
-
-                # Convert unallocated to target currency for validation
-                unallocated_target_currency = await CurrencyRate.convert(
-                    unallocated_payment_currency,
-                    payment_currency_id,
-                    target_currency_id,
-                    company_id,
-                    payment.date or date.today(),
-                )
-            else:
-                unallocated_target_currency = unallocated_payment_currency
-
-            if self.amount > unallocated_target_currency + rounding:
+            available = await payment.unallocated_amount(in_currency=target.currency)
+            if self.amount > available + rounding:
                 raise UserError(
-                    f"Amount ({self.amount}) exceeds unallocated payment amount ({unallocated_target_currency:.2f} in document currency)."
+                    t("Amount ({amount}) exceeds unallocated payment amount ({unallocated} in document currency).", amount=self.amount, unallocated=format_monetary(available, target.currency, locale=await ambient_number_locale()))
                 )
 
-            # Create JEL-level reconciliation: match payment receivable lines with target receivable lines
-            await target.fetch_related("entry", "entry__lines", "entry__lines__account")
-
-            recv_types = ("Receivable", "Payable")
-            target_recv_lines = [l for l in (target.entry.lines or []) if l.account and l.account.type in recv_types]
-            payment_recv_lines = [l for l in (payment.entry.lines or []) if l.account and l.account.type in recv_types]
-
-            remaining = self.amount
-            for tgt_line in target_recv_lines:
-                if remaining <= 0:
-                    break
-                tgt_residual = abs(tgt_line.amount_residual or 0)
-                match_amount = min(remaining, tgt_residual)
-                for pay_line in payment_recv_lines:
-                    if match_amount <= 0:
-                        break
-                    pay_residual = abs(pay_line.amount_residual or 0)
-                    if pay_residual <= 0:
-                        continue
-                    reconcile_amount = min(match_amount, pay_residual)
-                    # Determine debit/credit by balance sign: positive = debit, negative = credit
-                    tgt_balance = (tgt_line.debit or 0) - (tgt_line.credit or 0)
-                    if tgt_balance >= 0:
-                        d_line, c_line = tgt_line, pay_line
-                    else:
-                        d_line, c_line = pay_line, tgt_line
-                    await Reconciliation.create(
-                        debit_line=d_line.id,
-                        credit_line=c_line.id,
-                        amount=reconcile_amount,
-                        currency=target.currency.id if target.currency else None,
-                        exchange_rate=exchange_rate,
-                        date=date.today(),
-                    )
-                    match_amount -= reconcile_amount
-                    remaining -= reconcile_amount
-
-            with elevate():
-                await target.compute_totals()
-                await target.compute_payment_status()
-                await target.save()
+            await payment.apply_to_document(target, amount=self.amount)
 
         else:
             # Applying a credit document (Credit Note / Debit Note)
@@ -367,82 +244,74 @@ class ApplyCreditWizard(Model):
             # Validate amount doesn't exceed limits
             rounding = target.currency.rounding if target.currency else 0.01
 
-            if self.amount > (target.total_due or 0) + rounding:
-                raise UserError(f"Amount ({self.amount}) exceeds amount due on target document ({target.total_due}).")
+            if self.amount > (target.total_due) + rounding:
+                raise UserError(t("Amount ({amount}) exceeds amount due on target document ({total_due}).", amount=self.amount, total_due=target.total_due))
 
-            if self.amount > (credit.total_due or 0) + rounding:
-                raise UserError(f"Amount ({self.amount}) exceeds available credit ({credit.total_due}).")
+            if self.amount > (credit.total_due) + rounding:
+                raise UserError(t("Amount ({amount}) exceeds available credit ({total_due}).", amount=self.amount, total_due=credit.total_due))
 
             Payment = get_model("Payment")
 
             # Generate a reference for this credit application
             reference = f"Credit Application: {credit.number} → {target.number}"
 
-            # Create payment record for the credit application
+            # Create payment record for the credit application. It is denominated in the
+            # target's currency, so it carries the target's own rate — not a parity 1.0.
+            payment_type, partner_type = target.settling_payment_side()
             payment = await Payment.create(
-                number=f"CA/{credit.number}/{target.number}",
-                date=date.today(),
+                type=payment_type,
+                partner_type=partner_type,
+                date=await company_today(),
                 contact=target.contact.id,
                 journal=target.journal.id,
                 company=target.company.id,
                 total_amount=self.amount,
                 currency=self.currency.id if self.currency else None,
-                exchange_rate=1.0,
+                exchange_rate=float(target.exchange_rate or 1.0),
                 state="Posted",
                 financial_document=target.id,
                 memo=self.memo or reference,
             )
 
+            # Numbered from the journal's series like every other payment. It used to
+            # carry a reference built from the two documents, which is not unique: the
+            # same credit applied to the same invoice twice — two partial applications —
+            # produced the same value a second time. What that reference said is already
+            # on the memo, where repeating it is fine.
+            await payment.assign_number("number")
+
             # Create journal entry for the credit application (needs to exist before reconciliation)
-            await self._create_credit_application_entry(payment, target, credit)
+            (
+                _entry,
+                target_bridge_line,
+                credit_bridge_line,
+                target_company_amount,
+                credit_company_amount,
+            ) = await self._create_credit_application_entry(payment, target, credit)
 
-            # Create JEL-level reconciliations: match target and credit receivable lines
-            await target.fetch_related("entry", "entry__lines", "entry__lines__account")
-            await credit.fetch_related("entry", "entry__lines", "entry__lines__account")
+            # Both documents reconcile against THE APPLICATION ENTRY, not against each
+            # other. Matching the two documents directly and *also* posting this entry
+            # counted the application twice: the entry's own receivable lines stayed
+            # unmatched, so a $200 application left $400 of residual behind that surfaced
+            # as phantom available credit on the contact — and the payment history row had
+            # no payment behind it, so "View Payment" reported that none existed.
+            # Going through the entry keeps each side matched to the account it actually
+            # moves, so a credit note and an invoice on different receivable accounts
+            # reconcile within their own account rather than across two.
+            # Each side clears what it carries in COMPANY currency — its own valuation.
+            target_recons = await self._reconcile_document(target, target_bridge_line, target_company_amount)
+            credit_recons = await self._reconcile_document(credit, credit_bridge_line, credit_company_amount)
+            # Each document settled in its own currency may still hold a few fils/cents in the
+            # company's: a realised exchange difference, booked so its control line closes.
+            Reconciliation = get_model("Reconciliation")
+            for document, recons in ((target, target_recons), (credit, credit_recons)):
+                if recons:
+                    await Reconciliation.close_exchange_residue(document, recons, await company_today(document.company_id))
 
-            recv_types = ("Receivable", "Payable")
-            target_recv_lines = [l for l in (target.entry.lines or []) if l.account and l.account.type in recv_types]
-            credit_recv_lines = [l for l in (credit.entry.lines or []) if l.account and l.account.type in recv_types]
-
-            # Match: target receivable (debit) ↔ credit receivable (credit)
-            remaining = self.amount
-            for tgt_line in target_recv_lines:
-                if remaining <= 0:
-                    break
-                tgt_residual = abs(tgt_line.amount_residual or 0)
-                match_amount = min(remaining, tgt_residual)
-                for cr_line in credit_recv_lines:
-                    if match_amount <= 0:
-                        break
-                    cr_residual = abs(cr_line.amount_residual or 0)
-                    if cr_residual <= 0:
-                        continue
-                    reconcile_amount = min(match_amount, cr_residual)
-                    # Determine debit/credit by balance sign: positive = debit, negative = credit
-                    tgt_balance = (tgt_line.debit or 0) - (tgt_line.credit or 0)
-                    if tgt_balance >= 0:
-                        d_line, c_line = tgt_line, cr_line
-                    else:
-                        d_line, c_line = cr_line, tgt_line
-                    await Reconciliation.create(
-                        debit_line=d_line.id,
-                        credit_line=c_line.id,
-                        amount=reconcile_amount,
-                        currency=self.currency.id if self.currency else None,
-                        exchange_rate=1.0,
-                        date=date.today(),
-                    )
-                    match_amount -= reconcile_amount
-                    remaining -= reconcile_amount
-
-            # Update both documents' totals and payment status
-            with elevate():
-                await target.compute_totals()
-                await target.compute_payment_status()
-                await target.save()
-                await credit.compute_totals()
-                await credit.compute_payment_status()
-                await credit.save()
+            # The reconcile above is enough: `compute_totals` declares `entry__lines__amount_residual`
+            # and `compute_payment_status` declares `total_due`, so the cascade recomputes and
+            # persists both on its own. Recomputing by hand here dates from a time when that
+            # chain stopped one model short; it does not any more.
 
         return {"type": "close", "reload": True}
 
@@ -450,84 +319,216 @@ class ApplyCreditWizard(Model):
         """
         Create journal entry for the credit application.
         This moves amounts between AR/AP accounts.
-        """
-        env = env_ctx.get()
 
+        Returns `(entry, target_line, credit_line, target_company_amount,
+        credit_company_amount)`.
+
+        Each side is valued at ITS OWN document's rate, because that is what each control
+        account carries: a 100 EUR invoice booked at 1.20 sits on Receivable as 120, a
+        100 EUR credit note booked at 1.10 as 110. Valuing both at one figure (it used to
+        be the document-currency number itself, posted as if it were company currency)
+        left both documents part-open and the receivable short. The gap between the two
+        valuations is the realized exchange difference, and it is booked in this same
+        entry — which is what makes it balance — on the currency_exchange_* roles.
+        """
         await target.journal.fetch_related("default_account")
         await credit.journal.fetch_related("default_account")
         await target.company.fetch_related("currency")
+        await target.fetch_related("currency")
+        await credit.fetch_related("currency")
 
         target_account = target.journal.default_account
         credit_account = credit.journal.default_account
 
         company_currency = target.company.currency
         company_rounding = company_currency.rounding if company_currency else 0.01
+        application_date = await company_today()
 
-        amount = round_float(self.amount, rounding=company_rounding)
-
-        # Create journal entry
-        entry = await get_model("JournalEntry").create(
-            number=payment.number,
-            date=date.today(),
-            journal=target.journal.id,
-            company=target.company.id,
-            state="Draft",
-            reference=self.memo or f"Credit application: {credit.number} to {target.number}",
-            currency=self.currency.id if self.currency else None,
-            company_currency=company_currency.id if company_currency else None,
-        )
-
-        lines = []
-
-        if target.type in ["Customer Invoice", "Debit Note"]:
-            # Applying credit note to customer invoice
-            lines.append(
-                {
-                    "entry": entry.id,
-                    "account": credit_account.id,
-                    "debit": amount,
-                    "credit": 0.0,
-                    "label": f"Credit applied from {credit.number}",
-                    "contact": target.contact.id,
-                }
-            )
-            lines.append(
-                {
-                    "entry": entry.id,
-                    "account": target_account.id,
-                    "debit": 0.0,
-                    "credit": amount,
-                    "label": f"Credit applied to {target.number}",
-                    "contact": target.contact.id,
-                }
+        # `self.amount` is in the TARGET's currency (the wizard's currency is the target's).
+        target_amount = float(self.amount)
+        target_currency_id = target.currency.id if target.currency else None
+        credit_currency_id = credit.currency.id if credit.currency else None
+        if credit_currency_id and target_currency_id and credit_currency_id != target_currency_id:
+            credit_amount = await get_model("CurrencyRate").convert(
+                target_amount, target_currency_id, credit_currency_id, target.company.id, application_date
             )
         else:
-            # Applying debit note to vendor bill
-            lines.append(
-                {
-                    "entry": entry.id,
-                    "account": target_account.id,
-                    "debit": amount,
-                    "credit": 0.0,
-                    "label": f"Debit applied to {target.number}",
-                    "contact": target.contact.id,
-                }
-            )
-            lines.append(
-                {
-                    "entry": entry.id,
-                    "account": credit_account.id,
-                    "debit": 0.0,
-                    "credit": amount,
-                    "label": f"Debit applied from {credit.number}",
-                    "contact": target.contact.id,
-                }
+            credit_amount = target_amount
+
+        # What the application clears off each document — closing one clears exactly what it
+        # still carries (Reconciliation.clearance, shared by every settlement path); the
+        # rounding leftover then shows up as the imbalance below, booked as exchange.
+        Reconciliation = get_model("Reconciliation")
+        target_company_amount = await Reconciliation.clearance(
+            target, target_amount, float(target.exchange_rate or 1.0), company_rounding
+        )
+        credit_company_amount = await Reconciliation.clearance(
+            credit, credit_amount, float(credit.exchange_rate or 1.0), company_rounding
+        )
+
+        # Create journal entry — the credit application moves amounts between AR/AP accounts
+        # in the general ledger, a cross-domain write the invoicing user has no access to.
+        # Trusted side-effect of the wizard; elevate the GL writes.
+        with elevate():
+            entry = await get_model("JournalEntry").create(
+                # NO number. `JournalEntry` states the rule itself — "an entry number is
+                # unique within its company; unposted entries carry NULL" — and this entry is
+                # created Draft, so it has not earned one. It used to be stamped with
+                # `payment.number`, which broke that twice over: `assign_number` returns early
+                # when the field is already set, so the entry could never take a number from
+                # its own journal series; and one number then lived in two tables, each with
+                # its own unique constraint on it. That is now the rule everywhere — nothing
+                # copies a number into another table — and this was the first place to keep
+                # it. The payment is linked by the memo, the reference below, and the
+                # reconciliation.
+                date=application_date,
+                journal=target.journal.id,
+                company=target.company.id,
+                state="Draft",
+                reference=self.memo or f"Credit application: {credit.number} to {target.number}",
+                currency=self.currency.id if self.currency else None,
+                company_currency=company_currency.id if company_currency else None,
             )
 
-        await get_model("JournalEntryLine").create(lines)
-        await entry.post()
+        # Each line faces one of the two documents, on that document's own receivable/
+        # payable account, on the side opposite to it, in its currency and at its rate —
+        # which is what lets the caller reconcile each document against its own line.
+        if target.type in ["Customer Invoice", "Debit Note"]:
+            # Applying credit note to customer invoice
+            credit_side = {
+                "entry": entry.id,
+                "account": credit_account.id,
+                "debit": credit_company_amount,
+                "credit": 0.0,
+                "label": f"Credit applied from {credit.number}",
+                "contact": target.contact.id,
+                "currency": credit_currency_id,
+                "amount_currency": credit_amount,
+            }
+            target_side = {
+                "entry": entry.id,
+                "account": target_account.id,
+                "debit": 0.0,
+                "credit": target_company_amount,
+                "label": f"Credit applied to {target.number}",
+                "contact": target.contact.id,
+                "currency": target_currency_id,
+                "amount_currency": -target_amount,
+            }
+        else:
+            # Applying debit note to vendor bill
+            target_side = {
+                "entry": entry.id,
+                "account": target_account.id,
+                "debit": target_company_amount,
+                "credit": 0.0,
+                "label": f"Debit applied to {target.number}",
+                "contact": target.contact.id,
+                "currency": target_currency_id,
+                "amount_currency": target_amount,
+            }
+            credit_side = {
+                "entry": entry.id,
+                "account": credit_account.id,
+                "debit": 0.0,
+                "credit": credit_company_amount,
+                "label": f"Debit applied from {credit.number}",
+                "contact": target.contact.id,
+                "currency": credit_currency_id,
+                "amount_currency": -credit_amount,
+            }
+
+        line_vals = [target_side, credit_side]
+        # Debits minus credits of the two valuations. Read as an inbound settlement: an
+        # excess of debit means the application realized more than it cleared — a gain,
+        # credited — and an excess of credit a loss, debited. Either way the P&L leg is
+        # exactly what balances the entry.
+        imbalance = round_float(
+            (target_side["debit"] + credit_side["debit"]) - (target_side["credit"] + credit_side["credit"]),
+            rounding=company_rounding,
+        )
+        if not is_zero(imbalance, rounding=company_rounding):
+            Reconciliation = get_model("Reconciliation")
+            line_vals.append(
+                await Reconciliation.exchange_gain_loss_line(
+                    entry.id,
+                    imbalance,
+                    True,
+                    target.company.id,
+                    target.contact.id,
+                    f"{credit.number} to {target.number}",
+                )
+            )
+
+        with elevate():
+            created = await get_model("JournalEntryLine").create(line_vals)
+            await entry.post()
 
         payment.entry = entry
         await payment.save()
 
-        return entry
+        return entry, created[0], created[1], target_company_amount, credit_company_amount
+
+    async def _reconcile_document(self, document, bridge_line, amount):
+        """Match `document`'s receivable/payable lines against one line of the credit-
+        application entry, up to `amount` — in COMPANY currency, the unit residuals are in.
+
+        The two always sit on the same account and on opposite sides — the entry is built
+        that way — so the pairing here only has to decide which of the two is the debit.
+        """
+        Reconciliation = get_model("Reconciliation")
+        await document.fetch_related("entry", "entry__lines", "entry__lines__account", "currency")
+        await bridge_line.fetch_related("account")
+
+        if not bridge_line.account.reconcile:
+            raise UserError(
+                t(
+                    "Reconciliation is turned off on account {account}, so credits cannot be applied to it.",
+                    account=bridge_line.account.display_name,
+                )
+            )
+
+        recv_types = ("Receivable", "Payable")
+        # Only the document's lines on the bridge line's own account, on the other side.
+        bridge_is_debit = (bridge_line.debit - bridge_line.credit) > 0
+        doc_lines = [
+            l
+            for l in (document.entry.lines or [])
+            if l.account
+            and l.account.type in recv_types
+            and l.account_id == bridge_line.account_id
+            and ((l.debit - l.credit) > 0) != bridge_is_debit
+        ]
+
+        # Tracked in-hand rather than re-read: every reconciliation below consumes part of
+        # the same bridge line, so a document with several receivable lines must not spend
+        # the line's opening residual more than once.
+        bridge_residual = abs(bridge_line.amount_residual)
+
+        remaining = amount
+        made = []
+        for doc_line in doc_lines:
+            if remaining <= 0 or bridge_residual <= 0:
+                break
+            reconcile_amount = min(remaining, abs(doc_line.amount_residual), bridge_residual)
+            if reconcile_amount <= 0:
+                continue
+            # Positive balance = debit side.
+            doc_balance = doc_line.debit - doc_line.credit
+            d_line, c_line = (doc_line, bridge_line) if doc_balance >= 0 else (bridge_line, doc_line)
+            # Reconciliation is a cross-domain write the invoicing user has no access to —
+            # a trusted side-effect of applying the credit; elevate it.
+            with elevate():
+                made += await Reconciliation.create(
+                    debit_line=d_line.id,
+                    credit_line=c_line.id,
+                    amount=reconcile_amount,
+                    currency=document.currency.id if document.currency else None,
+                    exchange_rate=float(document.exchange_rate or 1.0),
+                    date=await company_today(),
+                )
+            remaining -= reconcile_amount
+            bridge_residual -= reconcile_amount
+        # What each match settled in the document's own currency, adding up to the line.
+        await Reconciliation.share_out_foreign(made, document)
+        return made

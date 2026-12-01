@@ -1,0 +1,175 @@
+# Demo: a small advisory studio — two bookable advisors on a Mon–Fri schedule,
+# three services (free video consult, paid strategy session, in-person review),
+# and a handful of appointments across states so the app looks alive on first run.
+
+# ---------------------------------------------------------------- Work schedule
+- data_type: WorkSchedule
+  identifier: demo_appt_schedule
+  name: Studio Hours
+  timezone: UTC
+  apply_once: true
+
+- data_type: WorkScheduleLine
+  identifier: demo_appt_sched_mon
+  schedule: demo_appt_schedule
+  day_of_week: Monday
+  start_time: 9.0
+  end_time: 17.0
+  apply_once: true
+- data_type: WorkScheduleLine
+  identifier: demo_appt_sched_tue
+  schedule: demo_appt_schedule
+  day_of_week: Tuesday
+  start_time: 9.0
+  end_time: 17.0
+  apply_once: true
+- data_type: WorkScheduleLine
+  identifier: demo_appt_sched_wed
+  schedule: demo_appt_schedule
+  day_of_week: Wednesday
+  start_time: 9.0
+  end_time: 17.0
+  apply_once: true
+- data_type: WorkScheduleLine
+  identifier: demo_appt_sched_thu
+  schedule: demo_appt_schedule
+  day_of_week: Thursday
+  start_time: 9.0
+  end_time: 17.0
+  apply_once: true
+- data_type: WorkScheduleLine
+  identifier: demo_appt_sched_fri
+  schedule: demo_appt_schedule
+  day_of_week: Friday
+  start_time: 9.0
+  end_time: 15.0
+  apply_once: true
+
+# ---------------------------------------------------------------- Staff (users)
+- data_type: User
+  identifier: demo_appt_staff_alice
+  name: Alice Chen
+  email: alice.chen@studio.demo
+  work_schedule: demo_appt_schedule
+  groups:
+  - - set
+    - - appointments_user_group
+  apply_once: true
+
+- data_type: User
+  identifier: demo_appt_staff_ben
+  name: Ben Ortiz
+  email: ben.ortiz@studio.demo
+  work_schedule: demo_appt_schedule
+  groups:
+  - - set
+    - - appointments_user_group
+  apply_once: true
+
+# ---------------------------------------------------------------- Services
+- data_type: AppointmentType
+  identifier: demo_appt_type_consult
+  name: Free Consultation
+  slug: free-consultation
+  description: A 30-minute introductory video call to understand your goals and see if we're a good fit.
+  duration: 30
+  slot_interval: 30
+  buffer_after: 10
+  min_notice_hours: 4
+  max_advance_days: 30
+  assignment: Chosen by Customer
+  location_type: Video Call
+  timezone: UTC
+  published: true
+  staff:
+  - - set
+    - - demo_appt_staff_alice
+      - demo_appt_staff_ben
+  apply_once: true
+
+- data_type: AppointmentType
+  identifier: demo_appt_type_strategy
+  name: Strategy Session
+  slug: strategy-session
+  description: A focused 60-minute working session. One of our advisors is assigned automatically based on availability.
+  duration: 60
+  slot_interval: 60
+  buffer_before: 5
+  buffer_after: 15
+  min_notice_hours: 24
+  max_advance_days: 45
+  assignment: Automatically Assigned
+  location_type: Video Call
+  timezone: UTC
+  price: 150.0
+  published: true
+  staff:
+  - - set
+    - - demo_appt_staff_alice
+      - demo_appt_staff_ben
+  apply_once: true
+
+- data_type: AppointmentType
+  identifier: demo_appt_type_review
+  name: In-Person Review
+  slug: in-person-review
+  description: A 45-minute in-person review at the studio with Alice.
+  duration: 45
+  slot_interval: 45
+  min_notice_hours: 12
+  max_advance_days: 30
+  assignment: Chosen by Customer
+  location_type: In Person
+  location: 12 Harbour Street, Suite 4
+  timezone: UTC
+  requires_confirmation: true
+  published: true
+  staff:
+  - - set
+    - - demo_appt_staff_alice
+  apply_once: true
+
+# ---------------------------------------------------------------- Appointments
+- data_type: Appointment
+  identifier: demo_appt_1
+  appointment_type: demo_appt_type_consult
+  staff: demo_appt_staff_alice
+  customer: demo_customer_aurora_consulting
+  start_time: '@today+2d+10h'
+  end_time: '@today+2d+11h'
+  state: Confirmed
+  source: Website
+  apply_once: true
+
+- data_type: Appointment
+  identifier: demo_appt_2
+  appointment_type: demo_appt_type_strategy
+  staff: demo_appt_staff_ben
+  customer: demo_customer_bluewave_media
+  start_time: '@today+3d+13h'
+  end_time: '@today+3d+14h'
+  state: Confirmed
+  source: Backend
+  apply_once: true
+
+- data_type: Appointment
+  identifier: demo_appt_3
+  appointment_type: demo_appt_type_review
+  staff: demo_appt_staff_alice
+  customer: demo_customer_clearview_studio
+  start_time: '@today+5d+9h'
+  end_time: '@today+5d+10h'
+  state: Draft
+  source: Website
+  apply_once: true
+
+- data_type: Appointment
+  identifier: demo_appt_4
+  appointment_type: demo_appt_type_consult
+  staff: demo_appt_staff_ben
+  customer: demo_customer_greenleaf_organics
+  start_time: '@today-4d+11h'
+  end_time: '@today-4d+12h'
+  state: Completed
+  source: Website
+  apply_once: true

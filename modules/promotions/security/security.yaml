@@ -1,0 +1,249 @@
+# Access for promotions, gift cards, and loyalty. Groups (sales_user_group /
+# sales_manager_group) are defined in the sales module, which promotions depends on.
+
+# --- Promotions & Gift Cards ---
+- data_type: ModelAccess
+  identifier: promotion_access_user
+  name: Promotion Access (User)
+  model: Promotion
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: sales_user_group
+- data_type: ModelAccess
+  identifier: promotion_access_manager
+  name: Promotion Access (Manager)
+  model: Promotion
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: sales_manager_group
+# --- Issued coupons (minted by an earning rule, never authored by hand) ---
+- data_type: ModelAccess
+  identifier: issued_coupon_access_user
+  name: Issued Coupon Access (User)
+  model: IssuedCoupon
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: sales_user_group
+- data_type: ModelAccess
+  identifier: issued_coupon_access_manager
+  name: Issued Coupon Access (Manager)
+  model: IssuedCoupon
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: sales_manager_group
+# --- Gift cards (stored value, separate from the discount rules above) ---
+- data_type: ModelAccess
+  identifier: gift_card_access_user
+  name: Gift Card Access (User)
+  model: GiftCard
+  read_perm: true
+  write_perm: false
+  create_perm: true
+  delete_perm: false
+  group: sales_user_group
+- data_type: ModelAccess
+  identifier: gift_card_access_manager
+  name: Gift Card Access (Manager)
+  model: GiftCard
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: sales_manager_group
+- data_type: ModelAccess
+  identifier: promotion_usage_access_user
+  name: Promotion Usage Access (User)
+  model: PromotionUsage
+  read_perm: true
+  write_perm: false
+  create_perm: true
+  delete_perm: false
+  group: sales_user_group
+- data_type: ModelAccess
+  identifier: promotion_usage_access_manager
+  name: Promotion Usage Access (Manager)
+  model: PromotionUsage
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: sales_manager_group
+- data_type: ModelAccess
+  identifier: gift_card_transaction_access_user
+  name: Gift Card Transaction Access (User)
+  model: GiftCardTransaction
+  read_perm: true
+  write_perm: false
+  create_perm: true
+  delete_perm: false
+  group: sales_user_group
+- data_type: ModelAccess
+  identifier: gift_card_transaction_access_manager
+  name: Gift Card Transaction Access (Manager)
+  model: GiftCardTransaction
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: sales_manager_group
+- data_type: ModelAccess
+  identifier: sale_order_coupon_access_user
+  name: Sale Order Coupon Access (User)
+  model: SaleOrderGiftCard
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: sales_user_group
+- data_type: ModelAccess
+  identifier: sale_order_coupon_access_manager
+  name: Sale Order Coupon Access (Manager)
+  model: SaleOrderGiftCard
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: sales_manager_group
+
+# --- Loyalty ---
+- data_type: ModelAccess
+  identifier: loyalty_program_access_user
+  name: Loyalty Program Access (User)
+  model: LoyaltyProgram
+  read_perm: true
+  group: sales_user_group
+- data_type: ModelAccess
+  identifier: loyalty_program_access_manager
+  name: Loyalty Program Access (Manager)
+  model: LoyaltyProgram
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: sales_manager_group
+- data_type: ModelAccess
+  identifier: loyalty_card_access_user
+  name: Loyalty Card Access (User)
+  model: LoyaltyCard
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: sales_user_group
+- data_type: ModelAccess
+  identifier: loyalty_card_access_manager
+  name: Loyalty Card Access (Manager)
+  model: LoyaltyCard
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: sales_manager_group
+- data_type: ModelAccess
+  identifier: loyalty_transaction_access_user
+  name: Loyalty Transaction Access (User)
+  model: LoyaltyTransaction
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: sales_user_group
+- data_type: ModelAccess
+  identifier: loyalty_transaction_access_manager
+  name: Loyalty Transaction Access (Manager)
+  model: LoyaltyTransaction
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: sales_manager_group
+
+# =============================================================================
+# Portal access — what a customer sees of their own coupons and gift cards
+# =============================================================================
+# Read-only throughout: a coupon is spent by placing an order, not by editing the
+# coupon, and a gift card's balance is moved by the transaction that spends it.
+- data_type: ModelAccess
+  identifier: issued_coupon_portal_access
+  name: Issued Coupon (Portal)
+  model: IssuedCoupon
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: core_portal
+- data_type: ModelAccess
+  identifier: gift_card_portal_access
+  name: Gift Card (Portal)
+  model: GiftCard
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: core_portal
+# The coupon detail page names the offer and prints its terms, both of which live on
+# the Promotion. ACLs are default-deny, so without this the traversal fails rather
+# than rendering blank — and the record rule below keeps it to rules the customer
+# actually holds a coupon for, never the discount catalogue.
+- data_type: ModelAccess
+  identifier: promotion_portal_access
+  name: Promotion (Portal)
+  model: Promotion
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: core_portal
+# A customer sees a coupon issued to them or to a contact under their commercial
+# entity — the same two-sided contact test every other portal document type uses.
+# Revoked coupons are excluded here at the ORM layer, not only in the portal list's
+# filter, so no query path can hand one back.
+- data_type: RecordRule
+  name: 'Issued Coupon: Portal Access'
+  identifier: issued_coupon_portal_rule
+  model: IssuedCoupon
+  groups:
+  - - set
+    - - core_portal
+  rule: (Q(contact__user__id__eq=uid) | Q(contact__contacts__user__id__eq=uid)) & Q(revoked_on=None)
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+# Scoped on `holder` (recipient when named, otherwise the buyer) to match the portal
+# document type, and to live states only — a Draft card has not been handed over and
+# a Cancelled one is not the customer's.
+- data_type: RecordRule
+  name: 'Gift Card: Portal Access'
+  identifier: gift_card_portal_rule
+  model: GiftCard
+  groups:
+  - - set
+    - - core_portal
+  rule: (Q(holder__user__id__eq=uid) | Q(holder__contacts__user__id__eq=uid)) & Q(state__in=['Active', 'Depleted', 'Expired'])
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+# Only the rules behind coupons this customer holds — reachable through their own
+# coupon, and no other way.
+- data_type: RecordRule
+  name: 'Promotion: Portal Access'
+  identifier: promotion_portal_rule
+  model: Promotion
+  groups:
+  - - set
+    - - core_portal
+  rule: Q(coupons_granting__contact__user__id__eq=uid) | Q(coupons_granting__contact__contacts__user__id__eq=uid)
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false

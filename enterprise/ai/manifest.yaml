@@ -1,0 +1,33 @@
+name: AI
+identifier: ai
+version: '1.0'
+requires_engine: 1
+category: module_category_integrations
+implicit: true
+description: Read documents and threads with Claude, and ask questions of your data in plain language. Vendor bills become draft bills you review and post; long message threads become a summary or a drafted reply. Bring your own Anthropic API key — calls are made from your own server, and everything the assistant does runs under your permissions.
+dependencies:
+- core
+- integrations
+icon: Sparkles
+integration_category: AI
+image: /static/img/ai_logo.png
+static_paths:
+- img
+publisher: 'Fullfinity, Inc.'
+integration_release:
+  status: Ready
+  verified_on: '2026-11-23'
+  api: Anthropic Messages API (anthropic-version 2023-06-01 via anthropic SDK 0.116.0; models claude-opus-5 and claude-haiku-4-5, both Active)
+  docs: https://platform.claude.com/docs/en/api/messages
+  inbound: []
+  tests:
+    happy_path:
+    - tests/test_agent.py::TestAnswering::test_a_tool_call_is_executed_and_fed_back
+    - tests/test_agent.py::TestReasoningTravels::test_the_reasoning_goes_back_with_the_tool_call
+    - tests/test_client.py::TestProbeKey::test_a_working_key_says_so
+    failure_modes:
+    - tests/test_agent.py::TestVendorFailures::test_a_rejected_key_points_at_where_it_is_set
+    - tests/test_agent.py::TestVendorFailures::test_an_overloaded_api_says_so
+    - tests/test_agent.py::TestVendorFailures::test_a_timeout_says_so
+    - tests/test_agent.py::TestCutOff::test_a_half_written_tool_call_is_never_run
+    - tests/test_client.py::TestExtractionSaysProviderFailuresPlainly::test_a_rejected_key_is_a_user_error

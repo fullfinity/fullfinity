@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """
 Email send tests — email is queued on the unified `Message` table (send_state="Queued"),
 not a separate EmailQueue. Covers:
@@ -10,7 +11,8 @@ not a separate EmailQueue. Covers:
 """
 
 from fullfinity.engine.testing import TestCase
-from fullfinity.engine.base import get_model, UserError
+from fullfinity.engine.base import get_model, InternalError, UserError
+from fullfinity.engine.utils import utc_now
 
 
 _MISSING = object()
@@ -47,6 +49,7 @@ class TestEmailQueueCreation(EmailQueueTestBase):
             contact_emails=["test@example.com"],
             subject="Test Subject",
             body="<p>Test body</p>",
+            layout="Branded",
         )
         self.assertIsNotNone(entry)
         self.assertEqual(entry.send_state, "Queued")
@@ -60,6 +63,7 @@ class TestEmailQueueCreation(EmailQueueTestBase):
             contact_emails=["a@test.com", "b@test.com"],
             subject="Multi Recipient",
             body="<p>Hello</p>",
+            layout="Branded",
         )
         import json
 
@@ -75,6 +79,7 @@ class TestEmailQueueCreation(EmailQueueTestBase):
             subject="Tracked Email",
             body="<p>Tracked content</p>",
             tracking_identifier="track-123",
+            layout="Branded",
         )
         self.assertEqual(entry.tracking_identifier, "track-123")
 
@@ -82,13 +87,14 @@ class TestEmailQueueCreation(EmailQueueTestBase):
         Message = get_model("Message")
         from datetime import datetime, timedelta
 
-        future_time = datetime.now() + timedelta(hours=1)
+        future_time = utc_now() + timedelta(hours=1)
         entry = await Message.queue_email(
             author=self.author,
             contact_emails=["scheduled@test.com"],
             subject="Scheduled Email",
             body="<p>Future delivery</p>",
             scheduled_at=future_time,
+            layout="Branded",
         )
         self.assertIsNotNone(entry.scheduled_at)
 
@@ -101,33 +107,37 @@ class TestEmailQueueDefaults(EmailQueueTestBase):
             contact_emails=["default@test.com"],
             subject="Defaults Test",
             body="<p>Test</p>",
+            layout="Branded",
         )
         self.assertEqual(entry.max_retries, 3)
         self.assertEqual(entry.retry_count, 0)
 
-    async def test_default_branding_and_signature(self):
+    async def test_layout_is_stored(self):
         Message = get_model("Message")
-        entry = await Message.queue_email(
-            author=self.author,
-            contact_emails=["branding@test.com"],
-            subject="Branding Test",
-            body="<p>Test</p>",
-        )
-        self.assertTrue(entry.use_company_branding)
-        self.assertTrue(entry.include_signature)
+        for layout in ("Personal", "Branded", "Custom Design"):
+            entry = await Message.queue_email(
+                author=self.author,
+                contact_emails=["layout@test.com"],
+                subject="Layout Test",
+                body="<p>Test</p>",
+                layout=layout,
+            )
+            self.assertEqual(entry.email_layout, layout)
 
-    async def test_no_branding(self):
-        Message = get_model("Message")
-        entry = await Message.queue_email(
-            author=self.author,
-            contact_emails=["nobranding@test.com"],
-            subject="No Branding",
-            body="<p>Test</p>",
-            use_company_branding=False,
-            include_signature=False,
-        )
-        self.assertFalse(entry.use_company_branding)
-        self.assertFalse(entry.include_signature)
+    async def test_layout_has_no_default(self):
+        """Whether an email reads as a person or as the business is the producer's call —
+        a default is how a typed reply came to be framed like a newsletter."""
+        with self.assertRaises(TypeError):
+            await get_model("Message").queue_email(
+                author=self.author, contact_emails=["x@test.com"], subject="S", body="<p>B</p>",
+            )
+
+    async def test_an_unknown_layout_is_refused(self):
+        with self.assertRaises(InternalError):
+            await get_model("Message").queue_email(
+                author=self.author, contact_emails=["x@test.com"], subject="S", body="<p>B</p>",
+                layout="Fancy",
+            )
 
 
 class TestEmailQueueTracking(EmailQueueTestBase):
@@ -140,8 +150,9 @@ class TestEmailQueueTracking(EmailQueueTestBase):
             subject="Pixel Test",
             body="<p>Track me</p>",
             tracking_identifier="pixel-test-123",
+            layout="Branded",
         )
-        result = entry._add_tracking_pixel("<p>Track me</p>")
+        result = await entry._add_tracking_pixel("<p>Track me</p>")
         self.assertIn("pixel-test-123", result)
         self.assertIn("track/open", result)
 
@@ -154,8 +165,9 @@ class TestEmailQueueTracking(EmailQueueTestBase):
             subject="Links Test",
             body='<a href="https://example.com">Click</a>',
             tracking_identifier="link-test-123",
+            layout="Branded",
         )
-        result = entry._wrap_links_for_tracking('<a href="https://example.com">Click</a>')
+        result = await entry._wrap_links_for_tracking('<a href="https://example.com">Click</a>')
         self.assertIn("track/click", result)
 
     async def test_signature_insertion(self):
@@ -165,6 +177,7 @@ class TestEmailQueueTracking(EmailQueueTestBase):
             contact_emails=["sig@test.com"],
             subject="Sig Test",
             body="<p>Hello</p>",
+            layout="Branded",
         )
         result = entry._insert_signature("<p>Hello</p>", "<p>-- John Doe</p>")
         self.assertIn("John Doe", result)
@@ -178,6 +191,7 @@ class TestEmailQueueRetry(EmailQueueTestBase):
             contact_emails=["retry@test.com"],
             subject="Retry Test",
             body="<p>Test</p>",
+            layout="Branded",
         )
         await entry.update(send_state="Failed", retry_count=3, error_message="SMTP error")
         await entry.action_retry()

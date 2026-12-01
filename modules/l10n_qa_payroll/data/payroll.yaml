@@ -1,0 +1,141 @@
+# Qatar payroll — built from the texts themselves (checked November 2026):
+#   - Labour Law No. 14 of 2004 as amended (Al Meezan's consolidated English, Law ID 3961):
+#     Art. 54 end-of-service gratuity, Art. 72 leave and gratuity on the basic wage,
+#     Art. 81 untaken leave paid on leaving;
+#   - Social Insurance Law No. 1 of 2022 (Official Gazette, Arabic; in force 3 Jan 2023):
+#     Art. 1 contributory wage, Art. 11 rates and ceiling, Art. 12 housing allowance limit.
+# There is no tax on employment income (Income Tax Law No. 24 of 2018, Art. 4).
+#
+# The contract states the pay: Basic, Social, Housing, Transport and Other Allowances are
+# the contract's own figures (Fixed). Unpaid days are a deduction line, so gross stays the
+# contractual pay.
+#
+# Social insurance covers Qatari nationals (nationality = the company's country). GCC
+# nationals contribute to their home scheme under the GCC extension at that country's
+# rates, and are treated like other non-Qataris here.
+
+# --- Rate tables (Piecewise: a band's formula is the value for a base inside it) --------
+
+# The gratuity is owed to "the Worker who spent one year or more in employment" (Art. 54).
+# Years are measured to two decimals, so the band starts half a hundredth below the mark.
+- {data_type: TaxBracketTable, identifier: l10n_qa_gratuity_eligible, is_system: true, name: Qatar Gratuity Eligibility, code: qa_gratuity_eligible, mode: Piecewise}
+- {data_type: TaxBracket, identifier: l10n_qa_gratuity_eligible_1, is_system: true, table: l10n_qa_gratuity_eligible, from_amount: 0.995, to_amount: 0, formula: "1", sequence: 10}
+
+# --- Structures ------------------------------------------------------------------------
+
+# Declared first so the standard structure can name them.
+- data_type: SalaryStructure
+  identifier: l10n_qa_gratuity_structure
+  is_system: true
+  name: Qatar End-of-Service Gratuity
+- data_type: SalaryStructure
+  identifier: l10n_qa_leave_salary_structure
+  is_system: true
+  name: Qatar Leave Salary
+- data_type: SalaryStructure
+  identifier: l10n_qa_payroll_structure
+  is_system: true
+  name: Qatar Standard
+  end_of_service_structure: l10n_qa_gratuity_structure
+  leave_salary_structure: l10n_qa_leave_salary_structure
+
+- {data_type: SalaryComponent, identifier: l10n_qa_payroll_basic, is_system: true, structure: l10n_qa_payroll_structure, name: Basic Salary, code: basic, component_type: Base, amount_type: Fixed, sequence: 10}
+- {data_type: SalaryComponent, identifier: l10n_qa_payroll_social, is_system: true, structure: l10n_qa_payroll_structure, name: Social Allowance, code: social_allowance, component_type: Allowance, amount_type: Fixed, sequence: 20}
+- {data_type: SalaryComponent, identifier: l10n_qa_payroll_housing, is_system: true, structure: l10n_qa_payroll_structure, name: Housing Allowance, code: housing, component_type: Allowance, amount_type: Fixed, sequence: 30}
+- {data_type: SalaryComponent, identifier: l10n_qa_payroll_transport, is_system: true, structure: l10n_qa_payroll_structure, name: Transport Allowance, code: transport, component_type: Allowance, amount_type: Fixed, sequence: 40}
+- {data_type: SalaryComponent, identifier: l10n_qa_payroll_other, is_system: true, structure: l10n_qa_payroll_structure, name: Other Allowances, code: other_allowances, component_type: Allowance, amount_type: Fixed, sequence: 50}
+
+# Days not paid: unpaid time off. (Leave salary paid in advance is taken back on its own
+# line by the payroll engine, whatever the structure.)
+- data_type: SalaryComponent
+  identifier: l10n_qa_payroll_unpaid
+  is_system: true
+  structure: l10n_qa_payroll_structure
+  name: Unpaid Days
+  code: unpaid_days
+  component_type: Deduction
+  amount_type: Code
+  formula: (basic + social_allowance + housing + transport + other_allowances) * (working_days - paid_days) / max(working_days, 1)
+  sequence: 60
+
+# GRSIA contributions (Social Insurance Law No. 1 of 2022). The contributory wage is the
+# basic wage plus the social allowance and the housing allowance (Art. 1), the housing
+# allowance counting up to QAR 6,000 a month (Art. 12), at most QAR 100,000 a month — or the
+# wage registered with GRSIA, when the contract states one (Art. 13 keeps a wage registered
+# above the ceiling before the law at that figure). 7% from the insured, 14% from the
+# employer, due by the 5th of the following month (Art. 11).
+- data_type: SalaryComponent
+  identifier: l10n_qa_grsia_employee
+  is_system: true
+  structure: l10n_qa_payroll_structure
+  name: GRSIA Social Insurance (Employee)
+  code: grsia_ee
+  component_type: Deduction
+  amount_type: Code
+  formula: is_national * (si_wage_set * si_wage + (1 - si_wage_set) * min(basic + social_allowance + min(housing, 6000), 100000)) * 0.07
+  sequence: 70
+- data_type: SalaryComponent
+  identifier: l10n_qa_grsia_employer
+  is_system: true
+  structure: l10n_qa_payroll_structure
+  name: GRSIA Social Insurance (Employer)
+  code: grsia_er
+  component_type: Employer Contribution
+  amount_type: Code
+  formula: is_national * (si_wage_set * si_wage + (1 - si_wage_set) * min(basic + social_allowance + min(housing, 6000), 100000)) * 0.14
+  sequence: 80
+
+# End-of-service gratuity (Labour Law Art. 54): at least three weeks' pay for every year of
+# service, fractions of a year in proportion, owed from one year of service, on the LAST
+# BASIC WAGE (Arts. 54, 72) — `basic_wage`: the Basic line, plus whatever the company counts
+# as basic wage on its structure — three weeks read as 21 days of a 30-day month. No cap and no
+# reduction on resignation. The Labour Law owes it to every worker, Qatari or not: Social
+# Insurance Law 1/2022 does not replace it, and an employer may set it off against its own
+# scheme only where that scheme pays more (Art. 56) — duplicate this structure for that.
+- data_type: SalaryComponent
+  identifier: l10n_qa_gratuity_component
+  is_system: true
+  structure: l10n_qa_gratuity_structure
+  name: End-of-Service Gratuity
+  code: gratuity
+  component_type: Allowance
+  amount_type: Code
+  formula: qa_gratuity_eligible(years_of_service) * years_of_service * 21 * basic_wage / 30
+  sequence: 10
+
+# Leave pay on the basic wage (Art. 72) — untaken days paid on leaving (Art. 81), and the
+# measure of the untaken-leave liability.
+- data_type: SalaryComponent
+  identifier: l10n_qa_leave_salary_component
+  is_system: true
+  structure: l10n_qa_leave_salary_structure
+  name: Leave Salary
+  code: leave_salary
+  component_type: Allowance
+  amount_type: Code
+  formula: time_off_days * basic_wage / 30
+  sequence: 10
+
+# --- Sick leave ------------------------------------------------------------------------
+
+# Labour Law 14/2004 Art. 82: after three months from first starting work, in each year of
+# service two weeks on full pay, then four weeks on half pay, then unpaid. The law pays it
+# on the basic wage (Art. 72); the full wage used here is never less.
+# Days are calendar days of sick leave. Seeded once: a company that pays more by contract
+# raises the tiers, and its change is kept.
+- data_type: TimeOffType
+  identifier: l10n_qa_leave_sick
+  apply_once: true   # user-editable configuration: seed it, never overwrite it
+  name: Sick
+  color: "#EF4444"
+  unit: Day
+  is_paid: true
+  requires_approval: true
+  allow_negative: true
+  accrue_liability: false
+  pay_tier_year: Year of Service
+  paid_after_months: 3
+  pay_tier_carry_over: 0
+  replaces: hr_timeoff_type_sick
+- {data_type: TimeOffPayTier, identifier: l10n_qa_leave_sick_tier_1, apply_once: true, time_off_type: l10n_qa_leave_sick, sequence: 10, days: 14, pay_percent: 100}
+- {data_type: TimeOffPayTier, identifier: l10n_qa_leave_sick_tier_2, apply_once: true, time_off_type: l10n_qa_leave_sick, sequence: 20, days: 28, pay_percent: 50}

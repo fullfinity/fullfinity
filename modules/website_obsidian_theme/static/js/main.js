@@ -9,11 +9,9 @@
 
     // Guard against double initialization
     if (window.__obsidianThemeInitialized) {
-        console.log('[ObsidianTheme] Already initialized, skipping');
         return;
     }
     window.__obsidianThemeInitialized = true;
-    console.log('[ObsidianTheme] Starting initialization');
 
     function initTheme() {
         if (!window.fullfinity) {
@@ -171,6 +169,15 @@
 
                 // Close menu when clicking a link
                 const handleLinkClick = (e) => {
+                    // A link that NAVIGATES closes the menu; a control that opens something
+                    // inside it does not. The account, language and theme controls are all
+                    // `.nav-link`s that toggle a dropdown, so closing on any nav-link click
+                    // shut the whole menu the instant you tapped "Admin" — the submenu opened
+                    // and vanished with its parent in the same frame.
+                    const control = e.target.closest(
+                        '.dropdown-toggle, [data-bs-toggle], .language-selector, .theme-toggle'
+                    );
+                    if (control) return;
                     if (e.target.closest('.nav-link') && navbarCollapse.classList.contains('show')) {
                         const bsCollapse = window.bootstrap?.Collapse?.getInstance(navbarCollapse);
                         if (bsCollapse) {
@@ -234,7 +241,7 @@
                         const easedProgress = easeOutQuart(progress);
                         const currentValue = Math.round(startValue + (target - startValue) * easedProgress);
 
-                        element.textContent = prefix + currentValue.toLocaleString() + suffix;
+                        element.textContent = prefix + currentValue.toLocaleString(window.__ffLocale || undefined) + suffix;
 
                         if (progress < 1) {
                             requestAnimationFrame(updateCount);
@@ -326,7 +333,6 @@
             mountComponents();
         }
 
-        console.log('[ObsidianTheme] Initialized');
     }
 
     /**

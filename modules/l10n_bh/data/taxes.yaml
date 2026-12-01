@@ -1,0 +1,438 @@
+# Bahrain VAT: 10% standard rate since 1 January 2022 (Law No. 33 of 2021).
+# A zero-rate tax still carries a distribution line: posting books it as a zero-amount
+# tax line, which is what carries its base onto the return.
+- data_type: Tax
+  identifier: bh_vat_10
+  name: VAT 10%
+  rate: 10.0
+  computation_method: Exclusive
+  sequence: 10
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  tax_box: bh_box_1v
+  base_box: bh_box_1
+- data_type: TaxDistribution
+  identifier: bh_vat_10_distribution
+  depends:
+  - chart_of_accounts
+  tax: bh_vat_10
+  sequence: 10
+  account: vat_payable
+  percentage: 100
+  refund_account: vat_payable
+  apply_once: true
+- data_type: Tax
+  identifier: bh_vat_rc_domestic
+  name: VAT Domestic Reverse Charge
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 20
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  vat_category: Reverse Charge
+  exemption_reason: 'Domestic reverse charge: the customer accounts for the VAT'
+  base_box: bh_box_3
+- data_type: TaxDistribution
+  identifier: bh_vat_rc_domestic_distribution
+  depends:
+  - chart_of_accounts
+  tax: bh_vat_rc_domestic
+  sequence: 20
+  account: vat_payable
+  percentage: 100
+  refund_account: vat_payable
+  apply_once: true
+- data_type: Tax
+  identifier: bh_vat_0
+  name: VAT 0%
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 30
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  vat_category: Zero Rated
+  exemption_reason: Zero-rated supply
+  base_box: bh_box_4
+- data_type: TaxDistribution
+  identifier: bh_vat_0_distribution
+  depends:
+  - chart_of_accounts
+  tax: bh_vat_0
+  sequence: 30
+  account: vat_payable
+  percentage: 100
+  refund_account: vat_payable
+  apply_once: true
+- data_type: Tax
+  identifier: bh_vat_export
+  name: VAT 0% Export
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 40
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  vat_category: Zero Rated
+  exemption_reason: Zero-rated export
+  base_box: bh_box_5
+- data_type: TaxDistribution
+  identifier: bh_vat_export_distribution
+  depends:
+  - chart_of_accounts
+  tax: bh_vat_export
+  sequence: 40
+  account: vat_payable
+  percentage: 100
+  refund_account: vat_payable
+  apply_once: true
+- data_type: Tax
+  identifier: bh_vat_exempt
+  name: VAT Exempt
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 50
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  vat_category: Exempt
+  exemption_reason: Exempt supply
+  base_box: bh_box_6
+- data_type: TaxDistribution
+  identifier: bh_vat_exempt_distribution
+  depends:
+  - chart_of_accounts
+  tax: bh_vat_exempt
+  sequence: 50
+  account: vat_payable
+  percentage: 100
+  refund_account: vat_payable
+  apply_once: true
+- data_type: Tax
+  identifier: bh_input_vat_10
+  name: VAT 10%
+  rate: 10.0
+  computation_method: Exclusive
+  sequence: 110
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  tax_box: bh_box_8v
+  base_box: bh_box_8
+- data_type: TaxDistribution
+  identifier: bh_input_vat_10_distribution
+  depends:
+  - chart_of_accounts
+  tax: bh_input_vat_10
+  sequence: 110
+  account: vat_input
+  percentage: 100
+  refund_account: vat_input
+  apply_once: true
+- data_type: Tax
+  identifier: bh_input_vat_import_customs
+  name: VAT 10% Import (Paid at Customs)
+  rate: 10.0
+  computation_method: Exclusive
+  sequence: 120
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  self_assessed: true
+  levied_on_customs_value: true
+  self_assessed_account: import_vat_clearing
+  tax_box: bh_box_9v
+  self_assessed_base_box: bh_box_9
+- data_type: TaxDistribution
+  identifier: bh_input_vat_import_customs_distribution
+  depends:
+  - chart_of_accounts
+  tax: bh_input_vat_import_customs
+  sequence: 120
+  account: vat_input
+  percentage: 100
+  refund_account: vat_input
+  apply_once: true
+- data_type: Tax
+  identifier: bh_input_vat_import_deferred
+  name: VAT 10% Import (Deferred)
+  rate: 10.0
+  computation_method: Exclusive
+  sequence: 125
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  self_assessed: true
+  levied_on_customs_value: true
+  self_assessed_account: vat_payable
+  tax_box: bh_box_import_deferred_v
+  self_assessed_box: bh_box_rcv
+  self_assessed_base_box: bh_box_import_deferred
+- data_type: TaxDistribution
+  identifier: bh_input_vat_import_deferred_distribution
+  depends:
+  - chart_of_accounts
+  tax: bh_input_vat_import_deferred
+  sequence: 125
+  account: vat_input
+  percentage: 100
+  refund_account: vat_input
+  apply_once: true
+- data_type: Tax
+  identifier: bh_input_vat_rc_import
+  name: VAT 10% Imported Services (Reverse Charge)
+  rate: 10.0
+  computation_method: Exclusive
+  sequence: 130
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: Reverse Charge
+  self_assessed: true
+  self_assessed_account: vat_payable
+  tax_box: bh_box_10v
+  self_assessed_box: bh_box_rcv
+  self_assessed_base_box: bh_box_10
+- data_type: TaxDistribution
+  identifier: bh_input_vat_rc_import_distribution
+  depends:
+  - chart_of_accounts
+  tax: bh_input_vat_rc_import
+  sequence: 130
+  account: vat_input
+  percentage: 100
+  refund_account: vat_input
+  apply_once: true
+- data_type: Tax
+  identifier: bh_input_vat_rc_domestic
+  name: VAT 10% Domestic Reverse Charge
+  rate: 10.0
+  computation_method: Exclusive
+  sequence: 140
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: Reverse Charge
+  self_assessed: true
+  self_assessed_account: vat_payable
+  tax_box: bh_box_11v
+  self_assessed_box: bh_box_rcv
+  self_assessed_base_box: bh_box_11
+- data_type: TaxDistribution
+  identifier: bh_input_vat_rc_domestic_distribution
+  depends:
+  - chart_of_accounts
+  tax: bh_input_vat_rc_domestic
+  sequence: 140
+  account: vat_input
+  percentage: 100
+  refund_account: vat_input
+  apply_once: true
+- data_type: Tax
+  identifier: bh_input_vat_0
+  name: VAT 0%
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 150
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  vat_category: Zero Rated
+  exemption_reason: Zero-rated supply
+  base_box: bh_box_12
+- data_type: TaxDistribution
+  identifier: bh_input_vat_0_distribution
+  depends:
+  - chart_of_accounts
+  tax: bh_input_vat_0
+  sequence: 150
+  account: vat_input
+  percentage: 100
+  refund_account: vat_input
+  apply_once: true
+- data_type: Tax
+  identifier: bh_input_vat_exempt
+  name: VAT Exempt
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 160
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  vat_category: Exempt
+  exemption_reason: Exempt supply
+  base_box: bh_box_12
+- data_type: TaxDistribution
+  identifier: bh_input_vat_exempt_distribution
+  depends:
+  - chart_of_accounts
+  tax: bh_input_vat_exempt
+  sequence: 160
+  account: vat_input
+  percentage: 100
+  refund_account: vat_input
+  apply_once: true
+# A purchase from a supplier in Bahrain who is not registered for VAT carries no VAT, and the
+# NBR return reports it on line 13 beside zero-rated and exempt purchases. It has its own tax so
+# such a bill is not booked as "zero-rated", which it is not.
+- data_type: Tax
+  identifier: bh_input_vat_nonregistered
+  name: No VAT (Supplier Not Registered)
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 165
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: Outside Scope
+  exemption_reason: Supplier not registered for VAT
+  base_box: bh_box_12
+- data_type: TaxDistribution
+  identifier: bh_input_vat_nonregistered_distribution
+  depends:
+  - chart_of_accounts
+  tax: bh_input_vat_nonregistered
+  sequence: 165
+  account: vat_input
+  percentage: 100
+  refund_account: vat_input
+  apply_once: true
+# The 5% rate applied until 31 December 2021. The NBR return keeps lines for it (1(b), 8(b),
+# 9(b), 11(b)) because a credit or debit note against a supply made at 5% is still reported at
+# 5%. These taxes are for those adjustments only: nothing new is charged at 5%.
+- data_type: Tax
+  identifier: bh_vat_5
+  name: VAT 5% (Transitional, Adjustments Only)
+  rate: 5.0
+  computation_method: Exclusive
+  sequence: 15
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  tax_box: bh_box_1bv
+  base_box: bh_box_1b
+- data_type: TaxDistribution
+  identifier: bh_vat_5_distribution
+  depends:
+  - chart_of_accounts
+  tax: bh_vat_5
+  sequence: 15
+  account: vat_payable
+  percentage: 100
+  refund_account: vat_payable
+  apply_once: true
+- data_type: Tax
+  identifier: bh_input_vat_5
+  name: VAT 5% (Transitional, Adjustments Only)
+  rate: 5.0
+  computation_method: Exclusive
+  sequence: 115
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  tax_box: bh_box_8bv
+  base_box: bh_box_8b
+- data_type: TaxDistribution
+  identifier: bh_input_vat_5_distribution
+  depends:
+  - chart_of_accounts
+  tax: bh_input_vat_5
+  sequence: 115
+  account: vat_input
+  percentage: 100
+  refund_account: vat_input
+  apply_once: true
+- data_type: Tax
+  identifier: bh_input_vat_import_customs_5
+  name: VAT 5% Import Paid at Customs (Transitional, Adjustments Only)
+  rate: 5.0
+  computation_method: Exclusive
+  sequence: 121
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  self_assessed: true
+  levied_on_customs_value: true
+  self_assessed_account: import_vat_clearing
+  tax_box: bh_box_9bv
+  self_assessed_base_box: bh_box_9b
+- data_type: TaxDistribution
+  identifier: bh_input_vat_import_customs_5_distribution
+  depends:
+  - chart_of_accounts
+  tax: bh_input_vat_import_customs_5
+  sequence: 121
+  account: vat_input
+  percentage: 100
+  refund_account: vat_input
+  apply_once: true
+- data_type: Tax
+  identifier: bh_input_vat_rc_import_5
+  name: VAT 5% Imported Services Reverse Charge (Transitional, Adjustments Only)
+  rate: 5.0
+  computation_method: Exclusive
+  sequence: 131
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: Reverse Charge
+  self_assessed: true
+  self_assessed_account: vat_payable
+  tax_box: bh_box_10bv
+  self_assessed_box: bh_box_rcv
+  self_assessed_base_box: bh_box_10b
+- data_type: TaxDistribution
+  identifier: bh_input_vat_rc_import_5_distribution
+  depends:
+  - chart_of_accounts
+  tax: bh_input_vat_rc_import_5
+  sequence: 131
+  account: vat_input
+  percentage: 100
+  refund_account: vat_input
+  apply_once: true

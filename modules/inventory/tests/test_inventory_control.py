@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.testing import TestCase
 from fullfinity.engine.base import UserError, get_model
 
@@ -205,8 +206,7 @@ class TestInventoryCount(TestCase):
         """Aging report should include on-hand stock."""
         InventoryAgingReport = get_model("InventoryAgingReport")
 
-        created = await InventoryAgingReport.rebuild()
-        self.assertGreaterEqual(created, 1)
+        await InventoryAgingReport.refresh()
 
         entry = await InventoryAgingReport.filter(
             product_variant=self.product_variant,

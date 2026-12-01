@@ -1,0 +1,154 @@
+# === Groups ===
+# Shop Floor Operator — the LOWEST tier in the Manufacturing chain (operator → user → manager →
+# admin) and the locked-down shop-floor kiosk operator. Implies only core_internal (bare app-shell
+# access), so a user assigned ONLY this group sees the Shop Floor kiosk and nothing else — no
+# back-office Manufacturing app, no user-level rights. The exact work-order rights the kiosk needs
+# are granted to THIS group directly (the ModelAccess block below); the Manufacturing User group
+# above inherits them. Routing targets a PURE operator (this group WITHOUT mrp_user_group): a push
+# for a work order opens it in the kiosk. A back-office user/manager keeps getting the Form.
+- data_type: Group
+  name: Shop Floor Operator
+  identifier: mrp_shopfloor_operator_group
+  description: "Operator locked to the Shop Floor kiosk (fewer rights than a back-office Manufacturing user). Push notifications for a work order open it in the kiosk."
+  category: Manufacturing
+  implied_groups:
+  - - link
+    - core_internal
+
+# Slot the operator UNDER the base Manufacturing User group: mrp_user_group now sits above it in
+# the chain, inheriting its kiosk rights. This is the same additive `[[link, ...]]` extension every
+# module uses to add its Manager group to core_admin — it only ADDS the implied link, leaving
+# mrp_user_group's own name/description/ACLs untouched.
+- data_type: Group
+  identifier: mrp_user_group
+  implied_groups:
+  - - link
+    - mrp_shopfloor_operator_group
+
+# === ModelAccess — the transactional SUBSET the Shop Floor kiosk actually queries/writes.
+#     Perms mirror the base Manufacturing/Inventory User grants for each of these models; the
+#     heavy produce/consume cascade runs under elevate() so it needs no extra rights here.
+#     ProductVariant reads come from core_internal. (Multi-company read isolation is automatic
+#     for these stored-company models.)
+- data_type: ModelAccess
+  name: Shop Floor Work Order Access (Operator)
+  identifier: mrp_shopfloor_work_order_access_operator
+  model: WorkOrder
+  read_perm: true
+  write_perm: true
+  create_perm: false
+  delete_perm: false
+  group: mrp_shopfloor_operator_group
+- data_type: ModelAccess
+  name: Shop Floor Work Center Access (Operator)
+  identifier: mrp_shopfloor_work_center_access_operator
+  model: WorkCenter
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: mrp_shopfloor_operator_group
+- data_type: ModelAccess
+  name: Shop Floor Manufacturing Order Access (Operator)
+  identifier: mrp_shopfloor_manufacturing_order_access_operator
+  model: ManufacturingOrder
+  read_perm: true
+  write_perm: true
+  create_perm: false
+  delete_perm: false
+  group: mrp_shopfloor_operator_group
+- data_type: ModelAccess
+  name: Shop Floor Scrap Order Access (Operator)
+  identifier: mrp_shopfloor_scrap_order_access_operator
+  model: ScrapOrder
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: mrp_shopfloor_operator_group
+- data_type: ModelAccess
+  name: Shop Floor Stock Level Access (Operator)
+  identifier: mrp_shopfloor_stock_level_access_operator
+  model: StockLevel
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: mrp_shopfloor_operator_group
+- data_type: ModelAccess
+  name: Shop Floor Transfer Plan Access (Operator)
+  identifier: mrp_shopfloor_transfer_plan_access_operator
+  model: TransferPlan
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: mrp_shopfloor_operator_group
+- data_type: ModelAccess
+  name: Shop Floor Transfer Line Access (Operator)
+  identifier: mrp_shopfloor_transfer_line_access_operator
+  model: TransferLine
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: mrp_shopfloor_operator_group
+- data_type: ModelAccess
+  name: Shop Floor Attachment Access (Operator)
+  identifier: mrp_shopfloor_attachment_access_operator
+  model: Attachment
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: mrp_shopfloor_operator_group
+# What a work order's card is drawn from beyond the order itself: its routing operation (the
+# worksheet), the locations its components move between and the lot they come from.
+# Read-only reference data — a pure operator's work-order list could not load without it.
+- data_type: ModelAccess
+  name: Shop Floor Operation Access (Operator)
+  identifier: mrp_shopfloor_bom_operation_access_operator
+  model: BomOperation
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: mrp_shopfloor_operator_group
+- data_type: ModelAccess
+  name: Shop Floor Location Access (Operator)
+  identifier: mrp_shopfloor_location_access_operator
+  model: Location
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: mrp_shopfloor_operator_group
+- data_type: ModelAccess
+  name: Shop Floor Lot Access (Operator)
+  identifier: mrp_shopfloor_lot_access_operator
+  model: Lot
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: mrp_shopfloor_operator_group
+# Start opens a time log on the work order and Pause / Done closes it — the operator's own
+# time, so they create and close it. Never delete: logged time is a record of work done.
+- data_type: ModelAccess
+  name: Shop Floor Time Log Access (Operator)
+  identifier: mrp_shopfloor_time_log_access_operator
+  model: WorkOrderTimeLog
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: mrp_shopfloor_operator_group
+- data_type: ModelAccess
+  name: Shopfloor Access (mrp_shopfloor_operator_group)
+  identifier: shopfloor_read_access
+  model: Shopfloor
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: mrp_shopfloor_operator_group

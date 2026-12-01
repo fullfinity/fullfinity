@@ -1,9 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
 """
 BlogControllerWebsite - Extends WebController with blog routes and rendering.
 
 Provides:
 1. Public blog pages that share the website's theme and navigation
-2. Pre-fetching of blog posts for blog_grid sections with source="auto"
+2. The data the blog's sections draw (`build_blog_grid_context`, `build_blog_list_preview_context`)
 
 Blog pages use the website's base template (navbar, footer, theme) and only
 provide blog-specific content. This ensures consistent branding and styling
@@ -17,20 +18,46 @@ together via the controller inheritance system.
 import os
 from fastapi import Request, HTTPException
 from fastapi.responses import RedirectResponse
-from jinja2 import Environment, FileSystemLoader, FileSystemBytecodeCache
+from jinja2 import Environment
 
+from fullfinity.engine.altcha import verify_solution
 from fullfinity.engine.base import env_ctx, get_model, UserError
 from fullfinity.engine.controller import Controller, route
+from fullfinity.engine.utils import bounded_int
+from fullfinity.engine.jinja_filters import install_translation_global, template_bytecode_cache
+from fullfinity.engine.page_toast import redirect_with_toast
+from fullfinity.engine.translation import t
+from fullfinity.engine.env import Env
 from fullfinity.engine.models import elevate
+from fullfinity.engine.theme_templates import themeable_loader, themed_name
 
 
-# Load blog content templates (content only, no navbar/footer)
+# Load blog content templates (content only, no navbar/footer).
+#
+# The loader is theme-aware: a theme that ships its own `blog_post.jinja` replaces this one, the
+# way it already replaces a section by identifier. Without it a pack could restyle every section
+# of a site and still not reach the page the blog renders itself, so a themed site's posts kept
+# this module's markup while everything around them changed.
 _current_dir = os.path.dirname(os.path.abspath(__file__))
 _template_dir = os.path.join(_current_dir, "..", "templates")
-blog_jinja_env = Environment(
-    loader=FileSystemLoader(_template_dir),
-    bytecode_cache=FileSystemBytecodeCache(),
+blog_jinja_env = install_translation_global(
+    Environment(
+        loader=themeable_loader(_template_dir),
+        bytecode_cache=template_bytecode_cache(),
+        # Visitors write into these pages (comments, names), so everything is escaped unless
+        # a template marks it safe on purpose (`|safe` on server-built HTML, `|tojson` props).
+        # `select_autoescape()` would NOT cover them: it keys on .html/.xml, not .jinja.
+        autoescape=True,
+    )
 )
+
+# What an editor's copy of a LISTING carries. A draft is work in progress and belongs in the
+# list its author is working through; "Archived" is a post its author deliberately retired, so
+# putting it back in the listing would grow with every retirement and bury the live blog under
+# content nobody meant to show again. Opening an archived post's own URL still works — that is
+# a deliberate navigation to one address, not a list — which is why the single-post read below
+# takes any status rather than this set.
+LISTED_STATUSES = ["Published", "Draft"]
 
 
 def build_blog_rss(posts, base_url: str, site_name: str) -> str:
@@ -70,6 +97,124 @@ def build_blog_rss(posts, base_url: str, site_name: str) -> str:
     )
 
 
+async def fetch_related_posts(post, website_id: int, limit: int = 3, include_drafts: bool = False):
+    """Where a reader goes next: posts in `post`'s category, else the most recent others.
+
+    Categorising a blog is optional and plenty of blogs never do it, so "same category" cannot be
+    the only answer — it used to be, and it returned nothing for an uncategorised post. The related
+    section is gated on this list, so it vanished, and every post on such a blog was a dead end
+    with no way out but the browser's back button. Nothing was logged, and a categorised blog
+    looked fine, which is why it went unnoticed.
+
+    So the category NARROWS the choice when there is one, and recency answers when there isn't.
+    Never a mix: a handful of same-category posts is a better invitation than the same handful
+    padded out with whatever else was published that month.
+
+    `include_drafts` follows whoever is reading — see `BlogControllerWebsite._drafts_visible`.
+
+    Module-level (not a controller method) so it's unit-testable without the
+    runtime-composed web controller.
+    """
+    BlogPost = get_model("BlogPost")
+    criteria = {
+        "status__in": LISTED_STATUSES if include_drafts else ["Published"],
+        "website__id__eq": website_id,
+        "id__neq": post.id,
+    }
+    if post.category_id:
+        criteria["category__id__eq"] = post.category_id
+    return await (
+        BlogPost.filter(**criteria)
+        .order_by("published_date DESC")
+        .limit(limit)
+        .all()
+    )
+
+
+async def build_blog_list_preview_context(website):
+    """The Post List section's context for the page builder's live preview.
+
+    Named as the `blog_post_list` section template's `context_provider`. The builder calls it
+    with the website and merges the result, so the section re-renders in place with the same
+    keys `/blog` feeds it — first page, no category or tag. The previewer is the site's editor,
+    so drafts are included and labelled exactly as they are for an editor on the live site.
+
+    Elevated: the builder calls providers as the editing user, and a provider that raises
+    leaves the preview silently empty (the caller swallows it).
+    """
+    per_page = 9
+    with elevate():
+        BlogPost = get_model("BlogPost")
+        query = BlogPost.filter(status__in=LISTED_STATUSES, website__id__eq=website.id)
+        total_posts = await query.count()
+        total_pages = (total_posts + per_page - 1) // per_page
+        posts = await (
+            query.prefetch_related("category", "author")
+            .order_by("published_date DESC")
+            .limit(per_page)
+            .all()
+        )
+        categories = await get_model("BlogCategory").filter(active__eq=True).order_by("sequence ASC").all()
+        recent_posts = await (
+            BlogPost.filter(status__in=LISTED_STATUSES, website__id__eq=website.id)
+            .order_by("published_date DESC")
+            .limit(5)
+            .all()
+        )
+    return {
+        "posts": posts,
+        "categories": categories,
+        "recent_posts": recent_posts,
+        "current_category": None,
+        "pagination": {
+            "page": 1,
+            "total_pages": total_pages,
+            "total_posts": total_posts,
+            "has_prev": False,
+            "has_next": total_pages > 1,
+            "prev_url": None,
+            "next_url": "/blog?page=2" if total_pages > 1 else None,
+        },
+    }
+
+
+#: The most a Blog Grid shows — its own Number of Posts setting's maximum.
+_GRID_MAX_POSTS = 12
+
+
+async def build_blog_grid_context(website, settings: dict) -> dict:
+    """The posts a Blog Grid section shows: its site's published posts, by its settings.
+
+    Named as the `blog_grid` section template's `data_provider`, so the live page, the builder's
+    preview and a freshly added section all draw the same posts. Settings read: Number of Posts
+    (`limit`), Category Filter (a category's slug — one that names no category shows no posts,
+    so a typo reads as an empty grid rather than as every post on the site), and Order By
+    (`recent`, or `popular` by views).
+
+    Records, not formatted strings: the template sizes the cover with `|image` and writes the
+    date with `|date` for its reader, as the blog listing does.
+
+    Elevated: a visitor reads the grid, and published posts are public.
+    """
+    if website is None:
+        return {"posts": []}
+    limit = bounded_int(settings.get("limit"), default=3, maximum=_GRID_MAX_POSTS)
+    with elevate():
+        query = get_model("BlogPost").filter(status="Published", website__id__eq=website.id)
+        slug = (settings.get("category_filter") or "").strip()
+        if slug:
+            category = await get_model("BlogCategory").filter(slug=slug).first()
+            if category is None:
+                return {"posts": []}
+            query = query.filter(category__id__eq=category.id)
+        if settings.get("order_by") == "popular":
+            query = query.order_by("view_count DESC", "published_date DESC")
+        else:
+            query = query.order_by("published_date DESC")
+        posts = await query.prefetch_related("category", "author").limit(limit).all()
+    return {"posts": posts}
+
+
 class BlogControllerWebsite(Controller):
     """
     Extends WebControllerWebsite with blog-specific routes and section rendering.
@@ -78,16 +223,39 @@ class BlogControllerWebsite(Controller):
     - GET /blog - Blog listing page
     - GET /blog/category/<slug> - Posts filtered by category
     - GET /blog/<slug> - Single blog post
-
-    Section Enhancement:
-    - Pre-fetches blog posts for blog_grid sections with source="auto"
     """
 
     __inherit__ = "web"
 
+    async def _drafts_visible(self) -> bool:
+        """Does this request get to read posts the public may not?
+
+        The same answer the rest of the site gives for an unpublished PAGE
+        (`_may_see_unpublished`): whoever edits the website browses the live site and sees
+        what is on it, marked as not public, rather than a blog that looks finished because
+        everything unfinished is missing from it. Before this, a draft post was invisible to
+        its own author unless they knew to append `?preview=1` — so the blog an editor read
+        was not the blog they were working on, and an unpublished PAGE showing while a draft
+        POST 404'd was the same switch answering two ways.
+
+        Every surface that shows a draft labels it (see `post_list.jinja`, `blog_post.jinja`).
+        An unlabelled one would be worse than hiding it: the editor would take the draft for
+        live and the post for published.
+        """
+        return self._preview_mode or await self._may_see_unpublished()
+
     @route("/blog", methods=["GET"], auth="public")
     async def blog_list(self, request: Request):
-        """Render blog listing page with all published posts."""
+        """Render blog listing page: published posts, plus drafts for whoever edits the site."""
+        return await self._render_blog_list(request)
+
+    # The blog index is a route-backed template page, so it is excluded from the website
+    # catch-all and its sentinel slug (`__blog__`) resolves to nothing. The page builder
+    # previews a page at `/<slug>`, so without this alias the canvas showed a 404 while the
+    # sections panel listed the very sections that page carries.
+    @route("/__blog__", methods=["GET"], auth="public")
+    async def blog_page_builder_preview(self, request: Request):
+        """Render the Blog Page at its builder sentinel slug (same as `/blog`)."""
         return await self._render_blog_list(request)
 
     @route("/blog/category/{category_slug}", methods=["GET"], auth="public")
@@ -124,14 +292,22 @@ class BlogControllerWebsite(Controller):
 
     @route("/blog/{post_slug}/comment", methods=["POST"], auth="public")
     async def blog_comment_submit(self, request: Request, post_slug: str):
-        """Public: accept a visitor comment. Created Pending for moderation, then
-        redirect back to the post with a status flag."""
+        """Public: accept a visitor comment. Created Pending for moderation, then back to the
+        post, where a toast says what happened (engine/page_toast.py)."""
         db_result = await self._handle_database_selection(request, f"blog/{post_slug}")
         if db_result is not None:
             return db_result
 
         form = await request.form()
-        outcome = "pending"
+        # Every comment lands in the moderation queue, so a script must pay for each one: the
+        # same single-use proof of work the contact form requires (attached by the page).
+        if not verify_solution(form.get("altcha") or ""):
+            return redirect_with_toast(
+                f"/blog/{post_slug}#comments",
+                t("Human verification failed. Please try again."),
+                "error",
+            )
+        message, kind = t("Thanks! Your comment was submitted and is awaiting moderation."), "success"
         with elevate():
             BlogPost = get_model("BlogPost")
             website = await self._get_website_for_request(request)
@@ -152,100 +328,33 @@ class BlogControllerWebsite(Controller):
                     content=form.get("content", ""),
                 )
             except UserError:
-                outcome = "error"
+                message = t("Sorry, your comment could not be submitted. Please provide your name and a message.")
+                kind = "error"
 
-        return RedirectResponse(url=f"/blog/{post_slug}?comment={outcome}#comments", status_code=303)
+        return redirect_with_toast(f"/blog/{post_slug}#comments", message, kind)
 
     @route("/blog/{post_slug}", methods=["GET"], auth="public")
     async def blog_post(self, request: Request, post_slug: str):
         """Render single blog post page."""
         return await self._render_blog_post(request, post_slug)
 
-    async def _render_block(self, layout_entry, render_context: dict) -> str:
-        """
-        Override to pre-fetch blog posts for blog_grid sections with source="auto".
+    async def collect_content_sitemap_urls(self, website, base):
+        """Contribute published blog-post URLs to the website sitemap.
 
-        When a blog_grid section has source="auto", we fetch published BlogPost
-        records and inject them into settings.posts before rendering.
-        """
-        template_identifier = layout_entry.template_identifier
-
-        # Check if this is a blog_grid section
-        if template_identifier == "blog_grid":
-            user_settings = layout_entry.settings_data if layout_entry and layout_entry.settings_data else {}
-
-            # Check if source is "auto"
-            if user_settings.get("source") == "auto":
-                with elevate():
-                    # Get website ID from render context for scoping
-                    website_id = render_context.get("_website_id")
-                    posts = await self._fetch_blog_posts_for_section(user_settings, website_id)
-                    # Inject fetched posts into settings
-                    user_settings = {**user_settings, "posts": posts}
-                    layout_entry.settings_data = user_settings
-
-        # Call parent's _render_block
-        return await super()._render_block(layout_entry, render_context)
-
-    async def _fetch_blog_posts_for_section(self, settings: dict, website_id: int = None) -> list:
-        """
-        Fetch blog posts for a blog_grid section.
-
-        Settings:
-        - limit: Number of posts to fetch (default: 3)
-        - category_filter: Category slug to filter by (optional)
-        - order_by: "recent" (default) or "popular"
-
-        Args:
-            settings: Section settings dict
-            website_id: Website ID to scope posts to (optional)
-        """
+        Guard on the model being present: a controller can be composed into the
+        `web` MRO on a DB where its own module isn't installed."""
+        urls = await super().collect_content_sitemap_urls(website, base)
         env = env_ctx.get()
+        if "BlogPost" not in Env._model_caches.get(env.db_name, {}):
+            return urls
         BlogPost = get_model("BlogPost")
-        BlogCategory = get_model("BlogCategory")
-
-        limit = settings.get("limit", 3)
-        category_filter = settings.get("category_filter", "")
-        order_by = settings.get("order_by", "recent")
-
-        # Build query - scope to website if provided
-        query = BlogPost.filter(status__eq="Published")
-        if website_id:
-            query = query.filter(website__id__eq=website_id)
-
-        # Filter by category if specified
-        if category_filter:
-            category = await BlogCategory.filter(slug__eq=category_filter).first()
-            if category:
-                query = query.filter(category__id__eq=category.id)
-
-        # Sort
-        if order_by == "popular":
-            query = query.order_by("view_count DESC", "published_date DESC")
-        else:
-            query = query.order_by("published_date DESC")
-
-        # Fetch posts
-        posts = await query.prefetch_related("category", "author").limit(limit).all()
-
-        # Transform to format expected by blog_grid template
-        result = []
-        for post in posts:
-            post_data = {
-                "title": post.title,
-                "excerpt": post.excerpt or "",
-                "link": f"/blog/{post.slug}",
-                "category": post.category.name if post.category else "",
-                "author": post.author.name if post.author else "",
-                "date": post.published_date.strftime("%b %d, %Y") if post.published_date else "",
-            }
-            # Add image URL if featured_image exists
-            if post.featured_image:
-                post_data["image"] = f"/filestore/view/{post.featured_image}"
-
-            result.append(post_data)
-
-        return result
+        post_filter = {"status__eq": "Published"}
+        if website:
+            post_filter["website__eq"] = website.id
+        for post in await BlogPost.filter(**post_filter).all():
+            if post.slug:
+                urls.append((f"{base}/blog/{post.slug.strip('/')}", post.updated_date))
+        return urls
 
     async def _render_blog_list(self, request: Request, category_slug: str = None, tag_slug: str = None):
         """
@@ -258,9 +367,9 @@ class BlogControllerWebsite(Controller):
         """
         self._current_request = request
 
-        # Check for preview mode
-        preview = request.query_params.get("preview")
-        self._preview_mode = bool(preview)
+        # Preview state (mode + the builder's draft theme/brand/chrome) must be loaded
+        # BEFORE _build_render_context below, which is what consumes it.
+        await self._load_preview_state(request)
 
         # Handle database selection (auto-select if single db, redirect if needed)
         if category_slug:
@@ -284,14 +393,18 @@ class BlogControllerWebsite(Controller):
                 raise HTTPException(status_code=404, detail="Website not found")
 
             # Get pagination params
-            page_num = int(request.query_params.get("page", 1))
+            page_num = bounded_int(request.query_params.get("page"), default=1)
             per_page = 9
 
-            # Build query - in preview mode, show all posts; otherwise only published
+            # An editor's listing carries drafts (labelled); a visitor's carries what is live.
+            drafts_visible = await self._drafts_visible()
             if self._preview_mode:
                 query = BlogPost.filter(website__id__eq=website.id)
             else:
-                query = BlogPost.filter(status__eq="Published", website__id__eq=website.id)
+                query = BlogPost.filter(
+                    status__in=LISTED_STATUSES if drafts_visible else ["Published"],
+                    website__id__eq=website.id,
+                )
 
             # Filter by category if specified
             category = None
@@ -328,7 +441,10 @@ class BlogControllerWebsite(Controller):
 
             # Fetch recent posts for sidebar (scoped to website)
             recent_posts = await (
-                BlogPost.filter(status__eq="Published", website__id__eq=website.id)
+                BlogPost.filter(
+                    status__in=LISTED_STATUSES if drafts_visible else ["Published"],
+                    website__id__eq=website.id,
+                )
                 .order_by("published_date DESC")
                 .limit(5)
                 .all()
@@ -337,21 +453,21 @@ class BlogControllerWebsite(Controller):
             # Create a mock page object for render context
             if category:
                 page_name = category.name
-                page_meta_title = f"{category.name} - Blog"
+                page_section = "Blog"
                 page_meta_desc = category.description or "Read our latest blog posts"
             elif tag:
                 page_name = f"#{tag.name}"
-                page_meta_title = f"{tag.name} - Blog"
+                page_section = "Blog"
                 page_meta_desc = f"Posts tagged {tag.name}"
             else:
                 page_name = "Blog"
-                page_meta_title = "Blog"
+                page_section = None
                 page_meta_desc = "Read our latest blog posts"
 
-            mock_page = self._create_mock_page(
+            mock_page = self._create_dynamic_page(
                 website=website,
                 name=page_name,
-                meta_title=page_meta_title,
+                section=page_section,
                 meta_description=page_meta_desc,
             )
 
@@ -390,14 +506,13 @@ class BlogControllerWebsite(Controller):
                 }
             )
 
-            # Render blog content template
-            template = blog_jinja_env.get_template("blog_list.jinja")
-            blog_content = template.render(**render_context)
-
-            # Use website's _render_page with blog content as a rendered block
-            html_content = await self._render_page(mock_page, [blog_content], render_context)
-
-            # Build and return proper HTML response (with cookies, etc.)
+            # The index's body is the editable "Blog Page": its locked post-list core (which
+            # reads this render_context) plus whatever the site owner arranged around it. It
+            # used to be a fixed template with no sections at all, which is why nobody could
+            # put a hero above the posts or a newsletter block beneath them.
+            html_content = await self._render_template_page(
+                request, "blog", website, mock_page, render_context
+            )
             return await self._build_response(request, html_content, request_context)
 
     async def _render_blog_post(self, request: Request, post_slug: str):
@@ -410,9 +525,9 @@ class BlogControllerWebsite(Controller):
         """
         self._current_request = request
 
-        # Check for preview mode
-        preview = request.query_params.get("preview")
-        self._preview_mode = bool(preview)
+        # Preview state (mode + the builder's draft theme/brand/chrome) must be loaded
+        # BEFORE _build_render_context below, which is what consumes it.
+        await self._load_preview_state(request)
 
         # Handle database selection (auto-select if single db, redirect if needed)
         path = f"blog/{post_slug}"
@@ -430,9 +545,11 @@ class BlogControllerWebsite(Controller):
             if not website:
                 raise HTTPException(status_code=404, detail="Website not found")
 
-            # Fetch post scoped to this website
-            # In preview mode, show draft posts too
-            if self._preview_mode:
+            # Fetch post scoped to this website. An editor asked for one address, so they get
+            # what is at it whatever its status — including an archived post, which a listing
+            # deliberately leaves out (see LISTED_STATUSES).
+            drafts_visible = await self._drafts_visible()
+            if drafts_visible:
                 post = await (
                     BlogPost.filter(slug__eq=post_slug, website__id__eq=website.id)
                     .prefetch_related("category", "author", "tags")
@@ -448,40 +565,36 @@ class BlogControllerWebsite(Controller):
             if not post:
                 raise HTTPException(status_code=404, detail="Blog post not found")
 
-            # Increment view count (fire and forget)
-            await post.increment_view_count()
+            # Increment view count (fire and forget) — but a post nobody outside the site can
+            # reach has no readers, so an author checking their own draft must not be counted
+            # as one. The number means "people who read this", and it is shown to the author
+            # as exactly that.
+            if post.status == "Published":
+                await post.increment_view_count()
 
             # Fetch categories for sidebar
             categories = await BlogCategory.filter(active__eq=True).order_by("sequence ASC").all()
 
             # Fetch recent posts for sidebar (excluding current, scoped to website)
             recent_posts = await (
-                BlogPost.filter(status__eq="Published", website__id__eq=website.id, id__neq=post.id)
+                BlogPost.filter(
+                    status__in=LISTED_STATUSES if drafts_visible else ["Published"],
+                    website__id__eq=website.id,
+                    id__neq=post.id,
+                )
                 .order_by("published_date DESC")
                 .limit(5)
                 .all()
             )
 
             # Fetch related posts (same category, excluding current, scoped to website)
-            related_posts = []
-            if post.category:
-                related_posts = await (
-                    BlogPost.filter(
-                        status__eq="Published",
-                        website__id__eq=website.id,
-                        category__id__eq=post.category,
-                        id__neq=post.id,
-                    )
-                    .order_by("published_date DESC")
-                    .limit(3)
-                    .all()
-                )
+            related_posts = await fetch_related_posts(post, website.id, include_drafts=drafts_visible)
 
             # Create a mock page object for render context
-            mock_page = self._create_mock_page(
+            mock_page = self._create_dynamic_page(
                 website=website,
                 name=post.title,
-                meta_title=post.meta_title or post.title,
+                meta_title=post.meta_title,
                 meta_description=post.meta_description or post.excerpt,
             )
 
@@ -514,16 +627,28 @@ class BlogControllerWebsite(Controller):
                 .all()
             )
 
+            # What THIS SITE has chosen to show around a post. Fields on the Website record,
+            # not company-level config: an install can host several sites and each decides for
+            # itself, exactly as it does for its theme, header and footer.
+            blog_display = {
+                "blog_show_sidebar": website.blog_show_sidebar,
+                "blog_show_categories": website.blog_show_categories,
+                "blog_show_recent_posts": website.blog_show_recent_posts,
+                "blog_show_tags": website.blog_show_tags,
+                "blog_show_share": website.blog_show_share,
+                "blog_show_comments": website.blog_show_comments,
+            }
+
             # Add post-specific context
             render_context.update(
                 {
+                    **blog_display,
                     "post": post,
                     "post_content": post_content,
                     "categories": categories,
                     "recent_posts": recent_posts,
                     "related_posts": related_posts,
                     "comments": comments,
-                    "comment_status": request.query_params.get("comment"),
                     "request_url": str(request.url),
                 }
             )
@@ -536,12 +661,15 @@ class BlogControllerWebsite(Controller):
                     "pageId": post.id,
                     "published": post.status == "Published",
                     "editUrl": f"/app/website/page-builder/blog/{post.id}",
-                    "metaTitle": post.meta_title or "",
-                    "metaDescription": post.meta_description or "",
+                    # The effective meta — what the page emits — not just the overrides:
+                    # a post falls back to its title and its excerpt, so reading the two
+                    # override fields alone reported "missing" on a post that has both.
+                    "metaTitle": self._page_title(mock_page, render_context),
+                    "metaDescription": mock_page.meta_description or "",
                 }
 
             # Render blog content template
-            template = blog_jinja_env.get_template("blog_post.jinja")
+            template = blog_jinja_env.get_template(themed_name("blog_post.jinja"))
             blog_content = template.render(**render_context)
 
             # Use website's _render_page with blog content as a rendered block

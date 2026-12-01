@@ -1,0 +1,121 @@
+{# Quality Alert / Non-Conformance Notice (NCR) for a single QualityAlert. #}
+{% set is_cancelled = state == 'Cancelled' %}
+{% set is_solved = state == 'Solved' %}
+{% set is_open = not is_solved and not is_cancelled %}
+
+{# Severity drives the accent colour of the banner. #}
+{% set sev_colors = {'Low': '#0d6efd', 'Medium': '#b8860b', 'High': '#fd7e14', 'Critical': '#dc3545'} %}
+{% set sev_color = sev_colors.get(severity, '#6c757d') %}
+
+{# State colour for the status pill. #}
+{% set state_colors = {'New': '#6c757d', 'In Progress': '#0d6efd', 'Solved': '#198754', 'Cancelled': '#adb5bd'} %}
+{% set state_color = state_colors.get(state, '#6c757d') %}
+
+{% set affected = product.display_name if (product and product.display_name) else none %}
+{% if not affected and check and check.product_variant and check.product_variant.display_name %}{% set affected = check.product_variant.display_name %}{% elif not affected and check and check.product and check.product.display_name %}{% set affected = check.product.display_name %}{% endif %}
+
+{% set lot_name = check.lot.display_name if (check and check.lot and check.lot.display_name) else none %}
+
+{% set source_doc = none %}
+{% if transfer and transfer.display_name %}{% set source_doc = transfer.display_name %}{% elif check and check.transfer and check.transfer.display_name %}{% set source_doc = check.transfer.display_name %}{% endif %}
+{% set source_origin = transfer.origin if (transfer and transfer.origin) else (check.transfer.origin if (check and check.transfer and check.transfer.origin) else none) %}
+
+{% set responsible_name = responsible.display_name if (responsible and responsible.display_name) else none %}
+{% set team_name = team.display_name if (team and team.display_name) else none %}
+{% set raised_by = created_by.display_name if (created_by and created_by.display_name) else none %}
+
+<!-- Document Header -->
+<div class="d-flex justify-content-between align-items-start mb-4" data-anchor="qa_header">
+  <div data-anchor="quality_div">
+    <h1 class="h1 mb-1">{{ t('Non-Conformance Notice') }}</h1>
+    <p class="h5 mb-0"># {{ name }}</p>
+    {% if check and check.display_name %}
+    <p class="small text-muted mb-0">{{ t('Raised from') }} {{ check.display_name }}</p>
+    {% endif %}
+  </div>
+  <div data-anchor="quality_div_2" class="text-end">
+    {% if name and name != 'New' %}
+    <img data-anchor="quality_img" src="{{ name | barcode('code128') }}" style="height: 14mm; max-width: 60mm; object-fit: contain;" alt="{{ name }}">
+    <div class="small text-muted" style="letter-spacing: 1px;">{{ name }}</div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Severity / status banner -->
+<div class="d-flex justify-content-between align-items-center mb-4 px-3 py-2" data-anchor="qa_banner"
+     style="border: 1px solid {{ sev_color }}; border-left: 6px solid {{ sev_color }}; border-radius: 4px; background: rgba(0,0,0,0.015);">
+  <div data-anchor="quality_div_3">
+    <div class="small text-uppercase text-muted" style="letter-spacing: 1px;">{{ t('Severity') }}</div>
+    <div class="h3 mb-0 fw-bold" style="color: {{ sev_color }};">{{ (severity or t('Unrated')) | upper }}</div>
+  </div>
+  <div data-anchor="quality_div_4" class="text-end">
+    <div class="small text-uppercase text-muted" style="letter-spacing: 1px;">{{ t('Status') }}</div>
+    <span class="fw-bold" style="color: {{ state_color }};">{{ (state or '-') | upper }}</span>
+  </div>
+</div>
+
+<!-- Subject / problem title -->
+<div class="mb-4" data-anchor="qa_subject">
+  <h6 class="text-uppercase text-muted mb-1" style="letter-spacing: 1px;">{{ t('Subject') }}</h6>
+  <p class="h4 mb-0">{{ title if title else t('Untitled Alert') }}</p>
+</div>
+
+<!-- Affected item vs Ownership -->
+<div class="d-flex gap-5 mb-4" data-anchor="qa_affected_ownership">
+  <div data-anchor="quality_div_5" style="flex: 1;">
+    <h6 class="section-heading">{{ t('Affected Item') }}</h6>
+    {% if affected %}<p class="fw-semibold mb-1">{{ affected }}</p>{% else %}<p data-anchor="quality_p" class="text-muted mb-1">-</p>{% endif %}
+    {% if lot_name %}<dl data-anchor="quality_p_2" class="field small mb-0"><dt>{{ t('Lot / Serial') }}</dt><dd>{{ lot_name }}</dd></dl>{% endif %}
+    {% if source_doc %}<dl data-anchor="quality_p_3" class="field small mb-0"><dt>{{ t('Transfer') }}</dt><dd>{{ source_doc }}</dd></dl>{% endif %}
+    {% if source_origin %}<dl data-anchor="quality_field" class="field small mb-0"><dt>{{ t('Source') }}</dt><dd>{{ source_origin }}</dd></dl>{% endif %}
+  </div>
+  <div data-anchor="quality_div_6" style="flex: 1;">
+    <h6 class="section-heading">{{ t('Ownership') }}</h6>
+    {% if team_name %}<dl data-anchor="quality_p_4" class="field small mb-0"><dt>{{ t('Team') }}</dt><dd>{{ team_name }}</dd></dl>{% endif %}
+    {% if responsible_name %}<dl data-anchor="quality_p_5" class="field small mb-0"><dt>{{ t('Responsible') }}</dt><dd>{{ responsible_name }}</dd></dl>{% endif %}
+    {% if created_date %}<dl data-anchor="quality_field_2" class="field small mb-0"><dt>{{ t('Raised On') }}</dt><dd>{{ created_date | date }}</dd></dl>{% endif %}
+    {% if is_solved and updated_date %}<dl data-anchor="quality_field_3" class="field small mb-0"><dt>{{ t('Closed On') }}</dt><dd>{{ updated_date | date }}</dd></dl>{% endif %}
+  </div>
+</div>
+
+<!-- Problem statement -->
+<div class="mb-4" data-anchor="qa_problem">
+  <h6 class="section-heading">{{ t('Problem Statement') }}</h6>
+  {% if title %}<div class="small" style="white-space: pre-wrap;">{{ title }}</div>{% else %}<p data-anchor="quality_p_6" class="text-muted small mb-0">-</p>{% endif %}
+</div>
+
+<!-- Root cause -->
+<div class="mb-4" data-anchor="qa_root_cause">
+  <h6 class="section-heading">{{ t('Root Cause') }}</h6>
+  {% if root_cause %}<div class="small" style="white-space: pre-wrap;">{{ root_cause }}</div>{% else %}<p class="text-muted small mb-0">{{ t('Root cause not yet determined.') }}</p>{% endif %}
+</div>
+
+<!-- Corrective / preventive action -->
+<div class="mb-4" data-anchor="qa_action">
+  <h6 class="section-heading">{{ t('Corrective / Preventive Action') }}</h6>
+  {% if corrective_action %}<div class="small" style="white-space: pre-wrap;">{{ corrective_action }}</div>{% else %}<p class="text-muted small mb-0">{{ t('No corrective action recorded.') }}</p>{% endif %}
+</div>
+
+{% if is_cancelled %}
+<div class="mb-4 px-3 py-2" data-anchor="qa_cancelled" style="border: 1px solid #adb5bd; border-radius: 4px; background: rgba(0,0,0,0.02);">
+  <span class="small text-muted">{{ t('This non-conformance was cancelled and requires no further action.') }}</span>
+</div>
+{% endif %}
+
+<!-- Signatures -->
+<div class="mt-5 pt-3" data-anchor="qa_signatures">
+  <div data-anchor="quality_div_7" class="d-flex gap-5">
+    <div data-anchor="quality_div_8" style="flex: 1;">
+      <p class="small text-muted mb-4">{{ t('Raised by') }}{% if raised_by %} &mdash; {{ raised_by }}{% endif %}</p>
+      <div data-anchor="quality_div_9" class="border-top pt-1"><span class="small text-muted">{{ t('Name & Signature') }}</span></div>
+    </div>
+    <div data-anchor="quality_div_10" style="flex: 1;">
+      <p class="small text-muted mb-4">{{ t('QA Approved by') }}{% if responsible_name %} &mdash; {{ responsible_name }}{% endif %}</p>
+      <div data-anchor="quality_div_11" class="border-top pt-1"><span class="small text-muted">{{ t('Name & Signature') }}</span></div>
+    </div>
+    <div data-anchor="quality_div_12" style="flex: 1;">
+      <p class="small text-muted mb-4">{{ t('Date') }}</p>
+      <div data-anchor="quality_div_13" class="border-top pt-1"><span class="small text-muted">{% if is_solved and updated_date %}{{ updated_date | date }}{% elif created_date %}{{ created_date | date }}{% else %}&nbsp;{% endif %}</span></div>
+    </div>
+  </div>
+</div>

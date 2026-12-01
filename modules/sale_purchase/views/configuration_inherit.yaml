@@ -1,0 +1,31 @@
+# Dropshipping's one setting, routed into the Purchase tab's existing Features panel.
+#
+# Added by anchor rather than as a panel of its own: a settings tab has exactly ONE
+# toggle panel (F1), so a "Dropshipping" card holding a single Switch is the shape the
+# layout contract forbids — and the row's own label says what it belongs to anyway.
+#
+# It replaces the Auto-Confirm flag on the Dropship route step, which was the only thing
+# that route still carried. The step was never executed by the route machinery, so the
+# flag was a storage slot reachable only by opening a route nobody had reason to open.
+# Buy and Manufacture keep their own step flags because those steps genuinely run and a
+# business can vary the answer per route; dropship has one path and always will.
+- data_type: UiView
+  name: configuration_form_view_sale_purchase
+  identifier: configuration_form_view_sale_purchase
+  inherited_view: configuration_form_view
+  type: Form
+  model: Configuration
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: purchase_features
+      position: inside
+      value:
+        type: settingsRow
+        properties:
+          label: Auto-Confirm Dropship Orders
+          description: Confirm the vendor's purchase order automatically when a dropshipped sale is confirmed, instead of leaving it as an RFQ for the buyer to approve
+        content:
+        - type: field
+          name: purchase_dropship_auto_confirm

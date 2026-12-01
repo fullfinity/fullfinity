@@ -1,0 +1,27 @@
+- data_type: UiView
+  name: contract_salary_line_list_view_payroll
+  identifier: contract_salary_line_list_view_payroll
+  inherited_view: contract_salary_line_list_view
+  type: List
+  model: ContractSalaryLine
+  arch:
+    operations:
+    # Show the basis so it's clear why a computed component's amount isn't editable, and
+    # lock the amount for any non-Fixed component (its pay is computed from the structure
+    # and the contract wage, not a per-employee figure).
+    - action: add
+      target:
+        field: component_type
+      position: after
+      value:
+        type: field
+        name: amount_type
+        properties: {widget: Badge, readonly: true}
+    - action: modify
+      target:
+        field: amount
+      value:
+        properties:
+          widget: Monetary
+          label: Amount
+          readonly: Q(amount_type__neq='Fixed')

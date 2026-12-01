@@ -1,0 +1,49 @@
+# Getting Started onboarding for Sign — blank PDF to a legally signed document: prepare
+# a document with fields, send it, save a reusable template, then track it to completion.
+- data_type: OnboardingStep
+  identifier: onboarding_esignature_prepare
+  apply_once: true
+  title: Prepare a document to sign
+  description: Upload a PDF and drop signature and text fields where signers must fill them.
+  icon: FileSignature
+  app: esignature_root_menu
+  action: signature_request_action
+  sequence: 10
+  check_model: SignatureRequest
+  check_filter: Q(is_template=False)
+
+- data_type: OnboardingStep
+  identifier: onboarding_esignature_send
+  apply_once: true
+  title: Send it for signature
+  description: Route the document to your signers so they can sign it online.
+  icon: Send
+  app: esignature_root_menu
+  action: signature_request_action
+  sequence: 20
+  check_model: SignatureRequest
+  check_filter: Q(is_template=False) & Q(state__in=["Sent", "Partially Signed", "Completed"])
+
+- data_type: OnboardingStep
+  identifier: onboarding_esignature_template
+  apply_once: true
+  title: Save a reusable template
+  description: Turn a document you send often into a template with fields already placed.
+  icon: LayoutTemplate
+  app: esignature_root_menu
+  action: signature_template_action
+  sequence: 40
+  check_model: SignatureRequest
+  check_filter: Q(is_template=True)
+
+- data_type: OnboardingStep
+  identifier: onboarding_esignature_completed
+  apply_once: true
+  title: Get a document fully signed
+  description: Track a request to completion and keep the sealed copy plus audit trail.
+  icon: CheckCircle2
+  app: esignature_root_menu
+  action: signature_request_action
+  sequence: 30
+  check_model: SignatureRequest
+  check_filter: Q(is_template=False) & Q(state="Completed")

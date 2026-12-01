@@ -1,0 +1,80 @@
+# Task Stage config views — reached from Projects → Setup (project_task_stage_action).
+
+- data_type: UiView
+  name: project_task_stage_list_view
+  identifier: project_task_stage_list_view
+  type: List
+  model: ProjectTaskStage
+  arch:
+  - reorderable: sequence
+    content:
+    - type: field
+      name: sequence
+    - type: field
+      name: name
+    - type: field
+      name: is_done
+    - type: field
+      name: is_cancelled
+    - type: field
+      name: fold
+    - type: field
+      name: project
+      properties:
+        placeholder: Every project
+
+- data_type: UiView
+  name: project_task_stage_search_view
+  identifier: project_task_stage_search_view
+  type: Search
+  model: ProjectTaskStage
+  arch:
+  - type: filter
+    identifier: project_task_stage_shared_filter
+    description: Every Project
+    filter: (Q(project__isnull=True))
+  - type: browsepanel
+    name: project
+    description: Project
+  - type: group
+    identifier: project_task_stage_group_project
+    name: project
+    description: Project
+
+- data_type: UiView
+  name: project_task_stage_form_view
+  identifier: project_task_stage_form_view
+  type: Form
+  model: ProjectTaskStage
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: name
+        properties:
+          size: lg
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Stage
+      anchor: stage
+      content:
+      - type: field
+        name: project
+        properties:
+          placeholder: Every project
+    - type: column
+      span: 6
+      title: Behavior
+      anchor: behavior
+      content:
+      - type: field
+        name: is_done
+      - type: field
+        name: is_cancelled
+      - type: field
+        name: fold

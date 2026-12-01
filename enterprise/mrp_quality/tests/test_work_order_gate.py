@@ -1,3 +1,5 @@
+# Copyright (C) 2026 Fullfinity Inc. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 """
 Manufacturing quality gate tests (operation binding).
 
@@ -13,7 +15,7 @@ Run with:
 
 from fullfinity.engine.testing import TestCase
 from fullfinity.engine.base import get_model
-from fullfinity.engine.exceptions import UserError
+from fullfinity.engine.exceptions import UserError, ValidationError
 from fullfinity.engine.middleware import set_param
 
 
@@ -63,7 +65,7 @@ class TestWorkOrderGate(TestCase):
             company=self.company, currency=self.currency,
         )
 
-        self.bom = await Bom.create(product=self.finished, quantity=1.0, type="Normal")
+        self.bom = await Bom.create(product=self.finished, quantity=1.0)
         await BomLine.create(bom=self.bom, component_variant=self.component_variant, quantity=1.0, sequence=10)
         self.operation = await BomOperation.create(
             bom=self.bom, name="Assemble", sequence=10, work_center=self.work_center,
@@ -77,7 +79,8 @@ class TestWorkOrderGate(TestCase):
         # Mandatory Block control point bound to the operation.
         self.point = await QualityControlPoint.create(
             name="Inspect Assemble",
-            product=self.finished,
+            products=[["link", [self.finished.id]]],
+            applies_to="Work Orders",
             operation=self.operation,
             check_type="Pass-Fail",
             frequency="Every",
@@ -141,3 +144,50 @@ class TestWorkOrderGate(TestCase):
         await wo.with_ctx(quality_checks_done=True).action_done()
         wo = await WorkOrder.filter(id=wo.id).first()
         self.assertEqual(wo.state, "Done")
+
+    async def test_work_order_scrap_sources_from_production(self):
+        """A work-order check rests in no control location, so base Scrap refuses. The
+        bridge sources it from the manufacturing order's production location — where
+        work-in-progress actually sits — instead of a warehouse the unit was never in."""
+        QualityCheck = get_model("QualityCheck")
+        ScrapOrder = get_model("ScrapOrder")
+        mo, wo = await self._confirm_mo_get_wo(quantity=1.0)
+        await wo.action_start()
+
+        check = await QualityCheck.filter(work_order=wo.id).first()
+        self.assertIsNotNone(check)
+        await check.action_fail()
+        await check.update(disposition="Scrap")
+        await check.action_apply_disposition()
+
+        scrap = await ScrapOrder.filter(product_variant=self.finished_variant.id).first()
+        self.assertIsNotNone(scrap)
+        self.assertEqual(scrap.source_location_id, self.production_location.id)
+
+    async def test_unbuild_needs_something_produced(self):
+        """Unbuild takes a finished unit apart. Before anything is produced there is no
+        such unit — say so and point at scrap rather than raising an empty unbuild."""
+        QualityCheck = get_model("QualityCheck")
+        UnbuildOrder = get_model("UnbuildOrder")
+        mo, wo = await self._confirm_mo_get_wo(quantity=1.0)
+        await wo.action_start()
+
+        check = await QualityCheck.filter(work_order=wo.id).first()
+        await check.action_fail()
+        await check.update(disposition="Unbuild")
+
+        with self.assertRaises(UserError) as caught:
+            await check.action_apply_disposition()
+        self.assertIn("not produced", str(caught.exception).lower())
+        self.assertEqual(len(await UnbuildOrder.filter(manufacturing_order=mo.id).all()), 0)
+
+    async def test_work_orders_binding_needs_an_operation(self):
+        """A Work Orders point naming neither operation nor work center fires nowhere."""
+        QualityControlPoint = get_model("QualityControlPoint")
+        with self.assertRaises(ValidationError):
+            await QualityControlPoint.create(
+                name="Unbound work order point",
+                applies_to="Work Orders",
+                check_type="Pass-Fail",
+                frequency="Every",
+            )

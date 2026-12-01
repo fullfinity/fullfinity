@@ -1,52 +1,35 @@
-{#- Crisp Theme: CTA Split -#}
-{%- set tv = theme_variables or {} -%}
-{%- set primary = tv.primary or '#0a2540' -%}
-{%- set secondary = tv.secondary or '#635bff' -%}
+{#- Crisp Theme: Split CTA — the ask and the picture on one panel.
 
-{%- set image_position = settings.image_position or 'left' -%}
-{%- set image_first = image_position == 'left' -%}
+    Same panel as the centred CTA, divided: the ask on one side, the image bleeding to the
+    panel's own rounded edge on the other. One object rather than a row of two, so the section
+    closes the page instead of restating the split hero.
 
-<section class="section-cta">
-    <div class="container">
-        <div class="row align-items-center g-5">
-            <div class="col-lg-6{% if not image_first %} order-lg-2{% endif %}">
-                <div class="cta-image" data-animate>
-                    {% if settings.image %}
-                    <img src="{{ settings.image }}" alt="{{ settings.image_alt or 'CTA image' }}" class="img-fluid">
+    Note `image_position` lists left before right for this section (the hero orders it the
+    other way), so the default is image-left and the test is against 'right'.
+    Vocabulary is the base module's: heading, subheading, image, image_alt, image_position,
+    show_buttons, primary/secondary button text+link. -#}
+{%- set image_left = settings.image_position != 'right' -%}
+<section class="section-cta py-5" style="background: var(--theme-background);">
+    <div class="container py-4">
+        <div class="crisp-panel crisp-cta-split{% if image_left %} crisp-hero-flip{% endif %}" data-animate>
+            <div class="crisp-cta-copy">
+                {% if settings.heading %}<h2 class="crisp-cta-title">{{ t(settings.heading) }}</h2>{% endif %}
+                {% if settings.subheading %}<p class="crisp-cta-sub">{{ t(settings.subheading) }}</p>{% endif %}
+                {% if settings.show_buttons and (settings.primary_button_text or settings.secondary_button_text) %}
+                <div class="crisp-actions">
+                    {% if settings.primary_button_text %}
+                    <a href="{{ settings.primary_button_link or '#' }}" class="btn btn-primary btn-lg">{{ t(settings.primary_button_text) }}</a>
+                    {% endif %}
+                    {% if settings.secondary_button_text %}
+                    <a href="{{ settings.secondary_button_link or '#' }}" class="btn btn-secondary btn-lg">{{ t(settings.secondary_button_text) }}</a>
                     {% endif %}
                 </div>
+                {% endif %}
             </div>
-
-            <div class="col-lg-6{% if not image_first %} order-lg-1{% endif %}">
-                <div class="cta-content" data-animate data-animate-delay="100">
-                    {% if settings.heading %}
-                    <h2 class="display-5 fw-bold cta-title mb-3">
-                        {{ settings.heading }}
-                    </h2>
-                    {% endif %}
-
-                    {% if settings.subheading %}
-                    <p class="cta-description">
-                        {{ settings.subheading }}
-                    </p>
-                    {% endif %}
-
-                    {% if settings.show_buttons %}
-                    <div class="cta-actions">
-                        {% if settings.primary_button_text %}
-                        <a href="{{ settings.primary_button_link or '#' }}" class="btn btn-lg btn-white">
-                            {{ settings.primary_button_text }}
-                            <i class="bi bi-arrow-right"></i>
-                        </a>
-                        {% endif %}
-                        {% if settings.secondary_button_text %}
-                        <a href="{{ settings.secondary_button_link or '#' }}" class="btn btn-lg btn-outline-white">
-                            {{ settings.secondary_button_text }}
-                        </a>
-                        {% endif %}
-                    </div>
-                    {% endif %}
-                </div>
+            <div class="crisp-cta-figure">
+                {% if settings.image %}
+                <img src="{{ settings.image }}" alt="{{ t(settings.image_alt or settings.heading or '') }}">
+                {% endif %}
             </div>
         </div>
     </div>

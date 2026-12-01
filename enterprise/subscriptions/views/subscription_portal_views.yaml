@@ -1,0 +1,215 @@
+# Customer-facing portal views for self-service subscription management
+- data_type: UiView
+  name: subscription_portal_list
+  identifier: subscription_portal_list
+  type: PortalList
+  model: Subscription
+  arch:
+  - content:
+    - type: field
+      name: code
+      properties:
+        widget: Text
+        label: Reference
+        fw: 600
+    - type: field
+      name: recurring_plan
+      properties:
+        widget: Text
+        label: Plan
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        label: Status
+        colors:
+          Trial: blue
+          Active: green
+          Paused: orange
+          Churned: red
+          Closed: gray
+    - type: field
+      name: next_invoice_date
+      properties:
+        widget: Date
+        label: Next Invoice
+    - type: field
+      name: next_invoice_amount
+      properties:
+        widget: Monetary
+        label: Amount
+        fw: 600
+
+- data_type: UiView
+  name: subscription_portal_detail
+  identifier: subscription_portal_detail
+  type: PortalDetail
+  model: Subscription
+  arch:
+  - type: field
+    name: mrr
+    properties:
+      display_mode: info_panel
+      label: Monthly
+      widget: Monetary
+  - type: field
+    name: next_invoice_date
+    properties:
+      display_mode: info_panel
+      label: Next Invoice
+      widget: Date
+      visible: Q(state__in=['Trial','Active'])
+  - type: field
+    name: billing_status
+    properties:
+      display_mode: info_panel
+      label: Payment
+      visible: Q(billing_status__in=['Past Due','Suspended'])
+  # Self-service actions (contact-scoped by the portal route; each is on the
+  # PortalAction allowed_actions allowlist)
+  - type: actionButton
+    anchor: portal_change_plan
+    properties:
+      label: Change Plan
+      icon: bi-arrow-left-right
+      primary: true
+      method: action_portal_change_plan
+      visible: Q(state__in=['Trial','Active','Paused'])
+  - type: actionButton
+    anchor: portal_update_card
+    properties:
+      label: Update Payment Method
+      icon: bi-credit-card
+      method: action_portal_update_payment_method
+      # Also once churned for non-payment (billing still Suspended): a new card is how it comes back.
+      visible: Q(state__in=['Trial','Active','Paused']) | Q(state='Churned', billing_status='Suspended')
+  - type: actionButton
+    anchor: portal_pause
+    properties:
+      label: Pause
+      icon: bi-pause
+      method: action_portal_pause
+      visible: Q(state='Active')
+  - type: actionButton
+    anchor: portal_resume
+    properties:
+      label: Resume
+      icon: bi-play
+      method: action_portal_resume
+      visible: Q(state='Paused')
+  - type: actionButton
+    anchor: portal_cancel
+    properties:
+      label: Cancel Subscription
+      icon: bi-x-circle
+      method: action_portal_cancel
+      visible: Q(state__in=['Trial','Active','Paused'])
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: code
+        properties:
+          widget: Text
+          size: xl
+          fw: 700
+          nolabel: true
+    - type: column
+      span: 4
+      properties:
+        style: "text-align: right;"
+      content:
+      - type: field
+        name: state
+        properties:
+          widget: Badge
+          nolabel: true
+          colors:
+            Trial: blue
+            Active: green
+            Paused: orange
+            Churned: red
+            Closed: gray
+  - type: card
+    title: Plan
+    icon: bi-arrow-repeat
+    content:
+    - type: row
+      content:
+      - type: column
+        span: 4
+        content:
+        - type: field
+          name: recurring_plan
+          properties:
+            widget: Text
+            label: Plan
+      - type: column
+        span: 4
+        content:
+        - type: field
+          name: current_period_start
+          properties:
+            widget: Date
+            label: Period Start
+      - type: column
+        span: 4
+        content:
+        - type: field
+          name: current_period_end
+          properties:
+            widget: Date
+            label: Period End
+  # Subscription lines. A bare List field draws its OWN titled card (via the portal
+  # list macro) — never wrap it in another `card`, or the title renders twice.
+  - type: field
+    name: lines
+    properties:
+      widget: List
+      view: subscription_line_portal_list
+      title: Lines
+      icon: bi-list-ul
+      totals:
+      - name: recurring_total
+        label: Recurring Total
+        widget: Monetary
+        fw: 600
+      - name: next_invoice_amount
+        label: Next Invoice
+        widget: Monetary
+
+# Portal List View for Subscription Lines (columns for the lines table above)
+- data_type: UiView
+  name: subscription_line_portal_list
+  identifier: subscription_line_portal_list
+  type: PortalList
+  model: SubscriptionLine
+  arch:
+  - content:
+    - type: field
+      name: description
+      properties:
+        widget: Text
+        label: Description
+    - type: field
+      name: charge_type
+      properties:
+        widget: Text
+        label: Type
+    - type: field
+      name: quantity
+      properties:
+        widget: Number
+        label: Qty
+    - type: field
+      name: unit_price
+      properties:
+        widget: Monetary
+        label: Unit Price
+    - type: field
+      name: subtotal
+      properties:
+        widget: Monetary
+        label: Subtotal

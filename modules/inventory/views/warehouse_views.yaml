@@ -34,61 +34,38 @@
   type: Form
   model: Warehouse
   arch:
-  - type: row
+  - type: propertiesPanel
     content:
-    - type: column
-      span: 10
+    - type: field
+      name: name
       properties:
-        style:
-          width: 75%
-          maxWidth: 600px
-      content:
-      - type: field
-        name: name
-        properties:
-          widget: TextInput
-          size: lg
-          placeholder: Warehouse Name
-          required: true
-      - type: field
-        name: code
-        properties:
-          widget: TextInput
-          placeholder: e.g. WH
-    - type: column
-      span: 2
+        size: lg
+        nolabel: true
+        placeholder: Warehouse Name
+        required: true
+    - type: field
+      name: code
       properties:
-        style:
-          marginLeft: auto
-          justifyItems: end
-        mobileStyle:
-          order: -1
-      content: []
-  - type: row
-    content:
+        placeholder: e.g. WH
     - type: column
-      span: 6
       title: Organization
+      anchor: organization
       content:
       - type: field
         name: company
-        properties:
-          widget: DataCombo
-          groups:
-          - core_multi_company
     - type: column
-      span: 6
       title: Contact Information
+      anchor: contact_information
       content:
       - type: field
         name: contact
-        properties:
-          widget: DataCombo
-          label: Address
   - type: tabs
     content:
     - type: tab
       title: Shipments
+      anchor: shipments
+      properties:
+        icon: Truck
       content:
       - type: row
         content:
@@ -138,6 +115,9 @@
                 icon: GitBranch
     - type: tab
       title: Locations
+      anchor: locations
+      properties:
+        icon: MapPin
       content:
       - type: row
         content:
@@ -146,17 +126,13 @@
           content:
           - type: field
             name: location_stock
-            properties:
-              widget: DataCombo
           - type: field
             name: location_input
             properties:
-              widget: DataCombo
               visible: Q(reception_steps__in=['Two-Step','Three-Step'])
           - type: field
             name: location_quality
             properties:
-              widget: DataCombo
               visible: Q(reception_steps='Three-Step')
         - type: column
           span: 6
@@ -164,10 +140,30 @@
           - type: field
             name: location_output
             properties:
-              widget: DataCombo
               visible: Q(delivery_steps__in=['Two-Step','Three-Step'])
           - type: field
             name: location_packing
             properties:
-              widget: DataCombo
               visible: Q(delivery_steps='Three-Step')
+    - type: tab
+      title: Routes
+      anchor: routes
+      properties:
+        icon: Route
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: reception_route
+          - type: field
+            name: delivery_route
+          - type: field
+            name: internal_route
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: resupply_from

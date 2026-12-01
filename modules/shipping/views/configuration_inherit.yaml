@@ -1,0 +1,24 @@
+# The Shipping Methods catalog link is injected into the Inventory app's
+# "Setup" panel. This view only composes when the shipping module is installed
+# (toggled on via Inventory Setup → Shipping Methods), so the link appears only
+# then — no extra visibility guard needed.
+- data_type: UiView
+  name: configuration_form_view_shipping
+  identifier: configuration_form_view_shipping
+  inherited_view: configuration_form_view
+  type: Form
+  model: Configuration
+  depends:
+  - actions
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: inventory_setup
+      position: inside
+      value:
+        type: settingsLink
+        properties:
+          label: Shipping Methods
+          description: Configure shipping methods and delivery carriers
+          action: shipping_method_action

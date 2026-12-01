@@ -1,0 +1,217 @@
+<!-- Document Header -->
+<div class="d-flex justify-content-between align-items-start mb-4" data-anchor="slip_header">
+  <div data-anchor="hr_payroll_div">
+    <h1 class="h1 mb-1">{{ t('Payslip') }}</h1>
+    <p class="h5 mb-1"># {{ display_name }}</p>
+    <p class="text-muted mb-0">{{ t('For the period') }} {{ date_from | date }} &ndash; {{ date_to | date }}</p>
+  </div>
+  <div data-anchor="hr_payroll_div_2" class="text-end">
+    <table style="margin-left: auto;" data-anchor="slip_meta">
+      {% if employee and employee.employee_ref %}
+      <tr data-anchor="hr_payroll_tr">
+        <td class="text-muted pe-3">{{ t('Employee ID') }}:</td>
+        <td class="fw-semibold text-end">{{ employee.employee_ref }}</td>
+      </tr>
+      {% endif %}
+      <tr data-anchor="hr_payroll_tr_2">
+        <td class="text-muted pe-3">{{ t('Pay Date') }}:</td>
+        <td class="fw-semibold text-end">{{ date_to | date }}</td>
+      </tr>
+      {% if settlement_type and settlement_type != 'Regular' %}
+      <tr data-anchor="hr_payroll_tr_3">
+        <td class="text-muted pe-3">{{ t('Type') }}:</td>
+        <td class="fw-semibold text-end">{{ settlement_type }}</td>
+      </tr>
+      {% endif %}
+      <tr data-anchor="hr_payroll_tr_4">
+        <td class="text-muted pe-3">{{ t('Status') }}:</td>
+        <td class="fw-semibold text-end">{{ state }}</td>
+      </tr>
+    </table>
+  </div>
+</div>
+
+<!-- Employee / Pay summary -->
+<div class="d-flex gap-5 mb-4" data-anchor="slip_summary">
+  <div data-anchor="hr_payroll_div_3" style="flex: 1;">
+    <h6 class="section-heading">{{ t('Employee') }}</h6>
+    {% if employee %}
+    <p class="fw-semibold mb-1">{{ employee.display_name }}</p>
+    {% if employee.job_position and employee.job_position.display_name %}<p class="small mb-0">{{ employee.job_position.display_name }}</p>{% endif %}
+    {% if employee.department and employee.department.display_name %}<p class="small text-muted mb-0">{{ employee.department.display_name }}</p>{% endif %}
+    {% if employee.hire_date %}<p class="small text-muted mb-0">{{ t('Joined') }}: {{ employee.hire_date | date }}</p>{% endif %}
+    {% if employee.work_email %}<p class="small text-muted mb-0 mt-1">{{ employee.work_email }}</p>{% endif %}
+    {% if employee.bank_account %}<dl data-anchor="hr_payroll_field_5" class="field small mb-0 mt-2"><dt>{{ t('Bank Account') }}</dt><dd>{{ employee.bank_account }}</dd></dl>{% endif %}
+    {% endif %}
+  </div>
+  <div data-anchor="hr_payroll_div_4" style="flex: 1;">
+    <h6 class="section-heading">{{ t('Pay Details') }}</h6>
+    <table class="small" style="width: 100%;" data-anchor="slip_pay_table">
+      <tr data-anchor="hr_payroll_tr_5">
+        <td class="text-muted pe-3 pb-1">{{ t('Pay Period') }}</td>
+        <td class="fw-semibold text-end pb-1">{{ date_from | date }} &ndash; {{ date_to | date }}</td>
+      </tr>
+      {% if contract %}
+      <tr data-anchor="hr_payroll_tr_6">
+        <td class="text-muted pe-3 pb-1">{{ t('Contract') }}</td>
+        <td class="fw-semibold text-end pb-1">{{ contract.contract_ref or contract.display_name }}</td>
+      </tr>
+      {% if contract.wage %}
+      <tr data-anchor="hr_payroll_tr_7">
+        <td class="text-muted pe-3 pb-1">{{ t('Wage') }}</td>
+        <td class="fw-semibold text-end pb-1">{{ contract.wage | money }}{% if contract.wage_type %} / {{ contract.wage_type }}{% endif %}</td>
+      </tr>
+      {% endif %}
+      {% endif %}
+      {% if salary_structure and salary_structure.display_name %}
+      <tr data-anchor="hr_payroll_tr_8">
+        <td class="text-muted pe-3 pb-1">{{ t('Salary Structure') }}</td>
+        <td class="fw-semibold text-end pb-1">{{ salary_structure.display_name }}</td>
+      </tr>
+      {% endif %}
+      {% if run and run.display_name %}
+      <tr data-anchor="hr_payroll_tr_9">
+        <td class="text-muted pe-3 pb-1">{{ t('Batch') }}</td>
+        <td class="fw-semibold text-end pb-1">{{ run.display_name }}</td>
+      </tr>
+      {% endif %}
+    </table>
+  </div>
+</div>
+
+<!-- Worked days / hours summary -->
+{% if working_days or paid_days or worked_hours or overtime_hours %}
+<table class="small mb-4" style="width: 100%; border-collapse: collapse;" data-anchor="slip_worked_days_table">
+  <tr data-anchor="hr_payroll_tr_10">
+    <td data-anchor="hr_payroll_td" class="pe-4 pb-1"><dl data-anchor="hr_payroll_field" class="field"><dt>{{ t('Working Days') }}</dt><dd>{{ working_days }}</dd></dl></td>
+    <td data-anchor="hr_payroll_td_2" class="pe-4 pb-1"><dl data-anchor="hr_payroll_field_2" class="field"><dt>{{ t('Paid Days') }}</dt><dd>{{ paid_days }}</dd></dl></td>
+    <td data-anchor="hr_payroll_td_3" class="pe-4 pb-1"><dl data-anchor="hr_payroll_field_3" class="field"><dt>{{ t('Worked Hours') }}</dt><dd>{{ worked_hours }}</dd></dl></td>
+    {% if overtime_hours %}<td data-anchor="hr_payroll_td_4" class="pe-4 pb-1"><dl data-anchor="hr_payroll_field_4" class="field"><dt>{{ t('Overtime Hours') }}</dt><dd>{{ overtime_hours }}</dd></dl></td>{% endif %}
+  </tr>
+</table>
+{% endif %}
+
+<!-- Earnings -->
+<h6 class="section-heading" data-anchor="slip_earnings_heading">{{ t('Earnings') }}</h6>
+<table class="table mb-4" data-anchor="slip_earnings_table">
+  <thead data-anchor="hr_payroll_thead">
+    <tr data-anchor="slip_earnings_head">
+      <th style="width: 15%;" data-anchor="slip_earnings_col_code">{{ t('Code') }}</th>
+      <th style="width: 60%;" data-anchor="slip_earnings_col_component">{{ t('Component') }}</th>
+      <th class="text-end" style="width: 25%;" data-anchor="slip_earnings_col_amount">{{ t('Amount') }}</th>
+    </tr>
+  </thead>
+  <tbody data-anchor="slip_earnings_body">
+    {% set earnings = lines | selectattr('component_type', 'in', ['Base', 'Allowance']) | rejectattr('amount', 'equalto', 0) | list %}
+    {% if earnings %}
+    {% for line in earnings %}
+    <tr data-anchor="hr_payroll_tr_11">
+      <td class="text-muted">{{ line.code or '-' }}</td>
+      <td class="fw-semibold">{{ line.name or line.code or '-' }}</td>
+      <td class="text-end">{{ line.amount | money }}</td>
+    </tr>
+    {% endfor %}
+    {% else %}
+    <tr data-anchor="hr_payroll_tr_12"><td colspan="3" class="text-center text-muted p-3">{{ t('No earnings') }}</td></tr>
+    {% endif %}
+  </tbody>
+  <tfoot data-anchor="hr_payroll_tfoot">
+    <tr data-anchor="hr_payroll_tr_13" class="total">
+      <td colspan="2">{{ t('Gross Earnings') }}</td>
+      <td class="text-end">{{ gross | money }}</td>
+    </tr>
+  </tfoot>
+</table>
+
+<!-- Deductions -->
+{% set deductions = lines | selectattr('component_type', 'equalto', 'Deduction') | rejectattr('amount', 'equalto', 0) | list %}
+{% if deductions %}
+<h6 class="section-heading" data-anchor="slip_deductions_heading">{{ t('Deductions') }}</h6>
+<table class="table mb-4" data-anchor="slip_deductions_table">
+  <thead data-anchor="hr_payroll_thead_2">
+    <tr data-anchor="slip_deductions_head">
+      <th style="width: 15%;" data-anchor="slip_deductions_col_code">{{ t('Code') }}</th>
+      <th style="width: 60%;" data-anchor="slip_deductions_col_component">{{ t('Component') }}</th>
+      <th class="text-end" style="width: 25%;" data-anchor="slip_deductions_col_amount">{{ t('Amount') }}</th>
+    </tr>
+  </thead>
+  <tbody data-anchor="slip_deductions_body">
+    {% for line in deductions %}
+    <tr data-anchor="hr_payroll_tr_14">
+      <td class="text-muted">{{ line.code or '-' }}</td>
+      <td class="fw-semibold">{{ line.name or line.code or '-' }}</td>
+      <td class="text-end text-danger">-{{ line.amount | money }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+  <tfoot data-anchor="hr_payroll_tfoot_2">
+    <tr data-anchor="hr_payroll_tr_15" class="total">
+      <td colspan="2">{{ t('Total Deductions') }}</td>
+      <td class="text-end text-danger">-{{ total_deductions | money }}</td>
+    </tr>
+  </tfoot>
+</table>
+{% endif %}
+
+<!-- Net Pay -->
+<div class="d-flex justify-content-end mt-3 mb-4" data-anchor="slip_net">
+  <div data-anchor="hr_payroll_div_5" style="width: 320px;">
+    <div data-anchor="hr_payroll_div_6" class="d-flex justify-content-between py-1">
+      <span class="text-muted">{{ t('Gross Earnings') }}</span>
+      <span class="fw-semibold">{{ gross | money }}</span>
+    </div>
+    <div data-anchor="hr_payroll_div_7" class="d-flex justify-content-between py-1">
+      <span class="text-muted">{{ t('Total Deductions') }}</span>
+      <span class="fw-semibold text-danger">-{{ total_deductions | money }}</span>
+    </div>
+    <div data-anchor="hr_payroll_div_8" class="d-flex justify-content-between py-2 border-top border-2 mt-1" style="background: #f8f9fa; margin: 0 -10px; padding-left: 10px; padding-right: 10px;">
+      <span class="h5 mb-0 fw-bold">{{ t('Net Pay') }}</span>
+      <span class="h5 mb-0 fw-bold">{{ net | money }}</span>
+    </div>
+  </div>
+</div>
+
+<!-- Employer Contributions (informational — not part of net pay) -->
+{% set employer_lines = lines | selectattr('component_type', 'equalto', 'Employer Contribution') | rejectattr('amount', 'equalto', 0) | list %}
+{% if employer_lines %}
+<h6 class="section-heading" data-anchor="slip_employer_heading">{{ t('Employer Contributions') }}</h6>
+<p class="small text-muted mb-1" data-anchor="slip_employer_note">{{ t('Paid by the employer — not deducted from net pay.') }}</p>
+<table class="table mb-3" data-anchor="slip_employer_table">
+  <thead data-anchor="hr_payroll_thead_3">
+    <tr data-anchor="slip_employer_head">
+      <th style="width: 15%;" data-anchor="slip_employer_col_code">{{ t('Code') }}</th>
+      <th style="width: 60%;" data-anchor="slip_employer_col_component">{{ t('Component') }}</th>
+      <th class="text-end" style="width: 25%;" data-anchor="slip_employer_col_amount">{{ t('Amount') }}</th>
+    </tr>
+  </thead>
+  <tbody data-anchor="slip_employer_body">
+    {% for line in employer_lines %}
+    <tr data-anchor="hr_payroll_tr_16">
+      <td class="text-muted">{{ line.code or '-' }}</td>
+      <td class="fw-semibold">{{ line.name or line.code or '-' }}</td>
+      <td class="text-end">{{ line.amount | money }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+  <tfoot data-anchor="hr_payroll_tfoot_3">
+    <tr data-anchor="hr_payroll_tr_17" class="total">
+      <td colspan="2">{{ t('Total Employer Contributions') }}</td>
+      <td class="text-end">{{ employer_cost | money }}</td>
+    </tr>
+  </tfoot>
+</table>
+{% endif %}
+
+<!-- Settlement note -->
+{% if settlement_type and settlement_type != 'Regular' %}
+<div class="mt-4 pt-3 border-top" data-anchor="slip_settlement">
+  <h6 class="section-heading">{{ t('Settlement') }}</h6>
+  {# Three stacked fields across a row rather than one middot-separated sentence — the same
+     arrangement every other section uses, so a reader scans labels down a column here too. #}
+  <div class="d-flex gap-5 small" data-anchor="slip_settlement_fields">
+    <dl data-anchor="hr_payroll_field_6" class="field"><dt>{{ t('Type') }}</dt><dd>{{ settlement_type }}</dd></dl>
+    {% if time_off_type and time_off_type.display_name %}<dl data-anchor="hr_payroll_field_7" class="field"><dt>{{ t('Time Off Type') }}</dt><dd>{{ time_off_type.display_name }}</dd></dl>{% endif %}
+    {% if time_off_days %}<dl data-anchor="hr_payroll_field_8" class="field"><dt>{{ t('Time Off Days') }}</dt><dd>{{ time_off_days }}</dd></dl>{% endif %}
+  </div>
+</div>
+{% endif %}

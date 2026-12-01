@@ -4,7 +4,15 @@
   type: List
   model: Pricelist
   arch:
-  - content:
+  # Drag to reorder: the order IS a setting. The first pricelist (top of this list) that a
+  # company may use, and that a customer's country allows, is the default a quote gets
+  # when the customer has no pricelist of their own (SaleOrder.get_default_pricelist).
+  - reorderable: sequence
+    content:
+    - type: field
+      name: sequence
+      properties:
+        visible: false
     - type: field
       name: name
       properties:
@@ -12,74 +20,49 @@
         fw: 600
     - type: field
       name: currency
-      properties:
-        widget: DataCombo
     - type: field
       name: company
-      properties:
-        widget: DataCombo
-        groups:
-        - core_multi_company
+    - type: field
+      name: country_groups
 - data_type: UiView
   name: pricelist_form_view
   identifier: pricelist_form_view
   type: Form
   model: Pricelist
   arch:
-  - type: row
+  - type: propertiesPanel
     content:
-    - type: column
-      span: 8
-      content:
-      - type: field
-        name: name
-        properties:
-          widget: TextInput
-          size: lg
-          placeholder: Pricelist Name
-          required: true
-  - type: row
-    content:
-    - type: column
-      span: 6
-      content:
-      - type: field
-        name: currency
-        properties:
-          widget: DataCombo
-          required: true
-    - type: column
-      span: 6
-      content:
-      - type: field
-        name: company
-        properties:
-          widget: DataCombo
-          groups:
-          - core_multi_company
+    - type: field
+      name: name
+      properties:
+        size: lg
+        nolabel: true
+        placeholder: Pricelist Name
+        required: true
+    - type: field
+      name: currency
+      properties:
+        required: true
+    - type: field
+      name: company
+    - type: field
+      name: country_groups
   - type: tabs
     content:
     - type: tab
       title: Price Rules
+      anchor: price_rules
+      properties:
+        icon: Tags
       content:
       - type: field
         name: items
         properties:
-          widget: List
           editable: modal
           create: true
           view: pricelist_item_list_view
           ctx:
             form_identifier: pricelist_item_form_view
-    - type: tab
-      title: Configuration
-      content:
-      - type: field
-        name: country_groups
-        properties:
-          widget: MultiCombo
-          label: Country Groups
-          hint: Limit pricelist to customers in these country groups
 - data_type: UiView
   name: pricelist_item_list_view
   identifier: pricelist_item_list_view
@@ -101,137 +84,152 @@
         widget: Text
     - type: field
       name: date_start
-      properties:
-        widget: DatePickerInput
     - type: field
       name: date_end
-      properties:
-        widget: DatePickerInput
 - data_type: UiView
   name: pricelist_item_form_view
   identifier: pricelist_item_form_view
   type: Form
   model: PricelistItem
   arch:
+  # --- What the rule targets, and how its price is worked out ---
   - type: row
     content:
     - type: column
       span: 6
       title: Applies To
+      anchor: applies_to
       content:
+      # A vertical radio reads as a clear list of scopes. Two gated copies keep the
+      # Variant option only where variants are switched on (offering it otherwise
+      # left the user on a scope with no picker behind it).
       - type: field
         name: applied_on
         properties:
           widget: Radio
-          label: Apply On
+          orientation: vertical
+          label: Price applies to
+          choices:
+          - All Products
+          - Product Category
+          - Product
+          visible_setting: Q(product_use_variants__neq=True)
       - type: field
-        name: product
+        name: applied_on
         properties:
-          widget: DataCombo
-          label: Product
-          visible: Q(applied_on='Product')
-      - type: field
-        name: product_variant
+          widget: Radio
+          orientation: vertical
+          label: Price applies to
+          visible_setting: Q(product_use_variants=True)
+      # The target picker sits beside the unit its price is quoted in.
+      - type: row
         properties:
-          widget: DataCombo
-          label: Product Variant
-          visible: Q(applied_on='Variant')
-      - type: field
-        name: category
-        properties:
-          widget: DataCombo
-          label: Product Category
-          visible: Q(applied_on='Product Category')
+          gutter: 16
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: product
+            properties:
+              visible: Q(applied_on='Product')
+          - type: field
+            name: product_variant
+            properties:
+              label: Variant
+              visible: Q(applied_on='Variant')
+          - type: field
+            name: category
+            properties:
+              visible: Q(applied_on='Product Category')
+        - type: column
+          span: 6
+          content:
+          # A UoM only means something once the rule names a single product — across
+          # all products / a category there is no shared unit to quote the price in.
+          - type: field
+            name: product_uom
+            properties:
+              hint: The unit the price and minimum quantity are quoted in.
+              visible: Q(applied_on='Product') | Q(applied_on='Variant')
       - type: field
         name: min_quantity
         properties:
-          widget: NumberInput
-          label: Min. Quantity
-      - type: field
-        name: product_uom
-        properties:
-          widget: DataCombo
-          label: Unit of Measure
-    - type: column
-      span: 6
-      title: Validity
-      content:
-      - type: field
-        name: date_start
-        properties:
-          widget: DatePickerInput
-          label: Start Date
-      - type: field
-        name: date_end
-        properties:
-          widget: DatePickerInput
-          label: End Date
-  - type: row
-    content:
+          suffix_field: false
+          label: Minimum Quantity
+          hint: The rule applies only from this quantity upward.
     - type: column
       span: 6
       title: Pricing
+      anchor: pricing
       content:
       - type: field
         name: rule_type
         properties:
           widget: Radio
-          label: Rule Type
+          orientation: vertical
+          label: How to price
       - type: field
         name: fixed_price
         properties:
           widget: NumberInput
-          label: Fixed Price
           visible: Q(rule_type='Fixed Price')
       - type: field
         name: discount_pct
         properties:
-          widget: NumberInput
-          label: Discount %
+          hint: Percentage off the product's sales price.
           visible: Q(rule_type='Discount')
+  # --- When the rule is valid, and the formula detail when pricing by formula ---
+  - type: row
+    content:
     - type: column
       span: 6
-      title: Formula Settings
+      title: Validity
+      anchor: validity
+      content:
+      - type: row
+        properties:
+          gutter: 16
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: date_start
+            properties:
+              label: Valid From
+              hint: Leave blank to apply immediately.
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: date_end
+            properties:
+              label: Valid Until
+              hint: Leave blank for no end date.
+    - type: column
+      span: 6
+      title: Formula
+      anchor: formula
       properties:
         visible: Q(rule_type='Formula')
       content:
       - type: field
-        name: base
+        name: formula
         properties:
-          widget: Radio
-          label: Based on
+          placeholder: "max(cost * 1.3, list_price * 0.8)"
+          hint: "Variables: list_price, cost, qty (and base when deriving from a pricelist). Helpers: min, max, abs, round."
       - type: field
         name: base_pricelist
         properties:
-          widget: DataCombo
-          label: Other Pricelist
-          visible: Q(base='Other Pricelist')
-      - type: field
-        name: formula_discount_pct
-        properties:
-          widget: NumberInput
-          label: Discount %
-      - type: field
-        name: surcharge
-        properties:
-          widget: NumberInput
-          label: Surcharge
+          label: Base Price From
+          hint: "Optional — exposes that pricelist's price to the formula as `base`."
       - type: field
         name: rounding
         properties:
-          widget: NumberInput
-          label: Rounding
-      - type: field
-        name: min_margin
-        properties:
-          widget: NumberInput
-          label: Min. Margin
-      - type: field
-        name: max_margin
-        properties:
-          widget: NumberInput
-          label: Max. Margin
+          label: Round To
+          hint: "e.g. 0.99 for prices that end in .99"
   - type: field
-    name: description
+    name: currency
     properties:
       visible: false

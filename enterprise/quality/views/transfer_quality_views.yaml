@@ -1,0 +1,26 @@
+# The checks raised for the goods a transfer brings to a control location. Validate asks
+# for them anyway; the button is for everything around that — an inspector recording them
+# at the dock before anyone validates, and anyone opening the transfer later to see what
+# was checked and what failed.
+- data_type: UiView
+  name: transfer_form_view_quality
+  identifier: transfer_form_view_quality
+  inherited_view: transfer_form_view
+  type: Form
+  model: Transfer
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: action_create_return
+      position: after
+      value:
+        type: linkButton
+        name: quality_check_count
+        properties:
+          label: Quality Checks
+          icon: ClipboardCheck
+          method: action_view_quality_checks
+          visible: Q(quality_check_count__gt=0)
+          groups:
+          - inventory_user_group

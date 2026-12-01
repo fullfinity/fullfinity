@@ -1,0 +1,47 @@
+{% import "_help_shell.jinja" as hc %}
+{{ hc.head() }}
+
+<div class="hc">
+  <section class="hc-hero" style="padding:52px 20px 60px;">
+    <div class="hc-chip" style="margin:0 auto 16px; width:56px; height:56px; font-size:26px;"><i class="bi {{ category.icon }}"></i></div>
+    <h1>{{ category.name }}</h1>
+    {% if category.description %}<p>{{ category.description }}</p>{% endif %}
+    {{ hc.searchbar() }}
+  </section>
+
+  <div class="hc-body">
+    <div class="hc-container">
+      {{ hc.breadcrumb([{"name": t('Help Center'), "url": "/help"}, {"name": category.name}]) }}
+
+      {% if articles %}
+        <div class="hc-rows">
+          {% for a in articles %}{{ hc.article_row(a) }}{% endfor %}
+        </div>
+      {% else %}
+        <div class="hc-empty">
+          <i class="bi bi-journal-text"></i>
+          {{ t('No articles in this collection yet.') }}
+        </div>
+      {% endif %}
+
+      {% if collections and collections|length > 1 %}
+        <p class="hc-eyebrow" style="margin-top:44px;">{{ t('Other topics') }}</p>
+        <div class="hc-grid">
+          {% for c in collections %}
+            {% if c.name != category.name %}
+            <a class="hc-card" href="{{ c.url }}">
+              <div class="hc-chip"><i class="bi {{ c.icon }}"></i></div>
+              <div>
+                <h3>{{ c.name }}</h3>
+                <div class="hc-count">{{ t('{count} article', count=c.count) if c.count == 1 else t('{count} articles', count=c.count) }} &rsaquo;</div>
+              </div>
+            </a>
+            {% endif %}
+          {% endfor %}
+        </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+{{ hc.scripts() }}

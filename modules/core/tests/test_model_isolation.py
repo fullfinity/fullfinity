@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Guards the import-once model loader.
 
 Model classes are imported exactly once and shared across databases (module models live
@@ -22,12 +23,12 @@ def _imported_templates():
     templates = {}
     for c in all_registered_models():
         templates[id(c)] = c
-    import fullfinity.engine.core.models as core_pkg
+    import fullfinity.modules.core.models as core_pkg
 
     for _, modname, _ in pkgutil.iter_modules(core_pkg.__path__):
         if modname.startswith("_"):
             continue
-        mod = importlib.import_module(f"fullfinity.engine.core.models.{modname}")
+        mod = importlib.import_module(f"fullfinity.modules.core.models.{modname}")
         for _, obj in inspect.getmembers(mod, inspect.isclass):
             if issubclass(obj, Model) and obj is not Model:
                 templates[id(obj)] = obj

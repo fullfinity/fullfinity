@@ -12,11 +12,15 @@
 
 import {
   registry,
+  bottomChrome,
   useState,
   useEffect,
   useRef,
   useCallback,
-  html
+  html,
+  toast,
+  api,
+  t
 } from '/core/static/src/js/framework.js';
 
 // =========================================================================
@@ -183,9 +187,115 @@ registry.component("WebsiteCarousel", function WebsiteCarousel({ id, autoplay = 
 });
 
 // =========================================================================
+// Pop-ups a section opens with Bootstrap's modal: the gallery's lightbox and the video pop-up.
+//
+// Bootstrap opens the dialog; nothing else fills it. The lightbox is one empty <img> per
+// gallery, so the picture clicked is copied in from the tile's `data-image`/`data-caption`.
+// The video pop-up's player is written with `data-src` so a closed dialog fetches nothing; it
+// gets its real `src` on open, and loses it on close, which is what stops the sound (a hidden
+// iframe keeps playing). Both used to open as an empty black box in every theme.
+//
+// Keyed on markup, not on a theme: any pack's gallery/video section that keeps these class
+// names and attributes gets the behaviour.
+// =========================================================================
+document.addEventListener("show.bs.modal", (event) => {
+  const modal = event.target;
+  const tile = event.relatedTarget;
+  const picture = modal.querySelector(".gallery-modal-image");
+  if (picture && tile) {
+    picture.src = tile.dataset.image || "";
+    picture.alt = tile.dataset.caption || "";
+    const caption = modal.querySelector(".gallery-modal-caption");
+    if (caption) caption.textContent = tile.dataset.caption || "";
+  }
+  modal.querySelectorAll("[data-src]").forEach((player) => {
+    player.setAttribute("src", player.dataset.src);
+    const video = player.closest("video");
+    if (video) { video.load(); video.play().catch(() => {}); }
+  });
+});
+
+document.addEventListener("hidden.bs.modal", (event) => {
+  event.target.querySelectorAll("[data-src]").forEach((player) => {
+    player.removeAttribute("src");
+    const video = player.closest("video");
+    if (video) video.load();
+  });
+});
+
+// =========================================================================
 // WebsiteParallax Component
 // Creates parallax scrolling effect on background images
 // =========================================================================
+// =========================================================================
+// WebsiteVideoLoop Component
+// Restarts a hero's background video when it ends.
+//
+// YouTube loops a single video only if you declare it a playlist of itself
+// (`loop=1&playlist=<id>`) — and a playlist embed draws a transport over the
+// picture, previous / pause / next, even with `controls=0`, because a playlist
+// has somewhere to skip to. So a background video cannot be both looping and
+// chrome-less through the URL, and the loop is the half that moves here.
+//
+// Talks to the player with postMessage rather than loading YouTube's IFrame API
+// script: the embed already carries `enablejsapi=1`, that is all the API needs,
+// and a background video is not worth a third-party script on every page.
+//
+// Vimeo needs none of this — its `background=1` loops and hides everything in
+// one parameter — so this quietly does nothing for a Vimeo iframe.
+// =========================================================================
+registry.component("WebsiteVideoLoop", function WebsiteVideoLoop({ id }) {
+  useEffect(() => {
+    const frame = document.getElementById(id);
+    if (!frame || !/youtube(-nocookie)?\.com/.test(frame.src || "")) return;
+
+    const send = (func) =>
+      frame.contentWindow?.postMessage(
+        JSON.stringify({ event: "command", func, args: [] }),
+        "*"
+      );
+
+    function onMessage(event) {
+      if (!/youtube(-nocookie)?\.com$/.test(new URL(event.origin).host.replace(/^www\./, "")))
+        return;
+      if (event.source !== frame.contentWindow) return;
+      let data;
+      try {
+        data = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
+      } catch (e) {
+        return; // not ours
+      }
+      // 0 === ended. Seeking to 0 and playing is what `loop` would have done.
+      if (data?.event === "onStateChange" && data.info === 0) {
+        frame.contentWindow?.postMessage(
+          JSON.stringify({ event: "command", func: "seekTo", args: [0, true] }),
+          "*"
+        );
+        send("playVideo");
+      }
+    }
+
+    // The player only emits events once a listener has been registered with it.
+    function subscribe() {
+      frame.contentWindow?.postMessage(
+        JSON.stringify({ event: "listening", id }),
+        "*"
+      );
+    }
+
+    window.addEventListener("message", onMessage);
+    frame.addEventListener("load", subscribe);
+    subscribe(); // already loaded when this island mounts late
+
+    return () => {
+      window.removeEventListener("message", onMessage);
+      frame.removeEventListener("load", subscribe);
+    };
+  }, [id]);
+
+  return null;
+});
+
 registry.component("WebsiteParallax", function WebsiteParallax({ id, speed = 0.5 }) {
   useEffect(() => {
     const parallaxBg = document.getElementById(id);
@@ -252,6 +362,16 @@ const getThemeStorageKey = (websiteId) => {
   return websiteId ? `website-${websiteId}-color-scheme` : "website-color-scheme";
 };
 
+// Apply a colour scheme to the document. data-theme drives our own --theme-*
+// variables; data-bs-theme drives Bootstrap's, whose components ship hardcoded
+// light-mode surfaces (accordion active band, list-group, .bg-light, the
+// .bg-*-subtle badge tints). Both must move together or those render light on a
+// dark page. The pre-paint script in web_base_template.jinja does the same.
+const applyColorScheme = (theme) => {
+  document.documentElement.setAttribute("data-theme", theme);
+  document.documentElement.setAttribute("data-bs-theme", theme);
+};
+
 registry.component("ThemeToggle", function ThemeToggle({ defaultMode = "light", websiteId = 0 }) {
   const storageKey = getThemeStorageKey(websiteId);
 
@@ -271,7 +391,7 @@ registry.component("ThemeToggle", function ThemeToggle({ defaultMode = "light", 
 
   useEffect(() => {
     // Apply theme to document
-    document.documentElement.setAttribute("data-theme", theme);
+    applyColorScheme(theme);
     localStorage.setItem(storageKey, theme);
 
     // Listen for system preference changes
@@ -317,6 +437,18 @@ registry.component("ThemeInit", function ThemeInit({ defaultMode = "light", webs
     const wid = websiteId || document.body.dataset.websiteId || 0;
     const storageKey = getThemeStorageKey(wid);
 
+    // A theme with no dark stylesheet cannot be shown dark, so never mark the page dark
+    // for one. This mount is created on EVERY page, and it used to apply a stored (or
+    // system) preference regardless: a site that once ran a dark-capable theme kept the
+    // stored "dark" forever, so after switching to a light-only theme the page still
+    // announced itself dark. Nothing in that theme responded — but Bootstrap did, via
+    // [data-bs-theme=dark]{color-scheme:dark}, which is what turned the scrollbar and the
+    // default form controls dark on a visibly light page.
+    if (document.body.dataset.supportsDark === "0") {
+      applyColorScheme("light");
+      return;
+    }
+
     // Check localStorage first (website-specific key)
     const stored = localStorage.getItem(storageKey);
     let theme = defaultMode;
@@ -327,7 +459,7 @@ registry.component("ThemeInit", function ThemeInit({ defaultMode = "light", webs
       theme = "dark";
     }
 
-    document.documentElement.setAttribute("data-theme", theme);
+    applyColorScheme(theme);
   }, []);
 
   return null;
@@ -369,15 +501,27 @@ registry.component("LanguageSelector", function LanguageSelector({ languages = [
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, []);
 
-  function selectLanguage(langCode) {
-    // Set cookie with 1 year expiry
-    const expires = new Date();
-    expires.setFullYear(expires.getFullYear() + 1);
-    document.cookie = `website_language=${langCode};path=/;expires=${expires.toUTCString()};SameSite=Lax`;
-    // Also store in localStorage
-    localStorage.setItem("website_language", langCode);
-    // Reload page to apply new language
-    window.location.reload();
+  async function selectLanguage(langCode) {
+    // The server remembers the choice: the cookie for this browser, and — for someone
+    // signed in — their account, so it follows them to other devices and their emails.
+    try {
+      await fetch("/website/language", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: langCode }),
+      });
+    } catch (_err) {
+      // Offline or blocked: keep the choice for this browser at least.
+      const expires = new Date();
+      expires.setFullYear(expires.getFullYear() + 1);
+      document.cookie = `website_language=${langCode};path=/;expires=${expires.toUTCString()};SameSite=Lax`;
+    }
+    try { localStorage.setItem("website_language", langCode); } catch (_err) { /* private mode */ }
+    // A `?lang=` in the address would outrank the new choice on reload, so drop it.
+    const url = new URL(window.location.href);
+    url.searchParams.delete("lang");
+    window.location.replace(url.toString());
   }
 
   const currentLang = languages.find(l => l.code === currentLanguage) || { code: currentLanguage, name: currentLanguage };
@@ -403,6 +547,9 @@ registry.component("LanguageSelector", function LanguageSelector({ languages = [
                 class="language-option ${lang.code === currentLanguage ? 'active' : ''}"
                 onclick=${() => selectLanguage(lang.code)}
                 role="menuitem"
+                lang=${lang.code}
+                dir="auto"
+                title=${lang.english_name || lang.name}
               >
                 ${lang.name}
               </button>
@@ -430,7 +577,10 @@ function injectToolbarStyles() {
   style.textContent = `
     .ff-toolbar {
       position: fixed;
-      bottom: 0;
+      /* Stacked by the framework's bottom-chrome registry: 0 on its own, lifted above a
+         store's sticky buy bar when the page has one, so admin chrome never covers the
+         customer's Add to Cart. */
+      bottom: var(--ff-chrome-offset, 0px);
       left: 0;
       right: 0;
       z-index: 9999;
@@ -501,6 +651,22 @@ function injectToolbarStyles() {
     [data-theme="dark"] .ff-toolbar-btn:hover {
       background: rgba(0, 0, 0, 0.08);
     }
+    /* The bar's primary control: inverted against the bar so it reads as THE action. */
+    .ff-toolbar-btn-primary,
+    .ff-toolbar-btn-primary:hover {
+      background: #fafafa;
+      color: #18181b;
+      font-weight: 600;
+    }
+    .ff-toolbar-btn-primary:hover {
+      background: #ffffff;
+      color: #18181b;
+    }
+    [data-theme="dark"] .ff-toolbar-btn-primary,
+    [data-theme="dark"] .ff-toolbar-btn-primary:hover {
+      background: #18181b;
+      color: #fafafa;
+    }
     .ff-toolbar-btn:disabled {
       opacity: 0.5;
       cursor: not-allowed;
@@ -545,45 +711,6 @@ function injectToolbarStyles() {
       padding: 3px 8px;
       font-size: 12px;
     }
-    .ff-toolbar-toast-container {
-      position: fixed;
-      top: 16px;
-      right: 16px;
-      z-index: 10000;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      pointer-events: none;
-    }
-    .ff-toolbar-toast {
-      padding: 10px 16px;
-      border-radius: 8px;
-      font-size: 13px;
-      font-weight: 500;
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
-      animation: ff-toolbar-toast-in 0.25s ease, ff-toolbar-toast-out 0.2s ease 2.5s forwards;
-    }
-    .ff-toolbar-toast.success {
-      background: #10b981;
-      color: white;
-    }
-    .ff-toolbar-toast.unpublished {
-      background: #ef4444;
-      color: white;
-    }
-    .ff-toolbar-toast.error {
-      background: #ef4444;
-      color: white;
-    }
-    @keyframes ff-toolbar-toast-in {
-      from { opacity: 0; transform: translateY(-8px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-    @keyframes ff-toolbar-toast-out {
-      from { opacity: 1; }
-      to { opacity: 0; }
-    }
     @media (max-width: 768px) {
       .ff-toolbar-label { display: none; }
       .ff-toolbar-inner { gap: 4px; padding: 5px 8px; }
@@ -592,24 +719,9 @@ function injectToolbarStyles() {
   document.head.appendChild(style);
 }
 
-// Simple toast notification for toolbar actions
-let _toastContainer = null;
-function showToolbarToast(message, type = "success") {
-  if (!_toastContainer) {
-    _toastContainer = document.createElement("div");
-    _toastContainer.className = "ff-toolbar-toast-container";
-    document.body.appendChild(_toastContainer);
-  }
-  const el = document.createElement("div");
-  el.className = `ff-toolbar-toast ${type}`;
-  el.textContent = message;
-  _toastContainer.appendChild(el);
-  setTimeout(() => el.remove(), 3000);
-}
-
 // SVG icon helpers (Lucide-style, 16x16)
 const ICONS = {
-  arrowLeft: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>',
+  grid: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>',
   pencil: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/></svg>',
   plus: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>',
   globe: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>',
@@ -631,6 +743,7 @@ registry.component("AdminToolbar", function AdminToolbar() {
     metaTitle,
     metaDescription,
     hasMultipleLanguages,
+    createType,
   } = data;
 
   const [visible, setVisible] = useState(false);
@@ -655,6 +768,16 @@ registry.component("AdminToolbar", function AdminToolbar() {
     injectToolbarStyles();
     setVisible(true);
   }, []);
+
+  // The toolbar takes the bottom edge of the viewport, so it claims that space through the
+  // framework rather than just sitting there: on a phone the bar spans nearly the full width,
+  // and both the live-chat launcher and a store's sticky buy bar were landing on the same
+  // pixels. Order 10 puts it ABOVE anything customer-facing (a buy bar claims 0) — this is
+  // chrome for internal users, and it must never cover the shopper's price and Add to Cart.
+  useEffect(() => {
+    if (!visible) return;
+    return bottomChrome.claim(document.querySelector(".ff-toolbar"), { order: 10 });
+  }, [visible]);
 
   // Focus new page input when shown
   useEffect(() => {
@@ -683,66 +806,27 @@ registry.component("AdminToolbar", function AdminToolbar() {
     return "SEO: Missing title and description";
   }
 
-  // API helpers
-  async function apiUpdate(model, id, data) {
-    const res = await fetch(`/api/update/${model}/${id}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      credentials: "same-origin",
-      body: JSON.stringify(data),
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || "Request failed");
-    }
-    return res.json();
-  }
-
-  async function apiExecute(model, method, ids) {
-    const res = await fetch(`/api/execute/${model}/${method}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: "same-origin",
-      body: JSON.stringify({ ids }),
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || "Request failed");
-    }
-    return res.json();
-  }
-
-  async function apiCreate(model, data) {
-    const res = await fetch(`/api/create/${model}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: "same-origin",
-      body: JSON.stringify(data),
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || "Request failed");
-    }
-    return res.json();
-  }
-
   // Publish/Unpublish
   const handleTogglePublish = useCallback(async () => {
     if (!pageId) return;
     setPublishing(true);
     try {
       if (pageType === "page") {
-        await apiUpdate("WebPage", pageId, { published: !isPublished });
+        await api.update("WebPage", pageId, { published: !isPublished });
       } else if (pageType === "blog") {
-        await apiUpdate("BlogPost", pageId, { status: isPublished ? "Draft" : "Published" });
+        await api.update("BlogPost", pageId, { status: isPublished ? "Draft" : "Published" });
       } else if (pageType === "product") {
-        await apiUpdate("Product", pageId, { website_published: !isPublished });
+        await api.update("Product", pageId, { website_published: !isPublished });
       }
       const nowPublished = !isPublished;
       setIsPublished(nowPublished);
-      showToolbarToast(nowPublished ? "Published" : "Unpublished", nowPublished ? "success" : "unpublished");
+      if (nowPublished) {
+        toast.success("Published");
+      } else {
+        toast.info("Unpublished");
+      }
     } catch (e) {
-      showToolbarToast(e.message || "Failed to update", "error");
+      toast.error(e.message || "Failed to update");
     } finally {
       setPublishing(false);
     }
@@ -754,37 +838,36 @@ registry.component("AdminToolbar", function AdminToolbar() {
     setTranslating(true);
     try {
       const model = pageType === "blog" ? "BlogPost" : "WebPage";
-      await apiExecute(model, "action_translate_content", [pageId]);
-      showToolbarToast("Translation complete");
+      await api.execute(model, "action_translate_content", { ids: [pageId] });
+      toast.success("Translation complete");
     } catch (e) {
-      showToolbarToast(e.message || "Translation failed", "error");
+      toast.error(e.message || "Translation failed");
     } finally {
       setTranslating(false);
     }
   }, [pageType, pageId]);
 
-  // New page
-  const handleCreatePage = useCallback(async (e) => {
+  // New record of whatever type this part of the site holds (a post under /blog, a page
+  // beside a page). Created by the type's own builder_create — the same call the builder's
+  // sidebar makes — so "what a new one is" (a draft post, an unpublished page) is decided
+  // once, by the model, not re-implemented here.
+  const handleCreate = useCallback(async (e) => {
     if (e) e.preventDefault();
-    if (!newPageName.trim()) return;
+    if (!createType || !newPageName.trim()) return;
     setCreatingPage(true);
     try {
       const slug = newPageName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-      const data = await apiCreate("WebPage", {
-        name: newPageName.trim(),
-        slug: slug,
-        website: websiteId,
-        published: false,
+      const data = await api.execute(createType.model, "builder_create", {
+        args: { website_id: websiteId, name: newPageName.trim(), slug, add_to_menu: false },
       });
-      const newId = data.id || (data.records && data.records[0] && data.records[0].id);
-      if (newId) {
-        window.location.href = `/app/website/page-builder/${newId}`;
-      }
+      const created = data && data.result;
+      if (!created || !created.id) throw new Error(t("Nothing was created."));
+      window.location.href = `/app/website/page-builder/${createType.identifier}/${created.id}`;
     } catch (e) {
-      showToolbarToast(e.message || "Failed to create page", "error");
+      toast.error(e.message || t("Could not create it."));
       setCreatingPage(false);
     }
-  }, [newPageName, websiteId]);
+  }, [newPageName, websiteId, createType]);
 
   const seoStatus = getSeoStatus();
   const seoTooltip = getSeoTooltip();
@@ -794,10 +877,14 @@ registry.component("AdminToolbar", function AdminToolbar() {
       <div class="ff-toolbar-inner">
         <!-- Left: Back to App + Edit + Publish -->
         <div class="ff-toolbar-group">
-          <a href="/app" class="ff-toolbar-btn" title="Back to App">
-            <span dangerouslySetInnerHTML=${{ __html: ICONS.arrowLeft }} />
-            <span class="ff-toolbar-label">App</span>
+          <!-- The way back into the app is the one thing every internal user on this page
+               needs, so it is the bar's only filled control — a ghost "App" link among
+               ghost links was easy to miss. Its label stays visible on narrow screens. -->
+          <a href="/app" class="ff-toolbar-btn ff-toolbar-btn-primary" title=${t("Go to Workspace")}>
+            <span dangerouslySetInnerHTML=${{ __html: ICONS.grid }} />
+            <span>${t("Workspace")}</span>
           </a>
+          <span class="ff-toolbar-sep" />
 
           ${canEdit && html`
             <a href="${editUrl}" class="ff-toolbar-btn" title="Edit in Page Builder">
@@ -840,14 +927,14 @@ registry.component("AdminToolbar", function AdminToolbar() {
             </button>
           `}
 
-          ${isWebsiteAdmin && html`
+          ${isWebsiteAdmin && createType && html`
             ${showNewPage ? html`
-              <form class="ff-toolbar-newpage" onsubmit=${handleCreatePage}>
+              <form class="ff-toolbar-newpage" onsubmit=${handleCreate}>
                 <input
                   ref=${inputRef}
                   type="text"
                   class="ff-toolbar-input"
-                  placeholder="Page name..."
+                  placeholder=${t("{type} name...", { type: t(createType.name) })}
                   value=${newPageName}
                   oninput=${(e) => setNewPageName(e.target.value)}
                   disabled=${creatingPage}
@@ -860,9 +947,9 @@ registry.component("AdminToolbar", function AdminToolbar() {
                 </button>
               </form>
             ` : html`
-              <button class="ff-toolbar-btn" onclick=${() => setShowNewPage(true)} title="Create new page">
+              <button class="ff-toolbar-btn" onclick=${() => setShowNewPage(true)} title=${t("New {type}", { type: t(createType.name) })}>
                 <span dangerouslySetInnerHTML=${{ __html: ICONS.plus }} />
-                <span class="ff-toolbar-label">New Page</span>
+                <span class="ff-toolbar-label">${t("New {type}", { type: t(createType.name) })}</span>
               </button>
             `}
           `}
@@ -878,3 +965,159 @@ if (window.__ffToolbarData && !document.querySelector('[data-component="AdminToo
   el.setAttribute("data-component", "AdminToolbar");
   document.body.appendChild(el);
 }
+
+// =========================================================================
+// ContactForm Component
+// Full island for the builder Contact section: renders the (dynamic, builder-
+// configured) fields from props, embeds the ALTCHA captcha island, and owns the
+// submit — posting through the framework `api` and reporting via `toast`. Field
+// labels/placeholders/options are translated client-side with the framework `t`
+// (English-as-key, via window.__ffTranslations), matching the backend `t()`.
+// =========================================================================
+registry.component("ContactForm", function ContactForm({ sectionId, fields = [], buttonText = "Send Message" }) {
+  // A builder-added field carries the repeater's generated `_id`; fall back to it
+  // so every input has a stable submission key even before `id` is assigned.
+  const keyOf = (f) => f.id || f._id;
+
+  const [values, setValues] = useState({});
+  const [altcha, setAltcha] = useState("");
+  const [nonce, setNonce] = useState(0);   // bump to re-solve the single-use proof
+  const [busy, setBusy] = useState(false);
+
+  const setVal = (key, v) => setValues((prev) => ({ ...prev, [key]: v }));
+
+  async function onSubmit(e) {
+    e.preventDefault();
+    if (!altcha) {
+      toast.warning(t("Please wait for the verification to complete."));
+      return;
+    }
+    setBusy(true);
+    try {
+      const result = await api.request("/website/contact/submit", {
+        method: "POST",
+        body: { section_id: sectionId, fields: values, altcha },
+      });
+      if (result && result.success) {
+        toast.success(result.message || t("Thanks — your message has been sent."));
+        setValues({});
+      } else {
+        toast.error((result && result.message) || t("Your message could not be sent."));
+      }
+    } catch (err) {
+      toast.error(err.message || t("An error occurred. Please try again."));
+    } finally {
+      setBusy(false);
+      // The server consumes the single-use ALTCHA proof on every submit, so drop
+      // the spent token and re-solve a fresh one before the next attempt.
+      setAltcha("");
+      setNonce((n) => n + 1);
+    }
+  }
+
+  function renderField(f) {
+    const key = keyOf(f);
+    const id = `${key}-${sectionId}`;
+    const required = !!f.required;
+    const placeholder = f.placeholder ? t(f.placeholder) : undefined;
+    const val = values[key] || "";
+    const colClass = f.width === "half" ? "col-md-6" : "col-12";
+
+    let input;
+    if (f.type === "textarea") {
+      input = html`<textarea class="form-control" id=${id} name=${key} rows=${f.rows || 5}
+                     required=${required} placeholder=${placeholder}
+                     value=${val} onInput=${(e) => setVal(key, e.target.value)}></textarea>`;
+    } else if (f.type === "select") {
+      // Options may be a newline-separated string (builder) or a list (seed data).
+      const opts = typeof f.options === "string" ? f.options.split("\n") : (f.options || []);
+      input = html`
+        <select class="form-select" id=${id} name=${key} required=${required}
+                value=${val} onChange=${(e) => setVal(key, e.target.value)}>
+          <option value="">${t(f.placeholder || "Select...")}</option>
+          ${opts.map((o) => (o || "").trim()).filter(Boolean).map((o) => html`<option key=${o} value=${o}>${t(o)}</option>`)}
+        </select>`;
+    } else {
+      const type = f.type === "email" || f.type === "tel" ? f.type : "text";
+      input = html`<input type=${type} class="form-control" id=${id} name=${key}
+                     required=${required} placeholder=${placeholder}
+                     value=${val} onInput=${(e) => setVal(key, e.target.value)} />`;
+    }
+
+    return html`
+      <div class=${colClass} key=${key}>
+        <label for=${id} class="form-label">${t(f.label)}${required ? " *" : ""}</label>
+        ${input}
+      </div>`;
+  }
+
+  return html`
+    <form class="contact-form" onSubmit=${onSubmit}>
+      <div class="row g-3">
+        ${fields.map(renderField)}
+        <div class="col-12">
+          <${registry.component("Altcha")} onVerified=${setAltcha} nonce=${nonce} />
+        </div>
+        <div class="col-12">
+          <button type="submit" class="btn btn-primary btn-lg" disabled=${busy}>
+            ${busy ? t("Sending...") : t(buttonText)}
+          </button>
+        </div>
+      </div>
+    </form>
+  `;
+});
+
+// =========================================================================
+// Page counter — the Website app's Traffic figures.
+//
+// One call per page view to /website/traffic. On the first page of a browser tab it also sends
+// where the visit came from: the landing page, the referring site and any utm_ tags. That memory
+// lives in this TAB only (sessionStorage): never a cookie, gone when the tab closes, sent only to
+// this site. No identity is stored or sent — the server counts unique visitors with a hash that
+// changes every day (see the Website app's traffic model).
+//
+// `window.ffVisit.attribution()` hands the same memory to a form that records something the
+// visitor did (a demo request, a sign-up), so that record and the Traffic screen agree on the
+// visit's source.
+// =========================================================================
+(function countPageView() {
+  const KEY = 'ff_visit_source';
+  const read = () => {
+    try { return JSON.parse(window.sessionStorage.getItem(KEY) || 'null'); } catch (e) { return null; }
+  };
+  let source = null;
+  window.ffVisit = { attribution: () => source || read() };
+
+  try {
+    const path = window.location.pathname || '/';
+    if (/^\/(app|web|api|auth|portal|login|logout|filestore)(\/|$)/.test(path)) return;
+    // Automated browsers (tests, scrapers driving Chrome) say so; they are not visitors.
+    if (navigator.webdriver) return;
+    // The page builder previews the site inside its own frame — that is the owner editing.
+    if (window.self !== window.top) return;
+
+    source = read();
+    let first = false;
+    if (!source) {
+      const query = new URLSearchParams(window.location.search);
+      source = {
+        landing: path,
+        ref: document.referrer || '',
+        src: query.get('utm_source') || '',
+        med: query.get('utm_medium') || '',
+        cmp: query.get('utm_campaign') || '',
+      };
+      first = true;
+      try { window.sessionStorage.setItem(KEY, JSON.stringify(source)); } catch (e) { /* private mode */ }
+    }
+
+    const body = JSON.stringify(Object.assign({ path, first }, first ? source : {}));
+    if (navigator.sendBeacon) {
+      navigator.sendBeacon('/website/traffic', new Blob([body], { type: 'application/json' }));
+    } else {
+      fetch('/website/traffic', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body, keepalive: true }).catch(() => {});
+    }
+  } catch (e) { /* counting must never break a page */ }
+})();

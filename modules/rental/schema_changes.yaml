@@ -1,0 +1,34 @@
+# schema_changes.yaml — this module's append-only, ordered ledger of sanctioned
+# breaking schema changes. Appended by `fullfinity-server resolve`. DO NOT
+# reorder entries or reuse/edit ids — ids are the replay clock, monotonic within this
+# module. Replayed by `-u all` against each DB's per-module high-water mark.
+changes:
+- id: 1
+  module: rental
+  action: data
+  hook: fullfinity.modules.rental.migrations:promote_terms_conditions_to_html
+  fixture: fullfinity/modules/rental/tests/test_schema_replay.py
+- id: 2
+  module: rental
+  action: data
+  hook: fullfinity.modules.rental.migrations:seed_product_rental_quantity
+  fixture: fullfinity/modules/rental/tests/test_schema_replay.py
+- id: 3
+  module: rental
+  model: RentalDeposit
+  action: rename_selection
+  field: state
+  from: Partially Refunded
+  to: Held
+- id: 4
+  module: rental
+  model: RentalOrder
+  action: rename_selection
+  field: deposit_status
+  from: Partially Refunded
+  to: Held
+- id: 5
+  module: rental
+  action: data
+  hook: fullfinity.modules.rental.migrations:record_handover_movements
+  fixture: fullfinity/modules/rental/tests/test_schema_replay.py

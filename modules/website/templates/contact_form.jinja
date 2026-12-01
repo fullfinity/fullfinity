@@ -1,120 +1,83 @@
 {# Contact Form - Pure Bootstrap 5 with Dynamic Fields #}
+{# The info sidebar (email/phone/address) is optional — set show_info: false to
+   render just the form, centered full-width. #}
+
+{%- macro contact_info(settings) -%}
+<div class="d-flex flex-column gap-4">
+    {% if settings.contact_email %}
+    <div class="d-flex align-items-start gap-3">
+        <i class="bi bi-envelope text-primary fs-4"></i>
+        <div>
+            <strong>{{ t('Email') }}</strong>
+            <div><a href="mailto:{{ settings.contact_email }}" class="text-secondary text-decoration-none">{{ settings.contact_email }}</a></div>
+        </div>
+    </div>
+    {% endif %}
+    {% if settings.phone %}
+    <div class="d-flex align-items-start gap-3">
+        <i class="bi bi-telephone text-primary fs-4"></i>
+        <div>
+            <strong>{{ t('Phone') }}</strong>
+            <div><a href="tel:{{ settings.phone }}" class="text-secondary text-decoration-none">{{ settings.phone }}</a></div>
+        </div>
+    </div>
+    {% endif %}
+    {% if settings.address %}
+    <div class="d-flex align-items-start gap-3">
+        <i class="bi bi-geo-alt text-primary fs-4"></i>
+        <div>
+            <strong>{{ t('Address') }}</strong>
+            <div class="text-secondary">{{ settings.address | nl2br }}</div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{%- endmacro -%}
+
+{%- macro form_card(settings, section_id) -%}
+<div class="card border">
+    <div class="card-body p-4">
+        {# Preact island renders the (dynamic, builder-configured) fields + ALTCHA and owns
+           the submit (api + toast). Field labels are translated client-side via the framework
+           `t`. See website/static/src/js/components.js #}
+        <div data-component="ContactForm"
+             data-props='{{ {"sectionId": section_id, "fields": settings.fields or [], "buttonText": settings.button_text or "Send Message"} | tojson }}'></div>
+    </div>
+</div>
+{%- endmacro -%}
+
+{% set show_info = settings.show_info if settings.show_info is defined else true %}
 <section class="py-5 bg-light" id="contact-section-{{ section_id }}">
     <div class="container py-4">
         <div class="row justify-content-center">
+            {% if show_info %}
             <div class="col-lg-10">
-                <div class="row g-5">
+                <div class="row g-4 g-lg-5">
                     <div class="col-lg-5">
                         {% if settings.heading %}
-                        <h2 class="fw-bold mb-4">{{ settings.heading }}</h2>
+                        <h2 class="fw-bold mb-4">{{ t(settings.heading) }}</h2>
                         {% endif %}
                         {% if settings.description %}
-                        <p class="text-secondary mb-5">{{ settings.description }}</p>
+                        <p class="text-secondary mb-5">{{ t(settings.description) }}</p>
                         {% endif %}
-                        <div class="d-flex flex-column gap-4">
-                            {% if settings.contact_email %}
-                            <div class="d-flex align-items-start gap-3">
-                                <i class="bi bi-envelope text-primary fs-4"></i>
-                                <div>
-                                    <strong>Email</strong>
-                                    <div><a href="mailto:{{ settings.contact_email }}" class="text-secondary text-decoration-none">{{ settings.contact_email }}</a></div>
-                                </div>
-                            </div>
-                            {% endif %}
-                            {% if settings.phone %}
-                            <div class="d-flex align-items-start gap-3">
-                                <i class="bi bi-telephone text-primary fs-4"></i>
-                                <div>
-                                    <strong>Phone</strong>
-                                    <div><a href="tel:{{ settings.phone }}" class="text-secondary text-decoration-none">{{ settings.phone }}</a></div>
-                                </div>
-                            </div>
-                            {% endif %}
-                            {% if settings.address %}
-                            <div class="d-flex align-items-start gap-3">
-                                <i class="bi bi-geo-alt text-primary fs-4"></i>
-                                <div>
-                                    <strong>Address</strong>
-                                    <div class="text-secondary">{{ settings.address | replace('\n', '<br>') | safe }}</div>
-                                </div>
-                            </div>
-                            {% endif %}
-                        </div>
+                        {{ contact_info(settings) }}
                     </div>
                     <div class="col-lg-7">
-                        <div class="card border">
-                            <div class="card-body p-4">
-                                <form id="contact-form-{{ section_id }}" class="contact-form" data-section-id="{{ section_id }}">
-                                    <div class="row g-3">
-                                        {% for field in settings.fields or [] %}
-                                        <div class="{% if field.width == 'half' %}col-md-6{% else %}col-12{% endif %}">
-                                            <label for="{{ field.id }}-{{ section_id }}" class="form-label">{{ field.label }}{% if field.required %} *{% endif %}</label>
-                                            {% if field.type == 'textarea' %}
-                                            <textarea class="form-control" id="{{ field.id }}-{{ section_id }}" name="{{ field.id }}" rows="{{ field.rows or 5 }}" {% if field.required %}required{% endif %} {% if field.placeholder %}placeholder="{{ field.placeholder }}"{% endif %}></textarea>
-                                            {% elif field.type == 'email' %}
-                                            <input type="email" class="form-control" id="{{ field.id }}-{{ section_id }}" name="{{ field.id }}" {% if field.required %}required{% endif %} {% if field.placeholder %}placeholder="{{ field.placeholder }}"{% endif %}>
-                                            {% elif field.type == 'tel' %}
-                                            <input type="tel" class="form-control" id="{{ field.id }}-{{ section_id }}" name="{{ field.id }}" {% if field.required %}required{% endif %} {% if field.placeholder %}placeholder="{{ field.placeholder }}"{% endif %}>
-                                            {% elif field.type == 'select' %}
-                                            <select class="form-select" id="{{ field.id }}-{{ section_id }}" name="{{ field.id }}" {% if field.required %}required{% endif %}>
-                                                <option value="">{{ field.placeholder or 'Select...' }}</option>
-                                                {% for option in field.options or [] %}
-                                                <option value="{{ option }}">{{ option }}</option>
-                                                {% endfor %}
-                                            </select>
-                                            {% else %}
-                                            <input type="text" class="form-control" id="{{ field.id }}-{{ section_id }}" name="{{ field.id }}" {% if field.required %}required{% endif %} {% if field.placeholder %}placeholder="{{ field.placeholder }}"{% endif %}>
-                                            {% endif %}
-                                        </div>
-                                        {% endfor %}
-                                        <div class="col-12">
-                                            <button type="submit" class="btn btn-primary btn-lg">{{ settings.button_text or 'Send Message' }}</button>
-                                        </div>
-                                    </div>
-                                    <div class="form-message mt-3" style="display: none;"></div>
-                                </form>
-                            </div>
-                        </div>
+                        {{ form_card(settings, section_id) }}
                     </div>
                 </div>
             </div>
+            {% else %}
+            <div class="col-lg-7 col-xl-6">
+                {% if settings.heading %}
+                <h2 class="fw-bold mb-3 text-center">{{ t(settings.heading) }}</h2>
+                {% endif %}
+                {% if settings.description %}
+                <p class="text-secondary mb-5 text-center">{{ t(settings.description) }}</p>
+                {% endif %}
+                {{ form_card(settings, section_id) }}
+            </div>
+            {% endif %}
         </div>
     </div>
 </section>
-<script>
-(function() {
-    const form = document.getElementById('contact-form-{{ section_id }}');
-    if (!form) return;
-    form.addEventListener('submit', async function(e) {
-        e.preventDefault();
-        const btn = form.querySelector('button[type="submit"]');
-        const msgDiv = form.querySelector('.form-message');
-        const originalText = btn.textContent;
-        btn.disabled = true;
-        btn.textContent = 'Sending...';
-        msgDiv.style.display = 'none';
-        const formData = new FormData(form);
-        const fields = {};
-        formData.forEach((value, key) => { fields[key] = value; });
-        try {
-            const response = await fetch('/website/contact/submit', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ section_id: {{ section_id }}, fields: fields })
-            });
-            const result = await response.json();
-            msgDiv.textContent = result.message;
-            msgDiv.className = 'form-message mt-3 alert ' + (result.success ? 'alert-success' : 'alert-danger');
-            msgDiv.style.display = 'block';
-            if (result.success) form.reset();
-        } catch (err) {
-            msgDiv.textContent = 'An error occurred. Please try again.';
-            msgDiv.className = 'form-message mt-3 alert alert-danger';
-            msgDiv.style.display = 'block';
-        } finally {
-            btn.disabled = false;
-            btn.textContent = originalText;
-        }
-    });
-})();
-</script>

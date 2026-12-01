@@ -1,0 +1,180 @@
+# === Groups ===
+# Field Technician — the LOWEST tier in the Field Service chain (Technician → User → Manager →
+# admin) and the locked-down On-Site kiosk operator. Implies only core_internal (bare app-shell
+# access), so a user assigned ONLY this group sees the On-Site kiosk and nothing else — no back-
+# office Field Service app, no user-level rights. Its data rights MIRROR the back-office User
+# group's own ModelAccess (below), so a technician can perform every on-site transaction the
+# worksheet needs (the User group above inherits them). Routing targets a PURE technician (this
+# group WITHOUT field_service_user_group): a push for a job opens it in the kiosk; a back-office
+# user/manager (who holds the User group above) keeps getting the Form.
+# NOTE: defined FIRST because the User group below implies it — implied_groups references resolve
+# against records defined earlier in the file.
+- data_type: Group
+  name: Field Technician
+  identifier: field_service_onsite_group
+  description: "Field technician locked to the On-Site kiosk (same on-site transaction rights as a Field Service user, minus the back-office app). Push notifications for a job open it in the kiosk."
+  category: Field Service
+  implied_groups:
+  - - link
+    - core_internal
+- data_type: Group
+  name: User
+  identifier: field_service_user_group
+  description: "Create and edit field service orders, run the on-site worksheet, and manage their lines/tags within the company (no order delete)."
+  category: Field Service
+  # Sits ABOVE Field Technician in the chain (technician → user → manager → admin): a back-office
+  # user inherits everything the on-site technician can do, plus the back-office app.
+  implied_groups:
+  - - link
+    - field_service_onsite_group
+- data_type: Group
+  name: Manager
+  identifier: field_service_manager_group
+  description: "Everything a field service user can do, plus delete orders and manage teams and tags."
+  category: Field Service
+  implied_groups:
+  - - link
+    - field_service_user_group
+- data_type: Group
+  identifier: core_admin
+  description: "Full system administrator: configures all settings, reference data, mail, sequences, modules, views, security and multi-company."
+  implied_groups:
+  - - link
+    - field_service_manager_group
+
+# === Field Service Order ===
+- data_type: ModelAccess
+  name: Field Service Order Access (User)
+  identifier: field_service_order_access_user
+  model: FieldServiceOrder
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: field_service_user_group
+- data_type: ModelAccess
+  name: Field Service Order Access (Manager)
+  identifier: field_service_order_access_manager
+  model: FieldServiceOrder
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: field_service_manager_group
+- data_type: RecordRule
+  identifier: field_service_order_company_rule
+  name: 'Field Service Order: Company'
+  model: FieldServiceOrder
+  # The Field Technician is company-scoped exactly like the User (same multi-company isolation).
+  groups:
+  - - set
+    - - field_service_user_group
+      - field_service_onsite_group
+  rule: Q(company__id__in=cids)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+
+# === Field Service Order Line ===
+- data_type: ModelAccess
+  name: Field Service Line Access (User)
+  identifier: field_service_line_access_user
+  model: FieldServiceOrderLine
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: field_service_user_group
+
+# === Field Service Team ===
+- data_type: ModelAccess
+  name: Field Service Team Access (User)
+  identifier: field_service_team_access_user
+  model: FieldServiceTeam
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: field_service_user_group
+- data_type: ModelAccess
+  name: Field Service Team Access (Manager)
+  identifier: field_service_team_access_manager
+  model: FieldServiceTeam
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: field_service_manager_group
+
+# === Field Service Tag ===
+- data_type: ModelAccess
+  name: Field Service Tag Access (User)
+  identifier: field_service_tag_access_user
+  model: FieldServiceTag
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: field_service_user_group
+- data_type: ModelAccess
+  name: Field Service Tag Access (Manager)
+  identifier: field_service_tag_access_manager
+  model: FieldServiceTag
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: field_service_manager_group
+
+# === Junctions ===
+
+# === Field Technician (kiosk operator) — MIRRORS the User group's own ModelAccess above, so a
+#     locked-down technician has identical on-site transaction rights (Contact + ProductVariant
+#     reads come from core_internal; invoicing/geocoding elevate). Keep this block in lockstep
+#     with the *_access_user entries above: add a technician mirror whenever a user grant is added.
+- data_type: ModelAccess
+  name: Field Service Order Access (Technician)
+  identifier: field_service_order_access_technician
+  model: FieldServiceOrder
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: field_service_onsite_group
+- data_type: ModelAccess
+  name: Field Service Line Access (Technician)
+  identifier: field_service_line_access_technician
+  model: FieldServiceOrderLine
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: field_service_onsite_group
+- data_type: ModelAccess
+  name: Field Service Team Access (Technician)
+  identifier: field_service_team_access_technician
+  model: FieldServiceTeam
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: field_service_onsite_group
+- data_type: ModelAccess
+  name: Field Service Tag Access (Technician)
+  identifier: field_service_tag_access_technician
+  model: FieldServiceTag
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: field_service_onsite_group
+- data_type: ModelAccess
+  name: FieldServiceOverview Access (field_service_user_group)
+  identifier: field_service_overview_read_access
+  model: FieldServiceOverview
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: field_service_user_group

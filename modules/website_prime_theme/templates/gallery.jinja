@@ -1,0 +1,40 @@
+{#- Prime: gallery — recent work.
+
+    The portfolio of a service business is photographs of finished jobs, so this is a plain
+    tight grid with the caption underneath (the job and the place, which is what makes it
+    persuasive locally). No lightbox chrome invented here: the base setting is respected by
+    linking each image to itself, which the browser handles.
+
+    Vocabulary is the base module's (images[].image/alt/caption, columns, show_captions,
+    heading, subheading). -#}
+{#- A select stores its choice as text ("4"), so it is read as a number. -#}
+{%- set columns = (settings.columns | int) or 3 -%}
+{%- set tablet = settings.columns_tablet or 2 -%}
+{%- set mobile = settings.columns_mobile or 2 -%}
+<section>
+  {# The grid is driven by the section's own settings rather than by Bootstrap's fixed
+     breakpoints, because this section offers four of them — count at three widths and the
+     gap — and a `col-lg-4` can only express one. #}
+  <div class="container prime-grid"
+       style="--prime-grid-columns: {{ columns }}; --prime-grid-tablet: {{ tablet }}; --prime-grid-mobile: {{ mobile }}; --prime-grid-gap: {{ settings.gap or '1rem' }};">
+    {% if settings.heading or settings.subheading %}
+    <div class="prime-section-head">
+      {% if settings.heading %}<h2>{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="lead">{{ t(settings.subheading) }}</p>{% endif %}
+    </div>
+    {% endif %}
+
+    <div class="prime-grid-track">
+      {% for image in settings.images or [] %}
+      <figure class="prime-shot" style="--prime-shot-ratio: {{ settings.aspect_ratio or '4 / 3' }};">
+          {% if settings.enable_lightbox %}<a href="{{ image.image }}" target="_blank" rel="noopener">{% endif %}
+          <img src="{{ image.image }}" alt="{{ t(image.alt or image.caption or '') }}">
+          {% if settings.enable_lightbox %}</a>{% endif %}
+          {% if settings.show_captions and image.caption %}
+          <figcaption>{{ t(image.caption) }}</figcaption>
+          {% endif %}
+      </figure>
+      {% endfor %}
+    </div>
+  </div>
+</section>

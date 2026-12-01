@@ -1,21 +1,24 @@
 - data_type: Group
   name: Purchase User
   identifier: purchase_user_group
+  description: "Day-to-day purchasing: create and edit own purchase orders, agreements, requisitions, returns and vendor pricing; cannot delete orders."
   category: Purchase
   implied_groups:
-  - - L
+  - - link
     - core_internal
 - data_type: Group
   name: Purchase Manager
   identifier: purchase_manager_group
+  description: "Everything a Purchase User can do, plus delete purchase orders, agreements, requisitions and returns across all company records."
   category: Purchase
   implied_groups:
-  - - L
+  - - link
     - purchase_user_group
 - data_type: Group
   identifier: core_admin
+  description: "Full system administrator: configures all settings, reference data, mail, sequences, modules, views, security and multi-company."
   implied_groups:
-  - - L
+  - - link
     - purchase_manager_group
 # === Model Access ===
 - data_type: ModelAccess
@@ -117,33 +120,6 @@
   create_perm: true
   delete_perm: true
   group: purchase_user_group
-- data_type: ModelAccess
-  identifier: purchase_line_tax_access_user
-  name: Purchase Line Tax Access (User)
-  model: FkPurchaseLineTax
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: purchase_user_group
-- data_type: ModelAccess
-  identifier: purchase_line_bill_line_access_user
-  name: Purchase Line Bill Line Access (User)
-  model: FkPurchaseLineBillLine
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: purchase_user_group
-- data_type: ModelAccess
-  identifier: create_bill_wizard_access_user
-  name: Create Bill Wizard Access (User)
-  model: CreateBillWizard
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: purchase_user_group
 # === Portal Access ===
 - data_type: ModelAccess
   identifier: purchase_order_access_portal
@@ -188,7 +164,8 @@
   name: 'Purchase Order: Own Orders'
   model: PurchaseOrder
   groups:
-  - purchase_user_group
+  - - set
+    - - purchase_user_group
   rule: Q(user__id__eq=uid)
   read_perm: true
   write_perm: true
@@ -199,7 +176,8 @@
   name: 'Purchase Order: All Company Orders'
   model: PurchaseOrder
   groups:
-  - purchase_manager_group
+  - - set
+    - - purchase_manager_group
   rule: Q(company__id__in=cids)
   read_perm: true
   write_perm: true
@@ -210,7 +188,38 @@
   name: 'Purchase Order: Vendor Portal'
   model: PurchaseOrder
   groups:
-  - core_portal
+  - - set
+    - - core_portal
+  rule: Q(vendor__user__id__eq=uid) | Q(vendor__contacts__user__id__eq=uid)
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+# Vendor portal users must only see the lines of their own orders. The
+# PurchaseOrderLine ACL grants portal read, and the parent PurchaseOrder rule does
+# NOT cascade to the child — without this a portal vendor could query every PO's
+# lines (quantities, prices) directly via /api/query/PurchaseOrderLine.
+- data_type: RecordRule
+  identifier: purchase_order_line_portal_rule
+  name: 'Purchase Order Line: Vendor Portal'
+  model: PurchaseOrderLine
+  groups:
+  - - set
+    - - core_portal
+  rule: Q(order__vendor__user__id__eq=uid) | Q(order__vendor__contacts__user__id__eq=uid)
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+# ProductVendor holds per-vendor pricing/lead-time; a portal vendor must only see
+# their own entries, never competitors' cost data.
+- data_type: RecordRule
+  identifier: product_vendor_portal_rule
+  name: 'Product Vendor: Vendor Portal'
+  model: ProductVendor
+  groups:
+  - - set
+    - - core_portal
   rule: Q(vendor__user__id__eq=uid) | Q(vendor__contacts__user__id__eq=uid)
   read_perm: true
   write_perm: false
@@ -242,4 +251,13 @@
   write_perm: true
   create_perm: true
   delete_perm: true
+  group: purchase_user_group
+- data_type: ModelAccess
+  name: PurchaseOverview Access (purchase_user_group)
+  identifier: purchase_overview_read_access
+  model: PurchaseOverview
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
   group: purchase_user_group

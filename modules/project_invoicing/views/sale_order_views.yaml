@@ -1,0 +1,39 @@
+# The order's way back to the work it created: its projects and the tasks its service lines
+# became. `groups` names the app the buttons OPEN (Projects) — their counts read projects
+# and tasks, so without it a salesperson with no Projects access could not open the order.
+- data_type: UiView
+  name: Sale Order Form (Projects)
+  identifier: sale_order_form_view_project_invoicing_ext
+  type: Form
+  model: SaleOrder
+  inherited_view: sale_order_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        linkButton: invoices_count
+      position: before
+      value:
+        type: linkButton
+        name: project_count
+        properties:
+          label: Projects
+          icon: FolderKanban
+          method: action_view_projects
+          visible: Q(project_count__gt=0)
+          groups:
+          - projects_user_group
+    - action: add
+      target:
+        linkButton: project_count
+      position: after
+      value:
+        type: linkButton
+        name: project_task_count
+        properties:
+          label: Tasks
+          icon: ListChecks
+          method: action_view_project_tasks
+          visible: Q(project_task_count__gt=0)
+          groups:
+          - projects_user_group

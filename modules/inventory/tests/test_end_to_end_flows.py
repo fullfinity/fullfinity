@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """
 Tests for end-to-end inventory flows.
 
@@ -51,7 +52,7 @@ class TestReceiptToStockFlow(TestCase):
 
         self.product = await Product.create(
             name="E2E Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="None",
         )
         self.variant = await ProductVariant.filter(product=self.product).first()
@@ -179,7 +180,7 @@ class TestDeliveryFromStock(TestCase):
 
         self.product = await Product.create(
             name="E2E Delivery Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="None",
         )
         self.variant = await ProductVariant.filter(product=self.product).first()
@@ -336,7 +337,7 @@ class TestReceiptThenDelivery(TestCase):
 
         self.product = await Product.create(
             name="Cycle Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="None",
         )
         self.variant = await ProductVariant.filter(product=self.product).first()
@@ -470,7 +471,7 @@ class TestMultiStepReceipt(TestCase):
 
         self.product = await Product.create(
             name="Multi Step Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="None",
         )
         self.variant = await ProductVariant.filter(product=self.product).first()
@@ -631,7 +632,7 @@ class TestInternalTransfer(TestCase):
 
         self.product = await Product.create(
             name="Internal Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="None",
         )
         self.variant = await ProductVariant.filter(product=self.product).first()

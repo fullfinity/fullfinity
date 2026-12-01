@@ -1,142 +1,170 @@
 {% set cmp = report_data.has_comparison %}
-{% macro empty_cmp() %}{% if cmp %}<td></td><td></td><td></td>{% endif %}{% endmacro %}
+{% macro empty_cmp() %}{% if cmp %}<td data-anchor="cf_empty_1"></td><td data-anchor="cf_empty_2"></td><td data-anchor="cf_empty_3"></td>{% endif %}{% endmacro %}
 {% macro amt_cols(curr, prev) %}
-<td class="text-end">{{ curr | money }}</td>
+<td data-anchor="cf_amt_current">{{ curr | money }}</td>
 {% if cmp %}
-<td class="text-end">{{ prev | money }}</td>
-<td class="text-end">{{ (curr - prev) | money }}</td>
-<td class="text-end" style="color: #868e96; font-size: 0.85em;">{% if prev != 0 %}{{ '%+.1f' | format(((curr - prev) / (prev if prev > 0 else -prev)) * 100) }}%{% else %}&mdash;{% endif %}</td>
+<td data-anchor="cf_amt_previous">{{ prev | money }}</td>
+<td data-anchor="cf_amt_change">{{ (curr - prev) | money }}</td>
+<td class="text-muted fs-7" data-anchor="cf_amt_pct">{% if prev != 0 %}{{ '%+.1f' | format(((curr - prev) / (prev if prev > 0 else -prev)) * 100) }}%{% else %}&mdash;{% endif %}</td>
 {% endif %}
 {% endmacro %}
 {% block content %}
-<div class="report-content">
-  <h2 class="text-center mb-4">Cash Flow Statement</h2>
-
-  <div class="row mb-4">
-    <div class="col-6">
-      <p><strong>Company:</strong> {{ report_data.company_name }}</p>
+<div class="report-content" data-anchor="cf_report">
+  <div class="d-flex justify-content-between align-items-start mb-4" data-anchor="invoicing_div">
+    <div data-anchor="invoicing_div_2">
+      <h1 class="h1 mb-1" data-anchor="cf_title">{{ t('Cash Flow Statement') }}</h1>
+      <dl data-anchor="invoicing_field" class="field"><dt>{{ t('Company') }}</dt><dd>{{ report_data.company_name }}</dd></dl>
     </div>
-    <div class="col-6 text-end">
-      <p><strong>Period:</strong> {{ report_data.date_from | date }} to {{ report_data.date_to | date }}
-      {% if cmp %}<br><small>vs {{ report_data.comparison_label }}</small>{% endif %}
-      </p>
+    <div data-anchor="invoicing_div_3" class="text-end">
+      <dl data-anchor="invoicing_field_2" class="field"><dt>{{ t('Period') }}</dt><dd>{{ t('{start} to {end}', start=(report_data.date_from | date), end=(report_data.date_to | date)) }}</dd></dl>
+      {% if cmp %}<dl data-anchor="cf_comparison_field" class="field"><dt>{{ t('Compared with') }}</dt><dd>{{ report_data.comparison_label }}</dd></dl>{% endif %}
     </div>
   </div>
 
-  <table class="table table-sm">
+  <table class="table line-table" data-anchor="cf_statement_table">
     {% if cmp %}
-    <thead>
-      <tr>
-        <th></th>
-        <th class="text-end">Current</th>
-        <th class="text-end">Previous</th>
-        <th class="text-end">Change</th>
-        <th class="text-end">%</th>
+    <thead data-anchor="invoicing_thead">
+      <tr data-anchor="cf_statement_head">
+        <th data-anchor="cf_col_label"></th>
+        <th data-anchor="cf_col_current">{{ t('Current') }}</th>
+        <th data-anchor="cf_col_previous">{{ t('Previous') }}</th>
+        <th data-anchor="cf_col_change">{{ t('Change') }}</th>
+        <th data-anchor="cf_col_pct">%</th>
       </tr>
     </thead>
     {% endif %}
-    <tbody>
+    <tbody data-anchor="cf_statement_body">
       <!-- OPERATING ACTIVITIES -->
-      <tr>
-        <td><strong>CASH FLOWS FROM OPERATING ACTIVITIES</strong></td>
-        <td></td>{{ empty_cmp() }}
+      <tr class="section">
+        <td data-anchor="invoicing_td">{{ t('Cash Flows from Operating Activities') }}</td>
+        <td data-anchor="invoicing_td_2"></td>{{ empty_cmp() }}
       </tr>
       <tr>
-        <td class="ps-3">Net Profit</td>
+        <td class="level-1">{{ t('Net Profit') }}</td>
         {{ amt_cols(report_data.net_profit, report_data.prev_net_profit|default(0)) }}
       </tr>
 
       <!-- Adjustments for Non-Cash Items -->
-      {% if report_data.depreciation_items %}
-      <tr>
-        <td class="ps-3"><em>Adjustments for Non-Cash Items:</em></td>
-        <td></td>{{ empty_cmp() }}
+      {% if report_data.depreciation_items or report_data.disposal_gain_loss %}
+      <tr class="subsection">
+        <td data-anchor="invoicing_td_3" class="level-1">{{ t('Adjustments for Non-Cash Items') }}</td>
+        <td data-anchor="invoicing_td_4"></td>{{ empty_cmp() }}
       </tr>
       {% for item in report_data.depreciation_items %}
-      <tr>
-        <td class="ps-5">{{ item.account_code }} - {{ item.account_name }}</td>
-        <td class="text-end">{{ item.amount | money }}</td>
-        {% if cmp %}<td></td><td></td><td></td>{% endif %}
+      <tr data-anchor="invoicing_tr">
+        <td class="level-2">{{ item.account_code }} - {{ item.account_name }}</td>
+        <td>{{ item.amount | money }}</td>
+        {% if cmp %}<td data-anchor="invoicing_td_5"></td><td data-anchor="invoicing_td_6"></td><td data-anchor="invoicing_td_7"></td>{% endif %}
       </tr>
       {% endfor %}
-      <tr>
-        <td class="ps-3"><strong>Total Non-Cash Adjustments</strong></td>
-        {{ amt_cols(report_data.total_depreciation, report_data.prev_total_depreciation|default(0)) }}
+      {% if report_data.disposal_gain_loss %}
+      <tr data-anchor="cf_disposal_gain_loss">
+        <td class="level-2">{{ t('(Gain)/Loss on Disposal of Assets') }}</td>
+        {{ amt_cols(report_data.disposal_gain_loss, report_data.prev_disposal_gain_loss|default(0)) }}
+      </tr>
+      {% endif %}
+      <tr class="total">
+        <td data-anchor="invoicing_td_8" class="level-1">{{ t('Total Non-Cash Adjustments') }}</td>
+        {{ amt_cols(report_data.total_non_cash_adjustments, report_data.prev_total_non_cash_adjustments|default(0)) }}
       </tr>
       {% endif %}
 
       <!-- Working Capital Changes -->
       {% if report_data.working_capital_items %}
-      <tr>
-        <td class="ps-3"><em>Changes in Working Capital:</em></td>
-        <td></td>{{ empty_cmp() }}
+      <tr class="subsection">
+        <td data-anchor="invoicing_td_9" class="level-1">{{ t('Changes in Working Capital') }}</td>
+        <td data-anchor="invoicing_td_10"></td>{{ empty_cmp() }}
       </tr>
       {% for item in report_data.working_capital_items %}
-      <tr>
-        <td class="ps-5">{{ item.label }}</td>
-        <td class="text-end">{{ item.amount | money }}</td>
-        {% if cmp %}<td></td><td></td><td></td>{% endif %}
+      <tr data-anchor="invoicing_tr_2">
+        <td class="level-2">{{ item.label }}</td>
+        <td>{{ item.amount | money }}</td>
+        {% if cmp %}<td data-anchor="invoicing_td_11"></td><td data-anchor="invoicing_td_12"></td><td data-anchor="invoicing_td_13"></td>{% endif %}
       </tr>
       {% endfor %}
-      <tr>
-        <td class="ps-3"><strong>Total Working Capital Changes</strong></td>
+      <tr class="total">
+        <td data-anchor="invoicing_td_14" class="level-1">{{ t('Total Working Capital Changes') }}</td>
         {{ amt_cols(report_data.total_working_capital_changes, report_data.prev_total_working_capital_changes|default(0)) }}
       </tr>
       {% endif %}
 
-      <tr style="border-top: 2px solid #333;">
-        <td><strong>Net Cash from Operating Activities</strong></td>
+      <tr class="grand">
+        <td data-anchor="invoicing_td_15">{{ t('Net Cash from Operating Activities') }}</td>
         {{ amt_cols(report_data.cash_from_operations, report_data.prev_cash_from_operations|default(0)) }}
       </tr>
 
       <!-- INVESTING ACTIVITIES -->
-      <tr>
-        <td><strong>CASH FLOWS FROM INVESTING ACTIVITIES</strong></td>
-        <td></td>{{ empty_cmp() }}
+      <tr class="section">
+        <td data-anchor="invoicing_td_16">{{ t('Cash Flows from Investing Activities') }}</td>
+        <td data-anchor="invoicing_td_17"></td>{{ empty_cmp() }}
       </tr>
       {% for item in report_data.investing_items %}
-      <tr>
-        <td class="ps-3">{{ item.label }}</td>
-        <td class="text-end">{{ item.amount | money }}</td>
-        {% if cmp %}<td></td><td></td><td></td>{% endif %}
+      <tr data-anchor="invoicing_tr_3">
+        <td class="level-1">{{ item.label }}</td>
+        <td>{{ item.amount | money }}</td>
+        {% if cmp %}<td data-anchor="invoicing_td_18"></td><td data-anchor="invoicing_td_19"></td><td data-anchor="invoicing_td_20"></td>{% endif %}
       </tr>
       {% endfor %}
-      <tr style="border-top: 2px solid #333;">
-        <td><strong>Net Cash from Investing Activities</strong></td>
+      <tr class="grand">
+        <td data-anchor="invoicing_td_21">{{ t('Net Cash from Investing Activities') }}</td>
         {{ amt_cols(report_data.cash_from_investing, report_data.prev_cash_from_investing|default(0)) }}
       </tr>
 
       <!-- FINANCING ACTIVITIES -->
-      <tr>
-        <td><strong>CASH FLOWS FROM FINANCING ACTIVITIES</strong></td>
-        <td></td>{{ empty_cmp() }}
+      <tr class="section">
+        <td data-anchor="invoicing_td_22">{{ t('Cash Flows from Financing Activities') }}</td>
+        <td data-anchor="invoicing_td_23"></td>{{ empty_cmp() }}
       </tr>
       {% for item in report_data.financing_items %}
-      <tr>
-        <td class="ps-3">{{ item.label }}</td>
-        <td class="text-end">{{ item.amount | money }}</td>
-        {% if cmp %}<td></td><td></td><td></td>{% endif %}
+      <tr data-anchor="invoicing_tr_4">
+        <td class="level-1">{{ item.label }}</td>
+        <td>{{ item.amount | money }}</td>
+        {% if cmp %}<td data-anchor="invoicing_td_24"></td><td data-anchor="invoicing_td_25"></td><td data-anchor="invoicing_td_26"></td>{% endif %}
       </tr>
       {% endfor %}
-      <tr style="border-top: 2px solid #333;">
-        <td><strong>Net Cash from Financing Activities</strong></td>
+      <tr class="grand">
+        <td data-anchor="invoicing_td_27">{{ t('Net Cash from Financing Activities') }}</td>
         {{ amt_cols(report_data.cash_from_financing, report_data.prev_cash_from_financing|default(0)) }}
       </tr>
 
       <!-- SUMMARY -->
-      <tr style="border-top: 3px double #333;">
-        <td><strong>NET CHANGE IN CASH</strong></td>
+      <tr class="grand">
+        <td data-anchor="invoicing_td_28">{{ t('Net Change in Cash') }}</td>
         {{ amt_cols(report_data.net_change_in_cash, report_data.prev_net_change_in_cash|default(0)) }}
       </tr>
       <tr>
-        <td class="ps-3">Opening Cash Balance</td>
+        <td class="level-1">{{ t('Opening Cash Balance') }}</td>
         {{ amt_cols(report_data.opening_cash_balance, report_data.prev_opening_cash_balance|default(0)) }}
       </tr>
-      <tr style="border-top: 3px double #333;">
-        <td><strong>CLOSING CASH BALANCE</strong></td>
+      <tr class="grand closing">
+        <td data-anchor="invoicing_td_29">{{ t('Closing Cash Balance') }}</td>
         {{ amt_cols(report_data.closing_cash_balance, report_data.prev_closing_cash_balance|default(0)) }}
       </tr>
     </tbody>
   </table>
+
+  {% if report_data.non_cash_disposal_receivable or report_data.non_cash_disposal_offset %}
+  <!-- NON-CASH INVESTING AND FINANCING TRANSACTIONS: left out of the statement above, disclosed here -->
+  <table class="table line-table mt-4" data-anchor="cf_non_cash_table">
+    <tbody data-anchor="cf_non_cash_body">
+      <tr class="section" data-anchor="cf_non_cash_head">
+        <td data-anchor="cf_non_cash_title">{{ t('Non-Cash Investing and Financing Transactions') }}</td>
+        <td data-anchor="cf_non_cash_title_amount"></td>
+      </tr>
+      {% if report_data.non_cash_disposal_receivable %}
+      <tr data-anchor="cf_non_cash_receivable">
+        <td class="level-1">{{ t('Assets sold in the period: proceeds not yet received') }}</td>
+        <td>{{ report_data.non_cash_disposal_receivable | money }}</td>
+      </tr>
+      {% endif %}
+      {% if report_data.non_cash_disposal_offset %}
+      <tr data-anchor="cf_non_cash_offset">
+        <td class="level-1">{{ t('Assets disposed of against amounts owed or prepaid') }}</td>
+        <td>{{ report_data.non_cash_disposal_offset | money }}</td>
+      </tr>
+      {% endif %}
+    </tbody>
+  </table>
+  {% endif %}
 </div>
 {% endblock %}

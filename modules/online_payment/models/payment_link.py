@@ -1,4 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
+from fullfinity.engine.template_compiler import format_monetary
+from fullfinity.engine.jinja_filters import ambient_number_locale
+from fullfinity.engine.template_compiler import currency_display_dict
 from datetime import datetime, timedelta
 import secrets
 
@@ -22,6 +26,17 @@ class PaymentLink(Model):
     _verbose_name = "Payment Link"
     _name_field = "code"
     _track = True
+    # A used link has been paid through; a cancelled one is withdrawn. Their terms (amount,
+    # document, gateway) are what the customer was sent, so they stay as sent. Expired is NOT
+    # closed: Extend reopens it. Still written afterwards: the open stamp (the customer can
+    # still open the link to read the document), the use counter (a second payment finishing
+    # on a link that just ran out), and Regenerate's new token.
+    _controlled_edits = [{
+        "id": "payment_link_closed",
+        "condition": "Q(state__in=['Used', 'Cancelled'])",
+        "exclusions": ["state", "last_accessed_at", "use_count", "access_token"],
+        "message": "This payment link is closed. Create a new link to ask for a different payment.",
+    }]
 
     code = Char(
         max_length=50,
@@ -55,11 +70,12 @@ class PaymentLink(Model):
     document_model = Char(
         max_length=100,
         description="Document Model",
-        hint="Model name of the source document (e.g., SaleOrder)",
+        hint="Model name of the source record (e.g., SaleOrder)",
     )
     document_id = Integer(
+        nullable=True,
         description="Document ID",
-        hint="ID of the source document",
+        hint="ID of the source record",
     )
 
     # Optional preferred integration (customer can choose if None)
@@ -82,6 +98,10 @@ class PaymentLink(Model):
         related_name="payment_links",
         description="Currency",
         on_delete="RESTRICT",
+        # Defaults to the company's own base currency — the amounts on this record are
+        # held in it, and a blank leaves every Monetary here with no currency to render
+        # or convert against. A caller that means another currency simply passes one.
+        default=lambda self: get_user_company_currency(self),
     )
     allow_partial = Boolean(
         default=False,
@@ -116,6 +136,7 @@ class PaymentLink(Model):
         related_name="payment_links",
         description="Customer",
         on_delete="SET NULL",
+        filter="Q(is_customer=True) & Q(entity_type__neq='Address')",
     )
     company = ManyToOne(
         "Company",
@@ -146,41 +167,49 @@ class PaymentLink(Model):
 
     async def get_display_name(self):
         """Display name showing code and amount."""
-        currency_code = ""
-        if self.currency:
-            await self.fetch_related("currency")
-            currency_code = self.currency.name if self.currency else ""
-        doc_ref = ""
-        if self.financial_document:
-            await self.fetch_related("financial_document")
-            doc_ref = f" - {self.financial_document.number}" if self.financial_document else ""
-        self.display_name = f"{self.code}{doc_ref} ({currency_code} {self.amount or 0:.2f})"
+        number_format = await ambient_number_locale()
+        for record in self:
+            currency_code = ""
+            if record.currency:
+                await record.fetch_related("currency")
+                currency_code = record.currency.name if record.currency else ""
+            doc_ref = ""
+            if record.financial_document:
+                await record.fetch_related("financial_document")
+                doc_ref = f" - {record.financial_document.number}" if record.financial_document else ""
+            record.display_name = f"{record.code}{doc_ref} ({currency_code} {format_monetary(record.amount, record.currency, show_symbol=False, locale=number_format)})"
 
     def get_payment_url(self, base_url: str = None) -> str:
-        """
-        Generate the full payment URL with access token.
+        """The address to send a customer to pay this.
 
-        For FinancialDocuments, generates a portal URL with token for public access.
-        Token grants read-only access to the invoice detail page without login.
+        It opens the checkout page: what is owed, the methods with their own totals, an
+        amount field when this link allows a partial payment, and then the gateway. It
+        used to open the portal's document VIEWER, which shows the invoice and hides
+        paying behind a button — and which consults none of this link's own terms, so an
+        `allow_partial` link could not be partially paid and a link pinned to one gateway
+        offered all of them.
 
         Args:
             base_url: Base URL of the application (e.g., https://example.com)
 
         Returns:
-            Full payment URL (portal invoice page with token)
+            Full payment URL, carrying this link's code and access token
         """
         if not base_url:
             base_url = ""
+        return f"{base_url}/online_payment/pay/{self.code}?token={self.access_token}"
 
-        # For FinancialDocument, link to portal invoice page with token
-        fd = self.financial_document
-        fd_id = fd.id
+    def get_document_url(self, base_url: str = None) -> str:
+        """The document behind the link, for a customer who wants to read it before paying
+        (the checkout page links to it). Public, on the same access token."""
+        if not base_url:
+            base_url = ""
+
+        fd_id = self.financial_document_id
         if fd_id:
             return f"{base_url}/portal/invoices/{fd_id}/pay?payment_token={self.access_token}"
 
-        # For generic documents, use document_model and document_id
         if self.document_model and self.document_id:
-            # Map model to portal slug
             model_to_slug = {
                 "SaleOrder": "quotes",
                 "PurchaseOrder": "purchase-orders",
@@ -188,7 +217,6 @@ class PaymentLink(Model):
             slug = model_to_slug.get(self.document_model, self.document_model.lower())
             return f"{base_url}/portal/{slug}/{self.document_id}/pay?payment_token={self.access_token}"
 
-        # Fallback - shouldn't happen in normal use
         return f"{base_url}/portal?payment_token={self.access_token}"
 
     def verify_token(self, token: str) -> bool:
@@ -201,7 +229,9 @@ class PaymentLink(Model):
         Returns:
             True if token is valid
         """
-        return secrets.compare_digest(self.access_token, token)
+        if not self.access_token or not isinstance(token, str):
+            return False
+        return secrets.compare_digest(self.access_token.encode(), token.encode())
 
     async def is_valid(self) -> tuple[bool, str]:
         """
@@ -211,22 +241,22 @@ class PaymentLink(Model):
             Tuple of (is_valid, reason_if_invalid)
         """
         if self.state != "Active":
-            return False, f"Payment link is {self.state.lower()}"
+            return False, t("Payment link is {state}", state=self.state.lower())
 
-        if self.expires_at and datetime.now() > self.expires_at:
+        if self.expires_at and utc_now() > self.expires_at:
             # Auto-update state
             self.state = "Expired"
             await self.save()
-            return False, "Payment link has expired"
+            return False, t("Payment link has expired")
 
         if self.max_uses and self.max_uses > 0 and self.use_count >= self.max_uses:
-            return False, "Payment link has reached maximum uses"
+            return False, t("Payment link has reached maximum uses")
 
         return True, ""
 
     async def mark_used(self):
         """Increment use count and update state if max reached."""
-        self.use_count = (self.use_count or 0) + 1
+        self.use_count = (self.use_count) + 1
 
         if self.max_uses and self.max_uses > 0 and self.use_count >= self.max_uses:
             self.state = "Used"
@@ -235,7 +265,7 @@ class PaymentLink(Model):
 
     async def mark_accessed(self):
         """Update last accessed timestamp."""
-        self.last_accessed_at = datetime.now()
+        self.last_accessed_at = utc_now()
         await self.save()
 
     async def action_cancel(self):
@@ -250,7 +280,11 @@ class PaymentLink(Model):
         """Regenerate the access token (invalidates old links)."""
         self.access_token = generate_access_token()
         await self.save()
-        return {"message": "Access token regenerated. Previous links are now invalid."}
+        return {
+            "type": "notify",
+            "color": "orange",
+            "message": "Access token regenerated. Previous links are now invalid.",
+        }
 
     async def action_extend(self, days: int = 7):
         """
@@ -262,7 +296,7 @@ class PaymentLink(Model):
         if self.expires_at:
             new_expiry = self.expires_at + timedelta(days=days)
         else:
-            new_expiry = datetime.now() + timedelta(days=days)
+            new_expiry = utc_now() + timedelta(days=days)
 
         self.expires_at = new_expiry
 
@@ -271,33 +305,82 @@ class PaymentLink(Model):
             self.state = "Active"
 
         await self.save()
-        return {"message": f"Link extended until {new_expiry.strftime('%Y-%m-%d %H:%M')}"}
+        return {
+            "type": "notify",
+            "color": "green",
+            "message": t("Link extended until {when}.", when=readable_datetime(new_expiry)),
+        }
 
-    async def action_send_link(self):
+    async def build_send_message_action(self, model: str = None, record_id: int = None) -> dict:
+        """The `send_message` action that opens the composer with this link's email ready.
+
+        The body is PRE-RENDERED here rather than left to the composer's own render call:
+        the payment URL is assembled from the install's base_url and this link's access
+        token, so it is not reachable as a field chain from whatever record the message is
+        being logged against.
+
+        Args:
+            model / record_id: the record the sent message is logged against — the invoice,
+                so the customer's copy lands in its chatter. Defaults to the link itself.
         """
-        Open email composer to send the payment link.
+        await self.fetch_related(
+            "financial_document", "financial_document__contact", "contact", "company", "currency"
+        )
 
-        Returns:
-            Action dict to open email composer
-        """
-        await self.fetch_related("financial_document", "contact", "company")
+        EmailTemplate = get_model("EmailTemplate")
+        template = (
+            await EmailTemplate.filter(identifier="payment_link_send_template")
+            .prefetch_related("report")
+            .first()
+        )
+        if not template:
+            raise UserError(t("The payment link email template is missing. Reinstall the Online Payments app."))
 
-        # Get base URL from config
         base_url = await get_app_config("base_url", self.company.id if self.company else None) or ""
         payment_url = self.get_payment_url(base_url)
 
-        return {
-            "type": "send_message",
-            "model": "PaymentLink",
-            "record_id": self.id,
-            "template": "payment_link_email",
-            "ctx": {
+        document_number = self.financial_document.number if self.financial_document else ""
+        contact = self.contact or (self.financial_document.contact if self.financial_document else None)
+
+        rendered = await template.render_template(
+            template,
+            "PaymentLink",
+            self.id,
+            extra_context={
                 "payment_url": payment_url,
-                "amount": self.amount,
-                "currency": self.currency.name if self.currency else "",
-                "document_number": self.financial_document.number if self.financial_document else "",
+                "document_number": document_number,
+                "contact_name": contact.display_name if contact else "",
+                # `|date` localises an ISO string for the recipient; a real datetime would
+                # be formatted by whatever str() the filter falls back to.
+                "expires_at": str(self.expires_at or ""),
+                "currency": currency_display_dict(self.currency) if self.currency else None,
             },
+        )
+
+        result = {
+            "type": "send_message",
+            "model": model or "PaymentLink",
+            "record_id": record_id or self.id,
+            "template_id": template.id,
+            "rendered_subject": rendered["subject"],
+            "rendered_body": rendered["content"],
         }
+        if contact:
+            # A contact that is a company usually keeps no email of its own — the address
+            # belongs to the person underneath it — so resolve who can actually be reached.
+            result["contacts"] = await contact.send_message_contacts()
+        if template.report:
+            result["report_id"] = template.report.id
+        return result
+
+    async def action_send_link(self):
+        """Open the email composer with this payment link's message ready to send."""
+        await self.fetch_related("financial_document")
+        document = self.financial_document
+        return await self.build_send_message_action(
+            model="FinancialDocument" if document else None,
+            record_id=document.id if document else None,
+        )
 
     async def create_for_document(
         cls,
@@ -306,6 +389,7 @@ class PaymentLink(Model):
         expires_days: int = 30,
         integration_id: int = None,
         allow_partial: bool = False,
+        minimum_amount: float = None,
     ):
         """
         Create a payment link for a financial document.
@@ -316,6 +400,8 @@ class PaymentLink(Model):
             expires_days: Days until link expires (0 = no expiry)
             integration_id: Optional preferred payment integration
             allow_partial: Allow partial payments
+            minimum_amount: Smallest part-payment the link accepts (only meaningful
+                with allow_partial; the checkout page enforces it)
 
         Returns:
             PaymentLink instance
@@ -332,33 +418,32 @@ class PaymentLink(Model):
             "contact": document.contact.id if document.contact else None,
             "company": document.company.id if document.company else None,
             "allow_partial": allow_partial,
+            "minimum_amount": minimum_amount or 0.0,
             "created_by": user.id if user else None,
         }
 
         if expires_days > 0:
-            link_data["expires_at"] = datetime.now() + timedelta(days=expires_days)
+            link_data["expires_at"] = utc_now() + timedelta(days=expires_days)
 
         if integration_id:
             link_data["integration"] = integration_id
 
         return await cls.create(**link_data)
 
-    async def find_by_code(cls, code: str, token: str = None):
+    async def find_by_code(cls, code: str, token: str):
         """
-        Find a payment link by its code and optionally verify token.
+        Find a payment link by its code AND its access token.
 
-        Args:
-            code: Payment link code
-            token: Optional access token to verify
+        The token is required: every URL this link is reached by carries it, and a lookup
+        that skipped the check when no token was sent made the code alone a key to the
+        link — and to the payment endpoints it opens.
 
         Returns:
             PaymentLink or None
         """
+        if not code or not token:
+            return None
         link = await cls.filter(code=code).first()
-        if not link:
+        if not link or not link.verify_token(token):
             return None
-
-        if token and not link.verify_token(token):
-            return None
-
         return link

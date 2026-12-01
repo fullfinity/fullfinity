@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ document_lang }}" dir="{{ document_dir }}">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -18,45 +18,35 @@
         margin-bottom: {{ paper_format.margin_bottom if paper_format else 20 }}mm;
         margin-left: {{ paper_format.margin_left if paper_format else 15 }}mm;
         margin-right: {{ paper_format.margin_right if paper_format else 15 }}mm;
+        @bottom-center {
+          content: element(pageFooter);
+          vertical-align: bottom;
+          padding-bottom: 7mm;
+        }
       }
 
-      /* === Fixed Footer (appears on every page) === */
+      /* === Page Footer (runs in the bottom page margin on every page) ===
+         Split into two running elements so the content spans the full page
+         width (company info bottom-left, page number bottom-right). A single
+         centered margin box would shrink-wrap and bunch the text together. */
+      /* This layout's OWN footer: a filled, rounded band (echoing the boxed/rounded tables),
+         unlike the plain split / centered / minimal footers of the other layouts. */
       .page-footer {
-        position: fixed;
-        bottom: -{{ ((paper_format.margin_bottom + (paper_format.footer_height or 12)) / 2) | round | int if paper_format else 16 }}mm;
-        left: 0;
-        right: 0;
-        height: {{ paper_format.footer_height if paper_format else 12 }}mm;
-        font-size: 8pt;
-        color: #6c757d;
-        border-top: 1px solid #dee2e6;
-        padding-top: 2mm;
-      }
-
-      .page-footer table {
-        width: 100%;
-        border-collapse: collapse;
-      }
-
-      .page-footer td {
-        padding: 0;
-        vertical-align: top;
-      }
-
-      .page-footer-left {
-        text-align: left;
-      }
-
-      .page-footer-left strong {
+        position: running(pageFooter);
+        font-size: var(--rt-text-sm);
         color: #495057;
+        background: #f8f9fa;
+        border: 1px solid #dee2e6;
+        border-radius: 6px;
+        padding: 3px 12px;
       }
+      .page-footer strong { color: #212529; }
+      .page-footer .page-number::before { content: " \00b7  "; }
+      .page-footer .page-number::after { content: {{ page_counter() }}; }
 
-      .page-footer-right {
-        text-align: right;
-      }
-
-      .page-footer .page-number::after {
-        content: counter(page) " of " counter(pages);
+      /* Divider above the footer; appearance shared in report.css (.page-footer-rule). */
+      .page-footer-rule {
+        bottom: {{ (15 - (paper_format.margin_bottom if paper_format else 20)) | round | int }}mm;
       }
 
       /* === Base === */
@@ -65,13 +55,16 @@
 
       body {
         font-family: {{ company.font_family or "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" }};
-        font-size: 10pt;
         line-height: 1.5;
         color: #212529;
       }
 
       /* === Typography === */
-      h6, .h6 { color: #6c757d; text-transform: uppercase; letter-spacing: 0.5px; font-size: 8pt; }
+      /* Size comes from the --rt-text-* ladder in report.css. A layout's job is the
+         CHARACTER of the type — face, case, colour, rules, spacing — never its size:
+         when each layout set its own, the same document printed 9pt or 10pt body with
+         a title welded to 17pt either way, so `.h1` was 1.70x body here and 1.89x there. */
+      h6, .h6 { color: #6c757d; text-transform: uppercase; letter-spacing: 0.5px; }
 
       /* === Table Styling - rounded corners === */
       .table {
@@ -79,16 +72,23 @@
         border-spacing: 0;
         border-radius: 6px;
         overflow: hidden;
-        border: 1px solid #dee2e6;
+        border: 1px solid #dee2e6; /* neutral — brand lives in the header rule + section headings */
       }
       .table thead th {
         background: #f8f9fa;
         color: #495057;
-        font-size: 8pt;
+        font-size: var(--rt-text-sm);
         font-weight: 600;
         text-transform: uppercase;
         letter-spacing: 0.5px;
       }
+      /* Boxed = a real grid: single 1px lines between cells, inside the rounded frame. */
+      .table th, .table td { border-bottom: 1px solid #dee2e6; border-right: 1px solid #dee2e6; }
+      .table th:last-child, .table td:last-child { border-right: 0; }
+      /* Mirrored: the grid line goes between cells, and the LAST cell in reading order is the
+         leftmost one in RTL — so the edge that must lose its rule moves with the direction. */
+      [dir="rtl"] .table th, [dir="rtl"] .table td { border-right: 0; border-left: 1px solid #dee2e6; }
+      [dir="rtl"] .table th:last-child, [dir="rtl"] .table td:last-child { border-left: 0; }
 
       /* === Rounded corners for elements === */
       .card, .alert { border-radius: 6px; }
@@ -96,16 +96,23 @@
 
       /* === Header (Layout-specific) === */
       .report-header {
-        border-bottom: 2px solid #dee2e6;
+        border-bottom: 2px solid var(--brand-color, #dee2e6); /* brand-tinted header rule */
         padding-bottom: 12px;
         margin-bottom: 16px;
       }
-      .header-row { display: flex; align-items: flex-start; gap: 16px; }
+      .header-row { display: flex; align-items: center; }
+      .header-logo { margin-right: 20px; } /* space before the divider (WeasyPrint flex `gap` is unreliable) */
+      [dir="rtl"] .header-logo { margin-right: 0; margin-left: 20px; }
       .header-logo img { height: 40px; width: auto; max-width: 150px; object-fit: contain; }
-      .header-info { flex: 1; padding-left: 16px; border-left: 1px solid #dee2e6; }
-      .header-company-name { font-size: 16pt; font-weight: 700; color: #212529; margin: 0; }
-      .header-company-details { font-size: 9pt; color: #6c757d; margin: 4px 0 0 0; }
+      .header-info { flex: 1; padding-left: 20px; border-left: 1px solid #dee2e6; }
+      /* The divider sits between the logo and the company block, so it follows them. */
+      [dir="rtl"] .header-info { padding-left: 0; padding-right: 20px; border-left: 0; border-right: 1px solid #dee2e6; }
+      .header-company-name { font-size: var(--rt-text-xl); font-weight: 700; color: #212529; margin: 0; }
+      .header-company-details { font-size: var(--rt-text-sm); color: #6c757d; margin: 4px 0 0 0; }
       .header-company-details span { margin-right: 12px; }
+      .header-company-details .bi { font-size: 8px; margin-right: 4px; vertical-align: middle; }
+      [dir="rtl"] .header-company-details span { margin-right: 0; margin-left: 12px; }
+      [dir="rtl"] .header-company-details .bi { margin-right: 0; margin-left: 4px; }
 
       /* === Main Content === */
       main { flex: 1; }
@@ -118,48 +125,53 @@
     </style>
   </head>
   <body>
-    <header class="report-header">
-      <div class="header-row">
-        <div class="header-logo">
-          {% if company_image %}
-          <img src="{{ company_image }}" alt="{{ company.name }}" />
-          {% endif %}
-        </div>
-        <div class="header-info">
-          <div class="header-company-name">{{ company.name }}</div>
-          {% set addr_parts = [] %}
-          {% if company.street %}{% set _ = addr_parts.append(company.street) %}{% endif %}
-          {% if company.city %}{% set _ = addr_parts.append(company.city) %}{% endif %}
-          {% if company.zip %}{% set _ = addr_parts.append(company.zip) %}{% endif %}
-          {% if addr_parts %}
-          <div class="header-company-details">{{ addr_parts | join(' &bull; ') }}</div>
-          {% endif %}
-          <div class="header-company-details">
-            {% if company.phone %}<span>{{ company.phone }}</span>{% endif %}
-            {% if company.email %}<span>{{ company.email }}</span>{% endif %}
-            {% if company.website %}<span>{{ company.website }}</span>{% endif %}
-          </div>
-        </div>
-      </div>
-    </header>
+    <!-- Footer runs in the page margin; declared first so it registers from page 1. -->
+    <div class="page-footer-rule"></div>
+    <div class="page-footer"><strong>{{ company.name }}</strong>{% if company.website %} &bull; {{ company.website }}{% endif %}<span class="page-number"></span></div>
 
-    <main>
-      {% block content %}{% endblock %}
-    </main>
-
-    <div class="page-footer">
-      <table>
+    <!-- The letterhead lives in the frame's thead so it REPEATS on every page at its
+         own natural height (see .page-frame in report.css). As a plain block it was
+         laid out once and page 2 of any multi-page document had no letterhead. -->
+    <table class="page-frame">
+      <thead>
         <tr>
-          <td class="page-footer-left">
-            <strong>{{ company.name }}</strong>
-            {% if company.tax_number %} &bull; Tax ID: {{ company.tax_number }}{% endif %}
-          </td>
-          <td class="page-footer-right">
-            {% if company.website %}{{ company.website }} &bull; {% endif %}
-            <span class="page-number"></span>
+          <td>
+          <header class="report-header">
+            <div class="header-row">
+              <div class="header-logo">
+                {% if company_image %}
+                <img src="{{ company_image }}" alt="{{ company.name }}" />
+                {% endif %}
+              </div>
+              <div class="header-info">
+                <div class="header-company-name">{{ company.name }}</div>
+                {% set addr_parts = [] %}
+                {% if company.street %}{% set _ = addr_parts.append(company.street) %}{% endif %}
+                {% if company.city %}{% set _ = addr_parts.append(company.city) %}{% endif %}
+                {% if company.zip %}{% set _ = addr_parts.append(company.zip) %}{% endif %}
+                {% if addr_parts %}
+                <div class="header-company-details"><i class="bi bi-geo-alt"></i>{{ addr_parts | join(' &bull; ') }}</div>
+                {% endif %}
+                <div class="header-company-details">
+                  {% if company.phone %}<span><i class="bi bi-telephone"></i>{{ company.phone }}</span>{% endif %}
+                  {% if company.email %}<span><i class="bi bi-envelope"></i>{{ company.email }}</span>{% endif %}
+                  {% if company.website %}<span><i class="bi bi-globe"></i>{{ company.website }}</span>{% endif %}
+                </div>
+              </div>
+            </div>
+          </header>
           </td>
         </tr>
-      </table>
-    </div>
+      </thead>
+      <tbody>
+        <tr>
+          <td>
+          <main>
+            {% block content %}{% endblock %}
+          </main>
+          </td>
+        </tr>
+      </tbody>
+    </table>
   </body>
 </html>

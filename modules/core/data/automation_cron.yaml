@@ -1,0 +1,19 @@
+# Time-condition automations: scan due rules and apply them. And the outbound webhook
+# delivery flush (queued + backed-off retries). Both are ordinary CronJobs on core models.
+- data_type: CronJob
+  identifier: cron_automation_time_conditions
+  name: Process Time-Condition Automations
+  model: AutomationRule
+  method: cron_process
+  frequency: 5
+  frequency_unit: Minutes
+  active: true
+
+- data_type: CronJob
+  identifier: cron_webhook_delivery_flush
+  name: Deliver Outbound Webhooks
+  model: WebhookDelivery
+  method: cron_flush
+  frequency: 1
+  frequency_unit: Minutes
+  active: true

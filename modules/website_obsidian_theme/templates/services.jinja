@@ -1,34 +1,40 @@
-{#- Obsidian Theme: Services -#}
-<section style="padding: 5rem 0; background: var(--theme-background);">
-  <div class="container">
-    {% if settings.heading or settings.subheading %}
-    <div class="text-center mb-5" data-animate>
-      {% if settings.heading %}<h2 style="font-size: 2.25rem; font-weight: 500; letter-spacing: -0.02em; color: var(--theme-heading_color); margin-bottom: 0.75rem;">{{ settings.heading }}</h2>{% endif %}
-      {% if settings.subheading %}<p style="font-size: 1rem; color: var(--theme-text_muted); max-width: 480px; margin: 0 auto;">{{ settings.subheading }}</p>{% endif %}
-    </div>
-    {% endif %}
-    <div class="row g-4">
-      {% for service in settings.services or [] %}
-      <div class="col-md-6 col-lg-{{ 12 // (settings.columns or 3) }}">
-        <div class="h-100" data-animate data-delay="{{ loop.index0 * 80 }}" style="background: var(--theme-surface); border: 1px solid var(--theme-border); border-radius: var(--theme-radius, 8px); overflow: hidden;">
-          {% if service.image %}<img src="{{ service.image }}" alt="{{ service.title }}" style="width: 100%; height: 200px; object-fit: cover;">{% endif %}
-          <div style="padding: 1.5rem;">
-            {% if service.icon and not service.image %}
-            <div class="d-inline-flex align-items-center justify-content-center mb-3" style="width: 48px; height: 48px; border-radius: 8px; background: var(--theme-gradient-subtle, var(--theme-background)); border: 1px solid var(--theme-border); color: var(--theme-primary);"><i class="bi bi-{{ service.icon }}" style="font-size: 1.1rem;"></i></div>
-            {% endif %}
-            <h4 style="font-size: 1.1rem; font-weight: 500; color: var(--theme-heading_color); margin-bottom: 0.6rem;">{{ service.title }}</h4>
-            <p style="color: var(--theme-text_muted); margin-bottom: 0.9rem; line-height: 1.6;">{{ service.description }}</p>
-            {% if service.features %}
-            <ul class="list-unstyled mb-3">
-              {% for feature in service.features %}<li class="mb-2" style="color: var(--theme-text);"><i class="bi bi-check2 me-2" style="color: var(--theme-primary);"></i>{{ feature }}</li>{% endfor %}
-            </ul>
-            {% endif %}
-            {% if service.price %}<p class="fw-bold mb-3" style="color: var(--theme-heading_color);">{{ service.price }}</p>{% endif %}
-            {% if service.button_text %}<a href="{{ service.button_link or '#' }}" class="btn" style="{% if service.featured %}background: var(--theme-primary); color: #fff; border: none;{% else %}background: transparent; color: var(--theme-primary); border: 1px solid var(--theme-border);{% endif %}">{{ service.button_text }} <i class="bi bi-arrow-right ms-1"></i></a>{% endif %}
-          </div>
+{#- Obsidian Theme: Services — the quiet grid, carrying a full offer.
+
+    A service is separable, so unlike the features index each one gets its own cell — but still
+    no card: the cell is marked by its picture and its type alone. `columns` drives the grid,
+    `hover_effect` opts a cell into a quiet surface tint, and `features_text` — newline-separated
+    in the editor — becomes the inclusions list; base declares all three and renders none. -#}
+{%- set cols = settings.columns or 3 -%}
+<section class="section-services" style="background: var(--theme-background); padding: 5rem 0;">
+    <div class="container">
+        {% if settings.heading or settings.subheading %}
+        <div class="obs-head" data-animate>
+            {% if settings.eyebrow %}<div class="obs-label">{{ t(settings.eyebrow) }}</div>{% endif %}
+            {% if settings.heading %}<h2 class="obs-title">{{ t(settings.heading) }}</h2>{% endif %}
+            {% if settings.subheading %}<p class="obs-sub">{{ t(settings.subheading) }}</p>{% endif %}
         </div>
-      </div>
-      {% endfor %}
+        {% endif %}
+        <div class="obs-offers" style="--obs-cols: {{ cols }};">
+            {% for s in settings.services or [] %}
+            <div class="obs-offer{% if settings.hover_effect %} obs-offer-hover{% endif %}{% if s.featured %} obs-offer-featured{% endif %}"
+                 data-animate data-delay="{{ (loop.index0 % 3) * 60 }}">
+                {% if s.image %}<img src="{{ s.image }}" alt="{{ t(s.title) }}" class="obs-offer-image">{% endif %}
+                {% if s.icon %}<i class="bi bi-{{ s.icon }} obs-quiet-icon" aria-hidden="true"></i>{% endif %}
+                <h3 class="obs-entry-title">{{ t(s.title) }}</h3>
+                {% if s.price %}<div class="obs-offer-price">{{ t(s.price) }}</div>{% endif %}
+                {% if s.description %}<p class="obs-entry-text">{{ t(s.description) }}</p>{% endif %}
+                {% if s.features_text %}
+                <ul class="obs-plan-list">
+                    {% for line in s.features_text.split('\n') %}
+                    {% if line.strip() %}<li>{{ t(line.strip()) }}</li>{% endif %}
+                    {% endfor %}
+                </ul>
+                {% endif %}
+                {% if s.button_text %}
+                <div class="mt-3"><a href="{{ s.button_link or '#' }}" class="btn {% if s.featured %}btn-primary{% else %}btn-outline-primary{% endif %}">{{ t(s.button_text) }}</a></div>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
     </div>
-  </div>
 </section>

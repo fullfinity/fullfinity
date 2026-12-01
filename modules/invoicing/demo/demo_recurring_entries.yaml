@@ -1,0 +1,75 @@
+# Demo recurring entries — a subscription customer invoice and a monthly
+# depreciation journal entry, so the Recurring Entries screen looks alive.
+# Depends on demo_accounts / demo_taxes / demo_contacts_invoicing.
+
+# ══════════════════════════════════════
+# Monthly subscription — Customer Invoice
+# ══════════════════════════════════════
+
+- depends:
+  - demo_accounts
+  - demo_taxes
+  - demo_contacts_invoicing
+  data_type: RecurringEntry
+  identifier: demo_recurring_subscription_clearview
+  name: "Clearview Studio — Cloud Plan (Monthly)"
+  type: Customer Invoice
+  contact: demo_customer_clearview_studio
+  journal: sale_journal
+  reference: "Subscription — Cloud Plan"
+  frequency: 1
+  frequency_unit: Months
+  start_date: "@today"
+  next_date: "@today+15d"
+  state: Active
+  auto_post: false
+  apply_once: true
+
+- data_type: RecurringEntryLine
+  identifier: demo_recurring_subscription_clearview_line
+  recurring_entry: demo_recurring_subscription_clearview
+  description: "Cloud Plan — monthly subscription"
+  quantity: 1
+  unit_price: 99.00
+  account: revenue_product_sales
+  taxes: [["link", ["demo_tax_sale_15"]]]
+  apply_once: true
+
+# ══════════════════════════════════════
+# Monthly depreciation — Journal Entry
+# ══════════════════════════════════════
+
+- depends:
+  - demo_accounts
+  data_type: RecurringEntry
+  identifier: demo_recurring_depreciation
+  name: "Office Equipment Depreciation (Monthly)"
+  type: Journal Entry
+  journal: misc_journal
+  reference: "Depreciation — Office Equipment"
+  narration: "Monthly straight-line depreciation of office equipment."
+  frequency: 1
+  frequency_unit: Months
+  start_date: "@today"
+  next_date: "@today+20d"
+  state: Active
+  auto_post: false
+  apply_once: true
+
+- data_type: RecurringEntryLine
+  identifier: demo_recurring_depreciation_expense
+  recurring_entry: demo_recurring_depreciation
+  description: "Depreciation expense"
+  account: demo_account_expense
+  debit: 250.00
+  credit: 0.00
+  apply_once: true
+
+- data_type: RecurringEntryLine
+  identifier: demo_recurring_depreciation_accumulated
+  recurring_entry: demo_recurring_depreciation
+  description: "Accumulated depreciation"
+  account: demo_account_current_assets
+  debit: 0.00
+  credit: 250.00
+  apply_once: true

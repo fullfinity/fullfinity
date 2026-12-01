@@ -10,15 +10,14 @@
       properties: {widget: Text, fw: 600, label: Budget}
     - type: field
       name: date_from
-      properties: {widget: DatePickerInput, label: From}
+      properties: {label: From}
     - type: field
       name: date_to
-      properties: {widget: DatePickerInput, label: To}
+      properties: {label: To}
     - type: field
       name: state
       properties:
         widget: Badge
-        label: Status
         colors:
           Draft: gray
           Confirmed: blue
@@ -32,14 +31,14 @@
   arch:
   - content:
     - type: field
-      name: cost_center
-      properties: {widget: DataCombo, label: Cost Center}
+      name: dimension_value
+    - type: field
+      name: kind
     - type: field
       name: planned_amount
-      properties: {widget: Monetary, label: Planned}
     - type: field
       name: practical_amount
-      properties: {widget: Monetary, label: Practical, readonly: true}
+      properties: {readonly: true}
     - type: field
       name: achievement
       properties: {widget: Text, label: "Achievement %", readonly: true}
@@ -51,36 +50,45 @@
   model: Budget
   arch:
   - type: actionButton
+    anchor: action_confirm
     properties:
-      label: Confirm
       icon: Check
-      variant: primary
       method: action_confirm
       visible: Q(state='Draft')
+      primary: true
+      hint: Click on Confirm to lock in this plan and start tracking spend against it.
   - type: actionButton
+    anchor: action_done
     properties:
       label: Mark Done
       icon: CheckCircle
-      variant: secondary
       method: action_done
       visible: Q(state='Confirmed')
+      primary: true
+      hint: Click on Mark Done to close out the period once this budget has run its course.
   - type: actionButton
+    anchor: action_draft
     properties:
       label: Reset to Draft
       icon: RotateCcw
-      variant: secondary
       method: action_draft
       visible: Q(state__in=['Confirmed','Done'])
-  - type: stepflow
+      hint: Click on Reset to Draft to reopen this for edits before it's tracked again.
+  - type: statusbar
     name: state
+    properties:
+      colors:
+        Draft: gray
+        Confirmed: green
+        Done: teal
   - type: row
     content:
     - type: column
-      span: 8
+      span: 6
       content:
       - type: field
         name: name
-        properties: {widget: TextInput, size: lg, placeholder: Budget Name}
+        properties: {size: lg, placeholder: Budget Name}
   - type: row
     content:
     - type: column
@@ -88,32 +96,44 @@
       content:
       - type: field
         name: date_from
-        properties: {widget: DatePickerInput, label: From}
+        properties: {label: From}
     - type: column
       span: 6
       content:
       - type: field
         name: date_to
-        properties: {widget: DatePickerInput, label: To}
-  - type: field
-    name: lines
-    properties:
-      widget: List
-      view: budget_line_list_view
-      editable: true
-      create: true
+        properties: {label: To}
+  - type: tabs
+    content:
+    - type: tab
+      title: Budget Lines
+      anchor: budget_lines
+      properties:
+        icon: List
+      content:
+      - type: field
+        name: lines
+        properties:
+          view: budget_line_list_view
+          editable: true
+          create: true
 
 - data_type: WindowAction
+  depends:
+  - search_views
+  - budget_views
   name: Budgets
   identifier: budget_action
+  search_view: budget_search_view
   model: Budget
-  default_view: budget_list_view
   modes: List, Form
-  depends: budget_views
-  action_ctx:
-    form_identifier: budget_form_view
+  help_icon: Gauge
+  help_message: >-
+    Plan spending for each department, project or other dimension value over a
+    period and watch it against what you actually spend. Create a budget, break it into lines, then confirm it to
+    start tracking.
   views:
-  - - R
+  - - set
     - - budget_list_view
       - budget_form_view
 

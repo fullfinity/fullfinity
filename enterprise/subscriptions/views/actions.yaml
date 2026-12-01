@@ -1,0 +1,146 @@
+- depends: subscription_overview_views
+  data_type: WindowAction
+  name: Subscriptions Overview
+  identifier: subscription_overview_action
+  model: SubscriptionOverview
+  modes: Form
+  views:
+  - - set
+    - - subscription_overview_form_view
+
+- depends: subscription_views
+  data_type: WindowAction
+  name: Subscriptions
+  identifier: subscription_action
+  model: Subscription
+  help_icon: RefreshCw
+  help_message: >-
+    Manage recurring agreements — plans, trials, automatic invoicing and card
+    charging. Open one to pause, change or cancel it.
+  modes: "List,Kanban,Form"
+  action_ctx:
+    stats:
+    # Headline recurring revenue, sparklined by cohort start date so the card
+    # shows both the book of business and how fast it was built.
+    - type: stat
+      name: mrr
+      properties:
+        widget: trend
+        label: MRR
+        aggregate: sum
+        format: currency
+        date_field: start_date
+        filter: Q(state__in=['Trial','Active'])
+        color: violet
+    # Retention: live subscriptions as a share of everything that ever billed
+    # (Draft excluded — it never started, so it can't have been retained).
+    - type: stat
+      properties:
+        widget: progress
+        label: Retained
+        filter: Q(state__in=['Trial','Active'])
+        scope: Q(state__in=['Trial','Active','Paused','Churned'])
+        color: green
+    # Revenue with failing collection — clicking the card filters the list to it.
+    - type: stat
+      name: mrr
+      properties:
+        widget: trend
+        label: At-Risk MRR
+        aggregate: sum
+        format: currency
+        date_field: next_invoice_date
+        filter: Q(billing_status__in=['Past Due','Suspended'])
+        color: red
+    # How stale those failures are — buckets by how long the invoice date has
+    # been in the past, weighted by the MRR sitting behind each one.
+    - type: stat
+      name: mrr
+      properties:
+        widget: aging
+        label: Past-Due Age
+        date_field: next_invoice_date
+        filter: Q(billing_status__in=['Past Due','Suspended'])
+  views:
+  - - set
+    - - subscription_list_view
+      - subscription_kanban_view
+      - subscription_form_view
+  search_view: subscription_search_view
+
+- depends: recurring_plan_views
+  data_type: WindowAction
+  name: Plans
+  identifier: recurring_plan_action
+  model: RecurringPlan
+  modes: "List,Form"
+  views:
+  - - set
+    - - recurring_plan_list_view
+      - recurring_plan_form_view
+  search_view: recurring_plan_search_view
+
+- depends: subscription_close_reason_views
+  data_type: WindowAction
+  name: Close Reasons
+  identifier: subscription_close_reason_action
+  model: SubscriptionCloseReason
+  modes: "List,Form"
+  views:
+  - - set
+    - - subscription_close_reason_list_view
+      - subscription_close_reason_form_view
+
+- depends: subscription_reporting_views
+  data_type: WindowAction
+  name: MRR Movement
+  identifier: subscription_mrr_movement_action
+  model: SubscriptionMrrLog
+  modes: "Pivot,List"
+  views:
+  - - set
+    - - subscription_mrr_movement_pivot_view
+      - subscription_mrr_log_list_view
+  search_view: subscription_mrr_log_search_view
+
+- depends: subscription_reporting_views
+  data_type: WindowAction
+  name: Recurring Revenue
+  identifier: subscription_mrr_snapshot_action
+  model: Subscription
+  modes: Pivot
+  action_ctx:
+    view:
+      filters:
+      - snapshot_active
+  views:
+  - - set
+    - - subscription_mrr_snapshot_pivot_view
+  search_view: subscription_snapshot_search_view
+
+  # `depends` names view FILES in this module's own views/ dir, so it cannot reach
+  # `financial_document_views` (that lives in invoicing). None is needed: subscriptions
+  # depends on invoicing at the module level, so invoicing's search views are already
+  # loaded before this action resolves `financial_document_search_view`.
+- depends: subscription_views
+  data_type: WindowAction
+  name: Subscription Invoices
+  identifier: subscription_invoices_action
+  search_view: financial_document_search_view
+  model: FinancialDocument
+  modes: "List,Form"
+  views:
+  - - set
+    - - customer_invoice_list_view
+      - financial_document_form_view
+
+- data_type: WindowAction
+  name: Subscriptions Setup
+  identifier: configuration_subscriptions_setup_action
+  model: Configuration
+  modes: Form
+  action_ctx:
+    default_tab: subscriptions
+  views:
+  - - set
+    - - configuration_form_view

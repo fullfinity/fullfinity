@@ -1,0 +1,107 @@
+# Carrier fulfilment on outbound deliveries: generate/track/void a label.
+#
+# The carrier details live in the Properties rail beside the rest of the delivery's
+# identity — they are four facts about the shipment, not a workspace, and a tab of
+# their own put them behind a click that nothing else on this form asks for. The label
+# itself is not a field here at all: it downloads when generated and is posted to the
+# record's messages, where documents belong.
+- data_type: UiView
+  name: Transfer Form (Carrier)
+  identifier: transfer_form_view_carrier_ext
+  type: Form
+  model: Transfer
+  inherited_view: transfer_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: action_create_return
+      position: after
+      value:
+        type: actionButton
+        anchor: action_buy_shipping_label
+        properties:
+          label: Generate Label
+          icon: Truck
+          primary: true
+          # The hint carries what the label no longer says: this books a real shipment
+          # with the carrier and your account is charged for it.
+          hint: Click on Generate Label to book this shipment with the carrier — your carrier account is charged, and the label downloads.
+          method: action_buy_shipping_label
+          visible: Q(transfer_type__move_type='Delivery') & Q(state__in=['Ready','In Progress','Done']) & (Q(tracking_number__isnull=True) | Q(tracking_number=''))
+    - action: add
+      target:
+        anchor: action_buy_shipping_label
+      position: after
+      value:
+        type: actionButton
+        anchor: action_track_shipment
+        properties:
+          label: Track
+          icon: MapPin
+          hint: Click on Track to fetch the latest tracking status from the carrier.
+          method: action_track_shipment
+          visible: Q(tracking_number__neq='') & Q(tracking_number__isnull=False)
+    - action: add
+      target:
+        anchor: action_track_shipment
+      position: after
+      value:
+        type: actionButton
+        anchor: action_void_label
+        properties:
+          icon: X
+          color: red
+          hint: Click on Void Label to cancel the shipment with the carrier and clear the label.
+          method: action_void_label
+          visible: Q(tracking_number__neq='') & Q(tracking_number__isnull=False)
+    # Into the identity rail, after the locations — the last of the delivery's facts.
+    - action: add
+      target:
+        field: dest_location
+      position: after
+      value:
+        type: field
+        name: shipping_integration
+        properties:
+          visible: Q(transfer_type__move_type='Delivery')
+    - action: add
+      target:
+        field: shipping_integration
+      position: after
+      value:
+        type: field
+        name: carrier_service
+        properties:
+          label: Service
+          placeholder: Carrier's default service
+          visible: Q(transfer_type__move_type='Delivery')
+    - action: add
+      target:
+        field: carrier_service
+      position: after
+      value:
+        type: field
+        name: tracking_number
+        properties:
+          readonly: true
+          visible: Q(tracking_number__neq='') & Q(tracking_number__isnull=False)
+    - action: add
+      target:
+        field: tracking_number
+      position: after
+      value:
+        type: field
+        name: shipping_cost
+        properties:
+          readonly: true
+          visible: Q(tracking_number__neq='') & Q(tracking_number__isnull=False)
+    - action: add
+      target:
+        field: shipping_cost
+      position: after
+      value:
+        type: field
+        name: company
+        properties:
+          visible: false

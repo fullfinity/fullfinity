@@ -1,0 +1,1060 @@
+# Ireland's VAT codes. Rates: Revenue, "Current VAT rates" (standard 23%, reduced 13.5%,
+# second reduced 9%, livestock 4.8%, farmers' flat-rate addition 4.5% — the rates in force
+# from 1 January 2026), https://www.revenue.ie/en/vat/vat-rates/search-vat-rates/current-vat-rates.aspx;
+# the zero rate and exemptions are VATCA 2010 Schedules 2 and 1. Each code reports where
+# Revenue's VAT3 guidance puts it (see tax_report_boxes.yaml). A self-assessed tax books its
+# owed half to VAT on Sales (T1) and its recoverable half to VAT on Purchases (T2).
+# Sales at the Irish rates (Revenue, current VAT rates: standard 23%, reduced 13.5%, second
+# reduced 9%, livestock 4.8%). VAT to T1; the value to the RTD's supplies line for the rate.
+- data_type: Tax
+  identifier: ie_vat_23
+  name: "VAT 23%"
+  rate: 23.0
+  computation_method: Exclusive
+  sequence: 10
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  tax_box: ie_box_t1
+  base_box: ie_rtd_p1
+- data_type: TaxDistribution
+  identifier: ie_vat_23_distribution
+  depends:
+  - chart_of_accounts
+  tax: ie_vat_23
+  sequence: 10
+  account: vat_payable
+  percentage: 100
+  refund_account: vat_payable
+  apply_once: true
+- data_type: Tax
+  identifier: ie_vat_13_5
+  name: "VAT 13.5%"
+  rate: 13.5
+  computation_method: Exclusive
+  sequence: 20
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  tax_box: ie_box_t1
+  base_box: ie_rtd_ac5
+- data_type: TaxDistribution
+  identifier: ie_vat_13_5_distribution
+  depends:
+  - chart_of_accounts
+  tax: ie_vat_13_5
+  sequence: 10
+  account: vat_payable
+  percentage: 100
+  refund_account: vat_payable
+  apply_once: true
+- data_type: Tax
+  identifier: ie_vat_9
+  name: "VAT 9%"
+  rate: 9.0
+  computation_method: Exclusive
+  sequence: 30
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  tax_box: ie_box_t1
+  base_box: ie_rtd_bc5
+- data_type: TaxDistribution
+  identifier: ie_vat_9_distribution
+  depends:
+  - chart_of_accounts
+  tax: ie_vat_9
+  sequence: 10
+  account: vat_payable
+  percentage: 100
+  refund_account: vat_payable
+  apply_once: true
+- data_type: Tax
+  identifier: ie_vat_4_8
+  name: "VAT 4.8% (Livestock)"
+  rate: 4.8
+  computation_method: Exclusive
+  sequence: 40
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  tax_box: ie_box_t1
+  base_box: ie_rtd_c5
+- data_type: TaxDistribution
+  identifier: ie_vat_4_8_distribution
+  depends:
+  - chart_of_accounts
+  tax: ie_vat_4_8
+  sequence: 10
+  account: vat_payable
+  percentage: 100
+  refund_account: vat_payable
+  apply_once: true
+# Zero-rated and exempt supplies in Ireland (VATCA 2010 Schedules 2 and 1): no VAT, the value
+# to the RTD (D1, E3) only — the VAT3 has no box for them.
+- data_type: Tax
+  identifier: ie_vat_0
+  name: "VAT 0%"
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 50
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: Zero Rated
+  exemption_reason: Zero-rated supply
+  base_box: ie_rtd_d1
+- data_type: TaxDistribution
+  identifier: ie_vat_0_distribution
+  depends:
+  - chart_of_accounts
+  tax: ie_vat_0
+  sequence: 10
+  account: vat_payable
+  percentage: 100
+  refund_account: vat_payable
+  apply_once: true
+- data_type: Tax
+  identifier: ie_vat_exempt
+  name: VAT Exempt
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 60
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: Exempt
+  exemption_reason: "Exempt supply (Schedule 1, VATCA 2010)"
+  base_box: ie_rtd_e3
+- data_type: TaxDistribution
+  identifier: ie_vat_exempt_distribution
+  depends:
+  - chart_of_accounts
+  tax: ie_vat_exempt
+  sequence: 10
+  account: vat_payable
+  percentage: 100
+  refund_account: vat_payable
+  apply_once: true
+# Goods to a VAT-registered customer in another EU country. Revenue, "Information required on
+# a VAT invoice": the invoice carries the customer's VAT number and the notation
+# "intra-Community supply of goods". Value to E1 (and the RTD's D4 through it).
+- data_type: Tax
+  identifier: ie_vat_ic_goods
+  name: "0% Intra-Community Supply of Goods"
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 70
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: Intra-Community Supply
+  exemption_reason: Intra-Community supply of goods
+  exemption_reason_code: VATEX-EU-IC
+  base_box: ie_box_e1
+- data_type: TaxDistribution
+  identifier: ie_vat_ic_goods_distribution
+  depends:
+  - chart_of_accounts
+  tax: ie_vat_ic_goods
+  sequence: 10
+  account: vat_payable
+  percentage: 100
+  refund_account: vat_payable
+  apply_once: true
+# Services to a business in another EU country: the customer accounts for the VAT. Revenue:
+# the customer's VAT number and the notation "reverse charge applies", no VAT shown. Value
+# to ES1 (and the RTD's D4 through it).
+- data_type: Tax
+  identifier: ie_vat_eu_services
+  name: "0% Services to EU Business (Reverse Charge)"
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 80
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: Reverse Charge
+  exemption_reason: Reverse charge applies
+  exemption_reason_code: VATEX-EU-AE
+  base_box: ie_box_es1
+- data_type: TaxDistribution
+  identifier: ie_vat_eu_services_distribution
+  depends:
+  - chart_of_accounts
+  tax: ie_vat_eu_services
+  sequence: 10
+  account: vat_payable
+  percentage: 100
+  refund_account: vat_payable
+  apply_once: true
+# Goods exported outside the EU: zero-rated; value to the RTD's D4 ("Export of goods/services
+# at 0% outside the EU").
+- data_type: Tax
+  identifier: ie_vat_export
+  name: "0% Export of Goods outside the EU"
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 90
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: "Export (Outside EU)"
+  exemption_reason: Zero-rated export of goods
+  exemption_reason_code: VATEX-EU-G
+  base_box: ie_rtd_d4
+- data_type: TaxDistribution
+  identifier: ie_vat_export_distribution
+  depends:
+  - chart_of_accounts
+  tax: ie_vat_export
+  sequence: 10
+  account: vat_payable
+  percentage: 100
+  refund_account: vat_payable
+  apply_once: true
+# Services to a business outside the EU: the place of supply is where the customer is, so no
+# Irish VAT; reported with exports on the RTD's D4.
+- data_type: Tax
+  identifier: ie_vat_services_outside_eu
+  name: "0% Services to Business outside the EU"
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 100
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: Outside Scope
+  exemption_reason: "Outside the scope of Irish VAT: the place of supply is outside Ireland"
+  exemption_reason_code: VATEX-EU-O
+  base_box: ie_rtd_d4
+- data_type: TaxDistribution
+  identifier: ie_vat_services_outside_eu_distribution
+  depends:
+  - chart_of_accounts
+  tax: ie_vat_services_outside_eu
+  sequence: 10
+  account: vat_payable
+  percentage: 100
+  refund_account: vat_payable
+  apply_once: true
+# A supply within Ireland on which the CUSTOMER accounts for the VAT — construction services to
+# a principal contractor under Relevant Contracts Tax, scrap metal, gas and electricity
+# certificates. No VAT is charged; the customer self-accounts (ie_input_domestic_rc_*).
+- data_type: Tax
+  identifier: ie_vat_domestic_rc
+  name: "0% Domestic Reverse Charge (Customer Accounts for VAT)"
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 110
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: Reverse Charge
+  exemption_reason: Reverse charge applies
+  exemption_reason_code: VATEX-EU-AE
+- data_type: TaxDistribution
+  identifier: ie_vat_domestic_rc_distribution
+  depends:
+  - chart_of_accounts
+  tax: ie_vat_domestic_rc
+  sequence: 10
+  account: vat_payable
+  percentage: 100
+  refund_account: vat_payable
+  apply_once: true
+# Purchases in Ireland with VAT: reclaimed at T2.
+- data_type: Tax
+  identifier: ie_input_23
+  name: "VAT 23% on Purchases"
+  rate: 23.0
+  computation_method: Exclusive
+  sequence: 110
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  tax_box: ie_box_t2
+- data_type: TaxDistribution
+  identifier: ie_input_23_distribution
+  depends:
+  - chart_of_accounts
+  tax: ie_input_23
+  sequence: 10
+  account: vat_input
+  percentage: 100
+  refund_account: vat_input
+  apply_once: true
+- data_type: Tax
+  identifier: ie_input_13_5
+  name: "VAT 13.5% on Purchases"
+  rate: 13.5
+  computation_method: Exclusive
+  sequence: 120
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  tax_box: ie_box_t2
+- data_type: TaxDistribution
+  identifier: ie_input_13_5_distribution
+  depends:
+  - chart_of_accounts
+  tax: ie_input_13_5
+  sequence: 10
+  account: vat_input
+  percentage: 100
+  refund_account: vat_input
+  apply_once: true
+- data_type: Tax
+  identifier: ie_input_9
+  name: "VAT 9% on Purchases"
+  rate: 9.0
+  computation_method: Exclusive
+  sequence: 130
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  tax_box: ie_box_t2
+- data_type: TaxDistribution
+  identifier: ie_input_9_distribution
+  depends:
+  - chart_of_accounts
+  tax: ie_input_9
+  sequence: 10
+  account: vat_input
+  percentage: 100
+  refund_account: vat_input
+  apply_once: true
+- data_type: Tax
+  identifier: ie_input_4_8
+  name: "VAT 4.8% on Purchases (Livestock)"
+  rate: 4.8
+  computation_method: Exclusive
+  sequence: 140
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  tax_box: ie_box_t2
+- data_type: TaxDistribution
+  identifier: ie_input_4_8_distribution
+  depends:
+  - chart_of_accounts
+  tax: ie_input_4_8
+  sequence: 10
+  account: vat_input
+  percentage: 100
+  refund_account: vat_input
+  apply_once: true
+# Produce bought from a farmer not registered for VAT: the buyer pays the flat-rate addition
+# (4.5% from 1 January 2026, Revenue's current VAT rates) and reclaims it at T2.
+- data_type: Tax
+  identifier: ie_input_flat_rate_farmer
+  name: "4.5% Flat-Rate Addition (Unregistered Farmer)"
+  rate: 4.5
+  computation_method: Exclusive
+  sequence: 150
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  tax_box: ie_box_t2
+- data_type: TaxDistribution
+  identifier: ie_input_flat_rate_farmer_distribution
+  depends:
+  - chart_of_accounts
+  tax: ie_input_flat_rate_farmer
+  sequence: 10
+  account: vat_input
+  percentage: 100
+  refund_account: vat_input
+  apply_once: true
+# Goods acquired from a VAT-registered supplier in another EU country: the buyer accounts for
+# Irish VAT on the acquisition at T1 and reclaims it at T2; the value to E2, by rate.
+- data_type: Tax
+  identifier: ie_input_ic_goods_23
+  name: "23% Intra-Community Acquisition of Goods"
+  rate: 23.0
+  computation_method: Exclusive
+  sequence: 210
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: Reverse Charge
+  self_assessed: true
+  self_assessed_account: vat_payable
+  tax_box: ie_box_t2
+  self_assessed_box: ie_box_t1
+  self_assessed_base_box: ie_box_e2r23
+- data_type: TaxDistribution
+  identifier: ie_input_ic_goods_23_distribution
+  depends:
+  - chart_of_accounts
+  tax: ie_input_ic_goods_23
+  sequence: 10
+  account: vat_input
+  percentage: 100
+  refund_account: vat_input
+  apply_once: true
+- data_type: Tax
+  identifier: ie_input_ic_goods_13_5
+  name: "13.5% Intra-Community Acquisition of Goods"
+  rate: 13.5
+  computation_method: Exclusive
+  sequence: 220
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: Reverse Charge
+  self_assessed: true
+  self_assessed_account: vat_payable
+  tax_box: ie_box_t2
+  self_assessed_box: ie_box_t1
+  self_assessed_base_box: ie_box_e2r135
+- data_type: TaxDistribution
+  identifier: ie_input_ic_goods_13_5_distribution
+  depends:
+  - chart_of_accounts
+  tax: ie_input_ic_goods_13_5
+  sequence: 10
+  account: vat_input
+  percentage: 100
+  refund_account: vat_input
+  apply_once: true
+- data_type: Tax
+  identifier: ie_input_ic_goods_9
+  name: "9% Intra-Community Acquisition of Goods"
+  rate: 9.0
+  computation_method: Exclusive
+  sequence: 230
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: Reverse Charge
+  self_assessed: true
+  self_assessed_account: vat_payable
+  tax_box: ie_box_t2
+  self_assessed_box: ie_box_t1
+  self_assessed_base_box: ie_box_e2r9
+- data_type: TaxDistribution
+  identifier: ie_input_ic_goods_9_distribution
+  depends:
+  - chart_of_accounts
+  tax: ie_input_ic_goods_9
+  sequence: 10
+  account: vat_input
+  percentage: 100
+  refund_account: vat_input
+  apply_once: true
+- data_type: Tax
+  identifier: ie_input_ic_goods_4_8
+  name: "4.8% Intra-Community Acquisition of Goods"
+  rate: 4.8
+  computation_method: Exclusive
+  sequence: 240
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: Reverse Charge
+  self_assessed: true
+  self_assessed_account: vat_payable
+  tax_box: ie_box_t2
+  self_assessed_box: ie_box_t1
+  self_assessed_base_box: ie_box_e2r48
+- data_type: TaxDistribution
+  identifier: ie_input_ic_goods_4_8_distribution
+  depends:
+  - chart_of_accounts
+  tax: ie_input_ic_goods_4_8
+  sequence: 10
+  account: vat_input
+  percentage: 100
+  refund_account: vat_input
+  apply_once: true
+# Goods acquired from another EU country that are zero-rated here: no VAT, but the value is an
+# acquisition all the same (E2).
+- data_type: Tax
+  identifier: ie_input_ic_goods_0
+  name: "0% Intra-Community Acquisition of Goods"
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 250
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: Zero Rated
+  base_box: ie_box_e2r0
+- data_type: TaxDistribution
+  identifier: ie_input_ic_goods_0_distribution
+  depends:
+  - chart_of_accounts
+  tax: ie_input_ic_goods_0
+  sequence: 10
+  account: vat_input
+  percentage: 100
+  refund_account: vat_input
+  apply_once: true
+# Services received from a business in another EU country (reverse charge): VAT at T1 and
+# T2, the value to ES2, by rate.
+- data_type: Tax
+  identifier: ie_input_eu_services_23
+  name: "23% Services from EU Business (Reverse Charge)"
+  rate: 23.0
+  computation_method: Exclusive
+  sequence: 310
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: Reverse Charge
+  self_assessed: true
+  self_assessed_account: vat_payable
+  tax_box: ie_box_t2
+  self_assessed_box: ie_box_t1
+  self_assessed_base_box: ie_box_es2r23
+- data_type: TaxDistribution
+  identifier: ie_input_eu_services_23_distribution
+  depends:
+  - chart_of_accounts
+  tax: ie_input_eu_services_23
+  sequence: 10
+  account: vat_input
+  percentage: 100
+  refund_account: vat_input
+  apply_once: true
+- data_type: Tax
+  identifier: ie_input_eu_services_13_5
+  name: "13.5% Services from EU Business (Reverse Charge)"
+  rate: 13.5
+  computation_method: Exclusive
+  sequence: 320
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: Reverse Charge
+  self_assessed: true
+  self_assessed_account: vat_payable
+  tax_box: ie_box_t2
+  self_assessed_box: ie_box_t1
+  self_assessed_base_box: ie_box_es2r135
+- data_type: TaxDistribution
+  identifier: ie_input_eu_services_13_5_distribution
+  depends:
+  - chart_of_accounts
+  tax: ie_input_eu_services_13_5
+  sequence: 10
+  account: vat_input
+  percentage: 100
+  refund_account: vat_input
+  apply_once: true
+- data_type: Tax
+  identifier: ie_input_eu_services_9
+  name: "9% Services from EU Business (Reverse Charge)"
+  rate: 9.0
+  computation_method: Exclusive
+  sequence: 330
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: Reverse Charge
+  self_assessed: true
+  self_assessed_account: vat_payable
+  tax_box: ie_box_t2
+  self_assessed_box: ie_box_t1
+  self_assessed_base_box: ie_box_es2r9
+- data_type: TaxDistribution
+  identifier: ie_input_eu_services_9_distribution
+  depends:
+  - chart_of_accounts
+  tax: ie_input_eu_services_9
+  sequence: 10
+  account: vat_input
+  percentage: 100
+  refund_account: vat_input
+  apply_once: true
+# Services received from another EU country that are zero-rated or exempt here: no VAT, the
+# value to ES2 all the same.
+- data_type: Tax
+  identifier: ie_input_eu_services_0
+  name: "0% Services from EU Business"
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 340
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: Zero Rated
+  base_box: ie_box_es2r0
+- data_type: TaxDistribution
+  identifier: ie_input_eu_services_0_distribution
+  depends:
+  - chart_of_accounts
+  tax: ie_input_eu_services_0
+  sequence: 10
+  account: vat_input
+  percentage: 100
+  refund_account: vat_input
+  apply_once: true
+- data_type: Tax
+  identifier: ie_input_eu_services_exempt
+  name: Exempt Services from EU Business
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 350
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: Exempt
+  base_box: ie_box_es2rx
+- data_type: TaxDistribution
+  identifier: ie_input_eu_services_exempt_distribution
+  depends:
+  - chart_of_accounts
+  tax: ie_input_eu_services_exempt
+  sequence: 10
+  account: vat_input
+  percentage: 100
+  refund_account: vat_input
+  apply_once: true
+# Services received from a business outside the EU (reverse charge): VAT at T1 and T2. No
+# VAT3 value box (ES2 is EU only); the RTD reports their value with supplies, at the rate
+# (Tax and Duty Manual, RTD 2.2(e)).
+- data_type: Tax
+  identifier: ie_input_non_eu_services_23
+  name: "23% Services from outside the EU (Reverse Charge)"
+  rate: 23.0
+  computation_method: Exclusive
+  sequence: 410
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: Reverse Charge
+  self_assessed: true
+  self_assessed_account: vat_payable
+  tax_box: ie_box_t2
+  self_assessed_box: ie_box_t1
+  self_assessed_base_box: ie_rtd_p1
+- data_type: TaxDistribution
+  identifier: ie_input_non_eu_services_23_distribution
+  depends:
+  - chart_of_accounts
+  tax: ie_input_non_eu_services_23
+  sequence: 10
+  account: vat_input
+  percentage: 100
+  refund_account: vat_input
+  apply_once: true
+- data_type: Tax
+  identifier: ie_input_non_eu_services_13_5
+  name: "13.5% Services from outside the EU (Reverse Charge)"
+  rate: 13.5
+  computation_method: Exclusive
+  sequence: 420
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: Reverse Charge
+  self_assessed: true
+  self_assessed_account: vat_payable
+  tax_box: ie_box_t2
+  self_assessed_box: ie_box_t1
+  self_assessed_base_box: ie_rtd_ac5
+- data_type: TaxDistribution
+  identifier: ie_input_non_eu_services_13_5_distribution
+  depends:
+  - chart_of_accounts
+  tax: ie_input_non_eu_services_13_5
+  sequence: 10
+  account: vat_input
+  percentage: 100
+  refund_account: vat_input
+  apply_once: true
+- data_type: Tax
+  identifier: ie_input_non_eu_services_9
+  name: "9% Services from outside the EU (Reverse Charge)"
+  rate: 9.0
+  computation_method: Exclusive
+  sequence: 430
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: Reverse Charge
+  self_assessed: true
+  self_assessed_account: vat_payable
+  tax_box: ie_box_t2
+  self_assessed_box: ie_box_t1
+  self_assessed_base_box: ie_rtd_bc5
+- data_type: TaxDistribution
+  identifier: ie_input_non_eu_services_9_distribution
+  depends:
+  - chart_of_accounts
+  tax: ie_input_non_eu_services_9
+  sequence: 10
+  account: vat_input
+  percentage: 100
+  refund_account: vat_input
+  apply_once: true
+# Goods imported from outside the EU under postponed accounting: no VAT is paid at the
+# border; the importer accounts for it at T1 and reclaims it at T2, levied on the customs
+# value (with the duty) from the import declaration, which goes to PA1.
+- data_type: Tax
+  identifier: ie_input_pa_23
+  name: "23% Import VAT, Postponed Accounting"
+  rate: 23.0
+  computation_method: Exclusive
+  sequence: 510
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  self_assessed: true
+  self_assessed_account: vat_payable
+  levied_on_customs_value: true
+  tax_box: ie_box_t2
+  self_assessed_box: ie_box_t1
+  self_assessed_base_box: ie_box_pa1r23
+- data_type: TaxDistribution
+  identifier: ie_input_pa_23_distribution
+  depends:
+  - chart_of_accounts
+  tax: ie_input_pa_23
+  sequence: 10
+  account: vat_input
+  percentage: 100
+  refund_account: vat_input
+  apply_once: true
+- data_type: Tax
+  identifier: ie_input_pa_13_5
+  name: "13.5% Import VAT, Postponed Accounting"
+  rate: 13.5
+  computation_method: Exclusive
+  sequence: 520
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  self_assessed: true
+  self_assessed_account: vat_payable
+  levied_on_customs_value: true
+  tax_box: ie_box_t2
+  self_assessed_box: ie_box_t1
+  self_assessed_base_box: ie_box_pa1r135
+- data_type: TaxDistribution
+  identifier: ie_input_pa_13_5_distribution
+  depends:
+  - chart_of_accounts
+  tax: ie_input_pa_13_5
+  sequence: 10
+  account: vat_input
+  percentage: 100
+  refund_account: vat_input
+  apply_once: true
+- data_type: Tax
+  identifier: ie_input_pa_9
+  name: "9% Import VAT, Postponed Accounting"
+  rate: 9.0
+  computation_method: Exclusive
+  sequence: 530
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  self_assessed: true
+  self_assessed_account: vat_payable
+  levied_on_customs_value: true
+  tax_box: ie_box_t2
+  self_assessed_box: ie_box_t1
+  self_assessed_base_box: ie_box_pa1r9
+- data_type: TaxDistribution
+  identifier: ie_input_pa_9_distribution
+  depends:
+  - chart_of_accounts
+  tax: ie_input_pa_9
+  sequence: 10
+  account: vat_input
+  percentage: 100
+  refund_account: vat_input
+  apply_once: true
+- data_type: Tax
+  identifier: ie_input_pa_4_8
+  name: "4.8% Import VAT, Postponed Accounting"
+  rate: 4.8
+  computation_method: Exclusive
+  sequence: 540
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  self_assessed: true
+  self_assessed_account: vat_payable
+  levied_on_customs_value: true
+  tax_box: ie_box_t2
+  self_assessed_box: ie_box_t1
+  self_assessed_base_box: ie_box_pa1r48
+- data_type: TaxDistribution
+  identifier: ie_input_pa_4_8_distribution
+  depends:
+  - chart_of_accounts
+  tax: ie_input_pa_4_8
+  sequence: 10
+  account: vat_input
+  percentage: 100
+  refund_account: vat_input
+  apply_once: true
+- data_type: Tax
+  identifier: ie_input_pa_0
+  name: "0% Import VAT, Postponed Accounting"
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 550
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  self_assessed: true
+  self_assessed_account: vat_payable
+  levied_on_customs_value: true
+  tax_box: ie_box_t2
+  self_assessed_box: ie_box_t1
+  self_assessed_base_box: ie_box_pa1r0
+- data_type: TaxDistribution
+  identifier: ie_input_pa_0_distribution
+  depends:
+  - chart_of_accounts
+  tax: ie_input_pa_0
+  sequence: 10
+  account: vat_input
+  percentage: 100
+  refund_account: vat_input
+  apply_once: true
+# Goods imported with the VAT paid to Revenue Customs at the border: reclaimed at T2, levied
+# on the customs value; the amount owed is cleared against the customs payment, not the
+# return.
+- data_type: Tax
+  identifier: ie_input_import_23
+  name: "23% Import VAT Paid at the Border"
+  rate: 23.0
+  computation_method: Exclusive
+  sequence: 610
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  self_assessed: true
+  self_assessed_account: import_vat_clearing
+  levied_on_customs_value: true
+  tax_box: ie_box_t2
+- data_type: TaxDistribution
+  identifier: ie_input_import_23_distribution
+  depends:
+  - chart_of_accounts
+  tax: ie_input_import_23
+  sequence: 10
+  account: vat_input
+  percentage: 100
+  refund_account: vat_input
+  apply_once: true
+- data_type: Tax
+  identifier: ie_input_import_13_5
+  name: "13.5% Import VAT Paid at the Border"
+  rate: 13.5
+  computation_method: Exclusive
+  sequence: 620
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  self_assessed: true
+  self_assessed_account: import_vat_clearing
+  levied_on_customs_value: true
+  tax_box: ie_box_t2
+- data_type: TaxDistribution
+  identifier: ie_input_import_13_5_distribution
+  depends:
+  - chart_of_accounts
+  tax: ie_input_import_13_5
+  sequence: 10
+  account: vat_input
+  percentage: 100
+  refund_account: vat_input
+  apply_once: true
+- data_type: Tax
+  identifier: ie_input_import_9
+  name: "9% Import VAT Paid at the Border"
+  rate: 9.0
+  computation_method: Exclusive
+  sequence: 630
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  self_assessed: true
+  self_assessed_account: import_vat_clearing
+  levied_on_customs_value: true
+  tax_box: ie_box_t2
+- data_type: TaxDistribution
+  identifier: ie_input_import_9_distribution
+  depends:
+  - chart_of_accounts
+  tax: ie_input_import_9
+  sequence: 10
+  account: vat_input
+  percentage: 100
+  refund_account: vat_input
+  apply_once: true
+# A domestic supply on which the BUYER accounts for VAT (a principal contractor receiving
+# construction services under RCT, generally 13.5%; scrap metal, gas and electricity
+# certificates, 23%): VAT at T1 and T2.
+- data_type: Tax
+  identifier: ie_input_domestic_rc_13_5
+  name: "13.5% Domestic Reverse Charge"
+  rate: 13.5
+  computation_method: Exclusive
+  sequence: 710
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: Reverse Charge
+  self_assessed: true
+  self_assessed_account: vat_payable
+  tax_box: ie_box_t2
+  self_assessed_box: ie_box_t1
+- data_type: TaxDistribution
+  identifier: ie_input_domestic_rc_13_5_distribution
+  depends:
+  - chart_of_accounts
+  tax: ie_input_domestic_rc_13_5
+  sequence: 10
+  account: vat_input
+  percentage: 100
+  refund_account: vat_input
+  apply_once: true
+- data_type: Tax
+  identifier: ie_input_domestic_rc_23
+  name: "23% Domestic Reverse Charge"
+  rate: 23.0
+  computation_method: Exclusive
+  sequence: 720
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: Reverse Charge
+  self_assessed: true
+  self_assessed_account: vat_payable
+  tax_box: ie_box_t2
+  self_assessed_box: ie_box_t1
+- data_type: TaxDistribution
+  identifier: ie_input_domestic_rc_23_distribution
+  depends:
+  - chart_of_accounts
+  tax: ie_input_domestic_rc_23
+  sequence: 10
+  account: vat_input
+  percentage: 100
+  refund_account: vat_input
+  apply_once: true

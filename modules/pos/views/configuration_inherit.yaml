@@ -14,11 +14,75 @@
         type: tab
         name: pos
         title: Point of Sale
+        anchor: point_of_sale
         properties:
           icon: ShoppingCart
           groups: [pos_manager_group]
         content:
         - type: settingsPanel
+          anchor: pos_features
+          properties:
+            title: Features
+          content:
+          - type: settingsRow
+            properties:
+              label: Require Customer Selection
+              description: Every sale must be rung up against a named customer. The register stops defaulting to Walk-in and offers no walk-in option, and a sale can't be paid until a customer is chosen.
+            content:
+            - type: field
+              name: pos_require_customer
+          - type: settingsRow
+            properties:
+              label: Allow On-Account Sales
+              description: Show 'On Account' at payment — bill the whole sale to the customer as an invoice they pay later (per their payment terms). Requires a customer.
+            content:
+            - type: field
+              name: pos_allow_on_account
+        - type: settingsPanel
+          properties:
+            title: Returns
+          content:
+          - type: settingsRow
+            properties:
+              label: Return Window (Days)
+              description: How many days after a sale a refund is allowed at the register. Set 0 for no limit.
+            content:
+            - type: field
+              name: pos_return_window_days
+        - type: settingsPanel
+          properties:
+            title: Receipt
+          content:
+          - type: settingsRow
+            properties:
+              label: Receipt Footer
+              description: A custom message printed at the bottom of every receipt (returns policy, thanks, promo). Blank shows the default thank-you.
+            content:
+            - type: field
+              name: pos_receipt_footer
+          - type: settingsRow
+            properties:
+              label: Show Tax ID
+              description: Print the company's tax/registration number in the receipt header.
+            content:
+            - type: field
+              name: pos_receipt_show_tax_id
+          - type: settingsRow
+            properties:
+              label: Show Cashier Name
+              description: Print the cashier's name on the receipt.
+            content:
+            - type: field
+              name: pos_receipt_show_cashier
+          - type: settingsRow
+            properties:
+              label: Show Logo
+              description: Print the company logo at the top of the receipt (browser, email, PDF, and thermal). Requires a company logo image.
+            content:
+            - type: field
+              name: pos_receipt_show_logo
+        - type: settingsPanel
+          anchor: pos_setup
           properties:
             title: Setup
           content:
@@ -27,6 +91,11 @@
               label: Registers
               description: Configure point-of-sale registers
               action: pos_register_action
+          - type: settingsLink
+            properties:
+              label: Product Categories
+              description: Group products for the register grid, independent of internal categories
+              action: pos_category_action
           - type: settingsLink
             properties:
               label: Tender Types

@@ -1,0 +1,51 @@
+{# Header — Transparent: overlays the first section and solidifies on scroll.
+   Only works over a section with its own background (a hero), which is why it is a
+   deliberate choice rather than the default. The scroll class is applied by a tiny local
+   script: it is behaviour belonging to THIS layout, not shared chrome, so it lives here. #}
+<nav class="navbar navbar-expand-lg fixed-top site-header site-header--transparent" id="chromeHeaderTransparent">
+  <div class="container">
+    {{ chrome_brand() }}
+
+    {# Pinned actions and the burger travel together — see header_classic for why the cart
+       stays out of the collapse. #}
+    <div class="d-flex align-items-center gap-2 ms-auto ms-lg-0 order-lg-last">
+      <ul class="navbar-nav flex-row align-items-center site-header__bar-actions">
+        {{ chrome_bar_actions() }}
+      </ul>
+      {{ chrome_collapse_toggle('chromeNavTransparent') }}
+    </div>
+
+    <div class="collapse navbar-collapse" id="chromeNavTransparent">
+      <ul class="navbar-nav ms-auto align-items-lg-center">
+        {{ chrome_nav_items() }}
+        {{ chrome_menu_actions() }}
+      </ul>
+    </div>
+  </div>
+</nav>
+<style>
+  /* Overriding the shell's `.navbar` ground is this style's whole point, so it is stated
+     here rather than as a role — "transparent until scrolled" is the layout, not a palette
+     choice a theme makes. The landed state reads the same roles every other header does, so
+     a theme that tints or blurs its bar gets that treatment here too. */
+  .site-header--transparent { background: transparent; border-bottom-color: transparent; }
+  .site-header--transparent.is-scrolled {
+    background: var(--theme-navbar_scrolled_bg);
+    border-bottom: var(--theme-navbar_border);
+    box-shadow: var(--theme-navbar_scrolled_shadow);
+  }
+</style>
+<script>
+  (function () {
+    var bar = document.getElementById('chromeHeaderTransparent');
+    if (!bar) return;
+    var threshold = {{ settings.scroll_threshold | default(24) | int(24) }};
+    function sync() { bar.classList.toggle('is-scrolled', window.scrollY > threshold); }
+    sync();
+    window.addEventListener('scroll', sync, { passive: true });
+
+    // The height this header occupies is published by the shell, for every header rather
+    // than this one — two scripts writing the same variable is a race, and every pinned
+    // header creates the same problem for anything sticky below it.
+  })();
+</script>

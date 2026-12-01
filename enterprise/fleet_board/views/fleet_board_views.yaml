@@ -1,0 +1,118 @@
+# Vehicle board: one row per vehicle (driven or not), each driver's custody a bar. An
+# assignment with no end date is the driver who still holds the vehicle, so it runs to the
+# board's far edge (`open_ended`) — and moving it keeps it open. A vehicle cannot be with
+# two drivers at once.
+- data_type: UiView
+  name: fleet_assignment_board_view
+  identifier: fleet_assignment_board_view
+  type: ResourceTimeline
+  model: VehicleAssignment
+  arch:
+  - resource_filter: Q(is_vehicle=True)
+    prevent_overlap: true
+    open_ended: true
+    content:
+    - type: field
+      name: driver
+      display_mode: title
+    - type: field
+      name: vehicle
+      display_mode: resource
+    - type: field
+      name: start_date
+      display_mode: start
+    - type: field
+      name: end_date
+      display_mode: end
+    - type: QuickCreate
+      ctx:
+        form_identifier: fleet_assignment_form_view
+
+- data_type: UiView
+  name: fleet_assignment_list_view
+  identifier: fleet_assignment_list_view
+  type: List
+  model: VehicleAssignment
+  arch:
+  - content:
+    - type: field
+      name: vehicle
+    - type: field
+      name: driver
+    - type: field
+      name: start_date
+    - type: field
+      name: end_date
+
+- data_type: UiView
+  name: fleet_assignment_form_view
+  identifier: fleet_assignment_form_view
+  type: Form
+  model: VehicleAssignment
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: vehicle
+      - type: field
+        name: driver
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: start_date
+      - type: field
+        name: end_date
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: note
+
+- data_type: UiView
+  name: fleet_assignment_search_view
+  identifier: fleet_assignment_search_view
+  type: Search
+  model: VehicleAssignment
+  arch:
+  - type: filter
+    identifier: fleet_assignment_current
+    description: Current
+    filter: (Q(end_date=None))
+  - type: group
+    identifier: group_fleet_assignment_vehicle
+    name: vehicle
+    description: Vehicle
+  - type: group
+    identifier: group_fleet_assignment_driver
+    name: driver
+    description: Driver
+
+- data_type: WindowAction
+  name: Assignments
+  identifier: fleet_assignment_action
+  model: VehicleAssignment
+  help_icon: CalendarRange
+  help_message: >-
+    Who has which vehicle, and since when. Hand a vehicle to a driver by dragging across
+    its row, swap it by dragging the bar onto another vehicle, and close a custody by
+    dragging its end.
+  modes: ResourceTimeline, List, Form
+  search_view: fleet_assignment_search_view
+  views:
+  - - set
+    - - fleet_assignment_board_view
+      - fleet_assignment_list_view
+      - fleet_assignment_form_view
+
+- data_type: UiMenu
+  name: Assignments
+  identifier: fleet_assignment_menu
+  action: fleet_assignment_action
+  sequence: 15
+  parent: core_fleet_menu

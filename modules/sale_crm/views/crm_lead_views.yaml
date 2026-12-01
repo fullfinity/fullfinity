@@ -21,29 +21,40 @@
           label: Quotations
           icon: FileText
           method: action_view_sale_orders
+          groups: [sales_user_group]
           visible: Q(sale_order_count__gt=0)
     # Action button: create a quotation from this opportunity.
     - action: add
       target:
-        button: action_mark_won
+        anchor: action_mark_won
       position: before
       value:
         type: actionButton
+        anchor: action_create_quotation
         properties:
           label: New Quotation
           icon: FilePlus
-          variant: light
           method: action_create_quotation
           visible: (Q(type='Opportunity'))
-    # Show the total value of confirmed orders next to expected revenue.
+    # Total value of confirmed orders. A stat button in the Overview rail (formatted
+    # with its currency symbol) beside the Quotations count — not a dead read-only
+    # input in the form body.
+    #
+    # It drills to the ORDERS action, not the Quotes list its neighbour opens: the sum
+    # covers Confirmed/Done only, so the list behind it has to be those same orders or
+    # the figure points at rows that do not add up to it. Shown only once there is a
+    # total to open — an opportunity holding nothing but draft quotations reads its
+    # value off the Quotations button.
     - action: add
       target:
-        field: opportunity_amount
+        linkButton: sale_order_count
       position: after
       value:
-        type: field
+        type: linkButton
         name: sale_order_total
         properties:
-          widget: NumberInput
           label: Total Sales
-          readonly: true
+          icon: Coins
+          method: action_view_sale_order_total
+          groups: [sales_user_group]
+          visible: Q(sale_order_total__gt=0)

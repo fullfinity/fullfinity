@@ -1,0 +1,53 @@
+- data_type: UiView
+  name: india_gstr1_wizard_form_view
+  identifier: india_gstr1_wizard_form_view
+  type: Form
+  model: IndiaGstr1Wizard
+  arch:
+  - type: actionButton
+    anchor: action_download_gstr1
+    properties:
+      icon: Download
+      method: action_download_gstr1
+      label: Download GSTR-1 File
+      hint: Click on Download GSTR-1 File to get the month's outward supplies as the JSON the GST portal uploads (Returns, GSTR-1, Prepare Offline).
+      refetch: false
+      primary: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: date_from
+        properties:
+          required: true
+      - type: field
+        name: date_to
+        properties:
+          required: true
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: company
+        properties:
+          required: true
+- data_type: WindowAction
+  name: GSTR-1
+  identifier: india_gstr1_wizard_action
+  model: IndiaGstr1Wizard
+  help_icon: FileSpreadsheet
+  help_message: >-
+    The month's outward supplies — B2B, B2C, exports, credit notes, nil-rated and exempt
+    supplies, the HSN summary and the documents issued — as the file the GST portal takes.
+  modes: Form
+  views:
+  - - set
+    - - india_gstr1_wizard_form_view
+- data_type: UiMenu
+  name: GSTR-1
+  identifier: india_gstr1_report_menu
+  parent: invoicing_reports_menu
+  action: india_gstr1_wizard_action
+  sequence: 64

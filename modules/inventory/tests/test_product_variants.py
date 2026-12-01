@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.testing import TestCase
 from fullfinity.engine.base import get_model
 
@@ -14,14 +15,14 @@ class TestProductAttribute(TestCase):
         self.color_attr = await ProductAttribute.create(
             name="Color",
             display_type="Color",
-            create_variant="Always",
+            default_create_variant="Always",
         )
 
         # Create Size attribute
         self.size_attr = await ProductAttribute.create(
             name="Size",
             display_type="Radio",
-            create_variant="Always",
+            default_create_variant="Always",
         )
 
         # Create color values
@@ -51,7 +52,7 @@ class TestProductAttribute(TestCase):
         self.assertIsNotNone(self.color_attr.id)
         self.assertEqual(self.color_attr.name, "Color")
         self.assertEqual(self.color_attr.display_type, "Color")
-        self.assertEqual(self.color_attr.create_variant, "Always")
+        self.assertEqual(self.color_attr.default_create_variant, "Always")
         self.assertTrue(self.color_attr.active)
 
     async def test_create_attribute_value(self):
@@ -101,12 +102,12 @@ class TestProductVariant(TestCase):
         self.color_attr = await ProductAttribute.create(
             name="Color",
             display_type="Color",
-            create_variant="Always",
+            default_create_variant="Always",
         )
         self.size_attr = await ProductAttribute.create(
             name="Size",
             display_type="Radio",
-            create_variant="Always",
+            default_create_variant="Always",
         )
 
         # Create values
@@ -133,7 +134,7 @@ class TestProductVariant(TestCase):
             attribute=self.color_attr,
         )
         await self.color_line.with_ctx(skip_variant_sync=True).update(
-            value_ids=[["L", self.red.id], ["L", self.blue.id]]
+            value_ids=[["link", self.red.id], ["link", self.blue.id]]
         )
 
         self.size_line = await ProductTemplateAttributeLine.create(
@@ -141,7 +142,7 @@ class TestProductVariant(TestCase):
             attribute=self.size_attr,
         )
         await self.size_line.with_ctx(skip_variant_sync=True).update(
-            value_ids=[["L", self.small.id], ["L", self.large.id]]
+            value_ids=[["link", self.small.id], ["link", self.large.id]]
         )
 
     async def test_product_has_variants_flag(self):
@@ -168,7 +169,7 @@ class TestProductVariant(TestCase):
         self.assertEqual(len(variants), 4)
 
         # Check notification result
-        self.assertEqual(result["type"], "notification")
+        self.assertEqual(result["type"], "notify")
         self.assertIn("4", result["message"])
 
     async def test_generate_variants_idempotent(self):
@@ -184,8 +185,9 @@ class TestProductVariant(TestCase):
         variants = await ProductVariant.filter(product=product).all()
         self.assertEqual(len(variants), 4)
 
-        # Second call should report "all exist"
-        self.assertEqual(result["notification_type"], "info")
+        # Second call should report "all exist". `color` is the key the toast actually
+        # reads — `notification_type` was never wired to anything.
+        self.assertEqual(result["color"], "blue")
 
     async def test_variant_name_computed(self):
         """Test variant name is computed from product + attributes."""
@@ -214,35 +216,42 @@ class TestProductVariant(TestCase):
             self.assertTrue(variant.default_code.startswith("TSHIRT-"))
 
     async def test_create_variant_manually(self):
-        """Test creating a variant manually."""
+        """Test creating a variant manually with an absolute per-variant cost."""
         ProductVariant = get_model("ProductVariant")
 
         variant = await ProductVariant.create(
             product=self.product,
-            extra_price=5.00,
+            cost=5.00,
         )
-        await variant.update(attribute_values=[["L", self.red.id], ["L", self.small.id]])
+        await variant.update(attribute_values=[["link", self.red.id], ["link", self.small.id]])
 
         self.assertIsNotNone(variant.id)
-        self.assertEqual(variant.extra_price, 5.00)
+        self.assertEqual(variant.cost, 5.00)
 
     async def test_variant_pricing(self):
-        """Test variant price calculations."""
-        # Set base product price
+        """Sale price = product base + attribute-value surcharges; cost = the variant's own
+        absolute cost (Standard), or the product's when blank."""
         await self.product.update(sale_price=20.00, cost_price=10.00)
+        # "Small" carries a +5 surcharge — the composable pricing model.
+        await self.small.update(price_extra=5.00)
 
         ProductVariant = get_model("ProductVariant")
-        variant = await ProductVariant.create(
-            product=self.product,
-            extra_price=5.00,
-            cost_extra=2.00,
-        )
+        # A variant with its own absolute cost, and the Small attribute value.
+        variant = await ProductVariant.create(product=self.product, cost=12.00)
+        await variant.update(attribute_values=[["link", self.small.id]])
+        variant = await ProductVariant.filter(id=variant.id).prefetch_related(
+            "product", "product__category", "attribute_values"
+        ).first()
 
-        # Reload with product
-        variant = await ProductVariant.filter(id=variant.id).prefetch_related("product").first()
+        self.assertEqual(await variant.get_sale_price(), 25.00)  # 20 base + 5 (Small)
+        self.assertEqual(await variant.get_cost_price(), 12.00)  # own absolute cost (Standard)
 
-        self.assertEqual(await variant.get_sale_price(), 25.00)  # 20 + 5
-        self.assertEqual(await variant.get_cost_price(), 12.00)  # 10 + 2
+        # A variant with no own cost inherits the product's.
+        plain = await ProductVariant.create(product=self.product)
+        plain = await ProductVariant.filter(id=plain.id).prefetch_related(
+            "product", "product__category"
+        ).first()
+        self.assertEqual(await plain.get_cost_price(), 10.00)  # inherits product cost_price
 
 
 class TestStockLevelWithVariants(TestCase):
@@ -274,7 +283,7 @@ class TestStockLevelWithVariants(TestCase):
         # Create attribute and values
         self.color_attr = await ProductAttribute.create(
             name="Color",
-            create_variant="Always",
+            default_create_variant="Always",
         )
         self.red = await ProductAttributeValue.create(
             attribute=self.color_attr,
@@ -287,10 +296,10 @@ class TestStockLevelWithVariants(TestCase):
 
         # Create variants manually
         self.red_variant = await ProductVariant.create(product=self.product)
-        await self.red_variant.update(attribute_values=[["L", self.red.id]])
+        await self.red_variant.update(attribute_values=[["link", self.red.id]])
 
         self.blue_variant = await ProductVariant.create(product=self.product)
-        await self.blue_variant.update(attribute_values=[["L", self.blue.id]])
+        await self.blue_variant.update(attribute_values=[["link", self.blue.id]])
 
     async def test_stock_level_requires_variant(self):
         """Test creating stock level requires product_variant (variant-centric)."""
@@ -438,7 +447,7 @@ class TestDynamicVariants(TestCase):
         # Create a "Dynamic" attribute (variants created on demand)
         self.spec_attr = await ProductAttribute.create(
             name="Spec",
-            create_variant="Dynamic",
+            default_create_variant="Dynamic",
         )
         self.spec_8gb = await ProductAttributeValue.create(
             attribute=self.spec_attr,
@@ -455,7 +464,7 @@ class TestDynamicVariants(TestCase):
             attribute=self.spec_attr,
         )
         await self.spec_line.with_ctx(skip_variant_sync=True).update(
-            value_ids=[["L", self.spec_8gb.id], ["L", self.spec_16gb.id]]
+            value_ids=[["link", self.spec_8gb.id], ["link", self.spec_16gb.id]]
         )
 
     async def test_dynamic_attribute_no_auto_variants(self):
@@ -464,7 +473,7 @@ class TestDynamicVariants(TestCase):
 
         # Try to generate - should return warning since no "Always" attributes
         result = await product.action_generate_variants()
-        self.assertEqual(result["notification_type"], "warning")
+        self.assertEqual(result["color"], "orange")
 
     async def test_mixed_auto_and_dynamic(self):
         """Test product with both Always and Dynamic attributes."""
@@ -475,7 +484,7 @@ class TestDynamicVariants(TestCase):
         # Add an "Always" attribute
         color_attr = await ProductAttribute.create(
             name="Color",
-            create_variant="Always",
+            default_create_variant="Always",
         )
         red = await ProductAttributeValue.create(attribute=color_attr, name="Red")
         blue = await ProductAttributeValue.create(attribute=color_attr, name="Blue")
@@ -485,7 +494,7 @@ class TestDynamicVariants(TestCase):
             attribute=color_attr,
         )
         # This will auto-sync and create variants
-        await color_line.update(value_ids=[["L", red.id], ["L", blue.id]])
+        await color_line.update(value_ids=[["link", red.id], ["link", blue.id]])
 
         ProductVariant = get_model("ProductVariant")
         variants = await ProductVariant.filter(product=self.product, active=True).all()
@@ -515,7 +524,7 @@ class TestAutoVariantSync(TestCase):
         # Create Color attribute
         self.color_attr = await ProductAttribute.create(
             name="Color",
-            create_variant="Always",
+            default_create_variant="Always",
         )
         self.red = await ProductAttributeValue.create(
             attribute=self.color_attr,
@@ -540,7 +549,7 @@ class TestAutoVariantSync(TestCase):
             product=self.product,
             attribute=self.color_attr,
         )
-        await line.update(value_ids=[["L", self.red.id], ["L", self.blue.id]])
+        await line.update(value_ids=[["link", self.red.id], ["link", self.blue.id]])
 
         # Variants should be auto-created
         variants = await ProductVariant.filter(product=self.product, active=True).all()
@@ -556,14 +565,14 @@ class TestAutoVariantSync(TestCase):
             product=self.product,
             attribute=self.color_attr,
         )
-        await line.update(value_ids=[["L", self.red.id], ["L", self.blue.id]])
+        await line.update(value_ids=[["link", self.red.id], ["link", self.blue.id]])
 
         # Should have 2 variants
         variants = await ProductVariant.filter(product=self.product, active=True).all()
         self.assertEqual(len(variants), 2)
 
         # Add green color
-        await line.update(value_ids=[["L", self.green.id]])
+        await line.update(value_ids=[["link", self.green.id]])
 
         # Should now have 3 variants
         variants = await ProductVariant.filter(product=self.product, active=True).all()
@@ -579,7 +588,7 @@ class TestAutoVariantSync(TestCase):
             product=self.product,
             attribute=self.color_attr,
         )
-        await line.update(value_ids=[["L", self.red.id], ["L", self.blue.id], ["L", self.green.id]])
+        await line.update(value_ids=[["link", self.red.id], ["link", self.blue.id], ["link", self.green.id]])
 
         # Should have 3 variants
         variants = await ProductVariant.filter(product=self.product, active=True).all()
@@ -595,7 +604,7 @@ class TestAutoVariantSync(TestCase):
         self.assertIsNotNone(green_variant)
 
         # Remove green color
-        await line.update(value_ids=[["U", self.green.id]])
+        await line.update(value_ids=[["unlink", self.green.id]])
 
         # Should now have 2 active variants
         active_variants = await ProductVariant.filter(product=self.product, active=True).all()
@@ -616,7 +625,7 @@ class TestAutoVariantSync(TestCase):
             product=self.product,
             attribute=self.color_attr,
         )
-        await line.update(value_ids=[["L", self.red.id], ["L", self.blue.id], ["L", self.green.id]])
+        await line.update(value_ids=[["link", self.red.id], ["link", self.blue.id], ["link", self.green.id]])
 
         # Find and note the green variant ID
         variants = await ProductVariant.filter(product=self.product).prefetch_related("attribute_values").all()
@@ -627,14 +636,14 @@ class TestAutoVariantSync(TestCase):
                 break
 
         # Remove green
-        await line.update(value_ids=[["U", self.green.id]])
+        await line.update(value_ids=[["unlink", self.green.id]])
 
         # Verify archived
         archived = await ProductVariant.filter(id=green_variant_id).include_archived().first()
         self.assertFalse(archived.active)
 
         # Re-add green
-        await line.update(value_ids=[["L", self.green.id]])
+        await line.update(value_ids=[["link", self.green.id]])
 
         # Should be reactivated (same record, not new)
         reactivated = await ProductVariant.filter(id=green_variant_id).include_archived().first()
@@ -651,7 +660,7 @@ class TestAutoVariantSync(TestCase):
             product=self.product,
             attribute=self.color_attr,
         )
-        await line.update(value_ids=[["L", self.red.id], ["L", self.blue.id]])
+        await line.update(value_ids=[["link", self.red.id], ["link", self.blue.id]])
 
         # Should have 2 variants
         variants = await ProductVariant.filter(product=self.product, active=True).all()
@@ -750,7 +759,7 @@ class TestDefaultVariant(TestCase):
         # Add attribute
         color_attr = await ProductAttribute.create(
             name="Color",
-            create_variant="Always",
+            default_create_variant="Always",
         )
         red = await ProductAttributeValue.create(attribute=color_attr, name="Red")
         blue = await ProductAttributeValue.create(attribute=color_attr, name="Blue")
@@ -759,7 +768,7 @@ class TestDefaultVariant(TestCase):
             product=product,
             attribute=color_attr,
         )
-        await line.update(value_ids=[["L", red.id], ["L", blue.id]])
+        await line.update(value_ids=[["link", red.id], ["link", blue.id]])
 
         # Default variant should be archived
         default_variant = await ProductVariant.filter(id=default_variant_id).include_archived().first()
@@ -792,7 +801,7 @@ class TestDefaultVariant(TestCase):
         # Add attribute
         color_attr = await ProductAttribute.create(
             name="Color",
-            create_variant="Always",
+            default_create_variant="Always",
         )
         red = await ProductAttributeValue.create(attribute=color_attr, name="Red")
 
@@ -800,7 +809,7 @@ class TestDefaultVariant(TestCase):
             product=product,
             attribute=color_attr,
         )
-        await line.update(value_ids=[["L", red.id]])
+        await line.update(value_ids=[["link", red.id]])
 
         # Default should be archived
         default_variant = await ProductVariant.filter(id=default_variant_id).include_archived().first()
@@ -836,7 +845,7 @@ class TestProductArchiveCascade(TestCase):
         # Add attribute and generate variants
         color_attr = await ProductAttribute.create(
             name="Color",
-            create_variant="Always",
+            default_create_variant="Always",
         )
         red = await ProductAttributeValue.create(attribute=color_attr, name="Red")
         blue = await ProductAttributeValue.create(attribute=color_attr, name="Blue")
@@ -845,7 +854,7 @@ class TestProductArchiveCascade(TestCase):
             product=product,
             attribute=color_attr,
         )
-        await line.update(value_ids=[["L", red.id], ["L", blue.id]])
+        await line.update(value_ids=[["link", red.id], ["link", blue.id]])
 
         # Should have active variants
         active_before = await ProductVariant.filter(product=product, active=True).count()
@@ -881,7 +890,7 @@ class TestProductArchiveCascade(TestCase):
         # Add attribute
         color_attr = await ProductAttribute.create(
             name="Color",
-            create_variant="Always",
+            default_create_variant="Always",
         )
         red = await ProductAttributeValue.create(attribute=color_attr, name="Red")
         blue = await ProductAttributeValue.create(attribute=color_attr, name="Blue")
@@ -890,7 +899,7 @@ class TestProductArchiveCascade(TestCase):
             product=product,
             attribute=color_attr,
         )
-        await line.update(value_ids=[["L", red.id], ["L", blue.id]])
+        await line.update(value_ids=[["link", red.id], ["link", blue.id]])
 
         # Archive then unarchive
         await product.update(active=False)

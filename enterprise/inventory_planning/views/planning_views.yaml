@@ -7,24 +7,21 @@
   - content:
     - type: field
       name: name
-      properties: {widget: Text, fw: 600, label: Name}
+      properties: {widget: Text, fw: 600}
     - type: field
       name: run_date
-      properties: {widget: DatePickerInput, label: Run Date}
     - type: field
       name: bucket
-      properties: {widget: Badge, label: Bucket}
+      properties: {widget: Badge}
     - type: field
       name: horizon_periods
-      properties: {widget: Text, label: Horizon (periods)}
+      properties: {widget: Text}
     - type: field
       name: warehouse
-      properties: {widget: DataCombo, label: Warehouse}
     - type: field
       name: state
       properties:
         widget: Badge
-        label: Status
         colors:
           Draft: gray
           Computed: blue
@@ -42,10 +39,10 @@
       properties: {widget: Switch, label: "", editable: true}
     - type: field
       name: product_variant
-      properties: {widget: DataCombo, label: Product, readonly: true}
+      properties: {readonly: true}
     - type: field
       name: bucket_date
-      properties: {widget: DatePickerInput, label: Bucket, readonly: true}
+      properties: {readonly: true}
     - type: field
       name: forecast_demand
       properties: {widget: Text, label: Forecast, readonly: true}
@@ -68,7 +65,6 @@
       name: suggested_action
       properties:
         widget: Badge
-        label: Action
         readonly: true
         colors:
           Buy: blue
@@ -76,10 +72,10 @@
           Manufacture: orange
     - type: field
       name: release_date
-      properties: {widget: DatePickerInput, label: Release, readonly: true}
+      properties: {label: Release, readonly: true}
     - type: field
       name: confirmed
-      properties: {widget: Switch, label: Confirmed, readonly: true}
+      properties: {widget: Switch, readonly: true}
 
 - data_type: UiView
   name: planning_run_form_view
@@ -88,88 +84,87 @@
   model: PlanningRun
   arch:
   - type: actionButton
+    anchor: action_compute
     properties:
-      label: Compute
       icon: Calculator
-      variant: primary
       method: action_compute
       visible: Q(state__in=['Draft','Computed'])
+      primary: Q(state='Draft')
+      hint: Click on Compute to work out the net requirements and suggested orders across the horizon.
   - type: actionButton
+    anchor: action_confirm_selected
     properties:
-      label: Confirm Selected
       icon: Check
-      variant: primary
       method: action_confirm_selected
       visible: Q(state='Computed')
+      primary: true
+      hint: Click on Confirm Selected to turn the lines you picked into real purchase, transfer, or manufacturing orders.
   - type: actionButton
+    anchor: action_open_grid
     properties:
-      label: Open Grid
       icon: LayoutGrid
-      variant: secondary
       method: action_open_grid
       visible: Q(state__in=['Computed','Confirmed'])
+      hint: Click on Open Grid to review the whole plan period-by-period in the planning grid.
   - type: actionButton
+    anchor: action_reset
     properties:
       label: Reset to Draft
       icon: RotateCcw
-      variant: secondary
       method: action_reset
       visible: Q(state__in=['Computed','Confirmed'])
-  - type: stepflow
+      hint: Click on Reset to Draft to clear the computed results and start the plan over.
+  - type: statusbar
     name: state
-  - type: row
-    content:
-    - type: column
-      span: 8
-      content:
-      - type: field
-        name: name
-        properties: {widget: TextInput, size: lg, placeholder: Name}
-  - type: row
-    content:
-    - type: column
-      span: 3
-      content:
-      - type: field
-        name: run_date
-        properties: {widget: DatePickerInput, label: Run Date}
-    - type: column
-      span: 3
-      content:
-      - type: field
-        name: bucket
-        properties: {widget: SelectCombo, label: Bucket}
-    - type: column
-      span: 3
-      content:
-      - type: field
-        name: horizon_periods
-        properties: {widget: NumberInput, label: Horizon (periods)}
-    - type: column
-      span: 3
-      content:
-      - type: field
-        name: warehouse
-        properties: {widget: DataCombo, label: Warehouse}
-  - type: field
-    name: line_ids
     properties:
-      widget: List
-      view: supply_plan_line_list_view
-      editable: true
-      create: false
+      colors:
+        Draft: gray
+        Computed: blue
+        Confirmed: green
+  - type: propertiesPanel
+    content:
+    - type: field
+      name: name
+      properties: {size: lg, placeholder: Name, nolabel: true}
+    - type: field
+      name: run_date
+    - type: field
+      name: bucket
+    - type: field
+      name: horizon_periods
+    - type: field
+      name: warehouse
+      properties: {visible_setting: Q(inventory_use_multi_warehouses=True)}
+  - type: tabs
+    content:
+    - type: tab
+      title: Plan Lines
+      anchor: plan_lines
+      properties:
+        icon: List
+      content:
+      - type: field
+        name: line_ids
+        properties:
+          view: supply_plan_line_list_view
+          editable: true
+          create: false
 
 - data_type: WindowAction
+  depends:
+  - search_views
+  - planning_views
   name: Supply Plans
   identifier: planning_run_action
+  search_view: planning_run_search_view
   model: PlanningRun
-  default_view: planning_run_list_view
+  help_icon: Boxes
+  help_message: >-
+    Supply plans work out what to buy, transfer, or make to cover forecast demand.
+    Open a plan to compute its suggestions, then confirm the lines you want to act on.
   modes: List, Form
-  depends: planning_views
-  action_ctx:
-    form_identifier: planning_run_form_view
   views:
-  - - R
+  - - set
     - - planning_run_list_view
       - planning_run_form_view
 

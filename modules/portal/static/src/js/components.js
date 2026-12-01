@@ -13,6 +13,7 @@ import {
   html,
   useState,
   useEffect,
+  api,
 } from '/core/static/src/js/framework.js';
 
 const toast = window.fullfinity.toast;
@@ -38,12 +39,14 @@ registry.component('PortalAction', function (props) {
 
   async function onClick() {
     if (busy) return;
-    if (confirm && !window.confirm(confirm)) return;
+    // `confirm` is the button's authored prompt, normalized by the backend to
+    // {title, message, label, variant}. The portal has no modal primitive, so the
+    // browser's own dialog carries the message.
+    if (confirm && !window.confirm(confirm.message || 'Are you sure you want to proceed?')) return;
     setBusy(true);
     try {
       const res = await fetch(url, {
         method: 'POST',
-        headers: { 'X-Requested-With': 'XMLHttpRequest' },
       });
       if (!res.ok) {
         let message = 'Something went wrong. Please try again.';

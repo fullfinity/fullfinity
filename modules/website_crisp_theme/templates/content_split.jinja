@@ -1,50 +1,32 @@
-{#- Crisp Theme: Content with Image -#}
-{%- set tv = theme_variables or {} -%}
-{%- set primary = tv.primary or '#0a2540' -%}
-{%- set secondary = tv.secondary or '#635bff' -%}
-{%- set text_color = tv.text_color or '#425466' -%}
+{#- Crisp Theme: Content split — prose at a real measure, picture on the panel.
 
-{%- set image_position = settings.image_position or 'right' -%}
-{%- set image_first = image_position == 'left' -%}
+    Shares its construction with the split hero so a page that opens with one and continues
+    with the other reads as one design. The picture sits on the soft panel; the prose is held
+    to a comfortable measure rather than stretched to half the container.
 
-<section class="section-content">
-    <div class="container">
-        <div class="row align-items-center g-5">
-            <div class="col-lg-6{% if image_first %} order-lg-2{% endif %}">
-                <div data-animate>
-                    {% if settings.eyebrow %}
-                    <div class="section-eyebrow" style="justify-content: flex-start; margin-bottom: 1rem;">
-                        {{ settings.eyebrow }}
-                    </div>
-                    {% endif %}
-
-                    {% if settings.heading %}
-                    <h2 class="display-5 fw-bold mb-4" style="color: {{ primary }};">
-                        {{ settings.heading }}
-                    </h2>
-                    {% endif %}
-
-                    {% if settings.content %}
-                    <div class="content-body mb-4" style="color: {{ text_color }};">
-                        {{ settings.content | safe }}
-                    </div>
-                    {% endif %}
-
-                    {% if settings.button_text %}
-                    <a href="{{ settings.button_link or '#' }}" class="btn btn-lg btn-primary">
-                        {{ settings.button_text }}
-                        <i class="bi bi-arrow-right"></i>
-                    </a>
-                    {% endif %}
+    `content` is richtext authored in the builder and is emitted with `| sanitize_html`, as base does.
+    Vocabulary is the base module's plus this pack's `eyebrow`: heading, content, image,
+    image_alt, image_position, button_text, button_link. -#}
+{%- set image_left = settings.image_position != 'right' -%}
+<section class="section-content py-5" style="background: var(--theme-background);">
+    <div class="container py-4">
+        <div class="crisp-hero-split{% if image_left %} crisp-hero-flip{% endif %}">
+            <div data-animate>
+                {% if settings.eyebrow %}<div class="crisp-eyebrow">{{ t(settings.eyebrow) }}</div>{% endif %}
+                {% if settings.heading %}<h2 class="crisp-aside-title">{{ t(settings.heading) }}</h2>{% endif %}
+                {% if settings.content %}<div class="crisp-prose">{{ t(settings.content) | sanitize_html }}</div>{% endif %}
+                {% if settings.button_text %}
+                <div class="crisp-actions">
+                    <a href="{{ settings.button_link or '#' }}" class="btn btn-primary">{{ t(settings.button_text) }}</a>
                 </div>
+                {% endif %}
             </div>
-
-            <div class="col-lg-6{% if image_first %} order-lg-1{% endif %}">
-                <div class="content-image" data-animate data-animate-delay="100">
-                    {% if settings.image %}
-                    <img src="{{ settings.image }}" alt="{{ settings.image_alt or 'Content image' }}" class="img-fluid">
-                    {% endif %}
+            <div data-animate data-animate-delay="100">
+                {% if settings.image %}
+                <div class="crisp-panel crisp-hero-figure">
+                    <img src="{{ settings.image }}" alt="{{ t(settings.image_alt or settings.heading or '') }}">
                 </div>
+                {% endif %}
             </div>
         </div>
     </div>

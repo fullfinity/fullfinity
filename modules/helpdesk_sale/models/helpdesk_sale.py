@@ -1,9 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
 """Billable support — the helpdesk_sale bridge.
 
-Logs time against tickets, draws that time down against a prepaid support contract, and
-turns billable, un-invoiced time into a customer invoice. Mirrors the project_invoicing
-pattern (FinancialDocument + lines, Sale journal, income account) rather than coupling to
-projects — a ticket is the unit of work here, not a task.
+Draws logged ticket time down against a prepaid support contract and turns billable,
+un-invoiced time into a customer invoice. Time is logged on the shared `Timesheet`
+(ticket link from base `helpdesk`, the billable flag/invoice line from
+`timesheet_invoicing`); this module adds only the contract and the invoice flow — a
+ticket is the unit of work here, not a task.
 """
 
 from datetime import date
@@ -17,6 +19,9 @@ class HelpdeskContract(Model):
 
     _verbose_name = "Support Contract"
     _order_by = ["name ASC"]
+    _track = True
+    _collaborate = True
+    _follow_fields = ["contact"]
 
     name = Char(max_length=255, required=True, description="Name")
     contact = ManyToOne(
@@ -25,6 +30,16 @@ class HelpdeskContract(Model):
         required=True,
         on_delete="RESTRICT",
         description="Customer",
+        filter="Q(is_customer=True) & Q(entity_type__neq='Address')",
+        searchable=True,
+    )
+    company = ManyToOne(
+        "Company",
+        related_name="support_contracts",
+        description="Company",
+        required=True,
+        default=lambda self: get_user_company(self),
+        on_delete="CASCADE",
     )
     hours_purchased = Float(default=0.0, description="Hours Purchased")
     active = Boolean(default=True, description="Active")
@@ -37,58 +52,17 @@ class HelpdeskContract(Model):
         for record in self:
             used = 0.0
             if record.id:
-                rows = await get_model("HelpdeskTimesheet").filter(
-                    Q(ticket__contract__id__eq=record.id) & Q(is_billable=True)
-                ).all()
-                used = sum(r.hours or 0.0 for r in rows)
+                Timesheet = get_model("Timesheet")
+                # Draw-down uses the shared billable seam: time that can't be billed must not
+                # consume the customer's prepaid balance either.
+                used = (
+                    await Timesheet.filter(
+                        Timesheet.billable_filter() & Q(ticket__contract__id__eq=record.id)
+                    ).sum("hours")
+                    or 0.0
+                )
             record.hours_used = used
-            record.hours_remaining = (record.hours_purchased or 0.0) - used
-
-
-class HelpdeskTimesheet(Model):
-    """A unit of time logged by an agent against a ticket — the source of truth for
-    billable support effort."""
-
-    _verbose_name = "Support Timesheet"
-    _order_by = ["date DESC", "id DESC"]
-    _track = True
-
-    ticket = ManyToOne(
-        "HelpdeskTicket",
-        related_name="timesheets",
-        required=True,
-        on_delete="CASCADE",
-        description="Ticket",
-    )
-    user = ManyToOne(
-        "User",
-        related_name="helpdesk_timesheets",
-        default=lambda self: get_current_user(self),
-        on_delete="SET NULL",
-        description="Agent",
-    )
-    date = Date(required=True, default=lambda self: date.today(), description="Date")
-    hours = Float(default=0.0, required=True, description="Hours")
-    description = Char(max_length=255, description="Description")
-    is_billable = Boolean(default=True, description="Billable")
-    invoice_line = ManyToOne(
-        "FinancialDocumentLine",
-        related_name="helpdesk_timesheets",
-        on_delete="SET NULL",
-        description="Invoice Line",
-        hint="Set once this time has been invoiced.",
-    )
-    invoiced = Boolean(default=False, calculate="compute_invoiced", store=True, description="Invoiced")
-
-    @Model.calculate("invoice_line")
-    async def compute_invoiced(self):
-        for record in self:
-            record.invoiced = bool(record.invoice_line_id)
-
-    @Model.validate("hours")
-    def validate_hours(self):
-        if self.hours is not None and self.hours < 0:
-            raise ValidationError("Logged hours cannot be negative.")
+            record.hours_remaining = record.hours_purchased - used
 
 
 class HelpdeskTicketBilling(Model):
@@ -109,73 +83,212 @@ class HelpdeskTicketBilling(Model):
         on_delete="SET NULL",
         description="Service Product",
         hint="The product invoiced for billable support time.",
+        filter="Q(sale_allowed=True)",
     )
-    rate_per_hour = Float(default=0.0, description="Rate / Hour")
+    # The company's currency, because that is what the invoice this rate produces is raised
+    # in (`action_create_invoice` builds it with `currency=company.currency`). Derived rather
+    # than stored per ticket: a support rate is not a per-ticket currency decision.
+    currency = ManyToOne(
+        "Currency",
+        related_name="helpdesk_tickets",
+        related_field="company__currency",
+        on_delete="SET NULL",
+        description="Currency",
+    )
+    # Monetary, not Float. It is a price — it becomes the unit price of an invoice line — and
+    # as a bare float it rendered as a naked number with no symbol and no currency rounding,
+    # so an agent typing 85 could not tell which 85 they were promising.
+    rate_per_hour = Monetary(
+        default=0.0,
+        description="Rate / Hour",
+        currency_field="currency",
+        # Zero is "not overridden" (see `_resolve_rate`), and nothing on the screen said so: a
+        # ticket reading $0.00 looked like free support.
+        hint="Leave at 0 to charge the support product's sales price.",
+    )
 
     billable_hours = Float(calculate="compute_billable_hours", store=True, description="Billable Hours")
+    # What Create Invoice would actually bill: time that counts commercially (the shared
+    # billable seam — with Timesheet Approval, approved time only) and is not on an invoice
+    # yet. The button used to be gated on Billable Hours, which counts every billable entry
+    # ever logged, so it stayed on a fully invoiced ticket and answered every click with
+    # "No billable, un-invoiced time".
+    hours_to_invoice = Float(
+        calculate="compute_hours_to_invoice",
+        store=False,
+        description="Hours to Invoice",
+        hint="Billable time on this ticket not invoiced yet — what Create Invoice bills.",
+    )
+
+    @Model.calculate()
+    async def compute_hours_to_invoice(self):
+        """One grouped query for the whole page."""
+        records = [record for record in self]
+        for record in records:
+            record.hours_to_invoice = 0.0
+        ids = [record.id for record in records if record.id]
+        if not ids:
+            return
+        Timesheet = get_model("Timesheet")
+        rows = await (
+            Timesheet.filter(
+                Timesheet.billable_filter() & Q(ticket__in=ids) & Q(invoice_line__isnull=True)
+            )
+            .order_by()
+            .annotate(hours=Sum("hours"))
+            .group_by("ticket__id")
+            .all()
+        )
+        by_ticket = {row["ticket__id"]: row.get("hours") or 0.0 for row in rows}
+        for record in records:
+            record.hours_to_invoice = by_ticket.get(record.id, 0.0)
 
     @Model.calculate("timesheets", "timesheets__hours", "timesheets__is_billable")
     async def compute_billable_hours(self):
         for record in self:
             total = 0.0
             if record.id:
-                await record.fetch_related("timesheets")
-                total = sum((t.hours or 0.0) for t in (record.timesheets or []) if t.is_billable)
+                total = sum(t.hours for t in (record.timesheets or []) if t.is_billable)
             record.billable_hours = total
 
-    async def action_create_invoice(self):
-        """Turn this ticket's billable, un-invoiced time into a customer invoice — one
-        line, quantity = billable hours, at the ticket's rate."""
-        if not self.rate_per_hour or self.rate_per_hour <= 0:
-            raise UserError("Set a Rate / Hour on the ticket before invoicing.")
-        if not self.service_product_id:
-            raise UserError("Set a Service Product on the ticket before invoicing.")
+    async def create(cls, records):
+        result = await super().create(records)
+        for ticket in result:
+            await ticket._link_support_contract()
+        return result
 
+    async def _link_support_contract(self):
+        """Attach the customer's live support contract, if they have exactly one.
+
+        A contract belongs to a CUSTOMER, and the ticket already knows who that is — asking an
+        agent to look it up and pick it on every ticket is asking them to retype something the
+        record can derive. Only when it is unambiguous: several live contracts is a real
+        choice, and guessing one would draw hours down against the wrong pack. `setdefault`
+        semantics — a contract named by the caller is an answer, never overwritten.
+        """
+        if self.contract_id or not self.contact_id:
+            return
+        contracts = await get_model("HelpdeskContract").filter(
+            contact=self.contact_id, active=True
+        ).all()
+        if len(contracts) == 1:
+            await self.update(contract=contracts[0].id)
+
+    async def _resolve_service_product(self):
+        """The product a support invoice is billed against: the ticket's own, else whatever
+        the company's Support Product setting answers with.
+
+        There is no "else the shipped product" leg here on purpose — the setting is a
+        resolver, so an unset one already answers with the shipped product. Repeating that
+        fallback at the consumption site is how the two drift apart.
+        """
+        if self.service_product_id:
+            await self.fetch_related("service_product")
+            return self.service_product
+
+        # get_config returns the ID for a ManyToOne, resolver included.
+        variant_id = await get_model("Configuration").get_config(
+            "helpdesk_service_product", company_id=self.company_id
+        )
+        if not variant_id:
+            return None
+        return await get_model("ProductVariant").filter(id=variant_id).first()
+
+    async def _resolve_rate(self, product):
+        """What an hour of support costs: the ticket's own rate, else the sales price of the
+        product it is billed against.
+
+        The product's price IS the rate — there is deliberately no separate rate setting to
+        disagree with it. A rate on the ticket is an OVERRIDE for the one job that was priced
+        differently; a ticket naming none is the normal case, not a misconfigured one.
+        """
+        if self.rate_per_hour and self.rate_per_hour > 0:
+            return self.rate_per_hour
+        if product is not None:
+            return await product.get_sale_price()
+        return 0.0
+
+    async def action_create_invoice(self):
+        """The Create Invoice button: bill the time, then open the invoice it made.
+
+        It used to return the invoice RECORD, which a button cannot do anything with — the
+        click drafted an invoice and left the agent on the ticket with no sign of it."""
+        invoice = await self._create_invoice()
+        return await get_action(model="FinancialDocument", record_id=invoice.id)
+
+    async def _create_invoice(self):
+        """Turn this ticket's billable, un-invoiced time into a customer invoice — one
+        line, quantity = billable hours, at the ticket's rate.
+
+        Nothing here has to be filled in first: the product and the rate RESOLVE (ticket ->
+        company setting -> the shipped support product and its price). It used to refuse the
+        button until an agent had set both on the ticket, which made the normal case — log
+        time, press the button — an error message about configuration.
+        """
         await self.fetch_related("company", "contact", "service_product")
         company = self.company
         if not company:
             raise UserError("This ticket has no company to invoice from.")
 
-        Timesheet = get_model("HelpdeskTimesheet")
+        product = await self._resolve_service_product()
+        if product is None:
+            raise UserError(
+                "There is no product to bill support against. Set one under Setup, or restore "
+                "the Support Services product."
+            )
+        rate = await self._resolve_rate(product)
+        if not rate or rate <= 0:
+            raise UserError(
+                "Support time has no price. Give the support product a sales price under "
+                "Setup, or a rate to this ticket."
+            )
+
+        Timesheet = get_model("Timesheet")
         rows = await Timesheet.filter(
-            Q(ticket__id__eq=self.id) & Q(is_billable=True) & Q(invoice_line__isnull=True)
+            Timesheet.billable_filter() & Q(ticket__id__eq=self.id) & Q(invoice_line__isnull=True)
         ).all()
-        billable = [t for t in rows if (t.hours or 0) > 0]
+        billable = [t for t in rows if (t.hours) > 0]
         if not billable:
             raise UserError("No billable, un-invoiced time on this ticket.")
 
         Journal = get_model("Journal")
-        journal = await Journal.filter(type="Sale", company=company).first()
+        journal = await Journal.resolve_default(company.id, "Sale")
         if not journal:
             raise UserError("No sales journal configured for this company.")
 
         await company.fetch_related("currency")
         FinancialDocument = get_model("FinancialDocument")
         FinancialDocumentLine = get_model("FinancialDocumentLine")
-        invoice = (await FinancialDocument.create(
-            type="Customer Invoice",
-            contact=self.contact,
-            company=company,
-            currency=company.currency,
-            journal=journal,
-            date=date.today(),
-            due_date=date.today(),
-            reference=self.name,
-        ))[0]
+        # The invoice is a system consequence of the (already-authorized) "Create
+        # Invoice" ticket action. FinancialDocument/Line create is invoicing_admin-only
+        # and a helpdesk agent isn't an invoicing admin, so mint the document as a
+        # system op rather than granting helpdesk users invoice-create.
+        with elevate():
+            invoice = (await FinancialDocument.create(
+                type="Customer Invoice",
+                contact=self.contact,
+                company=company,
+                currency=company.currency,
+                journal=journal,
+                date=date.today(),
+                # Terms and due date follow the customer (FinancialDocument
+                # compute_payment_terms / compute_due_date) — "due today" overrode both.
+                reference=self.name,
+            ))[0]
 
-        account = await self._helpdesk_income_account(company)
-        total_hours = sum(t.hours or 0.0 for t in billable)
-        inv_line = (await FinancialDocumentLine.create(
-            financial_document=invoice,
-            product=self.service_product,
-            description=f"Support — {self.name}",
-            quantity=total_hours,
-            unit_price=self.rate_per_hour,
-            account=account,
-            sequence=10,
-        ))[0]
-        for t in billable:
-            await t.update(invoice_line=inv_line.id)
+            account = await self._helpdesk_income_account(company)
+            total_hours = sum(t.hours for t in billable)
+            inv_line = (await FinancialDocumentLine.create(
+                financial_document=invoice,
+                product=product,
+                description=f"Support — {self.name}",
+                quantity=total_hours,
+                unit_price=rate,
+                account=account,
+                sequence=10,
+            ))[0]
+            for t in billable:
+                await t.update(invoice_line=inv_line.id)
 
         return invoice
 
@@ -187,8 +300,6 @@ class HelpdeskTicketBilling(Model):
         if variant and variant.product and variant.product.category and variant.product.category.income_account_id:
             return variant.product.category.income_account
 
+        # No category income account -> resolve the default_income role (mapping → chart).
         Account = get_model("Account")
-        account = await Account.filter(type="Income", companies__in=[company]).first()
-        if not account:
-            raise UserError("No income account configured. Set one up in the Invoicing module.")
-        return account
+        return await Account.resolve_role("default_income", company_id=company.id)

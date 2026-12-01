@@ -20,12 +20,8 @@
         widget: Text
     - type: field
       name: company
-      properties:
-        widget: DataCombo
     - type: field
       name: active
-      properties:
-        widget: Checkbox
 
 - data_type: UiView
   name: approval_rule_search_view
@@ -33,14 +29,6 @@
   type: Search
   model: ApprovalRule
   arch:
-  - description: Active
-    type: filter
-    identifier: approval_rule_active
-    filter: "(Q(active=True))"
-  - description: Inactive
-    type: filter
-    identifier: approval_rule_inactive
-    filter: "(Q(active=False))"
   - name: model
     description: Model
     identifier: approval_rule_group_model
@@ -56,37 +44,23 @@
   type: Form
   model: ApprovalRule
   arch:
-  - type: row
+  - type: propertiesPanel
     content:
-    - type: column
-      span: 8
-      content:
-      - type: field
-        name: name
-        properties:
-          widget: TextInput
-          size: lg
-          placeholder: Rule Name
-  - type: row
-    content:
-    - type: column
-      span: 6
-      content:
-      - type: field
-        name: model
-        properties:
-          widget: DataCombo
-          filter: "Q(is_through_table=False)"
-    - type: column
-      span: 6
-      content:
-      - type: field
-        name: company
-        properties:
-          widget: DataCombo
-          hint: Leave empty to apply to all companies
+    - type: field
+      name: name
+      properties:
+        size: lg
+        placeholder: Rule Name
+        nolabel: true
+    - type: field
+      name: model
+    - type: field
+      name: company
+      properties:
+        hint: Leave empty to apply to all companies
   - type: fieldset
     title: Trigger Condition
+    anchor: trigger_condition
     content:
     - type: field
       name: trigger_condition
@@ -94,8 +68,20 @@
         widget: FilterBuilder
         modelField: model
         nolabel: true
+    - type: row
+      content:
+      - type: column
+        span: 6
+        content:
+        - type: field
+          name: reapproval_fields
+          properties:
+            widget: ModelFieldSelect
+            modelField: model
+            multiple: true
   - type: fieldset
     title: Blocking Settings
+    anchor: blocking_settings
     content:
     - type: row
       content:
@@ -115,32 +101,29 @@
         content:
         - type: field
           name: block_edit
-          properties:
-            widget: Switch
       - type: column
         span: 4
         content:
         - type: field
           name: allow_requestor_edit
           properties:
-            widget: Switch
             visible: "Q(block_edit=True)"
       - type: column
         span: 4
         content:
         - type: field
           name: allow_requestor_cancel
-          properties:
-            widget: Switch
   - type: tabs
     content:
     - type: tab
       title: Approval Levels
+      anchor: approval_levels
+      properties:
+        icon: ListOrdered
       content:
       - type: field
         name: levels
         properties:
-          widget: List
           editable: drawer
 
 - data_type: UiView
@@ -159,11 +142,11 @@
     - type: field
       name: approver_groups
       properties:
-        widget: Text
+        widget: MultiCombo
     - type: field
       name: approver_users
       properties:
-        widget: Text
+        widget: MultiCombo
     - type: field
       name: min_approvals
       properties:
@@ -178,16 +161,16 @@
   - type: row
     content:
     - type: column
-      span: 8
+      span: 6
       content:
       - type: field
         name: name
         properties:
-          widget: TextInput
           size: lg
           placeholder: "Level Name (e.g., Manager Approval)"
   - type: fieldset
     title: Approvers
+    anchor: approvers
     content:
     - type: row
       content:
@@ -196,27 +179,32 @@
         content:
         - type: field
           name: approver_groups
-          properties:
-            widget: MultiCombo
       - type: column
         span: 6
         content:
         - type: field
           name: approver_users
-          properties:
-            widget: MultiCombo
     - type: row
       content:
       - type: column
         span: 6
         content:
+        # Hidden: it only carries the rule's model into this form so the Approver Field
+        # picker knows which model's fields to offer.
+        - type: field
+          name: model
+          properties:
+            visible: false
         - type: field
           name: approver_field
           properties:
-            widget: TextInput
-            placeholder: "e.g., manager or sales_rep.user"
+            widget: ModelFieldSelect
+            modelField: model
+            fieldTypes: ["ManyToOne", "OneToOne"]
+            relatedModels: ["User", "Contact"]
   - type: fieldset
     title: Completion Requirements
+    anchor: completion_requirements
     content:
     - type: row
       content:
@@ -225,12 +213,8 @@
         content:
         - type: field
           name: min_approvals
-          properties:
-            widget: NumberInput
       - type: column
         span: 6
         content:
         - type: field
           name: require_all
-          properties:
-            widget: Switch

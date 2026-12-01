@@ -1,0 +1,57 @@
+# The activity log is an audit surface, so it is read by administrators and written by
+# nobody. `McpActivity.record` writes it elevated — an entry has to be made even when the
+# account that triggered it holds nothing but read on one model, and granting a create right
+# for that would mean the narrowest keys were the least logged.
+#
+# Delete is granted so an administrator can clear the log by hand; the nightly prune runs
+# elevated and does not depend on it.
+- data_type: ModelAccess
+  name: Assistant Activity (Admin)
+  identifier: mcp_activity_admin_access
+  model: McpActivity
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: true
+  group: core_admin
+
+# OAuth clients are a credential register: an administrator creates them and hands the id and
+# secret to whoever is connecting. No create grant — a client is minted by the wizard, which
+# is the only path that can produce a working secret (the stored form is a hash).
+- data_type: ModelAccess
+  name: MCP Clients (Admin)
+  identifier: mcp_client_admin_access
+  model: McpClient
+  read_perm: true
+  write_perm: true
+  create_perm: false
+  delete_perm: true
+  group: core_admin
+
+# Tokens belong to the people who authorised them. An administrator can see and revoke them;
+# nobody edits one, because every field on it is issued rather than chosen.
+- data_type: ModelAccess
+  name: MCP Access Tokens (Admin)
+  identifier: mcp_access_token_admin_access
+  model: McpAccessToken
+  read_perm: true
+  write_perm: true
+  create_perm: false
+  delete_perm: true
+  group: core_admin
+
+# Authorization codes live for minutes and are written elevated by the flow itself, so nothing
+# here NEEDS a grant to function. It gets one anyway: a model no one can read is indistinguishable
+# from a model someone forgot, which is what the security gate refuses — and when an authorization
+# fails halfway, "is there a live code for this client?" is the question an administrator asks.
+# Read and delete only; every field on a code is issued rather than chosen, and the code itself is
+# write_only, so there is nothing to see that would help anyone impersonate the flow.
+- data_type: ModelAccess
+  name: MCP Authorization Codes (Admin)
+  identifier: mcp_auth_code_admin_access
+  model: McpAuthCode
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: true
+  group: core_admin

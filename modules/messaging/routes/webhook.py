@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """
 Messaging Webhook Controller
 
@@ -27,7 +28,8 @@ class MessagingWebhookController(Controller):
     @route("/messaging/webhook/{integration_id}", methods=["POST"], auth="none")
     async def handle_webhook(self, request: Request, integration_id: int):
         """Universal messaging webhook. Public (auth='none') — called by the provider;
-        security is the per-integration signature verification."""
+        security is the per-integration signature verification, and an integration that
+        cannot verify is refused (401) rather than trusted."""
         Integration = get_model("Integration")
         integration = await Integration.filter(id=integration_id).first()
         if not integration:
@@ -43,15 +45,25 @@ class MessagingWebhookController(Controller):
             or ""
         )
 
+        # Fail CLOSED. A callback we cannot authenticate is refused, never processed: this
+        # endpoint is public, and what it does on acceptance is file an inbound message
+        # authored as whichever contact owns the `From` number, or move an outbound message's
+        # delivery status. It used to log and carry on when the provider could not verify (a
+        # Twilio integration without its Webhook Base URL raises NotImplementedError), so
+        # anyone who knew an integration id could forge both.
         try:
             valid = await integration.verify_message_webhook_signature(
                 body, signature, headers=dict(request.headers)
             )
-            if not valid:
-                logger.warning("Invalid messaging webhook signature for integration %s", integration_id)
-                return JSONResponse({"error": "Invalid signature"}, status_code=401)
         except NotImplementedError:
-            logger.warning("Messaging integration %s has no webhook verification", integration_id)
+            logger.warning(
+                "Messaging webhook for integration %s refused: it cannot verify callbacks "
+                "(for Twilio, set the Webhook Base URL on the integration)", integration_id,
+            )
+            return JSONResponse({"error": "Webhook verification is not configured"}, status_code=401)
+        if not valid:
+            logger.warning("Invalid messaging webhook signature for integration %s", integration_id)
+            return JSONResponse({"error": "Invalid signature"}, status_code=401)
 
         # Parse payload — JSON, or form-encoded (Twilio posts application/x-www-form-urlencoded).
         try:

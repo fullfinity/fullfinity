@@ -1,133 +1,56 @@
-{#- Crisp Theme: Gallery - Stripe-Inspired Minimal Design -#}
-{%- set tv = theme_variables or {} -%}
-{%- set primary = tv.primary or '#0a2540' -%}
-{%- set secondary = tv.secondary or '#635bff' -%}
-{%- set accent = tv.accent or '#00d4ff' -%}
-{%- set heading_color = settings.heading_color or tv.heading_color or primary -%}
-{%- set text_color = settings.subheading_color or tv.text_color or '#425466' -%}
-{%- set border_color = tv.border or '#e6e6e6' -%}
+{#- Crisp Theme: Gallery — captions under the plate, not burned into it.
 
-{%- set columns = settings.columns or 3 -%}
-{%- set aspect_ratio = settings.aspect_ratio or '1/1' -%}
-{%- set gap = settings.gap or '3' -%}
-{%- set gallery_id = 'gallery-' ~ (range(10000, 99999) | random) -%}
+    Base lays a dark gradient over the bottom of every photograph and sets the caption in white
+    on top. That damages the image to hold text and depends on the photo being dark enough. The
+    caption sits below the plate here, so the picture is never covered and the type is read at
+    full contrast whatever the image.
 
-<section class="section-gallery py-5 py-lg-6" style="background: linear-gradient(180deg, #fafafa 0%, #ffffff 100%);">
-    <div class="container py-4">
-        {# Section header #}
-        {% if settings.heading or settings.subheading %}
-        <div class="text-center mb-5" data-animate>
-            {% if settings.heading %}
-            <h2 class="display-5 fw-bold mb-3" style="letter-spacing: -0.02em; color: {{ heading_color }};">
-                {{ settings.heading }}
-            </h2>
-            {% endif %}
-            {% if settings.subheading %}
-            <p class="lead mx-auto mb-0" style="max-width: 580px; color: {{ text_color }}; line-height: 1.7;">
-                {{ settings.subheading }}
-            </p>
-            {% endif %}
-        </div>
-        {% endif %}
-
-        {# Gallery grid #}
-        <div id="{{ gallery_id }}" class="row g-{{ gap }}" data-animate>
-            {% for image in settings.images or [] %}
-            <div class="col-md-{{ 12 // (columns | int) }} col-6">
-                <div class="gallery-item position-relative overflow-hidden" style="border-radius: 12px; border: 1px solid {{ border_color }}; aspect-ratio: {{ aspect_ratio }}; cursor: {% if settings.enable_lightbox %}pointer{% else %}default{% endif %};">
-                    <img src="{{ image.image }}"
-                         alt="{{ image.alt or image.caption or 'Gallery image' }}"
-                         class="w-100 h-100"
-                         style="object-fit: cover; transition: transform 0.5s ease;"
-                         {% if settings.enable_lightbox %}data-lightbox="{{ gallery_id }}" data-caption="{{ image.caption }}"{% endif %}>
-
-                    {# Caption overlay #}
-                    {% if settings.show_captions and image.caption %}
-                    <div class="gallery-caption position-absolute bottom-0 start-0 end-0 p-3" style="background: linear-gradient(transparent, color-mix(in srgb, {{ primary }} 80%, transparent)); transform: translateY(100%); transition: transform 0.3s ease;">
-                        <p class="mb-0 small fw-medium" style="color: white;">{{ image.caption }}</p>
-                    </div>
-                    {% endif %}
-
-                    {# Hover effect #}
-                    {% if settings.enable_lightbox %}
-                    <div class="gallery-overlay position-absolute inset-0 d-flex align-items-center justify-content-center" style="background: color-mix(in srgb, {{ primary }} 40%, transparent); opacity: 0; transition: opacity 0.3s ease;">
-                        <div style="width: 44px; height: 44px; background: rgba(255, 255, 255, 0.15); border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 10px; display: flex; align-items: center; justify-content: center; backdrop-filter: blur(10px);">
-                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="white" viewBox="0 0 16 16">
-                                <path d="M6.002 5.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0"/>
-                                <path d="M2.002 1a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V3a2 2 0 0 0-2-2zm12 1a1 1 0 0 1 1 1v6.5l-3.777-1.947a.5.5 0 0 0-.577.093l-3.71 3.71-2.66-1.772a.5.5 0 0 0-.63.062L1.002 12V3a1 1 0 0 1 1-1z"/>
-                            </svg>
-                        </div>
-                    </div>
-                    {% endif %}
-                </div>
-            </div>
-            {% endfor %}
-        </div>
+    columns_tablet and columns_mobile are honoured — this pack had dropped both from its schema,
+    so a gallery was stuck at one breakpoint ladder regardless of what the editor offered.
+    The lightbox contract is preserved exactly (.gallery-lightbox, data-image, data-caption,
+    #galleryModal-<section_id>, .gallery-modal-image, .gallery-modal-caption): the script
+    driving it is not this theme's.
+    Vocabulary is the base module's: heading, subheading, columns, columns_tablet,
+    columns_mobile, aspect_ratio, gap, enable_lightbox, show_captions, images. -#}
+<section class="section-gallery py-5" style="background: var(--theme-background);">
+  <div class="container py-4">
+    {% if settings.heading or settings.subheading %}
+    <div class="mb-5" style="max-width: 42rem;" data-animate>
+      {% if settings.heading %}<h2 class="crisp-aside-title">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="crisp-aside-text mb-0">{{ t(settings.subheading) }}</p>{% endif %}
     </div>
+    {% endif %}
+
+    <div class="row g-{{ settings.gap or '3' }}">
+      {% for image in settings.images or [] %}
+      <div class="col-{{ (settings.columns_mobile | int) or 6 }} col-md-{{ 12 // ((settings.columns_tablet | int) or 3) }} col-lg-{{ 12 // ((settings.columns | int) or 3) }}">
+        <figure class="crisp-plate" data-animate data-animate-delay="{{ (loop.index0 % 4) * 50 }}">
+          <a href="{{ image.image }}"
+             class="crisp-plate-frame gallery-item{% if settings.enable_lightbox %} gallery-lightbox{% endif %}"
+             {% if settings.enable_lightbox %}data-bs-toggle="modal" data-bs-target="#galleryModal-{{ section_id }}" data-image="{{ image.image }}" data-caption="{{ t(image.caption) }}"{% endif %}
+             style="aspect-ratio: {{ settings.aspect_ratio or '1/1' }};">
+            <img src="{{ image.image }}" alt="{{ t(image.alt or image.caption or 'Gallery image') }}" class="crisp-plate-image">
+          </a>
+          {% if image.caption and settings.show_captions %}
+          <figcaption class="crisp-plate-caption">{{ t(image.caption) }}</figcaption>
+          {% endif %}
+        </figure>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  {% if settings.enable_lightbox %}
+  <div class="modal fade" id="galleryModal-{{ section_id }}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-xl">
+      <div class="modal-content bg-transparent border-0">
+        <div class="modal-body p-0 text-center">
+          <button type="button" class="btn-close btn-close-white position-absolute top-0 end-0 m-3" data-bs-dismiss="modal" aria-label="Close"></button>
+          <img src="" alt="" class="img-fluid gallery-modal-image">
+          <p class="text-white mt-3 gallery-modal-caption"></p>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endif %}
 </section>
-
-<style>
-#{{ gallery_id }} .gallery-item:hover img {
-    transform: scale(1.05);
-}
-#{{ gallery_id }} .gallery-item:hover .gallery-caption {
-    transform: translateY(0);
-}
-#{{ gallery_id }} .gallery-item:hover .gallery-overlay {
-    opacity: 1;
-}
-</style>
-
-{# Simple lightbox #}
-{% if settings.enable_lightbox %}
-<div id="{{ gallery_id }}-lightbox" class="gallery-lightbox position-fixed d-none" style="inset: 0; background: color-mix(in srgb, {{ primary }} 95%, transparent); z-index: 9999; backdrop-filter: blur(10px);">
-    <button class="lightbox-close position-absolute" style="top: 1.5rem; right: 1.5rem; width: 44px; height: 44px; background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 10px; color: white; cursor: pointer; z-index: 10;">
-        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="currentColor" viewBox="0 0 16 16">
-            <path d="M2.146 2.854a.5.5 0 1 1 .708-.708L8 7.293l5.146-5.147a.5.5 0 0 1 .708.708L8.707 8l5.147 5.146a.5.5 0 0 1-.708.708L8 8.707l-5.146 5.147a.5.5 0 0 1-.708-.708L7.293 8z"/>
-        </svg>
-    </button>
-    <div class="lightbox-content d-flex align-items-center justify-content-center h-100 p-4">
-        <img src="" alt="" style="max-width: 90%; max-height: 85vh; border-radius: 8px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);">
-    </div>
-    <p class="lightbox-caption text-center position-absolute" style="bottom: 1.5rem; left: 0; right: 0; color: rgba(255, 255, 255, 0.85); font-size: 0.9375rem;"></p>
-</div>
-
-<script>
-(function() {
-    const gallery = document.getElementById('{{ gallery_id }}');
-    const lightbox = document.getElementById('{{ gallery_id }}-lightbox');
-    const lightboxImg = lightbox.querySelector('.lightbox-content img');
-    const lightboxCaption = lightbox.querySelector('.lightbox-caption');
-    const closeBtn = lightbox.querySelector('.lightbox-close');
-
-    gallery.querySelectorAll('[data-lightbox]').forEach(img => {
-        img.addEventListener('click', () => {
-            lightboxImg.src = img.src;
-            lightboxImg.alt = img.alt;
-            lightboxCaption.textContent = img.dataset.caption || '';
-            lightbox.classList.remove('d-none');
-            document.body.style.overflow = 'hidden';
-        });
-    });
-
-    closeBtn.addEventListener('click', () => {
-        lightbox.classList.add('d-none');
-        document.body.style.overflow = '';
-    });
-
-    lightbox.addEventListener('click', (e) => {
-        if (e.target === lightbox || e.target.closest('.lightbox-content') === lightbox.querySelector('.lightbox-content') && e.target !== lightboxImg) {
-            lightbox.classList.add('d-none');
-            document.body.style.overflow = '';
-        }
-    });
-
-    document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && !lightbox.classList.contains('d-none')) {
-            lightbox.classList.add('d-none');
-            document.body.style.overflow = '';
-        }
-    });
-})();
-</script>
-{% endif %}

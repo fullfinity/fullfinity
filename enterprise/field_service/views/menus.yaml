@@ -1,0 +1,64 @@
+# Field Service — root app menu + leaves. Config models are reached from the Setup
+# tab (Configuration form), never their own menus.
+- depends:
+  - ../security/security.yaml
+  data_type: UiMenu
+  name: Field Service
+  identifier: field_service_root_menu
+  icon: MapPin
+  menu_color: '#0E7C86'
+  sequence: 47
+  category: Commercial
+- data_type: UiMenu
+  name: Overview
+  identifier: field_service_overview_menu
+  action: field_service_overview_action
+  sequence: 1
+  parent: field_service_root_menu
+- data_type: UiMenu
+  name: Field Service Orders
+  identifier: field_service_orders_menu
+  action: field_service_order_action
+  sequence: 5
+  parent: field_service_root_menu
+- data_type: UiMenu
+  name: Reports
+  identifier: field_service_reports_menu
+  sequence: 50
+  parent: field_service_root_menu
+- data_type: UiMenu
+  name: Job Analysis
+  identifier: field_service_reports_analysis_menu
+  action: field_service_order_report_action
+  sequence: 10
+  parent: field_service_reports_menu
+- data_type: UiMenu
+  name: Setup
+  identifier: field_service_config_menu
+  sequence: 100
+  parent: field_service_root_menu
+  action: configuration_field_service_setup_action
+  groups: [[set, [field_service_manager_group]]]
+
+# On-Site — a first-class TOP-LEVEL app tile (like Barcode Picking) that launches
+# straight into the offline on-site worksheet. Field agents live here; they never dig
+# through the back-office Field Service app to reach their jobs.
+- depends:
+  - ../security/security.yaml
+  data_type: UiMenu
+  name: On-Site
+  identifier: field_service_onsite_app_menu
+  action: field_service_onsite_action
+  icon: HardHat
+  menu_color: '#0E7C86'
+  sequence: 48
+  category: Operations
+  parent: null
+  # Both the lowest tier (Field User, the locked-down kiosk operator) and the back-office User
+  # above it reach the tile. A pure Field User has ONLY field_service_onsite_group, so it must be
+  # listed explicitly — the User group is a superset but a pure operator doesn't hold it.
+  groups:
+  - - link
+    - field_service_onsite_group
+  - - link
+    - field_service_user_group

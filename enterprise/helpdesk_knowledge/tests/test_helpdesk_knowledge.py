@@ -1,3 +1,5 @@
+# Copyright (C) 2026 Fullfinity Inc. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 """Knowledge base — slug generation, published-only search/suggest, helpful counters."""
 
 import uuid
@@ -48,3 +50,72 @@ class TestKbArticles(KnowledgeBase):
         await a.register_view()
         a = await get_model("KbArticle").filter(id=a.id).first()
         self.assertEqual(a.view_count, 1)
+
+
+class TestSearchIndex(KnowledgeBase):
+    """The index the in-app Help panel searches: published articles only, each with the
+    category the panel ranks by and a URL that opens it."""
+
+    async def test_lists_published_articles_with_their_category(self):
+        from fullfinity.enterprise.helpdesk_knowledge.routes.knowledge import KnowledgeController
+
+        tag = uuid.uuid4().hex[:6]
+        category = (await get_model("KbCategory").create(name=f"Widgets {tag}"))[0]
+        shown = await self._article(f"Shown {tag}", category=category.id, company=None)
+        hidden = await self._article(f"Draft {tag}", published=False, company=None)
+
+        index = await KnowledgeController().search_index(_VoteRequest("192.0.2.1"))
+        by_title = {row["title"]: row for row in index}
+
+        self.assertNotIn(hidden.title, by_title)
+        row = by_title[shown.title]
+        self.assertEqual(row["category"], category.name)
+        self.assertEqual(row["app"], f"widgets-{tag}")
+        self.assertEqual(row["url"], f"/help/article/{shown.slug}")
+
+
+class _VoteRequest:
+    def __init__(self, host):
+        self.client = type("_Client", (), {"host": host})()
+        self.headers = {}
+
+
+class TestHelpfulVoteCannotBeStuffed(KnowledgeBase):
+    """The public "was this helpful?" vote: a proof of work per vote, one count per client.
+
+    It is anonymous, so without either a script could push any article's counters wherever
+    it liked — the numbers an author reads to decide what to rewrite.
+    """
+
+    async def _vote(self, article, host, helpful=True, altcha_ok=True):
+        from unittest.mock import patch
+
+        from fastapi.exceptions import HTTPException
+
+        from fullfinity.enterprise.helpdesk_knowledge.routes import knowledge as kb_routes
+        from fullfinity.enterprise.helpdesk_knowledge.routes.knowledge import KnowledgeController
+
+        with patch.object(kb_routes, "verify_solution", lambda payload: altcha_ok, create=True):
+            try:
+                await KnowledgeController().helpful(
+                    _VoteRequest(host), article.id, {"helpful": helpful, "altcha": "proof"}
+                )
+            except HTTPException:
+                pass
+
+    async def _counts(self, article):
+        fresh = await get_model("KbArticle").filter(id=article.id).first()
+        return fresh.helpful_yes, fresh.helpful_no
+
+    async def test_a_vote_without_the_proof_is_not_counted(self):
+        article = await self._article(f"Proof {uuid.uuid4().hex[:6]}")
+        await self._vote(article, "203.0.113.7", altcha_ok=False)
+        self.assertEqual(await self._counts(article), (0, 0), "counted a vote with no human check")
+
+    async def test_one_client_counts_once_per_article(self):
+        article = await self._article(f"Stuffed {uuid.uuid4().hex[:6]}")
+        host = f"198.51.100.{uuid.uuid4().int % 250}"
+        for _ in range(5):
+            await self._vote(article, host)
+        await self._vote(article, "192.0.2.44", helpful=False)
+        self.assertEqual(await self._counts(article), (1, 1), "one client's votes were counted repeatedly")

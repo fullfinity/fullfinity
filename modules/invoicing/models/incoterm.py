@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 
 
@@ -14,6 +15,7 @@ class Incoterm(Model):
         max_length=255,
         description="Name",
         required=True,
+        translate=True,
     )
     code = Char(
         max_length=10,

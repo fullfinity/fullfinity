@@ -1,0 +1,47 @@
+# Getting Started onboarding for Events — empty calendar to a live event: create the
+# event, build its agenda, publish to open registration, then check attendees in.
+- data_type: OnboardingStep
+  identifier: onboarding_events_first_event
+  apply_once: true
+  title: Create your first event
+  description: Set the date, venue and seat capacity so people have something to register for.
+  icon: CalendarPlus
+  app: events_root_menu
+  action: events_action
+  sequence: 10
+  check_model: Event
+
+- data_type: OnboardingStep
+  identifier: onboarding_events_first_track
+  apply_once: true
+  title: Build the agenda
+  description: Add a talk or session so attendees know what's on and when.
+  icon: ListTree
+  app: events_root_menu
+  action: event_track_action
+  sequence: 20
+  check_model: EventTrack
+
+- data_type: OnboardingStep
+  identifier: onboarding_events_publish
+  apply_once: true
+  title: Publish to open registration
+  description: Publishing puts the event live so people can start booking seats.
+  icon: Megaphone
+  app: events_root_menu
+  action: events_action
+  sequence: 30
+  check_model: Event
+  check_filter: Q(state__in=["Published", "Ongoing", "Done"])
+
+- data_type: OnboardingStep
+  identifier: onboarding_events_check_in
+  apply_once: true
+  title: Check an attendee in
+  description: Mark a registration as arrived to run the door on event day.
+  icon: UserCheck
+  app: events_root_menu
+  action: event_checkin_action
+  sequence: 40
+  check_model: Registration
+  check_filter: Q(checked_in=True)

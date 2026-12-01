@@ -44,79 +44,99 @@
   type: Form
   model: StockLedger
   arch:
-  - type: row
+  # A ledger row is read-only: what it *is* (product, when, why, where) goes in the
+  # rail, leaving the canvas for the numbers and the documents behind them. The entry's
+  # reference already names the record in the header, so there is no title row.
+  - type: propertiesPanel
     content:
-    - type: column
-      span: 8
+    - type: field
+      name: product
       properties:
-        style:
-          maxWidth: 600px
-      content:
-      - type: field
-        name: product
-        properties:
-          widget: DataCombo
-          size: lg
-          nolabel: true
-          readonly: true
-          fw: 600
-  - type: row
-    content:
+        readonly: true
     - type: column
-      span: 6
-      title: Transaction Details
+      anchor: transaction_details
       content:
       - type: field
         name: transaction_date
         properties:
-          widget: DateTimePicker
-          readonly: true
-      - type: field
-        name: reference
-        properties:
-          widget: TextInput
           readonly: true
       - type: field
         name: lot
         properties:
-          widget: DataCombo
           readonly: true
           visible_setting: Q(inventory_use_lots=True)
     - type: column
-      span: 6
-      title: Transaction Type
+      anchor: transaction_type
       content:
       - type: field
         name: transaction_type
         properties:
-          widget: SelectCombo
           readonly: true
       - type: field
         name: user
         properties:
-          widget: DataCombo
           readonly: true
-  - type: row
-    content:
     - type: column
-      span: 6
       title: Location
+      anchor: location
       content:
       - type: field
         name: location
         properties:
-          widget: DataCombo
           readonly: true
           visible_setting: Q(inventory_use_multi_locations=True)
       - type: field
         name: warehouse
         properties:
-          widget: DataCombo
           readonly: true
           visible_setting: Q(inventory_use_multi_warehouses=True)
+    - type: field
+      name: currency
+      properties:
+        visible: false
+  - type: row
+    content:
+    - type: column
+      span: 12
+      title: Quantities
+      anchor: quantities
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 3
+          content:
+          - type: field
+            name: quantity_in
+            properties:
+              readonly: true
+        - type: column
+          span: 3
+          content:
+          - type: field
+            name: quantity_out
+            properties:
+              readonly: true
+        - type: column
+          span: 3
+          content:
+          - type: field
+            name: quantity_change
+            properties:
+              readonly: true
+        - type: column
+          span: 3
+          content:
+          - type: field
+            name: running_balance
+            properties:
+              readonly: true
+  - type: row
+    content:
     - type: column
       span: 6
       title: Cost
+      anchor: cost
       content:
       - type: field
         name: unit_cost
@@ -128,53 +148,13 @@
         properties:
           widget: NumberInput
           readonly: true
-  - type: row
-    content:
-    - type: column
-      span: 12
-      title: Quantities
-      content:
-      - type: row
-        properties:
-          gutter: 16
-        content:
-        - type: column
-          span: 3
-          content:
-          - type: field
-            name: quantity_in
-            properties:
-              widget: NumberInput
-              readonly: true
-        - type: column
-          span: 3
-          content:
-          - type: field
-            name: quantity_out
-            properties:
-              widget: NumberInput
-              readonly: true
-        - type: column
-          span: 3
-          content:
-          - type: field
-            name: quantity_change
-            properties:
-              widget: NumberInput
-              readonly: true
-        - type: column
-          span: 3
-          content:
-          - type: field
-            name: running_balance
-            properties:
-              widget: NumberInput
-              readonly: true
   - type: tabs
     content:
     - type: tab
       title: Related Documents
       anchor: related
+      properties:
+        icon: Files
       content:
       - type: row
         content:
@@ -184,12 +164,10 @@
           - type: field
             name: transfer_move
             properties:
-              widget: DataCombo
               readonly: true
           - type: field
             name: inventory_count
             properties:
-              widget: DataCombo
               readonly: true
         - type: column
           span: 6
@@ -197,21 +175,20 @@
           - type: field
             name: transfer
             properties:
-              widget: DataCombo
               readonly: true
           - type: field
             name: scrap_order
             properties:
-              widget: DataCombo
               readonly: true
     - type: tab
       title: Notes
       anchor: notes
+      properties:
+        icon: StickyNote
       content:
       - type: field
         name: note
         properties:
-          widget: TextArea
           nolabel: true
           readonly: true
 - data_type: UiView
@@ -268,9 +245,11 @@
     identifier: group_location
     name: location
     description: Location
-    visible_setting: Q(inventory_use_multi_locations=True)
+    properties:
+      visible_setting: Q(inventory_use_multi_locations=True)
   - type: group
     identifier: group_warehouse
     name: warehouse
     description: Warehouse
-    visible_setting: Q(inventory_use_multi_warehouses=True)
+    properties:
+      visible_setting: Q(inventory_use_multi_warehouses=True)

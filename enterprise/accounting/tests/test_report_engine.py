@@ -1,3 +1,5 @@
+# Copyright (C) 2026 Fullfinity Inc. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 """
 Tests for the report engine — computing a FinancialReport definition into the
 server-driven report tree (group/accounts/formula engines, signs, drill-down,
@@ -30,7 +32,7 @@ class TestReportEngine(TestCase):
         cls.cogs = await Account.create(name="COGS", code=f"5000-{sfx}", type="Cost of Revenue")
         cls.bank = await Account.create(name="Bank", code=f"1000-{sfx}", type="Bank and Cash")
 
-        seq = await Sequence.create(identifier=f"eng_misc_{sfx}", prefix="ENG/", size=4, next_number=1)
+        seq = await Sequence.create(identifier=f"eng_misc_{sfx}", prefix="ENG-", size=4, next_number=1)
         cls.journal = await Journal.create(
             name=f"Misc {sfx}",
             type="Miscellaneous",

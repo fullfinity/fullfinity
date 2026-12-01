@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """
 Tests for Website module.
 
@@ -356,13 +357,13 @@ class TestPreviewDraft(TestCase):
     """Test preview draft storage and retrieval via cache (requires Valkey/Redis)."""
 
     async def _cache_available(self):
-        """Check if cache backend is available in the test environment."""
+        """Check if the Valkey backend is available in the test environment."""
         try:
-            from fullfinity.engine.cache import CacheManager
+            from fullfinity.engine.context import env_ctx
 
-            cache = CacheManager()
-            client = cache._get_client()
-            return client is not None
+            store = env_ctx.get().valstore("website")
+            await store.set("preview_draft:_probe", True, ttl=5)
+            return await store.get("preview_draft:_probe") is True
         except Exception:
             return False
 
@@ -442,6 +443,7 @@ class TestSitemapAndRobots(TestCase):
 
     async def test_sitemap_lists_only_published_indexable_pages(self):
         from fullfinity.modules.website.routes.web_website import WebControllerWebsite
+        from fullfinity.modules.core.routes.web import WebController
 
         WebPage = get_model("WebPage")
         website = await self._make_site()
@@ -449,8 +451,17 @@ class TestSitemapAndRobots(TestCase):
         await WebPage.create(slug="about-us", name="About", published=True, website=website)
         await WebPage.create(slug="secret-draft", name="Draft", published=False, website=website)
         await WebPage.create(slug="hidden", name="Hidden", published=True, seo_noindex=True, website=website)
+        # A template page's sentinel slug is not an address: its app lists the real route.
+        await WebPage.create(slug="__blog__", name="Blog Page", published=True, page_type="blog", website=website)
 
-        controller = WebControllerWebsite(request=None)
+        # sitemap_xml (on the website controller) calls the content-sitemap seam
+        # collect_content_sitemap_urls (on the core `web` controller). At runtime the two
+        # live on ONE class because the engine composes every __inherit__="web" controller
+        # into a single `web` controller; the test harness doesn't run that composition, so
+        # build the same composed class the engine would (website over core). See
+        # engine/controller.py compose_controllers_for_db.
+        composed_web = type("web", (WebControllerWebsite, WebController), {"_name": "web"})
+        controller = composed_web(request=None)
         resp = await controller.sitemap_xml(_FakeRequest(host="sitemap.test"))
         body = resp.body.decode() if isinstance(resp.body, (bytes, bytearray)) else resp.body
 
@@ -458,6 +469,7 @@ class TestSitemapAndRobots(TestCase):
         self.assertIn("https://sitemap.test/about-us", body)  # published + indexable
         self.assertNotIn("secret-draft", body)  # unpublished excluded
         self.assertNotIn("hidden", body)  # noindex excluded
+        self.assertNotIn("__blog__", body)  # template page's sentinel slug excluded
 
     async def test_robots_points_to_sitemap(self):
         from fullfinity.modules.website.routes.web_website import WebControllerWebsite
@@ -470,6 +482,31 @@ class TestSitemapAndRobots(TestCase):
         self.assertIn("User-agent: *", body)
         self.assertIn("Disallow: /app", body)
         self.assertIn("Sitemap: https://sitemap.test/sitemap.xml", body)
+
+    def test_base_url_is_https_behind_a_tls_proxy(self):
+        """The app is reached over http behind the proxy; the public URL is still https.
+
+        fullfinity.com shipped a sitemap, robots.txt and og:url full of http:// URLs, every
+        one a redirect, because the base URL read the scheme the proxy used to reach the app.
+        """
+        from fullfinity.engine.middleware import request_ctx, set_request_ctx
+        from fullfinity.modules.website.routes.web_website import WebControllerWebsite
+
+        class _PlainHttpURL:
+            scheme = "http"
+
+        request = _FakeRequest(host="behind-proxy.test")
+        request.url = _PlainHttpURL()
+        controller = WebControllerWebsite(request=None)
+
+        token = request_ctx.set({**request_ctx.get(), "is_https": True})
+        try:
+            self.assertEqual(controller._site_base_url(request), "https://behind-proxy.test")
+            # Genuinely plain http (local development) stays http.
+            set_request_ctx("is_https", False)
+            self.assertEqual(controller._site_base_url(request), "http://behind-proxy.test")
+        finally:
+            request_ctx.reset(token)
 
 
 class TestWebsiteRedirects(TestCase):
@@ -505,3 +542,29 @@ class TestWebsiteRedirects(TestCase):
         await WebsiteRedirect.create(source_path="/gone", destination="/here", active=False)
         resp = await self._controller()._check_redirect(_FakeRequest(), "gone")
         self.assertIsNone(resp)
+
+
+class TestContactLeadHook(TestCase):
+    """Base Website contact-lead hooks are no-ops without the website_crm bridge."""
+
+    async def _skip_if_bridge_installed(self):
+        # In a multi-module DB (e.g. the full-suite run) the website_crm bridge is
+        # installed and overrides these hooks so they map/create real CrmLeads. The
+        # base no-op behaviour asserted here only holds when the bridge is absent —
+        # skip when it's present rather than assert the (correct) bridge behaviour away.
+        Module = get_model("Module")
+        if await Module.filter(identifier="website_crm", state="Installed").first():
+            self.skipTest("website_crm bridge installed — base no-op behaviour not applicable")
+
+    async def test_lead_mappable_fields_empty_without_bridge(self):
+        await self._skip_if_bridge_installed()
+        # No CRM bridge installed in this suite → nothing to map onto, so the
+        # section builder hides the mapping control.
+        Website = get_model("Website")
+        self.assertEqual(await Website.lead_mappable_fields(), [])
+
+    async def test_capture_contact_lead_is_noop_without_bridge(self):
+        await self._skip_if_bridge_installed()
+        Website = get_model("Website")
+        result = await Website.capture_contact_lead({"name": "Nobody"}, {})
+        self.assertIsNone(result)

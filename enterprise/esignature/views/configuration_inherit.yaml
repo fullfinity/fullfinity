@@ -1,0 +1,70 @@
+- data_type: UiView
+  name: configuration_form_view_esignature
+  identifier: configuration_form_view_esignature
+  inherited_view: configuration_form_view
+  type: Form
+  model: Configuration
+  arch:
+    operations:
+    - action: add
+      target:
+        type: pageTabs
+      position: inside
+      value:
+        type: tab
+        name: esignature
+        title: Sign
+        anchor: esignature
+        properties:
+          icon: PenLine
+          groups: [esignature_manager]
+        content:
+        - type: settingsPanel
+          properties:
+            title: Signing Defaults
+          content:
+          - type: settingsRow
+            properties:
+              label: Default Validity
+              description: How many days a new request stays open for signature before it expires
+            content:
+            - type: field
+              name: esignature_default_expiration_days
+          - type: settingsRow
+            properties:
+              label: Reminder Cadence
+              description: How often to re-email signers who haven't signed. Set to 0 to disable reminders.
+            content:
+            - type: field
+              name: esignature_reminder_days
+          - type: settingsRow
+            properties:
+              label: Consent Statement
+              description: Signers must accept this statement before their electronic signature is applied
+            content:
+            - type: field
+              name: esignature_consent_text
+              properties:
+                rows: 2
+        - type: settingsPanel
+          anchor: esignature_features
+          properties:
+            title: Features
+          content:
+          - type: settingsRow
+            properties:
+              label: Verify Signer Email (OTP)
+              description: Require each signer to enter a one-time code emailed to them before they can sign
+            content:
+            - type: field
+              name: esignature_require_otp
+        - type: settingsPanel
+          anchor: esignature_setup
+          properties:
+            title: Setup
+          content:
+          - type: settingsLink
+            properties:
+              label: Templates
+              description: Reusable document layouts — prepare fields and roles once, reuse for every request
+              action: signature_template_action

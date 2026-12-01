@@ -1,3 +1,5 @@
+# Copyright (C) 2026 Fullfinity Inc. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 """
 Custom Model Builder Tests
 
@@ -219,3 +221,60 @@ class TestCustomModelViewGeneration(TestCase):
 
         result = await model.action_generate_views()
         self.assertIsNotNone(result)
+
+    async def test_generated_form_stacks_two_columns_without_restating_labels(self):
+        """Fields fill a left then a right column (read top to bottom, not zigzagging across
+        rows), and carry no `label`: a custom field's label is its description, and repeating
+        it would hide the "(Deprecated)" the description gains when the field is retired."""
+        CustomModel = get_model("CustomModel")
+        CustomField = get_model("CustomField")
+
+        model = await CustomModel.create(name="FormGenModel", display_name="Form Gen Test")
+        for seq, label in enumerate(["Alpha", "Beta", "Gamma"]):
+            await CustomField.create(
+                name=label.lower(), custom_model=model.id, label=label, field_type="Char", sequence=seq
+            )
+        await model.fetch_related("custom_fields")
+
+        arch = await model._generate_form_view_arch()
+        rows = arch[0]["content"]
+        self.assertEqual(len(rows), 1)
+        columns = rows[0]["content"]
+        self.assertEqual([c["span"] for c in columns], [6, 6])
+        self.assertEqual(
+            [[f["name"] for f in c["content"]] for c in columns],
+            [["alpha", "beta"], ["gamma"]],
+        )
+        for column in columns:
+            for node in column["content"]:
+                self.assertNotIn("properties", node)
+
+
+class _JsonRequest:
+    """The one thing a Builder route reads off its request: the JSON body."""
+
+    def __init__(self, body):
+        self._body = body
+
+    async def json(self):
+        return self._body
+
+
+class TestBuilderActionRoutes(TestCase):
+    async def test_an_action_can_be_created_and_keeps_its_context(self):
+        """The route wrote `context=`, which is not a WindowAction field, so creating an
+        action from the Builder raised on every call — with or without a context."""
+        from fullfinity.enterprise.builder.routes.builder_models import CustomModelController
+
+        async with self.act_as_role("core_admin"):
+            made = await CustomModelController().create_action(
+                _JsonRequest({"name": "Probe Builder Action", "model_name": "Company",
+                              "context": {"pagination": False}})
+            )
+            plain = await CustomModelController().create_action(
+                _JsonRequest({"name": "Probe Builder Plain", "model_name": "Company"})
+            )
+
+        action = await get_model("WindowAction").filter(id=made["id"]).first()
+        self.assertEqual(action.action_ctx, {"pagination": False})
+        self.assertIsNotNone(await get_model("WindowAction").filter(id=plain["id"]).first())

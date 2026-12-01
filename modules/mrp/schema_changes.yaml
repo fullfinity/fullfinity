@@ -1,0 +1,57 @@
+# schema_changes.yaml — this module's append-only, ordered ledger of sanctioned
+# breaking schema changes. Appended by `fullfinity-server resolve`. DO NOT
+# reorder entries or reuse/edit ids — ids are the replay clock, monotonic within this
+# module. Replayed by `-u all` against each DB's per-module high-water mark.
+changes:
+- id: 1
+  module: mrp
+  model: UnbuildOrder
+  action: delete
+  field: note
+- id: 2
+  module: mrp
+  model: ManufacturingOrder
+  action: delete
+  field: note
+- id: 3
+  module: mrp
+  model: ManufacturingOrder
+  action: rename_selection
+  field: availability
+  from: Partial
+  to: Partially Available
+- id: 4
+  module: mrp
+  model: ManufacturingOrder
+  action: rename_selection
+  field: availability
+  from: Waiting
+  to: Awaiting Stock
+- id: 5
+  module: mrp
+  model: BomOperation
+  action: delete
+  field: note
+- id: 6
+  module: mrp
+  model: WorkOrder
+  action: delete
+  field: note
+- id: 7
+  module: mrp
+  model: Lot
+  action: remove_anchor
+  anchor: action_genealogy_made_from
+  rehome_to: action_trace_backward
+- id: 8
+  module: mrp
+  model: Lot
+  action: remove_anchor
+  anchor: action_genealogy_where_used
+  rehome_to: action_trace_forward
+- id: 9
+  module: mrp
+  model: null
+  action: data
+  hook: fullfinity.modules.mrp.migrations:make_worksheet_documents_private
+  fixture: fullfinity/modules/mrp/tests/test_worksheet_documents_private.py

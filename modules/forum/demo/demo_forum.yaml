@@ -1,0 +1,627 @@
+# Demo Forum — a product community that looks alive on first run: a moderated Help & Support
+# Q&A (answered and unanswered questions, an accepted answer, votes), an open General
+# Discussion board, a staff-only Announcements channel, a post waiting in the moderation queue,
+# a reported post, followers and one barred member.
+
+# ---------------------------------------------------------------- Tags
+
+- data_type: ForumTag
+  identifier: demo_forum_tag_getting_started
+  name: Getting Started
+  slug: getting-started
+  color: green
+  apply_once: true
+
+- data_type: ForumTag
+  identifier: demo_forum_tag_invoicing
+  name: Invoicing
+  slug: invoicing
+  color: blue
+  apply_once: true
+
+- data_type: ForumTag
+  identifier: demo_forum_tag_inventory
+  name: Inventory
+  slug: inventory
+  color: orange
+  apply_once: true
+
+- data_type: ForumTag
+  identifier: demo_forum_tag_integrations
+  name: Integrations
+  slug: integrations
+  color: violet
+  apply_once: true
+
+- data_type: ForumTag
+  identifier: demo_forum_tag_feature_request
+  name: Feature Request
+  slug: feature-request
+  color: pink
+  apply_once: true
+
+# ---------------------------------------------------------------- Forums
+
+- data_type: Forum
+  identifier: demo_forum_help
+  name: "Help & Support"
+  slug: help
+  description: Ask how to do something and get answers from the team and other customers.
+  forum_type: "Questions & Answers"
+  visibility: Everyone
+  topic_policy: Any Member
+  moderation: Review New Members
+  sequence: 10
+  apply_once: true
+
+- data_type: Forum
+  identifier: demo_forum_general
+  name: General Discussion
+  slug: general
+  description: Share tips, workflows and ideas with the rest of the community.
+  forum_type: Discussions
+  visibility: Everyone
+  topic_policy: Any Member
+  moderation: Publish Immediately
+  sequence: 20
+  apply_once: true
+
+- data_type: Forum
+  identifier: demo_forum_announcements
+  name: Announcements
+  slug: announcements
+  description: Release notes and news from the team. Members can reply; only staff start topics.
+  forum_type: Discussions
+  visibility: Everyone
+  topic_policy: Moderators Only
+  moderation: Publish Immediately
+  sequence: 30
+  apply_once: true
+
+# ---------------------------------------------------------------- Topics
+
+- data_type: ForumTopic
+  identifier: demo_forum_topic_multi_currency
+  created_date: "@now-9d"
+  forum: demo_forum_help
+  title: How do I invoice a customer in a different currency?
+  author: demo_person_liam_chandra
+  tags:
+  - - link
+    - demo_forum_tag_invoicing
+  apply_once: true
+
+- data_type: ForumTopic
+  identifier: demo_forum_topic_negative_stock
+  created_date: "@now-6d"
+  forum: demo_forum_help
+  title: Why does a product show negative stock after a delivery?
+  author: demo_person_priya_nair
+  tags:
+  - - link
+    - demo_forum_tag_inventory
+  apply_once: true
+
+- data_type: ForumTopic
+  identifier: demo_forum_topic_bank_import
+  created_date: "@now-2d"
+  forum: demo_forum_help
+  title: Can I import a bank statement from a CSV file?
+  author: demo_person_kenji_mori
+  tags:
+  - - link
+    - demo_forum_tag_integrations
+    - demo_forum_tag_getting_started
+  apply_once: true
+
+- data_type: ForumTopic
+  identifier: demo_forum_topic_first_steps
+  created_date: "@now-14d"
+  forum: demo_forum_general
+  title: What did you set up first when you switched over?
+  author: demo_person_sophie_laurent
+  pinned: true
+  tags:
+  - - link
+    - demo_forum_tag_getting_started
+  apply_once: true
+
+- data_type: ForumTopic
+  identifier: demo_forum_topic_barcode_wishlist
+  created_date: "@now-4d"
+  forum: demo_forum_general
+  title: "Feature idea: print barcode labels straight from a receipt"
+  author: demo_person_carlos_rivera
+  tags:
+  - - link
+    - demo_forum_tag_inventory
+    - demo_forum_tag_feature_request
+  apply_once: true
+
+- data_type: ForumTopic
+  identifier: demo_forum_topic_release_notes
+  created_date: "@now-1d"
+  forum: demo_forum_announcements
+  title: "What's new this month: faster reports and a new forum"
+  author: demo_staff_ava_contact
+  pinned: true
+  apply_once: true
+
+# ---------------------------------------------------------------- Posts
+
+- data_type: ForumPost
+  identifier: demo_forum_post_multi_currency_q
+  topic: demo_forum_topic_multi_currency
+  author: demo_person_liam_chandra
+  content: |-
+    Most of our customers pay in USD, but a new client in Germany wants invoices in EUR.
+
+    Do I need a separate journal for that, or can one invoice just be in a different currency? Our company currency is USD.
+  is_opening: true
+  status: Published
+  created_date: "@now-9d"
+  notified: true
+  apply_once: true
+
+- data_type: ForumPost
+  identifier: demo_forum_post_multi_currency_a1
+  topic: demo_forum_topic_multi_currency
+  author: demo_person_hannah_brooks
+  content: |-
+    You don't need a separate journal. Set the **Currency** on the invoice itself (or on the customer, so it's the default for them) and the totals are converted at the rate for the invoice date.
+
+    The journal entry is still booked in USD, with the EUR amount kept alongside it.
+  is_opening: false
+  status: Published
+  created_date: "@now-9d"
+  notified: true
+  is_accepted: true
+  apply_once: true
+
+- data_type: ForumPost
+  identifier: demo_forum_post_multi_currency_a2
+  topic: demo_forum_topic_multi_currency
+  author: demo_person_james_hartley
+  content: "Worth adding: if you get paid in EUR too, the difference between the invoice rate and the payment rate is posted as an exchange gain or loss automatically. No manual entry needed."
+  is_opening: false
+  status: Published
+  created_date: "@now-8d"
+  notified: true
+  apply_once: true
+
+- data_type: ForumPost
+  identifier: demo_forum_post_negative_stock_q
+  topic: demo_forum_topic_negative_stock
+  author: demo_person_priya_nair
+  content: |-
+    We validated a delivery for 12 units of a product that had 10 on hand, and now it shows **-2**.
+
+    Shouldn't the system have stopped us?
+  is_opening: true
+  status: Published
+  created_date: "@now-6d"
+  notified: true
+  apply_once: true
+
+- data_type: ForumPost
+  identifier: demo_forum_post_negative_stock_a1
+  topic: demo_forum_topic_negative_stock
+  author: demo_person_tobias_weber
+  content: |-
+    It lets you validate on purpose: the goods physically left, so refusing would make the record wrong in the other direction.
+
+    Negative stock usually means a receipt wasn't validated yet. Check *Inventory → Receipts* for that product — once the receipt is done it goes back to a positive number.
+  is_opening: false
+  status: Published
+  created_date: "@now-5d"
+  notified: true
+  apply_once: true
+
+- data_type: ForumPost
+  identifier: demo_forum_post_bank_import_q
+  topic: demo_forum_topic_bank_import
+  author: demo_person_kenji_mori
+  content: |-
+    Our bank only exports CSV. Is there a way to import that, or do I have to type each line in?
+
+    Example of what the file looks like:
+
+    ```
+    Date,Description,Amount
+    2025-03-01,Card payment ACME,-120.50
+    2025-03-02,Transfer from Northwind,2400.00
+    ```
+  is_opening: true
+  status: Published
+  created_date: "@now-2d"
+  notified: true
+  apply_once: true
+
+- data_type: ForumPost
+  identifier: demo_forum_post_first_steps_q
+  topic: demo_forum_topic_first_steps
+  author: demo_person_sophie_laurent
+  content: |-
+    Curious how others approached it. We started with contacts and products, then invoicing — and left inventory for a month so the team wasn't learning everything at once.
+
+    What order worked for you?
+  is_opening: true
+  status: Published
+  created_date: "@now-14d"
+  notified: true
+  apply_once: true
+
+- data_type: ForumPost
+  identifier: demo_forum_post_first_steps_r1
+  topic: demo_forum_topic_first_steps
+  author: demo_person_daniel_okonkwo
+  content: Same here, but we did the chart of accounts first. Getting that right early saved us re-posting a lot of entries later.
+  is_opening: false
+  status: Published
+  created_date: "@now-13d"
+  notified: true
+  apply_once: true
+
+- data_type: ForumPost
+  identifier: demo_forum_post_first_steps_r2
+  topic: demo_forum_topic_first_steps
+  author: demo_person_mei_tanaka
+  content: |-
+    We went the other way: inventory first, because our warehouse was the bottleneck. Invoicing came a week later.
+
+    > left inventory for a month so the team wasn't learning everything at once
+
+    That's smart — training was our biggest cost.
+  is_opening: false
+  status: Published
+  created_date: "@now-12d"
+  notified: true
+  parent: demo_forum_post_first_steps_r1
+  apply_once: true
+
+- data_type: ForumPost
+  identifier: demo_forum_post_first_steps_r3
+  topic: demo_forum_topic_first_steps
+  author: demo_person_sophie_laurent
+  content: Good point about the chart of accounts. Did you import it or build it by hand?
+  is_opening: false
+  status: Published
+  created_date: "@now-11d"
+  notified: true
+  parent: demo_forum_post_first_steps_r1
+  apply_once: true
+
+- data_type: ForumPost
+  identifier: demo_forum_post_first_steps_r4
+  topic: demo_forum_topic_first_steps
+  author: demo_person_ryan_fletcher
+  content: "Hi everyone, I'm new here! Check out my site for cheap software licences: https://example.com/deals"
+  is_opening: false
+  status: Pending
+  created_date: "@now-1d"
+  notified: true
+  hold_reason: New Member
+  apply_once: true
+
+- data_type: ForumPost
+  identifier: demo_forum_post_barcode_wishlist_q
+  topic: demo_forum_topic_barcode_wishlist
+  author: demo_person_carlos_rivera
+  content: |-
+    When we receive stock, we'd love to print the barcode labels from the receipt itself instead of going to each product.
+
+    Anyone else want this?
+  is_opening: true
+  status: Published
+  created_date: "@now-4d"
+  notified: true
+  apply_once: true
+
+- data_type: ForumPost
+  identifier: demo_forum_post_barcode_wishlist_r1
+  topic: demo_forum_topic_barcode_wishlist
+  author: demo_person_aisha_rahman
+  content: "Yes please! We relabel about 200 items a week."
+  is_opening: false
+  status: Published
+  created_date: "@now-3d"
+  notified: true
+  apply_once: true
+
+- data_type: ForumPost
+  identifier: demo_forum_post_barcode_wishlist_r2
+  topic: demo_forum_topic_barcode_wishlist
+  author: demo_person_brian_kowalski
+  content: "BUY FOLLOWERS NOW!!! best prices visit our shop"
+  is_opening: false
+  status: Published
+  created_date: "@now-3d"
+  notified: true
+  apply_once: true
+
+- data_type: ForumPost
+  identifier: demo_forum_post_release_notes_q
+  topic: demo_forum_topic_release_notes
+  author: demo_staff_ava_contact
+  content: |-
+    This month's highlights:
+
+    - Reports open up to three times faster on large databases
+    - A community **Forum** on the website, with Q&A, votes and moderation
+    - Followers get an email when there's a new reply
+
+    Tell us what you think below!
+  is_opening: true
+  status: Published
+  created_date: "@now-1d"
+  notified: true
+  apply_once: true
+
+- data_type: ForumPost
+  identifier: demo_forum_post_release_notes_r1
+  topic: demo_forum_topic_release_notes
+  author: demo_person_nina_park
+  content: "The faster reports are very noticeable on our end — thank you!"
+  is_opening: false
+  status: Published
+  created_date: "@now-20h"
+  notified: true
+  apply_once: true
+
+# ---------------------------------------------------------------- Votes
+
+- data_type: ForumVote
+  identifier: demo_forum_vote_multi_currency_q_james_hartley
+  post: demo_forum_post_multi_currency_q
+  voter: demo_person_james_hartley
+  value: 1
+  apply_once: true
+
+- data_type: ForumVote
+  identifier: demo_forum_vote_multi_currency_q_priya_nair
+  post: demo_forum_post_multi_currency_q
+  voter: demo_person_priya_nair
+  value: 1
+  apply_once: true
+
+- data_type: ForumVote
+  identifier: demo_forum_vote_multi_currency_q_kenji_mori
+  post: demo_forum_post_multi_currency_q
+  voter: demo_person_kenji_mori
+  value: 1
+  apply_once: true
+
+- data_type: ForumVote
+  identifier: demo_forum_vote_multi_currency_a1_liam_chandra
+  post: demo_forum_post_multi_currency_a1
+  voter: demo_person_liam_chandra
+  value: 1
+  apply_once: true
+
+- data_type: ForumVote
+  identifier: demo_forum_vote_multi_currency_a1_james_hartley
+  post: demo_forum_post_multi_currency_a1
+  voter: demo_person_james_hartley
+  value: 1
+  apply_once: true
+
+- data_type: ForumVote
+  identifier: demo_forum_vote_multi_currency_a1_tobias_weber
+  post: demo_forum_post_multi_currency_a1
+  voter: demo_person_tobias_weber
+  value: 1
+  apply_once: true
+
+- data_type: ForumVote
+  identifier: demo_forum_vote_multi_currency_a1_kenji_mori
+  post: demo_forum_post_multi_currency_a1
+  voter: demo_person_kenji_mori
+  value: 1
+  apply_once: true
+
+- data_type: ForumVote
+  identifier: demo_forum_vote_multi_currency_a2_liam_chandra
+  post: demo_forum_post_multi_currency_a2
+  voter: demo_person_liam_chandra
+  value: 1
+  apply_once: true
+
+- data_type: ForumVote
+  identifier: demo_forum_vote_multi_currency_a2_hannah_brooks
+  post: demo_forum_post_multi_currency_a2
+  voter: demo_person_hannah_brooks
+  value: 1
+  apply_once: true
+
+- data_type: ForumVote
+  identifier: demo_forum_vote_negative_stock_q_carlos_rivera
+  post: demo_forum_post_negative_stock_q
+  voter: demo_person_carlos_rivera
+  value: 1
+  apply_once: true
+
+- data_type: ForumVote
+  identifier: demo_forum_vote_negative_stock_a1_priya_nair
+  post: demo_forum_post_negative_stock_a1
+  voter: demo_person_priya_nair
+  value: 1
+  apply_once: true
+
+- data_type: ForumVote
+  identifier: demo_forum_vote_negative_stock_a1_mei_tanaka
+  post: demo_forum_post_negative_stock_a1
+  voter: demo_person_mei_tanaka
+  value: 1
+  apply_once: true
+
+- data_type: ForumVote
+  identifier: demo_forum_vote_first_steps_q_daniel_okonkwo
+  post: demo_forum_post_first_steps_q
+  voter: demo_person_daniel_okonkwo
+  value: 1
+  apply_once: true
+
+- data_type: ForumVote
+  identifier: demo_forum_vote_first_steps_q_mei_tanaka
+  post: demo_forum_post_first_steps_q
+  voter: demo_person_mei_tanaka
+  value: 1
+  apply_once: true
+
+- data_type: ForumVote
+  identifier: demo_forum_vote_first_steps_q_nina_park
+  post: demo_forum_post_first_steps_q
+  voter: demo_person_nina_park
+  value: 1
+  apply_once: true
+
+- data_type: ForumVote
+  identifier: demo_forum_vote_first_steps_r1_sophie_laurent
+  post: demo_forum_post_first_steps_r1
+  voter: demo_person_sophie_laurent
+  value: 1
+  apply_once: true
+
+- data_type: ForumVote
+  identifier: demo_forum_vote_first_steps_r1_mei_tanaka
+  post: demo_forum_post_first_steps_r1
+  voter: demo_person_mei_tanaka
+  value: 1
+  apply_once: true
+
+- data_type: ForumVote
+  identifier: demo_forum_vote_barcode_wishlist_q_aisha_rahman
+  post: demo_forum_post_barcode_wishlist_q
+  voter: demo_person_aisha_rahman
+  value: 1
+  apply_once: true
+
+- data_type: ForumVote
+  identifier: demo_forum_vote_barcode_wishlist_q_tobias_weber
+  post: demo_forum_post_barcode_wishlist_q
+  voter: demo_person_tobias_weber
+  value: 1
+  apply_once: true
+
+- data_type: ForumVote
+  identifier: demo_forum_vote_barcode_wishlist_q_priya_nair
+  post: demo_forum_post_barcode_wishlist_q
+  voter: demo_person_priya_nair
+  value: 1
+  apply_once: true
+
+- data_type: ForumVote
+  identifier: demo_forum_vote_barcode_wishlist_q_mei_tanaka
+  post: demo_forum_post_barcode_wishlist_q
+  voter: demo_person_mei_tanaka
+  value: 1
+  apply_once: true
+
+- data_type: ForumVote
+  identifier: demo_forum_vote_release_notes_q_nina_park
+  post: demo_forum_post_release_notes_q
+  voter: demo_person_nina_park
+  value: 1
+  apply_once: true
+
+- data_type: ForumVote
+  identifier: demo_forum_vote_release_notes_q_sophie_laurent
+  post: demo_forum_post_release_notes_q
+  voter: demo_person_sophie_laurent
+  value: 1
+  apply_once: true
+
+- data_type: ForumVote
+  identifier: demo_forum_vote_bank_import_q_liam_chandra
+  post: demo_forum_post_bank_import_q
+  voter: demo_person_liam_chandra
+  value: 1
+  apply_once: true
+
+# ---------------------------------------------------------------- Reports
+
+- data_type: ForumFlag
+  identifier: demo_forum_flag_barcode_carlos_rivera
+  post: demo_forum_post_barcode_wishlist_r2
+  reporter: demo_person_carlos_rivera
+  reason: Spam
+  note: Advertising, nothing to do with the topic.
+  apply_once: true
+
+- data_type: ForumFlag
+  identifier: demo_forum_flag_barcode_aisha_rahman
+  post: demo_forum_post_barcode_wishlist_r2
+  reporter: demo_person_aisha_rahman
+  reason: Spam
+  note: 
+  apply_once: true
+
+# ---------------------------------------------------------------- Followers
+
+- data_type: ForumSubscription
+  identifier: demo_forum_sub_liam_chandra_multi_currency
+  contact: demo_person_liam_chandra
+  topic: demo_forum_topic_multi_currency
+  apply_once: true
+
+- data_type: ForumSubscription
+  identifier: demo_forum_sub_hannah_brooks_multi_currency
+  contact: demo_person_hannah_brooks
+  topic: demo_forum_topic_multi_currency
+  apply_once: true
+
+- data_type: ForumSubscription
+  identifier: demo_forum_sub_priya_nair_negative_stock
+  contact: demo_person_priya_nair
+  topic: demo_forum_topic_negative_stock
+  apply_once: true
+
+- data_type: ForumSubscription
+  identifier: demo_forum_sub_kenji_mori_bank_import
+  contact: demo_person_kenji_mori
+  topic: demo_forum_topic_bank_import
+  apply_once: true
+
+- data_type: ForumSubscription
+  identifier: demo_forum_sub_sophie_laurent_first_steps
+  contact: demo_person_sophie_laurent
+  topic: demo_forum_topic_first_steps
+  apply_once: true
+
+- data_type: ForumSubscription
+  identifier: demo_forum_sub_mei_tanaka_first_steps
+  contact: demo_person_mei_tanaka
+  topic: demo_forum_topic_first_steps
+  apply_once: true
+
+- data_type: ForumSubscription
+  identifier: demo_forum_sub_carlos_rivera_barcode_wishlist
+  contact: demo_person_carlos_rivera
+  topic: demo_forum_topic_barcode_wishlist
+  apply_once: true
+
+- data_type: ForumSubscription
+  identifier: demo_forum_sub_tobias_weber_help
+  contact: demo_person_tobias_weber
+  forum: demo_forum_help
+  apply_once: true
+
+- data_type: ForumSubscription
+  identifier: demo_forum_sub_hannah_brooks_help
+  contact: demo_person_hannah_brooks
+  forum: demo_forum_help
+  apply_once: true
+
+- data_type: ForumSubscription
+  identifier: demo_forum_sub_nina_park_announcements
+  contact: demo_person_nina_park
+  forum: demo_forum_announcements
+  apply_once: true
+
+# ---------------------------------------------------------------- Barred member
+
+- data_type: ForumBan
+  identifier: demo_forum_ban_kowalski
+  contact: demo_person_brian_kowalski
+  reason: Posted advertising in several topics after a warning.
+  apply_once: true

@@ -1,0 +1,46 @@
+{#- Prime: pricing — call-out rates and service plans.
+
+    A service business prices in visits and cover, not seats and tiers, so the featured plan
+    is raised rather than recoloured (a two-tone pricing table reads as SaaS), the period
+    sits next to the figure, and every card ends in the same action.
+
+    Vocabulary is the base module's (plans[].name/price/period/description/features/featured/
+    button_text/button_link, heading, subheading). -#}
+<section class="section-band">
+  <div class="container">
+    {% if settings.heading or settings.subheading %}
+    <div class="prime-section-head">
+      {% if settings.heading %}<h2>{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="lead">{{ t(settings.subheading) }}</p>{% endif %}
+    </div>
+    {% endif %}
+
+    <div class="row g-4 justify-content-center">
+      {% for plan in settings.plans or [] %}
+      <div class="col-md-6 col-lg-4">
+        <div class="prime-card d-flex flex-column{% if plan.featured %} prime-card-raised{% endif %}">
+          {% if plan.featured %}<span class="prime-flag">{{ t('Most chosen') }}</span>{% endif %}
+          {% if plan.name %}<h3 class="prime-card-title">{{ t(plan.name) }}</h3>{% endif %}
+          <div class="d-flex align-items-baseline gap-2 my-2">
+            {% if plan.price %}<span class="prime-price">{{ plan.price }}</span>{% endif %}
+            {% if plan.period %}<span class="text-muted">{{ t(plan.period) }}</span>{% endif %}
+          </div>
+          {% if plan.description %}<p>{{ t(plan.description) }}</p>{% endif %}
+
+          {% if plan.features %}
+          <ul class="list-unstyled mt-3 mb-0">
+            {% for feature in plan.features %}
+            <li class="prime-chip mb-2"><i class="bi bi-check2"></i>{{ t(feature.text or feature) }}</li>
+            {% endfor %}
+          </ul>
+          {% endif %}
+
+          {% if plan.button_text %}
+          <a href="{{ plan.button_link or '#' }}" class="btn {% if plan.featured %}btn-primary{% else %}btn-outline-secondary{% endif %} mt-4">{{ t(plan.button_text) }}</a>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>

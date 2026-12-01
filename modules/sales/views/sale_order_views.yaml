@@ -16,32 +16,23 @@
         fw: 600
     - type: field
       name: contact
-      properties:
-        widget: DataCombo
-        label: Customer
     - type: field
       name: date
       properties:
-        widget: DatePickerInput
         label: Date
     - type: field
       name: commitment_date
-      properties:
-        widget: DatePickerInput
-        label: Commitment Date
     - type: field
       name: user
-      properties:
-        widget: AvatarCombo
-        avatarField: image
-        label: Salesperson
     - type: activities
     - type: field
       name: total
       properties:
-        widget: Monetary
-        label: Total
         fw: 600
+    - type: field
+      name: margin
+      properties:
+        visible_setting: Q(enable_margins=True)
     - type: field
       name: currency
       properties:
@@ -54,7 +45,6 @@
       name: state
       properties:
         widget: Badge
-        label: Status
         colors:
           Draft: gray
           Confirmed: green
@@ -89,31 +79,18 @@
         fw: 600
     - type: field
       name: contact
-      properties:
-        widget: DataCombo
-        label: Customer
     - type: field
       name: date
       properties:
-        widget: DatePickerInput
         label: Date
     - type: field
       name: validity_date
-      properties:
-        widget: DatePickerInput
-        label: Expiration
     - type: field
       name: user
-      properties:
-        widget: AvatarCombo
-        avatarField: image
-        label: Salesperson
     - type: activities
     - type: field
       name: total
       properties:
-        widget: Monetary
-        label: Total
         fw: 600
     - type: field
       name: currency
@@ -127,7 +104,6 @@
       name: state
       properties:
         widget: Badge
-        label: Status
         colors:
           Quote: blue
           Sent: cyan
@@ -139,81 +115,100 @@
   model: SaleOrder
   arch:
   - type: actionButton
+    anchor: action_send
     properties:
-      label: Send
       icon: Send
-      variant: primary
       method: action_send
-      visible: Q(state__in=['Quote', 'Confirmed', 'Done'])
+      hint: Click on Send to email this quotation to your customer for review.
+      visible: Q(state__in=['Quote', 'Sent', 'Confirmed', 'Done'])
   - type: actionButton
+    anchor: action_add_optional_products
     properties:
-      label: Add Optional Products
       icon: Plus
-      variant: secondary
       method: action_add_optional_products
+      hint: Click on Add Optional Products to offer suggested add-on products for this quotation.
       visible: Q(state__in=['Quote', 'Sent'])
   - type: actionButton
+    anchor: action_add_global_discount
     properties:
-      label: Confirm
+      icon: Percent
+      method: action_add_global_discount
+      hint: Click on Add Global Discount to apply a discount across the whole order.
+      visible: Q(state__in=['Quote', 'Sent'])
+  - type: actionButton
+    anchor: action_confirm
+    properties:
       icon: Check
-      variant: primary
       method: action_confirm
-      visible: Q(state='Quote')
+      hint: Click on Confirm to reserve stock and turn this quotation into a sales order.
+      visible: Q(state__in=['Quote', 'Sent'])
+      primary: true
   - type: actionButton
+    anchor: action_create_invoice
     properties:
-      label: Create Invoice
       icon: FileText
-      variant: secondary
       method: action_create_invoice
+      hint: Click on Create Invoice to bill what is ready to invoice — the ordered quantity for products invoiced on order, the delivered quantity for products invoiced on delivery.
       visible: Q(state='Confirmed') & Q(invoice_status__neq='Fully Invoiced')
+      primary: true
   - type: actionButton
+    anchor: action_mark_done
     properties:
       label: Mark as Done
       icon: CheckCircle
-      variant: secondary
       method: action_mark_done
+      hint: Click on Mark as Done to close this order now that everything is delivered and invoiced.
       visible: Q(state='Confirmed') & Q(invoice_status='Fully Invoiced')
+      primary: true
   - type: actionButton
+    anchor: action_return_items
     properties:
-      label: Create Return
       icon: Undo2
-      variant: secondary
-      method: action_create_return
+      method: action_return_items
+      hint: Click on Return Items to send delivered goods back and restock them from this order.
       visible: Q(state__in=['Confirmed', 'Done'])
   - type: actionButton
+    anchor: action_cancel
     properties:
-      label: Cancel
       icon: X
-      variant: secondary
       color: red
       method: action_cancel
+      hint: Click on Cancel to void this order and release any reserved stock.
       visible: Q(state__nin=['Done', 'Cancelled'])
   - type: actionButton
+    anchor: action_reset_draft
     properties:
       label: Reset to Draft
       icon: RotateCcw
-      variant: secondary
       method: action_reset_draft
+      hint: Click on Reset to Draft to reopen this cancelled order back to an editable quotation.
       visible: Q(state='Cancelled')
-  - type: actionButton
-    properties:
-      label: Add Shipping
-      icon: Truck
-      variant: secondary
-      method: action_add_shipping
-      visible: Q(state='Quote')
+      primary: true
   - type: linkButton
     name: invoices_count
     properties:
       label: Invoices
       icon: FileText
       method: action_view_invoices
+      groups:
+      - invoicing_user
       visible: Q(invoices_count__gt=0)
-  - type: stepflow
+  - type: linkButton
+    name: returns_count
+    properties:
+      label: Returns
+      icon: Undo2
+      method: action_view_returns
+      visible: Q(returns_count__gt=0)
+  - type: statusbar
     name: state
     properties:
-      hideInactive:
-      - Cancelled
+      colors:
+        Quote: gray
+        Sent: blue
+        Confirmed: green
+        Done: teal
+        Cancelled: red
   - type: statusbar
     name: invoice_status
     properties:
@@ -222,101 +217,70 @@
         Nothing to Invoice: gray
         To Invoice: orange
         Fully Invoiced: green
-  - type: row
+  # Key identity/summary fields in the right-hand Properties panel so the canvas
+  # stays focused on the order lines. Narrow panel — fields stack in one column.
+  - type: propertiesPanel
     content:
     - type: column
-      span: 6
-      content:
-      - type: column
-        properties:
-          gap: 4
-        content:
-        - type: field
-          name: contact
-          properties:
-            widget: DataCombo
-            label: Customer
-            filter: Q(is_customer=True) & Q(parent__isnull=True)
-            required: true
-        - type: field
-          name: contact_address
-          properties:
-            widget: Text
-            nolabel: true
-            html: true
-            c: dimmed
-            size: sm
-      - type: field
-        name: different_address
-        properties:
-          widget: Switch
-          label: Add Different Address
-          nolabelspacer: true
-      - type: field
-        name: invoice_address
-        properties:
-          widget: DataCombo
-          label: Invoice Address
-          filter: (Q(parent=contact) & Q(type__in=['Invoice Address', 'Contact'])) | Q(id=contact)
-          visible: Q(different_address=True)
-      - type: field
-        name: delivery_address
-        properties:
-          widget: DataCombo
-          label: Delivery Address
-          filter: (Q(parent=contact) & Q(type__in=['Delivery Address', 'Contact'])) | Q(id=contact)
-          visible: Q(different_address=True)
-    - type: column
-      span: 6
       content:
       - type: field
-        name: date
+        name: contact
         properties:
-          widget: DatePickerInput
-          label: Quote Date
+          description_field: formatted_address
           required: true
-          visible: Q(state__in=['Quote', 'Sent'])
-      - type: field
-        name: date
-        properties:
-          widget: DatePickerInput
-          label: Order Date
-          required: true
-          visible: Q(state__nin=['Quote', 'Sent'])
-      - type: field
-        name: validity_date
-        properties:
-          widget: DatePickerInput
-          label: Expiration
-          required: true
-          visible: Q(state__in=['Quote', 'Sent'])
-      - type: field
-        name: commitment_date
-        properties:
-          widget: DatePickerInput
-          label: Commitment Date
-      - type: field
-        name: pricelist
-        properties:
-          widget: DataCombo
-          label: Pricelist
-      - type: field
-        name: payment_terms
-        properties:
-          widget: DataCombo
-          label: Payment Terms
-      - type: field
-        name: shipping_method
-        properties:
-          visible: false
-      - type: field
-        name: currency
-        properties:
-          visible: false
+          ctx:
+            default_is_customer: true
+    - type: field
+      name: invoice_address
+      properties:
+        description_field: formatted_address
+        filter: (Q(parent=contact) & (Q(is_billing=True) | Q(entity_type='Person'))) | Q(id=contact)
+        visible_setting: Q(separate_document_addresses=True)
+    - type: field
+      name: delivery_address
+      properties:
+        description_field: formatted_address
+        filter: (Q(parent=contact) & (Q(is_shipping=True) | Q(entity_type='Person'))) | Q(id=contact)
+        visible_setting: Q(separate_document_addresses=True)
+    - type: field
+      name: quote_template
+      properties:
+        placeholder: Start from a template…
+        visible: Q(state__in=['Quote', 'Sent'])
+        visible_setting: Q(enable_quote_templates=True)
+    - type: field
+      name: date
+      properties:
+        label: Quote Date
+        required: true
+        visible: Q(state__in=['Quote', 'Sent'])
+    - type: field
+      name: date
+      properties:
+        required: true
+        visible: Q(state__nin=['Quote', 'Sent'])
+    - type: field
+      name: validity_date
+      properties:
+        required: true
+        visible: Q(state__in=['Quote', 'Sent'])
+    - type: field
+      name: commitment_date
+    - type: field
+      name: pricelist
+    - type: field
+      name: payment_terms
+    - type: field
+      name: currency
+      properties:
+        visible: false
   - type: tabs
     content:
     - type: tab
       title: Order Lines
+      anchor: order_lines
+      properties:
+        icon: List
       content:
       - type: row
         content:
@@ -326,7 +290,6 @@
           - type: field
             name: lines
             properties:
-              widget: List
               editable: true
               create: true
               view: sale_order_line_list_view
@@ -339,91 +302,105 @@
           content:
           - type: field
             name: subtotal
-            properties:
-              label: Subtotal
-          - type: field
-            name: global_discount_type
-            properties:
-              label: Discount Type
-              readonly: Q(state__nin=['Quote', 'Sent'])
-          - type: field
-            name: global_discount
-            properties:
-              label: Document Discount
-              readonly: Q(state__nin=['Quote', 'Sent'])
-              visible: Q(global_discount_type__isnull=False)
           - type: field
             name: total_discount
             properties:
               label: Discount
               visible: Q(total_discount__gt=0)
           - type: field
-            name: total_tax
+            name: tax_breakdown
             properties:
-              label: Taxes
+              widget: KeyValueList
+              labelField: name
+              valueField: amount
+              currencyField: currency
+              size: sm
+          - type: divider
+            properties:
+              my: 4px
           - type: field
             name: total
             properties:
-              label: Total
+              emphasis: true
           - type: field
             name: down_payment_total
             properties:
-              label: Down Payments Invoiced
               visible: Q(down_payment_total__gt=0)
+          - type: divider
+            properties:
+              my: 4px
+              visible_setting: Q(enable_margins=True)
+              groups: [invoicing_costs_margins]
+          - type: field
+            name: total_cost
+            properties:
+              label: Cost
+              visible_setting: Q(enable_margins=True)
+          - type: field
+            name: margin
+            properties:
+              visible_setting: Q(enable_margins=True)
+          - type: field
+            name: margin_percent
+            properties:
+              suffix: '%'
+              visible_setting: Q(enable_margins=True)
     - type: tab
       title: Additional Details
+      anchor: additional_details
+      properties:
+        icon: Info
       content:
       - type: row
         content:
         - type: column
           span: 6
           title: Sales
+          anchor: sales
           content:
           - type: field
             name: user
-            properties:
-              widget: DataCombo
-              label: Salesperson
           - type: field
             name: origin
             properties:
-              widget: TextInput
-              label: Source Document
+              readonly: true
         - type: column
           span: 6
           title: Invoicing
+          anchor: invoicing
           content:
           - type: field
             name: invoice_policy
             properties:
               widget: Radio
-              label: Invoice Policy
           - type: field
             name: tax_rule
-            properties:
-              widget: DataCombo
-              label: Tax Rule
           - type: field
             name: company
-            properties:
-              widget: DataCombo
-              label: Company
-              groups:
-              - core_multi_company
       - type: row
         content:
         - type: column
           span: 6
           title: Shipping
+          anchor: shipping
           content:
           - type: field
             name: incoterm
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: terms_conditions
             properties:
-              widget: DataCombo
-              label: Incoterm
+              widget: RichTextEditor
+              hint: Displayed on printed quote/order
     - type: tab
       title: Signature
+      anchor: signature
       properties:
+        icon: PenLine
         visible: Q(signed_by__isnull=False)
       content:
       - type: row
@@ -435,35 +412,14 @@
             name: signature
             properties:
               widget: Signature
-              label: Customer Signature
           - type: field
             name: signed_by
             properties:
-              widget: TextInput
-              label: Signed By
               readonly: true
           - type: field
             name: signed_on
             properties:
-              widget: DateTimePicker
-              label: Signed On
               readonly: true
-  - type: row
-    content:
-    - type: column
-      span: 12
-      content:
-      - type: field
-        name: terms_conditions
-        properties:
-          widget: TextArea
-          label: Terms & Conditions
-          hint: Displayed on printed quote/order
-      - type: field
-        name: note
-        properties:
-          widget: TextArea
-          label: Internal Notes
 - data_type: UiView
   name: sale_order_line_list_view
   identifier: sale_order_line_list_view
@@ -473,6 +429,115 @@
   - editable: true
     reorderable: sequence
     sectionAndNote: description
+    # "Catalog" beside "Add a line": the quote's canvas becomes the product grid, and each
+    # card adds or re-counts a line through this grid's own path — so a product with options
+    # still opens the configurator, and the price on a card is the price the line would get.
+    catalog:
+      item: product
+      quantity: quantity
+      view: product_catalog_kanban_view
+    # Mobile/tablet card layout. On a narrow screen the lines grid is rendered as
+    # cards; without this block the columns would stack as anonymous values. This
+    # authors a receipt-style card instead: product name + line total on top, then a
+    # compact "qty uom × unit price" row with the tax badge. Section/Note lines show
+    # only their text. Desktop keeps the column grid below.
+    card:
+    - type: row
+      content:
+      - type: column
+        anchor: card_description
+        span: 12
+        content:
+        # Section line — bold heading text
+        - type: field
+          name: description
+          properties:
+            widget: Text
+            size: sm
+            fw: '700'
+            visible: Q(display_type__eq='Section')
+        # Note line — italic, dimmed
+        - type: field
+          name: description
+          properties:
+            widget: Text
+            size: xs
+            fs: italic
+            c: dimmed
+            visible: Q(display_type__eq='Note')
+        # Product line — name on the left, line total bold on the right, with the
+        # fulfillment indicator riding alongside the total (it renders nothing on
+        # a quote, so the card stays a clean two-part row until confirmation).
+        - type: group
+          anchor: card_product_variant
+          properties:
+            justify: space-between
+            wrap: false
+            visible: Q(display_type__eq='Product')
+          content:
+          - type: field
+            name: product_variant
+            properties:
+              widget: Text
+              size: sm
+              fw: '600'
+          # Anchored so another module can put an indicator beside the line total on a
+          # phone. A card is reached by anchor and nothing else — a bare field name in a
+          # List means the column.
+          - type: group
+            anchor: card_line_total
+            properties:
+              gap: 6
+              wrap: false
+            content:
+            - type: field
+              name: subtotal
+              properties:
+                widget: Monetary
+                size: sm
+                fw: '700'
+            - type: field
+              name: fulfillment_summary
+              properties:
+                widget: SummaryIndicator
+                icon: ClipboardCheck
+                size: 16
+        # Product line — compact "1.00 Unit × $450.00" metrics + tax badge
+        - type: group
+          anchor: card_quantity
+          properties:
+            gap: 6
+            visible: Q(display_type__eq='Product')
+          content:
+          - type: field
+            name: quantity
+            properties:
+              suffix_field: false
+              widget: Text
+              size: xs
+              c: dimmed
+          - type: field
+            name: uom
+            properties:
+              widget: Text
+              size: xs
+              c: dimmed
+          - type: text
+            properties:
+              text: '×'
+              size: xs
+              c: dimmed
+          - type: field
+            name: unit_price
+            properties:
+              widget: Monetary
+              size: xs
+              c: dimmed
+          - type: field
+            name: taxes
+            properties:
+              widget: MultiCombo
+              size: xs
     content:
     - type: field
       name: display_type
@@ -482,25 +547,88 @@
       name: sequence
       properties:
         visible: false
+    # Drives the picker's Edit Configuration action — a rule naming a field the row was not
+    # fetched with answers False on every row, so it is fetched here.
+    - type: field
+      name: is_configurable
+      properties:
+        visible: false
+    # Whether the line's product is settled (SaleOrderLine.compute_product_locked) — locks
+    # the Product/Variant pickers below, and with them the Edit Configuration action.
+    - type: field
+      name: product_locked
+      properties:
+        visible: false
+    # WHAT YOU PICK. One row per product, not one per combination — a product with three
+    # attributes of four values each has 64 variants whose names differ by a word, and
+    # finding one of those in a dropdown is not choosing, it is searching. Picking a product
+    # that comes in several forms opens the configurator (SaleOrderLine.on_product_template_change).
+    - type: field
+      name: product
+      properties:
+        # The description sits UNDER this cell rather than in a column of its own, so an
+        # empty product leaves the whole cell blank with nothing saying what goes in it.
+        placeholder: Select Product
+        # Not view-required: Section/Note lines carry no product. The backend
+        # (SaleOrderLine.validate_product_required) enforces a product only for
+        # Product-type lines, so the mandatory check lives there, gated on
+        # display_type, and doesn't block adding sections/notes.
+        # WHAT THE LINE SELLS is fixed once it is committed — invoiced, on a closed order,
+        # or saved on a confirmed order (SaleOrderLine.compute_product_locked, which the
+        # server's `_guard_product_edit` reads too). A line added after confirmation stays
+        # open until it is saved.
+        readonly: Q(product_locked=True)
+        # Change the options of a product already configured, from the product itself.
+        # Re-runs this field's effect, which reopens the configurator on the row's current
+        # answers (SaleOrderLine.on_product_template_change). Drawn only while the picker is
+        # editable, so `readonly` above is also what locks it.
+        reask:
+          label: Edit Configuration
+          icon: SlidersHorizontal
+          visible: Q(is_configurable=True)
+    # THE OTHER WAY IN, and never shown beside the Product: one column asks the question,
+    # the other answers it outright, and a grid offering both at once asks the seller to
+    # decide which of two pickers means what before they can add a line.
+    #
+    # `alternates_with` makes the pair swap in the column menu — picking either one puts it
+    # on screen and takes the other off, so the grid always has exactly one product column.
+    # A seller who knows the exact combination switches to this and skips the configurator;
+    # picking a variant fills the Product in from it (on_product_change) rather than leaving
+    # the two to disagree. Everyone else stays on Product and is asked.
     - type: field
       name: product_variant
       properties:
-        widget: DataCombo
-        label: Product
-        filter: Q(sale_allowed=True)
-        required: true
+        alternates_with: product
+        default_hidden: true
+        placeholder: Select Variant
+        readonly: Q(product_locked=True)
+    # Under the Product, as prose — not a column of its own. This is the text that prints on
+    # the quote, so it is the one line field that can legitimately run long; as a column it
+    # was clipped to an ellipsis. As the product's sub-line it wraps under the name it
+    # describes, which is exactly how it reads on the printed document.
     - type: field
       name: description
       properties:
-        widget: TextInput
-        label: Description
-        required: true
+        widget: TextArea
+        under: product
+        autosize: true
+        minRows: 1
+        # Seeded from the product, so on a normal line it holds the product's name verbatim.
+        # At rest the sub-line is left out rather than restate the name printed directly above
+        # it; it is always drawn while the line is edited, so it can still be re-worded.
+        hide_if_same_as: product_variant
+        readonly: Q(qty_invoiced__gt=0)
     - type: field
       name: quantity
       properties:
-        widget: NumberInput
+        suffix_field: false
         label: Qty
         required: true
+        # On a confirmed order the quantity may still grow (an increase raises an
+        # additional delivery); it's frozen only once the order is Done/Cancelled.
+        # A reduction is refused server-side and routed to a return/cancel.
+        # Timesheet lines stay editable throughout (billing follows delivered hours).
+        readonly: Q(_parent.state__in=['Done', 'Cancelled']) & Q(delivery_source__neq='Timesheets')
     - type: field
       name: product_uom_category
       properties:
@@ -508,39 +636,77 @@
     - type: field
       name: uom
       properties:
-        widget: DataCombo
         label: UoM
-        filter: Q(category=product_uom_category)
+        # Frozen once invoiced — qty_invoiced is recorded in this unit.
+        readonly: Q(qty_invoiced__gt=0)
+    # Cost is DERIVED, never typed: estimated from the product until the goods ship, then
+    # what they actually cost the books (SaleOrderLine.compute_cost); only the Costs &
+    # Margins group receives the column (the field's `groups` remove it for everyone else).
+    # It sits immediately before Unit Price so the two unit figures read as one pair — the
+    # margin is the gap between adjacent numbers, which is the whole reason a
+    # margin-tracking business wants the column at all. Only present when margins are on.
+    # Margin itself is NOT a column: it is derived from the two figures beside it and already
+    # totalled in the order's summary rail, so a per-line copy is a third rendering of the
+    # same number.
+    - type: field
+      name: cost
+      properties:
+        label: Cost
+        visible_setting: Q(enable_margins=True)
+        # A Section/Note line has no product and so no cost — the cell reads as a dash
+        # rather than $0.00. (A column keeps its place for the other rows.)
+        not_applicable: Q(product_variant__isnull=True)
+        na_reason: Choose a product first
     - type: field
       name: unit_price
       properties:
-        widget: Monetary
-        label: Unit Price
         required: true
+        # Price is a financial attribute — editable until the line is invoiced,
+        # then frozen (a price change after billing is a credit note, not an edit).
+        readonly: Q(qty_invoiced__gt=0)
     - type: field
       name: discount
       properties:
-        widget: NumberInput
         label: Disc %
+        readonly: Q(qty_invoiced__gt=0)
     - type: field
       name: taxes
       properties:
         widget: MultiCombo
-        label: Taxes
-        filter: Q(applies_on='Sale') | Q(applies_on='Both')
+        readonly: Q(qty_invoiced__gt=0)
     - type: field
       name: subtotal
       properties:
-        widget: Monetary
-        label: Subtotal
         readonly: true
+    # Fulfillment progress: how much of the line has been delivered and how much
+    # billed, as one tinted icon that opens a popover with the quantities
+    # (over-delivery included — it reads red). Two number columns' worth of
+    # detail in a 50px column, and absent while quoting — there is nothing
+    # delivered or billed to report yet. Deliberately not a
+    # shipping icon: a service line delivers hours, not parcels.
+    - type: field
+      name: fulfillment_summary
+      properties:
+        widget: SummaryIndicator
+        nolabel: true
+        icon: ClipboardCheck
+        readonly: true
+        visible: Q(_parent.state__in=['Confirmed', 'Done'])
+    - type: field
+      name: delivery_source
+      properties:
+        visible: false
+    # Drives the invoiced-freeze readonly conditions above; must be present for
+    # the Q expressions to evaluate. The figures themselves are shown in the
+    # fulfillment indicator (below), not as their own columns.
     - type: field
       name: qty_invoiced
       properties:
-        widget: NumberInput
-        label: Invoiced
-        readonly: true
-        visible: Q(_parent.state__eq='Confirmed')
+        visible: false
+    - type: field
+      name: qty_delivered
+      properties:
+        visible: false
 - data_type: UiView
   name: sale_order_line_form_view
   identifier: sale_order_line_form_view
@@ -552,26 +718,52 @@
     - type: column
       span: 6
       title: Product Information
+      anchor: product_information
       content:
+      # Locked and reconfigured exactly as in the lines grid — see the Product column there.
+      - type: field
+        name: product
+        properties:
+          required: true
+          readonly: Q(product_locked=True)
+          reask:
+            label: Edit Configuration
+            icon: SlidersHorizontal
+            visible: Q(is_configurable=True)
+      - type: field
+        name: is_configurable
+        properties:
+          visible: false
+      - type: field
+        name: product_locked
+        properties:
+          visible: false
+      # Resolved, never typed — see the Variant column on the lines grid.
       - type: field
         name: product_variant
         properties:
-          label: Product
-          widget: DataCombo
-          filter: Q(sale_allowed=True)
-          required: true
+          readonly: Q(product_locked=True)
       - type: field
         name: description
         properties:
-          label: Description
           widget: TextInput
-          required: true
+          readonly: Q(qty_invoiced__gt=0)
+      - type: field
+        name: no_variant_values
+        properties:
+          readonly: true
+      - type: field
+        name: delivery_source
+        properties:
+          visible: false
       - type: field
         name: quantity
         properties:
-          label: Quantity
-          widget: NumberInput
+          suffix_field: false
           required: true
+          # Quantity may still grow on a Confirmed order (additive delivery); frozen only
+          # once the order is Done/Cancelled. Timesheet lines stay editable throughout.
+          readonly: Q(_parent.state__in=['Done', 'Cancelled']) & Q(delivery_source__neq='Timesheets')
       - type: field
         name: product_uom_category
         properties:
@@ -580,43 +772,105 @@
         name: uom
         properties:
           label: UoM
-          widget: DataCombo
-          filter: Q(category=product_uom_category)
+          readonly: Q(qty_invoiced__gt=0)
     - type: column
       span: 6
       title: Pricing
+      anchor: pricing
       content:
       - type: field
         name: unit_price
         properties:
-          label: Unit Price
-          widget: Monetary
           required: true
+          # Frozen once invoiced — a price change after billing is a credit note, not an edit.
+          readonly: Q(qty_invoiced__gt=0)
       - type: field
         name: discount
         properties:
-          label: Discount %
-          widget: NumberInput
+          readonly: Q(qty_invoiced__gt=0)
       - type: field
         name: taxes
         properties:
-          label: Taxes
-          widget: MultiCombo
-          filter: Q(applies_on='Sale') | Q(applies_on='Both')
+          readonly: Q(qty_invoiced__gt=0)
       - type: field
         name: subtotal
         properties:
-          label: Subtotal
-          widget: Monetary
           readonly: true
+      # Derived (estimate, then actual once shipped) — shown beside the margin it explains,
+      # never typed; Costs & Margins group only.
+      - type: field
+        name: cost
+        properties:
+          visible_setting: Q(enable_margins=True)
+      - type: field
+        name: margin
+        properties:
+          readonly: true
+          visible_setting: Q(enable_margins=True)
+      - type: field
+        name: margin_percent
+        properties:
+          readonly: true
+          suffix: '%'
+          visible_setting: Q(enable_margins=True)
+  # Fulfillment lives here rather than in the lines grid, where it is one compact
+  # indicator icon. This is also where a manual (service) line's delivered
+  # quantity is entered — stock- and timesheet-tracked lines own that figure
+  # themselves and stay read-only (see SaleOrderLine.delivery_source). Hidden
+  # while quoting: nothing has shipped or been billed yet.
+  - type: row
+    properties:
+      visible: Q(_parent.state__in=['Confirmed', 'Done'])
+    content:
+    - type: column
+      span: 6
+      title: Delivery
+      anchor: delivery
+      content:
+      - type: field
+        name: fulfillment_summary
+        properties:
+          label: Status
+          widget: SummaryIndicator
+          icon: ClipboardCheck
+          readonly: true
+      - type: field
+        name: qty_delivered
+        properties:
+          suffix_field: false
+          readonly: Q(delivery_source__neq='Manual')
+    - type: column
+      span: 6
+      title: Invoicing
+      anchor: invoicing
+      content:
+      - type: field
+        name: qty_invoiced
+        properties:
+          suffix_field: false
+          readonly: true
+      - type: field
+        name: qty_to_invoice
+        properties:
+          suffix_field: false
+          readonly: true
+  - type: field
+    name: currency
+    properties:
+      visible: false
+  # Drives the invoiced-freeze readonly conditions above; must be present for the Q
+  # expressions to evaluate.
+  - type: field
+    name: qty_invoiced
+    properties:
+      visible: false
 - data_type: UiView
   name: sale_order_kanban_view
   identifier: sale_order_kanban_view
   type: Kanban
   model: SaleOrder
   arch:
-  - group_by: state
-    type: row
+  - type: row
     content:
     - type: column
       span: 12
@@ -660,10 +914,6 @@
     identifier: my_quotes
     description: My Quotes
     filter: Q(user=_user)
-  - type: filter
-    identifier: sent_quotes
-    description: Sent
-    filter: Q(state='Sent')
   - type: group
     identifier: group_state
     name: state
@@ -692,14 +942,6 @@
     identifier: my_orders
     description: My Orders
     filter: Q(user=_user)
-  - type: filter
-    identifier: to_invoice
-    description: To Invoice
-    filter: Q(invoice_status='To Invoice')
-  - type: filter
-    identifier: fully_invoiced
-    description: Fully Invoiced
-    filter: Q(invoice_status='Fully Invoiced')
   - type: group
     identifier: group_state
     name: state

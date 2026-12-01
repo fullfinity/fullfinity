@@ -1,0 +1,115 @@
+<!-- Document Header -->
+<div class="d-flex justify-content-between align-items-start mb-4" data-anchor="mo_header">
+  <div data-anchor="mrp_div">
+    <h1 class="h1 mb-1">{{ t('Manufacturing Order') }}</h1>
+    <p class="h5 mb-0"># {{ name }}</p>
+    {% if name %}
+    <img data-anchor="mrp_img" src="{{ name | barcode('code128') }}" style="height: 12mm; max-width: 55mm; object-fit: contain;" alt="{{ name }}" class="mt-2">
+    {% endif %}
+  </div>
+  <div data-anchor="mrp_div_2" class="text-end">
+    <table style="margin-left: auto;" data-anchor="mo_meta">
+      {% if state %}
+      <tr data-anchor="mrp_tr">
+        <td class="text-muted pe-3">{{ t('Status:') }}</td>
+        <td class="fw-semibold text-end">{{ state }}</td>
+      </tr>
+      {% endif %}
+      {% if scheduled_start %}
+      <tr data-anchor="mrp_tr_2">
+        <td class="text-muted pe-3">{{ t('Scheduled Start:') }}</td>
+        <td class="fw-semibold text-end">{{ scheduled_start | date }}</td>
+      </tr>
+      {% endif %}
+      {% if scheduled_end %}
+      <tr data-anchor="mrp_tr_3">
+        <td class="text-muted pe-3">{{ t('Scheduled End:') }}</td>
+        <td class="fw-semibold text-end">{{ scheduled_end | date }}</td>
+      </tr>
+      {% endif %}
+      {% if origin %}
+      <tr data-anchor="mrp_tr_4">
+        <td class="text-muted pe-3">{{ t('Source:') }}</td>
+        <td class="fw-semibold text-end">{{ origin }}</td>
+      </tr>
+      {% endif %}
+    </table>
+  </div>
+</div>
+
+<!-- Product & Locations -->
+<div class="d-flex gap-5 mb-3" data-anchor="mo_product">
+  <div data-anchor="mrp_div_3" style="flex: 1;">
+    <h6 class="section-heading">{{ t('Product') }}</h6>
+    {% if product_variant and product_variant.display_name %}<p class="fw-semibold mb-1">{{ product_variant.display_name }}</p>{% endif %}
+    {# What the order asked for in its own words — the spec the operator builds to. Printed
+       right under the product it qualifies, and only when the demand carried one. #}
+    {% if description %}<p class="small mb-1" style="white-space: pre-line;">{{ description }}</p>{% endif %}
+    <dl data-anchor="mrp_field" class="field small mb-0"><dt>{{ t('Quantity') }}</dt><dd>{{ quantity | number(rounding=(uom and uom.rounding)) }}{% if uom and uom.display_name %} {{ uom.display_name }}{% endif %}</dd></dl>
+    {% if qty_produced %}<dl data-anchor="mrp_field_2" class="field small mb-0"><dt>{{ t('Produced') }}</dt><dd>{{ qty_produced }}{% if uom and uom.display_name %} {{ uom.display_name }}{% endif %}</dd></dl>{% endif %}
+    {% if bom and bom.display_name %}<dl data-anchor="mrp_field_3" class="field small mb-0"><dt>{{ t('Bill of Materials') }}</dt><dd>{{ bom.display_name }}</dd></dl>{% endif %}
+    {% if config.inventory_use_lots and lot and lot.display_name %}<dl data-anchor="mrp_field_4" class="field small mb-0"><dt>{{ t('Lot/Serial') }}</dt><dd>{{ lot.display_name }}</dd></dl>{% endif %}
+    {% if subcontractor and subcontractor.display_name %}<dl data-anchor="mrp_field_5" class="field small mb-0"><dt>{{ t('Subcontractor') }}</dt><dd>{{ subcontractor.display_name }}</dd></dl>{% endif %}
+  </div>
+  <div data-anchor="mrp_div_4" style="flex: 1;">
+    <h6 class="section-heading">{{ t('Locations') }}</h6>
+    {% if warehouse and warehouse.display_name %}<dl data-anchor="mrp_field_6" class="field small mb-1"><dt>{{ t('Warehouse') }}</dt><dd>{{ warehouse.display_name }}</dd></dl>{% endif %}
+    {% if source_location and source_location.display_name %}<dl data-anchor="mrp_field_7" class="field small mb-0"><dt>{{ t('Components') }}</dt><dd>{{ source_location.display_name }}</dd></dl>{% endif %}
+    {% if production_location and production_location.display_name %}<dl data-anchor="mrp_field_8" class="field small mb-0"><dt>{{ t('Production') }}</dt><dd>{{ production_location.display_name }}</dd></dl>{% endif %}
+    {% if dest_location and dest_location.display_name %}<dl data-anchor="mrp_field_9" class="field small mb-0"><dt>{{ t('Finished Goods') }}</dt><dd>{{ dest_location.display_name }}</dd></dl>{% endif %}
+  </div>
+</div>
+
+<!-- Components -->
+<h6 class="section-heading" data-anchor="mo_components">{{ t('Components') }}</h6>
+<table class="table table-striped" data-anchor="mo_components_table">
+  <thead data-anchor="mrp_thead">
+    <tr data-anchor="mo_components_head">
+      <th style="width: 5%;" data-anchor="mo_components_col_seq">#</th>
+      <th data-anchor="mo_components_col_component">{{ t('Component') }}</th>
+      {% if config.inventory_use_lots %}<th style="width: 20%;" data-anchor="mo_components_col_lot">{{ t('Lot / Serial') }}</th>{% endif %}
+      <th class="text-end" style="width: 16%;" data-anchor="mo_components_col_required">{{ t('Required') }}</th>
+      <th class="text-end" style="width: 16%;" data-anchor="mo_components_col_consumed">{{ t('Consumed') }}</th>
+    </tr>
+  </thead>
+  <tbody data-anchor="mo_components_body">
+    {% if lines %}
+    {% for line in lines %}
+    <tr data-anchor="mrp_tr_5">
+      <td class="text-center">{{ loop.index }}</td>
+      <td data-anchor="mrp_td"><span class="fw-semibold">{% if line.product_variant and line.product_variant.display_name %}{{ line.product_variant.display_name }}{% else %}-{% endif %}</span></td>
+      {% if config.inventory_use_lots %}<td>{% if line.lot and line.lot.display_name %}{{ line.lot.display_name }}{% else %}-{% endif %}</td>{% endif %}
+      <td class="text-end">{{ line.quantity | number(rounding=(line.uom and line.uom.rounding)) }}{% if line.uom and line.uom.display_name %} {{ line.uom.display_name }}{% endif %}</td>
+      <td class="text-end">{{ line.consumed_qty }}{% if line.uom and line.uom.display_name %} {{ line.uom.display_name }}{% endif %}</td>
+    </tr>
+    {% endfor %}
+    {% else %}
+    <tr data-anchor="mrp_tr_6"><td colspan="{{ 4 + (1 if config.inventory_use_lots else 0) }}" class="text-center text-muted p-4">{{ t('No components') }}</td></tr>
+    {% endif %}
+  </tbody>
+</table>
+
+<!-- Work Orders -->
+{% if work_orders %}
+<h6 class="section-heading" data-anchor="mo_operations">{{ t('Operations') }}</h6>
+<table class="table table-striped" data-anchor="mo_operations_table">
+  <thead data-anchor="mrp_thead_2">
+    <tr data-anchor="mo_operations_head">
+      <th style="width: 5%;" data-anchor="mo_operations_col_seq">#</th>
+      <th style="width: 43%;" data-anchor="mo_operations_col_operation">{{ t('Operation') }}</th>
+      <th style="width: 30%;" data-anchor="mo_operations_col_work_center">{{ t('Work Center') }}</th>
+      <th class="text-end" style="width: 22%;" data-anchor="mo_operations_col_duration">{{ t('Expected Duration') }}</th>
+    </tr>
+  </thead>
+  <tbody data-anchor="mo_operations_body">
+    {% for wo in work_orders %}
+    <tr data-anchor="mrp_tr_7">
+      <td class="text-center">{{ loop.index }}</td>
+      <td data-anchor="mrp_td_2"><span class="fw-semibold">{{ wo.name }}</span></td>
+      <td>{% if wo.work_center and wo.work_center.display_name %}{{ wo.work_center.display_name }}{% else %}-{% endif %}</td>
+      <td class="text-end">{% if wo.expected_duration %}{{ wo.expected_duration | round(1) }} {{ t('min') }}{% else %}-{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}

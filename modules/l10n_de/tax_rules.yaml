@@ -1,0 +1,105 @@
+# Tax rules this localization gives every company that adopts it (TaxRule.
+# apply_localization_rules) — a TEMPLATE, not seed data: a rule belongs to one company,
+# so each adopting company gets its own copy, keyed <identifier>_c<company id>. Kept at
+# the module root, outside data/, so the seed loader never reads it. Matched in
+# sequence order; the domestic rule comes first because this country is itself in
+# the EU group. `to: null` removes the tax (import VAT is paid at customs).
+- identifier: de_tax_rule_domestic
+  name: Inland (Deutschland)
+  sequence: 1
+  country: country_de
+  notes: 'Kunden und Lieferanten in Deutschland: die Steuern des Produkts gelten unverändert. Steht vor
+    den EU-Regeln, weil Deutschland selbst zur EU gehört.'
+  mappings: []
+- identifier: de_tax_rule_eu_business
+  name: EU-Unternehmen (mit USt-IdNr.)
+  sequence: 10
+  country_group: country_group_eu
+  tax_id_required: true
+  notes: 'Unternehmen in einem anderen EU-Mitgliedstaat mit USt-IdNr.: Warenlieferungen sind steuerfreie
+    innergemeinschaftliche Lieferungen, sonstige Leistungen schuldet der Empfänger (§ 13b). Einkäufe werden
+    als innergemeinschaftlicher Erwerb bzw. nach § 13b selbst versteuert. Lieferungen an Privatpersonen
+    in der EU bleiben steuerpflichtig (oberhalb der Lieferschwelle über das OSS-Verfahren).'
+  mappings:
+  - from: de_mwst_19
+    to: de_mwst_ig_lieferung
+    applies_to: Goods
+  - from: de_mwst_7
+    to: de_mwst_ig_lieferung
+    applies_to: Goods
+  - from: de_mwst_19
+    to: de_mwst_eu_leistung
+    applies_to: Services
+  - from: de_mwst_7
+    to: de_mwst_eu_leistung
+    applies_to: Services
+  - from: de_input_mwst_19
+    to: de_input_ig_erwerb_19
+    applies_to: Goods
+  - from: de_input_mwst_7
+    to: de_input_ig_erwerb_7
+    applies_to: Goods
+  - from: de_input_mwst_19
+    to: de_input_13b_eu_19
+    applies_to: Services
+  - from: de_input_mwst_7
+    to: de_input_13b_eu_7
+    applies_to: Services
+- identifier: de_tax_rule_third_country_business
+  name: Drittland – Unternehmen
+  sequence: 20
+  excluded_country_group: country_group_eu
+  tax_id_required: true
+  notes: 'Unternehmen außerhalb der EU (mit Steuernummer): Ausfuhren sind steuerfrei, sonstige Leistungen
+    sind im Inland nicht steuerbar. Bei Einfuhren wird die Einfuhrumsatzsteuer vom Zoll erhoben, nicht
+    auf der Lieferantenrechnung.'
+  mappings:
+  - from: de_mwst_19
+    to: de_mwst_ausfuhr
+    applies_to: Goods
+  - from: de_mwst_7
+    to: de_mwst_ausfuhr
+    applies_to: Goods
+  - from: de_mwst_19
+    to: de_mwst_nicht_steuerbar
+    applies_to: Services
+  - from: de_mwst_7
+    to: de_mwst_nicht_steuerbar
+    applies_to: Services
+  - from: de_input_mwst_19
+    to: null
+    applies_to: Goods
+  - from: de_input_mwst_7
+    to: null
+    applies_to: Goods
+  - from: de_input_mwst_19
+    to: de_input_13b_drittland_19
+    applies_to: Services
+  - from: de_input_mwst_7
+    to: de_input_13b_drittland_7
+    applies_to: Services
+- identifier: de_tax_rule_third_country
+  name: Drittland
+  sequence: 30
+  excluded_country_group: country_group_eu
+  notes: 'Kunden außerhalb der EU ohne Steuernummer: Ausfuhren sind steuerfrei; sonstige Leistungen an
+    Privatpersonen bleiben in der Regel in Deutschland steuerpflichtig.'
+  mappings:
+  - from: de_mwst_19
+    to: de_mwst_ausfuhr
+    applies_to: Goods
+  - from: de_mwst_7
+    to: de_mwst_ausfuhr
+    applies_to: Goods
+  - from: de_input_mwst_19
+    to: null
+    applies_to: Goods
+  - from: de_input_mwst_7
+    to: null
+    applies_to: Goods
+  - from: de_input_mwst_19
+    to: de_input_13b_drittland_19
+    applies_to: Services
+  - from: de_input_mwst_7
+    to: de_input_13b_drittland_7
+    applies_to: Services

@@ -1,0 +1,144 @@
+- data_type: WindowAction
+  name: Maintenance Setup
+  identifier: configuration_maintenance_setup_action
+  model: Configuration
+  modes: Form
+  action_ctx:
+    default_tab: maintenance
+  views:
+  - - set
+    - - configuration_form_view
+
+- depends: maintenance_overview_views
+  data_type: WindowAction
+  name: Overview
+  identifier: maintenance_overview_action
+  model: MaintenanceOverview
+  help_icon: LayoutDashboard
+  help_message: >-
+    Your maintenance operation at a glance. See fleet health, the open request
+    pipeline and upcoming preventive work — and jump straight into a new request.
+  modes: Form
+  action_ctx:
+    editable: false
+    pagination: false
+  views:
+  - - set
+    - - maintenance_overview_form_view
+
+- depends: maintenance_request_views
+  data_type: WindowAction
+  name: Requests
+  identifier: maintenance_request_action
+  model: MaintenanceRequest
+  help_icon: Wrench
+  help_message: >-
+    Log and resolve maintenance work. Raise a corrective request when something
+    breaks, or let a preventive plan schedule upkeep, then move it across the
+    pipeline until the equipment is back in service.
+  modes: Kanban, List, Calendar, Form
+  action_ctx:
+    view:
+      groups:
+      - maintenance_group_stage
+  search_view: maintenance_request_search_view
+  views:
+  - - set
+    - - maintenance_request_kanban_view
+      - maintenance_request_list_view
+      - maintenance_request_calendar_view
+      - maintenance_request_form_view
+
+- depends: equipment_views
+  data_type: WindowAction
+  name: Equipment
+  identifier: equipment_action
+  model: Equipment
+  help_icon: HardDrive
+  help_message: >-
+    Register the assets you maintain — machines, vehicles, tools and facilities.
+    Track their identity, warranty and running meter, and see the full
+    maintenance history of each one.
+  modes: Kanban, List, Form
+  action_ctx:
+    view:
+      groups:
+      - equipment_group_category
+  search_view: equipment_search_view
+  views:
+  - - set
+    - - equipment_kanban_view
+      - equipment_list_view
+      - equipment_form_view
+
+- depends: maintenance_plan_views
+  data_type: WindowAction
+  name: Preventive Plans
+  identifier: maintenance_plan_action
+  model: MaintenancePlan
+  help_icon: CalendarClock
+  help_message: >-
+    Schedule recurring upkeep. One plan can cover many pieces of equipment, each
+    keeping its own schedule. A calendar plan services them on a time interval; a
+    meter plan services each one every N hours or kilometres of its own use. The
+    scheduler raises the request automatically ahead of the due date.
+  modes: List, Form
+  search_view: maintenance_plan_search_view
+  views:
+  - - set
+    - - maintenance_plan_list_view
+      - maintenance_plan_form_view
+
+- depends: [maintenance_config_views, search_views]
+  data_type: WindowAction
+  name: Teams
+  identifier: maintenance_team_action
+  search_view: maintenance_team_search_view
+  model: MaintenanceTeam
+  help_icon: Users
+  help_message: >-
+    Organize your technicians into teams. Set up a team, add members and choose
+    how new requests are routed to them.
+  modes: List, Form
+  views:
+  - - set
+    - - maintenance_team_list_view
+      - maintenance_team_form_view
+
+- depends: maintenance_config_views
+  data_type: WindowAction
+  name: Equipment Categories
+  identifier: equipment_category_action
+  model: EquipmentCategory
+  modes: List, Form
+  views:
+  - - set
+    - - equipment_category_list_view
+      - equipment_category_form_view
+
+- depends: maintenance_config_views
+  data_type: WindowAction
+  name: Stages
+  identifier: maintenance_stage_action
+  model: MaintenanceStage
+  modes: List, Form
+  views:
+  - - set
+    - - maintenance_stage_list_view
+      - maintenance_stage_form_view
+
+- depends: maintenance_reports_views
+  data_type: WindowAction
+  name: Request Analysis
+  identifier: maintenance_request_report_action
+  model: MaintenanceRequest
+  help_icon: BarChart3
+  help_message: >-
+    Analyze your maintenance activity. Break requests down by team, equipment or
+    type to spot recurring failures and workload.
+  modes: Pivot, Chart
+  search_view: maintenance_reports_search_view
+  views:
+  - - set
+    - - maintenance_request_pivot_view
+      - maintenance_request_chart_view

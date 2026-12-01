@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """
 Cost Layer Tests
 
@@ -210,7 +211,7 @@ class TestPerLotFIFOCosting(TestCase):
 
         self.product = await Product.create(
             name="PLC Lot Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="Lot",
             category=self.category,
         )
@@ -280,6 +281,27 @@ class TestPerLotFIFOCosting(TestCase):
         self.assertAlmostEqual(float(outgoing.unit_cost), 5.0, places=2)
         self.assertAlmostEqual(float(outgoing.total_cost), -50.0, places=2)
 
+    async def test_lot_shows_its_own_unit_cost_and_value(self):
+        """Each lot reads what ITS stock is carried at — its own receipts' cost, not a
+        blend across lots — and the value drops with what is delivered from it."""
+        Lot = get_model("Lot")
+        await self._receipt(self.lot_001, 10, unit_cost=5.0)
+        await self._receipt(self.lot_002, 10, unit_cost=8.0)
+        await self._delivery(self.lot_002, 4)
+
+        # Read as a user does: for the company that holds the stock (a lot's value is
+        # always some company's — the test harness itself acts for none).
+        from fullfinity.engine.base import as_company
+        layer = await get_model("CostLayer").filter(lot=self.lot_001.id).first()
+        with as_company(layer.company_id):
+            lot_001 = await Lot.filter(id=self.lot_001.id).get()
+            lot_002 = await Lot.filter(id=self.lot_002.id).get()
+        self.assertAlmostEqual(lot_001.unit_cost, 5.0)
+        self.assertAlmostEqual(lot_001.stock_value, 50.0)
+        self.assertAlmostEqual(lot_002.unit_cost, 8.0)
+        self.assertAlmostEqual(lot_002.stock_value, 48.0)
+        self.assertIsNotNone(lot_002.currency)
+
     async def test_lot_001_layers_unaffected_by_lot_002_delivery(self):
         """Delivering LOT-002 leaves LOT-001's cost layers fully available."""
         CostLayer = get_model("CostLayer")
@@ -326,7 +348,7 @@ class TestPerLotFIFOCosting(TestCase):
 
         product = await Product.create(
             name="PLC No-Lot Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="None",
             category=self.category,
         )
@@ -376,7 +398,7 @@ class TestAverageCostWritePath(TestCase):
         Product = get_model("Product")
         ProductVariant = get_model("ProductVariant")
         category = await ProductCategory.create(name=f"{name} Cat", costing_method="Average")
-        product = await Product.create(name=name, product_type="Storable", track_inventory=True, category=category)
+        product = await Product.create(name=name, track_inventory=True, category=category)
         variant = await ProductVariant.filter(product=product).first()
         return product, variant
 
@@ -399,8 +421,8 @@ class TestAverageCostWritePath(TestCase):
             unit_cost=5.0,
             origin="avco-r1",
         )
-        product = await Product.filter(id=product.id).first()
-        self.assertAlmostEqual(float(product.average_cost), 5.0, places=2)
+        variant = await get_model("ProductVariant").filter(id=variant.id).first()
+        self.assertAlmostEqual(float(await variant.get_cost_price()), 5.0, places=2)
         self.assertAlmostEqual(float(await product.get_cost()), 5.0, places=2)
 
         # Receipt 2: 10 @ 7.00 -> weighted average (50 + 70) / 20 = 6.00
@@ -412,8 +434,8 @@ class TestAverageCostWritePath(TestCase):
             unit_cost=7.0,
             origin="avco-r2",
         )
-        product = await Product.filter(id=product.id).first()
-        self.assertAlmostEqual(float(product.average_cost), 6.0, places=2)
+        variant = await get_model("ProductVariant").filter(id=variant.id).first()
+        self.assertAlmostEqual(float(await variant.get_cost_price()), 6.0, places=2)
         # get_cost returns the maintained value (no read-time layer sum needed).
         self.assertAlmostEqual(float(await product.get_cost()), 6.0, places=2)
 
@@ -436,7 +458,154 @@ class TestAverageCostWritePath(TestCase):
             move_type="Receipt",
         )
 
-        product = await Product.filter(id=product.id).first()
-        self.assertEqual(float(product.average_cost), 0.0)
         # Falls back to the layer computation: 36 / 4 = 9.0
         self.assertAlmostEqual(float(await product.get_cost()), 9.0, places=2)
+
+
+class TestStandardCosting(TestCase):
+    """Standard costing: the effective cost is the fixed `cost_price`, independent of
+    what layers were received at, and an unpriced outgoing move is valued at that
+    standard cost (not the receipt price)."""
+
+    async def _std_product(self, name, cost_price):
+        ProductCategory = get_model("ProductCategory")
+        Product = get_model("Product")
+        ProductVariant = get_model("ProductVariant")
+        category = await ProductCategory.create(name=f"{name} Cat", costing_method="Standard")
+        product = await Product.create(
+            name=name, track_inventory=True,
+            category=category, cost_price=cost_price,
+        )
+        variant = await ProductVariant.filter(product=product).first()
+        return product, variant
+
+    async def _location(self, name, location_type="Storage"):
+        return await get_model("Location").create(name=name, location_type=location_type)
+
+    async def test_get_cost_returns_cost_price_ignoring_layers(self):
+        """Standard get_cost() stays at cost_price even when receipts land at other prices."""
+        TransferMove = get_model("TransferMove")
+        Product = get_model("Product")
+
+        product, variant = await self._std_product("Std Widget", cost_price=10.0)
+        dst = await self._location("Std Stock A")
+
+        # Receipts at prices that differ from the standard cost must not move get_cost().
+        await TransferMove.record(
+            product_variant=variant, quantity=5, dest_location=dst,
+            move_type="Receipt", unit_cost=7.0, origin="std-r1",
+        )
+        await TransferMove.record(
+            product_variant=variant, quantity=5, dest_location=dst,
+            move_type="Receipt", unit_cost=13.0, origin="std-r2",
+        )
+        product = await Product.filter(id=product.id).first()
+        self.assertAlmostEqual(float(await product.get_cost()), 10.0, places=2)
+
+    async def test_delivery_layer_valued_at_standard_cost(self):
+        """An unpriced Standard delivery charges the standard cost, not the receipt price."""
+        TransferMove = get_model("TransferMove")
+        CostLayer = get_model("CostLayer")
+
+        product, variant = await self._std_product("Std Delivered", cost_price=10.0)
+        src = await self._location("Std Stock B")
+        cust = await self._location("Std Customer", location_type="Customer")
+
+        # Received at $7, but Standard costing values the outgoing move at $10.
+        await TransferMove.record(
+            product_variant=variant, quantity=10, dest_location=src,
+            move_type="Receipt", unit_cost=7.0, origin="std-recv",
+        )
+        # No explicit unit_cost on the delivery → falls back to product.get_cost() = 10.0
+        delivery_move = await TransferMove.record(
+            product_variant=variant, quantity=4, source_location=src,
+            dest_location=cust, move_type="Delivery", origin="std-ship",
+        )
+        outgoing = await CostLayer.filter(transfer_move=delivery_move, quantity__lt=0).first()
+        self.assertIsNotNone(outgoing)
+        self.assertAlmostEqual(float(outgoing.unit_cost), 10.0, places=2)
+        self.assertAlmostEqual(float(outgoing.total_cost), -40.0, places=2)
+
+
+class TestFIFOCostReads(TestCase):
+    """FIFO read path (get_cost = oldest unconsumed layer) and the insufficient-stock
+    fallback (consume what layers exist, value the shortfall at product cost)."""
+
+    async def _fifo_product(self, name, cost_price=0.0):
+        ProductCategory = get_model("ProductCategory")
+        Product = get_model("Product")
+        ProductVariant = get_model("ProductVariant")
+        category = await ProductCategory.create(name=f"{name} Cat", costing_method="FIFO")
+        product = await Product.create(
+            name=name, track_inventory=True,
+            category=category, cost_price=cost_price,
+        )
+        variant = await ProductVariant.filter(product=product).first()
+        return product, variant
+
+    async def _location(self, name, location_type="Storage"):
+        return await get_model("Location").create(name=name, location_type=location_type)
+
+    async def test_get_cost_returns_oldest_layer_then_advances(self):
+        """FIFO get_cost() is the next-to-be-consumed layer's cost; consuming it advances the read."""
+        TransferMove = get_model("TransferMove")
+        Product = get_model("Product")
+
+        product, variant = await self._fifo_product("FIFO Reader")
+        src = await self._location("FIFO Reader Stock")
+        cust = await self._location("FIFO Reader Customer", location_type="Customer")
+
+        # Oldest batch $3, newer batch $8.
+        await TransferMove.record(
+            product_variant=variant, quantity=5, dest_location=src,
+            move_type="Receipt", unit_cost=3.0, origin="fifo-r1",
+        )
+        await TransferMove.record(
+            product_variant=variant, quantity=5, dest_location=src,
+            move_type="Receipt", unit_cost=8.0, origin="fifo-r2",
+        )
+        product = await Product.filter(id=product.id).first()
+        self.assertAlmostEqual(float(await product.get_cost()), 3.0, places=2)
+
+        # Drain the $3 batch → the next read is the $8 batch.
+        await TransferMove.record(
+            product_variant=variant, quantity=5, source_location=src,
+            dest_location=cust, move_type="Delivery", origin="fifo-d1",
+        )
+        product = await Product.filter(id=product.id).first()
+        self.assertAlmostEqual(float(await product.get_cost()), 8.0, places=2)
+
+    async def test_delivery_beyond_stock_falls_back_to_product_cost(self):
+        """Delivering more than is on hand (on a negative-stock-allowed product) consumes
+        the layers, then values the shortfall at the product cost (the FIFO fallback
+        branch), not at zero."""
+        TransferMove = get_model("TransferMove")
+        CostLayer = get_model("CostLayer")
+
+        # Standard/fallback cost $4, distinct from the $10 received layer.
+        product, variant = await self._fifo_product("FIFO Short", cost_price=4.0)
+        src = await self._location("FIFO Short Stock")
+        cust = await self._location("FIFO Short Customer", location_type="Customer")
+
+        await TransferMove.record(
+            product_variant=variant, quantity=3, dest_location=src,
+            move_type="Receipt", unit_cost=10.0, origin="fifo-short-r",
+        )
+        # Deliver 5 with only 3 on hand. allow_negative lets the move through the
+        # on-hand guard; FIFO then covers 3 @ $10 from the layer and values the
+        # 2-unit shortfall at product cost $4.
+        delivery_move = await TransferMove.record(
+            product_variant=variant, quantity=5, source_location=src,
+            dest_location=cust, move_type="Delivery", origin="fifo-short-d",
+            allow_negative=True,
+        )
+        outgoing = await CostLayer.filter(
+            transfer_move=delivery_move, quantity__lt=0
+        ).order_by("id ASC").all()
+        self.assertEqual(len(outgoing), 2)
+        # First: the real layer at $10.
+        self.assertAlmostEqual(float(outgoing[0].unit_cost), 10.0, places=2)
+        self.assertAlmostEqual(float(outgoing[0].quantity), -3.0, places=2)
+        # Second: the shortfall valued at product cost $4 (not $0).
+        self.assertAlmostEqual(float(outgoing[1].unit_cost), 4.0, places=2)
+        self.assertAlmostEqual(float(outgoing[1].quantity), -2.0, places=2)

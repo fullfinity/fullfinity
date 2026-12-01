@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 
 
@@ -9,10 +10,15 @@ class PackageType(Model):
     _verbose_name = "Package Type"
     _order_by = ["sequence ASC", "name ASC"]
 
+    # Unique: this is the document's identity. Nothing refused a second row carrying
+    # the same number, so a concurrency bug in the generator went unnoticed until two
+    # orders turned up as SO-2026-00022. The number is assigned in create(), so the
+    # "Draft" placeholder is never what lands in the column.
     name = Char(
         max_length=255,
         required=True,
         description="Package Type",
+        unique=True,
     )
     active = Boolean(default=True, description="Active")
     sequence = Integer(default=10, description="Sequence")
@@ -28,6 +34,7 @@ class PackageType(Model):
         description="Dimension UoM",
         on_delete="SET NULL",
         hint="Unit of measure for dimensions (e.g., cm, in)",
+        filter="Q(category__identifier='uom_category_length')",
     )
 
     # Weight
@@ -49,6 +56,7 @@ class PackageType(Model):
         description="Weight UoM",
         on_delete="SET NULL",
         hint="Unit of measure for weight (e.g., kg, lb)",
+        filter="Q(category__identifier='uom_category_weight')",
     )
 
     # Volume
@@ -63,6 +71,7 @@ class PackageType(Model):
         related_name="package_type_volumes",
         description="Volume UoM",
         on_delete="SET NULL",
+        filter="Q(category__identifier='uom_category_volume')",
     )
 
     # Type classification
@@ -100,6 +109,18 @@ class Package(Model):
     """
 
     _verbose_name = "Package"
+    # Numbered from the packages that exist, not a stored counter — see `_numbering`.
+    # NO scope: a package reference is a physical container's handle, and the column the
+    # scope would key on (`company`) is `related_field="location__company"` — resolved
+    # after the row lands, so it is not in the create vals for numbering to read. One
+    # series across the install, which is what packing produced before this was declared.
+    _numbering = {
+        "name": {
+            "when": "create",
+            "sequence": "package_sequence",
+            "date": None,
+        },
+    }
     _order_by = ["name DESC"]
 
     name = Char(
@@ -122,6 +143,9 @@ class Package(Model):
         description="Location",
         on_delete="SET NULL",
         hint="Current location of the package",
+        # Anything but a Group — a Group is a folder over other locations, so stock
+        # cannot rest in one.
+        filter="Q(location_type__neq='Group')",
     )
 
     # Contents
@@ -160,6 +184,7 @@ class Package(Model):
         related_name="packages",
         description="Company",
         on_delete="CASCADE",
+        related_field="location__company",
     )
 
     @Model.validate("parent_package")
@@ -167,18 +192,19 @@ class Package(Model):
         """Prevent circular parent-child relationships (self or ancestor-of-self)."""
         await assert_no_parent_cycle(self, "parent_package")
 
-    async def create(cls, records):
-        """Generate package name from sequence if not provided."""
-        from datetime import date
+    async def report_label_data(self):
+        """Extra context for the package/SSCC label report.
 
-        Sequence = get_model("Sequence")
+        When the package reference is an 18-digit SSCC, build the GS1 element string
+        (AI 00) so the label prints a scannable GS1 symbol; otherwise the template
+        falls back to a Code-128 of the reference.
+        """
+        name = self.name or ""
+        sscc = "00" + name if (name.isdigit() and len(name) == 18) else None
+        return {"gs1_sscc": sscc}
 
-        for record in records:
-            name_val = record.get("name") if isinstance(record, dict) else record.name
-            if not name_val:
-                record["name"] = await Sequence.get_next("package_sequence", date.today())
-
-        return await super().create(records)
+    # `create` is not overridden: its only job was numbering, which the model now
+    # declares in `_numbering` and the engine fills.
 
     @Model.calculate("stock_levels", "stock_levels__quantity", "package_type")
     async def compute_shipping_weight(self):
@@ -186,28 +212,31 @@ class Package(Model):
 
         Uses prefetch_related to avoid N+1 queries when iterating stock levels.
         """
-        await self.fetch_related("package_type")
-
-        # Prefetch stock levels with their related product data in one query
         StockLevel = get_model("StockLevel")
-        stock_levels = (
-            await StockLevel.filter(package=self).prefetch_related("product_variant", "product_variant__product").all()
-        )
 
-        total_weight = 0
+        for record in self:
 
-        # Add content weights - product data is already prefetched
-        for stock_level in stock_levels:
-            if stock_level.product_variant and stock_level.product_variant.product:
-                product = stock_level.product_variant.product
-                if product.weight:
-                    total_weight += product.weight * (stock_level.quantity or 0)
+            # Prefetch stock levels with their related product data in one query
+            stock_levels = (
+                await StockLevel.filter(package=record)
+                .prefetch_related("product_variant", "product_variant__product")
+                .all()
+            )
 
-        # Add package base weight
-        if self.package_type and self.package_type.base_weight:
-            total_weight += self.package_type.base_weight
+            total_weight = 0
 
-        self.shipping_weight = total_weight
+            # Add content weights - product data is already prefetched
+            for stock_level in stock_levels:
+                if stock_level.product_variant and stock_level.product_variant.product:
+                    product = stock_level.product_variant.product
+                    if product.weight:
+                        total_weight += product.weight * stock_level.quantity
+
+            # Add package base weight
+            if record.package_type and record.package_type.base_weight:
+                total_weight += record.package_type.base_weight
+
+            record.shipping_weight = total_weight
 
     async def get_contents_summary(self):
         """Get a summary of package contents."""
@@ -286,6 +315,7 @@ class PackageLevel(Model):
     """
 
     _verbose_name = "Package Level"
+    _name_field = "package"
 
     package = ManyToOne(
         "Package",
@@ -311,6 +341,7 @@ class PackageLevel(Model):
         related_name="package_levels",
         description="Company",
         on_delete="CASCADE",
+        related_field="package__company",
     )
 
     async def action_mark_done(self):

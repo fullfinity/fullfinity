@@ -1,3 +1,5 @@
+# Copyright (C) 2026 Fullfinity Inc. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 """
 Bank Statement & Reconciliation Tests
 
@@ -11,7 +13,7 @@ Tests for:
 """
 
 from fullfinity.engine.testing import TestCase
-from fullfinity.engine.base import get_model, UserError
+from fullfinity.engine.base import get_model, get_user_company, UserError
 
 
 class BankStatementTestBase(TestCase):
@@ -35,7 +37,12 @@ class BankStatementTestBase(TestCase):
 
         cls.income_account = await Account.filter(type__eq="Income").first()
 
-        cls.journal = await Journal.filter(type__eq="Bank").first()
+        # The statement belongs to the company the test acts for, so its journal must be
+        # THAT company's. An unscoped `.first()` returned whichever Bank journal sorted
+        # first across every company — on a full install a demo subsidiary's, refused by
+        # the cross-company check.
+        company = await get_user_company(None)
+        cls.journal = await Journal.resolve_default(company.id, "Bank")
 
         cls.contact = await Contact.create(
             name="Bank Recon Test Customer",
@@ -272,8 +279,9 @@ class TestBankStatementLine(BankStatementTestBase):
         with self.assertRaises((UserError, Exception)):
             await line.action_post()
 
-    async def test_line_unmatch_posted_raises(self):
-        """Test that unmatching a posted line raises error (entry is posted)."""
+    async def test_line_unmatch_cancels_its_posted_entry(self):
+        """Unmatching a directly posted line cancels its entry: the entry is the line's, and
+        can't be cancelled from the journal entry form."""
         BankStatement = get_model("BankStatement")
         BankStatementLine = get_model("BankStatementLine")
         if not self.journal or not self.expense_account:
@@ -296,9 +304,25 @@ class TestBankStatementLine(BankStatementTestBase):
         await line.action_post()
         self.assertEqual(line.status, "Matched")
 
-        # Cannot unmatch when journal entry is posted
+        entry_id = line.entry_id
+        JournalEntry = get_model("JournalEntry")
+        entry = await JournalEntry.filter(id=entry_id).first()
+        self.assertEqual(entry.owner_count, 1)
         with self.assertRaises(UserError):
-            await line.action_unmatch()
+            await entry.action_cancel()
+        self.assertEqual((await JournalEntry.filter(id=entry_id).first()).state, "Posted")
+
+        await line.action_unmatch()
+        line = await BankStatementLine.filter(id=line.id).first()
+        self.assertEqual(line.status, "Unmatched")
+        self.assertIsNone(line.entry_id)
+        self.assertEqual((await JournalEntry.filter(id=entry_id).first()).state, "Cancelled")
+        # Unlinked from the line, it still may not be reopened by hand: the line posts a new
+        # entry if it is categorized again.
+        cancelled = await JournalEntry.filter(id=entry_id).first()
+        self.assertEqual(cancelled.owner_count, 1)
+        with self.assertRaises(UserError):
+            await cancelled.action_reset_to_draft()
 
 
 class TestBankReconciliationAutoMatch(BankStatementTestBase):

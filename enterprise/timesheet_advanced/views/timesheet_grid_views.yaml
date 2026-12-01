@@ -1,0 +1,52 @@
+# Weekly timesheet grid — the enterprise fast-entry surface. A generic `TimeGrid` view:
+# rows = the `row.field` relation (task), columns = the `period.field` date bucketed into
+# `period.bucket` over a `period.window`, cells = the numeric `measure.field` (hours). Each
+# cell is a real Timesheet record edited through the standard record API — no read model.
+# The same view type is reusable for budgeting (account × month → amount) etc.
+- data_type: UiView
+  name: timesheet_grid_view
+  identifier: timesheet_grid_view
+  type: TimeGrid
+  model: Timesheet
+  arch:
+  - row:
+      field: task
+      label: Task
+      add_label: Add task
+      # Only open tasks can take hours; the task's own access rules decide whose.
+      filter: Q(stage__is_done=False) & Q(stage__is_cancelled=False)
+      # A week starts with my tasks: assigned to me, or in a project I manage.
+      prefill: Q(assigned_user__id=uid) | Q(project__manager__id=uid)
+    period:
+      field: date
+      bucket: day
+      window: 7
+    measure:
+      field: hours
+
+- depends: timesheet_grid_views
+  data_type: WindowAction
+  name: Weekly Grid
+  identifier: timesheet_grid_action
+  model: Timesheet
+  help_icon: LayoutGrid
+  help_message: >-
+    Enter your week's time at a glance — one row per task, one column per day. Type hours
+    straight into the cells; row and day totals update as you go.
+  modes: TimeGrid, List, Form
+  search_view: timesheet_search_view
+  action_ctx:
+    view:
+      filters:
+      - my_timesheets_filter
+      # Default the grid to grouping its task rows by project — the only grouping that
+      # reads on a weekly time grid (user/date are noise here). Scoped to this action, so
+      # the plain Timesheet List views are unaffected. The "project" group is contributed
+      # to the shared search view by the projects module (a dependency of this module).
+      groups:
+      - project
+  views:
+  - - set
+    - - timesheet_grid_view
+      - timesheet_list_view
+      - timesheet_form_view

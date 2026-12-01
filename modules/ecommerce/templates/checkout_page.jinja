@@ -1,179 +1,143 @@
-{#
-  Checkout Page Template - Content Only
+{# Checkout — one page, two columns.
 
-  Context:
-    cart             - SaleOrder record (with lines prefetched)
-    website          - Website record
-    shipping_methods - list of ShippingMethod records
-    is_authenticated - boolean
-    guest_checkout   - boolean
-    contact          - Contact record or None
-    currency_symbol  - currency symbol string (e.g. "$")
-#}
+   The three-step Cart → Information → Confirmation ribbon is gone. It described a flow the
+   shopper is already in the middle of and cost a screenful above the form, on the one page
+   where nothing should sit between a buyer and the buy button.
 
-<!-- Header -->
+   The server-rendered block below is for FIRST PAINT, not for use without JavaScript. It used
+   to look like a working checkout — a full address form — while having no `<form>` element and
+   no `name` on any input, so a visitor without scripting saw something complete that could not
+   be submitted. That trap is worse than an honest message, and checkout genuinely cannot work
+   scripting-free end to end because the payment step is driven by the gateway's own JS. So the
+   fallback shows the order and says plainly what is needed, and the `<noscript>` states it
+   rather than leaving the shopper to discover it by clicking.
+
+   Context: cart (SaleOrder, lines prefetched), website, shipping_methods, customer_known
+   (is a signed-in customer buying? NOT `is_authenticated`, which is the chrome's own "is
+   anyone signed in" and must not be overwritten here), guest_checkout, sign_in_url, contact,
+   contact_phone, currency, currency_symbol, line_images, tax_breakdown, saved_addresses_json,
+   selected_shipping_id. #}
+
 <div class="shop-header">
   <div class="container">
     <ul class="shop-breadcrumb">
-      <li><a href="/">Home</a></li>
-      <li><a href="/shop">Shop</a></li>
-      <li><a href="/shop/cart">Cart</a></li>
-      <li class="active">Checkout</li>
+      <li><a href="/">{{ t('Home') }}</a></li>
+      <li><a href="/shop">{{ t('Shop') }}</a></li>
+      <li><a href="/shop/cart">{{ t('Cart') }}</a></li>
+      <li class="active">{{ t('Checkout') }}</li>
     </ul>
-    <h1>Checkout</h1>
+    <h1>{{ t('Checkout') }}</h1>
   </div>
 </div>
 
-<!-- Checkout Steps -->
-<div class="shop-section">
-  <div class="container">
-    <ul class="checkout-steps">
-      <li class="checkout-step completed">
-        <span class="checkout-step-number">
-          <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6 9 17l-5-5"/></svg>
-        </span>
-        <span class="checkout-step-label">Cart</span>
-      </li>
-      <li class="checkout-step active">
-        <span class="checkout-step-number">2</span>
-        <span class="checkout-step-label">Information</span>
-      </li>
-      <li class="checkout-step">
-        <span class="checkout-step-number">3</span>
-        <span class="checkout-step-label">Confirmation</span>
-      </li>
-    </ul>
+<div class="container">
+  <div data-component="CheckoutForm"
+       data-props='{"websiteId": {{ website.id }}, "currencySymbol": "{{ currency_symbol }}", "currency": {{ currency | tojson }}, "isAuthenticated": {{ 'true' if customer_known else 'false' }}, "guestCheckout": {{ 'true' if guest_checkout else 'false' }}, "signInUrl": "{{ sign_in_url }}", "contactName": "{{ contact.name if contact else '' }}", "contactEmail": "{{ contact.email if contact else '' }}", "contactPhone": "{{ contact_phone }}", "savedAddresses": {{ saved_addresses_json | safe }}, "shippingMethods": [{% for sm in shipping_methods %}{% if not loop.first %}, {% endif %}{"id": {{ sm.id }}, "name": "{{ sm.name }}", "price": {{ sm.fixed_price or 0 }}}{% endfor %}], "selectedShippingMethodId": {{ selected_shipping_id or 'null' }}}'>
 
-    <!-- Checkout Form - Managed by Preact component -->
-    <div data-component="CheckoutForm"
-         data-props='{"websiteId": {{ website.id }}, "currencySymbol": "{{ currency_symbol }}", "isAuthenticated": {{ 'true' if is_authenticated else 'false' }}, "guestCheckout": {{ 'true' if guest_checkout else 'false' }}, "contactName": "{{ contact.name if contact else '' }}", "contactEmail": "{{ contact.email if contact else '' }}", "contactPhone": "{{ contact_phone }}", "savedAddresses": {{ saved_addresses_json | safe }}, "shippingMethods": [{% for sm in shipping_methods %}{% if not loop.first %}, {% endif %}{"id": {{ sm.id }}, "name": "{{ sm.name }}", "price": {{ sm.fixed_price or 0 }}}{% endfor %}]}'>
-      <!-- Server-rendered fallback -->
-      <div class="row g-4">
-        <div class="col-lg-7">
-          {% if not is_authenticated %}
-          <div class="shop-card mb-4">
-            <div class="shop-card-header">Contact Information</div>
-            <div class="shop-card-body">
-              {% if guest_checkout %}
-              <p style="font-size: 0.85rem; color: var(--ec-text-muted); margin-bottom: 1rem;">
-                Already have an account? <a href="/portal/login?redirect=/shop/checkout">Sign in</a>
-              </p>
-              <div class="mb-3">
-                <label class="shop-form-label">Email</label>
-                <input type="email" class="shop-form-input" placeholder="your@email.com" required>
-              </div>
-              <div class="mb-3">
-                <label class="shop-form-label">Full Name</label>
-                <input type="text" class="shop-form-input" placeholder="John Doe" required>
-              </div>
-              {% else %}
-              <p style="color: var(--ec-text-muted);">Please <a href="/portal/login?redirect=/shop/checkout">sign in</a> to continue checkout.</p>
-              {% endif %}
+    <!-- First paint. Replaced by the island as soon as it hydrates. -->
+    <div class="checkout-layout">
+      <div>
+        <noscript>
+          <div class="checkout-signin" style="margin-block-end: var(--ec-space-5);">
+            <div>
+              <strong>{{ t('JavaScript is required to complete your order') }}</strong>
+              <p>{{ t('Your basket is saved. Enable JavaScript and reload this page to pay.') }}</p>
             </div>
+            <a class="btn-shop-secondary" href="/shop/cart">{{ t('Back to cart') }}</a>
           </div>
-          {% endif %}
+        </noscript>
 
-          <div class="shop-card mb-4">
-            <div class="shop-card-header">Shipping Address</div>
-            <div class="shop-card-body">
-              <div class="row g-3">
-                <div class="col-sm-6">
-                  <label class="shop-form-label">Full Name *</label>
-                  <input type="text" class="shop-form-input" placeholder="John Doe">
-                </div>
-                <div class="col-sm-6">
-                  <label class="shop-form-label">Phone (optional)</label>
-                  <input type="tel" class="shop-form-input" placeholder="+1 (555) 000-0000">
-                </div>
-                <div class="col-12">
-                  <label class="shop-form-label">Street Address *</label>
-                  <input type="text" class="shop-form-input" placeholder="123 Main St">
-                </div>
-                <div class="col-12">
-                  <label class="shop-form-label">Apartment, suite, etc. (optional)</label>
-                  <input type="text" class="shop-form-input" placeholder="Apt 4B">
-                </div>
-                <div class="col-12">
-                  <label class="shop-form-label">Country</label>
-                  <select class="shop-form-input">
-                    <option value="">Select country...</option>
-                  </select>
-                </div>
-                <div class="col-md-5">
-                  <label class="shop-form-label">City *</label>
-                  <input type="text" class="shop-form-input">
-                </div>
-                <div class="col-md-4">
-                  <label class="shop-form-label">State / Province</label>
-                  <select class="shop-form-input">
-                    <option value="">Select state...</option>
-                  </select>
-                </div>
-                <div class="col-md-3">
-                  <label class="shop-form-label">ZIP / Postal Code</label>
-                  <input type="text" class="shop-form-input" placeholder="90210">
-                </div>
-              </div>
+        {% if not customer_known %}
+        <div class="checkout-section">
+          <h2 class="checkout-section-title">{{ t('Contact') }}</h2>
+          {# Signing in is offered FIRST and as a real button, not a line of small print: a
+             returning customer arriving at a blank address form has no other way back to
+             their saved addresses, and the cart follows them across sign-in. #}
+          <div class="checkout-signin">
+            <div>
+              <strong>{{ t('Already have an account?') }}</strong>
+              <p>{{ t('Sign in for your saved addresses and order history.') }}</p>
             </div>
+            <a class="btn-shop-secondary" href="{{ sign_in_url }}">{{ t('Sign in') }}</a>
           </div>
-
-          <div class="shop-card mb-4">
-            <div class="shop-card-header">Billing Address</div>
-            <div class="shop-card-body">
-              <label style="display:flex; align-items:center; gap:0.5rem; cursor:pointer;">
-                <input type="checkbox" checked> Same as shipping address
-              </label>
-            </div>
-          </div>
-
-          {% if shipping_methods %}
-          <div class="shop-card mb-4">
-            <div class="shop-card-header">Shipping Method</div>
-            <div class="shop-card-body">
-              {% for method in shipping_methods %}
-              <label class="d-flex justify-content-between align-items-center p-3 mb-2" style="border: 1px solid var(--ec-card-border); border-radius: var(--theme-radius, 6px); cursor: pointer; transition: border-color var(--ec-transition);">
-                <div class="d-flex align-items-center gap-3">
-                  <input class="form-check-input" type="radio" name="shipping_method"
-                         value="{{ method.id }}" {% if loop.first %}checked{% endif %}>
-                  <span style="font-weight: 500;">{{ method.name }}</span>
-                </div>
-                <span style="font-weight: 600;">{% if method.fixed_price %}{{ currency_symbol }}{{ "%.2f"|format(method.fixed_price) }}{% else %}Free{% endif %}</span>
-              </label>
-              {% endfor %}
-            </div>
-          </div>
+          {% if not guest_checkout %}
+          <p style="color: var(--ec-text-muted); margin-block-start: var(--ec-space-4);">
+            {{ t('This store requires an account to place an order.') }}
+          </p>
           {% endif %}
         </div>
+        {% endif %}
 
-        <div class="col-lg-5">
-          <div class="shop-card order-summary">
-            <div class="shop-card-header">Order Summary</div>
-            <div class="shop-card-body">
-              {% for line in (cart.lines or []) %}
-              <div class="order-summary-row">
-                <span style="color: var(--ec-text-muted); font-size: 0.85rem;">{{ line.description or '' }} &times; {{ line.quantity or 1 }}</span>
-                <span style="font-size: 0.85rem;">{{ currency_symbol }}{{ "%.2f"|format(line.subtotal or 0) }}</span>
-              </div>
-              {% endfor %}
-              <div class="order-summary-row" style="padding-top: 0.75rem; margin-top: 0.5rem; border-top: 1px solid var(--ec-card-border);">
-                <span class="order-summary-label">Subtotal</span>
-                <span>{{ currency_symbol }}{{ "%.2f"|format(cart.untaxed_total or 0) }}</span>
-              </div>
-              {% if cart.tax_total %}
-              <div class="order-summary-row">
-                <span class="order-summary-label">Tax</span>
-                <span>{{ currency_symbol }}{{ "%.2f"|format(cart.tax_total) }}</span>
-              </div>
+        {% if shipping_methods %}
+        <div class="checkout-section">
+          <h2 class="checkout-section-title">{{ t('Delivery') }}</h2>
+          {% for method in shipping_methods %}
+          <label class="checkout-option">
+            <span class="d-flex align-items-center gap-3">
+              <input class="form-check-input" type="radio" name="shipping_method"
+                     value="{{ method.id }}"
+                     {% if selected_shipping_id == method.id or (not selected_shipping_id and loop.first) %}checked{% endif %}>
+              <span style="font-weight: 500;">{{ method.name }}</span>
+            </span>
+            <span style="font-weight: 600;">
+              {%- if method.fixed_price %}{{ method.fixed_price | money(currency) }}{% else %}{{ t('Free') }}{% endif -%}
+            </span>
+          </label>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </div>
+
+      <div class="order-summary ff-sticky">
+        <div class="order-summary-title">{{ t('Order Summary') }}</div>
+
+        <div class="order-summary-lines">
+          {% for line in (cart.lines or []) %}
+          <div class="order-summary-row">
+            <span class="line-media" style="font-size: var(--ec-text-sm);">
+              {% if (line.display_type or 'Product') == 'Product' %}
+              {% set image = (line_images or {}).get(line.id) %}
+              <span class="line-thumb line-thumb-sm">
+                {% if image %}
+                <img src="{{ image|image(128) }}" alt="{{ line.description or '' }}"
+                     width="64" height="64" loading="lazy" decoding="async">
+                {% else %}
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+                {% endif %}
+              </span>
               {% endif %}
-              <div class="order-summary-row order-summary-total">
-                <span>Total</span>
-                <span>{{ currency_symbol }}{{ "%.2f"|format(cart.total or 0) }}</span>
-              </div>
-              <div class="mt-4">
-                <button class="btn btn-primary w-100" type="submit">Place Order</button>
-              </div>
-            </div>
+              <span>
+                {{ line.description or '' }}
+                <span style="color: var(--ec-text-muted);">
+                  × {{ line.quantity | number(rounding=(line.uom and line.uom.rounding)) }}{% if line.uom %} {{ line.uom.translated('name') }}{% endif %}
+                </span>
+              </span>
+            </span>
+            <span style="font-size: var(--ec-text-sm); white-space: nowrap;">{{ (line.subtotal or 0) | money(currency) }}</span>
           </div>
+          {% endfor %}
+        </div>
+
+        <div class="order-summary-row">
+          <span class="order-summary-label">{{ t('Subtotal') }}</span>
+          <span>{{ (cart.subtotal or 0) | money(currency) }}</span>
+        </div>
+        {% if tax_breakdown %}
+          {% for tax in tax_breakdown %}
+          <div class="order-summary-row">
+            <span class="order-summary-label">{{ tax.name }}</span>
+            <span>{{ (tax.amount or 0) | money(currency) }}</span>
+          </div>
+          {% endfor %}
+        {% elif cart.total_tax %}
+        <div class="order-summary-row">
+          <span class="order-summary-label">{{ t('Tax') }}</span>
+          <span>{{ cart.total_tax | money(currency) }}</span>
+        </div>
+        {% endif %}
+        <div class="order-summary-row order-summary-total">
+          <span>{{ t('Total') }}</span>
+          <span>{{ (cart.total or 0) | money(currency) }}</span>
         </div>
       </div>
     </div>

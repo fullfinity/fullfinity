@@ -1,0 +1,104 @@
+# Demo fixed assets with depreciation schedules.
+#
+# There is no separate "asset category" model — an Asset carries its own depreciation
+# config (method, period, count) and its three GL accounts directly. So this file:
+#   1. adds the asset-specific GL accounts the base chart lacks (Fixed Asset,
+#      Accumulated Depreciation, Depreciation Expense),
+#   2. creates a few Assets in Draft (the safe demo state — confirming/posting would
+#      build boards and write GL entries, which demo data must not do automatically).
+#
+# Anchors: misc_journal (invoicing/data/journals.yaml), USD (core/data/currency.yaml).
+# The new accounts use the "Fixed Assets" / "Non-Current Liability"? — depreciation is a
+# contra-asset, modelled here as a "Fixed Assets" account (accumulated depreciation) and
+# a "Depreciation" expense account, matching the Account.type choices.
+
+# ── GL accounts for the asset sub-ledger (not in the base chart) ──────────────────
+- data_type: Account
+  identifier: demo_asset_account_fixed_assets
+  code: "1500"
+  name: Fixed Assets
+  type: Fixed Assets
+  apply_once: true
+
+- data_type: Account
+  identifier: demo_asset_account_accumulated_depr
+  code: "1510"
+  name: Accumulated Depreciation
+  type: Fixed Assets
+  apply_once: true
+
+- data_type: Account
+  identifier: demo_asset_account_depr_expense
+  code: "6500"
+  name: Depreciation Expense
+  type: Depreciation
+  apply_once: true
+
+# ── Asset 1: Office furniture — straight line, 5 years ────────────────────────────
+- data_type: Asset
+  identifier: demo_asset_office_furniture
+  name: Office Furniture & Fittings
+  state: Draft
+  acquisition_date: "@today-174d"
+  original_value: 24000.00
+  salvage_value: 2000.00
+  method: Straight Line
+  method_number: 5
+  method_period: Yearly
+  journal: misc_journal
+  asset_account: demo_asset_account_fixed_assets
+  depreciation_account: demo_asset_account_accumulated_depr
+  expense_account: demo_asset_account_depr_expense
+  apply_once: true
+
+# ── Asset 2: Delivery vehicle — declining balance, 5 years ────────────────────────
+- data_type: Asset
+  identifier: demo_asset_delivery_van
+  name: "Delivery Van (Fleet #1)"
+  state: Draft
+  acquisition_date: "@today-157d"
+  original_value: 38000.00
+  salvage_value: 4000.00
+  method: Declining
+  method_number: 5
+  method_period: Yearly
+  declining_factor: 2.0
+  journal: misc_journal
+  asset_account: demo_asset_account_fixed_assets
+  depreciation_account: demo_asset_account_accumulated_depr
+  expense_account: demo_asset_account_depr_expense
+  apply_once: true
+
+# ── Asset 3: Laptops batch — straight line, 36 months (monthly) ───────────────────
+- data_type: Asset
+  identifier: demo_asset_laptops
+  name: Laptop Fleet (Engineering)
+  state: Draft
+  acquisition_date: "@today-120d"
+  original_value: 18000.00
+  salvage_value: 0.0
+  method: Straight Line
+  method_number: 36
+  method_period: Monthly
+  journal: misc_journal
+  asset_account: demo_asset_account_fixed_assets
+  depreciation_account: demo_asset_account_accumulated_depr
+  expense_account: demo_asset_account_depr_expense
+  apply_once: true
+
+# ── Asset 4: Server hardware — straight line, 4 years ─────────────────────────────
+- data_type: Asset
+  identifier: demo_asset_servers
+  name: Data Center Servers
+  state: Draft
+  acquisition_date: "@today-94d"
+  original_value: 52000.00
+  salvage_value: 6000.00
+  method: Straight Line
+  method_number: 4
+  method_period: Yearly
+  journal: misc_journal
+  asset_account: demo_asset_account_fixed_assets
+  depreciation_account: demo_asset_account_accumulated_depr
+  expense_account: demo_asset_account_depr_expense
+  apply_once: true

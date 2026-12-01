@@ -4,31 +4,44 @@
 - data_type: Group
   name: Online Payment User
   identifier: online_payment_user
+  description: "Initiate online payment transactions and create/manage payment links, with read-only view of saved tokens and payment method fees."
   category: Online Payments
   implied_groups:
-  - - L
+  - - link
     - core_internal
 
 - data_type: Group
   name: Online Payment Admin
   identifier: online_payment_admin
+  description: "Full control of online payments: transactions, payment links, saved tokens and payment-method fee configuration, including deletion."
   category: Online Payments
   implied_groups:
-  - - L
+  - - link
     - online_payment_user
 
 # Invoicing admin implies online payment admin
 - data_type: Group
   identifier: invoicing_admin
+  description: "Everything a bookkeeper can do, plus full invoicing configuration: chart of accounts, journals, taxes, terms, currencies, account roles and online payments."
   implied_groups:
-  - - L
+  - - link
     - online_payment_admin
+
+# A billing user bills AND collects: Collect Payment and Create Payment Link on the invoice
+# are how the invoice they raised gets paid, so they initiate online payments.
+- data_type: Group
+  identifier: invoicing_user
+  description: "Bill and collect: create, edit and post customer/vendor invoices and record payments, with read-only access to the ledger, taxes and configuration."
+  implied_groups:
+  - - link
+    - online_payment_user
 
 # Core admin implies online payment admin
 - data_type: Group
   identifier: core_admin
+  description: "Full system administrator: configures all settings, reference data, mail, sequences, modules, views, security and multi-company."
   implied_groups:
-  - - L
+  - - link
     - online_payment_admin
 
 # Model Access - Payment Transaction
@@ -73,46 +86,20 @@
   delete_perm: false
   group: online_payment_user
 
+# Starting a payment asks which provider to charge through, so whoever initiates one reads
+# the providers (read-only). Their credentials are Encrypted: a read carries the mask, never
+# the key — entering or changing one stays with administrators.
+- data_type: ModelAccess
+  name: Integration Payment User Access
+  identifier: integration_payment_user_access
+  model: Integration
+  read_perm: true
+  group: online_payment_user
+
 # Model Access - Wizards
-- data_type: ModelAccess
-  name: Collect Payment Wizard Access
-  identifier: collect_payment_wizard_access
-  model: CollectPaymentWizard
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: online_payment_user
 
-- data_type: ModelAccess
-  name: Embedded Payment Wizard Access
-  identifier: embedded_payment_wizard_access
-  model: EmbeddedPaymentWizard
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: online_payment_user
 
-- data_type: ModelAccess
-  name: QR Payment Wizard Access
-  identifier: qr_payment_wizard_access
-  model: QRPaymentWizard
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: online_payment_user
 
-- data_type: ModelAccess
-  name: Send Payment Link Wizard Access
-  identifier: send_payment_link_wizard_access
-  model: SendPaymentLinkWizard
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: online_payment_user
 
 - data_type: ModelAccess
   name: Payment Token Admin Access
@@ -128,6 +115,26 @@
   name: Payment Token User Access
   identifier: payment_token_user_access
   model: PaymentToken
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: online_payment_user
+
+- data_type: ModelAccess
+  name: Payment Method Charge Admin Access
+  identifier: payment_method_charge_admin_access
+  model: PaymentMethodCharge
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: online_payment_admin
+
+- data_type: ModelAccess
+  name: Payment Method Charge User Access
+  identifier: payment_method_charge_user_access
+  model: PaymentMethodCharge
   read_perm: true
   write_perm: false
   create_perm: false

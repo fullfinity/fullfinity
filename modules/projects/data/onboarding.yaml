@@ -1,0 +1,47 @@
+# Getting Started onboarding for Projects — from an empty workspace to work flowing to done.
+# Stages ship seeded, so the journey starts with the first thing a user creates. Each step self-ticks.
+- data_type: OnboardingStep
+  identifier: onboarding_projects_first_project
+  apply_once: true
+  title: Create your first project
+  description: Spin up a project to hold the work, the team and the deadlines in one place.
+  icon: FolderKanban
+  app: projects_root_menu
+  action: project_action
+  sequence: 10
+  check_model: Project
+
+- data_type: OnboardingStep
+  identifier: onboarding_projects_first_task
+  apply_once: true
+  title: Break it into tasks
+  description: Add the tasks that need doing so work is tracked instead of living in your head.
+  icon: ListChecks
+  app: projects_root_menu
+  action: project_task_action
+  sequence: 20
+  check_model: ProjectTask
+
+- data_type: OnboardingStep
+  identifier: onboarding_projects_assign_task
+  apply_once: true
+  title: Assign tasks to your team
+  description: Give each task an owner so everyone knows what they're responsible for.
+  icon: UserPlus
+  app: projects_root_menu
+  action: project_task_action
+  sequence: 30
+  check_model: ProjectTask
+  check_filter: Q(assigned_user__isnull=False)
+
+- data_type: OnboardingStep
+  identifier: onboarding_projects_task_done
+  apply_once: true
+  title: Move a task to done
+  description: Drag a task into a done stage and watch project progress update automatically.
+  icon: CircleCheck
+  app: projects_root_menu
+  action: project_task_action
+  sequence: 40
+  check_model: ProjectTask
+  check_filter: Q(stage__is_done=True)

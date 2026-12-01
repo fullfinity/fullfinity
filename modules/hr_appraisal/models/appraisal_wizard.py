@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 
 
@@ -11,12 +12,12 @@ class AppraisalWizard(Model):
     _transient = True
     _verbose_name = "Evaluation"
 
-    participant_id = Integer(description="Participant Id")
+    participant_id = Integer(nullable=True, description="Participant Id")
     answer_ids = JSON(default=[], description="Answers")
     current_index = Integer(default=0, description="Index")
 
     # --- current item (readonly display) ---
-    answer_id = Integer(description="Answer")
+    answer_id = Integer(nullable=True, description="Answer")
     section = Char(max_length=255, description="Section", readonly=True)
     title = Char(max_length=512, description="Item", readonly=True)
     item_type = Selection(
@@ -58,7 +59,7 @@ class AppraisalWizard(Model):
             "section": (item.section if item else "") or "",
             "title": (item.title if item else "") or "",
             "item_type": item.item_type if item else "Rating",
-            "rating": answer.rating or 0,
+            "rating": answer.rating,
             "text_answer": answer.text_answer or "",
             "is_first": index == 0,
             "is_last": index == total - 1,
@@ -74,7 +75,7 @@ class AppraisalWizard(Model):
         if self.item_type == "Text":
             answer.text_answer = self.text_answer or ""
         else:
-            answer.rating = self.rating or 0
+            answer.rating = self.rating
         await answer.save()
 
     def _progress(self, index):
@@ -85,8 +86,18 @@ class AppraisalWizard(Model):
             return
         Participant = get_model("AppraisalParticipant")
         participant = await Participant.filter(id=self.participant_id).first()
-        if participant:
-            await Participant.update([participant], state="Submitted")
+        if not participant:
+            return
+        vals = {"state": "Submitted"}
+        # Structural anonymity: at the moment anonymous feedback becomes final, sever the link to
+        # the respondent. The answers stay attached to this participant (so the review can still
+        # group one voice's feedback and score it), but there is no longer any identity to trace
+        # them to — not by the subject, not by HR, not in the database. Up to here the respondent
+        # is kept so we know who still owes feedback; past here the feedback is unlinkable by
+        # construction, which is why anonymity needs no record rule or display masking.
+        if participant.is_anonymous:
+            vals["respondent"] = None
+        await Participant.update([participant], **vals)
 
     async def action_next(self):
         await self._persist_current()

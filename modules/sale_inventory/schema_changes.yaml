@@ -1,0 +1,37 @@
+# schema_changes.yaml — this module's append-only, ordered ledger of sanctioned
+# breaking schema changes. Appended by `fullfinity-server resolve`. DO NOT
+# reorder entries or reuse/edit ids — ids are the replay clock, monotonic within this
+# module. Replayed by `-u all` against each DB's per-module high-water mark.
+changes:
+- id: 1
+  module: sale_inventory
+  model: ProductVariant
+  action: rename
+  from: sale_delay
+  to: customer_lead_time
+- id: 2
+  module: sale_inventory
+  action: data
+  hook: fullfinity.modules.sale_inventory.migrations:rename_on_order_line_procurement_to_on_demand
+  fixture: fullfinity/modules/sale_inventory/tests/test_schema_replay.py
+- id: 3
+  module: sale_inventory
+  action: data
+  hook: fullfinity.modules.sale_inventory.migrations:clear_kit_line_procurement
+  fixture: fullfinity/modules/sale_inventory/tests/test_schema_replay.py
+- id: 4
+  module: sale_inventory
+  model: ProductVariant
+  action: rename_anchor
+  from: lead_times_2
+  to: sales_lead_times
+- id: 5
+  module: sale_inventory
+  action: data
+  hook: fullfinity.modules.sale_inventory.migrations:release_default_lead_time_to_inherit_the_product
+  fixture: fullfinity/modules/sale_inventory/tests/test_schema_replay.py
+- id: 6
+  module: sale_inventory
+  action: data
+  hook: fullfinity.modules.sale_inventory.migrations:attribute_existing_deliveries_to_their_sale_order
+  fixture: fullfinity/modules/sale_inventory/tests/test_schema_replay.py

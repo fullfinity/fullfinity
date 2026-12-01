@@ -1,0 +1,314 @@
+# Maintenance Request - List View
+- data_type: UiView
+  name: maintenance_request_list_view
+  identifier: maintenance_request_list_view
+  type: List
+  model: MaintenanceRequest
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+    - type: field
+      name: equipment
+    - type: field
+      name: maintenance_type
+      properties:
+        widget: Badge
+        colors:
+          Corrective: orange
+          Preventive: blue
+    - type: field
+      name: stage
+      properties:
+        widget: Badge
+    - type: field
+      name: priority
+      properties:
+        widget: Badge
+        colors:
+          Low: gray
+          Medium: blue
+          High: orange
+          Urgent: red
+    - type: field
+      name: technician
+    - type: field
+      name: scheduled_date
+      properties:
+        widget: Text
+
+# Maintenance Request - Kanban (pipeline)
+- data_type: UiView
+  name: maintenance_request_kanban_view
+  identifier: maintenance_request_kanban_view
+  type: Kanban
+  model: MaintenanceRequest
+  arch:
+  - drag_fields:
+    - stage
+    type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: group
+        properties:
+          justify: space-between
+          wrap: false
+        content:
+        - type: field
+          name: name
+          properties:
+            widget: Text
+            size: sm
+            fw: '600'
+        - type: field
+          name: priority
+          properties:
+            widget: Badge
+            size: xs
+            colors:
+              Low: gray
+              Medium: blue
+              High: orange
+              Urgent: red
+      - type: field
+        name: equipment
+        properties:
+          widget: Text
+          size: xs
+          c: dimmed
+      - type: group
+        properties:
+          justify: space-between
+          wrap: false
+          style:
+            marginTop: 4px
+        content:
+        - type: field
+          name: maintenance_type
+          properties:
+            widget: Badge
+            size: xs
+            colors:
+              Corrective: orange
+              Preventive: blue
+        - type: field
+          name: technician
+          properties:
+            widget: Avatar
+            size: 1.5rem
+            radius: xl
+
+# Maintenance Request - Calendar (scheduled maintenance)
+- data_type: UiView
+  name: maintenance_request_calendar_view
+  identifier: maintenance_request_calendar_view
+  type: Calendar
+  model: MaintenanceRequest
+  arch:
+  - content:
+    - type: field
+      name: name
+      display_mode: title
+    - type: field
+      name: scheduled_date
+      display_mode: start
+    - type: field
+      name: scheduled_end
+      display_mode: end
+    - type: PopOver
+      content:
+      - type: field
+        name: equipment
+        properties:
+          widget: DataCombo
+      - type: field
+        name: maintenance_type
+        properties:
+          widget: Badge
+      - type: field
+        name: technician
+        properties:
+          widget: DataCombo
+      - type: field
+        name: stage
+        properties:
+          widget: Badge
+
+# Maintenance Request - Form View
+- data_type: UiView
+  name: maintenance_request_form_view
+  identifier: maintenance_request_form_view
+  type: Form
+  model: MaintenanceRequest
+  arch:
+  - type: actionButton
+    anchor: action_start
+    properties:
+      icon: Play
+      method: action_start
+      visible: Q(stage__is_done=False)
+      primary: true
+      hint: Click on Start to move this request into the in-progress stage.
+  - type: actionButton
+    anchor: action_repair
+    properties:
+      label: Mark Repaired
+      icon: CircleCheck
+      primary: true
+      method: action_repair
+      visible: Q(stage__is_done=False)
+      hint: Click on Mark Repaired to close the request and return the equipment to service.
+  - type: actionButton
+    anchor: action_scrap
+    properties:
+      label: Scrap Equipment
+      icon: Trash2
+      color: red
+      method: action_scrap
+      visible: Q(stage__is_done=False)
+      hint: Click on Scrap Equipment to close the request and retire the equipment as scrapped.
+  - type: statusbar
+    name: stage
+    properties:
+      editable: true
+  # Identity + assignment live in the right-hand Properties rail so the canvas
+  # stays on the description/instructions. Narrow rail — fields stack.
+  - type: propertiesPanel
+    content:
+    - type: field
+      name: name
+      properties:
+        size: lg
+        nolabel: true
+        placeholder: e.g. Coolant pump making noise
+    - type: field
+      name: equipment
+    - type: field
+      name: maintenance_type
+      properties:
+        widget: Radio
+    - type: field
+      name: priority
+    - type: column
+      title: Assignment
+      anchor: assignment
+      content:
+      - type: field
+        name: team
+      - type: field
+        name: technician
+    - type: column
+      title: Scheduling
+      anchor: scheduling
+      content:
+      - type: field
+        name: scheduled_date
+      - type: field
+        name: duration
+        properties:
+          suffix: ' h'
+      - type: field
+        name: scheduled_end
+        properties:
+          readonly: true
+      - type: field
+        name: request_date
+        properties:
+          readonly: true
+      - type: field
+        name: close_date
+        properties:
+          readonly: true
+    - type: column
+      title: Preventive
+      anchor: preventive
+      content:
+      - type: field
+        name: plan
+        properties:
+          readonly: true
+          visible: Q(maintenance_type='Preventive')
+      - type: field
+        name: meter_at_request
+        properties:
+          visible_setting: Q(maintenance_meter_tracking=True)
+          readonly: true
+          visible: Q(maintenance_type='Preventive')
+  - type: tabs
+    content:
+    - type: tab
+      name: description_tab
+      title: Description
+      anchor: description_tab
+      properties:
+        icon: FileText
+      content:
+      - type: field
+        name: description
+        properties:
+          nolabel: true
+          placeholder: Describe the issue or the work to be done…
+    - type: tab
+      name: instructions_tab
+      title: Instructions
+      anchor: instructions_tab
+      properties:
+        icon: ListChecks
+      content:
+      - type: field
+        name: instructions
+        properties:
+          nolabel: true
+          placeholder: Checklist or procedure to follow…
+
+# Maintenance Request - Search
+- data_type: UiView
+  name: maintenance_request_search_view
+  identifier: maintenance_request_search_view
+  type: Search
+  model: MaintenanceRequest
+  arch:
+  - type: filter
+    identifier: my_requests_filter
+    description: My Requests
+    filter: (Q(technician__id=uid))
+  - type: filter
+    identifier: open_requests_filter
+    description: Open
+    filter: (Q(stage__is_done=False))
+  - type: filter
+    identifier: corrective_requests_filter
+    description: Corrective
+    filter: (Q(maintenance_type='Corrective'))
+  - type: filter
+    identifier: preventive_requests_filter
+    description: Preventive
+    filter: (Q(maintenance_type='Preventive'))
+  - type: filter
+    identifier: urgent_requests_filter
+    description: Urgent
+    filter: (Q(priority='Urgent'))
+  - name: stage
+    description: Stage
+    identifier: maintenance_group_stage
+    type: group
+  - name: equipment
+    description: Equipment
+    identifier: maintenance_group_equipment
+    type: group
+  - name: team
+    description: Team
+    identifier: maintenance_group_team
+    type: group
+  - name: maintenance_type
+    description: Type
+    identifier: maintenance_group_type
+    type: group
+  - name: technician
+    description: Technician
+    identifier: maintenance_group_technician
+    type: group

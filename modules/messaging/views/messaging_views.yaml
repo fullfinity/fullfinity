@@ -8,19 +8,19 @@
   - content:
     - type: field
       name: created_date
-      properties: {widget: DateTimePicker, label: When}
+      properties: {label: When}
     - type: field
       name: delivery_channel
       properties: {widget: Badge, label: Channel}
     - type: field
       name: direction
-      properties: {widget: Badge, label: Direction}
+      properties: {widget: Badge}
     - type: field
       name: to_number
-      properties: {widget: Text, label: To}
+      properties: {widget: Text}
     - type: field
       name: author
-      properties: {widget: DataCombo, label: Contact}
+      properties: {label: Contact}
     - type: field
       name: send_state
       properties:
@@ -34,57 +34,63 @@
           Read: teal
           Received: grape
           Failed: red
+          Withheld: orange
 
 - data_type: UiView
   name: message_log_form_view
   identifier: message_log_form_view
+  # Not the model's default form — the delivery-log view of a message; core's message_form_view is the model's face. Lowest priority wins.
+  priority: 10
   type: Form
   model: Message
   arch:
   - type: statusbar
     name: send_state
-    properties:
-      widget: Badge
   - type: row
     content:
     - type: column
       span: 6
       title: Message
+      anchor: message
       content:
       - type: field
         name: delivery_channel
-        properties: {widget: Badge, readonly: true}
+        properties: {widget: Text, readonly: true}
       - type: field
         name: direction
-        properties: {widget: Badge, readonly: true}
+        properties: {widget: Text, readonly: true}
       - type: field
         name: to_number
-        properties: {widget: TextInput, label: To, readonly: true}
+        properties: {readonly: true}
       - type: field
         name: from_number
-        properties: {widget: TextInput, label: From, readonly: true}
+        properties: {readonly: true}
       - type: field
         name: author
-        properties: {widget: DataCombo, label: Contact, readonly: true}
+        properties: {label: Contact, readonly: true}
     - type: column
       span: 6
       title: Delivery
+      anchor: delivery
       content:
       - type: field
         name: integration
-        properties: {widget: DataCombo, label: Provider, readonly: true}
+        properties: {readonly: true}
       - type: field
         name: provider_message_id
-        properties: {widget: TextInput, label: Provider ID, readonly: true}
+        properties: {label: Provider ID, readonly: true}
       - type: field
         name: sent_at
-        properties: {widget: DateTimePicker, readonly: true}
+        properties: {readonly: true}
       - type: field
         name: delivered_at
-        properties: {widget: DateTimePicker, readonly: true}
+        properties: {readonly: true}
       - type: field
         name: error_message
         properties: {widget: TextInput, readonly: true}
+      - type: field
+        name: withheld_reason
+        properties: {widget: Text, visible: "Q(send_state='Withheld')"}
   - type: row
     content:
     - type: column
@@ -92,7 +98,7 @@
       content:
       - type: field
         name: content
-        properties: {widget: TextArea, label: Message, readonly: true}
+        properties: {label: Message, readonly: true}
 
 - data_type: UiView
   name: message_log_search_view
@@ -112,6 +118,10 @@
     identifier: messages_failed
     description: Failed
     filter: Q(send_state='Failed')
+  - type: filter
+    identifier: messages_withheld
+    description: Withheld
+    filter: Q(send_state='Withheld')
   - type: browsepanel
     name: integration
     description: Provider
@@ -129,14 +139,11 @@
   name: Messages
   identifier: message_log_action
   model: Message
-  default_view: message_log_list_view
   modes: List, Form
   search_view: message_log_search_view
   global_filter: Q(delivery_channel__in=['SMS', 'WhatsApp'])
-  action_ctx:
-    form_identifier: message_log_form_view
   views:
-  - - R
+  - - set
     - - message_log_list_view
       - message_log_form_view
 
@@ -149,7 +156,7 @@
   sequence: 70
   category: Operations
   groups:
-  - - L
+  - - link
     - messaging_user
 
 - data_type: UiMenu
@@ -171,16 +178,16 @@
   - content:
     - type: field
       name: display_name
-      properties: {widget: Text, fw: 600, label: Name}
+      properties: {widget: Text, fw: 600}
     - type: field
       name: name
-      properties: {widget: Text, label: Template Key}
+      properties: {widget: Text}
     - type: field
       name: language
-      properties: {widget: Text, label: Language}
+      properties: {widget: Text}
     - type: field
       name: category
-      properties: {widget: Badge, label: Category}
+      properties: {widget: Badge}
     - type: field
       name: status
       properties:
@@ -200,44 +207,41 @@
   arch:
   - type: statusbar
     name: status
-    properties:
-      widget: Badge
   - type: row
     content:
     - type: column
-      span: 8
+      span: 6
       content:
       - type: field
         name: display_name
-        properties: {widget: TextInput, size: lg, required: true}
+        properties: {size: lg, required: true}
   - type: row
     content:
     - type: column
       span: 6
       title: Template
+      anchor: template
       content:
       - type: field
         name: name
-        properties: {widget: TextInput, label: Template Key}
       - type: field
         name: language
-        properties: {widget: TextInput}
       - type: field
         name: category
-        properties: {widget: SelectCombo}
       - type: field
         name: variable_count
-        properties: {widget: NumberInput, readonly: true}
+        properties: {readonly: true}
     - type: column
       span: 6
       title: Provider
+      anchor: provider
       content:
       - type: field
         name: integration
-        properties: {widget: DataCombo, readonly: true}
+        properties: {readonly: true}
       - type: field
         name: provider_content_sid
-        properties: {widget: TextInput, label: Provider Content ID, readonly: true}
+        properties: {readonly: true}
   - type: row
     content:
     - type: column
@@ -245,7 +249,7 @@
       content:
       - type: field
         name: body
-        properties: {widget: TextArea, readonly: true}
+        properties: {readonly: true}
 
 - data_type: UiView
   name: whatsapp_template_search_view
@@ -269,13 +273,10 @@
   name: WhatsApp Templates
   identifier: whatsapp_template_action
   model: WhatsAppTemplate
-  default_view: whatsapp_template_list_view
   modes: List, Form
   search_view: whatsapp_template_search_view
-  action_ctx:
-    form_identifier: whatsapp_template_form_view
   views:
-  - - R
+  - - set
     - - whatsapp_template_list_view
       - whatsapp_template_form_view
 

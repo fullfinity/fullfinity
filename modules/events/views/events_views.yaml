@@ -1,0 +1,465 @@
+# ============================================================================
+# Event — List / Kanban / Calendar / Form / Search
+# ============================================================================
+- data_type: UiView
+  name: event_list_view
+  identifier: event_list_view
+  type: List
+  model: Event
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties: {widget: Text, label: Event, fw: 600}
+    - type: field
+      name: mode
+      properties: {widget: Badge, colors: {On-site: blue, Online: grape, Hybrid: teal}}
+    - type: field
+      name: date_begin
+      properties: {widget: DatePickerInput}
+    - type: field
+      name: location
+      properties: {widget: Text}
+    - type: field
+      name: registration_count
+      properties: {widget: Text}
+    - type: field
+      name: seats_available
+      properties: {widget: Text}
+    - type: field
+      name: company
+      properties: {visible: false}
+    - type: field
+      name: state
+      properties: {widget: Badge, colors: {Draft: gray, Published: green, Ongoing: blue, Done: teal, Cancelled: red}}
+
+- data_type: UiView
+  name: event_kanban_view
+  identifier: event_kanban_view
+  type: Kanban
+  model: Event
+  arch:
+  # No drag_fields: an event's state moves through Publish/Ongoing/Done/Cancel, which
+  # guard the order of the transitions. A drag would write the field raw and skip them.
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: group
+        properties: {justify: space-between, wrap: false}
+        content:
+        - type: field
+          name: name
+          properties: {widget: Text, size: sm, fw: '600'}
+        - type: field
+          name: state
+          properties: {widget: Badge, size: xs, colors: {Draft: gray, Published: green, Ongoing: blue, Done: teal, Cancelled: red}}
+      - type: field
+        name: subtitle
+        properties: {widget: Text, size: xs, c: dimmed}
+      - type: group
+        properties: {justify: space-between, wrap: false, style: {marginTop: 4px}}
+        content:
+        - type: field
+          name: date_begin
+          properties: {widget: Text, size: xs, c: dimmed}
+        - type: field
+          name: mode
+          properties: {widget: Badge, size: xs, colors: {On-site: blue, Online: grape, Hybrid: teal}}
+      - type: field
+        name: seats_limited
+        properties: {visible: false}
+      - type: group
+        properties: {justify: space-between, wrap: false, style: {marginTop: 4px}}
+        content:
+        - type: field
+          name: registration_count
+          properties: {widget: Text, size: xs, c: dimmed, suffix: ' registered'}
+        - type: field
+          name: seats_available
+          properties: {widget: Text, size: xs, c: dimmed, countLabel: {one: '{count} seat left', other: '{count} seats left'}, visible: Q(seats_limited=True)}
+
+- data_type: UiView
+  name: event_calendar_view
+  identifier: event_calendar_view
+  type: Calendar
+  model: Event
+  arch:
+  - content:
+    - type: field
+      name: name
+      display_mode: title
+    - type: field
+      name: date_begin
+      display_mode: start
+    - type: field
+      name: date_end
+      display_mode: end
+
+- data_type: UiView
+  name: event_search_view
+  identifier: event_search_view
+  type: Search
+  model: Event
+  arch:
+  - type: filter
+    identifier: event_upcoming_filter
+    description: Upcoming
+    filter: (Q(date_begin__gte=D('today')))
+  - type: filter
+    identifier: event_past_filter
+    description: Past
+    filter: (Q(date_begin__lt=D('today')))
+  - type: filter
+    identifier: event_published_filter
+    description: Published
+    filter: (Q(state='Published'))
+  - name: event_type
+    identifier: event_group_type
+    description: Type
+    type: group
+  - name: mode
+    identifier: event_group_mode
+    description: Mode
+    type: group
+
+- depends:
+  - event_registration_views
+  - event_track_views
+  - event_speaker_views
+  data_type: UiView
+  name: event_form_view
+  identifier: event_form_view
+  type: Form
+  model: Event
+  arch:
+  - type: actionButton
+    anchor: action_publish
+    properties:
+      icon: Send
+      primary: true
+      method: action_publish
+      hint: Click on Publish to open registration.
+      visible: Q(state='Draft')
+  - type: actionButton
+    anchor: action_set_ongoing
+    properties:
+      label: Start Event
+      icon: Play
+      primary: true
+      method: action_set_ongoing
+      visible: Q(state='Published')
+  - type: actionButton
+    anchor: action_mark_done
+    properties:
+      label: End Event
+      icon: Flag
+      method: action_mark_done
+      visible: Q(state='Ongoing')
+  - type: actionButton
+    anchor: action_register_attendees
+    properties:
+      icon: UserPlus
+      method: action_register_attendees
+      visible: Q(state__in=['Published','Ongoing'])
+  - type: actionButton
+    anchor: action_check_in
+    properties:
+      label: Check-in List
+      icon: ListChecks
+      method: action_check_in
+      visible: Q(state__in=['Published','Ongoing'])
+  - type: actionButton
+    anchor: action_print_badges
+    properties:
+      icon: Printer
+      method: action_print_badges
+      hint: Click on Print Badges to produce one lanyard badge per registered attendee.
+      visible: Q(state__in=['Published','Ongoing'])
+  - type: actionButton
+    anchor: action_scan_badges
+    properties:
+      icon: QrCode
+      method: action_scan_badges
+      visible: Q(state__in=['Published','Ongoing'])
+  - type: actionButton
+    anchor: action_cancel
+    properties:
+      icon: Ban
+      method: action_cancel
+      visible: Q(state__in=['Draft','Published','Ongoing'])
+      # It cancels every open registration and emails the attendees — worth a second click.
+      confirm:
+        title: Cancel Event
+        message: Cancel this event? It comes off the website, every registration that hasn't checked in is cancelled, and the attendees are emailed. Paid tickets are refunded or flagged for a refund.
+        label: Cancel Event
+  - type: actionButton
+    anchor: action_draft
+    properties:
+      label: Reset to Draft
+      icon: Undo
+      method: action_draft
+      visible: Q(state='Cancelled')
+  - type: statusbar
+    name: state
+    properties: {colors: {Draft: gray, Published: green, Ongoing: blue, Done: teal, Cancelled: red}}
+  - type: propertiesPanel
+    content:
+    - type: field
+      name: image
+      properties: {widget: ImageInput, nolabel: true, height: 140}
+    - type: field
+      name: mode
+    - type: field
+      name: event_type
+    - type: field
+      name: has_agenda
+    - type: field
+      name: slug
+    - type: field
+      name: organizer
+    - type: field
+      name: tags
+    - type: field
+      name: company
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: name
+        properties: {size: xl, nolabel: true, placeholder: Event title, required: true}
+      - type: field
+        name: subtitle
+        properties: {nolabel: true, placeholder: Short tagline shown in the listing…}
+  - type: tabs
+    content:
+    - type: tab
+      title: Details
+      anchor: details
+      properties:
+        icon: Info
+      content:
+      - type: row
+        properties: {gutter: 12}
+        content:
+        - type: column
+          span: 6
+          title: Schedule
+          anchor: schedule
+          content:
+          - type: field
+            name: date_begin
+          - type: field
+            name: date_end
+          - type: field
+            name: timezone
+        - type: column
+          span: 6
+          title: Location
+          anchor: location
+          content:
+          - type: field
+            name: location
+            properties: {visible: "Q(mode__in=['On-site','Hybrid'])"}
+          - type: field
+            name: venue_address
+            properties: {label: Address, rows: 2, visible: "Q(mode__in=['On-site','Hybrid'])"}
+          - type: field
+            name: online_join_url
+            properties: {placeholder: 'https://…', visible: "Q(mode__in=['Online','Hybrid'])"}
+      - type: row
+        properties: {gutter: 12}
+        content:
+        - type: column
+          span: 6
+          title: Capacity
+          anchor: capacity
+          content:
+          - type: field
+            name: seats_limited
+            properties: {label: Limit seats}
+          - type: field
+            name: seats_max
+            properties: {label: Maximum seats, visible: Q(seats_limited=True)}
+          - type: field
+            name: seats_available
+            properties: {label: Seats available, readonly: true, visible: Q(seats_limited=True)}
+        - type: column
+          span: 6
+          title: Registration
+          anchor: registration
+          content:
+          - type: field
+            name: auto_confirm
+            properties: {label: Auto-confirm free registrations}
+    - type: tab
+      title: Tickets
+      anchor: tickets
+      properties:
+        icon: Ticket
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: tickets
+            properties:
+              editable: true
+              create: true
+              view: event_ticket_list_view
+              ctx:
+                default_event: id
+    - type: tab
+      title: Registrations
+      anchor: registrations
+      properties:
+        icon: UserPlus
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: registrations
+            properties:
+              editable: false
+              create: true
+              view: registration_list_view
+              ctx:
+                form_identifier: registration_form_view
+                default_event: id
+    - type: tab
+      title: Agenda
+      anchor: agenda
+      properties:
+        icon: CalendarDays
+        visible: Q(has_agenda=True)
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: tracks
+            properties:
+              editable: false
+              create: true
+              view: event_track_list_view
+              ctx:
+                form_identifier: event_track_form_view
+                default_event: id
+    - type: tab
+      title: Speakers
+      anchor: speakers
+      properties:
+        icon: Mic
+        visible: Q(has_agenda=True)
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: speakers
+            properties:
+              editable: false
+              create: true
+              view: event_speaker_list_view
+              ctx:
+                form_identifier: event_speaker_form_view
+                default_event: id
+    - type: tab
+      title: Rooms
+      anchor: rooms
+      properties:
+        icon: DoorOpen
+        visible: Q(has_agenda=True)
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: rooms
+            properties:
+              editable: true
+              create: true
+              view: event_room_list_view
+              ctx:
+                default_event: id
+    - type: tab
+      title: Description
+      anchor: description
+      properties:
+        icon: AlignLeft
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: description
+            properties: {nolabel: true, rows: 6, placeholder: What the event is about…}
+
+# ============================================================================
+# EventTicket — embedded editable list
+# ============================================================================
+- data_type: UiView
+  name: event_ticket_list_view
+  identifier: event_ticket_list_view
+  type: List
+  model: EventTicket
+  arch:
+  - editable: true
+    reorderable: sequence
+    content:
+    - type: field
+      name: name
+      properties: {placeholder: e.g. Early Bird, fw: 500}
+    - type: field
+      name: is_free
+    - type: field
+      name: price
+    - type: field
+      name: seats_max
+    - type: field
+      name: seats_available
+      properties: {readonly: true}
+    - type: field
+      name: sale_start
+    - type: field
+      name: sale_end
+
+# ============================================================================
+# EventRoom — embedded editable list
+# ============================================================================
+- data_type: UiView
+  name: event_room_list_view
+  identifier: event_room_list_view
+  type: List
+  model: EventRoom
+  arch:
+  - editable: true
+    reorderable: sequence
+    content:
+    - type: field
+      name: name
+      properties: {label: Room, fw: 500}
+    - type: field
+      name: capacity
+    - type: field
+      name: location
+    - type: field
+      name: is_virtual
+    - type: field
+      name: virtual_url

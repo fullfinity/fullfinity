@@ -1,0 +1,60 @@
+# Getting Started onboarding for Sales — the journey from an empty catalogue to a live
+# order and its follow-through: list something to sell, quote it, confirm the sale, make
+# quoting repeatable, then handle a return. Nothing here ships seeded, so every step
+# self-ticks off the user's own first real record.
+- data_type: OnboardingStep
+  identifier: onboarding_sales_first_product
+  apply_once: true
+  title: Add a product to sell
+  description: List a sellable product so you have something to put on a quote.
+  icon: Package
+  app: sales_menu
+  action: sellable_products_action
+  sequence: 10
+  check_model: Product
+  check_filter: Q(sale_allowed=True)
+
+- data_type: OnboardingStep
+  identifier: onboarding_sales_first_quote
+  apply_once: true
+  title: Create your first quotation
+  description: Draft a quote for a customer and send it for approval.
+  icon: FileText
+  app: sales_menu
+  action: sale_quote_action
+  sequence: 20
+  check_model: SaleOrder
+
+- data_type: OnboardingStep
+  identifier: onboarding_sales_confirm_order
+  apply_once: true
+  title: Confirm a sales order
+  description: Turn an accepted quote into a confirmed order ready to fulfil and invoice.
+  icon: FileCheck
+  app: sales_menu
+  action: sale_order_action
+  sequence: 30
+  check_model: SaleOrder
+  check_filter: Q(state__in=['Confirmed','Done'])
+
+- data_type: OnboardingStep
+  identifier: onboarding_sales_quote_template
+  apply_once: true
+  title: Save a reusable quote template
+  description: Turn a recurring quote into a template so you can send the next one in seconds.
+  icon: LayoutTemplate
+  app: sales_menu
+  action: quote_template_action
+  sequence: 40
+  check_model: SaleQuoteTemplate
+
+- data_type: OnboardingStep
+  identifier: onboarding_sales_first_return
+  apply_once: true
+  title: Process a return
+  description: Take goods back and issue the credit note, closing the loop after the sale.
+  icon: Undo2
+  app: sales_menu
+  action: sale_return_action
+  sequence: 50
+  check_model: SaleReturn

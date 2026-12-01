@@ -1,105 +1,82 @@
-{#- Crisp Theme: Contact Form - Stripe-Inspired Minimal Design -#}
+{#- Crisp Theme: Contact — details beside one soft panel.
+
+    This section used to hand-roll a <form> posting to /website/contact/submit with inputs
+    named from `field.id`. Three things were wrong with that: the base vocabulary has no `id`
+    on a contact field (it is label/type/required/width/options/crm_map), this pack had dropped
+    `fields` from its schema entirely so the loop iterated nothing and the form rendered as a
+    lone submit button, and going around the island meant no ALTCHA — an unprotected public
+    POST endpoint.
+
+    It now mounts the shared ContactForm island, which owns the fields, the challenge and the
+    submit, exactly as the base module does. The theme's business is the frame around it: the
+    details set quietly at left, the form on the one soft raised panel in the section.
+    Vocabulary is the base module's (inherited, no schema declared here): heading, description,
+    show_info, contact_email, phone, address, button_text, fields. -#}
 {%- set tv = theme_variables or {} -%}
-{%- set primary = tv.primary or '#0a2540' -%}
 {%- set secondary = tv.secondary or '#635bff' -%}
-{%- set heading_color = settings.heading_color or tv.heading_color or primary -%}
-{%- set text_color = settings.subheading_color or tv.text_color or '#425466' -%}
-{%- set border_color = tv.border or '#e6e6e6' -%}
+{%- set heading_color = tv.heading_color or '#0a2540' -%}
+{%- set text_color = tv.text_color or '#425466' -%}
+{%- set show_info = settings.show_info if settings.show_info is defined else true -%}
 
-<section class="section-contact py-5 py-lg-6" style="background: #fafafa;">
-    <div class="container py-4">
-        <div class="row justify-content-center">
-            <div class="col-lg-10 col-xl-9">
-                <div data-animate style="background: white; border: 1px solid {{ border_color }}; border-radius: 16px; overflow: hidden;">
-                    <div class="row g-0">
-                        {# Contact info side - clean, minimal #}
-                        <div class="col-lg-5">
-                            <div class="h-100 p-4 p-lg-5" style="background: {{ primary }}; color: white;">
-                                {% if settings.heading %}
-                                <h3 class="h4 fw-semibold mb-3" style="letter-spacing: -0.01em;">
-                                    {{ settings.heading }}
-                                </h3>
-                                {% endif %}
+{%- macro form_panel(settings, section_id) -%}
+<div class="crisp-form-panel">
+    {# The island renders the builder-configured fields + ALTCHA and owns the submit. #}
+    <div data-component="ContactForm"
+         data-props='{{ {"sectionId": section_id, "fields": settings.fields or [], "buttonText": settings.button_text or "Send Message"} | tojson }}'></div>
+</div>
+{%- endmacro -%}
 
-                                {% if settings.description %}
-                                <p class="mb-4" style="color: rgba(255,255,255,0.75); font-size: 0.9375rem; line-height: 1.65;">
-                                    {{ settings.description }}
-                                </p>
-                                {% endif %}
+<section class="section-contact py-5" id="contact-section-{{ section_id }}"
+         style="background: linear-gradient(180deg, var(--theme-band) 0%, var(--theme-background) 100%);">
+  <div class="container py-4">
+    {% if show_info %}
+    <div class="row g-4 g-lg-5 align-items-start">
+      <div class="col-lg-5" data-animate>
+        {% if settings.heading %}
+        <h2 class="fw-bold mb-3" style="letter-spacing: -0.02em; color: {{ heading_color }};">{{ t(settings.heading) }}</h2>
+        {% endif %}
+        {% if settings.description %}
+        <p class="mb-4" style="color: {{ text_color }}; line-height: 1.7;">{{ t(settings.description) }}</p>
+        {% endif %}
 
-                                <div class="d-flex flex-column gap-3 mt-4">
-                                    {% if settings.contact_email %}
-                                    <div class="d-flex align-items-center gap-3">
-                                        <div style="width: 36px; height: 36px; background: rgba(255,255,255,0.1); border-radius: 8px; display: flex; align-items: center; justify-content: center;">
-                                            <i class="bi bi-envelope" style="font-size: 0.875rem;"></i>
-                                        </div>
-                                        <a href="mailto:{{ settings.contact_email }}" style="color: rgba(255,255,255,0.9); font-size: 0.9375rem;">
-                                            {{ settings.contact_email }}
-                                        </a>
-                                    </div>
-                                    {% endif %}
-
-                                    {% if settings.phone %}
-                                    <div class="d-flex align-items-center gap-3">
-                                        <div style="width: 36px; height: 36px; background: rgba(255,255,255,0.1); border-radius: 8px; display: flex; align-items: center; justify-content: center;">
-                                            <i class="bi bi-telephone" style="font-size: 0.875rem;"></i>
-                                        </div>
-                                        <a href="tel:{{ settings.phone | replace(' ', '') | replace('(', '') | replace(')', '') | replace('-', '') }}" style="color: rgba(255,255,255,0.9); font-size: 0.9375rem;">
-                                            {{ settings.phone }}
-                                        </a>
-                                    </div>
-                                    {% endif %}
-
-                                    {% if settings.address %}
-                                    <div class="d-flex align-items-start gap-3">
-                                        <div style="width: 36px; height: 36px; background: rgba(255,255,255,0.1); border-radius: 8px; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
-                                            <i class="bi bi-geo-alt" style="font-size: 0.875rem;"></i>
-                                        </div>
-                                        <span style="color: rgba(255,255,255,0.9); font-size: 0.9375rem; line-height: 1.5;">
-                                            {{ settings.address | replace('\n', '<br>') | safe }}
-                                        </span>
-                                    </div>
-                                    {% endif %}
-                                </div>
-                            </div>
-                        </div>
-
-                        {# Form side - clean inputs #}
-                        <div class="col-lg-7">
-                            <div class="p-4 p-lg-5">
-                                <form action="/website/contact/submit" method="POST" data-section-id="{{ section.id if section else '' }}">
-                                    <input type="hidden" name="section_id" value="{{ section.id if section else '' }}">
-
-                                    <div class="row g-3">
-                                        {% for field in settings.fields or [] %}
-                                        <div class="{% if field.width == 'half' %}col-md-6{% else %}col-12{% endif %}">
-                                            <label for="contact_{{ field.id }}" class="form-label" style="font-weight: 500; font-size: 0.875rem; color: {{ heading_color }}; margin-bottom: 0.5rem;">
-                                                {{ field.label }}
-                                                {% if field.required %}<span style="color: {{ secondary }};">*</span>{% endif %}
-                                            </label>
-                                            {% if field.type == 'textarea' %}
-                                            <textarea class="form-control" id="contact_{{ field.id }}" name="{{ field.id }}" rows="{{ field.rows or 4 }}"{% if field.required %} required{% endif %} placeholder="{{ field.placeholder or '' }}" style="border: 1px solid {{ border_color }}; border-radius: 8px; padding: 0.75rem 1rem; font-size: 0.9375rem; transition: border-color 0.2s ease, box-shadow 0.2s ease;"></textarea>
-                                            {% else %}
-                                            <input type="{{ field.type or 'text' }}" class="form-control" id="contact_{{ field.id }}" name="{{ field.id }}"{% if field.required %} required{% endif %} placeholder="{{ field.placeholder or '' }}" style="border: 1px solid {{ border_color }}; border-radius: 8px; padding: 0.75rem 1rem; font-size: 0.9375rem; transition: border-color 0.2s ease, box-shadow 0.2s ease;">
-                                            {% endif %}
-                                        </div>
-                                        {% endfor %}
-
-                                        <div class="col-12 mt-4">
-                                            <button type="submit" class="btn btn-primary px-4 py-2" style="background: {{ secondary }}; border: none; border-radius: 8px; font-weight: 600; font-size: 0.9375rem;">
-                                                {{ settings.button_text or 'Send message' }}
-                                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" class="ms-2" style="vertical-align: -0.125em;">
-                                                    <path fill-rule="evenodd" d="M1 8a.5.5 0 0 1 .5-.5h11.793l-3.147-3.146a.5.5 0 0 1 .708-.708l4 4a.5.5 0 0 1 0 .708l-4 4a.5.5 0 0 1-.708-.708L13.293 8.5H1.5A.5.5 0 0 1 1 8z"/>
-                                                </svg>
-                                            </button>
-                                        </div>
-                                    </div>
-                                </form>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
+        <div class="crisp-channels">
+          {% if settings.contact_email %}
+          <div class="crisp-channel">
+            <span class="crisp-channel-label">{{ t('Email') }}</span>
+            <a href="mailto:{{ settings.contact_email }}" style="color: {{ secondary }};">{{ settings.contact_email }}</a>
+          </div>
+          {% endif %}
+          {% if settings.phone %}
+          <div class="crisp-channel">
+            <span class="crisp-channel-label">{{ t('Phone') }}</span>
+            <a href="tel:{{ settings.phone }}" style="color: {{ secondary }};">{{ settings.phone }}</a>
+          </div>
+          {% endif %}
+          {% if settings.address %}
+          <div class="crisp-channel">
+            <span class="crisp-channel-label">{{ t('Address') }}</span>
+            <span style="color: {{ text_color }};">{{ settings.address | nl2br }}</span>
+          </div>
+          {% endif %}
         </div>
+      </div>
+
+      <div class="col-lg-7" data-animate data-animate-delay="100">
+        {{ form_panel(settings, section_id) }}
+      </div>
     </div>
+    {% else %}
+    <div class="row justify-content-center">
+      <div class="col-lg-7 col-xl-6" data-animate>
+        {% if settings.heading %}
+        <h2 class="fw-bold mb-3 text-center" style="letter-spacing: -0.02em; color: {{ heading_color }};">{{ t(settings.heading) }}</h2>
+        {% endif %}
+        {% if settings.description %}
+        <p class="mb-4 text-center" style="color: {{ text_color }}; line-height: 1.7;">{{ t(settings.description) }}</p>
+        {% endif %}
+        {{ form_panel(settings, section_id) }}
+      </div>
+    </div>
+    {% endif %}
+  </div>
 </section>

@@ -1,0 +1,374 @@
+# ============================ Browser (folder tree + file grid) ============================
+# Custom view mode. The arch just declares the fields the React DocumentBrowser
+# fetches for the grid/detail (like a Map view declaring its lat/lng fields); the
+# component supplies the layout. Renders inside the standard shell chrome.
+- data_type: UiView
+  name: document_browser_view
+  identifier: document_browser_view
+  type: DocumentBrowser
+  model: Document
+  arch:
+  - content:
+    - type: field
+      name: name
+    - type: field
+      name: folder
+    - type: field
+      name: tags
+    - type: field
+      name: owner
+    - type: field
+      name: status
+    - type: field
+      name: doc_type
+    - type: field
+      name: mimetype
+    - type: field
+      name: file_size
+    - type: field
+      name: version_count
+    - type: field
+      name: url
+    - type: field
+      name: file
+    # Whether the server has a PDF to preview this by (a PDF, or an Office file rendered
+    # to one) — the browser's Preview button. The PDF itself is fetched only on preview.
+    - type: field
+      name: is_previewable_pdf
+
+# ============================ Documents list ============================
+- data_type: UiView
+  name: document_list_view
+  identifier: document_list_view
+  type: List
+  model: Document
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+        fw: 600
+    - type: field
+      name: folder
+    - type: field
+      name: tags
+      properties:
+        widget: MultiCombo
+    - type: field
+      name: owner
+    - type: field
+      name: version_count
+      properties:
+        widget: Text
+    - type: field
+      name: file_size
+      properties:
+        widget: Text
+        fileSize: true
+    - type: activities
+    - type: field
+      name: status
+      properties:
+        widget: Badge
+        colors:
+          Draft: gray
+          In Review: orange
+          Validated: green
+
+# ============================ Form ============================
+- data_type: UiView
+  name: document_form_view
+  identifier: document_form_view
+  type: Form
+  model: Document
+  arch:
+  - type: actionButton
+    anchor: action_submit_review
+    properties:
+      label: Submit for Review
+      icon: Send
+      method: action_submit_review
+      # A requested document has no file to review until it arrives.
+      visible: Q(status='Draft') & Q(doc_type__in=['File','Link'])
+      primary: true
+  - type: actionButton
+    anchor: action_send_request
+    properties:
+      icon: Mail
+      method: action_send_request
+      visible: Q(doc_type='Requested')
+      primary: Q(request_sent_date__isnull=True)
+  - type: actionButton
+    anchor: action_validate
+    properties:
+      icon: CircleCheck
+      method: action_validate
+      visible: Q(status='In Review')
+      primary: true
+  - type: actionButton
+    anchor: action_reset_draft
+    properties:
+      label: Reset to Draft
+      icon: Undo2
+      method: action_reset_draft
+      visible: Q(status__in=['In Review','Validated'])
+  - type: linkButton
+    name: version_count
+    properties:
+      label: Versions
+      icon: History
+      method: action_view_versions
+      visible: Q(version_count__gt=0)
+  - type: statusbar
+    name: status
+    properties:
+      colors:
+        Draft: gray
+        In Review: orange
+        Validated: green
+  # ---- Canvas (main, wide): title + details ----------------------------
+  - type: field
+    name: name
+    properties:
+      size: lg
+      placeholder: Document name
+      required: true
+  # Hidden — power the preview visibility conditions.
+  - type: field
+    name: file_name
+    properties: {visible: false}
+  - type: field
+    name: is_previewable_pdf
+    properties: {visible: false}
+  - type: field
+    name: is_image
+    properties: {visible: false}
+  # Empty document → upload.
+  - type: field
+    name: upload
+    properties:
+      widget: Dropzone
+      placeholder: Drag a file here, or click to upload
+      visible: Q(doc_type__in=['File','Requested']) & Q(file_name__isnull=True)
+  - type: field
+    name: url
+    properties:
+      visible: Q(doc_type='Link')
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Details
+      anchor: details
+      content:
+      - type: field
+        name: doc_type
+      - type: field
+        name: folder
+      - type: field
+        name: owner
+    - type: column
+      span: 6
+      title: Classification
+      anchor: classification
+      content:
+      - type: field
+        name: tags
+      - type: field
+        name: company
+      - type: row
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: mimetype
+            properties: {widget: Text, label: File Type, readonly: true, visible: 'Q(file_name__isnotnull=True)'}
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: file_size
+            properties: {widget: Text, fileSize: true, readonly: true, visible: 'Q(file_name__isnotnull=True)'}
+  # Replace the file (creates a new version).
+  - type: field
+    name: upload
+    properties:
+      widget: Dropzone
+      label: Replace File
+      placeholder: Drag a new file to add a version
+      visible: Q(doc_type='File') & Q(file_name__isnotnull=True)
+  # Request details — only for a requested document.
+  - type: field
+    name: assigned_to
+    properties: {visible: "Q(doc_type='Requested')"}
+  - type: field
+    name: request_email
+    properties: {visible: "Q(doc_type='Requested')"}
+  - type: field
+    name: requested_by
+    properties: {readonly: true, visible: "Q(doc_type='Requested')"}
+  - type: field
+    name: request_sent_date
+    properties: {readonly: true, visible: "Q(doc_type='Requested') & Q(request_sent_date__isnotnull=True)"}
+  # Linked source record.
+  # Shown by label and name; the raw pair stays only to drive the visibility rule.
+  - type: field
+    name: res_model
+    properties: {visible: false}
+  - type: field
+    name: linked_model_label
+    properties: {widget: Text, readonly: true, visible: 'Q(res_model__isnotnull=True)'}
+  - type: field
+    name: linked_record_label
+    properties: {widget: Text, readonly: true, visible: 'Q(res_model__isnotnull=True)'}
+  # ---- Right pane: narrow, always-on document preview -------------------
+  - type: propertiesPanel
+    properties:
+      side: right
+      width: clamp(340px, 40%, 560px)
+    content:
+    # PDF, or an Office file rendered to PDF.
+    - type: field
+      name: preview_pdf
+      properties:
+        widget: PdfViewer
+        nolabel: true
+        sticky: false
+        height: 82vh
+        visible: Q(is_previewable_pdf=True)
+    # Image.
+    - type: field
+      name: file
+      properties:
+        widget: ImageInput
+        label: Preview
+        readonly: true
+        visible: Q(is_image=True)
+    # Any other file type → download.
+    - type: field
+      name: file
+      properties:
+        readonly: true
+        visible: Q(file_name__isnotnull=True) & Q(is_previewable_pdf=False) & Q(is_image=False)
+
+# ============================ Search ============================
+- data_type: UiView
+  name: document_search_view
+  identifier: document_search_view
+  type: Search
+  model: Document
+  arch:
+  - type: filter
+    identifier: my_documents
+    description: My Documents
+    filter: Q(owner=_user)
+  - type: filter
+    identifier: in_review
+    description: In Review
+    filter: Q(status='In Review')
+  - type: filter
+    identifier: validated
+    description: Validated
+    filter: Q(status='Validated')
+  - type: group
+    identifier: group_folder
+    name: folder
+    description: Folder
+  - type: group
+    identifier: group_status
+    name: status
+    description: Status
+  - type: browsepanel
+    name: folder
+    description: Folder
+
+    properties:
+      tree: true
+# ============================ Embedded: Versions ============================
+- data_type: UiView
+  name: document_version_list_view
+  identifier: document_version_list_view
+  type: List
+  model: DocumentVersion
+  arch:
+  - content:
+    - type: field
+      name: version_number
+      properties:
+        widget: Text
+        fw: 600
+    - type: field
+      name: file_name
+      properties:
+        widget: Text
+        label: File
+    - type: field
+      name: file
+      properties:
+        widget: FileInput
+        label: Download
+        readonly: true
+    - type: field
+      name: file_size
+      properties:
+        widget: Text
+        fileSize: true
+    - type: field
+      name: author
+    - type: field
+      name: created_date
+      properties:
+        widget: Text
+        label: When
+    - type: field
+      name: note
+      properties:
+        widget: Text
+        label: Note
+
+# ============================ Version form (read-only) ============================
+- data_type: UiView
+  name: document_version_form_view
+  identifier: document_version_form_view
+  type: Form
+  model: DocumentVersion
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: version_number
+        properties:
+          widget: Text
+          readonly: true
+      - type: field
+        name: document
+        properties:
+          readonly: true
+      - type: field
+        name: file
+        properties:
+          readonly: true
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: file_size
+        properties:
+          widget: Text
+          fileSize: true
+          readonly: true
+      - type: field
+        name: author
+        properties:
+          readonly: true
+      - type: field
+        name: note
+        properties:
+          widget: Text
+          label: Note
+          readonly: true

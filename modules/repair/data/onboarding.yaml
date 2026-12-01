@@ -1,0 +1,37 @@
+# Getting Started onboarding for Repairs — the journey from a faulty item to a finished repair:
+# open the order, add the parts and labor it needs, then complete it. Each step self-ticks off
+# real records under the user's access rights.
+- data_type: OnboardingStep
+  identifier: onboarding_repair_first_order
+  apply_once: true
+  title: Create a repair order
+  description: Log a returned or faulty item you need to repair.
+  icon: Wrench
+  app: repair_root_menu
+  action: repair_order_action
+  sequence: 10
+  check_model: RepairOrder
+
+- data_type: OnboardingStep
+  identifier: onboarding_repair_add_parts
+  apply_once: true
+  title: Add parts and operations
+  description: List the components and labor the repair consumes so cost and stock are captured.
+  icon: ListPlus
+  app: repair_root_menu
+  action: repair_order_action
+  sequence: 20
+  check_model: RepairOrderLine
+  check_filter: Q(display_type__in=["Part", "Labor"])
+
+- data_type: OnboardingStep
+  identifier: onboarding_repair_complete
+  apply_once: true
+  title: Complete the repair
+  description: Finish the work and mark the order repaired to hand the item back.
+  icon: CircleCheck
+  app: repair_root_menu
+  action: repair_order_action
+  sequence: 30
+  check_model: RepairOrder
+  check_filter: Q(state__in=["Repaired", "Done"])

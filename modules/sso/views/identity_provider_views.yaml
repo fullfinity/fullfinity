@@ -1,0 +1,129 @@
+- data_type: UiView
+  name: identity_provider_list_view
+  identifier: identity_provider_list_view
+  type: List
+  model: IdentityProvider
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: name
+      properties:
+        label: Provider
+    - type: field
+      name: button_label
+      properties:
+        label: Button
+    - type: field
+      name: preset
+      properties:
+        widget: Badge
+    - type: field
+      name: provider_type
+      properties:
+        widget: Badge
+    - type: field
+      name: enabled
+
+- data_type: UiView
+  name: identity_provider_form_view
+  identifier: identity_provider_form_view
+  type: Form
+  model: IdentityProvider
+  arch:
+  - type: statusbar
+    name: active
+    properties:
+      colors:
+        'true': green
+        'false': red
+  # Who the provider is and whether it shows on the login page sit in the Properties
+  # rail; the canvas is the protocol configuration (endpoints, credentials, provisioning).
+  - type: propertiesPanel
+    content:
+    - type: field
+      name: name
+      properties:
+        size: lg
+        nolabel: true
+        placeholder: Provider Name
+    - type: field
+      name: button_label
+      properties:
+        label: Login Button Label
+        placeholder: Continue with …
+    - type: column
+      title: Identity
+      anchor: identity
+      content:
+      - type: field
+        name: slug
+      - type: field
+        name: preset
+      - type: field
+        name: provider_type
+        properties:
+          widget: Radio
+      - type: field
+        name: enabled
+        properties:
+          label: Enabled (show on login page)
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Endpoints
+      anchor: endpoints
+      content:
+      - type: field
+        name: issuer
+        properties:
+          placeholder: https://id.example.com (Custom OIDC — endpoints auto-discovered)
+      - type: field
+        name: authorize_url
+      - type: field
+        name: token_url
+      - type: field
+        name: jwks_url
+      - type: field
+        name: userinfo_url
+    - type: column
+      span: 6
+      title: Client Credentials
+      anchor: client_credentials
+      content:
+      - type: field
+        name: client_id
+      - type: field
+        name: client_secret
+      - type: field
+        name: is_public
+        properties:
+          label: Public (PKCE, no secret)
+      - type: field
+        name: scopes
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Provisioning & Access
+      anchor: provisioning_access
+      content:
+      - type: field
+        name: jit_provision
+      - type: field
+        name: jit_bootstrap_admin
+        properties:
+          visible: Q(jit_provision=True)
+      - type: field
+        name: jit_default_group
+      - type: field
+        name: link_by_verified_email
+      - type: field
+        name: allowed_email_domains
+      - type: field
+        name: required_organization
+      # `sync_org_claim` is contributed by the sso_accounts bridge, into this anchor.
+      # The column lives here (this is IdentityProvider's table) but the toggle only
+      # means something once there are organizations to mirror into, so showing it on a
+      # plain SSO install offered a switch nothing consumed.

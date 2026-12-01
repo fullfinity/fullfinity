@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """
 Tests for SaleOrder and SaleOrderLine computed fields.
 
@@ -13,7 +14,7 @@ Run with:
     ./fullfinity-server -c config.yaml -db testdb test --module sales -k "test_sale_computed"
 """
 
-from fullfinity.engine.testing import TestCase
+from fullfinity.engine.testing import TestCase, summary_rows
 from fullfinity.engine.base import get_model, UserError
 
 
@@ -39,7 +40,7 @@ class SaleComputedTestBase(TestCase):
         if not cls.pricelist:
             cls.pricelist = await Pricelist.create(name="Default", currency=cls.currency)
 
-        cls.product = await Product.create(name="Computed Test Product", product_type="Service")
+        cls.product = await Product.create(name="Computed Test Product", track_inventory=False)
         cls.variant = await get_model("ProductVariant").filter(product=cls.product.id).first()
 
         cls.tax_10 = await Tax.filter(rate__eq=10).first()
@@ -126,46 +127,6 @@ class TestSaleOrderInvoiceStatus(SaleComputedTestBase):
         self.assertEqual(order.invoice_status, "Nothing to Invoice")
 
 
-class TestSaleOrderAmountDue(SaleComputedTestBase):
-    """Test SaleOrder.compute_amount_due."""
-
-    async def test_amount_due_equals_total_no_gift_card(self):
-        """amount_due = total when no gift cards applied."""
-        SaleOrder = get_model("SaleOrder")
-        SaleOrderLine = get_model("SaleOrderLine")
-        if not self.variant:
-            self.skipTest("product variant fixture not found")
-
-        order = await SaleOrder.create(
-            contact=self.contact.id,
-            pricelist=self.pricelist.id,
-        )
-        await SaleOrderLine.create(
-            order=order.id,
-            display_type="Product",
-            description="Test",
-            product_variant=self.variant.id,
-            quantity=2,
-            unit_price=50.0,
-        )
-        order = await SaleOrder.filter(id=order.id).first()
-        self.assertAlmostEqual(
-            float(order.amount_due or 0),
-            float(order.total or 0),
-            places=2,
-        )
-
-    async def test_amount_due_non_negative(self):
-        """amount_due is never negative."""
-        SaleOrder = get_model("SaleOrder")
-        order = await SaleOrder.create(
-            contact=self.contact.id,
-            pricelist=self.pricelist.id,
-        )
-        order = await SaleOrder.filter(id=order.id).first()
-        self.assertGreaterEqual(float(order.amount_due or 0), 0.0)
-
-
 class TestSaleOrderLineTotals(SaleComputedTestBase):
     """Test SaleOrderLine.compute_amounts."""
 
@@ -247,10 +208,39 @@ class TestSaleOrderLineTotals(SaleComputedTestBase):
             product_variant=self.variant.id,
             quantity=1,
             unit_price=100.0,
-            taxes=[["L", self.tax_10.id]],
+            taxes=[["link", self.tax_10.id]],
         )
         # With 10% tax, price_total should be > subtotal
         self.assertGreater(float(line.price_total or 0), float(line.subtotal or 0))
+
+    async def test_line_with_inclusive_tax_is_not_taxed_twice(self):
+        """A tax-inclusive price already holds the tax: 120 at 20% inclusive is 100 net
+        + 20 tax = 120, not 120 + 20. The order header follows its lines."""
+        SaleOrder = get_model("SaleOrder")
+        SaleOrderLine = get_model("SaleOrderLine")
+        inclusive = await get_model("Tax").create(
+            name="Test VAT 20% Included", rate=20.0, computation_method="Inclusive", applies_on="Both"
+        )
+        payable = await get_model("Account").resolve_role("tax_payable", required=True)
+        await get_model("TaxDistribution").create(
+            tax=inclusive.id, account=payable.id, refund_account=payable.id, percentage=100.0
+        )
+        order = await SaleOrder.create(contact=self.contact.id, pricelist=self.pricelist.id)
+        line = await SaleOrderLine.create(
+            order=order.id,
+            display_type="Product",
+            description="Test",
+            product_variant=self.variant.id,
+            quantity=1,
+            unit_price=120.0,
+            taxes=[["link", inclusive.id]],
+        )
+        self.assertAlmostEqual(float(line.subtotal), 100.0, places=2)
+        self.assertAlmostEqual(float(line.price_total), 120.0, places=2)
+        order = await SaleOrder.filter(id=order.id).first()
+        self.assertAlmostEqual(float(order.subtotal), 100.0, places=2)
+        self.assertAlmostEqual(float(order.total_tax), 20.0, places=2)
+        self.assertAlmostEqual(float(order.total), 120.0, places=2)
 
     async def test_line_100_percent_discount(self):
         """100% discount results in 0 subtotal."""
@@ -302,6 +292,102 @@ class TestSaleOrderLineQtyToInvoice(SaleComputedTestBase):
         line = await SaleOrderLine.filter(id=line.id).first()
         self.assertAlmostEqual(float(line.qty_to_invoice or 0), 10.0, places=2)
 
+    async def test_qty_to_invoice_delivered_policy_uses_manual_delivered_qty(self):
+        """With Delivered policy in base Sales, users can record delivered qty manually."""
+        SaleOrder = get_model("SaleOrder")
+        SaleOrderLine = get_model("SaleOrderLine")
+        if not self.variant:
+            self.skipTest("product variant fixture not found")
+
+        order = await SaleOrder.create(
+            contact=self.contact.id,
+            pricelist=self.pricelist.id,
+            invoice_policy="Delivered Quantities",
+        )
+        line = await SaleOrderLine.create(
+            order=order.id,
+            display_type="Product",
+            description="Test",
+            product_variant=self.variant.id,
+            quantity=10,
+            unit_price=50.0,
+        )
+        await order.action_confirm()
+
+        await line.update(qty_delivered=4)
+        line = await SaleOrderLine.filter(id=line.id).first()
+        order = await SaleOrder.filter(id=order.id).first()
+
+        self.assertAlmostEqual(float(line.qty_delivered or 0), 4.0, places=2)
+        self.assertAlmostEqual(float(line.qty_to_invoice or 0), 4.0, places=2)
+        self.assertEqual(order.invoice_status, "To Invoice")
+
+    async def test_confirmed_order_allows_delivered_qty_line_edit(self):
+        """Confirmed orders allow delivered quantity edits through their order lines."""
+        SaleOrder = get_model("SaleOrder")
+        SaleOrderLine = get_model("SaleOrderLine")
+        if not self.variant:
+            self.skipTest("product variant fixture not found")
+
+        order = await SaleOrder.create(
+            contact=self.contact.id,
+            pricelist=self.pricelist.id,
+            invoice_policy="Delivered Quantities",
+        )
+        line = await SaleOrderLine.create(
+            order=order.id,
+            display_type="Product",
+            description="Test",
+            product_variant=self.variant.id,
+            quantity=10,
+            unit_price=50.0,
+        )
+        await order.action_confirm()
+
+        await order.update(lines=[["edit", line.id, {"qty_delivered": 6}]])
+        line = await SaleOrderLine.filter(id=line.id).first()
+
+        self.assertAlmostEqual(float(line.qty_delivered or 0), 6.0, places=2)
+
+    async def test_over_delivery_flag_and_indicator(self):
+        """Delivering beyond ordered flags the line and reads red on its indicator."""
+        SaleOrder = get_model("SaleOrder")
+        SaleOrderLine = get_model("SaleOrderLine")
+        if not self.variant:
+            self.skipTest("product variant fixture not found")
+
+        order = await SaleOrder.create(
+            contact=self.contact.id,
+            pricelist=self.pricelist.id,
+            invoice_policy="Delivered Quantities",
+        )
+        line = await SaleOrderLine.create(
+            order=order.id,
+            display_type="Product",
+            description="Test",
+            product_variant=self.variant.id,
+            quantity=10,
+            unit_price=50.0,
+        )
+        await order.action_confirm()
+
+        # Within ordered quantity: not flagged; the indicator reads partial.
+        await line.update(qty_delivered=8)
+        line = await SaleOrderLine.filter(id=line.id).first()
+        # Force the non-stored presentation field to hydrate.
+        await line.hydrate_calculated_fields(only_fields={"fulfillment_summary"})
+        self.assertFalse(line.over_delivered)
+        self.assertEqual(line.fulfillment_summary["status"], "Partially Delivered")
+        self.assertNotEqual(line.fulfillment_summary["color"], "red")
+
+        # Over the ordered quantity: flagged, and the indicator turns red.
+        await line.update(qty_delivered=12)
+        line = await SaleOrderLine.filter(id=line.id).first()
+        await line.hydrate_calculated_fields(only_fields={"fulfillment_summary"})
+        self.assertTrue(line.over_delivered)
+        self.assertEqual(line.fulfillment_summary["status"], "Over-delivered")
+        self.assertEqual(line.fulfillment_summary["color"], "red")
+
     async def test_qty_invoiced_default_zero(self):
         """qty_invoiced defaults to 0."""
         SaleOrder = get_model("SaleOrder")
@@ -322,6 +408,86 @@ class TestSaleOrderLineQtyToInvoice(SaleComputedTestBase):
             unit_price=100.0,
         )
         self.assertAlmostEqual(float(line.qty_invoiced or 0), 0.0, places=2)
+
+
+class TestSaleOrderLineFulfillmentSummary(SaleComputedTestBase):
+    """SaleOrderLine.compute_fulfillment_summary — the payload behind the line's
+    fulfillment indicator (one icon in place of the Delivered/Invoiced columns)."""
+
+    async def _line(self, quantity=10, display_type="Product", confirm=True):
+        SaleOrder = get_model("SaleOrder")
+        SaleOrderLine = get_model("SaleOrderLine")
+        if not self.variant:
+            self.skipTest("product variant fixture not found")
+
+        order = await SaleOrder.create(
+            contact=self.contact.id,
+            pricelist=self.pricelist.id,
+            invoice_policy="Delivered Quantities",
+        )
+        vals = {
+            "order": order.id,
+            "display_type": display_type,
+            "description": "Fulfillment test",
+            "quantity": quantity,
+            "unit_price": 25.0,
+        }
+        if display_type == "Product":
+            vals["product_variant"] = self.variant.id
+        line = await SaleOrderLine.create(**vals)
+        if confirm:
+            await order.action_confirm()
+        return order, line
+
+    async def _summary(self, line):
+        SaleOrderLine = get_model("SaleOrderLine")
+        fresh = await SaleOrderLine.filter(id=line.id).first()
+        await fresh.hydrate_calculated_fields(only_fields={"fulfillment_summary"})
+        return fresh.fulfillment_summary
+
+    async def test_quote_line_has_no_summary(self):
+        """Nothing has shipped or been billed on a quote — the indicator stays blank."""
+        _, line = await self._line(confirm=False)
+        self.assertIsNone(await self._summary(line))
+
+    async def test_section_line_has_no_summary(self):
+        """Sections/notes carry no quantities, so they carry no indicator."""
+        _, line = await self._line(display_type="Section", confirm=True)
+        self.assertIsNone(await self._summary(line))
+
+    async def test_confirmed_undelivered_line_reads_nothing_delivered(self):
+        _, line = await self._line()
+        summary = await self._summary(line)
+        self.assertEqual(summary["status"], "Nothing Delivered")
+        self.assertEqual(summary["color"], "gray")
+        rows = summary_rows(summary)
+        self.assertAlmostEqual(float(rows["Ordered"]), 10.0, places=2)
+        self.assertAlmostEqual(float(rows["Delivered"]), 0.0, places=2)
+        self.assertAlmostEqual(float(rows["To deliver"]), 10.0, places=2)
+        self.assertAlmostEqual(float(rows["Invoiced"]), 0.0, places=2)
+
+    async def test_partial_delivery_reads_partially_delivered(self):
+        _, line = await self._line()
+        await line.update(qty_delivered=4)
+        summary = await self._summary(line)
+        self.assertEqual(summary["status"], "Partially Delivered")
+        self.assertEqual(summary["color"], "orange")
+        rows = summary_rows(summary)
+        self.assertAlmostEqual(float(rows["Delivered"]), 4.0, places=2)
+        self.assertAlmostEqual(float(rows["To deliver"]), 6.0, places=2)
+        # Delivered-policy line: what shipped is what's billable.
+        self.assertAlmostEqual(float(rows["To invoice"]), 4.0, places=2)
+
+    async def test_full_delivery_without_invoice_stays_uninvoiced(self):
+        """Fully shipped but unbilled is NOT the finished (green) state."""
+        _, line = await self._line()
+        await line.update(qty_delivered=10)
+        summary = await self._summary(line)
+        self.assertEqual(summary["status"], "Delivered")
+        self.assertNotEqual(summary["color"], "green")
+        # The invoicing half of the popover is introduced by a divider row.
+        dividers = [row for row in summary["rows"] if row.get("divider")]
+        self.assertEqual([row["label"] for row in dividers], ["Not Invoiced"])
 
 
 class TestSaleOrderTotalsComputed(SaleComputedTestBase):

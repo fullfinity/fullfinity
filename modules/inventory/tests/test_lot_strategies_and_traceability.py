@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """
 Tests for lot/serial reservation strategies, traceability, chain transfers with lots,
 returns with lots, scrap with lots, and serial plan lot propagation.
@@ -72,7 +73,7 @@ class LotStrategyTestBase(TestCase):
         ProductVariant = get_model("ProductVariant")
         product = await Product.create(
             name=f"Lot Tracked {suffix}",
-            product_type="Storable",
+            track_inventory=True,
             tracking="Lot",
         )
         variant = await ProductVariant.filter(product=product).first()
@@ -83,7 +84,7 @@ class LotStrategyTestBase(TestCase):
         ProductVariant = get_model("ProductVariant")
         product = await Product.create(
             name=f"Serial Tracked {suffix}",
-            product_type="Storable",
+            track_inventory=True,
             tracking="Serial",
         )
         variant = await ProductVariant.filter(product=product).first()
@@ -100,7 +101,7 @@ class LotStrategyTestBase(TestCase):
             default_source_location=stock_location,
             default_dest_location=self.customer_location,
             reservation_policy="Partial",
-            create_backorder=True,
+            backorder_policy="Ask",
         )
 
     async def _seed_stock(self, variant, location, qty, lot):
@@ -451,7 +452,7 @@ class TestChainReceiptWithLots(TestCase):
 
         self.product = await Product.create(
             name="Chain Lot Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="Lot",
         )
         self.variant = await ProductVariant.filter(product=self.product).first()
@@ -634,12 +635,12 @@ class TestLotTraceability(TestCase):
             default_source_location=self.stock_location,
             default_dest_location=self.customer_location,
             reservation_policy="Partial",
-            create_backorder=True,
+            backorder_policy="Ask",
         )
 
         self.product = await Product.create(
             name="Traceable Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="Lot",
         )
         self.variant = await ProductVariant.filter(product=self.product).first()
@@ -650,7 +651,7 @@ class TestLotTraceability(TestCase):
             lot_type="Lot",
         )
 
-    async def _do_receipt(self, qty):
+    async def _do_receipt(self, qty, contact=None):
         Transfer = get_model("Transfer")
         TransferPlan = get_model("TransferPlan")
         TransferLine = get_model("TransferLine")
@@ -660,6 +661,7 @@ class TestLotTraceability(TestCase):
             warehouse=self.warehouse,
             source_location=self.supplier_location,
             dest_location=self.stock_location,
+            contact=contact,
         )
         await TransferPlan.create(
             transfer=t,
@@ -674,7 +676,7 @@ class TestLotTraceability(TestCase):
         await t.action_validate()
         return t
 
-    async def _do_delivery(self, qty):
+    async def _do_delivery(self, qty, contact=None):
         Transfer = get_model("Transfer")
         TransferPlan = get_model("TransferPlan")
         TransferLine = get_model("TransferLine")
@@ -684,6 +686,7 @@ class TestLotTraceability(TestCase):
             warehouse=self.warehouse,
             source_location=self.stock_location,
             dest_location=self.customer_location,
+            contact=contact,
         )
         await TransferPlan.create(
             transfer=t,
@@ -697,6 +700,103 @@ class TestLotTraceability(TestCase):
             await line.update(done_qty=line.planned_qty)
         await t.action_validate()
         return t
+
+    async def _trace(self, direction):
+        report = await get_model("LotTraceReport").new({})
+        rows = (await report.ui_trace(lot_id=self.lot.id, direction=direction))["rows"]
+        roots = [r for r in rows if r["parent"] is None]
+        self.assertEqual([r["name"] for r in roots], ["TRACE-LOT-001"])
+        return [r for r in rows if r["parent"] == roots[0]["id"]]
+
+    async def test_trace_forward_names_the_customer_and_what_is_left(self):
+        """Trace Forward lists where the lot went — each delivery with the customer who
+        received it — and what is still on hand; never where it came from."""
+        Contact = get_model("Contact")
+        vendor = await Contact.create(name="Trace Vendor")
+        customer = await Contact.create(name="Trace Customer")
+        await self._do_receipt(30, contact=vendor)
+        delivery = await self._do_delivery(10, contact=customer)
+
+        children = await self._trace("Forward")
+        self.assertEqual([r["kind"] for r in children], ["Delivery", "In Stock"])
+        shipped, left = children
+        self.assertEqual(shipped["name"], delivery.name)
+        self.assertEqual(shipped["contact"], "Trace Customer")
+        self.assertAlmostEqual(shipped["quantity"], 10.0)
+        self.assertTrue(shipped["date"])
+        self.assertAlmostEqual(left["quantity"], 20.0)
+
+    async def test_trace_backward_names_the_vendor(self):
+        """Trace Back lists where the lot came from — the receipt and its vendor."""
+        Contact = get_model("Contact")
+        vendor = await Contact.create(name="Trace Vendor")
+        customer = await Contact.create(name="Trace Customer")
+        await self._do_receipt(30, contact=vendor)
+        await self._do_delivery(10, contact=customer)
+
+        children = await self._trace("Backward")
+        self.assertEqual([(r["kind"], r["contact"]) for r in children], [("Receipt", "Trace Vendor")])
+        self.assertAlmostEqual(children[0]["quantity"], 30.0)
+
+    async def test_move_history_is_written_with_the_move(self):
+        """The flat move history needs no rebuild to be complete: the history row is
+        written in the same operation as the move (the lot form used to rebuild it on
+        every open)."""
+        await self._do_receipt(30)
+        await self._do_delivery(10)
+        entries = await get_model("LotTraceability").filter(lot=self.lot).all()
+        self.assertEqual(sorted(e.move_type for e in entries), ["Delivery", "Receipt"])
+
+    async def test_delivery_starts_the_warranty_and_a_return_ends_it(self):
+        """A delivery records who holds the lot and when — the warranty counts from it —
+        and the goods coming back clear both."""
+        from dateutil.relativedelta import relativedelta
+
+        Lot = get_model("Lot")
+        await self.product.update(warranty_months=12)
+        customer = await get_model("Contact").create(name="Warranty Customer")
+        await self._do_receipt(30)
+        await self._do_delivery(10, contact=customer)
+
+        lot = await Lot.filter(id=self.lot.id).get()
+        self.assertEqual(lot.delivered_to_id, customer.id)
+        self.assertIsNotNone(lot.delivered_on)
+        self.assertEqual(lot.warranty_end, lot.delivered_on + relativedelta(months=12))
+        self.assertEqual(lot.warranty_status, "Under Warranty")
+
+        await get_model("TransferMove").record(
+            product_variant=self.variant, quantity=10, lot=self.lot,
+            source_location=self.customer_location, dest_location=self.stock_location,
+            move_type="Internal", origin="RETURN",
+        )
+        lot = await Lot.filter(id=self.lot.id).get()
+        self.assertIsNone(lot.delivered_to_id)
+        self.assertIsNone(lot.warranty_end)
+        self.assertIsNone(lot.warranty_status)
+        # …and the forward trace tells the whole story: out, back, and on the shelf again.
+        children = await self._trace("Forward")
+        self.assertEqual([r["kind"] for r in children], ["Delivery", "Customer Return", "In Stock"])
+
+    async def test_warranty_covers_the_customer_and_its_people_only(self):
+        """Coverage belongs to whoever received the goods: their company and its people
+        are covered, another customer is not, and a product with no warranty covers none."""
+        from datetime import date
+
+        Contact = get_model("Contact")
+        customer = await Contact.create(name="Covered Co")
+        buyer = await Contact.create(name="Covered Co Buyer", parent=customer.id)
+        stranger = await Contact.create(name="Somebody Else")
+        await self._do_receipt(30)
+        await self._do_delivery(10, contact=customer)
+        lot = await get_model("Lot").filter(id=self.lot.id).get()
+
+        self.assertFalse(await lot.covers(customer, date.today()))  # no warranty yet
+        await self.product.update(warranty_months=6)
+        lot = await get_model("Lot").filter(id=self.lot.id).get()
+        self.assertTrue(await lot.covers(customer, date.today()))
+        self.assertTrue(await lot.covers(buyer, date.today()))
+        self.assertFalse(await lot.covers(stranger, date.today()))
+        self.assertFalse(await lot.covers(customer, lot.warranty_end + timedelta(days=1)))
 
     async def test_rebuild_creates_receipt_entry(self):
         """After receipt, rebuild_for_lot creates one traceability entry."""
@@ -823,7 +923,7 @@ class TestReturnWithLots(TestCase):
 
         self.product = await Product.create(
             name="Returnable Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="Lot",
         )
         self.variant = await ProductVariant.filter(product=self.product).first()
@@ -1033,7 +1133,7 @@ class TestScrapWithLots(TestCase):
 
         self.product = await Product.create(
             name="Scrap Lot Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="Lot",
         )
         self.variant = await ProductVariant.filter(product=self.product).first()
@@ -1104,7 +1204,7 @@ class TestScrapWithLots(TestCase):
 
         serial_product = await Product.create(
             name="Scrap Serial Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="Serial",
         )
         serial_variant = await ProductVariant.filter(product=serial_product).first()
@@ -1195,7 +1295,7 @@ class TestSerialPlanLotPropagation(TestCase):
         )
         self.serial_product = await Product.create(
             name="Serial Prop Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="Serial",
         )
         self.serial_variant = await ProductVariant.filter(product=self.serial_product).first()
@@ -1336,7 +1436,7 @@ class TestInventoryAdjustmentWithLots(TestCase):
 
         self.product = await Product.create(
             name="Adj Lot Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="Lot",
         )
         self.variant = await ProductVariant.filter(product=self.product).first()
@@ -1525,7 +1625,7 @@ class TestAutoLotTraceability(TestCase):
         )
         self.product = await Product.create(
             name="AT Lot Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="Lot",
         )
         self.variant = await ProductVariant.filter(product=self.product).first()
@@ -1682,7 +1782,7 @@ class TestAutoLotTraceability(TestCase):
 
         serial_product = await Product.create(
             name="AT Serial Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="Serial",
         )
         serial_variant = await ProductVariant.filter(product=serial_product).first()
@@ -1760,11 +1860,11 @@ class TestReturnTransferFix(TestCase):
             default_source_location=self.stock_location,
             default_dest_location=self.customer_location,
             reservation_policy="Partial",
-            create_backorder=True,
+            backorder_policy="Ask",
         )
         self.product = await Product.create(
             name="RF Lot Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="Lot",
         )
         self.variant = await ProductVariant.filter(product=self.product).first()
@@ -1922,7 +2022,7 @@ class TestThreeStepChainWithLots(TestCase):
         )
         self.product = await Product.create(
             name="3-Step Lot Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="Lot",
         )
         self.variant = await ProductVariant.filter(product=self.product).first()
@@ -2140,7 +2240,7 @@ class TestBackwardTraceability(TestCase):
         )
         self.product = await Product.create(
             name="BT Lot Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="Lot",
         )
         self.variant = await ProductVariant.filter(product=self.product).first()
@@ -2256,9 +2356,8 @@ class TestInventoryCountWithLots(TestCase):
         )
         self.product = await Product.create(
             name="ICL Lot Product",
-            product_type="Storable",
-            tracking="Lot",
             track_inventory=True,
+            tracking="Lot",
         )
         self.variant = await ProductVariant.filter(product=self.product).first()
 
@@ -2285,6 +2384,7 @@ class TestInventoryCountWithLots(TestCase):
         InventoryCountLine = get_model("InventoryCountLine")
 
         count = await InventoryCount.create(
+            name="Count By Lot Creates Separate Lines Per Lot",
             location=self.location,
             count_type="Full",
             product_filter="All",
@@ -2310,6 +2410,7 @@ class TestInventoryCountWithLots(TestCase):
         InventoryCountLine = get_model("InventoryCountLine")
 
         count = await InventoryCount.create(
+            name="Count By Lot Expected Qty Correct Per Lot",
             location=self.location,
             count_type="Full",
             product_filter="All",
@@ -2334,6 +2435,7 @@ class TestInventoryCountWithLots(TestCase):
         StockLevel = get_model("StockLevel")
 
         count = await InventoryCount.create(
+            name="Count By Lot Adjustment Per Lot",
             location=self.location,
             count_type="Full",
             product_filter="All",
@@ -2367,12 +2469,17 @@ class TestInventoryCountWithLots(TestCase):
         self.assertAlmostEqual(sl_a.quantity, 8.0, places=2)
         self.assertAlmostEqual(sl_b.quantity, 25.0, places=2)
 
-    async def test_count_without_lot_aggregates(self):
-        """count_by_lot=False merges both lots into one aggregated line."""
+    async def test_count_without_lot_still_splits_tracked_product(self):
+        """count_by_lot=False still counts a lot/serial-tracked product per-lot.
+
+        Aggregating tracked stock into one lotless line would let a count produce
+        a lotless adjustment — stock that can never be reserved. So tracking forces
+        per-lot lines regardless of the count_by_lot flag."""
         InventoryCount = get_model("InventoryCount")
         InventoryCountLine = get_model("InventoryCountLine")
 
         count = await InventoryCount.create(
+            name="Count Without Lot Still Splits Tracked Product",
             location=self.location,
             count_type="Full",
             product_filter="All",
@@ -2384,13 +2491,102 @@ class TestInventoryCountWithLots(TestCase):
         # Filter to our product's variant
         product_lines = []
         for line in lines:
-            await line.fetch_related("product_variant")
+            await line.fetch_related("product_variant", "lot")
             if line.product_variant.id == self.variant.id:
                 product_lines.append(line)
 
-        # Should be one aggregated line with total expected = 30
-        self.assertEqual(len(product_lines), 1)
-        self.assertAlmostEqual(product_lines[0].expected_qty, 30.0, places=2)
+        # One line per lot (tracking overrides count_by_lot=False), each with a lot.
+        self.assertEqual(len(product_lines), 2)
+        self.assertTrue(all(line.lot for line in product_lines))
+        lot_expected = {line.lot.id: line.expected_qty for line in product_lines}
+        self.assertAlmostEqual(lot_expected.get(self.lot_a.id), 10.0, places=2)
+        self.assertAlmostEqual(lot_expected.get(self.lot_b.id), 20.0, places=2)
+
+
+# =============================================================================
+# Un-lotted stock guard for tracked products
+# =============================================================================
+
+
+class TestTrackedStockLotGuard(TestCase):
+    """A lot/serial-tracked product must never hold un-lotted stock.
+
+    Enabling tracking while lotless stock is on hand no longer blocks — it
+    migrates that stock onto a minted placeholder lot (see Product._migrate_
+    tracking). The one remaining hard guard is an Adjustment move that adds
+    tracked stock without a lot, which is still refused."""
+
+    async def setUp(self):
+        Location = get_model("Location")
+        Product = get_model("Product")
+        ProductVariant = get_model("ProductVariant")
+
+        self.location = await Location.create(name="TSLG Stock", location_type="Storage")
+        # Start untracked, then seed lotless stock (legitimate while untracked).
+        self.product = await Product.create(
+            name="TSLG Product",
+            track_inventory=True,
+            tracking="None",
+        )
+        self.variant = await ProductVariant.filter(product=self.product).first()
+
+    async def _seed_lotless(self, qty):
+        StockLevel = get_model("StockLevel")
+        await StockLevel.update_quantity(
+            product_variant=self.variant,
+            location=self.location,
+            quantity_change=qty,
+        )
+
+    async def test_enable_tracking_migrates_lotless_stock(self):
+        """Turning on Lot tracking migrates un-lotted stock onto a minted lot."""
+        StockLevel = get_model("StockLevel")
+        await self._seed_lotless(80)
+
+        await self.product.update(tracking="Lot")
+
+        levels = await StockLevel.filter(product_variant=self.variant).prefetch_related("lot").all()
+        lotless = [l for l in levels if not l.lot and abs(l.quantity or 0) > 0.0001]
+        lotted = [l for l in levels if l.lot and abs(l.quantity or 0) > 0.0001]
+        self.assertEqual(len(lotless), 0, "lot-less stock must be moved onto a lot")
+        self.assertEqual(len(lotted), 1)
+        self.assertAlmostEqual(lotted[0].quantity, 80, places=2)
+
+    async def test_enable_tracking_allowed_after_stock_zeroed(self):
+        """Once the lotless stock is removed, tracking can be enabled."""
+        await self._seed_lotless(80)
+        # Remove it (source, no dest, no lot) — the documented remediation path.
+        TransferMove = get_model("TransferMove")
+        await TransferMove.record(
+            product_variant=self.variant,
+            quantity=80,
+            source_location=self.location,
+            move_type="Adjustment",
+            allow_negative=True,
+        )
+        await self.product.update(tracking="Lot")
+        Product = get_model("Product")
+        refreshed = await Product.filter(id=self.product.id).first()
+        self.assertEqual(refreshed.tracking, "Lot")
+
+    async def test_enable_tracking_ok_when_no_stock(self):
+        """No stock at all → tracking toggles freely."""
+        await self.product.update(tracking="Serial")
+        Product = get_model("Product")
+        refreshed = await Product.filter(id=self.product.id).first()
+        self.assertEqual(refreshed.tracking, "Serial")
+
+    async def test_adjustment_adding_tracked_stock_without_lot_blocked(self):
+        """An Adjustment that adds stock for a tracked product needs a lot."""
+        await self.product.update(tracking="Lot")
+        TransferMove = get_model("TransferMove")
+        with self.assertRaises(UserError):
+            await TransferMove.record(
+                product_variant=self.variant,
+                quantity=5,
+                dest_location=self.location,
+                move_type="Adjustment",
+            )
 
 
 # =============================================================================
@@ -2449,7 +2645,7 @@ class TestExpiredLotOnReceipt(TestCase):
         )
         self.product = await Product.create(
             name="EXP Lot Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="Lot",
         )
         self.variant = await ProductVariant.filter(product=self.product).first()

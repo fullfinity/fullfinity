@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 
 
@@ -9,7 +10,7 @@ class HelpdeskStage(Model):
     _order_by = ["sequence ASC"]
 
     sequence = Integer(default=10)
-    name = Char(max_length=255, index=True, required=True, description="Stage Name")
+    name = Char(max_length=255, index=True, required=True, description="Stage Name", translate=True)
     fold = Boolean(default=False, description="Folded by default in Kanban")
     is_close = Boolean(
         default=False,

@@ -1,100 +1,50 @@
-{#- Crisp Theme: Process / How It Works - Stripe-Inspired Minimal Design -#}
-{%- set tv = theme_variables or {} -%}
-{%- set primary = tv.primary or '#0a2540' -%}
-{%- set secondary = tv.secondary or '#635bff' -%}
-{%- set accent = tv.accent or '#00d4ff' -%}
-{%- set heading_color = settings.heading_color or tv.heading_color or primary -%}
-{%- set text_color = settings.subheading_color or tv.text_color or '#425466' -%}
-{%- set border_color = tv.border or '#e6e6e6' -%}
+{#- Crisp Theme: Process — a numbered sequence on hairlines.
 
-{%- set layout = settings.layout or 'horizontal' -%}
-{%- set show_numbers = settings.show_numbers if settings.show_numbers is defined else true -%}
-{%- set show_connectors = settings.show_connectors if settings.show_connectors is defined else true -%}
+    Base draws connectors between circles. This pack has no rules to connect with, so the
+    sequence is carried by the numbering and the hairlines between steps; `show_connectors`
+    decides whether the steps close into one continuous list or separate into free-standing
+    blocks with space between them.
 
-<section class="section-process py-5 py-lg-6" style="background: linear-gradient(180deg, #fafafa 0%, #ffffff 100%);">
+    `layout` is honoured: vertical is the hairline list, horizontal an open row.
+    Vocabulary is the base module's: heading, subheading, layout, show_numbers,
+    show_connectors, steps -> title/description/icon. -#}
+{%- set vertical = settings.layout == 'vertical' -%}
+<section class="section-process py-5" style="background: var(--theme-band);">
     <div class="container py-4">
-        {# Section header #}
         {% if settings.heading or settings.subheading %}
-        <div class="text-center mb-5" data-animate>
-            {% if settings.heading %}
-            <h2 class="display-5 fw-bold mb-3" style="letter-spacing: -0.02em; color: {{ heading_color }};">
-                {{ settings.heading }}
-            </h2>
-            {% endif %}
-            {% if settings.subheading %}
-            <p class="lead mx-auto mb-0" style="max-width: 580px; color: {{ text_color }}; line-height: 1.7;">
-                {{ settings.subheading }}
-            </p>
-            {% endif %}
+        <div class="mb-5" style="max-width: 42rem;" data-animate>
+            {% if settings.heading %}<h2 class="crisp-aside-title">{{ t(settings.heading) }}</h2>{% endif %}
+            {% if settings.subheading %}<p class="crisp-aside-text mb-0">{{ t(settings.subheading) }}</p>{% endif %}
         </div>
         {% endif %}
 
-        {% if layout == 'horizontal' %}
-        {# Horizontal layout #}
-        <div class="row g-4 position-relative">
-            {# Connector line (behind steps) #}
-            {% if show_connectors and settings.steps and settings.steps | length > 1 %}
-            <div class="d-none d-lg-block position-absolute" style="top: 32px; left: calc(50% / {{ settings.steps | length }} + 32px); right: calc(50% / {{ settings.steps | length }} + 32px); height: 2px; background: {{ border_color }};"></div>
-            {% endif %}
-
+        {% if vertical %}
+        <div class="crisp-hairlines{% if not settings.show_connectors %} crisp-loose{% endif %}">
             {% for step in settings.steps or [] %}
-            <div class="col-md-6 col-lg-{{ 12 // (settings.steps | length) }}" data-animate data-animate-delay="{{ (loop.index0 % 4) * 100 }}">
-                <div class="text-center position-relative">
-                    {# Step number or icon #}
-                    <div class="mb-4 mx-auto position-relative" style="width: 64px; height: 64px; background: white; border: 2px solid {{ border_color }}; border-radius: 16px; display: flex; align-items: center; justify-content: center; z-index: 1;">
-                        {% if show_numbers %}
-                        <span class="fw-bold" style="font-size: 1.5rem; color: {{ secondary }};">{{ loop.index }}</span>
-                        {% elif step.icon %}
-                        <i class="bi bi-{{ step.icon }}" style="font-size: 1.5rem; color: {{ secondary }};"></i>
-                        {% endif %}
-                    </div>
-
-                    <h5 class="fw-semibold mb-2" style="font-size: 1.125rem; color: {{ heading_color }}; letter-spacing: -0.01em;">
-                        {{ step.title }}
-                    </h5>
-
-                    <p class="mb-0 mx-auto" style="max-width: 240px; font-size: 0.9375rem; color: {{ text_color }}; line-height: 1.65;">
-                        {{ step.description }}
-                    </p>
+            <div class="crisp-hairline" data-animate data-animate-delay="{{ (loop.index0 % 4) * 50 }}">
+                <div class="crisp-hairline-mark">
+                    {% if settings.show_numbers %}<span class="crisp-hairline-index">{{ '%02d' % loop.index }}</span>
+                    {% elif step.icon %}<i class="bi bi-{{ step.icon }}" aria-hidden="true"></i>{% endif %}
+                </div>
+                <div>
+                    <h3 class="crisp-hairline-title">{{ t(step.title) }}</h3>
+                    {% if step.description %}<p class="crisp-hairline-text">{{ t(step.description) }}</p>{% endif %}
                 </div>
             </div>
             {% endfor %}
         </div>
-
         {% else %}
-        {# Vertical layout #}
-        <div class="row justify-content-center">
-            <div class="col-lg-8">
-                {% for step in settings.steps or [] %}
-                <div class="d-flex gap-4 {% if not loop.last %}mb-4 pb-4{% endif %} position-relative" data-animate data-animate-delay="{{ loop.index0 * 100 }}">
-                    {# Vertical connector line #}
-                    {% if show_connectors and not loop.last %}
-                    <div class="position-absolute" style="left: 31px; top: 64px; bottom: 0; width: 2px; background: {{ border_color }};"></div>
-                    {% endif %}
-
-                    {# Step number or icon #}
-                    <div class="flex-shrink-0">
-                        <div style="width: 64px; height: 64px; background: white; border: 2px solid {{ border_color }}; border-radius: 16px; display: flex; align-items: center; justify-content: center; position: relative; z-index: 1;">
-                            {% if show_numbers %}
-                            <span class="fw-bold" style="font-size: 1.5rem; color: {{ secondary }};">{{ loop.index }}</span>
-                            {% elif step.icon %}
-                            <i class="bi bi-{{ step.icon }}" style="font-size: 1.5rem; color: {{ secondary }};"></i>
-                            {% endif %}
-                        </div>
-                    </div>
-
-                    {# Content #}
-                    <div class="pt-2">
-                        <h5 class="fw-semibold mb-2" style="font-size: 1.125rem; color: {{ heading_color }}; letter-spacing: -0.01em;">
-                            {{ step.title }}
-                        </h5>
-                        <p class="mb-0" style="font-size: 0.9375rem; color: {{ text_color }}; line-height: 1.65;">
-                            {{ step.description }}
-                        </p>
-                    </div>
+        <div class="crisp-steps-row">
+            {% for step in settings.steps or [] %}
+            <div class="crisp-step" data-animate data-animate-delay="{{ (loop.index0 % 4) * 60 }}">
+                <div class="crisp-step-mark">
+                    {% if settings.show_numbers %}<span class="crisp-hairline-index">{{ '%02d' % loop.index }}</span>
+                    {% elif step.icon %}<i class="bi bi-{{ step.icon }}" aria-hidden="true"></i>{% endif %}
                 </div>
-                {% endfor %}
+                <h3 class="crisp-hairline-title">{{ t(step.title) }}</h3>
+                {% if step.description %}<p class="crisp-hairline-text">{{ t(step.description) }}</p>{% endif %}
             </div>
+            {% endfor %}
         </div>
         {% endif %}
     </div>

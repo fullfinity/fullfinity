@@ -1,0 +1,71 @@
+- data_type: WindowAction
+  name: Repairs Setup
+  identifier: configuration_repair_setup_action
+  model: Configuration
+  modes: Form
+  action_ctx:
+    default_tab: repair
+  views:
+  - - set
+    - - configuration_form_view
+
+- depends: repair_overview_views
+  data_type: WindowAction
+  name: Overview
+  identifier: repair_overview_action
+  model: RepairOverview
+  help_icon: LayoutDashboard
+  help_message: >-
+    Your repair workshop at a glance. Track the repair pipeline, what's on the bench and
+    what's overdue — and jump straight into a new repair order.
+  modes: Form
+  action_ctx:
+    editable: false
+    pagination: false
+  views:
+  - - set
+    - - repair_overview_form_view
+
+- depends: repair_order_views
+  data_type: WindowAction
+  name: Repair Orders
+  identifier: repair_order_action
+  model: RepairOrder
+  help_icon: Wrench
+  help_message: >-
+    Log a repair. Link it to a product you sold (with its serial number) or run a
+    standalone job-work repair, add the spare parts and labor, then finish and bill it.
+  modes: List, Kanban, Form
+  search_view: repair_order_search_view
+  views:
+  - - set
+    - - repair_order_kanban_view
+      - repair_order_list_view
+      - repair_order_form_view
+
+- depends: repair_order_views
+  data_type: WindowAction
+  name: Repair Analysis
+  identifier: repair_order_report_action
+  model: RepairOrder
+  help_icon: BarChart3
+  help_message: >-
+    Analyze repair activity — break orders down by status, technician or tag to see
+    throughput and billable value.
+  modes: Pivot, List
+  views:
+  - - set
+    - - repair_order_pivot_view
+      - repair_order_list_view
+  search_view: repair_order_search_view
+
+- depends: repair_config_views
+  data_type: WindowAction
+  name: Repair Tags
+  identifier: repair_tag_action
+  model: RepairTag
+  modes: List, Form
+  views:
+  - - set
+    - - repair_tag_list_view
+      - repair_tag_form_view

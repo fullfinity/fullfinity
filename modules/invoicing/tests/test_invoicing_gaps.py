@@ -1,10 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
 """
 Tests for invoicing coverage gaps.
 
 These tests verify:
 1. Credit note lifecycle (creation, posting, application)
 2. Reconciliation mechanics (reconcile, unreconcile, partial)
-3. Recurring invoice generation and scheduling
+3. Recurring entry generation and scheduling
 4. Tax rule tax and account mappings
 5. Document reversal workflow
 6. Exchange gain/loss on multi-currency payments
@@ -40,7 +41,7 @@ class InvoicingGapsTestBase(TestCase):
         if not cls.usd:
             raise AssertionError("USD currency not found.")
 
-        cls.eur = await Currency.filter(name="EUR").first()
+        cls.eur = await Currency.filter(name="EUR").include_archived().first()
         if not cls.eur:
             raise AssertionError("EUR currency not found.")
 
@@ -128,38 +129,42 @@ class InvoicingGapsTestBase(TestCase):
             code="4000-CMP-A",
             type="Income",
         )
-        await cls.income_account_a.update(companies=[["L", cls.company_a.id]])
+        await cls.income_account_a.update(companies=[["link", cls.company_a.id]])
 
         cls.income_account_b = await Account.create(
             name="Revenue - CompB",
             code="4000-CMP-B",
             type="Income",
         )
-        await cls.income_account_b.update(companies=[["L", cls.company_b.id]])
+        await cls.income_account_b.update(companies=[["link", cls.company_b.id]])
 
         # Sequences
         unique = str(uuid.uuid4())[:8]
+        # The PREFIX carries the per-run token too, not just the sequence identifier.
+        # A sequence starts at 1 whatever it is called, so two classes sharing a company
+        # both minted "<prefix>0001" and collided on journalentry_company_number_uniq —
+        # the constraint is on (company_id, number), which the identifier does not touch.
         cls.sale_seq = await Sequence.create(
             identifier=f"gap_inv_{unique}",
-            prefix="GAP-INV/",
+            prefix=f"GAP-INV-{unique}-",
             size=4,
             next_number=1,
         )
         cls.rev_seq = await Sequence.create(
             identifier=f"gap_rev_{unique}",
-            prefix="GAP-REV/",
+            prefix=f"GAP-REV-{unique}-",
             size=4,
             next_number=1,
         )
         cls.bank_seq = await Sequence.create(
             identifier=f"gap_bnk_{unique}",
-            prefix="GAP-BNK/",
+            prefix=f"GAP-BNK-{unique}-",
             size=4,
             next_number=1,
         )
         cls.purchase_seq = await Sequence.create(
             identifier=f"gap_purch_{unique}",
-            prefix="GAP-BILL/",
+            prefix=f"GAP-BILL-{unique}-",
             size=4,
             next_number=1,
         )
@@ -167,19 +172,19 @@ class InvoicingGapsTestBase(TestCase):
         # Sequences for company B
         cls.sale_seq_b = await Sequence.create(
             identifier=f"gapb_inv_{unique}",
-            prefix="GAPB-INV/",
+            prefix=f"GAPB-INV-{unique}-",
             size=4,
             next_number=1,
         )
         cls.rev_seq_b = await Sequence.create(
             identifier=f"gapb_rev_{unique}",
-            prefix="GAPB-REV/",
+            prefix=f"GAPB-REV-{unique}-",
             size=4,
             next_number=1,
         )
         cls.bank_seq_b = await Sequence.create(
             identifier=f"gapb_bnk_{unique}",
-            prefix="GAPB-BNK/",
+            prefix=f"GAPB-BNK-{unique}-",
             size=4,
             next_number=1,
         )
@@ -316,8 +321,8 @@ class InvoicingGapsTestBase(TestCase):
             "account": cls.income_account.id,
         }
         if tax:
-            line_data["taxes"] = [["L", cls.tax_10.id]]
-        await invoice.update(lines=[["C", line_data]])
+            line_data["taxes"] = [["link", cls.tax_10.id]]
+        await invoice.update(lines=[["create", line_data]])
         await invoice.post()
         invoice = await FinancialDocument.filter(id=invoice.id).first()
         return invoice
@@ -642,19 +647,19 @@ class TestReconciliation(InvoicingGapsTestBase):
 
 
 # ---------------------------------------------------------------------------
-# Recurring Invoices
+# Recurring Entries
 # ---------------------------------------------------------------------------
 
 
-class TestRecurringInvoice(InvoicingGapsTestBase):
-    """Tests for recurring invoice creation and scheduling."""
+class TestRecurringEntry(InvoicingGapsTestBase):
+    """Tests for recurring entry creation and scheduling."""
 
-    async def test_recurring_invoice_creation(self):
+    async def test_recurring_entry_creation(self):
         """Create a recurring invoice record."""
-        RecurringInvoice = get_model("RecurringInvoice")
-        RecurringInvoiceLine = get_model("RecurringInvoiceLine")
+        RecurringEntry = get_model("RecurringEntry")
+        RecurringEntryLine = get_model("RecurringEntryLine")
 
-        rec = await RecurringInvoice.create(
+        rec = await RecurringEntry.create(
             name="Monthly Service - Gaps",
             contact=self.customer.id,
             company=self.company_a.id,
@@ -664,11 +669,11 @@ class TestRecurringInvoice(InvoicingGapsTestBase):
             frequency=1,
             frequency_unit="Months",
             start_date=date.today(),
-            next_invoice_date=date.today(),
+            next_date=date.today(),
             state="Draft",
         )
-        await RecurringInvoiceLine.create(
-            recurring_invoice=rec.id,
+        await RecurringEntryLine.create(
+            recurring_entry=rec.id,
             description="Monthly Consulting",
             quantity=1.0,
             unit_price=2000.0,
@@ -678,13 +683,13 @@ class TestRecurringInvoice(InvoicingGapsTestBase):
         self.assertIsNotNone(rec.id)
         self.assertEqual(rec.state, "Draft")
 
-    async def test_recurring_invoice_generates_on_schedule(self):
+    async def test_recurring_entry_generates_on_schedule(self):
         """Active recurring invoice generates an invoice when triggered."""
-        RecurringInvoice = get_model("RecurringInvoice")
-        RecurringInvoiceLine = get_model("RecurringInvoiceLine")
+        RecurringEntry = get_model("RecurringEntry")
+        RecurringEntryLine = get_model("RecurringEntryLine")
         FinancialDocument = get_model("FinancialDocument")
 
-        rec = await RecurringInvoice.create(
+        rec = await RecurringEntry.create(
             name="Scheduled Gen - Gaps",
             contact=self.customer.id,
             company=self.company_a.id,
@@ -694,11 +699,11 @@ class TestRecurringInvoice(InvoicingGapsTestBase):
             frequency=1,
             frequency_unit="Months",
             start_date=date.today(),
-            next_invoice_date=date.today(),
+            next_date=date.today(),
             state="Draft",
         )
-        await RecurringInvoiceLine.create(
-            recurring_invoice=rec.id,
+        await RecurringEntryLine.create(
+            recurring_entry=rec.id,
             description="Scheduled item",
             quantity=2.0,
             unit_price=500.0,
@@ -707,26 +712,26 @@ class TestRecurringInvoice(InvoicingGapsTestBase):
 
         # Activate
         await rec.action_start()
-        rec = await RecurringInvoice.filter(id=rec.id).first()
+        rec = await RecurringEntry.filter(id=rec.id).first()
         self.assertEqual(rec.state, "Active")
 
         # Generate invoice
-        invoice = await rec.generate_invoice()
+        invoice = await rec.generate()
         self.assertIsNotNone(invoice)
         self.assertIsNotNone(invoice.id)
 
         # Verify recurring invoice updated
-        rec = await RecurringInvoice.filter(id=rec.id).first()
-        self.assertEqual(rec.invoices_count, 1)
-        self.assertIsNotNone(rec.last_invoice_date)
+        rec = await RecurringEntry.filter(id=rec.id).first()
+        self.assertEqual(rec.entries_count, 1)
+        self.assertIsNotNone(rec.last_date)
 
-    async def test_recurring_invoice_monthly_interval(self):
-        """Monthly frequency advances next_invoice_date by one month."""
-        RecurringInvoice = get_model("RecurringInvoice")
-        RecurringInvoiceLine = get_model("RecurringInvoiceLine")
+    async def test_recurring_entry_monthly_interval(self):
+        """Monthly frequency advances next_date by one month."""
+        RecurringEntry = get_model("RecurringEntry")
+        RecurringEntryLine = get_model("RecurringEntryLine")
 
         today = date.today()
-        rec = await RecurringInvoice.create(
+        rec = await RecurringEntry.create(
             name="Monthly Interval - Gaps",
             contact=self.customer.id,
             company=self.company_a.id,
@@ -736,32 +741,32 @@ class TestRecurringInvoice(InvoicingGapsTestBase):
             frequency=1,
             frequency_unit="Months",
             start_date=today,
-            next_invoice_date=today,
+            next_date=today,
             state="Draft",
         )
-        await RecurringInvoiceLine.create(
-            recurring_invoice=rec.id,
+        await RecurringEntryLine.create(
+            recurring_entry=rec.id,
             description="Monthly product",
             quantity=1.0,
             unit_price=100.0,
             account=self.income_account.id,
         )
         await rec.action_start()
-        await rec.generate_invoice()
+        await rec.generate()
 
-        rec = await RecurringInvoice.filter(id=rec.id).first()
+        rec = await RecurringEntry.filter(id=rec.id).first()
         from dateutil.relativedelta import relativedelta
 
         expected_next = today + relativedelta(months=1)
-        self.assertEqual(rec.next_invoice_date, expected_next)
+        self.assertEqual(rec.next_date, expected_next)
 
-    async def test_recurring_invoice_end_date_stops_generation(self):
-        """Recurring invoice stops when end_date is reached."""
-        RecurringInvoice = get_model("RecurringInvoice")
-        RecurringInvoiceLine = get_model("RecurringInvoiceLine")
+    async def test_recurring_entry_end_date_stops_generation(self):
+        """Recurring entry stops when end_date is reached."""
+        RecurringEntry = get_model("RecurringEntry")
+        RecurringEntryLine = get_model("RecurringEntryLine")
 
         today = date.today()
-        rec = await RecurringInvoice.create(
+        rec = await RecurringEntry.create(
             name="Ending Recurring - Gaps",
             contact=self.customer.id,
             company=self.company_a.id,
@@ -771,30 +776,30 @@ class TestRecurringInvoice(InvoicingGapsTestBase):
             frequency=1,
             frequency_unit="Days",
             start_date=today,
-            next_invoice_date=today,
+            next_date=today,
             end_date=today,  # End today -- next generation goes past end
             state="Draft",
         )
-        await RecurringInvoiceLine.create(
-            recurring_invoice=rec.id,
+        await RecurringEntryLine.create(
+            recurring_entry=rec.id,
             description="Ending item",
             quantity=1.0,
             unit_price=50.0,
             account=self.income_account.id,
         )
         await rec.action_start()
-        await rec.generate_invoice()
+        await rec.generate()
 
-        rec = await RecurringInvoice.filter(id=rec.id).first()
-        # After generation, next_invoice_date > end_date, so state should be Done
+        rec = await RecurringEntry.filter(id=rec.id).first()
+        # After generation, next_date > end_date, so state should be Done
         self.assertEqual(rec.state, "Done")
 
-    async def test_recurring_invoice_cancellation(self):
+    async def test_recurring_entry_cancellation(self):
         """Stopping a recurring invoice sets state to Done."""
-        RecurringInvoice = get_model("RecurringInvoice")
-        RecurringInvoiceLine = get_model("RecurringInvoiceLine")
+        RecurringEntry = get_model("RecurringEntry")
+        RecurringEntryLine = get_model("RecurringEntryLine")
 
-        rec = await RecurringInvoice.create(
+        rec = await RecurringEntry.create(
             name="Stop Recurring - Gaps",
             contact=self.customer.id,
             company=self.company_a.id,
@@ -804,31 +809,31 @@ class TestRecurringInvoice(InvoicingGapsTestBase):
             frequency=1,
             frequency_unit="Months",
             start_date=date.today(),
-            next_invoice_date=date.today(),
+            next_date=date.today(),
             state="Draft",
         )
-        await RecurringInvoiceLine.create(
-            recurring_invoice=rec.id,
+        await RecurringEntryLine.create(
+            recurring_entry=rec.id,
             description="Cancellable item",
             quantity=1.0,
             unit_price=100.0,
             account=self.income_account.id,
         )
         await rec.action_start()
-        rec = await RecurringInvoice.filter(id=rec.id).first()
+        rec = await RecurringEntry.filter(id=rec.id).first()
         self.assertEqual(rec.state, "Active")
 
         await rec.action_stop()
-        rec = await RecurringInvoice.filter(id=rec.id).first()
+        rec = await RecurringEntry.filter(id=rec.id).first()
         self.assertEqual(rec.state, "Done")
 
-    async def test_recurring_invoice_generated_in_draft_state(self):
+    async def test_recurring_entry_generated_in_draft_state(self):
         """Generated invoice defaults to Draft when auto_post is False."""
-        RecurringInvoice = get_model("RecurringInvoice")
-        RecurringInvoiceLine = get_model("RecurringInvoiceLine")
+        RecurringEntry = get_model("RecurringEntry")
+        RecurringEntryLine = get_model("RecurringEntryLine")
         FinancialDocument = get_model("FinancialDocument")
 
-        rec = await RecurringInvoice.create(
+        rec = await RecurringEntry.create(
             name="Draft Gen - Gaps",
             contact=self.customer.id,
             company=self.company_a.id,
@@ -838,19 +843,19 @@ class TestRecurringInvoice(InvoicingGapsTestBase):
             frequency=1,
             frequency_unit="Months",
             start_date=date.today(),
-            next_invoice_date=date.today(),
+            next_date=date.today(),
             auto_post=False,
             state="Draft",
         )
-        await RecurringInvoiceLine.create(
-            recurring_invoice=rec.id,
+        await RecurringEntryLine.create(
+            recurring_entry=rec.id,
             description="Draft invoice item",
             quantity=1.0,
             unit_price=200.0,
             account=self.income_account.id,
         )
         await rec.action_start()
-        invoice = await rec.generate_invoice()
+        invoice = await rec.generate()
 
         invoice = await FinancialDocument.filter(id=invoice.id).first()
         self.assertEqual(invoice.state, "Draft")
@@ -976,7 +981,8 @@ class TestDocumentReversal(InvoicingGapsTestBase):
         self.assertEqual(len(credit_notes), 1)
         cn = credit_notes[0]
         self.assertEqual(cn.type, "Credit Note")
-        self.assertEqual(cn.reference, f"Reversal of {invoice.number}")
+        # The customer's reference is kept (their routing key); the link is source_document.
+        self.assertEqual(cn.reference, invoice.reference)
 
     async def test_reversed_document_marked_reversed(self):
         """
@@ -1059,7 +1065,7 @@ class TestExchangeGainLoss(InvoicingGapsTestBase):
         await invoice.update(
             lines=[
                 [
-                    "C",
+                    "create",
                     {
                         "description": "EUR product",
                         "quantity": 1.0,
@@ -1114,7 +1120,7 @@ class TestExchangeGainLoss(InvoicingGapsTestBase):
         await invoice.update(
             lines=[
                 [
-                    "C",
+                    "create",
                     {
                         "description": "EUR product loss",
                         "quantity": 1.0,
@@ -1147,20 +1153,43 @@ class TestExchangeGainLoss(InvoicingGapsTestBase):
         invoice = await FinancialDocument.filter(id=invoice.id).first()
         self.assertIn(invoice.payment_status, ["Paid", "Partially Paid"])
 
-    async def test_exchange_gain_account_is_company_scoped(self):
-        """Exchange gain/loss accounts are per-company in ConfigurationInvoicing."""
-        # Verify ConfigurationInvoicing has company_scoped exchange accounts
-        ConfigurationInvoicing = get_model("ConfigurationInvoicing")
-        # Just verify the model loads and has the expected fields
-        fields = ConfigurationInvoicing._fields if hasattr(ConfigurationInvoicing, "_fields") else {}
-        # Check that exchange_gain_account and exchange_loss_account exist
-        self.assertTrue(
-            hasattr(ConfigurationInvoicing, "exchange_gain_account") or "exchange_gain_account" in fields,
-            "ConfigurationInvoicing should have exchange_gain_account field",
+    async def test_exchange_accounts_resolve_per_company_from_key_accounts(self):
+        """The FX gain/loss accounts are Key Accounts roles, mapped per company.
+
+        There is no exchange-account setting: mapping the role for one company must be
+        what posting resolves, and it must not leak into another company's books.
+        """
+        Account = get_model("Account")
+        Mapping = get_model("AccountRoleMapping")
+
+        await Mapping.set_account(
+            "currency_exchange_gain", self.exchange_gain_account.id, self.company_a.id
         )
-        self.assertTrue(
-            hasattr(ConfigurationInvoicing, "exchange_loss_account") or "exchange_loss_account" in fields,
-            "ConfigurationInvoicing should have exchange_loss_account field",
+        await Mapping.set_account(
+            "currency_exchange_loss", self.exchange_loss_account.id, self.company_a.id
+        )
+
+        self.assertEqual(
+            (await Account.resolve_role(
+                "currency_exchange_gain", company_id=self.company_a.id
+            )).id,
+            self.exchange_gain_account.id,
+        )
+        self.assertEqual(
+            (await Account.resolve_role(
+                "currency_exchange_loss", company_id=self.company_a.id
+            )).id,
+            self.exchange_loss_account.id,
+        )
+
+        # Company B never mapped it, so it must NOT inherit A's choice.
+        other = await Account.resolve_role(
+            "currency_exchange_gain", company_id=self.company_b.id, required=False
+        )
+        self.assertNotEqual(
+            other.id if other else None,
+            self.exchange_gain_account.id,
+            "one company's Key Accounts mapping must not resolve for another",
         )
 
     async def test_zero_exchange_difference_creates_no_gain_loss_entry(self):
@@ -1180,7 +1209,7 @@ class TestExchangeGainLoss(InvoicingGapsTestBase):
         await invoice.update(
             lines=[
                 [
-                    "C",
+                    "create",
                     {
                         "description": "EUR product same rate",
                         "quantity": 1.0,
@@ -1271,21 +1300,26 @@ class TestInvoicingMultiCompany(InvoicingGapsTestBase):
         journal_b_company_id = self.sale_journal_b.company.id
         self.assertEqual(journal_b_company_id, self.company_b.id)
 
-    async def test_company_scoped_default_income_account_used(self):
-        """
-        ConfigurationInvoicing.default_income_account is company_scoped,
-        meaning each company can have its own default income account.
-        """
-        ConfigurationInvoicing = get_model("ConfigurationInvoicing")
-        # Verify the field is company_scoped by checking field metadata
-        field_obj = None
-        for name, f in ConfigurationInvoicing._fields.items():
-            if name == "default_income_account":
-                field_obj = f
-                break
+    async def test_default_income_resolves_per_company_from_key_accounts(self):
+        """Each company maps its own Default Income account, and gets its own back.
 
-        self.assertIsNotNone(field_obj, "default_income_account field should exist")
-        self.assertTrue(field_obj.company_scoped, "default_income_account should be company_scoped")
+        The account is chosen once, in Setup → Key Accounts; there is no company-scoped
+        income setting shadowing it.
+        """
+        Account = get_model("Account")
+        Mapping = get_model("AccountRoleMapping")
+
+        await Mapping.set_account("default_income", self.income_account_a.id, self.company_a.id)
+        await Mapping.set_account("default_income", self.income_account_b.id, self.company_b.id)
+
+        self.assertEqual(
+            (await Account.resolve_role("default_income", company_id=self.company_a.id)).id,
+            self.income_account_a.id,
+        )
+        self.assertEqual(
+            (await Account.resolve_role("default_income", company_id=self.company_b.id)).id,
+            self.income_account_b.id,
+        )
 
     async def test_company_scoped_default_tax_applied(self):
         """
@@ -1301,3 +1335,410 @@ class TestInvoicingMultiCompany(InvoicingGapsTestBase):
 
         self.assertIsNotNone(field_obj, "default_sale_tax field should exist")
         self.assertTrue(field_obj.company_scoped, "default_sale_tax should be company_scoped")
+
+
+class TestExchangeRateResolvedOnCreate(InvoicingGapsTestBase):
+    """A document/payment raised programmatically must carry the real exchange rate.
+
+    The form fills `exchange_rate` from a ui_effect on currency/date, but a ui_effect
+    only runs in the form — so every other door (sales order -> invoice, purchase order
+    -> bill, returns -> credit/debit note, subscriptions, recurring entries, the API)
+    used to keep the field default of 1.0 and book a foreign-currency document into the
+    company's books at par. The rate is now resolved in create()/update().
+    """
+
+    async def _eur_invoice(self, **overrides):
+        vals = dict(
+            type="Customer Invoice",
+            contact=self.customer.id,
+            journal=self.sale_journal.id,
+            company=self.company_a.id,
+            currency=self.eur.id,
+            date=date.today(),
+            due_date=date.today() + timedelta(days=30),
+        )
+        vals.update(overrides)
+        return await get_model("FinancialDocument").create(**vals)
+
+    async def test_create_resolves_rate_from_currency_rate_table(self):
+        invoice = await self._eur_invoice()
+        self.assertAlmostEqual(invoice.exchange_rate, 1.10, places=6)
+
+    async def test_create_in_company_currency_stays_at_par(self):
+        invoice = await self._eur_invoice(currency=self.usd.id)
+        self.assertAlmostEqual(invoice.exchange_rate, 1.0, places=6)
+
+    async def test_explicit_rate_is_never_overridden(self):
+        """A caller that computed its own rate (credit application, an import replaying
+        historical books) wins over the rate table."""
+        invoice = await self._eur_invoice(exchange_rate=1.42)
+        self.assertAlmostEqual(invoice.exchange_rate, 1.42, places=6)
+
+    async def test_journal_entry_uses_the_resolved_rate(self):
+        """The point of the fix: the posted entry translates at 1.10, not 1.0."""
+        FinancialDocument = get_model("FinancialDocument")
+        invoice = await self._eur_invoice()
+        await invoice.update(
+            lines=[[
+                "create",
+                {
+                    "description": "EUR product",
+                    "quantity": 1.0,
+                    "unit_price": 405.0,
+                    "account": self.income_account.id,
+                },
+            ]]
+        )
+        await invoice.post()
+        invoice = await FinancialDocument.filter(id=invoice.id).first()
+
+        await invoice.fetch_related("entry", "entry__lines")
+        self.assertIsNotNone(invoice.entry, "posting should produce a journal entry")
+        debit_total = sum(l.debit or 0.0 for l in invoice.entry.lines or [])
+        self.assertAlmostEqual(debit_total, 405.0 * 1.10, places=2)
+        self.assertAlmostEqual(invoice.amount_company_currency, 405.0 * 1.10, places=2)
+
+    async def test_write_rerates_a_draft_document(self):
+        FinancialDocument = get_model("FinancialDocument")
+        invoice = await self._eur_invoice(currency=self.usd.id)
+        self.assertAlmostEqual(invoice.exchange_rate, 1.0, places=6)
+
+        await invoice.update(currency=self.eur.id)
+        invoice = await FinancialDocument.filter(id=invoice.id).first()
+        self.assertAlmostEqual(invoice.exchange_rate, 1.10, places=6)
+
+    async def test_payment_create_resolves_rate(self):
+        payment = await get_model("Payment").create(
+            type="Receive",
+            date=date.today(),
+            contact=self.customer.id,
+            journal=self.bank_journal.id,
+            company=self.company_a.id,
+            currency=self.eur.id,
+            total_amount=405.0,
+        )
+        self.assertAlmostEqual(payment.exchange_rate, 1.10, places=6)
+
+
+# ---------------------------------------------------------------------------
+# Exchange difference realized on settlement
+# ---------------------------------------------------------------------------
+
+
+class TestExchangeDifferenceOnSettlement(InvoicingGapsTestBase):
+    """A document booked at one rate and settled at another realizes the difference.
+
+    The existing exchange gain/loss tests hand the wizard an `exchange_rate` directly,
+    which is the one thing a real user cannot do — the field is readonly and the wizard
+    resolves it. These drive the resolution instead, which is where a back-dated payment
+    used to silently settle at par.
+    """
+
+    async def _post_eur_invoice(self, amount=100.0, on_date=None, rate=1.10):
+        FinancialDocument = get_model("FinancialDocument")
+        on_date = on_date or date.today()
+        invoice = await FinancialDocument.create(
+            type="Customer Invoice",
+            contact=self.customer.id,
+            journal=self.sale_journal.id,
+            company=self.company_a.id,
+            currency=self.eur.id,
+            exchange_rate=rate,
+            date=on_date,
+            due_date=on_date + timedelta(days=30),
+        )
+        await invoice.update(
+            lines=[
+                [
+                    "create",
+                    {
+                        "description": "EUR product",
+                        "quantity": 1.0,
+                        "unit_price": amount,
+                        "account": self.income_account.id,
+                    },
+                ]
+            ]
+        )
+        await invoice.post()
+        return await FinancialDocument.filter(id=invoice.id).first()
+
+    async def _yesterday_rate(self, rate=1.00):
+        """A rate dated yesterday. Rates carry FORWARD only, so this one answers for
+        yesterday while today's 1.10 continues to answer for today."""
+        await get_model("CurrencyRate").create(
+            currency=self.eur.id,
+            company=self.company_a.id,
+            date=date.today() - timedelta(days=1),
+            rate=rate,
+        )
+
+    async def _exchange_lines(self):
+        JournalEntryLine = get_model("JournalEntryLine")
+        return await JournalEntryLine.filter(
+            Q(label__startswith="Exchange gain") | Q(label__startswith="Exchange loss")
+        ).all()
+
+    async def test_wizard_resolves_the_rate_at_the_payment_date(self):
+        """Back-dating the payment re-resolves the rate to that date's.
+
+        This is the whole bug: the wizard opened at today's rate and never looked again,
+        so a payment dated before the invoice was valued at the invoice's own rate, the
+        difference came out as exactly zero, and no exchange entry was written at all.
+        """
+        await self._yesterday_rate(1.00)
+        invoice = await self._post_eur_invoice()
+
+        RecordPaymentWizard = get_model("RecordPaymentWizard")
+        defaults = await RecordPaymentWizard._default_get({"active_id": invoice.id})
+        # Opens at the rate for the date it opens with.
+        self.assertAlmostEqual(defaults["exchange_rate"], 1.10, places=4)
+
+        wizard = await RecordPaymentWizard.new(
+            {
+                "financial_document": invoice.id,
+                "amount": invoice.total_due,
+                "date": date.today(),
+                "journal": self.bank_journal.id,
+                "currency": self.eur.id,
+                "exchange_rate": defaults["exchange_rate"],
+                "invoice_number": invoice.number,
+                "amount_due": invoice.total_due,
+                "invoice_total": invoice.total_amount,
+            }
+        )
+        wizard.date = date.today() - timedelta(days=1)
+        await wizard.update_exchange_rate()
+        self.assertAlmostEqual(wizard.exchange_rate, 1.00, places=4)
+
+    async def test_back_dated_payment_records_the_exchange_loss(self):
+        """100 EUR invoiced at 1.10 and settled at 1.00 is a 10.00 loss."""
+        await self._yesterday_rate(1.00)
+        invoice = await self._post_eur_invoice(amount=100.0)
+        # In the DOCUMENT's currency -- the wizard prefills its Amount Due from this, so a
+        # company-currency figure here is the number the user is offered to pay.
+        self.assertAlmostEqual(invoice.total_due, 100.0, places=2)
+
+        RecordPaymentWizard = get_model("RecordPaymentWizard")
+        wizard = await RecordPaymentWizard.new(
+            {
+                "financial_document": invoice.id,
+                "amount": invoice.total_due,
+                "date": date.today() - timedelta(days=1),
+                "journal": self.bank_journal.id,
+                "currency": self.eur.id,
+                "invoice_number": invoice.number,
+                "amount_due": invoice.total_due,
+                "invoice_total": invoice.total_amount,
+            }
+        )
+        await wizard.update_exchange_rate()
+        self.assertAlmostEqual(wizard.exchange_rate, 1.00, places=4)
+        await wizard.action_confirm()
+
+        lines = [l for l in await self._exchange_lines() if invoice.number in (l.label or "")]
+        self.assertEqual(len(lines), 1, "Expected exactly one exchange difference line")
+        self.assertTrue(lines[0].label.startswith("Exchange loss"), lines[0].label)
+        self.assertAlmostEqual(lines[0].debit, 10.0, places=2)
+
+        FinancialDocument = get_model("FinancialDocument")
+        invoice = await FinancialDocument.filter(id=invoice.id).first()
+        self.assertEqual(invoice.payment_status, "Paid")
+
+    async def test_applying_a_back_dated_payment_posts_a_difference_entry(self):
+        """A standalone payment applied later settles the document AND recognises the gap.
+
+        Both entries are already posted here, so the difference cannot ride along on one of
+        them: it needs its own balanced entry whose control leg clears the residual the
+        reconciliation would otherwise strand — which is why the document used to sit
+        forever a few units short of Paid.
+        """
+        await self._yesterday_rate(1.00)
+        invoice = await self._post_eur_invoice(amount=100.0)
+        # A standalone payment settles on the company's Receivable Key Account; point it at
+        # the account the sale journal posts to, as every real company's is. Unmapped, it
+        # resolved some other Receivable — and the old matcher "settled" across the two.
+        await get_model("AccountRoleMapping").set_account(
+            "accounts_receivable", self.receivable_account.id, self.company_a.id
+        )
+
+        Payment = get_model("Payment")
+        payment = await Payment.create(
+            type="Receive",
+            date=date.today() - timedelta(days=1),
+            contact=self.customer.id,
+            journal=self.bank_journal.id,
+            company=self.company_a.id,
+            total_amount=100.0,
+            currency=self.eur.id,
+        )
+        payment = await Payment.filter(id=payment.id).first()
+        # Resolved from the payment's own date, not today's.
+        self.assertAlmostEqual(payment.exchange_rate, 1.00, places=4)
+        await payment.post()
+
+        applied = await payment.apply_to_document(invoice)
+        self.assertAlmostEqual(applied, 100.0, places=2)
+
+        lines = [l for l in await self._exchange_lines() if invoice.number in (l.label or "")]
+        self.assertEqual(len(lines), 2, "Expected a balanced two-leg difference entry")
+        self.assertAlmostEqual(sum(l.debit or 0 for l in lines), 10.0, places=2)
+        self.assertAlmostEqual(sum(l.credit or 0 for l in lines), 10.0, places=2)
+
+        FinancialDocument = get_model("FinancialDocument")
+        invoice = await FinancialDocument.filter(id=invoice.id).first()
+        self.assertEqual(invoice.payment_status, "Paid")
+        self.assertAlmostEqual(invoice.total_due or 0, 0.0, places=2)
+
+    async def test_same_rate_settlement_records_no_difference(self):
+        """Nothing is written when the two rates agree — the guard against noise entries."""
+        invoice = await self._post_eur_invoice(amount=100.0)
+
+        RecordPaymentWizard = get_model("RecordPaymentWizard")
+        wizard = await RecordPaymentWizard.new(
+            {
+                "financial_document": invoice.id,
+                "amount": invoice.total_due,
+                "date": date.today(),
+                "journal": self.bank_journal.id,
+                "currency": self.eur.id,
+                "invoice_number": invoice.number,
+                "amount_due": invoice.total_due,
+                "invoice_total": invoice.total_amount,
+            }
+        )
+        await wizard.update_exchange_rate()
+        self.assertAlmostEqual(wizard.exchange_rate, 1.10, places=4)
+        await wizard.action_confirm()
+
+        lines = [l for l in await self._exchange_lines() if invoice.number in (l.label or "")]
+        self.assertEqual(len(lines), 0)
+
+
+class TestUnreconcileReopensAmountDue(InvoicingGapsTestBase):
+    """Un-reconciling through the UI action must put Amount Due back.
+
+    The existing coverage for this recomputes the document by hand before asserting, which
+    is the one thing the button does NOT do — it deletes the Reconciliation and trusts the
+    calculate cascade. So the assertion never exercised the path a user takes.
+    """
+
+    async def test_action_unreconcile_restores_amount_due(self):
+        FinancialDocument = get_model("FinancialDocument")
+        Reconciliation = get_model("Reconciliation")
+
+        invoice = await self._create_posted_invoice(amount=400.0, tax=False)
+        total = invoice.total_amount
+        await self._pay_invoice_full(invoice)
+
+        invoice = await FinancialDocument.filter(id=invoice.id).first()
+        self.assertEqual(invoice.payment_status, "Paid")
+
+        await invoice.fetch_related("entry", "entry__lines", "entry__lines__account")
+        recv_line_ids = [
+            l.id for l in (invoice.entry.lines or []) if l.account and l.account.type == "Receivable"
+        ]
+        recons = await Reconciliation.filter(
+            Q(debit_line__in=recv_line_ids) | Q(credit_line__in=recv_line_ids)
+        ).all()
+        self.assertTrue(recons)
+
+        for recon in recons:
+            await invoice.action_unreconcile(item_id=recon.id)
+
+        # Re-read only — no hand recompute. This is what the form does after the action.
+        invoice = await FinancialDocument.filter(id=invoice.id).first()
+        self.assertAlmostEqual(invoice.total_due or 0, total, places=2)
+        self.assertEqual(invoice.payment_status, "Unpaid")
+
+
+    async def _allocations(self, invoice):
+        await invoice.fetch_related("entry", "entry__lines", "entry__lines__account")
+        line_ids = [
+            l.id for l in (invoice.entry.lines or []) if l.account and l.account.type == "Receivable"
+        ]
+        return await get_model("Reconciliation").filter(
+            Q(debit_line__in=line_ids) | Q(credit_line__in=line_ids)
+        ).all()
+
+    async def test_an_invoicing_user_unreconciles_from_the_payment_history(self):
+        """The Unreconcile button is on every invoicing user's invoice form; it read the
+        allocation as them, and they hold no access to Reconciliation."""
+        invoice = await self._create_posted_invoice(amount=300.0, tax=False)
+        await self._pay_invoice_full(invoice)
+        invoice = await get_model("FinancialDocument").filter(id=invoice.id).first()
+        recons = await self._allocations(invoice)
+        self.assertTrue(recons)
+
+        async with self.act_as_role("invoicing_user"):
+            for recon in recons:
+                await invoice.action_unreconcile(item_id=recon.id)
+
+        invoice = await get_model("FinancialDocument").filter(id=invoice.id).first()
+        self.assertEqual(invoice.payment_status, "Unpaid")
+
+    async def test_another_documents_allocation_is_refused(self):
+        """The id comes from the client and the unlink is elevated, so it must belong to the
+        document the button was pressed on."""
+        paid = await self._create_posted_invoice(amount=200.0, tax=False)
+        await self._pay_invoice_full(paid)
+        paid = await get_model("FinancialDocument").filter(id=paid.id).first()
+        other = await self._create_posted_invoice(amount=50.0, tax=False)
+        recon = (await self._allocations(paid))[0]
+
+        with self.assertRaises(UserError):
+            await other.action_unreconcile(item_id=recon.id)
+        self.assertTrue(await get_model("Reconciliation").filter(id=recon.id).exists())
+
+
+class TestForeignCurrencyAmountDue(InvoicingGapsTestBase):
+    """Amount Due on a foreign-currency document is in the DOCUMENT's currency.
+
+    `total_due` is derived from journal-entry residuals, which are in COMPANY currency,
+    while the field is Monetary on the document's own currency. Unconverted, a posted
+    invoice with no payments at all reported its company-currency value under its own
+    currency symbol -- and since `payment_status` compares that against `total_amount`,
+    the document also badged itself Partially Paid the moment it was posted.
+    """
+
+    async def _post_eur_invoice(self, amount=100.0, rate=1.10):
+        FinancialDocument = get_model("FinancialDocument")
+        invoice = await FinancialDocument.create(
+            type="Customer Invoice",
+            contact=self.customer.id,
+            journal=self.sale_journal.id,
+            company=self.company_a.id,
+            currency=self.eur.id,
+            exchange_rate=rate,
+            date=date.today(),
+            due_date=date.today() + timedelta(days=30),
+        )
+        await invoice.update(
+            lines=[
+                [
+                    "create",
+                    {
+                        "description": "EUR product",
+                        "quantity": 1.0,
+                        "unit_price": amount,
+                        "account": self.income_account.id,
+                    },
+                ]
+            ]
+        )
+        await invoice.post()
+        return await FinancialDocument.filter(id=invoice.id).first()
+
+    async def test_unpaid_foreign_invoice_owes_its_full_face_value(self):
+        invoice = await self._post_eur_invoice(amount=100.0, rate=1.10)
+        self.assertAlmostEqual(invoice.total_amount, 100.0, places=2)
+        self.assertAlmostEqual(invoice.total_due, 100.0, places=2)
+        self.assertAlmostEqual(invoice.amount_paid or 0, 0.0, places=2)
+        self.assertEqual(invoice.payment_status, "Unpaid")
+
+    async def test_rate_below_one_does_not_understate_what_is_owed(self):
+        """The reported case: a document whose currency is worth LESS than the company's
+        under-reported what was owed, which reads as a partial payment nobody made."""
+        invoice = await self._post_eur_invoice(amount=34040.16, rate=0.73358)
+        self.assertAlmostEqual(invoice.total_due, 34040.16, places=2)
+        self.assertEqual(invoice.payment_status, "Unpaid")

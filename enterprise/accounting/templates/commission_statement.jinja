@@ -1,0 +1,144 @@
+<!-- Document Header -->
+<div class="d-flex justify-content-between align-items-start mb-4" data-anchor="comm_header">
+  <div data-anchor="accounting_div">
+    <h1 class="h1 mb-1">{{ t('Commission Statement') }}</h1>
+    <p class="h5 mb-0"># {% if invoice and invoice.number %}{{ invoice.number }}{% else %}{{ id }}{% endif %}</p>
+    {% if invoice_date %}
+    <p class="text-muted mb-0">{{ t('Earned on') }} {{ invoice_date | date }}</p>
+    {% endif %}
+  </div>
+  <div data-anchor="accounting_div_2" class="text-end">
+    <table style="margin-left: auto;" data-anchor="comm_meta">
+      {% if state %}
+      <tr data-anchor="accounting_tr">
+        <td class="text-muted pe-3">{{ t('Status') }}:</td>
+        <td class="fw-semibold text-end">{{ t(state) }}</td>
+      </tr>
+      {% endif %}
+      <tr data-anchor="accounting_tr_2">
+        <td class="text-muted pe-3">{{ t('Payment') }}:</td>
+        <td class="fw-semibold text-end">{% if state == 'Paid' %}{{ t('Paid') }}{% elif state == 'Cancelled' %}{{ t('Cancelled') }}{% else %}{{ t('Outstanding') }}{% endif %}</td>
+      </tr>
+      {% if payment_date %}
+      <tr data-anchor="accounting_tr_3">
+        <td class="text-muted pe-3">{{ t('Paid On') }}:</td>
+        <td class="fw-semibold text-end">{{ payment_date | date }}</td>
+      </tr>
+      {% endif %}
+      {% if payment_reference %}
+      <tr data-anchor="accounting_tr_4">
+        <td class="text-muted pe-3">{{ t('Reference') }}:</td>
+        <td class="fw-semibold text-end">{{ payment_reference }}</td>
+      </tr>
+      {% endif %}
+    </table>
+  </div>
+</div>
+
+<!-- Salesperson & Plan -->
+<div class="d-flex gap-5 mb-4" data-anchor="comm_salesperson_plan">
+  <div data-anchor="accounting_div_3" style="flex: 1;">
+    <h6 class="section-heading">{{ t('Salesperson') }}</h6>
+    {% if user and user.display_name %}
+    <p class="fw-semibold mb-1">{{ user.display_name }}</p>
+    {% else %}
+    <p data-anchor="accounting_p" class="text-muted mb-0">-</p>
+    {% endif %}
+  </div>
+  <div data-anchor="accounting_div_4" style="flex: 1;">
+    <h6 class="section-heading">{{ t('Commission Plan') }}</h6>
+    {% if plan and plan.display_name %}
+    <p class="fw-semibold mb-1">{{ plan.display_name }}</p>
+    {% if plan.trigger_on %}<p class="small text-muted mb-0">{{ t('Calculated on') }}: {{ t(plan.trigger_on) }}</p>{% endif %}
+    {% else %}
+    <p data-anchor="accounting_p_2" class="text-muted mb-0">-</p>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Earnings Detail -->
+<table class="table" data-anchor="comm_earnings_table">
+  <thead data-anchor="accounting_thead">
+    <tr data-anchor="comm_earnings_head">
+      <th style="width: 33%;" data-anchor="comm_col_source">{{ t('Source') }}</th>
+      <th style="width: 15%;" data-anchor="comm_col_date">{{ t('Date') }}</th>
+      <th style="width: 22%;" data-anchor="comm_col_customer">{{ t('Customer') }}</th>
+      <th class="text-end" style="width: 15%;" data-anchor="comm_col_base">{{ t('Base Amount') }}</th>
+      <th class="text-end" style="width: 8%;" data-anchor="comm_col_rate">{{ t('Rate') }}</th>
+      <th class="text-end" style="width: 17%;" data-anchor="comm_col_commission">{{ t('Commission') }}</th>
+    </tr>
+  </thead>
+  <tbody data-anchor="accounting_tbody">
+    {% if invoice %}
+    <tr data-anchor="accounting_tr_5">
+      <td data-anchor="accounting_td">
+        <span class="fw-semibold">{{ t('Invoice') }} {% if invoice.number %}{{ invoice.number }}{% else %}-{% endif %}</span>
+        {% if invoice.reference %}<br><small class="text-muted">{{ invoice.reference }}</small>{% endif %}
+      </td>
+      <td>{% if invoice.date %}{{ invoice.date | date }}{% elif invoice_date %}{{ invoice_date | date }}{% else %}-{% endif %}</td>
+      <td>{% if invoice.contact and invoice.contact.display_name %}{{ invoice.contact.display_name }}{% else %}-{% endif %}</td>
+      <td class="text-end">{{ base_amount | money }}</td>
+      <td class="text-end">{% if rate %}{{ rate }}%{% else %}-{% endif %}</td>
+      <td class="text-end fw-semibold">{{ commission_amount | money }}</td>
+    </tr>
+    {% else %}
+    <tr data-anchor="accounting_tr_6"><td colspan="6" class="text-center text-muted p-4">{{ t('No source linked to this commission') }}</td></tr>
+    {% endif %}
+  </tbody>
+</table>
+
+<!-- Totals -->
+<div class="d-flex justify-content-end mt-3" data-anchor="comm_totals">
+  <div data-anchor="accounting_div_5" style="width: 300px;">
+    <div data-anchor="accounting_div_6" class="d-flex justify-content-between py-1">
+      <span class="text-muted">{{ t('Total Base Amount') }}</span>
+      <span class="fw-semibold">{{ base_amount | money }}</span>
+    </div>
+    <div data-anchor="accounting_div_7" class="d-flex justify-content-between py-1">
+      <span class="text-muted">{{ t('Rate Applied') }}</span>
+      <span class="fw-semibold">{% if rate %}{{ rate }}%{% else %}-{% endif %}</span>
+    </div>
+    <div data-anchor="accounting_div_8" class="d-flex justify-content-between py-1">
+      <span class="text-muted">{{ t('Computed Commission') }}</span>
+      <span class="fw-semibold">{{ commission_amount | money }}</span>
+    </div>
+    {% if adjustment %}
+    <div data-anchor="accounting_div_9" class="d-flex justify-content-between py-1">
+      <span class="text-muted">{{ t('Adjustment') }}{% if adjustment_reason %} <span class="small">({{ adjustment_reason }})</span>{% endif %}</span>
+      <span class="fw-semibold">{{ adjustment | money }}</span>
+    </div>
+    {% endif %}
+    <div data-anchor="accounting_div_10" class="d-flex justify-content-between py-2 border-top border-2 mt-1" style="background: #f8f9fa; margin: 0 -8px; padding-left: 8px; padding-right: 8px;">
+      <span class="h5 mb-0 fw-bold">{{ t('Net Payable') }}</span>
+      <span class="h5 mb-0 fw-bold">{{ net_amount | money }}</span>
+    </div>
+    {% if state == 'Paid' %}
+    <div data-anchor="accounting_div_11" class="d-flex justify-content-between py-1 mt-2">
+      <span class="text-success fw-semibold">{{ t('Settled') }}</span>
+      <span class="text-success fw-semibold">{{ net_amount | money }}</span>
+    </div>
+    {% elif state != 'Cancelled' %}
+    <div data-anchor="accounting_div_12" class="d-flex justify-content-between py-1 mt-2">
+      <span class="fw-bold">{{ t('Amount Payable') }}</span>
+      <span class="fw-bold">{{ net_amount | money }}</span>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Notes / Payment Terms -->
+<div class="mt-4 pt-3 border-top" data-anchor="comm_notes">
+  <h6 class="section-heading">{{ t('Payment Terms') }}</h6>
+  <div data-anchor="accounting_div_13" class="small text-muted">
+    {% if state == 'Paid' %}
+    <p class="mb-0">{{ t('This commission has been settled') }}{% if payment_date %} {{ t('on') }} {{ payment_date | date }}{% endif %}{% if payment_reference %} ({{ t('reference') }} {{ payment_reference }}){% endif %}.</p>
+    {% elif state == 'Cancelled' %}
+    <p class="mb-0">{{ t('This commission has been cancelled and is not payable') }}.</p>
+    {% elif state == 'Confirmed' %}
+    <p class="mb-0">{{ t('This commission is confirmed and payable in the next commission payout run') }}.</p>
+    {% else %}
+    <p class="mb-0">{{ t('This commission is in draft and subject to review before it becomes payable') }}.</p>
+    {% endif %}
+    <p class="mb-0 mt-1">{{ t('Commission is calculated on the linked customer invoice per the assigned commission plan') }}.</p>
+  </div>
+</div>

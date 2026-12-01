@@ -1,0 +1,149 @@
+# Extend the Integration form with Amazon connection + selling settings. Everything is
+# gated on the record's own `identifier` Char (a plain scalar the client can read) so it
+# only shows on the Amazon integration, and only once the module is installed.
+- data_type: UiView
+  name: Amazon Integration Form Extension
+  identifier: amazon_integration_form_extension
+  type: Form
+  model: Integration
+  inherited_view: integration_form_view
+  arch:
+    operations:
+    # --- connection ---
+    - action: add
+      target:
+        anchor: integration_description_col
+        field: description
+      position: after
+      value:
+        type: field
+        name: amazon_marketplace
+        properties:
+          hint: The Amazon marketplace you sell in. Sets the region automatically.
+          visible: Q(identifier='integration_amazon') & Q(state__neq='Not Installed')
+    - action: add
+      target:
+        anchor: integration_description_col
+        field: amazon_marketplace
+      position: after
+      value:
+        type: field
+        name: amazon_seller_id
+        properties:
+          hint: Your Amazon Merchant/Seller token (Seller Central → Account Info).
+          visible: Q(identifier='integration_amazon') & Q(state__neq='Not Installed')
+    - action: add
+      target:
+        anchor: integration_description_col
+        field: amazon_seller_id
+      position: after
+      value:
+        type: field
+        name: amazon_lwa_client_id
+        properties:
+          visible: Q(identifier='integration_amazon') & Q(state__neq='Not Installed')
+    - action: add
+      target:
+        anchor: integration_description_col
+        field: amazon_lwa_client_id
+      position: after
+      value:
+        type: field
+        name: amazon_lwa_client_secret
+        properties:
+          widget: PasswordInput
+          visible: Q(identifier='integration_amazon') & Q(state__neq='Not Installed')
+    - action: add
+      target:
+        anchor: integration_description_col
+        field: amazon_lwa_client_secret
+      position: after
+      value:
+        type: field
+        name: amazon_refresh_token
+        properties:
+          widget: PasswordInput
+          hint: The long-lived token from authorizing the app for your seller account.
+          visible: Q(identifier='integration_amazon') & Q(state__neq='Not Installed')
+    # --- selling configuration ---
+    - action: add
+      target:
+        anchor: integration_description_col
+        field: amazon_refresh_token
+      position: after
+      value:
+        type: field
+        name: amazon_warehouse
+        properties:
+          hint: Available stock in this warehouse is what buyers see. Blank = your main warehouse.
+          visible: Q(identifier='integration_amazon') & Q(state='Enabled')
+    - action: add
+      target:
+        anchor: integration_description_col
+        field: amazon_warehouse
+      position: after
+      value:
+        type: field
+        name: amazon_pricelist
+        properties:
+          hint: Default price for new listings. Blank = the product's sale price.
+          visible: Q(identifier='integration_amazon') & Q(state='Enabled')
+    - action: add
+      target:
+        anchor: integration_description_col
+        field: amazon_pricelist
+      position: after
+      value:
+        type: field
+        name: amazon_safety_stock
+        properties:
+          hint: Hold this many units back from Amazon.
+          visible: Q(identifier='integration_amazon') & Q(state='Enabled')
+    - action: add
+      target:
+        anchor: integration_description_col
+        field: amazon_safety_stock
+      position: after
+      value:
+        type: field
+        name: amazon_sync_stock
+        properties:
+          hint: Push available stock to your merchant-fulfilled listings on each sync.
+          visible: Q(identifier='integration_amazon') & Q(state='Enabled')
+    - action: add
+      target:
+        anchor: integration_description_col
+        field: amazon_sync_stock
+      position: after
+      value:
+        type: field
+        name: amazon_auto_confirm
+        properties:
+          hint: Off = imported orders wait as drafts for review before stock is committed.
+          visible: Q(identifier='integration_amazon') & Q(state='Enabled')
+    - action: add
+      target:
+        anchor: integration_description_col
+        field: amazon_auto_confirm
+      position: after
+      value:
+        type: field
+        name: amazon_sync_error
+        properties:
+          visible: Q(identifier='integration_amazon') & Q(state='Enabled')
+    # --- one-shot import of existing listings ---
+    - action: add
+      target:
+        anchor: sync_now
+      position: after
+      value:
+        type: actionButton
+        anchor: amazon_import_listings
+        properties:
+          label: Import Amazon Listings
+          icon: Download
+          method: import_listings
+          auto_refetch: true
+          visible: Q(identifier='integration_amazon') & Q(state='Enabled')
+          groups:
+          - core_admin

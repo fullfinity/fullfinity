@@ -1,0 +1,48 @@
+# Getting Started onboarding for Helpdesk — from an empty desk to answered customers.
+# A default "Support" team + pipeline stages ship seeded, so setup starts by staffing the team.
+- data_type: OnboardingStep
+  identifier: onboarding_helpdesk_team_members
+  apply_once: true
+  title: Add agents to your support team
+  description: Put your people on a team so incoming tickets have someone to land with.
+  icon: Users
+  app: core_helpdesk_menu
+  action: helpdesk_team_action
+  sequence: 10
+  check_model: HelpdeskTeam
+  check_filter: Q(members__isnull=False)
+
+- data_type: OnboardingStep
+  identifier: onboarding_helpdesk_first_ticket
+  apply_once: true
+  title: Log your first ticket
+  description: Capture a customer request as a ticket so nothing gets lost in an inbox.
+  icon: Ticket
+  app: core_helpdesk_menu
+  action: helpdesk_ticket_action
+  sequence: 20
+  check_model: HelpdeskTicket
+
+- data_type: OnboardingStep
+  identifier: onboarding_helpdesk_assign_ticket
+  apply_once: true
+  title: Assign a ticket to an agent
+  description: Hand a ticket to the right person so it's clear who's on it.
+  icon: UserCheck
+  app: core_helpdesk_menu
+  action: helpdesk_ticket_action
+  sequence: 30
+  check_model: HelpdeskTicket
+  check_filter: Q(assigned_user__isnull=False)
+
+- data_type: OnboardingStep
+  identifier: onboarding_helpdesk_resolve_ticket
+  apply_once: true
+  title: Resolve a ticket
+  description: Move a ticket to a closing stage to mark the customer sorted and close it out.
+  icon: CheckCircle
+  app: core_helpdesk_menu
+  action: helpdesk_ticket_action
+  sequence: 40
+  check_model: HelpdeskTicket
+  check_filter: Q(stage__is_close=True)

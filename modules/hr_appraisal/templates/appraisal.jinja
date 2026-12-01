@@ -1,0 +1,202 @@
+{% macro rating_cell(value) %}
+{% if value is not none %}
+<span style="white-space: nowrap;" data-anchor="apr_rating_stars">{% for i in range(5) %}{% if i < value %}<i class="bi bi-star-fill"></i>{% else %}<i class="bi bi-star"></i>{% endif %}{% endfor %}</span>
+<div class="small text-muted" data-anchor="apr_rating_score">{{ value }}/5</div>
+{% else %}
+<span class="text-muted" data-anchor="apr_rating_empty">—</span>
+{% endif %}
+{% endmacro %}
+
+<!-- Document Header -->
+<div class="d-flex justify-content-between align-items-start mb-4" data-anchor="apr_header">
+  <div data-anchor="hr_appraisal_div">
+    <h1 class="h1 mb-1">{{ t('Performance Appraisal') }}</h1>
+    <p class="h4 mb-1">{% if employee and employee.display_name %}{{ employee.display_name }}{% else %}-{% endif %}</p>
+    {% if employee and employee.job_position and employee.job_position.display_name %}
+    <p class="h6 text-muted mb-0">{{ employee.job_position.display_name }}{% if employee.department and employee.department.display_name %} · {{ employee.department.display_name }}{% endif %}</p>
+    {% elif employee and employee.department and employee.department.display_name %}
+    <p class="h6 text-muted mb-0">{{ employee.department.display_name }}</p>
+    {% endif %}
+  </div>
+  <div data-anchor="hr_appraisal_div_2" class="text-end">
+    <table style="margin-left: auto;" data-anchor="apr_meta">
+      <tr data-anchor="hr_appraisal_tr">
+        <td class="text-muted pe-3">{{ t('Status') }}:</td>
+        <td class="fw-semibold text-end">{{ state or '-' }}</td>
+      </tr>
+      {% if manager and manager.display_name %}
+      <tr data-anchor="hr_appraisal_tr_2">
+        <td class="text-muted pe-3">{{ t('Manager') }}:</td>
+        <td class="fw-semibold text-end">{{ manager.display_name }}</td>
+      </tr>
+      {% endif %}
+      {% if appraisal_date %}
+      <tr data-anchor="hr_appraisal_tr_3">
+        <td class="text-muted pe-3">{{ t('Review Date') }}:</td>
+        <td class="fw-semibold text-end">{{ appraisal_date | date }}</td>
+      </tr>
+      {% endif %}
+      {% if template and template.display_name %}
+      <tr data-anchor="hr_appraisal_tr_4">
+        <td class="text-muted pe-3">{{ t('Template') }}:</td>
+        <td class="fw-semibold text-end">{{ template.display_name }}</td>
+      </tr>
+      {% endif %}
+      {% if campaign and campaign.display_name %}
+      <tr data-anchor="hr_appraisal_tr_5">
+        <td class="text-muted pe-3">{{ t('Campaign') }}:</td>
+        <td class="fw-semibold text-end">{{ campaign.display_name }}</td>
+      </tr>
+      {% endif %}
+    </table>
+  </div>
+</div>
+
+<!-- Overall Rating -->
+<div class="d-flex justify-content-between align-items-center py-2 px-3 mb-4" style="background: #f8f9fa; border: 1px solid #dee2e6; border-radius: 4px;" data-anchor="apr_overall">
+  <div data-anchor="hr_appraisal_div_3">
+    <div class="h5 mb-0">{{ t('Overall Rating') }}</div>
+    <div class="small text-muted">
+      {% set s = overall_score or 0 %}
+      {% if state != 'Done' %}{{ t('Assessment in progress') }}
+      {% elif s >= 4.5 %}{{ t('Outstanding') }}
+      {% elif s >= 3.5 %}{{ t('Exceeds Expectations') }}
+      {% elif s >= 2.5 %}{{ t('Meets Expectations') }}
+      {% elif s >= 1.5 %}{{ t('Needs Improvement') }}
+      {% else %}{{ t('Unsatisfactory') }}{% endif %}
+    </div>
+  </div>
+  <div data-anchor="hr_appraisal_div_4" class="text-end">
+    <span class="h4 mb-0" data-anchor="apr_overall_stars">{% for i in range(5) %}{% if i < (overall_score or 0) | round(0, 'floor') %}<i class="bi bi-star-fill"></i>{% else %}<i class="bi bi-star"></i>{% endif %}{% endfor %}</span>
+    <div class="h5 mb-0 fw-bold">{{ '%.2f' | format(overall_score or 0) }} / 5</div>
+  </div>
+</div>
+
+<!-- Evaluation -->
+{% if report.has_review_items %}
+<div data-anchor="apr_sections">
+{% for section in report.review_sections %}
+<div class="mb-4" data-anchor="apr_section">
+  <h6 class="section-heading">{{ section.name }}</h6>
+  <table class="table small mb-0" data-anchor="apr_section_table">
+    <thead data-anchor="hr_appraisal_thead">
+      <tr data-anchor="apr_section_head">
+        <th style="width: 50%;" data-anchor="apr_col_criterion">{{ t('Criterion') }}</th>
+        <th class="text-center" style="width: 25%;" data-anchor="apr_col_self">{{ t('Self') }}</th>
+        <th class="text-center" style="width: 25%;" data-anchor="apr_col_manager">{{ t('Manager') }}</th>
+      </tr>
+    </thead>
+    <tbody data-anchor="apr_section_body">
+      {% for item in section['items'] %}
+      {% if item.is_rating %}
+      <tr data-anchor="hr_appraisal_tr_6">
+        <td data-anchor="hr_appraisal_td">
+          <span class="fw-semibold">{{ item.title }}</span>
+          {% if item.competency %}<br><small class="text-muted">{{ t('Competency') }}: {{ item.competency }}</small>{% endif %}
+        </td>
+        <td class="text-center">{{ rating_cell(item.self_rating) }}</td>
+        <td class="text-center">{{ rating_cell(item.manager_rating) }}</td>
+      </tr>
+      {% else %}
+      <tr data-anchor="hr_appraisal_tr_7">
+        <td data-anchor="hr_appraisal_td_2" colspan="3">
+          <span class="fw-semibold">{{ item.title }}</span>
+          <div data-anchor="hr_appraisal_div_5" class="d-flex gap-4 mt-1">
+            <div data-anchor="hr_appraisal_div_6" style="flex: 1;">
+              <div class="small text-muted">{{ t('Self') }}</div>
+              <div class="small" style="white-space: pre-wrap;">{% if item.self_text %}{{ item.self_text }}{% else %}<span data-anchor="hr_appraisal_span" class="text-muted">—</span>{% endif %}</div>
+            </div>
+            <div data-anchor="hr_appraisal_div_7" style="flex: 1;">
+              <div class="small text-muted">{{ t('Manager') }}</div>
+              <div class="small" style="white-space: pre-wrap;">{% if item.manager_text %}{{ item.manager_text }}{% else %}<span data-anchor="hr_appraisal_span_2" class="text-muted">—</span>{% endif %}</div>
+            </div>
+          </div>
+        </td>
+      </tr>
+      {% endif %}
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endfor %}
+</div>
+{% else %}
+<div class="text-muted p-4 text-center mb-4" style="border: 1px dashed #dee2e6; border-radius: 4px;" data-anchor="apr_empty">{{ t('No evaluation items recorded yet.') }}</div>
+{% endif %}
+
+<!-- Additional Feedback -->
+{% if report.additional_feedback %}
+<div class="mb-4" data-anchor="apr_feedback">
+  <h6 class="section-heading">{{ t('Additional Feedback') }}</h6>
+  {% for feedback in report.additional_feedback %}
+  <div data-anchor="hr_appraisal_div_8" class="mb-3">
+    <p class="small fw-semibold mb-1">{{ feedback.respondent }} <span class="text-muted">· {{ feedback.role }}</span></p>
+    <table class="table small mb-0" data-anchor="apr_feedback_table">
+      <tbody data-anchor="apr_feedback_body">
+        {% for entry in feedback.entries %}
+        <tr data-anchor="hr_appraisal_tr_8">
+          <td style="width: 60%;">{{ entry.title }}</td>
+          <td data-anchor="apr_feedback_rating">
+            {% if entry.rating is not none %}
+            {% for i in range(5) %}{% if i < entry.rating %}<i class="bi bi-star-fill"></i>{% else %}<i class="bi bi-star"></i>{% endif %}{% endfor %} <span class="text-muted">{{ entry.rating }}/5</span>
+            {% elif entry.text %}<span style="white-space: pre-wrap;">{{ entry.text }}</span>
+            {% else %}<span data-anchor="hr_appraisal_span_3" class="text-muted">—</span>{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<!-- Goals -->
+{% if report.goals_list %}
+<div class="mb-4" data-anchor="apr_goals">
+  <h6 class="section-heading">{{ t('Goals') }}</h6>
+  <table class="table table-striped small mb-0" data-anchor="apr_goals_table">
+    <thead data-anchor="hr_appraisal_thead_2">
+      <tr data-anchor="apr_goals_head">
+        <th style="width: 45%;" data-anchor="apr_col_goal">{{ t('Goal') }}</th>
+        <th style="width: 18%;" data-anchor="apr_col_target_date">{{ t('Target Date') }}</th>
+        <th class="text-center" style="width: 17%;" data-anchor="apr_col_progress">{{ t('Progress') }}</th>
+        <th style="width: 20%;" data-anchor="apr_col_status">{{ t('Status') }}</th>
+      </tr>
+    </thead>
+    <tbody data-anchor="apr_goals_body">
+      {% for goal in report.goals_list %}
+      <tr data-anchor="hr_appraisal_tr_9">
+        <td data-anchor="hr_appraisal_td_3">
+          <span class="fw-semibold">{{ goal.name }}</span>
+          {% if goal.description %}<br><small class="text-muted" style="white-space: pre-wrap;">{{ goal.description }}</small>{% endif %}
+        </td>
+        <td>{% if goal.target_date %}{{ goal.target_date | date }}{% else %}<span data-anchor="hr_appraisal_span_4" class="text-muted">—</span>{% endif %}</td>
+        <td class="text-center">{{ goal.progress }}%</td>
+        <td>{{ goal.state }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+<!-- Signatures -->
+<div class="mt-5 pt-2" data-anchor="apr_signatures">
+  <div data-anchor="hr_appraisal_div_9" class="d-flex gap-5">
+    <div data-anchor="hr_appraisal_div_10" style="flex: 1;">
+      <div data-anchor="hr_appraisal_div_11" class="border-top pt-1">
+        <p class="small fw-semibold mb-0">{{ t('Employee') }}</p>
+        <p class="small text-muted mb-0">{% if employee and employee.display_name %}{{ employee.display_name }}{% endif %}</p>
+        <p class="small text-muted mb-0">{{ t('Signature / Date') }}</p>
+      </div>
+    </div>
+    <div data-anchor="hr_appraisal_div_12" style="flex: 1;">
+      <div data-anchor="hr_appraisal_div_13" class="border-top pt-1">
+        <p class="small fw-semibold mb-0">{{ t('Manager') }}</p>
+        <p class="small text-muted mb-0">{% if manager and manager.display_name %}{{ manager.display_name }}{% endif %}</p>
+        <p class="small text-muted mb-0">{{ t('Signature / Date') }}</p>
+      </div>
+    </div>
+  </div>
+</div>

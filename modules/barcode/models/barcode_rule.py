@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 
 
@@ -20,7 +21,7 @@ class BarcodeRule(Model):
         on_delete="CASCADE",
         description="Rule Set",
     )
-    name = Char(max_length=255, required=True, description="Rule Name")
+    name = Char(max_length=255, required=True, description="Rule Name", translate=True)
     sequence = Integer(default=10, description="Sequence")
     rule_type = Selection(
         choices=[

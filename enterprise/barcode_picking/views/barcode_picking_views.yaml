@@ -1,0 +1,38 @@
+# --- Client action: the fullscreen mobile scanner ---
+- data_type: WindowAction
+  name: Barcode Picking
+  identifier: barcode_picking_client_action
+  model: BarcodePicking
+  # A ROUTE, not a Client action — see the Shop Floor action for the same reasoning. A
+  # handset in a warehouse dead-spot should not be retrying the back office's chat and
+  # activity feeds underneath the screen it is covering.
+  type: Route
+  route: /app/picking
+  client_action: ''
+  action_ctx:
+    title: Barcode Picking
+
+# --- Top-level app: the tile launches straight into the fullscreen scanner (no
+#     submenu chrome — the client action is a z-320 fullscreen overlay). ---
+- data_type: UiMenu
+  # Depend on this module's security file so the operator group referenced in `groups` below is
+  # loaded first (views/ imports before security/ within a module; inventory_user_group already
+  # exists from the inventory dependency, but the same-module operator group does not yet).
+  depends:
+  - ../security/security.yaml
+  name: Barcode Picking
+  identifier: barcode_picking_menu
+  action: barcode_picking_client_action
+  icon: ScanLine
+  sequence: 27
+  category: Operations
+  # Explicit root: clears the old `parent: inventory_menu` on already-installed DBs
+  # (the data reload only writes keys present here, so an omitted parent stays stale).
+  parent: null
+  # Both the lowest tier (Picker) and the Inventory User above it reach the tile. A pure picker
+  # holds ONLY barcode_picking_operator_group, so list it explicitly.
+  groups:
+  - - link
+    - barcode_picking_operator_group
+  - - link
+    - inventory_user_group

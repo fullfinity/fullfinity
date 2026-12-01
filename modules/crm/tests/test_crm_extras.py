@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """
 Tests for CRM auxiliary models: CrmCampaign, CrmSource, CrmTag, LostReason.
 
@@ -80,16 +81,16 @@ class TestCrmTag(TestCase):
         self.assertEqual(tag.name, "VIP")
 
     async def test_tag_default_color(self):
-        """Test that tag color defaults to 0."""
+        """A tag with no colour picked stores none (it draws as the first palette swatch)."""
         CrmTag = get_model("CrmTag")
         tag = await CrmTag.create(name="Priority")
-        self.assertEqual(tag.color, 0)
+        self.assertFalse(tag.color)
 
     async def test_tag_custom_color(self):
-        """Test creating a tag with custom color."""
+        """A tag colour is the swatch's hex — what the palette picker writes."""
         CrmTag = get_model("CrmTag")
-        tag = await CrmTag.create(name="Urgent", color=3)
-        self.assertEqual(tag.color, 3)
+        tag = await CrmTag.create(name="Urgent", color="#FDE388")
+        self.assertEqual(tag.color, "#FDE388")
 
     async def test_tag_m2m_with_lead(self):
         """Test M2M relationship between tags and leads."""
@@ -102,7 +103,7 @@ class TestCrmTag(TestCase):
         lead = await CrmLead.create(
             name="Tagged Lead",
             type="Opportunity",
-            tags=[["L", tag1.id], ["L", tag2.id]],
+            tags=[["link", tag1.id], ["link", tag2.id]],
         )
         await lead.fetch_related("tags")
         tag_ids = [t.id for t in (lead.tags or [])]

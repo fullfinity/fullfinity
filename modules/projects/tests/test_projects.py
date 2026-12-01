@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """
 Tests for Projects module.
 
@@ -33,7 +34,7 @@ class TestProjectLifecycle(TestCase):
             state="Planning",
             manager=user,
         )
-        await project.update(members=[["L", user.id]])
+        await project.update(members=[["link", user.id]])
         await project.fetch_related("members")
 
         self.assertIsNotNone(project.id)
@@ -53,9 +54,8 @@ class TestProjectLifecycle(TestCase):
         await ProjectTask.create(name="Task A", project=project)
         await ProjectTask.create(name="Task B", project=project)
 
-        # Refetch to trigger computed field
+        # Refetch — the count is an aggregate, resolved by the read itself
         project = await Project.filter(id=project.id).first()
-        await project.compute_task_count()
         self.assertEqual(project.task_count, 2)
 
     async def test_project_progress_is_average_task_progress(self):
@@ -123,7 +123,8 @@ class TestTaskWorkflow(TestCase):
         self.assertEqual(task.stage.id, first_stage.id)
 
     async def test_stage_change_to_done_sets_progress_100(self):
-        """Test that on_stage_change sets progress to 100 when stage.is_done is True."""
+        """A task moved into a done stage is 100% complete — through the API (a board drag
+        writes only the stage) and on the form alike."""
         ProjectTask = get_model("ProjectTask")
         project = await self._create_project()
         done_stage = await self._get_done_stage()
@@ -136,11 +137,21 @@ class TestTaskWorkflow(TestCase):
             project=project,
             progress=50,
         )
+        self.assertEqual((await ProjectTask.filter(id=task.id).first()).progress, 50)
 
-        task.stage = done_stage
-        await task.on_stage_change()
+        await task.update(stage=done_stage.id)
+        self.assertEqual((await ProjectTask.filter(id=task.id).first()).progress, 100)
 
-        self.assertEqual(task.progress, 100)
+        created_done = await ProjectTask.create(
+            name="Created Done", project=project, stage=done_stage.id,
+        )
+        self.assertEqual((await ProjectTask.filter(id=created_done.id).first()).progress, 100)
+
+        other = await ProjectTask.create(name="Form Done Task", project=project, progress=40)
+        on_form = await ProjectTask.new({"id": other.id, "stage": done_stage.id}, False)
+        on_form, changed = await on_form.trigger_ui_effects("stage")
+        self.assertEqual(on_form.progress, 100)
+        self.assertIn("progress", changed)
 
     async def test_action_mark_done_sets_done_stage(self):
         """Test that action_mark_done sets the done stage and progress to 100."""
@@ -178,11 +189,10 @@ class TestTaskWorkflow(TestCase):
             progress=25,
         )
 
-        task.stage = non_done_stage
-        await task.on_stage_change()
+        await task.update(stage=non_done_stage.id)
 
         # Progress should remain unchanged since stage is not done
-        self.assertEqual(task.progress, 25)
+        self.assertEqual((await ProjectTask.filter(id=task.id).first()).progress, 25)
 
     async def test_task_manual_progress_update(self):
         """Test that task progress can be set independently of stage."""
@@ -199,71 +209,13 @@ class TestTaskWorkflow(TestCase):
         self.assertEqual(task.progress, 75)
 
 
-class TestTaskDependencies(TestCase):
-    """Test task dependencies (M2M self-referential) and unique constraint."""
-
-    async def _create_project_with_tasks(self):
-        """Helper to create a project with two tasks."""
-        Project = get_model("Project")
-        ProjectTask = get_model("ProjectTask")
-
-        project = await Project.create(name="Dependency Test Project")
-        task_a = await ProjectTask.create(name="Task A", project=project)
-        task_b = await ProjectTask.create(name="Task B", project=project)
-        return project, task_a, task_b
-
-    async def test_task_dependency_created(self):
-        """Test that a dependency link can be created between two tasks."""
-        FkTaskDependency = get_model("FkTaskDependency")
-
-        _, task_a, task_b = await self._create_project_with_tasks()
-
-        dep = await FkTaskDependency.create(
-            task=task_a,
-            depends_on_task=task_b,
-        )
-
-        self.assertIsNotNone(dep.id)
-
-    async def test_task_dependency_type_stored(self):
-        """Test that dependency_type 'Finish to Start' is correctly preserved."""
-        FkTaskDependency = get_model("FkTaskDependency")
-
-        _, task_a, task_b = await self._create_project_with_tasks()
-
-        dep = await FkTaskDependency.create(
-            task=task_a,
-            depends_on_task=task_b,
-            dependency_type="Finish to Start",
-        )
-
-        self.assertEqual(dep.dependency_type, "Finish to Start")
-
-    async def test_duplicate_dependency_rejected(self):
-        """Test that unique_together (task, depends_on_task) rejects duplicates."""
-        FkTaskDependency = get_model("FkTaskDependency")
-
-        _, task_a, task_b = await self._create_project_with_tasks()
-
-        await FkTaskDependency.create(
-            task=task_a,
-            depends_on_task=task_b,
-        )
-
-        with self.assertRaises(Exception):
-            await FkTaskDependency.create(
-                task=task_a,
-                depends_on_task=task_b,
-            )
-
-
 class TestTimesheets(TestCase):
     """Timesheets roll up into a task's actual_hours."""
 
     async def test_actual_hours_rolls_up_from_timesheets(self):
         Project = get_model("Project")
         ProjectTask = get_model("ProjectTask")
-        ProjectTimesheet = get_model("ProjectTimesheet")
+        ProjectTimesheet = get_model("Timesheet")
 
         project = await Project.create(name="Timesheet Rollup Project")
         task = await ProjectTask.create(name="Build", project=project)
@@ -277,7 +229,7 @@ class TestTimesheets(TestCase):
     async def test_timesheet_project_derived_from_task(self):
         Project = get_model("Project")
         ProjectTask = get_model("ProjectTask")
-        ProjectTimesheet = get_model("ProjectTimesheet")
+        ProjectTimesheet = get_model("Timesheet")
 
         project = await Project.create(name="Derived Project")
         task = await ProjectTask.create(name="Scope", project=project)
@@ -289,7 +241,7 @@ class TestTimesheets(TestCase):
     async def test_negative_hours_rejected(self):
         Project = get_model("Project")
         ProjectTask = get_model("ProjectTask")
-        ProjectTimesheet = get_model("ProjectTimesheet")
+        ProjectTimesheet = get_model("Timesheet")
 
         project = await Project.create(name="Negative Hours Project")
         task = await ProjectTask.create(name="Oops", project=project)

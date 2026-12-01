@@ -210,11 +210,12 @@
   types: ["Equity", "Current Year Earnings"]
   is_system: true
   apply_once: true
-# Current-year earnings = net of the P&L accounts (not yet closed). This reproduces
-# the legacy Balance Sheet's computed retained_earnings via a type-backed group.
+# The P&L accounts, net — the profit that belongs to equity. A balance-sheet line over this
+# group picks WHICH profit with its `period`: the current fiscal year's, or earlier years'
+# (retained). Over the report's own period it is every year's profit to the report date.
 - data_type: AccountGroup
   identifier: acc_group_retained_earnings
-  name: Retained Earnings (Current Year)
+  name: Profit and Loss Accounts
   types: ["Income", "Other Income", "Cost of Revenue", "Expense", "Depreciation", "Finance Cost"]
   is_system: true
   apply_once: true
@@ -341,13 +342,28 @@
   identifier: bs_line_retained_earnings
   report: report_balance_sheet
   parent: bs_line_equity
-  label: Retained Earnings (Current Year)
+  label: Retained Earnings
   engine: Group
   group: acc_group_retained_earnings
+  period: Earlier Fiscal Years
   sign: Credit - Debit
   style: Line
   show_total: true
   sequence: 20
+  is_system: true
+  apply_once: true
+- data_type: FinancialReportLine
+  identifier: bs_line_current_year_earnings
+  report: report_balance_sheet
+  parent: bs_line_equity
+  label: Current Year Earnings
+  engine: Group
+  group: acc_group_retained_earnings
+  period: Current Fiscal Year
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 25
   is_system: true
   apply_once: true
 

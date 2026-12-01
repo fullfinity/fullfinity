@@ -1,79 +1,36 @@
-{# Team - Business Theme #}
-{%- set tv = theme_variables or {} -%}
-{%- set primary = tv.primary or '#4f46e5' -%}
-{%- set secondary = tv.secondary or '#7c3aed' -%}
-{%- set accent = tv.accent or '#ec4899' -%}
-{%- set heading_color = tv.heading_color or '#1f2937' -%}
-{%- set text_muted = tv.text_muted or '#6b7280' -%}
-<section class="section-team py-5 py-lg-6" style="background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);">
+{#- Business Theme: Team — portraits on the open grid, no card frame.
+
+    Base wraps each person in a bordered card. Here the portrait itself carries the elevation —
+    rounded, shadowed, filling its cell — with the name and role set beneath it. It reflows
+    rather than being cut to a fixed four-up, so a team of five does not leave a hole.
+
+    `linkedin` and `twitter` are in the shared schema and the base template drops both.
+    Vocabulary is the base module's: heading, subheading, members ->
+    name/role/bio/image/linkedin/twitter. -#}
+<section class="section-team py-5">
     <div class="container py-4">
         {% if settings.heading or settings.subheading %}
-        <div class="text-center mb-5 pb-3">
-            {% if settings.eyebrow %}
-            <p class="text-uppercase fw-semibold small mb-3" style="color: {{ primary }}; letter-spacing: 0.1em;">{{ settings.eyebrow }}</p>
-            {% endif %}
-            {% if settings.heading %}
-            <h2 class="display-5 fw-bold mb-3" style="color: {{ heading_color }};">{{ settings.heading }}</h2>
-            {% endif %}
-            {% if settings.subheading %}
-            <p class="lead mx-auto mb-0" style="max-width: 600px; color: {{ text_muted }};">{{ settings.subheading }}</p>
-            {% endif %}
+        <div class="biz-head biz-head-center" data-animate>
+            {% if settings.eyebrow %}<div class="biz-eyebrow">{{ t(settings.eyebrow) }}</div>{% endif %}
+            {% if settings.heading %}<h2 class="biz-title">{{ t(settings.heading) }}</h2>{% endif %}
+            {% if settings.subheading %}<p class="biz-sub">{{ t(settings.subheading) }}</p>{% endif %}
         </div>
         {% endif %}
-
-        <div class="row g-4 justify-content-center">
-            {% for member in settings.members or [] %}
-            <div class="col-md-6 col-lg-3">
-                <div class="h-100 text-center p-4" style="background: #fff; border-radius: 24px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05), 0 10px 15px -3px rgba(0,0,0,0.05);">
-                    {% if member.image %}
-                    <div class="mb-4 position-relative mx-auto" style="width: 140px; height: 140px;">
-                        <img src="{{ member.image }}" alt="{{ member.name }}" class="w-100 h-100" style="object-fit: cover; border-radius: 50%;">
-                        {# Decorative ring #}
-                        <div class="position-absolute" style="top: -4px; left: -4px; right: -4px; bottom: -4px; border: 3px solid transparent; border-radius: 50%; background: linear-gradient(135deg, {{ primary }}, {{ secondary }}, {{ accent }}) border-box; -webkit-mask: linear-gradient(#fff 0 0) padding-box, linear-gradient(#fff 0 0); -webkit-mask-composite: xor; mask-composite: exclude;"></div>
-                    </div>
-                    {% else %}
-                    <div class="mb-4 mx-auto" style="width: 140px; height: 140px; background: linear-gradient(135deg, {{ primary }} 0%, {{ secondary }} 100%); border-radius: 50%; display: flex; align-items: center; justify-content: center;">
-                        <span style="color: #fff; font-weight: 600; font-size: 2.5rem;">{{ member.name[:1] }}</span>
-                    </div>
-                    {% endif %}
-
-                    <h5 class="fw-bold mb-1" style="color: {{ heading_color }};">{{ member.name }}</h5>
-                    {% if member.role %}
-                    <p class="mb-3" style="color: {{ primary }}; font-size: 0.9rem; font-weight: 500;">{{ member.role }}</p>
-                    {% endif %}
-                    {% if member.bio %}
-                    <p class="mb-3" style="color: {{ text_muted }}; font-size: 0.9rem; line-height: 1.7;">{{ member.bio }}</p>
-                    {% endif %}
-
-                    {# Social links #}
-                    {% if member.social_linkedin or member.social_twitter %}
-                    <div class="d-flex justify-content-center gap-2 mt-3">
-                        {% if member.social_linkedin %}
-                        <a href="{{ member.social_linkedin }}" style="width: 36px; height: 36px; background: #f1f5f9; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: {{ text_muted }}; transition: all 0.3s ease;">
-                            <i class="bi bi-linkedin"></i>
-                        </a>
-                        {% endif %}
-                        {% if member.social_twitter %}
-                        <a href="{{ member.social_twitter }}" style="width: 36px; height: 36px; background: #f1f5f9; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: {{ text_muted }}; transition: all 0.3s ease;">
-                            <i class="bi bi-twitter-x"></i>
-                        </a>
-                        {% endif %}
-                    </div>
-                    {% endif %}
+        <div class="biz-roster">
+            {% for m in settings.members or [] %}
+            <div data-animate data-animate-delay="{{ (loop.index0 % 4) * 50 }}">
+                {% if m.image %}<img src="{{ m.image }}" alt="{{ t(m.name) }}" class="biz-roster-photo">{% endif %}
+                <h3 class="biz-roster-name">{{ t(m.name) }}</h3>
+                {% if m.role %}<div class="biz-roster-role">{{ t(m.role) }}</div>{% endif %}
+                {% if m.bio %}<p class="biz-roster-bio">{{ t(m.bio) }}</p>{% endif %}
+                {% if m.linkedin or m.twitter %}
+                <div class="biz-roster-links">
+                    {% if m.linkedin %}<a href="{{ m.linkedin }}" aria-label="{{ t('LinkedIn') }}"><i class="bi bi-linkedin"></i></a>{% endif %}
+                    {% if m.twitter %}<a href="{{ m.twitter }}" aria-label="{{ t('X') }}"><i class="bi bi-twitter-x"></i></a>{% endif %}
                 </div>
+                {% endif %}
             </div>
             {% endfor %}
         </div>
-
-        {# Optional join team CTA #}
-        {% if settings.show_join_cta %}
-        <div class="text-center mt-5 pt-4">
-            <p class="mb-3" style="color: {{ text_muted }};">{{ settings.join_cta_text or "Want to join our team?" }}</p>
-            <a href="{{ settings.join_cta_link or '/careers' }}" class="btn btn-lg px-4 py-2" style="background: linear-gradient(135deg, {{ primary }} 0%, {{ secondary }} 100%); color: #fff; border: none; border-radius: 8px; font-weight: 600;">
-                {{ settings.join_cta_button or "View Open Positions" }}
-                <i class="bi bi-arrow-right ms-2"></i>
-            </a>
-        </div>
-        {% endif %}
     </div>
 </section>

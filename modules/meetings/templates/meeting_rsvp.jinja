@@ -1,0 +1,53 @@
+<style>
+  .meeting-rsvp {
+    max-width: 560px;
+    margin: 64px auto;
+    padding: 36px 28px;
+    background: var(--theme-surface, #fff);
+    border: 1px solid var(--theme-border, #e5e7eb);
+    border-radius: var(--theme-border_radius, 10px);
+    color: var(--theme-text, #111);
+  }
+  .meeting-rsvp h1 { font-size: 22px; margin: 0 0 6px; }
+  .meeting-rsvp .meta { margin: 0 0 4px; opacity: .75; }
+  .meeting-rsvp .status { margin: 20px 0 12px; font-weight: 600; }
+  .meeting-rsvp .answers { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
+  .meeting-rsvp button {
+    padding: 10px 20px; border-radius: 6px; font-weight: 600; cursor: pointer;
+    border: 1px solid var(--theme-primary, #1a1a1a);
+    background: transparent; color: var(--theme-primary, #1a1a1a);
+  }
+  .meeting-rsvp button.chosen { background: var(--theme-primary, #1a1a1a); color: var(--theme-background, #fff); }
+  .meeting-rsvp .done { margin: 16px 0 0; padding: 10px 14px; border-radius: 6px; background: rgba(46, 160, 67, .12); }
+</style>
+
+<div class="meeting-rsvp">
+{% if not rsvp %}
+  <h1>{{ t('This invitation link isn’t available') }}</h1>
+  <p class="meta">{{ t('The meeting may have been cancelled, or you may no longer be on its guest list. Please check with whoever invited you.') }}</p>
+{% else %}
+  <h1 dir="auto">{{ rsvp.name }}</h1>
+  <p class="meta">{{ rsvp.when }}</p>
+  {% if rsvp.location %}<p class="meta" dir="auto">{{ t('Where') }}: {{ rsvp.location }}</p>{% endif %}
+  {% if rsvp.meeting_link %}<p class="meta">{{ t('Join') }}: <a href="{{ rsvp.meeting_link }}" rel="noopener">{{ rsvp.meeting_link }}</a></p>{% endif %}
+  {% if rsvp.organizer %}<p class="meta" dir="auto">{{ t('Organizer') }}: {{ rsvp.organizer }}</p>{% endif %}
+
+  {% if just_answered %}
+  <p class="done">{{ t('Thanks, {name} — your answer is saved. You can change it here at any time.', name=rsvp.attendee) }}</p>
+  {% endif %}
+
+  <p class="status">
+    {% if rsvp.status == 'Accepted' %}{{ t('You are going.') }}
+    {% elif rsvp.status == 'Declined' %}{{ t('You are not going.') }}
+    {% elif rsvp.status == 'Tentative' %}{{ t('You might go.') }}
+    {% elif preselect %}{{ t('Confirm your answer:') }}
+    {% else %}{{ t('Will you attend?') }}{% endif %}
+  </p>
+  {% set chosen = preselect or (rsvp.status if rsvp.status != 'Needs Action' else none) %}
+  <form method="post" action="{{ action_url }}" class="answers">
+    <button type="submit" name="answer" value="Accepted" class="{{ 'chosen' if chosen == 'Accepted' }}">{{ t('Yes') }}</button>
+    <button type="submit" name="answer" value="Tentative" class="{{ 'chosen' if chosen == 'Tentative' }}">{{ t('Maybe') }}</button>
+    <button type="submit" name="answer" value="Declined" class="{{ 'chosen' if chosen == 'Declined' }}">{{ t('No') }}</button>
+  </form>
+{% endif %}
+</div>

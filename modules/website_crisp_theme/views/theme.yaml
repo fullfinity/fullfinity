@@ -3,6 +3,11 @@
   name: Crisp Theme
   description: A modern theme with clean typography, and a refined professional aesthetic.
   theme_module: website_crisp_theme
+  default_header: header_centered
+  # This pack's own footer. It pointed at the base mega footer, whose markup carries none of
+  # the class hooks this theme's CSS styles (.footer-brand, .footer-heading, .footer-links,
+  # .footer-bottom), so a fresh site rendered an unstyled footer under a styled page.
+  default_footer: footer
   css_files:
   - css/main.css
   js_files:
@@ -10,21 +15,22 @@
   css_variables:
     --bs-primary: '#635bff'
     --bs-secondary: '#635bff'
-    --theme-primary: '#635bff'
-    --theme-secondary: '#635bff'
-    --theme-accent: '#00d4ff'
-    --theme-success: '#00d924'
-    --theme-text: '#425466'
-    --theme-text_muted: '#8898aa'
-    --theme-heading_color: '#0a2540'
-    --theme-border: '#e6ebf1'
-    --theme-background: '#ffffff'
-    --theme-surface: '#f6f9fc'
-    --theme-navbar_bg: '#ffffff'
-    --theme-navbar_text: '#0a2540'
-    --theme-footer_bg: '#0a2540'
-    --theme-footer_text: '#adbdcc'
-    --theme-footer_text_muted: '#8898aa'
+    primary: '#635bff'
+    secondary: '#635bff'
+    accent: '#00d4ff'
+    success: '#00d924'
+    text: '#425466'
+    text_muted: '#8898aa'
+    heading_color: '#0a2540'
+    border: '#e6ebf1'
+    background: '#ffffff'
+    surface: '#ffffff'
+    band: '#f6f9fc'
+    navbar_bg: '#ffffff'
+    navbar_text: '#0a2540'
+    footer_bg: '#0a2540'
+    footer_text: '#adbdcc'
+    footer_text_muted: '#8898aa'
   settings_schema:
   - name: Colors
     settings:
@@ -73,9 +79,14 @@
       default: '#ffffff'
     - type: color
       id: surface
-      label: Surface
+      label: Card
+      default: '#ffffff'
+      info: Raised surfaces — cards, panels. Must be lighter than Background.
+    - type: color
+      id: band
+      label: Section Band
       default: '#f6f9fc'
-      info: Card backgrounds, alt sections
+      info: Tinted strips — alternating sections, table headers
     - type: color
       id: border
       label: Border
@@ -107,14 +118,38 @@
   - name: Typography
     settings:
     - type: font
-      id: heading
+      id: heading_font
       label: Heading Font
       default: '''Inter'', sans-serif'
     - type: font
-      id: body
+      id: body_font
       label: Body Font
       default: '''Inter'', sans-serif'
   - name: Layout
+    settings:
+    - type: select
+      id: content_width
+      label: Page Width
+      info: Boxed layouts centre the page on a canvas. Full width is the default.
+      options:
+      - value: none
+        label: Full width
+      - value: 1400px
+        label: Boxed — wide (1400px)
+      - value: 1200px
+        label: Boxed — standard (1200px)
+      - value: 1024px
+        label: Boxed — narrow (1024px)
+      default: none
+    - type: color
+      id: canvas
+      label: Canvas
+      info: The ground outside the box. Only visible on a boxed layout.
+    - type: text
+      id: gutter
+      label: Content Gutter
+      info: Inline padding inside the box, e.g. 1.5rem.
+  - name: Shape
     settings:
     - type: select
       id: border_radius

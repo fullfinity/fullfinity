@@ -1,0 +1,187 @@
+# Forum security — two staff tiers. Moderators work the queue: they read everything,
+# approve or reject posts, settle reports, close/pin topics and bar members. Managers also
+# configure forums, tags and site-wide forum settings, and may delete anything.
+#
+# Members on the website hold NO grant here on purpose: every public page and every member
+# action goes through the forum controller, which runs elevated and states its own gate
+# (signed in, the author, a moderator) in front of each write. A portal grant would open the
+# same rows to the generic data API, where none of those gates apply.
+
+- data_type: Group
+  name: Moderator
+  identifier: forum_user_group
+  description: "Reviews held and reported posts, closes and pins topics, and bars members from posting; reads every forum record."
+  category: Forum
+  implied_groups:
+  - - link
+    - core_internal
+
+- data_type: Group
+  name: Manager
+  identifier: forum_manager_group
+  description: "Everything a Forum Moderator can do, plus creating and configuring forums and tags, changing forum settings, and deleting forum records."
+  category: Forum
+  implied_groups:
+  - - link
+    - forum_user_group
+
+- data_type: Group
+  identifier: core_admin
+  description: "Full system administrator: configures all settings, reference data, mail, sequences, modules, views, security and multi-company."
+  implied_groups:
+  - - link
+    - forum_manager_group
+
+
+- data_type: ModelAccess
+  name: Forum Access (Moderator)
+  identifier: forum_access_user
+  model: Forum
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: forum_user_group
+- data_type: ModelAccess
+  name: Forum Access (Manager)
+  identifier: forum_access_manager
+  model: Forum
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: forum_manager_group
+
+- data_type: ModelAccess
+  name: ForumTopic Access (Moderator)
+  identifier: forum_topic_access_user
+  model: ForumTopic
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: forum_user_group
+- data_type: ModelAccess
+  name: ForumTopic Access (Manager)
+  identifier: forum_topic_access_manager
+  model: ForumTopic
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: forum_manager_group
+
+
+- data_type: ModelAccess
+  name: ForumPost Access (Moderator)
+  identifier: forum_post_access_user
+  model: ForumPost
+  read_perm: true
+  write_perm: true
+  create_perm: false
+  delete_perm: false
+  group: forum_user_group
+- data_type: ModelAccess
+  name: ForumPost Access (Manager)
+  identifier: forum_post_access_manager
+  model: ForumPost
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: forum_manager_group
+
+- data_type: ModelAccess
+  name: ForumVote Access (Moderator)
+  identifier: forum_vote_access_user
+  model: ForumVote
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: forum_user_group
+- data_type: ModelAccess
+  name: ForumVote Access (Manager)
+  identifier: forum_vote_access_manager
+  model: ForumVote
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: forum_manager_group
+
+- data_type: ModelAccess
+  name: ForumFlag Access (Moderator)
+  identifier: forum_flag_access_user
+  model: ForumFlag
+  read_perm: true
+  write_perm: true
+  create_perm: false
+  delete_perm: false
+  group: forum_user_group
+- data_type: ModelAccess
+  name: ForumFlag Access (Manager)
+  identifier: forum_flag_access_manager
+  model: ForumFlag
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: forum_manager_group
+
+- data_type: ModelAccess
+  name: ForumSubscription Access (Moderator)
+  identifier: forum_subscription_access_user
+  model: ForumSubscription
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: forum_user_group
+- data_type: ModelAccess
+  name: ForumSubscription Access (Manager)
+  identifier: forum_subscription_access_manager
+  model: ForumSubscription
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: forum_manager_group
+
+- data_type: ModelAccess
+  name: ForumTag Access (Moderator)
+  identifier: forum_tag_access_user
+  model: ForumTag
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: forum_user_group
+- data_type: ModelAccess
+  name: ForumTag Access (Manager)
+  identifier: forum_tag_access_manager
+  model: ForumTag
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: forum_manager_group
+
+- data_type: ModelAccess
+  name: ForumBan Access (Moderator)
+  identifier: forum_ban_access_user
+  model: ForumBan
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: forum_user_group
+- data_type: ModelAccess
+  name: ForumBan Access (Manager)
+  identifier: forum_ban_access_manager
+  model: ForumBan
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: forum_manager_group

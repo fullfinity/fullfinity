@@ -1,0 +1,120 @@
+# =============================================================================
+# Maintenance Part Line — embedded editable list
+# (defined before the form-inherit that embeds it so the `view:` ref resolves)
+# =============================================================================
+- data_type: UiView
+  name: maintenance_part_line_list_view
+  identifier: maintenance_part_line_list_view
+  type: List
+  model: MaintenancePartLine
+  arch:
+  - editable: true
+    reorderable: sequence
+    content:
+    - type: field
+      name: sequence
+      properties:
+        visible: false
+    - type: field
+      name: product_variant
+    # Under the product, as prose — not a column of its own. As a column it was clipped
+    # to an ellipsis; as the product's sub-line it wraps under the name it describes, and
+    # is left out at rest when it only restates that name (hide_if_same_as).
+    - type: field
+      name: description
+      properties:
+        widget: TextArea
+        under: product_variant
+        autosize: true
+        minRows: 1
+        hide_if_same_as: product_variant
+    - type: field
+      name: quantity
+      properties:
+        suffix_field: false
+        required: true
+    - type: field
+      name: uom
+      properties:
+        label: UoM
+    - type: field
+      name: lot
+      properties:
+        label: Serial / Lot
+        visible_setting: Q(inventory_use_lots=True)
+    - type: field
+      name: unit_cost
+    - type: field
+      name: move_done
+      properties:
+        visible: false
+    - type: field
+      name: subtotal
+      properties:
+        readonly: true
+
+# =============================================================================
+# Maintenance Request form — add a Parts tab
+# =============================================================================
+- data_type: UiView
+  name: maintenance_request_form_view_parts
+  identifier: maintenance_request_form_view_parts
+  inherited_view: maintenance_request_form_view
+  type: Form
+  model: MaintenanceRequest
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: instructions_tab
+      position: after
+      value:
+        type: tab
+        name: parts_tab
+        title: Parts
+        anchor: parts_tab
+        properties:
+          icon: Package
+        content:
+        - type: row
+          content:
+          - type: column
+            span: 6
+            title: Stock Source
+            anchor: stock_source
+            content:
+            - type: field
+              name: warehouse
+              properties:
+                visible_setting: Q(inventory_use_multi_warehouses=True)
+            - type: field
+              name: source_location
+              properties:
+                visible_setting: Q(inventory_use_multi_locations=True)
+          - type: column
+            span: 6
+            title: Cost
+            anchor: cost
+            content:
+            - type: field
+              name: parts_cost
+              properties:
+                readonly: true
+            # currency_field root for the parts_cost Monetary — this bridge owns both
+            # `currency` and `parts_cost`, so the hidden root belongs here, not on the base
+            # view (which has no Monetary field and can't reference a bridge-added field).
+            - type: field
+              name: currency
+              properties:
+                visible: false
+        - type: row
+          content:
+          - type: column
+            span: 12
+            content:
+            - type: field
+              name: part_lines
+              properties:
+                editable: true
+                create: true
+                view: maintenance_part_line_list_view

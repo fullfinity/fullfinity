@@ -1,0 +1,293 @@
+# === Groups ===
+- data_type: Group
+  name: User
+  identifier: scheduling_user_group
+  description: "View the published shift schedule for their company."
+  category: Scheduling
+  implied_groups:
+  - - link
+    - core_internal
+- data_type: Group
+  name: Scheduler
+  identifier: scheduling_manager_group
+  description: "Build the roster: create, edit, publish and delete shifts, and manage scheduling roles."
+  category: Scheduling
+  implied_groups:
+  - - link
+    - scheduling_user_group
+- data_type: Group
+  identifier: core_admin
+  description: "Full system administrator: configures all settings, reference data, mail, sequences, modules, views, security and multi-company."
+  implied_groups:
+  - - link
+    - scheduling_manager_group
+
+# === Scheduling Shift ===
+# Users read only *published* shifts for their company (plus their own, whatever the
+# state) — the roster in progress stays with the planner until it's published.
+- data_type: ModelAccess
+  name: Scheduling Shift Access (User)
+  identifier: work_shift_access_user
+  model: WorkShift
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: scheduling_user_group
+- data_type: ModelAccess
+  name: Scheduling Shift Access (Planner)
+  identifier: work_shift_access_manager
+  model: WorkShift
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: scheduling_manager_group
+- data_type: RecordRule
+  identifier: work_shift_user_rule
+  name: 'Scheduling Shift: Published or own'
+  model: WorkShift
+  groups:
+  - - set
+    - - scheduling_user_group
+  rule: Q(company__id__in=cids) & (Q(state='Published') | Q(employee__user__id__eq=uid))
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+- data_type: RecordRule
+  identifier: work_shift_manager_rule
+  name: 'Scheduling Shift: Company (Planner)'
+  model: WorkShift
+  groups:
+  - - set
+    - - scheduling_manager_group
+  rule: Q(company__id__in=cids)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+
+# === Scheduling Role ===
+- data_type: ModelAccess
+  name: Scheduling Role Access (User)
+  identifier: shift_role_access_user
+  model: ShiftRole
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: scheduling_user_group
+- data_type: ModelAccess
+  name: Scheduling Role Access (Planner)
+  identifier: shift_role_access_manager
+  model: ShiftRole
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: scheduling_manager_group
+- data_type: RecordRule
+  identifier: shift_role_company_rule
+  name: 'Scheduling Role: Company'
+  model: ShiftRole
+  groups:
+  - - set
+    - - scheduling_user_group
+  rule: Q(company__id__in=cids) | Q(company__isnull=True)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+
+# === Shift Template ===
+- data_type: ModelAccess
+  name: Shift Template Access (User)
+  identifier: shift_template_access_user
+  model: ShiftTemplate
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: scheduling_user_group
+- data_type: ModelAccess
+  name: Shift Template Access (Planner)
+  identifier: shift_template_access_manager
+  model: ShiftTemplate
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: scheduling_manager_group
+- data_type: RecordRule
+  identifier: shift_template_company_rule
+  name: 'Shift Template: Company'
+  model: ShiftTemplate
+  groups:
+  - - set
+    - - scheduling_user_group
+  rule: Q(company__id__in=cids) | Q(company__isnull=True)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+
+# === Shift Bid ===
+# Employees place and withdraw their own bids (create/read/delete own, no write —
+# accept/decline is the planner's, via the bid's action buttons).
+- data_type: ModelAccess
+  name: Shift Bid Access (User)
+  identifier: shift_bid_access_user
+  model: ShiftBid
+  read_perm: true
+  write_perm: false
+  create_perm: true
+  delete_perm: true
+  group: scheduling_user_group
+- data_type: ModelAccess
+  name: Shift Bid Access (Planner)
+  identifier: shift_bid_access_manager
+  model: ShiftBid
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: scheduling_manager_group
+- data_type: RecordRule
+  identifier: shift_bid_user_rule
+  name: 'Shift Bid: Own'
+  model: ShiftBid
+  groups:
+  - - set
+    - - scheduling_user_group
+  rule: Q(employee__user__id__eq=uid)
+  read_perm: true
+  write_perm: false
+  create_perm: true
+  delete_perm: true
+- data_type: RecordRule
+  identifier: shift_bid_manager_rule
+  name: 'Shift Bid: Company (Planner)'
+  model: ShiftBid
+  groups:
+  - - set
+    - - scheduling_manager_group
+  rule: Q(company__id__in=cids)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+
+# === Shift Swap ===
+# Employees offer their own shift for swap and claim colleagues' open offers; planners
+# see every swap in their company and approve/decline the hand-off.
+- data_type: ModelAccess
+  name: Shift Swap Access (User)
+  identifier: shift_swap_access_user
+  model: ShiftSwap
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: scheduling_user_group
+- data_type: ModelAccess
+  name: Shift Swap Access (Planner)
+  identifier: shift_swap_access_manager
+  model: ShiftSwap
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: scheduling_manager_group
+- data_type: RecordRule
+  identifier: shift_swap_user_rule
+  name: 'Shift Swap: Own or claimable'
+  model: ShiftSwap
+  groups:
+  - - set
+    - - scheduling_user_group
+  rule: Q(offered_by__user__id__eq=uid) | Q(claimed_by__user__id__eq=uid) | (Q(state='Offered') & Q(company__id__in=cids))
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+- data_type: RecordRule
+  identifier: shift_swap_manager_rule
+  name: 'Shift Swap: Company (Planner)'
+  model: ShiftSwap
+  groups:
+  - - set
+    - - scheduling_manager_group
+  rule: Q(company__id__in=cids)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+
+# === Employee Availability ===
+# Employees manage their own availability; planners see all and approve/decline.
+- data_type: ModelAccess
+  name: Availability Access (User)
+  identifier: scheduling_availability_access_user
+  model: EmployeeAvailability
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: scheduling_user_group
+- data_type: ModelAccess
+  name: Availability Access (Planner)
+  identifier: scheduling_availability_access_manager
+  model: EmployeeAvailability
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: scheduling_manager_group
+- data_type: RecordRule
+  identifier: scheduling_availability_user_rule
+  name: 'Availability: Own'
+  model: EmployeeAvailability
+  groups:
+  - - set
+    - - scheduling_user_group
+  rule: Q(employee__user__id__eq=uid)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+- data_type: RecordRule
+  identifier: scheduling_availability_manager_rule
+  name: 'Availability: Company (Planner)'
+  model: EmployeeAvailability
+  groups:
+  - - set
+    - - scheduling_manager_group
+  rule: Q(company__id__in=cids)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+# Scheduling puts employees on shifts and records their availability: the people being
+# scheduled are what the app works on. Read only — an employee's sensitive fields carry their
+# own `groups`, and editing employees stays HR's.
+- data_type: ModelAccess
+  name: Employee Access (Scheduling User)
+  identifier: scheduling_employee_read_access
+  model: Employee
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: scheduling_user_group
+# A shift carries its department, and putting someone on one (assigning, approving a swap)
+# sets it from theirs — so reading departments is part of scheduling too. Read only.
+- data_type: ModelAccess
+  name: Department Access (Scheduling User)
+  identifier: scheduling_department_read_access
+  model: Department
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: scheduling_user_group

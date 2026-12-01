@@ -1,0 +1,46 @@
+# Account-basics onboarding steps — the fixed, tiny, module-independent card that
+# renders on the home dashboard regardless of which apps are installed. NULL `app`
+# marks a step as account-basics (vs. a per-app step). Each step self-ticks via its
+# declarative completion check (done = >=1 matching record under the user's ACL).
+- data_type: OnboardingStep
+  identifier: onboarding_company_logo
+  apply_once: true
+  title: Add your company logo
+  description: Put your brand on invoices, quotes and the portal.
+  icon: Image
+  action: companies_action
+  sequence: 10
+  check_model: Company
+  check_filter: Q(image__isnull=False)
+
+- data_type: OnboardingStep
+  identifier: onboarding_company_details
+  apply_once: true
+  title: Complete your company details
+  description: Set your address, phone and email so documents look complete.
+  icon: Building2
+  action: companies_action
+  sequence: 20
+  check_model: Company
+  check_filter: Q(email__isnull=False) & Q(phone__isnull=False)
+
+- data_type: OnboardingStep
+  identifier: onboarding_invite_teammate
+  apply_once: true
+  title: Invite a teammate
+  description: Add the people you work with so they can log in.
+  icon: UserPlus
+  action: users_action
+  sequence: 30
+  check_model: User
+  check_filter: ~Q(id=uid)
+
+- data_type: OnboardingStep
+  identifier: onboarding_first_contact
+  apply_once: true
+  title: Add your first contact
+  description: Create a customer or vendor to start doing business.
+  icon: Contact
+  action: contacts_action
+  sequence: 40
+  check_model: Contact

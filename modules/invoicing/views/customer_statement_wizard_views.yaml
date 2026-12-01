@@ -5,23 +5,23 @@
   model: CustomerStatementWizard
   arch:
   - type: actionButton
+    anchor: action_send_statement
     properties:
-      label: Send Statement
       icon: Send
-      variant: primary
       method: action_send_statement
+      hint: Click on Send Statement to email this summary of what's owed to the customer.
       refetch: false
+      primary: true
   - type: actionButton
+    anchor: action_print
     properties:
-      label: Print
       icon: Printer
-      variant: default
       method: action_print
+      hint: Click on Print to download a printable copy of this statement.
       refetch: false
   - type: field
     name: active_currency
     properties:
-      widget: DataCombo
       visible: false
   - type: row
     content:
@@ -31,9 +31,6 @@
       - type: field
         name: contact
         properties:
-          widget: DataCombo
-          label: Customer
-          filter: Q(is_customer=True) & Q(journal_entry_lines__reconciled=False) & Q(journal_entry_lines__account__type='Receivable') & Q(journal_entry_lines__entry_state='Posted')
           required: true
     - type: column
       span: 6
@@ -41,8 +38,6 @@
       - type: field
         name: statement_date
         properties:
-          widget: DatePickerInput
-          label: Statement Date
           required: true
   - type: row
     content:
@@ -51,11 +46,6 @@
       content:
       - type: field
         name: company
-        properties:
-          widget: DataCombo
-          label: Company
-          groups:
-          - core_multi_company
   - type: row
     content:
     - type: column
@@ -64,8 +54,6 @@
       - type: field
         name: total_due
         properties:
-          widget: Monetary
-          label: Total Outstanding
           readonly: true
           size: lg
           visible: Q(contact__isnotnull=True)
@@ -75,8 +63,6 @@
       - type: field
         name: overdue_amount
         properties:
-          widget: Monetary
-          label: Overdue Amount
           readonly: true
           size: lg
           visible: Q(contact__isnotnull=True)
@@ -84,7 +70,6 @@
     name: statement_lines
     properties:
       widget: CompactList
-      label: Statement Lines
       currencyField: active_currency
       columns:
       - field: date

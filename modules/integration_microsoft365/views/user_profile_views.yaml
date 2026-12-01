@@ -1,0 +1,50 @@
+# A calendar connection authorizes the person's own account, so it lives on their profile.
+# (The actions existed with no screen: the only way in was the calendar's Sync button.)
+- data_type: UiView
+  name: user_profile_form_view_microsoft
+  identifier: user_profile_form_view_microsoft
+  type: Wizard
+  model: UserProfile
+  inherited_view: user_profile_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: profile_security
+      position: before
+      value:
+        type: settingsPanel
+        anchor: profile_outlook_calendar
+        properties:
+          title: Outlook Calendar
+          visible: Q(microsoft_calendar_available=True)
+        content:
+        - type: settingsRow
+          properties:
+            label: Outlook Calendar
+            description: Two-way sync with your Outlook calendar, and Teams links for your video calls
+          content:
+          - type: button
+            properties:
+              label: Connect
+              icon: Calendar
+              method: action_connect_microsoft_calendar
+              variant: filled
+              visible: Q(microsoft_calendar_connected=False)
+          - type: button
+            properties:
+              label: Disconnect
+              icon: Unplug
+              method: action_disconnect_microsoft_calendar
+              variant: default
+              color: red
+              confirm: Disconnect your Outlook calendar? Your meetings will stop syncing.
+              visible: Q(microsoft_calendar_connected=True)
+          - type: field
+            name: microsoft_calendar_connected
+            properties:
+              visible: false
+          - type: field
+            name: microsoft_calendar_available
+            properties:
+              visible: false

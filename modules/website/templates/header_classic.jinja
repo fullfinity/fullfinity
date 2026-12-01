@@ -1,0 +1,31 @@
+{# Header — Classic: brand left, navigation and actions right.
+   The familiar layout, and the one the built-in navigation bar mirrors. Behaviour comes
+   from the shared chrome macros; this file owns only the arrangement. #}
+{# No inline background: an inline style is the one declaration a theme cannot override, so
+   painting the bar here put the header's ground beyond reach of `--theme-navbar_bg` for any
+   pack that wanted to tint or blur it. The shell paints `.navbar` from the role. #}
+<nav class="navbar navbar-expand-lg site-header site-header--classic{% if settings.sticky %} sticky-top{% endif %}">
+  <div class="container">
+    {{ chrome_brand() }}
+
+    {# Pinned actions and the burger travel together, at the end of the bar. `ms-auto` on a
+       phone pushes them right of the brand; from lg up the collapse takes the free space and
+       `order-lg-last` keeps them right of the navigation. #}
+    <div class="d-flex align-items-center gap-2 ms-auto ms-lg-0 order-lg-last">
+      {# OUTSIDE the collapse at every width. The cart, wishlist and currency picker are
+         controls a visitor is mid-task with, not menu entries — inside the collapse they
+         became three more rows at the bottom of an open hamburger on a phone. #}
+      <ul class="navbar-nav flex-row align-items-center site-header__bar-actions">
+        {{ chrome_bar_actions() }}
+      </ul>
+      {{ chrome_collapse_toggle('chromeNavClassic') }}
+    </div>
+
+    <div class="collapse navbar-collapse" id="chromeNavClassic">
+      <ul class="navbar-nav ms-auto align-items-lg-center">
+        {{ chrome_nav_items() }}
+        {{ chrome_menu_actions() }}
+      </ul>
+    </div>
+  </div>
+</nav>

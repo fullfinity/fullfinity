@@ -1,0 +1,154 @@
+{% set purchased = hours_purchased or 0.0 %}
+{% set used = hours_used or 0.0 %}
+{% set remaining = hours_remaining if hours_remaining is not none else (purchased - used) %}
+{% set pct_used = ((used / purchased) * 100) if purchased else 0 %}
+
+<!-- Document Header -->
+<div class="d-flex justify-content-between align-items-start mb-4" data-anchor="supp_header">
+  <div data-anchor="helpdesk_sale_div">
+    <h1 class="h1 mb-1">{{ t('Support Contract') }}</h1>
+    {% if name %}<p class="h5 mb-0"># {{ name }}</p>{% endif %}
+  </div>
+  <div data-anchor="helpdesk_sale_div_2" class="text-end">
+    {% if name %}
+    <img data-anchor="helpdesk_sale_img" src="{{ name | barcode('code128') }}" style="height: 14mm; max-width: 60mm; object-fit: contain;" alt="{{ name }}">
+    <div class="small text-muted" style="letter-spacing: 1px;">{{ name }}</div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Metadata -->
+<div class="d-flex justify-content-end mb-3" data-anchor="supp_meta">
+  <table style="margin-left: auto;" data-anchor="supp_meta_table">
+    <tr data-anchor="helpdesk_sale_tr">
+      <td class="text-muted pe-3">{{ t('Status') }}:</td>
+      <td class="fw-semibold text-end">{% if active %}{{ t('Active') }}{% else %}{{ t('Inactive') }}{% endif %}</td>
+    </tr>
+    {% if company and company.name %}
+    <tr data-anchor="helpdesk_sale_tr_2">
+      <td class="text-muted pe-3">{{ t('Provider') }}:</td>
+      <td class="fw-semibold text-end">{{ company.name }}</td>
+    </tr>
+    {% endif %}
+  </table>
+</div>
+
+<!-- Customer + Contract Details -->
+<div class="d-flex gap-5 mb-4" data-anchor="supp_parties">
+  <div data-anchor="helpdesk_sale_div_3" style="flex: 1;">
+    <h6 class="section-heading">{{ t('Customer') }}</h6>
+    {% if contact %}
+    <p class="fw-semibold mb-1">{{ contact.display_name }}</p>
+    {% if contact.street %}<p class="small mb-0">{{ contact.street }}</p>{% endif %}
+    {% if contact.city or contact.zip %}<p class="small mb-0">{{ contact.city }}{% if contact.city and contact.zip %}, {% endif %}{{ contact.zip }}</p>{% endif %}
+    {% if contact.country and contact.country.display_name %}<p class="small mb-0">{{ contact.country.display_name }}</p>{% endif %}
+    {% if contact.tax_number %}<p class="small mb-0 mt-2">{{ t('Tax ID') }}: {{ contact.tax_number }}</p>{% endif %}
+    {% if contact.email %}<p class="small text-muted mb-0">{{ contact.email }}</p>{% endif %}
+    {% if contact.phone %}<p class="small text-muted mb-0">{{ contact.phone }}</p>{% endif %}
+    {% endif %}
+  </div>
+  <div data-anchor="helpdesk_sale_div_4" style="flex: 1;">
+    <h6 class="section-heading">{{ t('Contract Details') }}</h6>
+    <table class="small" style="width: 100%;" data-anchor="supp_details_table">
+      <tr data-anchor="helpdesk_sale_tr_3">
+        <td class="text-muted pe-3 pb-1" style="width: 50%;">{{ t('Contract') }}</td>
+        <td class="fw-semibold pb-1">{{ name or '-' }}</td>
+      </tr>
+      <tr data-anchor="helpdesk_sale_tr_4">
+        <td class="text-muted pe-3 pb-1">{{ t('Customer') }}</td>
+        <td class="fw-semibold pb-1">{% if contact %}{{ contact.display_name }}{% else %}-{% endif %}</td>
+      </tr>
+      <tr data-anchor="helpdesk_sale_tr_5">
+        <td class="text-muted pe-3 pb-1">{{ t('Status') }}</td>
+        <td class="fw-semibold pb-1">{% if active %}{{ t('Active') }}{% else %}{{ t('Inactive') }}{% endif %}</td>
+      </tr>
+      <tr data-anchor="helpdesk_sale_tr_6">
+        <td class="text-muted pe-3 pb-1">{{ t('Hours Purchased') }}</td>
+        <td class="fw-semibold pb-1">{{ '%.2f' | format(purchased) }}</td>
+      </tr>
+    </table>
+  </div>
+</div>
+
+<!-- Entitlement Summary -->
+<h6 class="section-heading" data-anchor="supp_entitlement_heading">{{ t('Entitlement') }}</h6>
+<div class="d-flex gap-3 mb-2" data-anchor="supp_entitlement">
+  <div data-anchor="helpdesk_sale_div_5" style="flex: 1; border: 1px solid #dee2e6; border-radius: 4px; padding: 10px 14px;">
+    <div class="small text-uppercase text-muted mb-1">{{ t('Hours Purchased') }}</div>
+    <div class="h4 mb-0">{{ '%.2f' | format(purchased) }}</div>
+  </div>
+  <div data-anchor="helpdesk_sale_div_6" style="flex: 1; border: 1px solid #dee2e6; border-radius: 4px; padding: 10px 14px;">
+    <div class="small text-uppercase text-muted mb-1">{{ t('Hours Used') }}</div>
+    <div class="h4 mb-0">{{ '%.2f' | format(used) }}</div>
+  </div>
+  <div data-anchor="helpdesk_sale_div_7" style="flex: 1; border: 1px solid #dee2e6; border-radius: 4px; padding: 10px 14px;">
+    <div class="small text-uppercase text-muted mb-1">{{ t('Hours Remaining') }}</div>
+    <div class="h4 mb-0 {% if remaining < 0 %}text-danger{% endif %}">{{ '%.2f' | format(remaining) }}</div>
+  </div>
+</div>
+<table class="small mb-4" style="width: 100%;" data-anchor="supp_consumption_table">
+  <tr data-anchor="helpdesk_sale_tr_7">
+    <td class="text-muted pb-1">{{ t('Consumption') }}</td>
+    <td class="text-end fw-semibold pb-1">{{ '%.0f' | format(pct_used) }}%{% if remaining < 0 %} — {{ t('over allowance') }}{% endif %}</td>
+  </tr>
+</table>
+
+<!-- Covered Support -->
+<h6 class="section-heading" data-anchor="supp_tickets_heading">{{ t('Covered Support') }}</h6>
+<table class="table table-striped mb-4" data-anchor="supp_tickets_table">
+  <thead data-anchor="helpdesk_sale_thead">
+    <tr data-anchor="supp_tickets_head">
+      <th style="width: 5%;" data-anchor="supp_col_seq">#</th>
+      <th data-anchor="supp_col_ticket">{{ t('Ticket') }}</th>
+      <th class="text-end" style="width: 18%;" data-anchor="supp_col_hours">{{ t('Billable Hours') }}</th>
+      <th class="text-end" style="width: 18%;" data-anchor="supp_col_rate">{{ t('Rate / Hour') }}</th>
+      <th class="text-end" style="width: 18%;" data-anchor="supp_col_amount">{{ t('Amount') }}</th>
+    </tr>
+  </thead>
+  <tbody data-anchor="supp_tickets_body">
+    {% if tickets %}
+    {% for ticket in tickets %}
+    <tr data-anchor="helpdesk_sale_tr_8">
+      <td class="text-center">{{ loop.index }}</td>
+      <td class="fw-semibold">{{ ticket.display_name or '-' }}</td>
+      <td class="text-end">{{ '%.2f' | format(ticket.billable_hours or 0.0) }}</td>
+      <td class="text-end">{% if ticket.rate_per_hour %}{{ ticket.rate_per_hour | money }}{% else %}-{% endif %}</td>
+      <td class="text-end">{{ ((ticket.billable_hours or 0.0) * (ticket.rate_per_hour or 0.0)) | money }}</td>
+    </tr>
+    {% endfor %}
+    {% else %}
+    <tr data-anchor="helpdesk_sale_tr_9"><td colspan="5" class="text-center text-muted p-4">{{ t('No support tickets recorded against this contract yet.') }}</td></tr>
+    {% endif %}
+  </tbody>
+</table>
+
+<!-- Terms -->
+<h6 class="section-heading" data-anchor="supp_terms_heading">{{ t('Terms & Conditions') }}</h6>
+<ol class="small mb-4" style="padding-left: 1.1rem;" data-anchor="supp_terms">
+  <li class="mb-1">{{ t('This contract entitles the Customer to the number of prepaid support hours stated above, drawn down as billable time is logged against linked support tickets.') }}</li>
+  <li class="mb-1">{{ t('Support hours are consumed in the order work is performed; remaining hours are reported live and do not carry an implied cash value.') }}</li>
+  <li class="mb-1">{{ t('Once the purchased hours are exhausted, further billable work is invoiced separately at the applicable rate unless additional hours are purchased.') }}</li>
+  <li class="mb-1">{{ t('The Provider will make reasonable efforts to respond to and resolve support requests in accordance with its standard service policies.') }}</li>
+  <li class="mb-1">{{ t('This document reflects the current state of the support contract and supersedes any prior statement relating to the same engagement.') }}</li>
+</ol>
+
+<!-- Signatures -->
+<div class="mt-5 pt-3" data-anchor="supp_signatures">
+  <p class="small mb-4">{{ t('Agreed by both parties:') }}</p>
+  <div data-anchor="helpdesk_sale_div_8" class="d-flex gap-5">
+    <div data-anchor="helpdesk_sale_div_9" style="flex: 1;">
+      <div data-anchor="helpdesk_sale_div_10" class="border-top pt-1">
+        <p class="small fw-semibold mb-0">{{ t('For the Provider') }}</p>
+        <p class="small text-muted mb-0">{{ company.name if company else '' }}</p>
+        <p class="small text-muted mt-4 mb-0">{{ t('Name & Signature') }} &nbsp;&middot;&nbsp; {{ t('Date') }}</p>
+      </div>
+    </div>
+    <div data-anchor="helpdesk_sale_div_11" style="flex: 1;">
+      <div data-anchor="helpdesk_sale_div_12" class="border-top pt-1">
+        <p class="small fw-semibold mb-0">{{ t('For the Customer') }}</p>
+        <p class="small text-muted mb-0">{% if contact %}{{ contact.display_name }}{% endif %}</p>
+        <p class="small text-muted mt-4 mb-0">{{ t('Name & Signature') }} &nbsp;&middot;&nbsp; {{ t('Date') }}</p>
+      </div>
+    </div>
+  </div>
+</div>

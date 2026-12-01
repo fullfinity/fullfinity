@@ -1,0 +1,670 @@
+# HR Payroll demo — two monthly payroll batches (May 2026 locked, June 2026 computed)
+# plus a couple of off-batch draft payslips, for the demo employees' running contracts.
+# Payslips carry pre-computed gross/deductions/net and their PayslipLines directly, so
+# the list/form views populate without re-running the formula engine on a demo load.
+#
+# Per-employee figures follow the Standard Employee structure (defined in hr_contract demo):
+#   basic = 70% of wage (Base), housing = 20% (Allowance), transport = 10% (Allowance)
+#     → gross = wage
+#   pension = 5% of wage (Deduction)  → net = wage - pension
+#   employer_pension = 5% of wage (Employer Contribution)  → employer_cost
+# Currency: USD (matches the contracts).
+
+# ══════════════════════════════════════════════════════════════════════════
+# Batch 1 — May 2026 Payroll (Locked / done)
+# ══════════════════════════════════════════════════════════════════════════
+
+- data_type: PayslipRun
+  identifier: demo_hr_payrun_may
+  name: May 2026 Payroll
+  date_from: "2026-05-01"
+  date_to: "2026-05-31"
+  state: Locked
+  apply_once: true
+
+# ── Priya Sharma (Eng Mgr) — wage 12500 ──
+- data_type: Payslip
+  identifier: demo_hr_payslip_may_sharma
+  employee: demo_employee_priya_sharma
+  contract: demo_hr_contract_sharma
+  run: demo_hr_payrun_may
+  date_from: "2026-05-01"
+  date_to: "2026-05-31"
+  state: Locked
+  settlement_type: Regular
+  gross: 12500.0
+  total_deductions: 625.0
+  net: 11875.0
+  employer_cost: 625.0
+  working_days: 21.0
+  paid_days: 21.0
+  amount_paid: 11875.0
+  payment_date: "2026-05-31"
+  payment_reference: BANK-2026-05-PAYROLL
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_may_sharma_basic
+  payslip: demo_hr_payslip_may_sharma
+  code: basic
+  name: Basic Salary
+  component_type: Base
+  amount: 8750.0
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_may_sharma_housing
+  payslip: demo_hr_payslip_may_sharma
+  code: housing
+  name: Housing Allowance
+  component_type: Allowance
+  amount: 2500.0
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_may_sharma_transport
+  payslip: demo_hr_payslip_may_sharma
+  code: transport
+  name: Transport Allowance
+  component_type: Allowance
+  amount: 1250.0
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_may_sharma_pension
+  payslip: demo_hr_payslip_may_sharma
+  code: pension
+  name: Pension Contribution
+  component_type: Deduction
+  amount: 625.0
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_may_sharma_emp_pension
+  payslip: demo_hr_payslip_may_sharma
+  code: employer_pension
+  name: Employer Pension
+  component_type: Employer Contribution
+  amount: 625.0
+  apply_once: true
+
+# ── Marcus Chen (Sales Mgr) — wage 11500 ──
+- data_type: Payslip
+  identifier: demo_hr_payslip_may_chen
+  employee: demo_employee_marcus_chen
+  contract: demo_hr_contract_chen
+  run: demo_hr_payrun_may
+  date_from: "2026-05-01"
+  date_to: "2026-05-31"
+  state: Locked
+  settlement_type: Regular
+  gross: 11500.0
+  total_deductions: 575.0
+  net: 10925.0
+  employer_cost: 575.0
+  working_days: 21.0
+  paid_days: 21.0
+  amount_paid: 10925.0
+  payment_date: "2026-05-31"
+  payment_reference: BANK-2026-05-PAYROLL
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_may_chen_basic
+  payslip: demo_hr_payslip_may_chen
+  code: basic
+  name: Basic Salary
+  component_type: Base
+  amount: 8050.0
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_may_chen_housing
+  payslip: demo_hr_payslip_may_chen
+  code: housing
+  name: Housing Allowance
+  component_type: Allowance
+  amount: 2300.0
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_may_chen_transport
+  payslip: demo_hr_payslip_may_chen
+  code: transport
+  name: Transport Allowance
+  component_type: Allowance
+  amount: 1150.0
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_may_chen_pension
+  payslip: demo_hr_payslip_may_chen
+  code: pension
+  name: Pension Contribution
+  component_type: Deduction
+  amount: 575.0
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_may_chen_emp_pension
+  payslip: demo_hr_payslip_may_chen
+  code: employer_pension
+  name: Employer Pension
+  component_type: Employer Contribution
+  amount: 575.0
+  apply_once: true
+
+# ── Liam Nguyen (Sr Dev) — wage 8500 ──
+- data_type: Payslip
+  identifier: demo_hr_payslip_may_nguyen
+  employee: demo_employee_liam_nguyen
+  contract: demo_hr_contract_nguyen
+  run: demo_hr_payrun_may
+  date_from: "2026-05-01"
+  date_to: "2026-05-31"
+  state: Locked
+  settlement_type: Regular
+  gross: 8500.0
+  total_deductions: 425.0
+  net: 8075.0
+  employer_cost: 425.0
+  working_days: 21.0
+  paid_days: 21.0
+  amount_paid: 8075.0
+  payment_date: "2026-05-31"
+  payment_reference: BANK-2026-05-PAYROLL
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_may_nguyen_basic
+  payslip: demo_hr_payslip_may_nguyen
+  code: basic
+  name: Basic Salary
+  component_type: Base
+  amount: 5950.0
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_may_nguyen_housing
+  payslip: demo_hr_payslip_may_nguyen
+  code: housing
+  name: Housing Allowance
+  component_type: Allowance
+  amount: 1700.0
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_may_nguyen_transport
+  payslip: demo_hr_payslip_may_nguyen
+  code: transport
+  name: Transport Allowance
+  component_type: Allowance
+  amount: 850.0
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_may_nguyen_pension
+  payslip: demo_hr_payslip_may_nguyen
+  code: pension
+  name: Pension Contribution
+  component_type: Deduction
+  amount: 425.0
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_may_nguyen_emp_pension
+  payslip: demo_hr_payslip_may_nguyen
+  code: employer_pension
+  name: Employer Pension
+  component_type: Employer Contribution
+  amount: 425.0
+  apply_once: true
+
+# ── James Wright (Account Exec) — wage 6500 ──
+- data_type: Payslip
+  identifier: demo_hr_payslip_may_wright
+  employee: demo_employee_james_wright
+  contract: demo_hr_contract_wright
+  run: demo_hr_payrun_may
+  date_from: "2026-05-01"
+  date_to: "2026-05-31"
+  state: Locked
+  settlement_type: Regular
+  gross: 6500.0
+  total_deductions: 325.0
+  net: 6175.0
+  employer_cost: 325.0
+  working_days: 21.0
+  paid_days: 21.0
+  amount_paid: 6175.0
+  payment_date: "2026-05-31"
+  payment_reference: BANK-2026-05-PAYROLL
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_may_wright_basic
+  payslip: demo_hr_payslip_may_wright
+  code: basic
+  name: Basic Salary
+  component_type: Base
+  amount: 4550.0
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_may_wright_housing
+  payslip: demo_hr_payslip_may_wright
+  code: housing
+  name: Housing Allowance
+  component_type: Allowance
+  amount: 1300.0
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_may_wright_transport
+  payslip: demo_hr_payslip_may_wright
+  code: transport
+  name: Transport Allowance
+  component_type: Allowance
+  amount: 650.0
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_may_wright_pension
+  payslip: demo_hr_payslip_may_wright
+  code: pension
+  name: Pension Contribution
+  component_type: Deduction
+  amount: 325.0
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_may_wright_emp_pension
+  payslip: demo_hr_payslip_may_wright
+  code: employer_pension
+  name: Employer Pension
+  component_type: Employer Contribution
+  amount: 325.0
+  apply_once: true
+
+# ── Mia Johansson (Support Agent) — wage 4800 ──
+# Deliberately NOT paid: the May transfer went out without her (a late bank detail
+# change), which is what makes the run partly paid. The Outstanding Pay card, the
+# Awaiting Payment list and the batch's outstanding rollup all read off this one slip,
+# so settling it here would make every one of those surfaces render empty on a fresh
+# demo install.
+- data_type: Payslip
+  identifier: demo_hr_payslip_may_johansson
+  employee: demo_employee_mia_johansson
+  contract: demo_hr_contract_johansson
+  run: demo_hr_payrun_may
+  date_from: "2026-05-01"
+  date_to: "2026-05-31"
+  state: Locked
+  settlement_type: Regular
+  gross: 4800.0
+  total_deductions: 240.0
+  net: 4560.0
+  employer_cost: 240.0
+  working_days: 21.0
+  paid_days: 21.0
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_may_johansson_basic
+  payslip: demo_hr_payslip_may_johansson
+  code: basic
+  name: Basic Salary
+  component_type: Base
+  amount: 3360.0
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_may_johansson_housing
+  payslip: demo_hr_payslip_may_johansson
+  code: housing
+  name: Housing Allowance
+  component_type: Allowance
+  amount: 960.0
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_may_johansson_transport
+  payslip: demo_hr_payslip_may_johansson
+  code: transport
+  name: Transport Allowance
+  component_type: Allowance
+  amount: 480.0
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_may_johansson_pension
+  payslip: demo_hr_payslip_may_johansson
+  code: pension
+  name: Pension Contribution
+  component_type: Deduction
+  amount: 240.0
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_may_johansson_emp_pension
+  payslip: demo_hr_payslip_may_johansson
+  code: employer_pension
+  name: Employer Pension
+  component_type: Employer Contribution
+  amount: 240.0
+  apply_once: true
+
+# ══════════════════════════════════════════════════════════════════════════
+# Batch 2 — June 2026 Payroll (Computed, awaiting lock)
+# ══════════════════════════════════════════════════════════════════════════
+
+- data_type: PayslipRun
+  identifier: demo_hr_payrun_june
+  name: June 2026 Payroll
+  date_from: "2026-06-01"
+  date_to: "2026-06-30"
+  state: Computed
+  apply_once: true
+
+# ── Priya Sharma — wage 12500 ──
+- data_type: Payslip
+  identifier: demo_hr_payslip_june_sharma
+  employee: demo_employee_priya_sharma
+  contract: demo_hr_contract_sharma
+  run: demo_hr_payrun_june
+  date_from: "2026-06-01"
+  date_to: "2026-06-30"
+  state: Computed
+  settlement_type: Regular
+  gross: 12500.0
+  total_deductions: 625.0
+  net: 11875.0
+  employer_cost: 625.0
+  working_days: 22.0
+  paid_days: 22.0
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_june_sharma_basic
+  payslip: demo_hr_payslip_june_sharma
+  code: basic
+  name: Basic Salary
+  component_type: Base
+  amount: 8750.0
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_june_sharma_housing
+  payslip: demo_hr_payslip_june_sharma
+  code: housing
+  name: Housing Allowance
+  component_type: Allowance
+  amount: 2500.0
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_june_sharma_transport
+  payslip: demo_hr_payslip_june_sharma
+  code: transport
+  name: Transport Allowance
+  component_type: Allowance
+  amount: 1250.0
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_june_sharma_pension
+  payslip: demo_hr_payslip_june_sharma
+  code: pension
+  name: Pension Contribution
+  component_type: Deduction
+  amount: 625.0
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_june_sharma_emp_pension
+  payslip: demo_hr_payslip_june_sharma
+  code: employer_pension
+  name: Employer Pension
+  component_type: Employer Contribution
+  amount: 625.0
+  apply_once: true
+
+# ── Daniel Okafor (Support Lead) — wage 8200 ──
+- data_type: Payslip
+  identifier: demo_hr_payslip_june_okafor
+  employee: demo_employee_daniel_okafor
+  contract: demo_hr_contract_okafor
+  run: demo_hr_payrun_june
+  date_from: "2026-06-01"
+  date_to: "2026-06-30"
+  state: Computed
+  settlement_type: Regular
+  gross: 8200.0
+  total_deductions: 410.0
+  net: 7790.0
+  employer_cost: 410.0
+  working_days: 22.0
+  paid_days: 22.0
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_june_okafor_basic
+  payslip: demo_hr_payslip_june_okafor
+  code: basic
+  name: Basic Salary
+  component_type: Base
+  amount: 5740.0
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_june_okafor_housing
+  payslip: demo_hr_payslip_june_okafor
+  code: housing
+  name: Housing Allowance
+  component_type: Allowance
+  amount: 1640.0
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_june_okafor_transport
+  payslip: demo_hr_payslip_june_okafor
+  code: transport
+  name: Transport Allowance
+  component_type: Allowance
+  amount: 820.0
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_june_okafor_pension
+  payslip: demo_hr_payslip_june_okafor
+  code: pension
+  name: Pension Contribution
+  component_type: Deduction
+  amount: 410.0
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_june_okafor_emp_pension
+  payslip: demo_hr_payslip_june_okafor
+  code: employer_pension
+  name: Employer Pension
+  component_type: Employer Contribution
+  amount: 410.0
+  apply_once: true
+
+# ── Emma Rossi (Sr Dev) — wage 8300 ──
+- data_type: Payslip
+  identifier: demo_hr_payslip_june_rossi
+  employee: demo_employee_emma_rossi
+  contract: demo_hr_contract_rossi
+  run: demo_hr_payrun_june
+  date_from: "2026-06-01"
+  date_to: "2026-06-30"
+  state: Computed
+  settlement_type: Regular
+  gross: 8300.0
+  total_deductions: 415.0
+  net: 7885.0
+  employer_cost: 415.0
+  working_days: 22.0
+  paid_days: 22.0
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_june_rossi_basic
+  payslip: demo_hr_payslip_june_rossi
+  code: basic
+  name: Basic Salary
+  component_type: Base
+  amount: 5810.0
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_june_rossi_housing
+  payslip: demo_hr_payslip_june_rossi
+  code: housing
+  name: Housing Allowance
+  component_type: Allowance
+  amount: 1660.0
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_june_rossi_transport
+  payslip: demo_hr_payslip_june_rossi
+  code: transport
+  name: Transport Allowance
+  component_type: Allowance
+  amount: 830.0
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_june_rossi_pension
+  payslip: demo_hr_payslip_june_rossi
+  code: pension
+  name: Pension Contribution
+  component_type: Deduction
+  amount: 415.0
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_june_rossi_emp_pension
+  payslip: demo_hr_payslip_june_rossi
+  code: employer_pension
+  name: Employer Pension
+  component_type: Employer Contribution
+  amount: 415.0
+  apply_once: true
+
+# ── Aisha Khan (Account Exec) — wage 6000 ──
+- data_type: Payslip
+  identifier: demo_hr_payslip_june_khan
+  employee: demo_employee_aisha_khan
+  contract: demo_hr_contract_khan
+  run: demo_hr_payrun_june
+  date_from: "2026-06-01"
+  date_to: "2026-06-30"
+  state: Computed
+  settlement_type: Regular
+  gross: 6000.0
+  total_deductions: 300.0
+  net: 5700.0
+  employer_cost: 300.0
+  working_days: 22.0
+  paid_days: 22.0
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_june_khan_basic
+  payslip: demo_hr_payslip_june_khan
+  code: basic
+  name: Basic Salary
+  component_type: Base
+  amount: 4200.0
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_june_khan_housing
+  payslip: demo_hr_payslip_june_khan
+  code: housing
+  name: Housing Allowance
+  component_type: Allowance
+  amount: 1200.0
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_june_khan_transport
+  payslip: demo_hr_payslip_june_khan
+  code: transport
+  name: Transport Allowance
+  component_type: Allowance
+  amount: 600.0
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_june_khan_pension
+  payslip: demo_hr_payslip_june_khan
+  code: pension
+  name: Pension Contribution
+  component_type: Deduction
+  amount: 300.0
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_june_khan_emp_pension
+  payslip: demo_hr_payslip_june_khan
+  code: employer_pension
+  name: Employer Pension
+  component_type: Employer Contribution
+  amount: 300.0
+  apply_once: true
+
+# ── Carlos Mendes (Support Agent) — wage 4500 ──
+- data_type: Payslip
+  identifier: demo_hr_payslip_june_mendes
+  employee: demo_employee_carlos_mendes
+  contract: demo_hr_contract_mendes
+  run: demo_hr_payrun_june
+  date_from: "2026-06-01"
+  date_to: "2026-06-30"
+  state: Computed
+  settlement_type: Regular
+  gross: 4500.0
+  total_deductions: 225.0
+  net: 4275.0
+  employer_cost: 225.0
+  working_days: 22.0
+  paid_days: 22.0
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_june_mendes_basic
+  payslip: demo_hr_payslip_june_mendes
+  code: basic
+  name: Basic Salary
+  component_type: Base
+  amount: 3150.0
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_june_mendes_housing
+  payslip: demo_hr_payslip_june_mendes
+  code: housing
+  name: Housing Allowance
+  component_type: Allowance
+  amount: 900.0
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_june_mendes_transport
+  payslip: demo_hr_payslip_june_mendes
+  code: transport
+  name: Transport Allowance
+  component_type: Allowance
+  amount: 450.0
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_june_mendes_pension
+  payslip: demo_hr_payslip_june_mendes
+  code: pension
+  name: Pension Contribution
+  component_type: Deduction
+  amount: 225.0
+  apply_once: true
+- data_type: PayslipLine
+  identifier: demo_hr_payline_june_mendes_emp_pension
+  payslip: demo_hr_payslip_june_mendes
+  code: employer_pension
+  name: Employer Pension
+  component_type: Employer Contribution
+  amount: 225.0
+  apply_once: true
+
+# ══════════════════════════════════════════════════════════════════════════
+# Off-batch draft payslips (entered, not yet computed)
+# ══════════════════════════════════════════════════════════════════════════
+
+# ── Noah Garcia (Software Eng) — June, still Draft ──
+- data_type: Payslip
+  identifier: demo_hr_payslip_june_garcia_draft
+  employee: demo_employee_noah_garcia
+  contract: demo_hr_contract_garcia
+  date_from: "2026-06-01"
+  date_to: "2026-06-30"
+  state: Draft
+  settlement_type: Regular
+  apply_once: true
+
+# ── Olivia Bennett (CEO) — June, still Draft ──
+- data_type: Payslip
+  identifier: demo_hr_payslip_june_bennett_draft
+  employee: demo_employee_olivia_bennett
+  contract: demo_hr_contract_bennett
+  date_from: "2026-06-01"
+  date_to: "2026-06-30"
+  state: Draft
+  settlement_type: Regular
+  apply_once: true
+
+# ══════════════════════════════════════════════════════════════════════════
+# Batch 3 — July 2026 Payroll (Draft: opened, payslips not generated yet)
+# ══════════════════════════════════════════════════════════════════════════
+# Generate is the first thing the payroll officer presses on it.
+- data_type: PayslipRun
+  identifier: demo_hr_payrun_july
+  name: July 2026 Payroll
+  date_from: "2026-07-01"
+  date_to: "2026-07-31"
+  state: Draft
+  apply_once: true

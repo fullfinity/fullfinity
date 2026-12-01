@@ -1,0 +1,57 @@
+# Blog display settings, contributed to the page builder's Website tab.
+#
+# Declared on the WEBSITE form view because that is where the settings live: fields on the
+# Website record, per site, saved with the builder's own Save exactly like the header and
+# footer settings beside them.
+#
+# The panel carries a `schema` in the SAME dialect the builder already renders everywhere
+# else — the section-schema DSL used by the header, footer, section and email editors, drawn
+# by SectionSchemaRenderer. An app therefore gets the builder's full vocabulary (text,
+# select, image, colour, icon, number, repeater, …) and the builder gains no second renderer.
+#
+# `pageBuilderPanel`, not `builderPanel`: `builder` already names the enterprise Builder app
+# (models, views, reports), and this is the website's page builder.
+- data_type: UiView
+  name: website_form_view_blog
+  identifier: website_form_view_blog
+  inherited_view: website_form_view
+  type: Form
+  model: Website
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: action_open_builder
+      position: after
+      value:
+        type: pageBuilderPanel
+        anchor: website_blog
+        properties:
+          tab: website
+          title: Blog
+          icon: Newspaper
+          schema:
+          - type: switch
+            id: blog_show_sidebar
+            label: Blog Sidebar
+            info: The column beside a post carrying categories and recent posts
+          - type: switch
+            id: blog_show_categories
+            label: Categories
+            info: List the blog's categories in the sidebar
+          - type: switch
+            id: blog_show_recent_posts
+            label: Recent Posts
+            info: List the most recent posts in the sidebar
+          - type: switch
+            id: blog_show_tags
+            label: Tags
+            info: The tag row under a post's body
+          - type: switch
+            id: blog_show_share
+            label: Share Links
+            info: Twitter, LinkedIn and Facebook links under a post
+          - type: switch
+            id: blog_show_comments
+            label: Comments
+            info: Show the comment thread and form beneath a post

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """End-to-end POS vertical slice: open session -> cash sale -> stock decrement ->
 close session -> balanced GL entry. Covers tax exclusive/inclusive, idempotent
 finalize, and cash rounding.
@@ -6,12 +7,15 @@ Run with:
     ./fullfinity-server -c config.yaml -db <db> test --module pos
 """
 
+import asyncio
+import json
 import uuid
 
-from datetime import date
+from datetime import date, datetime, timedelta
 
 from fullfinity.engine.testing import TestCase
 from fullfinity.engine.base import get_model, UserError
+from fullfinity.engine.utils import utc_now
 
 
 class PosTestBase(TestCase):
@@ -73,8 +77,8 @@ class PosTestBase(TestCase):
         cls.cash_diff_account = await cls.Account.create(name=f"POS CashDiff {u}", code=f"6900-{u}", type="Expense")
 
         # Sequences + journals
-        cls.sale_seq = await cls.Sequence.create(identifier=f"pos_sale_{u}", prefix="POS/", size=5, next_number=1)
-        cls.cash_seq = await cls.Sequence.create(identifier=f"pos_cash_{u}", prefix="POSC/", size=5, next_number=1)
+        cls.sale_seq = await cls.Sequence.create(identifier=f"pos_sale_{u}", prefix="POS-", size=5, next_number=1)
+        cls.cash_seq = await cls.Sequence.create(identifier=f"pos_cash_{u}", prefix="POSC-", size=5, next_number=1)
         cls.sale_journal = await cls.Journal.create(
             name=f"POS Sales {u}",
             type="Sale",
@@ -103,7 +107,7 @@ class PosTestBase(TestCase):
 
         # Gift-card tender (posts to a gift-card liability account)
         cls.gc_account = await cls.Account.create(name=f"POS GiftCard {u}", code=f"2300-{u}", type="Current Liability")
-        cls.gc_seq = await cls.Sequence.create(identifier=f"pos_gc_{u}", prefix="POSG/", size=5, next_number=1)
+        cls.gc_seq = await cls.Sequence.create(identifier=f"pos_gc_{u}", prefix="POSG-", size=5, next_number=1)
         cls.gc_journal = await cls.Journal.create(
             name=f"POS GiftCard {u}",
             type="Cash",
@@ -124,7 +128,7 @@ class PosTestBase(TestCase):
         cls.ar_account = await cls.Account.create(
             name=f"POS AR {u}", code=f"1200-{u}", type="Receivable", reconcile=True
         )
-        cls.ar_seq = await cls.Sequence.create(identifier=f"pos_ar_{u}", prefix="POSA/", size=5, next_number=1)
+        cls.ar_seq = await cls.Sequence.create(identifier=f"pos_ar_{u}", prefix="POSA-", size=5, next_number=1)
         cls.ar_journal = await cls.Journal.create(
             name=f"POS AR {u}",
             type="Cash",
@@ -133,17 +137,10 @@ class PosTestBase(TestCase):
             currency=cls.currency.id,
             numbering_sequence=cls.ar_seq.id,
         )
-        cls.account_tender = await cls.PosTenderType.create(
-            name=f"On Account {u}",
-            kind="Customer Account",
-            journal=cls.ar_journal.id,
-            is_cash=False,
-            company=cls.company.id,
-        )
 
         # Invoice journal (Sale type, receivable default account) for invoice-from-POS
-        cls.inv_seq = await cls.Sequence.create(identifier=f"pos_inv_{u}", prefix="POSI/", size=5, next_number=1)
-        cls.inv_rev_seq = await cls.Sequence.create(identifier=f"pos_invr_{u}", prefix="POSIR/", size=5, next_number=1)
+        cls.inv_seq = await cls.Sequence.create(identifier=f"pos_inv_{u}", prefix="POSI-", size=5, next_number=1)
+        cls.inv_rev_seq = await cls.Sequence.create(identifier=f"pos_invr_{u}", prefix="POSIR-", size=5, next_number=1)
         cls.invoice_journal = await cls.Journal.create(
             name=f"POS Invoice {u}",
             type="Sale",
@@ -154,15 +151,11 @@ class PosTestBase(TestCase):
             reversal_numbering_sequence=cls.inv_rev_seq.id,
         )
 
-        # Loyalty program + points-redemption tender (posts to a discount expense account)
-        cls.loyalty_program = await get_model("LoyaltyProgram").create(
-            name=f"Rewards {u}",
-            points_per_unit=1.0,
-            currency_per_point=0.05,
-            company=cls.company.id,
-        )
+        # Points-redemption tender (posts to a discount expense account). The
+        # loyalty *program* itself is a promotions feature — created in the
+        # pos_promotions test base, not here.
         cls.loyalty_exp_account = await cls.Account.create(name=f"POS Loyalty {u}", code=f"6800-{u}", type="Expense")
-        cls.loyalty_seq = await cls.Sequence.create(identifier=f"pos_loy_{u}", prefix="POSL/", size=5, next_number=1)
+        cls.loyalty_seq = await cls.Sequence.create(identifier=f"pos_loy_{u}", prefix="POSL-", size=5, next_number=1)
         cls.loyalty_journal = await cls.Journal.create(
             name=f"POS Loyalty {u}",
             type="Cash",
@@ -203,11 +196,11 @@ class PosTestBase(TestCase):
         u = uuid.uuid4().hex[:6]
         product = await self.Product.create(
             name=name or f"POS Item {u}",
-            product_type="Storable",
+            track_inventory=True,
             sale_price=price,
         )
         if tax:
-            await product.update(sale_taxes=[["L", tax.id]])
+            await product.update(sale_taxes=[["link", tax.id]])
         variant = await self.ProductVariant.filter(product=product.id).first()
         return product, variant
 
@@ -219,8 +212,8 @@ class PosTestBase(TestCase):
         inc = await self.Account.create(name=f"Sales {u}", code=f"4000-{u}", type="Income")
         cash = await self.Account.create(name=f"Cash {u}", code=f"1000-{u}", type="Bank and Cash")
         diff = await self.Account.create(name=f"Diff {u}", code=f"6900-{u}", type="Expense")
-        sseq = await self.Sequence.create(identifier=f"sj_{u}", prefix=f"SJ{u}/", size=5, next_number=1)
-        cseq = await self.Sequence.create(identifier=f"cj_{u}", prefix=f"CJ{u}/", size=5, next_number=1)
+        sseq = await self.Sequence.create(identifier=f"sj_{u}", prefix=f"SJ{u}-", size=5, next_number=1)
+        cseq = await self.Sequence.create(identifier=f"cj_{u}", prefix=f"CJ{u}-", size=5, next_number=1)
         sj = await self.Journal.create(
             name=f"SJ {u}",
             type="Sale",
@@ -251,21 +244,9 @@ class PosTestBase(TestCase):
             sale_journal=sj.id,
             sales_account=inc.id,
             cash_difference_account=diff.id,
-            tender_types=[["L", tender.id]],
+            tender_types=[["link", tender.id]],
         )
         return reg, tender
-
-    async def _make_gift_card(self, balance):
-        Coupon = get_model("Coupon")
-        u = uuid.uuid4().hex[:6]
-        return await Coupon.create(
-            code=f"GC{u}",
-            coupon_type="Gift Card",
-            initial_balance=balance,
-            state="Active",
-            currency=self.currency.id,
-            company=self.company.id,
-        )
 
     async def _add_stock(self, variant, qty, unit_cost=10.0):
         await self.TransferMove.record(
@@ -277,7 +258,7 @@ class PosTestBase(TestCase):
             origin="POS test seed",
         )
 
-    async def _make_register(self, cash_rounding=None, loyalty_program=None):
+    async def _make_register(self, cash_rounding=None, **extra):
         u = uuid.uuid4().hex[:6]
         return await self.PosRegister.create(
             name=f"Register {u}",
@@ -293,13 +274,12 @@ class PosTestBase(TestCase):
             default_customer=self.walkin.id,
             cash_rounding=cash_rounding.id if cash_rounding else None,
             invoice_journal=self.invoice_journal.id,
-            loyalty_program=loyalty_program.id if loyalty_program else None,
             tender_types=[
-                ["L", self.cash_tender.id],
-                ["L", self.gc_tender.id],
-                ["L", self.account_tender.id],
-                ["L", self.loyalty_tender.id],
+                ["link", self.cash_tender.id],
+                ["link", self.gc_tender.id],
+                ["link", self.loyalty_tender.id],
             ],
+            **extra,
         )
 
 
@@ -341,6 +321,39 @@ class TestPosCashSale(PosTestBase):
         credit = sum(float(l.credit or 0) for l in session.entry.lines)
         self.assertAlmostEqual(debit, credit, places=2)
         self.assertAlmostEqual(debit, 110.0, places=2)
+
+    async def test_cash_change_balances(self):
+        """Over-tender cash (200 for a 110 sale -> 90 change): the close must book cash
+        *kept* (110), not cash *tendered* (200) — a balanced entry, and the drawer
+        reconciles against the net +110. Regression for the change-not-netted GL imbalance."""
+        tax = await self._make_tax(10.0, "Exclusive")
+        product, variant = await self._make_product(50.0, tax)
+        await self._add_stock(variant, 100)
+        register = await self._make_register()
+
+        session = await self.RegisterSession.create(register=register.id, company=self.company.id)
+        await session.action_open(opening_float=100.0)
+
+        sale = await self.PosSale.start(register, session)
+        await sale.add_line(variant, qty=2, unit_price=50.0)  # 100 + 10 tax = 110
+        await sale.add_tender(self.cash_tender, 200.0)         # over-tender
+        await sale.fetch_related("tenders")
+        self.assertAlmostEqual(float(sale.paid), 200.0, places=2)
+        self.assertAlmostEqual(float(sale.change_due), 90.0, places=2)
+        await sale.action_finalize()
+        self.assertEqual(sale.state, "Done")
+
+        # Cashier keeps 110, hands back 90 change -> drawer net +110 -> opening 100 = 210.
+        await session.action_close(counted_cash=210.0)
+        self.assertEqual(session.state, "Closed")
+        self.assertAlmostEqual(float(session.cash_difference), 0.0, places=2)
+
+        await session.fetch_related("entry", "entry__lines")
+        self.assertEqual(session.entry.state, "Posted")
+        debit = sum(float(l.debit or 0) for l in session.entry.lines)
+        credit = sum(float(l.credit or 0) for l in session.entry.lines)
+        self.assertAlmostEqual(debit, credit, places=2)   # balanced (was off by 90 before)
+        self.assertAlmostEqual(debit, 110.0, places=2)    # cash kept, not the 200 tendered
 
     async def test_tax_inclusive_backs_out(self):
         """A tax-included price of 110 with a 10% inclusive tax nets 100 + 10 tax."""
@@ -417,78 +430,6 @@ class TestPosRefund(PosTestBase):
         self.assertAlmostEqual(credit, 110.0, places=2)  # cash out = 110
 
 
-class TestPosGiftCard(PosTestBase):
-    async def test_gift_card_tender_debits_balance_and_posts(self):
-        product, variant = await self._make_product(40.0)  # no tax, isolate the tender
-        await self._add_stock(variant, 10)
-        gc = await self._make_gift_card(50.0)
-        register = await self._make_register()
-        session = await self.RegisterSession.create(register=register.id, company=self.company.id)
-        await session.action_open(opening_float=0.0)
-        sale = await self.PosSale.start(register, session)
-        await sale.add_line(variant, qty=1, unit_price=40.0)
-        await sale.add_tender(self.gc_tender, 40.0, coupon=gc)
-        await sale.action_finalize()
-
-        await gc.fetch_related("transactions")
-        balance = (gc.initial_balance or 0) + sum(tx.amount or 0 for tx in (gc.transactions or []))
-        self.assertAlmostEqual(float(balance), 10.0, places=2)  # 50 - 40
-
-        await session.action_close(counted_cash=0.0)
-        await session.fetch_related("entry", "entry__lines")
-        self.assertEqual(session.entry.state, "Posted")
-        debit = sum(float(l.debit or 0) for l in session.entry.lines)
-        credit = sum(float(l.credit or 0) for l in session.entry.lines)
-        self.assertAlmostEqual(debit, credit, places=2)
-        self.assertAlmostEqual(debit, 40.0, places=2)  # Dr gift-card liability = Cr sales
-
-
-class TestPosCustomerAccount(PosTestBase):
-    async def test_on_account_posts_to_receivable_with_contact(self):
-        product, variant = await self._make_product(60.0)  # no tax
-        await self._add_stock(variant, 10)
-        cust = await self.Contact.create(name=f"Acct Cust {uuid.uuid4().hex[:6]}", is_customer=True)
-        register = await self._make_register()
-        session = await self.RegisterSession.create(register=register.id, company=self.company.id)
-        await session.action_open(opening_float=0.0)
-        sale = await self.PosSale.start(register, session, customer=cust)
-        await sale.add_line(variant, qty=1, unit_price=60.0)
-        await sale.add_tender(self.account_tender, 60.0)
-        await sale.action_finalize()
-
-        await session.action_close(counted_cash=0.0)
-        await session.fetch_related("entry", "entry__lines", "entry__lines__contact", "entry__lines__account")
-        self.assertEqual(session.entry.state, "Posted")
-        lines = session.entry.lines
-        debit = sum(float(l.debit or 0) for l in lines)
-        credit = sum(float(l.credit or 0) for l in lines)
-        self.assertAlmostEqual(debit, credit, places=2)
-        # the receivable debit line carries the customer contact
-        ar_line = next(l for l in lines if l.account and l.account.id == self.ar_account.id)
-        self.assertAlmostEqual(float(ar_line.debit), 60.0, places=2)
-        self.assertIsNotNone(ar_line.contact)
-        self.assertEqual(ar_line.contact.id, cust.id)
-
-    async def test_on_account_uses_commercial_parent_for_person(self):
-        """A Person customer's on-account debt posts to their parent company's AR."""
-        product, variant = await self._make_product(30.0)
-        await self._add_stock(variant, 10)
-        u = uuid.uuid4().hex[:6]
-        parent = await self.Contact.create(name=f"Acme {u}", is_customer=True, entity_type="Company")
-        person = await self.Contact.create(name=f"John {u}", is_customer=True, entity_type="Person", parent=parent.id)
-        register = await self._make_register()
-        session = await self.RegisterSession.create(register=register.id, company=self.company.id)
-        await session.action_open(opening_float=0.0)
-        sale = await self.PosSale.start(register, session, customer=person)
-        await sale.add_line(variant, qty=1, unit_price=30.0)
-        await sale.add_tender(self.account_tender, 30.0)
-        await sale.action_finalize()
-        await session.action_close(counted_cash=0.0)
-        await session.fetch_related("entry", "entry__lines", "entry__lines__contact", "entry__lines__account")
-        ar_line = next(l for l in session.entry.lines if l.account and l.account.id == self.ar_account.id)
-        self.assertEqual(ar_line.contact.id, parent.id)  # parent, not the person
-
-
 class TestPosDiscount(PosTestBase):
     async def test_order_discount_applies_to_lines_and_gl(self):
         tax = await self._make_tax(10.0, "Exclusive")
@@ -512,58 +453,86 @@ class TestPosDiscount(PosTestBase):
         self.assertAlmostEqual(debit, credit, places=2)
         self.assertAlmostEqual(debit, 99.0, places=2)  # Dr cash 99 = Cr sales 90 + tax 9
 
-    async def test_coupon_percentage_discount(self):
-        Coupon = get_model("Coupon")
-        u = uuid.uuid4().hex[:6]
-        product, variant = await self._make_product(100.0)  # no tax
-        await self._add_stock(variant, 10)
-        coupon = await Coupon.create(
-            code=f"SAVE10{u}",
-            coupon_type="Discount",
-            discount_type="Percentage",
-            discount_percentage=10.0,
-            state="Active",
-            active=True,
-        )
+    async def test_a_refund_gives_back_the_discounted_price(self):
+        """A refund copied the unit price and line discount but not the order discount,
+        so a sale rung at 10% off was refunded at full price."""
+        tax = await self._make_tax(10.0, "Exclusive")
+        product, variant = await self._make_product(50.0, tax)
+        await self._add_stock(variant, 100)
         register = await self._make_register()
         session = await self.RegisterSession.create(register=register.id, company=self.company.id)
         await session.action_open(opening_float=0.0)
         sale = await self.PosSale.start(register, session)
-        await sale.add_line(variant, qty=1, unit_price=100.0)
-        sale = await sale.apply_coupon(coupon.code)
-        self.assertAlmostEqual(float(sale.total), 90.0, places=2)
-        self.assertEqual(sale.coupon_id, coupon.id)
-
+        await sale.add_line(variant, qty=2, unit_price=50.0)
+        sale = await sale.apply_order_discount(10.0)
+        await sale.add_tender(self.cash_tender, 99.0)
+        await sale.action_finalize()
+        refund = await self.PosSale.refund_from(sale, session=session)
+        refund = await self.PosSale.filter(id=refund.id).first()
+        self.assertAlmostEqual(float(refund.total), -99.0, places=2)
 
 class TestPosInvoice(PosTestBase):
-    async def test_invoice_books_revenue_and_close_settles_receivable(self):
-        """An invoiced sale: the invoice books revenue/tax (Dr AR / Cr income+tax);
-        the session close only settles the payment (Dr cash / Cr AR) — no double-count."""
-        tax = await self._make_tax(10.0, "Exclusive")
-        product, variant = await self._make_product(50.0, tax)
-        await self._add_stock(variant, 100)
-        cust = await self.Contact.create(name=f"B2B {uuid.uuid4().hex[:6]}", is_customer=True, entity_type="Company")
+    async def _allow_on_account(self, value=True):
+        await get_model("CompanyConfig").set_value("pos_allow_on_account", value, company_id=self.company.id)
+
+    async def test_on_account_is_refused_when_the_company_has_switched_it_off(self):
+        """Regression: Allow On-Account Sales only hid the register's button — the server
+        invoiced a sale on account for any caller with the setting off."""
+        _, variant = await self._make_product(50.0)
+        await self._add_stock(variant, 10)
+        cust = await self.Contact.create(name=f"Credit {uuid.uuid4().hex[:6]}", is_customer=True)
         register = await self._make_register()
         session = await self.RegisterSession.create(register=register.id, company=self.company.id)
         await session.action_open(opening_float=0.0)
-        sale = await self.PosSale.start(register, session, customer=cust)
-        await sale.add_line(variant, qty=2, unit_price=50.0)  # 100 + 10 tax = 110
-        await sale.add_tender(self.cash_tender, 110.0)
-        await sale.action_finalize()
+        await self._allow_on_account(False)
+        su = uuid.uuid4().hex
+        with self.assertRaises(UserError):
+            await self.PosSale.invoice_on_account(
+                register_id=register.id, session_id=session.id,
+                lines=[{"variant_id": variant.id, "qty": 1, "unit_price": 50.0}],
+                customer_id=cust.id, sale_uuid=su,
+            )
+        self.assertFalse(await self.PosSale.filter(uuid=su).exists())   # nothing was built
 
-        invoice = await sale.action_invoice()
-        self.assertEqual(invoice.state, "Posted")
+    async def test_invoice_on_account_settles_by_invoice_no_tender(self):
+        """On-account settlement: build the sale, raise a posted customer invoice (open AR),
+        finalize with NO tender. The customer pays the invoice later; the session close doesn't
+        touch it (revenue booked by the invoice, no cash collected)."""
+        tax = await self._make_tax(10.0, "Exclusive")
+        product, variant = await self._make_product(50.0, tax)
+        await self._add_stock(variant, 100)
+        cust = await self.Contact.create(name=f"Credit {uuid.uuid4().hex[:6]}", is_customer=True, entity_type="Company")
+        register = await self._make_register()
+        session = await self.RegisterSession.create(register=register.id, company=self.company.id)
+        await session.action_open(opening_float=0.0)
 
-        await session.action_close(counted_cash=110.0)
+        await self._allow_on_account()
+        su = uuid.uuid4().hex
+        res = await self.PosSale.invoice_on_account(
+            register_id=register.id, session_id=session.id,
+            lines=[{"variant_id": variant.id, "qty": 2, "unit_price": 50.0}],
+            customer_id=cust.id, sale_uuid=su,
+        )
+        self.assertTrue(res.get("invoice_id"))
+
+        sale = await self.PosSale.filter(uuid=su).first()
+        self.assertEqual(sale.state, "Done")
+        self.assertAlmostEqual(float(sale.paid or 0), 0.0, places=2)  # no money collected
+        await sale.fetch_related("tenders", "invoice")
+        self.assertFalse(sale.tenders)                                # no tender leg
+        self.assertIsNotNone(sale.invoice)                            # settled by the invoice
+        self.assertEqual(sale.invoice.state, "Posted")
+        self.assertAlmostEqual(float(sale.invoice.total_amount or 0), 110.0, places=2)
+
+        # Stock still moved (goods left the shelf).
+        self.assertAlmostEqual(float(await self.StockLevel.get_quantity(variant, self.stock_loc)), 98.0, places=2)
+
+        # Close: the on-account sale contributes nothing (no cash; revenue via the invoice).
+        await session.action_close(counted_cash=0.0)
+        self.assertAlmostEqual(float(session.cash_difference or 0), 0.0, places=2)
         await session.fetch_related("entry", "entry__lines", "entry__lines__account")
-        lines = session.entry.lines
-        debit = sum(float(l.debit or 0) for l in lines)
-        credit = sum(float(l.credit or 0) for l in lines)
-        self.assertAlmostEqual(debit, credit, places=2)
-        self.assertAlmostEqual(debit, 110.0, places=2)
-        accts = [l.account.id for l in lines if l.account]
-        self.assertIn(self.ar_account.id, accts)  # receivable settled
-        self.assertNotIn(self.sales_account.id, accts)  # revenue not re-recognized here
+        accts = [l.account.id for l in (session.entry.lines if session.entry else []) if l.account]
+        self.assertNotIn(self.sales_account.id, accts)  # revenue not recognized at close
 
 
 class TestPosCashMoves(PosTestBase):
@@ -615,36 +584,6 @@ class TestPosMultiCompany(PosTestBase):
         self.assertEqual(session.entry.company.id, cob.id)  # GL posts to company B
 
 
-class TestPosSellGiftCard(PosTestBase):
-    async def test_sell_gift_card_creates_coupon_and_liability(self):
-        register = await self._make_register()
-        session = await self.RegisterSession.create(register=register.id, company=self.company.id)
-        await session.action_open(opening_float=0.0)
-        sale = await self.PosSale.start(register, session)
-        await sale.add_gift_card_sale(50.0)
-        await sale.fetch_related("lines")
-        self.assertAlmostEqual(float(sale.total), 50.0, places=2)  # tax-free
-        self.assertAlmostEqual(float(sale.tax_total), 0.0, places=2)
-        await sale.add_tender(self.cash_tender, 50.0)
-        await sale.action_finalize()
-
-        line = await get_model("PosSaleLine").filter(sale=sale.id, creates_gift_card=True).first()
-        await line.fetch_related("gift_card")
-        self.assertIsNotNone(line.gift_card)
-        self.assertAlmostEqual(float(line.gift_card.initial_balance), 50.0, places=2)
-
-        await session.action_close(counted_cash=50.0)
-        await session.fetch_related("entry", "entry__lines", "entry__lines__account")
-        lines = session.entry.lines
-        debit = sum(float(l.debit or 0) for l in lines)
-        credit = sum(float(l.credit or 0) for l in lines)
-        self.assertAlmostEqual(debit, credit, places=2)
-        self.assertAlmostEqual(debit, 50.0, places=2)
-        accts = [l.account.id for l in lines if l.account]
-        self.assertIn(self.gc_account.id, accts)  # liability credited
-        self.assertNotIn(self.sales_account.id, accts)  # no income recognized
-
-
 class TestPosUiFlow(PosTestBase):
     async def test_bootstrap_checkout_close(self):
         tax = await self._make_tax(10.0, "Exclusive")
@@ -671,6 +610,9 @@ class TestPosUiFlow(PosTestBase):
         self.assertEqual(receipt["state"], "Done")
         self.assertAlmostEqual(receipt["total"], 110.0, places=2)
         self.assertEqual(len(receipt["lines"]), 1)
+        # The fiscal/localization slot is always present so the register can render it
+        # unconditionally, and empty without a localization module (see test_receipt_blocks).
+        self.assertEqual(receipt["blocks"], [])
 
         # Idempotent: re-submitting the same uuid returns the same sale, no double stock
         before = await self.StockLevel.get_quantity(variant, self.stock_loc)
@@ -717,43 +659,6 @@ class TestPosUiFlow(PosTestBase):
         self.assertEqual(len(receipt["tenders"]), 2)
 
 
-class TestPosLoyalty(PosTestBase):
-    async def test_earn_and_redeem_points(self):
-        """Pay part of a sale with points (redeem) and earn on the net; the loyalty
-        tender posts to a discount-expense account and the close balances."""
-        program = self.loyalty_program  # 1 pt / unit, 0.05 per point
-        cust = await self.Contact.create(name=f"Loyal {uuid.uuid4().hex[:6]}", is_customer=True)
-        LoyaltyCard = get_model("LoyaltyCard")
-        card = await LoyaltyCard.for_contact(cust, program)
-        await card.earn(2000.0)  # preload
-
-        product, variant = await self._make_product(100.0)  # no tax
-        await self._add_stock(variant, 10)
-        register = await self._make_register(loyalty_program=program)
-        session = await self.RegisterSession.create(register=register.id, company=self.company.id)
-        await session.action_open(opening_float=0.0)
-        sale = await self.PosSale.start(register, session, customer=cust)
-        await sale.add_line(variant, qty=1, unit_price=100.0)
-        await sale.add_tender(self.cash_tender, 30.0)
-        await sale.add_tender(self.loyalty_tender, 70.0)  # 70 / 0.05 = 1400 points
-        await sale.action_finalize()
-
-        card = await LoyaltyCard.filter(id=card.id).first()
-        # 2000 - 1400 redeemed + 100 earned (net 100 * 1) = 700
-        self.assertAlmostEqual(float(card.points), 700.0, places=2)
-
-        await session.action_close(counted_cash=30.0)  # only cash counts to the drawer
-        self.assertAlmostEqual(float(session.cash_difference), 0.0, places=2)
-        await session.fetch_related("entry", "entry__lines", "entry__lines__account")
-        lines = session.entry.lines
-        debit = sum(float(l.debit or 0) for l in lines)
-        credit = sum(float(l.credit or 0) for l in lines)
-        self.assertAlmostEqual(debit, credit, places=2)
-        self.assertAlmostEqual(credit, 100.0, places=2)  # Cr sales 100 = Dr cash 30 + Dr loyalty 70
-        accts = [l.account.id for l in lines if l.account]
-        self.assertIn(self.loyalty_exp_account.id, accts)
-
-
 class TestPosReport(PosTestBase):
     async def test_session_report_totals(self):
         tax = await self._make_tax(10.0, "Exclusive")
@@ -782,59 +687,27 @@ class TestPosReport(PosTestBase):
         self.assertEqual(zrpt["state"], "Closed")
         self.assertAlmostEqual(zrpt["cash_difference"], 0.0, places=2)
 
-
-class TestPosTenderLookups(PosTestBase):
-    """The register BFF lookups + the UI's split-tender checkout path (the offline
-    queue posts tenders, incl. gift-card coupon_id, straight to PosSale.checkout)."""
-
-    async def test_lookup_gift_card(self):
-        gc = await self._make_gift_card(75.0)
-        info = await self.PosRegister.lookup_gift_card(gc.code)
-        self.assertEqual(info["id"], gc.id)
-        self.assertAlmostEqual(info["balance"], 75.0, places=2)
-
-    async def test_lookup_gift_card_unknown_raises(self):
-        with self.assertRaises(UserError):
-            await self.PosRegister.lookup_gift_card("NOPE-NO-SUCH-CARD")
-
-    async def test_checkout_cash_plus_giftcard_via_coupon_id(self):
-        product, variant = await self._make_product(100.0)  # no tax, isolate tenders
-        await self._add_stock(variant, 10)
-        gc = await self._make_gift_card(40.0)
+    async def test_x_report_expects_the_cash_kept_not_the_cash_handed_over(self):
+        """A 200 note for a 110 sale leaves 110 in the drawer. Regression: the X report —
+        whose expected figure the register's close dialog shows — expected 200, while the
+        close itself expected 110, so a cashier who counted right was shown 90 short."""
+        tax = await self._make_tax(10.0, "Exclusive")
+        product, variant = await self._make_product(50.0, tax)
+        await self._add_stock(variant, 100)
         register = await self._make_register()
-        sess = await self.RegisterSession.open_for(register.id, opening_float=0.0)
-        receipt = await self.PosSale.checkout(
-            register.id, sess["id"],
-            lines=[{"variant_id": variant.id, "qty": 1, "unit_price": 100.0}],
-            tenders=[
-                {"tender_type_id": self.gc_tender.id, "amount": 40.0, "coupon_id": gc.id},
-                {"tender_type_id": self.cash_tender.id, "amount": 60.0},
-            ],
-            sale_uuid="split-gc-1",
-        )
-        self.assertEqual(receipt["state"], "Done")
-        self.assertAlmostEqual(receipt["paid"], 100.0, places=2)
-        # The gift card was drawn down by 40.
-        gc = await get_model("Coupon").filter(id=gc.id).first()
-        await gc.fetch_related("transactions")
-        bal = (gc.initial_balance or 0) + sum(tx.amount or 0 for tx in (gc.transactions or []))
-        self.assertAlmostEqual(float(bal), 0.0, places=2)
+        session = await self.RegisterSession.create(register=register.id, company=self.company.id)
+        await session.action_open(opening_float=50.0)
+        sale = await self.PosSale.start(register, session)
+        await sale.add_line(variant, qty=2, unit_price=50.0)
+        await sale.add_tender(self.cash_tender, 200.0)
+        await sale.action_finalize()
 
-    async def test_lookup_loyalty(self):
-        program = self.loyalty_program  # 0.05 per point
-        cust = await self.Contact.create(name=f"Loyal {uuid.uuid4().hex[:6]}", is_customer=True)
-        LoyaltyCard = get_model("LoyaltyCard")
-        card = await LoyaltyCard.for_contact(cust, program)
-        await card.earn(1000.0)
-        register = await self._make_register(loyalty_program=program)
-        info = await self.PosRegister.lookup_loyalty(register.id, cust.id)
-        self.assertAlmostEqual(info["points"], 1000.0, places=2)
-        self.assertAlmostEqual(info["value"], 50.0, places=2)  # 1000 * 0.05
-
-    async def test_lookup_loyalty_no_program_is_empty(self):
-        register = await self._make_register()  # no loyalty program on this register
-        info = await self.PosRegister.lookup_loyalty(register.id, None)
-        self.assertAlmostEqual(info["value"], 0.0, places=2)
+        rpt = await session.report()
+        self.assertAlmostEqual(rpt["expected_cash"], 160.0, places=2)   # 50 float + 110 kept
+        self.assertAlmostEqual(rpt["tenders"][self.cash_tender.name], 110.0, places=2)
+        await session.action_close(counted_cash=rpt["expected_cash"])
+        self.assertAlmostEqual(float(session.expected_cash), rpt["expected_cash"], places=2)
+        self.assertAlmostEqual(float(session.cash_difference), 0.0, places=2)
 
 
 class TestPosCashRounding(PosTestBase):
@@ -860,3 +733,458 @@ class TestPosCashRounding(PosTestBase):
         debit = sum(float(l.debit or 0) for l in session.entry.lines)
         credit = sum(float(l.credit or 0) for l in session.entry.lines)
         self.assertAlmostEqual(debit, credit, places=2)
+
+
+class _FakeDisplaySocket:
+    """Stands in for a connected customer display's WebSocket — records the frames the
+    ws:fanout relay delivers to it."""
+
+    def __init__(self):
+        self.sent = []
+
+    async def send_text(self, text):
+        self.sent.append(text)
+
+
+class TestPosCustomerDisplay(PosTestBase):
+    """Pairing token (mint / reuse / rotate) + the networked relay that replaced the old
+    same-browser BroadcastChannel. The relay is exercised end-to-end in-process: push_display
+    publishes over the real Valkey ws:fanout and a locally-held socket receives it — the same
+    path a paired tablet / built-in terminal screen uses over /pos/display/ws."""
+
+    async def test_pair_display_mints_reuses_and_rotates_token(self):
+        reg = await self._make_register()
+        self.assertFalse(reg.display_token)  # nothing paired until asked
+
+        info = await self.PosRegister.pair_display(reg.id, "https://shop.example/")
+        self.assertTrue(info["token"])
+        self.assertIn("/pos/display?", info["url"])
+        self.assertIn(f"token={info['token']}", info["url"])
+        self.assertIn("db=", info["url"])
+        self.assertTrue(info["qr"].startswith("data:image/svg+xml"))
+
+        # Pair-once: re-pairing returns the SAME token (a device paired earlier keeps working).
+        again = await self.PosRegister.pair_display(reg.id, "https://shop.example/")
+        self.assertEqual(again["token"], info["token"])
+
+        # Rotate revokes: a fresh token, different from the old one.
+        rotated = await self.PosRegister.rotate_display_token(reg.id, "https://shop.example/")
+        self.assertTrue(rotated["token"])
+        self.assertNotEqual(rotated["token"], info["token"])
+
+    async def test_push_display_relays_over_ws_and_caches_state(self):
+        from fullfinity.engine.websocket import attach_socket, detach_socket, start_ws_listener, stop_ws_listener
+        from fullfinity.engine.valkey import get_async_valkey
+
+        reg = await self._make_register()
+
+        # Nothing paired yet -> a no-op that never raises (a display must never block a sale).
+        self.assertEqual(await self.PosRegister.push_display(reg.id, {"type": "idle"}), {"paired": False})
+
+        info = await self.PosRegister.pair_display(reg.id, "https://shop.example")
+        token = info["token"]
+        key = f"posdisp:{token}"
+        state = {"type": "cart", "total": 42.5, "lines": [{"qty": 2, "name": "Widget", "total": 42.5}]}
+
+        sock = _FakeDisplaySocket()
+        attach_socket(key, sock)
+        await start_ws_listener()
+        try:
+            # Re-publish until the async pubsub subscription is live and delivers (no buffering).
+            for _ in range(40):
+                res = await self.PosRegister.push_display(reg.id, state)
+                self.assertEqual(res, {"paired": True})
+                await asyncio.sleep(0.05)
+                if sock.sent:
+                    break
+            self.assertTrue(sock.sent, "paired display received nothing over the ws:fanout relay")
+            self.assertEqual(json.loads(sock.sent[-1]), state)
+
+            # Last state cached so a screen opened mid-sale catches up on connect.
+            cached = await get_async_valkey("websockets_valkey").get(f"posdisp:state:{token}")
+            if isinstance(cached, (bytes, bytearray)):
+                cached = cached.decode()
+            self.assertEqual(json.loads(cached), state)
+        finally:
+            detach_socket(key, sock)
+            await stop_ws_listener()
+            try:
+                await get_async_valkey("websockets_valkey").delete(f"posdisp:state:{token}")
+            except Exception:
+                pass
+
+
+class TestPosReturnWindow(PosTestBase):
+    """The POS return window: a refund is blocked once a sale is older than the configured
+    window (default 15 days), and the company-wide sale search flags out-of-window sales."""
+
+    async def _finalized_sale(self, days_ago=0):
+        _, variant = await self._make_product(50.0)
+        await self._add_stock(variant, 10)
+        register = await self._make_register()
+        session = await self.RegisterSession.create(register=register.id, company=self.company.id)
+        await session.action_open(opening_float=0.0)
+        sale = await self.PosSale.start(register, session)
+        await sale.add_line(variant, qty=1, unit_price=50.0)
+        await sale.add_tender(self.cash_tender, 50.0)
+        await sale.action_finalize()
+        if days_ago:
+            await self.PosSale.update([sale], created_date=utc_now() - timedelta(days=days_ago))
+        return register, session, sale
+
+    async def test_refund_blocked_past_default_window(self):
+        """A sale older than the default 15-day window can't be refunded (full or partial)."""
+        register, _, sale = await self._finalized_sale(days_ago=20)
+        s2 = await self.RegisterSession.create(register=register.id, company=self.company.id)
+        await s2.action_open(opening_float=200.0)
+        with self.assertRaises(UserError):
+            await self.PosSale.refund_to_original(sale.uuid, s2.id)
+        await sale.fetch_related("lines")
+        with self.assertRaises(UserError):
+            await self.PosSale.refund_partial(sale.uuid, s2.id, [{"line_id": sale.lines[0].id, "qty": 1}])
+
+    async def test_refund_allowed_within_window(self):
+        """A recent sale (inside the window) refunds via the uuid-based picker path."""
+        register, _, sale = await self._finalized_sale(days_ago=3)
+        s2 = await self.RegisterSession.create(register=register.id, company=self.company.id)
+        await s2.action_open(opening_float=200.0)
+        receipt = await self.PosSale.refund_to_original(sale.uuid, s2.id)
+        self.assertTrue(receipt.get("name"))
+        self.assertTrue(await self.PosSale.filter(refunded_sale=sale.id, state="Done").exists())
+
+    async def test_receipt_numbers_do_not_restart_each_shift(self):
+        """Regression: numbered per shift, every shift's first sale was <code>-00001."""
+        register = await self._make_register()
+        names = []
+        for _ in range(2):
+            session = await self.RegisterSession.create(register=register.id, company=self.company.id)
+            await session.action_open(opening_float=0.0)
+            names.append((await self.PosSale.start(register, session)).name)
+            await session.action_close(counted_cash=0.0)
+        self.assertEqual(len(set(names)), 2, names)
+
+    async def test_partly_refunded_sale_can_still_be_refunded(self):
+        """A sale returned in part keeps its Refund button for the rest. Regression: the
+        History screen called it Refunded as soon as ANY refund existed, so the remaining
+        items could never be returned at the register."""
+        _, variant = await self._make_product(50.0)
+        await self._add_stock(variant, 10)
+        register = await self._make_register()
+        session = await self.RegisterSession.create(register=register.id, company=self.company.id)
+        await session.action_open(opening_float=0.0)
+        sale = await self.PosSale.start(register, session)
+        await sale.add_line(variant, qty=3, unit_price=50.0)
+        await sale.add_tender(self.cash_tender, 150.0)
+        await sale.action_finalize()
+        await sale.fetch_related("lines")
+        s2 = await self.RegisterSession.create(register=register.id, company=self.company.id)
+        await s2.action_open(opening_float=200.0)
+        line_id = sale.lines[0].id
+
+        await self.PosSale.refund_partial(sale.uuid, s2.id, [{"line_id": line_id, "qty": 1}])
+        row = next(r for r in await self.PosSale.search_sales(sale.name) if r["uuid"] == sale.uuid)
+        self.assertFalse(row["refunded"])
+
+        await self.PosSale.refund_partial(sale.uuid, s2.id, [{"line_id": line_id, "qty": 2}])
+        row = next(r for r in await self.PosSale.search_sales(sale.name) if r["uuid"] == sale.uuid)
+        self.assertTrue(row["refunded"])
+
+    async def test_search_sales_spans_sessions_and_flags_window(self):
+        """search_sales finds any completed sale by receipt number, marking within_window."""
+        _, _, fresh = await self._finalized_sale(days_ago=1)
+        _, _, old = await self._finalized_sale(days_ago=30)
+        fresh_rows = await self.PosSale.search_sales(fresh.name)
+        self.assertTrue(any(r["uuid"] == fresh.uuid and r["within_window"] for r in fresh_rows))
+        old_rows = await self.PosSale.search_sales(old.name)
+        hit = next((r for r in old_rows if r["uuid"] == old.uuid), None)
+        self.assertIsNotNone(hit)
+        self.assertFalse(hit["within_window"])
+
+    async def test_refund_succeeds_when_on_hand_negative(self):
+        """A refund's stock return must succeed even when on-hand is already negative (POS
+        sales can oversell). Regression: the return's Receipt was blocked by the non-negative
+        guard because the result was still < 0, even though it's a stock *increase*."""
+        _, variant = await self._make_product(50.0)
+        await self._add_stock(variant, 1)  # only 1 on hand
+        register = await self._make_register()
+        session = await self.RegisterSession.create(register=register.id, company=self.company.id)
+        await session.action_open(opening_float=0.0)
+        sale = await self.PosSale.start(register, session)
+        await sale.add_line(variant, qty=3, unit_price=50.0)  # oversell -> on-hand -2
+        await sale.add_tender(self.cash_tender, 150.0)
+        await sale.action_finalize()
+        before = float(await self.StockLevel.get_quantity(variant, self.stock_loc))
+        self.assertLess(before, 0)  # driven negative
+
+        s2 = await self.RegisterSession.create(register=register.id, company=self.company.id)
+        await s2.action_open(opening_float=200.0)
+        receipt = await self.PosSale.refund_to_original(sale.uuid, s2.id)  # must not raise
+        self.assertTrue(receipt.get("name"))
+        after = float(await self.StockLevel.get_quantity(variant, self.stock_loc))
+        self.assertAlmostEqual(after - before, 3.0, places=2)  # all 3 returned to stock
+
+
+class TestPosBootstrapCatalog(PosTestBase):
+    """ui_bootstrap: available_in_pos filters the grid, and grid grouping uses the
+    POS category when set, else falls back to the internal product category."""
+
+    async def _sellable(self, name, *, available_in_pos=True, pos_category=None):
+        product, variant = await self._make_product(10.0, name=name)
+        await product.update(
+            sale_allowed=True,
+            available_in_pos=available_in_pos,
+            pos_category=pos_category.id if pos_category else None,
+        )
+        return product, variant
+
+    async def test_bootstrap_availability_and_pos_category_grouping(self):
+        PosCategory = get_model("PosCategory")
+        drinks = await PosCategory.create(name="Drinks")
+
+        # A: has a POS category -> groups under it.
+        prod_a, _ = await self._sellable("Cola", pos_category=drinks)
+        # B: no POS category -> ungrouped, NOT folded into the accounting tree.
+        prod_b, _ = await self._sellable("Fallback Widget")
+        # C: sellable but flagged off the till -> excluded entirely.
+        prod_c, var_c = await self._sellable("Backroom Service", available_in_pos=False)
+
+        register, _ = await self._company_register(self.company, self.warehouse)
+        boot = await self.PosRegister.ui_bootstrap(register.id)
+
+        by_name = {p["name"]: p for p in boot["products"]}
+        self.assertIn("Cola", by_name)
+        self.assertIn("Fallback Widget", by_name)
+        self.assertNotIn("Backroom Service", by_name)  # available_in_pos=False hidden
+
+        # A grouped under the POS category (namespaced "pos:<id>").
+        cola = by_name["Cola"]
+        self.assertEqual(cola["category"], "Drinks")
+        self.assertIn(f"pos:{drinks.id}", cola["category_path"])
+
+        # B is UNGROUPED. It used to fall back to the product's internal category, which
+        # put the accounting tree on the counter: that tree is shaped for reporting, root
+        # and all, so a category literally named "All" appeared as a chip beside the
+        # register's own All, and two different chips could carry the same word. The two
+        # taxonomies answer different questions — what kind of thing this is on the books,
+        # versus what the cashier reaches for — and only the second belongs here.
+        #
+        # An ungrouped product is still sold, searched, scanned and shown under All. That
+        # reads as "the grid is not organised yet", which is true and fixable in Setup.
+        widget = by_name["Fallback Widget"]
+        self.assertEqual(widget["category_path"], [])
+        self.assertFalse(
+            any(c.startswith("prod:") for c in widget["category_path"]),
+            "the internal category tree must not reach the register",
+        )
+
+        # The categories payload carries the used POS node, keyed by its namespaced id —
+        # and nothing from the internal tree.
+        cats = {c["id"]: c for c in boot["categories"]}
+        self.assertIn(f"pos:{drinks.id}", cats)
+        self.assertEqual(cats[f"pos:{drinks.id}"]["name"], "Drinks")
+        self.assertFalse(
+            [c for c in cats if c.startswith("prod:")],
+            "only POS categories group the register's grid",
+        )
+
+
+class TestPosPrintBeforePayment(PosTestBase):
+    """Direct-store-delivery / commit-then-collect: printing the receipt COMMITS the sale
+    (invoice booked, stock delivered) BEFORE payment. Cash collected after settles the
+    receivable (invoice -> Paid); no cash = left on account (invoice open). The session close
+    touches AR only for these paid invoices, and never recognizes their revenue twice."""
+
+    async def _dsd_customer(self):
+        return await self.Contact.create(
+            name=f"Route {uuid.uuid4().hex[:6]}", is_customer=True, entity_type="Company"
+        )
+
+    async def test_commit_on_print_invoices_finalizes_stock_unpaid(self):
+        """Print = commit: the sale is Done, invoiced (open AR), stock delivered — with NO
+        payment yet. This is the anti-fraud invariant: recorded the instant it prints."""
+        tax = await self._make_tax(10.0, "Exclusive")
+        product, variant = await self._make_product(50.0, tax)
+        await self._add_stock(variant, 100)
+        cust = await self._dsd_customer()
+        register = await self._make_register(print_before_payment=True)
+        session = await self.RegisterSession.create(register=register.id, company=self.company.id)
+        await session.action_open(opening_float=0.0)
+
+        su = uuid.uuid4().hex
+        receipt = await self.PosSale.commit_on_print(
+            register_id=register.id, session_id=session.id,
+            lines=[{"variant_id": variant.id, "qty": 2, "unit_price": 50.0}],
+            customer_id=cust.id, sale_uuid=su,
+        )
+        sale = await self.PosSale.filter(uuid=su).first()
+        self.assertEqual(sale.state, "Done")                          # committed
+        self.assertAlmostEqual(float(sale.paid or 0), 0.0, places=2)  # before any payment
+        await sale.fetch_related("invoice")
+        self.assertIsNotNone(sale.invoice)                            # booked revenue + open AR
+        self.assertEqual(sale.invoice.state, "Posted")
+        self.assertAlmostEqual(float(sale.invoice.total_amount or 0), 110.0, places=2)
+        self.assertNotEqual(sale.invoice.payment_status, "Paid")      # unpaid at commit
+        self.assertAlmostEqual(
+            float(await self.StockLevel.get_quantity(variant, self.stock_loc)), 98.0, places=2
+        )
+        self.assertAlmostEqual(float(receipt["rounded_total"]), 110.0, places=2)  # receipt = goods
+
+    async def test_dsd_cash_settles_and_reconciles_invoice(self):
+        """Cash collected after the receipt: settles the receivable. Close books a balanced
+        entry (cash dr / AR cr — NOT revenue again), the drawer reconciles, and the invoice
+        flips to Paid via reconciliation."""
+        tax = await self._make_tax(10.0, "Exclusive")
+        product, variant = await self._make_product(50.0, tax)
+        await self._add_stock(variant, 100)
+        cust = await self._dsd_customer()
+        register = await self._make_register(print_before_payment=True)
+        session = await self.RegisterSession.create(register=register.id, company=self.company.id)
+        await session.action_open(opening_float=0.0)
+
+        su = uuid.uuid4().hex
+        await self.PosSale.commit_on_print(
+            register_id=register.id, session_id=session.id,
+            lines=[{"variant_id": variant.id, "qty": 2, "unit_price": 50.0}],
+            customer_id=cust.id, sale_uuid=su,
+        )
+        await self.PosSale.settle_committed(su, [{"tender_type_id": self.cash_tender.id, "amount": 110.0}])
+        sale = await self.PosSale.filter(uuid=su).first()
+        self.assertAlmostEqual(float(sale.paid or 0), 110.0, places=2)
+
+        await session.action_close(counted_cash=110.0)  # drawer holds the 110 collected
+        self.assertEqual(session.state, "Closed")
+        self.assertAlmostEqual(float(session.cash_difference or 0), 0.0, places=2)
+
+        await session.fetch_related("entry", "entry__lines", "entry__lines__account")
+        self.assertEqual(session.entry.state, "Posted")
+        debit = sum(float(l.debit or 0) for l in session.entry.lines)
+        credit = sum(float(l.credit or 0) for l in session.entry.lines)
+        self.assertAlmostEqual(debit, credit, places=2)   # balanced
+        self.assertAlmostEqual(debit, 110.0, places=2)    # cash in
+        accts = [l.account.id for l in session.entry.lines if l.account]
+        self.assertNotIn(self.sales_account.id, accts)    # revenue NOT re-recognized at close
+
+        await sale.fetch_related("invoice")
+        self.assertEqual(sale.invoice.payment_status, "Paid")               # reconciled
+        self.assertAlmostEqual(float(sale.invoice.total_due or 0), 0.0, places=2)
+
+    async def test_dsd_on_account_leaves_invoice_open(self):
+        """No cash collected (left on account): the invoice stays open, the close touches
+        neither its revenue nor its AR — the rep is accountable for the open receivable."""
+        tax = await self._make_tax(10.0, "Exclusive")
+        product, variant = await self._make_product(50.0, tax)
+        await self._add_stock(variant, 100)
+        cust = await self._dsd_customer()
+        register = await self._make_register(print_before_payment=True)
+        session = await self.RegisterSession.create(register=register.id, company=self.company.id)
+        await session.action_open(opening_float=0.0)
+
+        su = uuid.uuid4().hex
+        await self.PosSale.commit_on_print(
+            register_id=register.id, session_id=session.id,
+            lines=[{"variant_id": variant.id, "qty": 2, "unit_price": 50.0}],
+            customer_id=cust.id, sale_uuid=su,
+        )
+        # no settle_committed -> stays on account
+        await session.action_close(counted_cash=0.0)
+        self.assertAlmostEqual(float(session.cash_difference or 0), 0.0, places=2)
+
+        sale = await self.PosSale.filter(uuid=su).first()
+        await sale.fetch_related("invoice")
+        self.assertNotEqual(sale.invoice.payment_status, "Paid")            # still owed
+        self.assertAlmostEqual(float(sale.invoice.total_due or 0), 110.0, places=2)
+        await session.fetch_related("entry", "entry__lines", "entry__lines__account")
+        accts = [l.account.id for l in (session.entry.lines if session.entry else []) if l.account]
+        self.assertNotIn(self.sales_account.id, accts)
+
+    async def test_offline_commit_dates_invoice_to_delivery(self):
+        """An offline route commit syncs on reconnect but must book the invoice to the DELIVERY
+        date (committed_date), not the sync date — so revenue lands in the right period."""
+        tax = await self._make_tax(10.0, "Exclusive")
+        product, variant = await self._make_product(50.0, tax)
+        await self._add_stock(variant, 100)
+        cust = await self._dsd_customer()
+        register = await self._make_register(print_before_payment=True)
+        session = await self.RegisterSession.create(register=register.id, company=self.company.id)
+        await session.action_open(opening_float=0.0)
+
+        delivery = date.today() - timedelta(days=3)
+        su = uuid.uuid4().hex
+        await self.PosSale.commit_on_print(
+            register_id=register.id, session_id=session.id,
+            lines=[{"variant_id": variant.id, "qty": 1, "unit_price": 50.0}],
+            customer_id=cust.id, sale_uuid=su, committed_date=delivery.isoformat(),
+        )
+        sale = await self.PosSale.filter(uuid=su).first()
+        await sale.fetch_related("invoice")
+        self.assertEqual(sale.invoice.state, "Posted")
+        self.assertEqual(sale.invoice.date, delivery)  # delivery date, NOT today
+
+    async def test_credit_limit_blocks_over_and_allows_under(self):
+        """Online commit: within the limit commits; the one that would breach it is blocked."""
+        tax = await self._make_tax(10.0, "Exclusive")
+        product, variant = await self._make_product(50.0, tax)
+        await self._add_stock(variant, 100)
+        cust = await self._dsd_customer()
+        await cust.update(credit_limit=150.0)
+        register = await self._make_register(print_before_payment=True)
+        session = await self.RegisterSession.create(register=register.id, company=self.company.id)
+        await session.action_open(opening_float=0.0)
+
+        su1 = uuid.uuid4().hex
+        await self.PosSale.commit_on_print(  # 110 <= 150 limit -> commits
+            register_id=register.id, session_id=session.id,
+            lines=[{"variant_id": variant.id, "qty": 2, "unit_price": 50.0}],
+            customer_id=cust.id, sale_uuid=su1,
+        )
+        su2 = uuid.uuid4().hex
+        with self.assertRaises(UserError):  # 110 + 110 = 220 > 150 -> blocked
+            await self.PosSale.commit_on_print(
+                register_id=register.id, session_id=session.id,
+                lines=[{"variant_id": variant.id, "qty": 2, "unit_price": 50.0}],
+                customer_id=cust.id, sale_uuid=su2,
+            )
+        s2 = await self.PosSale.filter(uuid=su2).first()
+        self.assertNotEqual(s2.state if s2 else None, "Done")  # blocked sale did not finalize
+
+    async def test_offline_over_limit_commits_flagged(self):
+        """An OFFLINE commit over the limit is NOT rejected (goods delivered) — it commits and
+        is flagged for credit-control review."""
+        tax = await self._make_tax(10.0, "Exclusive")
+        product, variant = await self._make_product(50.0, tax)
+        await self._add_stock(variant, 100)
+        cust = await self._dsd_customer()
+        await cust.update(credit_limit=50.0)  # 110 exceeds immediately
+        register = await self._make_register(print_before_payment=True)
+        session = await self.RegisterSession.create(register=register.id, company=self.company.id)
+        await session.action_open(opening_float=0.0)
+
+        su = uuid.uuid4().hex
+        await self.PosSale.commit_on_print(
+            register_id=register.id, session_id=session.id,
+            lines=[{"variant_id": variant.id, "qty": 2, "unit_price": 50.0}],
+            customer_id=cust.id, sale_uuid=su, committed_date=date.today().isoformat(),
+        )
+        sale = await self.PosSale.filter(uuid=su).first()
+        self.assertEqual(sale.state, "Done")
+        self.assertTrue(sale.over_credit_limit)  # committed but flagged
+
+    async def test_credit_limit_blocks_normal_pos_on_account(self):
+        """The credit gate is general — a normal (non-delivery) register's On Account is blocked
+        over the limit too."""
+        tax = await self._make_tax(10.0, "Exclusive")
+        product, variant = await self._make_product(50.0, tax)
+        await self._add_stock(variant, 100)
+        cust = await self._dsd_customer()
+        await cust.update(credit_limit=50.0)  # 110 on-account exceeds
+        register = await self._make_register()  # normal register, not print-before-payment
+        session = await self.RegisterSession.create(register=register.id, company=self.company.id)
+        await session.action_open(opening_float=0.0)
+        # On-account allowed, so what refuses the sale below is the credit limit.
+        await get_model("CompanyConfig").set_value("pos_allow_on_account", True, company_id=self.company.id)
+        with self.assertRaises(UserError):
+            await self.PosSale.invoice_on_account(
+                register_id=register.id, session_id=session.id,
+                lines=[{"variant_id": variant.id, "qty": 2, "unit_price": 50.0}],
+                customer_id=cust.id, sale_uuid=uuid.uuid4().hex,
+            )

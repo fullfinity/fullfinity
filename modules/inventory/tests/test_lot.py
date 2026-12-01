@@ -1,5 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.testing import TestCase
-from fullfinity.engine.base import get_model, UserError
+from fullfinity.engine.base import get_model, UserError, AccessError
 from datetime import date, timedelta
 
 
@@ -318,8 +319,8 @@ class TestSerialTracking(TestCase):
         self.assertEqual(stock_level.quantity, 1)
 
 
-class TestLotQuarantine(TestCase):
-    """Lot hold/release/recall state transitions and reservation blocking."""
+class LotQuarantineTestBase(TestCase):
+    """Shared fixture: a lot-tracked product with 20 on hand and a strict delivery type."""
 
     async def setUp(self):
         Location = get_model("Location")
@@ -348,7 +349,7 @@ class TestLotQuarantine(TestCase):
 
         self.product = await Product.create(
             name="QUA Lot Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="Lot",
         )
         self.variant = await ProductVariant.filter(product=self.product).first()
@@ -361,7 +362,9 @@ class TestLotQuarantine(TestCase):
             lot=self.lot,
         )
 
-    # --- State transition tests ---
+
+class TestLotQuarantine(LotQuarantineTestBase):
+    """Lot hold/release/recall state transitions and reservation blocking."""
 
     async def test_new_lot_is_active(self):
         """Lots are Active by default."""
@@ -390,6 +393,22 @@ class TestLotQuarantine(TestCase):
         await self.lot.action_recall()
         lot = await Lot.filter(id=self.lot.id).first()
         self.assertEqual(lot.lot_state, "Recalled")
+
+    async def test_recall_button_asks_first(self):
+        """Recall blocks the lot immediately and only a manager can lift it, so the button
+        carries a confirmation prompt (a misclick guard — the method still guards itself)."""
+        view = await get_model("UiView").filter(identifier="lot_form_view").first()
+        buttons = [
+            node
+            for node in view.arch
+            if node.get("type") == "actionButton" and node.get("anchor") == "action_recall"
+        ]
+        self.assertEqual(len(buttons), 1, "lot form should declare exactly one Recall button")
+        confirm = buttons[0]["properties"].get("confirm")
+        # Stored in the canonical shape, whatever the author wrote.
+        self.assertIsInstance(confirm, dict)
+        self.assertTrue(confirm.get("message"))
+        self.assertEqual(confirm.get("variant"), "danger")
 
     async def test_cannot_hold_already_held_lot(self):
         """action_hold on an On Hold lot raises UserError."""
@@ -428,9 +447,13 @@ class TestLotQuarantine(TestCase):
         transfer = await Transfer.filter(id=transfer.id).first()
         self.assertEqual(transfer.state, "Waiting")
 
-        # Explicitly trying to reserve raises UserError (no available stock)
-        with self.assertRaises(UserError):
-            await transfer.action_reserve_stock()
+        # Reserving reports a no-op rather than raising: held lot stock stays
+        # unreservable, and the button says so instead of failing the click.
+        result = await transfer.action_reserve_stock()
+        self.assertEqual(result["color"], "orange")
+        self.assertIn("awaiting stock", result["message"])
+        transfer = await Transfer.filter(id=transfer.id).first()
+        self.assertEqual(transfer.state, "Waiting")
 
     async def test_recalled_lot_cannot_be_reserved(self):
         """Delivery for a Recalled lot confirms to Waiting state — stock not reservable."""
@@ -455,8 +478,12 @@ class TestLotQuarantine(TestCase):
         transfer = await Transfer.filter(id=transfer.id).first()
         self.assertEqual(transfer.state, "Waiting")
 
-        with self.assertRaises(UserError):
-            await transfer.action_reserve_stock()
+        # A recalled lot stays unreservable — reported, not raised.
+        result = await transfer.action_reserve_stock()
+        self.assertEqual(result["color"], "orange")
+        self.assertIn("awaiting stock", result["message"])
+        transfer = await Transfer.filter(id=transfer.id).first()
+        self.assertEqual(transfer.state, "Waiting")
 
     async def test_released_lot_can_be_reserved(self):
         """After releasing a held lot, it can be reserved again."""
@@ -485,3 +512,117 @@ class TestLotQuarantine(TestCase):
         self.assertEqual(transfer.state, "Ready")
         lines = await TransferLine.filter(transfer=transfer).all()
         self.assertGreater(len(lines), 0)
+
+
+class TestLotRecallReinstatement(LotQuarantineTestBase):
+    """A recall is lift-able, but only deliberately.
+
+    Recalled is not a dead end — batches do get investigated and cleared — but the way
+    back is a manager-only action that lands on On Hold, and `lot_state` is frozen on a
+    recalled lot so no ordinary write can reinstate it behind that action's back.
+    """
+
+    async def test_reinstate_returns_recalled_lot_to_on_hold(self):
+        """A manager lifting a recall lands the lot on On Hold, not straight to Active."""
+        Lot = get_model("Lot")
+        await self.lot.action_recall()
+
+        async with self.act_as_role("inventory_manager_group"):
+            await self.lot.action_reinstate()
+
+        lot = await Lot.filter(id=self.lot.id).first()
+        self.assertEqual(lot.lot_state, "On Hold")
+
+    async def test_reinstated_lot_still_unpickable_until_released(self):
+        """Lifting a recall alone never makes the stock reservable again."""
+        Transfer = get_model("Transfer")
+        TransferPlan = get_model("TransferPlan")
+
+        await self.lot.action_recall()
+        async with self.act_as_role("inventory_manager_group"):
+            await self.lot.action_reinstate()
+
+        transfer = await Transfer.create(
+            transfer_type=self.delivery_type,
+            warehouse=self.warehouse,
+            source_location=self.stock_loc,
+            dest_location=self.customer_loc,
+        )
+        await TransferPlan.create(
+            transfer=transfer,
+            product_variant=self.variant,
+            quantity=10,
+            lot=self.lot,
+        )
+        await transfer.action_confirm()
+
+        transfer = await Transfer.filter(id=transfer.id).first()
+        self.assertEqual(transfer.state, "Waiting")
+
+        # ...and a second, separate decision (Release) is what makes it pickable.
+        await self.lot.action_release()
+        lot = await get_model("Lot").filter(id=self.lot.id).first()
+        self.assertEqual(lot.lot_state, "Active")
+
+    async def test_reinstate_requires_inventory_manager(self):
+        """A warehouse user cannot lift a recall, even calling the method directly."""
+        Lot = get_model("Lot")
+        await self.lot.action_recall()
+
+        async with self.act_as_role("inventory_user_group"):
+            with self.assertRaises(AccessError):
+                await self.lot.action_reinstate()
+
+        lot = await Lot.filter(id=self.lot.id).first()
+        self.assertEqual(lot.lot_state, "Recalled")
+
+    async def test_cannot_reinstate_a_lot_that_is_not_recalled(self):
+        """Reinstate is only a transition out of Recalled."""
+        async with self.act_as_role("inventory_manager_group"):
+            with self.assertRaises(UserError):
+                await self.lot.action_reinstate()
+
+    async def test_bare_write_cannot_lift_a_recall(self):
+        """A plain lot_state write on a recalled lot is refused by the freeze.
+
+        This is the hole the action exists to close: without it, an import or an
+        /api/execute call could silently return recalled goods to Active.
+        """
+        Lot = get_model("Lot")
+        await self.lot.action_recall()
+        # Load the lot the way a request does — the freeze condition is judged against the
+        # record's persisted state as loaded.
+        fresh = await Lot.filter(id=self.lot.id).first()
+
+        async with self.act_as_role("inventory_manager_group"):
+            with self.assertRaises(UserError):
+                await fresh.update(lot_state="Active")
+
+        lot = await Lot.filter(id=self.lot.id).first()
+        self.assertEqual(lot.lot_state, "Recalled")
+
+    async def test_bare_state_write_still_allowed_when_not_recalled(self):
+        """The freeze is scoped to Recalled — ordinary transitions are untouched.
+
+        Guards the two-rule split: a field stays writable if ANY matching rule exempts
+        it, so collapsing these into one rule would silently unfreeze the recall.
+        """
+        Lot = get_model("Lot")
+        fresh = await Lot.filter(id=self.lot.id).first()
+        async with self.act_as_role("inventory_manager_group"):
+            await fresh.update(lot_state="On Hold")
+
+        lot = await Lot.filter(id=self.lot.id).first()
+        self.assertEqual(lot.lot_state, "On Hold")
+
+    async def test_recall_and_its_lifting_are_tracked(self):
+        """Both transitions land on the lot's chatter as the audit trail."""
+        Message = get_model("Message")
+        await self.lot.action_recall()
+        async with self.act_as_role("inventory_manager_group"):
+            await self.lot.action_reinstate()
+
+        tracked = await Message.filter(
+            model="Lot", document=self.lot.id, message_type="Tracking"
+        ).count()
+        self.assertGreaterEqual(tracked, 2)

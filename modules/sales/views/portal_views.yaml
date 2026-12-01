@@ -26,7 +26,11 @@
         widget: Badge
         label: Status
         colors:
-          Draft: gray
+          # SaleOrder.state is Quote/Sent/Confirmed/Done/Cancelled — there is no Draft.
+          # The two the Quotes tab actually lists were the two missing, so every row in
+          # it fell through to the status fallback.
+          Quote: gray
+          Sent: blue
           Confirmed: green
           Done: teal
           Cancelled: red
@@ -44,7 +48,8 @@
   type: PortalDetail
   model: SaleOrder
   arch:
-  # Info panel fields (displayed in left sidebar)
+  # Info panel fields — rendered in the document header (amount beside the actions,
+  # everything else as the meta line beneath the title).
   - type: field
     name: user
     properties:
@@ -56,36 +61,35 @@
       display_mode: info_panel
       label: Total Amount
       widget: Monetary
+  # Read by the Accept & Sign condition below, so it has to be fetched; not shown.
   - type: field
-    name: can_pay_online
+    name: is_expired
     properties:
       visible: false
-
-  # Actions (displayed in left sidebar)
+  # Actions — rendered in the document header, primary first.
   - type: actionButton
+    anchor: button
     properties:
       label: Download PDF
       icon: bi-download
       report: sale_order_print
-      variant: secondary
-  # Accept & Sign - shown when NO payment integrations available
+  # Accept & Sign. Paying online is not a `sales` concept — the `sale_online_payment`
+  # bridge narrows this to "no payment method configured" and adds Accept & Pay beside it.
   - type: actionButton
+    anchor: action_confirm
     properties:
       label: Accept & Sign
       icon: bi-pen
       method: action_confirm
       modal: signature
-      variant: primary
-      visible: Q(state='Quote') & Q(can_pay_online=False)
-  # Accept & Pay - shown when payment integrations ARE available
-  - type: actionButton
-    properties:
-      label: Accept & Pay
-      icon: bi-credit-card
-      method: action_accept_and_pay
-      modal: signature
-      variant: primary
-      visible: Q(state='Quote') & Q(can_pay_online=True)
+      # Both pending states, not just Quote. Emailing a quote moves it to Sent
+      # (action_send), so gating on Quote alone hid this button on exactly the quotes a
+      # customer was invited to accept — the only ones they ever open in the portal.
+      # Never once the quote has expired: the signing route offers exactly what this
+      # expression offers, so an expired quote cannot be accepted online (staff can still
+      # confirm it from the back office).
+      visible: Q(state__in=['Quote', 'Sent']) & Q(is_expired=False)
+      primary: true
 
   # Document Header
   - type: row
@@ -99,7 +103,7 @@
           widget: Text
           size: xl
           fw: 700
-          noLabel: true
+          nolabel: true
     - type: column
       span: 4
       properties:
@@ -109,9 +113,13 @@
         name: state
         properties:
           widget: Badge
-          noLabel: true
+          nolabel: true
           colors:
-            Draft: gray
+            # SaleOrder.state is Quote/Sent/Confirmed/Done/Cancelled — there is no Draft.
+            # The two the Quotes tab actually lists were the two missing, so every row in
+            # it fell through to the status fallback.
+            Quote: gray
+            Sent: blue
             Confirmed: green
             Done: teal
             Cancelled: red
@@ -139,7 +147,7 @@
           properties:
             widget: Date
             label: Valid Until
-            visible: Q(state='Quote')
+            visible: Q(state__in=['Quote', 'Sent'])
       - type: column
         span: 3
         content:
@@ -177,7 +185,7 @@
           name: invoice_address_formatted
           properties:
             widget: Html
-            noLabel: true
+            nolabel: true
       - type: column
         span: 6
         content:
@@ -191,7 +199,7 @@
           name: delivery_address_formatted
           properties:
             widget: Html
-            noLabel: true
+            nolabel: true
 
   # Order Lines with Totals
   - type: field
@@ -202,16 +210,23 @@
       title: Order Lines
       icon: bi-box-seam
       totals:
-        - name: subtotal
-          label: Subtotal
-          widget: Monetary
-        - name: total_tax
-          label: Tax
-          widget: Monetary
-        - name: total
-          label: Total
-          widget: Monetary
-          fw: 600
+      - name: subtotal
+        label: Subtotal
+        widget: Monetary
+      # Shown only when one was given, and as a deduction — the same two rules the
+      # printed quote follows, so the portal and the PDF add up the same way.
+      - name: total_discount
+        label: Discount
+        widget: Monetary
+        hide_if_zero: true
+        negate: true
+      - name: tax_breakdown
+        breakdown: true
+        widget: Monetary
+      - name: total
+        label: Total
+        widget: Monetary
+        fw: 600
 
   # Terms & Conditions
   - type: card
@@ -224,7 +239,7 @@
       name: terms_conditions
       properties:
         widget: Html
-        noLabel: true
+        nolabel: true
 
   # Messages
   - type: messages

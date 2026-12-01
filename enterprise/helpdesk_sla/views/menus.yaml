@@ -4,23 +4,28 @@
   name: SLA Performance
   identifier: helpdesk_sla_report_action
   model: HelpdeskSLAStatus
-  default_view: helpdesk_sla_pivot_view
   modes: Pivot
+  help_icon: Gauge
+  help_message: >-
+    See how your team is measuring up against its SLA targets. Use this to spot
+    where response and resolution deadlines are being met or missed.
   views:
-  - - R
+  - - set
     - - helpdesk_sla_pivot_view
 
-- depends: helpdesk_sla_views
+- depends: [helpdesk_sla_views, search_views]
   data_type: WindowAction
   name: SLA Policies
   identifier: helpdesk_sla_action
+  search_view: helpdesk_s_l_a_search_view
   model: HelpdeskSLA
-  default_view: helpdesk_sla_list_view
   modes: List, Form
-  action_ctx:
-    form_identifier: helpdesk_sla_form_view
+  help_icon: Timer
+  help_message: >-
+    Set the response and resolution deadlines your team commits to. Add a policy
+    to define how quickly each priority of ticket must be handled.
   views:
-  - - R
+  - - set
     - - helpdesk_sla_list_view
       - helpdesk_sla_form_view
 
@@ -32,7 +37,16 @@
   sequence: 20
   parent: helpdesk_reports_menu
 
-# Ticket form: add the SLA tab back (only present when this enterprise module is installed)
+# Ticket form: the SLA tab (only present when this enterprise module is installed).
+#
+# A TAB, not a block under the description: the ticket's own text is what the Description tab
+# is for, and a policy log stacked beneath it made an agent scroll past two mostly-empty
+# tables to read the problem. Timesheets and Billing already live this way on this form.
+#
+# READ-ONLY, which is the substantive point. Every row here is stamped by `_apply_slas` from a
+# policy — adding one by hand invents a deadline nobody promised, and deleting one erases the
+# record of a breach. The editable grid offered both, on the very thing the team is measured
+# on. The list still SHOWS everything: which policy, its target, the deadline and the status.
 - data_type: UiView
   name: helpdesk_ticket_form_sla
   identifier: helpdesk_ticket_form_sla
@@ -41,25 +55,58 @@
   inherited_view: helpdesk_ticket_form_view
   arch:
     operations:
+    # The standing, on the ribbon. An SLA breach is the one thing about a ticket that must be
+    # seen without opening anything, and the per-policy log is a click away in its own tab —
+    # so the ribbon carries the answer and the tab carries the working. Raised only once a
+    # policy actually matched: a ticket with no SLA needs no chip saying so.
     - action: add
       target:
-        type: field
-        name: description
+        statusbar: stage
       position: after
       value:
-        type: row
-        content:
-        - type: column
-          span: 12
-          title: SLA
-          content:
-          - type: field
-            name: sla_statuses
-            properties:
-              widget: List
-              view: helpdesk_sla_status_inline_list
+        type: statusbar
+        name: sla_state
+        properties:
+          visible: Q(sla_state__neq='No SLA')
+          colors:
+            Ongoing: blue
+            Reached: green
+            Breached: red
+    # ...and the deadline it is running against, beside the rest of the ticket's assignment.
+    # Only while a clock is still running — a settled SLA has no deadline to work toward.
+    - action: add
+      target:
+        anchor: assignment
+      position: inside
+      value:
+        type: field
+        name: sla_deadline
+        properties:
+          readonly: true
+          # Keyed on the deadline itself: it is set exactly while a clock is running and
+          # cleared when every clock has settled. No `widget: Text` — Text draws nothing for
+          # a Datetime, so with it the deadline never showed on any ticket; the default
+          # readonly date display formats it in the reader's locale.
+          visible: Q(sla_deadline__isnull=False)
+    # The clocks themselves as a SMART BUTTON rather than a tab: a read-only log of a
+    # navigable collection is what a link button is for, and the standing an agent needs is
+    # already on the ribbon. Only where a policy actually matched.
+    - action: add
+      target:
+        statusbar: stage
+      position: after
+      value:
+        type: linkButton
+        name: sla_count
+        properties:
+          label: SLA Targets
+          icon: Timer
+          method: action_view_sla_statuses
+          visible: Q(sla_count__gt=0)
 
-# Team form: add the business-hours work_schedule back
+# Team form: the business hours SLA deadlines are counted against, beside the team's
+# routing. Not after `company`: that field is drawn only with several companies, so on a
+# single-company install the hours sat alone under a "Company" heading.
 - data_type: UiView
   name: helpdesk_team_form_sla
   identifier: helpdesk_team_form_sla
@@ -70,11 +117,9 @@
     operations:
     - action: add
       target:
-        type: field
-        name: company
+        anchor: routing
+        field: email_alias
       position: after
       value:
         type: field
         name: work_schedule
-        properties:
-          widget: DataCombo

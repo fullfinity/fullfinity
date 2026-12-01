@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The variants toggle lives on the product module's Configuration now."""
 
 from fullfinity.engine.testing import TestCase

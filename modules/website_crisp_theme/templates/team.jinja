@@ -1,63 +1,38 @@
-{#- Crisp Theme: Team -#}
-{%- set tv = theme_variables or {} -%}
-{%- set primary = tv.primary or '#0a2540' -%}
-{%- set secondary = tv.secondary or '#635bff' -%}
-{%- set text_color = tv.text_color or '#425466' -%}
+{#- Crisp Theme: Team — people on the open grid, no cards.
 
-<section class="section-team section-surface">
-    <div class="container">
-        <div class="section-header" data-animate>
-            {% if settings.eyebrow %}
-            <div class="section-eyebrow">{{ settings.eyebrow }}</div>
-            {% endif %}
+    Base wraps every person in a bordered card with a shadow, which is the treatment for a
+    product. A team page is a set of people: a square portrait with a soft radius, the name and
+    role under it, and space doing the separating. It reflows on its own rather than being cut
+    to a fixed four-up.
 
-            {% if settings.heading %}
-            <h2 class="display-5 fw-bold mb-3" style="color: {{ primary }};">
-                {{ settings.heading }}
-            </h2>
-            {% endif %}
-
-            {% if settings.subheading %}
-            <p class="lead mb-0" style="color: {{ text_color }};">
-                {{ settings.subheading }}
-            </p>
-            {% endif %}
+    `linkedin` and `twitter` are in the shared schema and the base template drops both.
+    Vocabulary is the base module's plus this pack's `eyebrow`: heading, subheading,
+    members -> name/role/bio/image/linkedin/twitter. -#}
+<section class="section-team py-5" style="background: var(--theme-background);">
+    <div class="container py-4">
+        {% if settings.eyebrow or settings.heading or settings.subheading %}
+        <div class="mb-5" style="max-width: 42rem;" data-animate>
+            {% if settings.eyebrow %}<div class="crisp-eyebrow">{{ t(settings.eyebrow) }}</div>{% endif %}
+            {% if settings.heading %}<h2 class="crisp-aside-title">{{ t(settings.heading) }}</h2>{% endif %}
+            {% if settings.subheading %}<p class="crisp-aside-text mb-0">{{ t(settings.subheading) }}</p>{% endif %}
         </div>
+        {% endif %}
 
-        <div class="row g-4">
+        <div class="crisp-roster">
             {% for member in settings.members or [] %}
-            <div class="col-md-6 col-lg-3" data-animate data-animate-delay="{{ loop.index0 * 100 }}">
-                <div class="team-card">
-                    {% if member.image %}
-                    <img src="{{ member.image }}" alt="{{ member.name }}" class="team-avatar">
-                    {% else %}
-                    <div class="team-avatar d-flex align-items-center justify-content-center mx-auto mb-4" style="background: linear-gradient(135deg, {{ secondary }} 0%, {{ tv.accent or '#00d4ff' }} 100%); color: white; font-size: 2rem; font-weight: 600;">
-                        {{ member.name[0] if member.name else 'T' }}
-                    </div>
-                    {% endif %}
-
-                    <h5 class="team-name">{{ member.name }}</h5>
-                    <div class="team-role" style="color: {{ secondary }};">{{ member.role }}</div>
-
-                    {% if member.bio %}
-                    <p class="team-bio">{{ member.bio }}</p>
-                    {% endif %}
-
-                    {% if member.linkedin or member.twitter %}
-                    <div class="team-social">
-                        {% if member.linkedin %}
-                        <a href="{{ member.linkedin }}" target="_blank" rel="noopener" aria-label="LinkedIn">
-                            <i class="bi bi-linkedin"></i>
-                        </a>
-                        {% endif %}
-                        {% if member.twitter %}
-                        <a href="{{ member.twitter }}" target="_blank" rel="noopener" aria-label="Twitter">
-                            <i class="bi bi-twitter-x"></i>
-                        </a>
-                        {% endif %}
-                    </div>
-                    {% endif %}
+            <div data-animate data-animate-delay="{{ (loop.index0 % 4) * 50 }}">
+                {% if member.image %}
+                <img src="{{ member.image }}" alt="{{ t(member.name) }}" class="crisp-roster-photo">
+                {% endif %}
+                <h3 class="crisp-roster-name">{{ t(member.name) }}</h3>
+                {% if member.role %}<div class="crisp-roster-role">{{ t(member.role) }}</div>{% endif %}
+                {% if member.bio %}<p class="crisp-roster-bio">{{ t(member.bio) }}</p>{% endif %}
+                {% if member.linkedin or member.twitter %}
+                <div class="crisp-roster-links">
+                    {% if member.linkedin %}<a href="{{ member.linkedin }}" aria-label="{{ t('LinkedIn') }}"><i class="bi bi-linkedin"></i></a>{% endif %}
+                    {% if member.twitter %}<a href="{{ member.twitter }}" aria-label="{{ t('X') }}"><i class="bi bi-twitter-x"></i></a>{% endif %}
                 </div>
+                {% endif %}
             </div>
             {% endfor %}
         </div>

@@ -1,0 +1,41 @@
+- data_type: UiView
+  name: configuration_form_view_meetings
+  identifier: configuration_form_view_meetings
+  inherited_view: configuration_form_view
+  type: Form
+  model: Configuration
+  arch:
+    operations:
+    - action: add
+      target:
+        type: pageTabs
+      position: inside
+      value:
+        type: tab
+        name: meetings
+        title: Meetings
+        anchor: meetings
+        properties:
+          icon: CalendarClock
+          groups: [meetings_manager]
+        content:
+        - type: settingsPanel
+          anchor: meetings_video_calls
+          properties:
+            title: Video Calls
+          content:
+          - type: settingsRow
+            properties:
+              label: Video Provider
+              description: Who creates the link for a meeting marked as a video call
+            content:
+            - type: field
+              name: meeting_video_provider
+          - type: settingsRow
+            properties:
+              visible: Q(meeting_video_provider__in=['Automatic', 'Jitsi'])
+              label: Jitsi Server
+              description: Where Jitsi rooms are opened. A server of your own lets anyone join without signing in
+            content:
+            - type: field
+              name: meeting_jitsi_server

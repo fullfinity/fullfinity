@@ -17,38 +17,124 @@
     name: uom
     properties:
       visible: false
+  # Said here, before Produce refuses. Which components is the grid's job below — a
+  # sentence that named them would grow with the bill.
+  - type: alert
+    properties:
+      color: blue
+      variant: light
+      icon: Info
+      visible: Q(has_undelivered_supply=True)
+      text: >-
+        Components marked On Order are supplied To Order and their own supply has not
+        arrived. Stock on the shelf belongs to other demand, so they cannot be consumed
+        yet.
+  - type: field
+    name: has_undelivered_supply
+    properties:
+      visible: false
   - type: field
     name: product_name
     properties:
-      widget: TextInput
       readonly: true
   - type: field
     name: quantity
-    properties:
-      widget: NumberInput
-      label: Quantity to Produce
   - type: field
     name: remaining_qty
     properties:
-      widget: NumberInput
       readonly: true
       label: Remaining
   - type: field
     name: lot_name
     properties:
-      widget: TextInput
-      label: Lot Number
+      placeholder: Next lot number, assigned when you produce
       visible: Q(product_tracking='Lot')
+      visible_setting: Q(inventory_use_lots=True)
   - type: field
     name: serial_prefix
     properties:
-      widget: TextInput
-      label: Serial Number Prefix
+      placeholder: Next serial prefix, assigned when you produce
       visible: Q(product_tracking='Serial')
-      hint: "Generates {prefix}/0001, {prefix}/0002, etc."
+  # One row per component the order needs, built from its demand. Adding a row would
+  # consume something with no demand behind it, and deleting one hides a component the
+  # run still uses — consuming less is a smaller To Consume, never a missing row.
+  - type: field
+    name: component_lines
+    properties:
+      editable: true
+      create: false
+      delete: false
+      view: produce_component_line_list_view
   - type: footer
     buttons:
     - label: Produce
       method: action_produce
       variant: filled
       icon: CircleCheck
+
+# Produce Wizard - component consumption grid (edit consumed qty + lot per component)
+- data_type: UiView
+  name: produce_component_line_list_view
+  identifier: produce_component_line_list_view
+  type: List
+  model: ProduceComponentLine
+  arch:
+  - content:
+    - type: field
+      name: product_variant
+      properties:
+        readonly: true
+    - type: field
+      name: tracking
+      properties:
+        visible: false
+    - type: field
+      name: product
+      properties:
+        visible: false
+    # Hidden, but requested so the row hydrates its UoM — the qty cells below
+    # (`demand_qty`/`on_hand_qty`/`to_consume`) read it to render their unit suffix.
+    - type: field
+      name: uom
+      properties:
+        visible: false
+    - type: field
+      name: demand_qty
+      properties:
+        readonly: true
+    - type: field
+      name: on_hand_qty
+      properties:
+        readonly: true
+    # Beside On Hand, because it is the qualifier that number needs: a dedicated
+    # component can show a thousand units and still be none of this order's.
+    - type: field
+      name: supply_state
+      properties:
+        widget: Badge
+        colors:
+          Available: green
+          On Order: blue
+          Short: orange
+    - type: field
+      name: to_consume
+    # `not_applicable`, not `visible`. A column's `visible` asks "does ANY row want this?"
+    # — it cannot mean "blank on THIS row" (see unneededColumnKeys), so on a bill mixing a
+    # tracked component with untracked ones it left a live, empty picker on rows that can
+    # never use it. `not_applicable` is the per-row question: the cell reads "—" and is
+    # never editable, and when no component is tracked the column drops out entirely.
+    - type: field
+      name: lot
+      properties:
+        not_applicable: Q(tracking__nin=['Lot','Serial'])
+        na_reason: This component is not lot or serial tracked.
+        visible_setting: Q(inventory_use_lots=True)
+        # The row's OWN product, not a path through the variant: the row carries `product`
+        # (mirrored from product_variant__product) and the payload has no nested
+        # `product_variant.product` to walk. A filter whose field the row does not carry
+        # resolves to nothing and is dropped without a word — which is what offered every
+        # lot in the database here.
+        filter: Q(product=product)
+        create: true
+        ctx:
+          default_product: product

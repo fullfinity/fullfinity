@@ -1,0 +1,78 @@
+- data_type: UiView
+  name: Batch Payment Line
+  identifier: batch_payment_line_list_view
+  type: List
+  model: BatchPaymentLine
+  arch:
+  - editable: true
+    content:
+    - type: field
+      name: document_number
+      properties:
+        widget: Text
+        fw: 600
+    - type: field
+      name: due_date
+      properties:
+        readonly: true
+    - type: field
+      name: open_amount
+      properties:
+        currency_field: currency
+        readonly: true
+    - type: field
+      name: allocation
+      properties:
+        currency_field: currency
+    - type: field
+      name: financial_document
+      properties:
+        visible: false
+    - type: field
+      name: reduces
+      properties:
+        visible: false
+    - type: field
+      name: currency
+      properties:
+        visible: false
+- data_type: UiView
+  name: Register Payment
+  identifier: batch_payment_wizard_view
+  type: Wizard
+  model: BatchPaymentWizard
+  arch:
+  - type: field
+    name: payment_direction
+    properties:
+      readonly: true
+  - type: field
+    name: lines
+    properties:
+      create: false
+      view: batch_payment_line_list_view
+  - type: field
+    name: net_due
+    properties:
+      currency_field: currency
+      readonly: true
+  - type: field
+    name: amount
+    properties:
+      currency_field: currency
+      readonly: true
+  - type: field
+    name: date
+  - type: field
+    name: journal
+  - type: field
+    name: memo
+  - type: field
+    name: currency
+    properties:
+      visible: false
+  - type: footer
+    buttons:
+    - label: Record Payment
+      method: action_confirm
+      variant: filled

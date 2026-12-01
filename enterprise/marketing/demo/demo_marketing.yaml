@@ -1,0 +1,89 @@
+# Demo automation — loaded only for a licensed + demo DB. A classic welcome series over new
+# leads, kept in Draft so it shows a real flow on first run without sending anything.
+- data_type: Campaign
+  identifier: demo_auto_camp_welcome
+  apply_once: true
+  name: '[Auto] Welcome'
+  subject: 'Welcome aboard, {{ contact.name }}'
+  from_name: Acme Studio
+  from_email: news@acme-studio.example.com
+  channel: Email
+  is_automation: true
+  body_arch:
+  - template_identifier: email_block_hero
+    settings_data: {heading: Welcome to Acme, subheading: Here's how to get the most out of your account.}
+  - template_identifier: email_block_text
+    settings_data: {body: 'Hi {{ contact.name }}, thanks for joining. We put together a few tips to get you started.'}
+
+- data_type: Campaign
+  identifier: demo_auto_camp_deepdive
+  apply_once: true
+  name: '[Auto] Deep Dive'
+  subject: 'Ready to go deeper?'
+  from_name: Acme Studio
+  from_email: news@acme-studio.example.com
+  channel: Email
+  is_automation: true
+  body_arch:
+  - template_identifier: email_block_text
+    settings_data: {body: 'Since you opened our welcome note, here are the advanced features our power users love.'}
+
+- data_type: Campaign
+  identifier: demo_auto_camp_nudge
+  apply_once: true
+  name: '[Auto] Nudge'
+  subject: 'Did you get a chance to look?'
+  from_name: Acme Studio
+  from_email: news@acme-studio.example.com
+  channel: Email
+  is_automation: true
+  body_arch:
+  - template_identifier: email_block_text
+    settings_data:
+      body: Just checking in — here is a quick summary in case our first email got buried.
+
+- data_type: Automation
+  identifier: demo_automation_welcome_series
+  apply_once: true
+  name: Welcome Series
+  target_model: Contact
+  unique_field: email
+  enrol_mode: Scheduled Scan
+  state: Draft
+
+- data_type: AutomationStep
+  identifier: demo_step_welcome
+  apply_once: true
+  automation: demo_automation_welcome_series
+  name: Welcome
+  step_type: Email
+  trigger_type: Beginning
+  campaign: demo_auto_camp_welcome
+  interval_number: 0
+  sequence: 1
+
+- data_type: AutomationStep
+  identifier: demo_step_deepdive
+  apply_once: true
+  automation: demo_automation_welcome_series
+  name: If Opened → Deep Dive
+  step_type: Email
+  trigger_type: On Open
+  parent: demo_step_welcome
+  campaign: demo_auto_camp_deepdive
+  interval_number: 3
+  interval_unit: Days
+  sequence: 2
+
+- data_type: AutomationStep
+  identifier: demo_step_nudge
+  apply_once: true
+  automation: demo_automation_welcome_series
+  name: If Not Opened → Nudge
+  step_type: Email
+  trigger_type: Not Opened
+  parent: demo_step_welcome
+  campaign: demo_auto_camp_nudge
+  interval_number: 3
+  interval_unit: Days
+  sequence: 3

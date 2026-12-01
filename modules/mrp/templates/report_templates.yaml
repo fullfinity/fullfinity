@@ -1,0 +1,52 @@
+- data_type: ReportTemplate
+  identifier: manufacturing_order_template
+  name: Manufacturing Order
+  content: manufacturing_order.jinja
+  template_type: Report
+# Extend the inventory BoM report with the routing/operations table — `operations` is an MRP
+# field on Bom, so this section belongs to MRP, not the base inventory report.
+- data_type: ReportTemplate
+  identifier: bom_operations_ext
+  name: BoM Operations (Routing)
+  inherited_template: bom_template
+  content: bom_operations_ext.jinja
+  template_type: Report
+- data_type: ReportAction
+  identifier: manufacturing_order_print
+  layout_template: layout_minimal
+  name: Manufacturing Order
+  model: ManufacturingOrder
+  template: manufacturing_order_template
+  paper_format: paper_a4
+  report_type: PDF
+  filename_pattern: "{{ name }}"
+- data_type: ReportTemplate
+  identifier: work_order_template
+  name: Work Order
+  content: work_order.jinja
+  template_type: Report
+- data_type: ReportAction
+  identifier: work_order_print
+  layout_template: layout_minimal
+  name: Work Order (Job Card)
+  model: WorkOrder
+  template: work_order_template
+  paper_format: paper_a4
+  report_type: PDF
+  filename_pattern: "{{ name }}"
+- data_type: ReportTemplate
+  identifier: unbuild_order_template
+  name: Unbuild Order
+  content: unbuild_order.jinja
+  template_type: Report
+- data_type: ReportAction
+  identifier: unbuild_order_print
+  layout_template: layout_minimal
+  name: Unbuild Order
+  model: UnbuildOrder
+  template: unbuild_order_template
+  paper_format: paper_a4
+  report_type: PDF
+  data_method: report_unbuild_data
+  draft_watermark: true
+  filename_pattern: "{{ name }}"

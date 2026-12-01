@@ -1,37 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 
 
 async def _default_supply_routes(instance=None):
     """Default new products to the Buy route so they're procurable out of the box.
 
-    Module-level (not a bound method) on purpose: the ORM evaluates field
-    defaults from two paths — create (`get_default`, real instance) and UI
-    prefill (`default_get`, passes ``None``). A ``self``-bound lambda would blow
-    up on the ``None`` path and the chip would silently not appear on the form.
-    Ignoring the arg makes both paths agree.
+    Resolved by *meaning*, not a fixed id — see `Product.resolve_supply_route`. The
+    seeded `buy_route` is normally the only Buy route, so it's picked; archive it and
+    stand up your own and that's picked instead. "Buy" unambiguously means buy-to-stock
+    (sale_purchase's dropship route uses the distinct "Dropship" action, so it never
+    matches here), so a normal product can never default to dropship.
 
-    Resolved by *meaning*, not a fixed id: the first active "Buy supply route" — a
-    product-applicable Supply route with a Buy step, by (sequence, id). The seeded
-    `buy_route` is normally the only one, so it's picked; archive/delete it and stand up
-    your own Buy route and that's picked instead. No identifier pin needed: "Buy" now
-    unambiguously means buy-to-stock (sale_purchase's dropship route uses the distinct
-    "Dropship" action, so it never matches here), so a normal product can never default
-    to dropship.
+    This covers products created from here on. Products that predate this bridge's
+    install never ran it — `post_install` backfills those.
     """
-    Route = get_model("Route")
-    buy = (
-        await Route.filter(
-            route_type="Supply",
-            applies_to_product=True,
-            active=True,
-            steps__action__eq="Buy",
-        )
-        .order_by("sequence ASC", "id ASC")
-        .first()
-    )
-    # Command notation: ["L", id] links the existing route. The engine persists
+    buy = await get_model("Product").resolve_supply_route("Buy")
+    # Command notation: ["link", id] links the existing route. The engine persists
     # this on create and resolves it to a chip for the new-product form.
-    return [["L", buy.id]] if buy else []
+    return [["link", buy.id]] if buy else []
 
 
 class ProductPurchaseInventory(Model):
@@ -49,6 +35,14 @@ class ProductPurchaseInventory(Model):
 
     __inherit__ = "Product"
 
+    # purchase_inventory can fulfil procure-on-demand via a Buy route, so it
+    # contributes the "On Demand" procurement mode (base ships only "To Stock").
+    _selection_add = {"procurement_trigger": ["On Demand", "To Order"]}
+    # A product left On Demand once nothing can procure on demand is a product with no way
+    # to be supplied at all, so these fall back to the base mode rather than blank: "To Stock"
+    # is what an inventory-only install can actually honour, and it is the field's own default.
+    _selection_ondelete = {"procurement_trigger": {"On Demand": "To Stock", "To Order": "To Stock"}}
+
     routes = ManyToMany(
         "Route",
         through="FkProductRoute",
@@ -56,3 +50,15 @@ class ProductPurchaseInventory(Model):
         description="Supply Method",
         default=_default_supply_routes,
     )
+
+
+class ProductVariantPurchaseInventory(Model):
+    """Mirror the "On Demand" procurement mode onto the variant's related field."""
+
+    __inherit__ = "ProductVariant"
+
+    _selection_add = {"procurement_trigger": ["On Demand", "To Order"]}
+    # A product left On Demand once nothing can procure on demand is a product with no way
+    # to be supplied at all, so these fall back to the base mode rather than blank: "To Stock"
+    # is what an inventory-only install can actually honour, and it is the field's own default.
+    _selection_ondelete = {"procurement_trigger": {"On Demand": "To Stock", "To Order": "To Stock"}}

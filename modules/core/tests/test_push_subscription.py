@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """A push-subscription endpoint belongs to exactly ONE user.
 
 When a new user subscribes on a device endpoint a previous user still holds (they

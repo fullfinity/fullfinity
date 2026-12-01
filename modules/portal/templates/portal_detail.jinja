@@ -1,121 +1,146 @@
 {# Portal Detail Template - Renders PortalDetail view arch #}
 {% set vd = view_data or {} %}
+{# Every action on this page posts under the document's own URL prefix. A customer who
+   opened the emailed link has no session: their prefix is the token's
+   (/portal/access/<token>), whose routes take the token as the authorisation for this one
+   document. The page used to post to `location.pathname + '/sign/confirm'`, which on the
+   token page named no route at all, and the action routes all required a login. #}
+{% set portal_base = portal_base or ('/portal/' ~ current_template.identifier ~ '/' ~ doc.id) %}
+{% set portal_pay_initiate_url = (portal_base ~ '/pay/initiate') if access_token else none %}
 
 {# ===== Macros for rendering arch nodes ===== #}
 
-{# Render a field value based on widget type #}
+{# Render a field value based on widget type. The List widget renders its own
+   table; every scalar/relation value goes through the shared portal_value macro
+   (portal_macros.jinja) so the body, sidebar and list cells format identically. #}
 {% macro render_field_value(field) %}
-  {% set value = field.value %}
-  {% set widget = field.widget %}
-  {% set props = field.properties or {} %}
-
-  {% if widget == 'List' %}
-    {# List widget renders the lines table - handled by render_list_field #}
+  {% if field.widget == 'List' %}
     {{ render_list_field(field) }}
-  {% elif value is none %}
-    <span class="portal-field-empty">-</span>
-  {% elif widget == 'Monetary' %}
-    {{ currency_value(value, doc.currency) }}
-  {% elif widget == 'Number' %}
-    {{ format_number(value, field.precision) }}
-  {% elif widget == 'Date' %}
-    {{ value.strftime('%B %d, %Y') if value else '-' }}
-  {% elif widget == 'DateTime' %}
-    {{ value.strftime('%B %d, %Y at %H:%M') if value else '-' }}
-  {% elif widget == 'Badge' %}
-    {% set colors = props.get('colors', {}) %}
-    {% set color = colors.get(value, 'gray') %}
-    <span class="portal-badge portal-badge-{{ color }}">{{ value }}</span>
-  {% elif widget == 'Html' or widget == 'RichText' %}
-    <div class="portal-html-content">{{ value|safe }}</div>
-  {% elif field.field_type == 'ManyToOne' %}
-    {{ value.name if value else '-' }}
   {% else %}
-    {# Text, Number, etc. #}
-    {% set size = props.get('size', 'md') %}
-    {% set fw = props.get('fw', 400) %}
-    <span class="portal-text portal-text-{{ size }}" style="font-weight: {{ fw }};">{{ value }}</span>
+    {{ portal_value(field, doc) }}
   {% endif %}
 {% endmacro %}
 
 {# Render a List widget field (lines table) #}
 {% macro render_list_field(field) %}
   {% set ld = field.lines_data if field.lines_data is not none else (lines_data or {}) %}
-  {% set title = field.title or 'Items' %}
+  {% set title = field.title or t('Items') %}
   {% set icon = field.icon or 'bi-box-seam' %}
   {% set props = field.properties or {} %}
   {% set totals = field.totals or [] %}
 
   {% if ld.rows %}
-  <div class="portal-card">
-    <div class="portal-card-header">
-      <h5 class="portal-card-title"><i class="bi {{ icon }}"></i> {{ title }}</h5>
-    </div>
-    <div class="portal-items">
-      <table>
-        <thead>
-          <tr>
+  {# A section of the document surface like any other, but flush: the table's tinted
+     header band has to reach the card's edges, so the padding moves to the heading. #}
+  <section data-anchor="portal_section" class="portal-section portal-section-flush">
+    <h2 class="portal-section-heading">{% if icon %}<i class="bi {{ icon }}"></i>{% endif %}{{ title }}</h2>
+    {#- The table scrolls sideways on a phone; a keyboard user scrolls it by focusing it
+        (WCAG 2.1.1), and the region is named after its heading. -#}
+    <div data-anchor="portal_items" class="portal-items" tabindex="0" role="region" aria-label="{{ title }}">
+      <table data-anchor="portal_table">
+        <thead data-anchor="portal_thead">
+          <tr data-anchor="portal_tr">
             {% for col in ld.columns %}
-            <th class="{% if col.widget in ['Monetary', 'Number'] %}text-right{% endif %}" style="{% if loop.first %}width: 50%;{% endif %}">
+            <th class="{% if col.widget in ['Monetary', 'Number'] %}text-end{% endif %}" style="{% if loop.first %}width: 50%;{% endif %}">
               {{ col.label }}
             </th>
             {% endfor %}
           </tr>
         </thead>
-        <tbody>
+        <tbody data-anchor="portal_tbody">
           {% for row in ld.rows %}
-          <tr>
+          {% if row.display_type in ['Section', 'Note'] %}
+          {# Section headings and notes have no product, qty or price — span the whole
+             table rather than printing empty money columns. Their text lives in the
+             first (description) column, the same one the PDF prints. #}
+          <tr data-anchor="portal_item_j247j" class="portal-item-{{ row.display_type|lower }}">
+            <td colspan="{{ ld.columns|length }}">{{ row.cells[ld.columns[0].name] }}</td>
+          </tr>
+          {% else %}
+          <tr data-anchor="portal_tr_2">
             {% for col in ld.columns %}
-            <td class="{% if col.widget in ['Monetary', 'Number'] %}text-right{% endif %}">
+            <td class="{% if col.widget in ['Monetary', 'Number'] %}text-end{% endif %}">
               {% set value = row.cells[col.name] %}
-              {% if col.widget == 'Monetary' %}
-                {{ currency_value(value or 0, doc.currency) }}
-              {% elif col.widget == 'Number' %}
-                {% set precision = row.precisions[col.name] if row.precisions else none %}
-                {{ format_number(value or 0, precision) }}
-              {% elif value is not none %}
-                {% if loop.first %}<div class="item-name">{{ value }}</div>{% else %}{{ value }}{% endif %}
-              {% else %}-{% endif %}
+              {# Build a pseudo field-node so the cell uses the same value formatter
+                 (dates, badges, relations, suffix) as body/sidebar fields. #}
+              {% set cell = {'value': value, 'widget': col.widget, 'properties': col.properties, 'field_type': col.field_type, 'precision': row.precisions.get(col.name, col.precision), 'suffix': row.suffixes.get(col.name, '')} %}
+              {% if loop.first and col.widget not in ['Monetary', 'Number'] %}
+                <div class="item-name">{{ portal_value(cell, doc) }}</div>
+              {% else %}
+                {{ portal_value(cell, doc) }}
+              {% endif %}
             </td>
             {% endfor %}
           </tr>
+          {% endif %}
           {% endfor %}
         </tbody>
       </table>
     </div>
     {% if totals %}
-    <div class="portal-list-totals">
-      <div class="portal-list-totals-inner">
+    <div data-anchor="portal_list_totals" class="portal-list-totals">
+      <div data-anchor="portal_list_totals_inner" class="portal-list-totals-inner">
         {% for total in totals %}
-        <div class="portal-list-total-row{% if loop.last %} portal-list-total-final{% endif %}">
+        {# `is defined`, NOT `is not none`: only a breakdown total carries a `breakdown`
+           key at all, and an UNDEFINED attribute is not none — so `is not none` sent every
+           ordinary total down the breakdown branch, where iterating the undefined yielded
+           nothing and dropped the row silently. Subtotal, Discount and Total all vanished
+           from every portal document, leaving a lone tax line under the table. #}
+        {% if total.breakdown is defined %}
+          {% for item in total.breakdown %}
+          <div data-anchor="portal_list_total_row" class="portal-list-total-row">
+            <span class="portal-list-total-label">{{ item.name }}</span>
+            <span class="portal-list-total-value">{{ currency_value(item.amount or 0, doc.currency) }}</span>
+          </div>
+          {% endfor %}
+        {# An optional line (a discount not given) prints nothing rather than a row of
+           zeros — the same rule the PDF applies. #}
+        {% elif not (total.hide_if_zero and not total.value) %}
+        <div data-anchor="portal_list_total_row_j76j" class="portal-list-total-row{% if loop.last %} portal-list-total-final{% endif %}">
           <span class="portal-list-total-label">{{ total.label }}</span>
           <span class="portal-list-total-value" style="{% if total.fw %}font-weight: {{ total.fw }};{% endif %}">
             {% if total.widget == 'Monetary' %}
-              {{ currency_value(total.value or 0, doc.currency) }}
+              {# A deduction reads as one: it has to subtract from the subtotal above it
+                 for the total below to follow. #}
+              {% if total.negate %}-{% endif %}{{ currency_value(total.value or 0, doc.currency) }}
             {% else %}
               {{ total.value or 0 }}
             {% endif %}
           </span>
         </div>
+        {% endif %}
         {% endfor %}
       </div>
     </div>
     {% endif %}
-  </div>
+  </section>
   {% endif %}
 {% endmacro %}
 
-{# Render a single field #}
+{# Render a single field.
+
+   A field with NO VALUE is omitted rather than printed as a dash. A quote whose payment
+   terms and address lines are unset spent three lines telling the customer nothing, and a
+   column of "–" reads as a broken page rather than as an absent optional. Everything on
+   screen is therefore something real. Zero is NOT empty — a $0.00 total and a 0% progress
+   bar are answers, and they stay. #}
 {% macro render_field(field) %}
   {% set props = field.properties or {} %}
-  {% set no_label = props.get('noLabel', false) %}
+  {# ONE spelling: `nolabel`. This template read the camelCase `noLabel` while the app's
+     field renderer read the lowercase one, so the same authored prop hid the label on
+     exactly one of the two surfaces. Views are canonicalized to `nolabel` at save
+     (normalize_arch); the alias is still honoured for an arch stored before that. #}
+  {% set no_label = props.get('nolabel', props.get('noLabel', false)) %}
   {% set widget = field.widget %}
+  {% set val = field.value %}
+  {# A relation serialises to a dict, so "empty" for one is having no label to show. #}
+  {% set is_empty = (val is none) or (val == '') or (val is mapping and not (val.display_name or val.name)) %}
 
   {# List widget renders its own container, so no wrapper needed #}
   {% if widget == 'List' %}
     {{ render_field_value(field) }}
-  {% else %}
-  <div class="portal-field{% if no_label %} no-label{% endif %}">
+  {% elif not is_empty %}
+  <div data-anchor="portal_field_j98j" class="portal-field{% if no_label %} no-label{% endif %}">
     {% if not no_label and field.label %}
     <label class="portal-field-label">{{ field.label }}</label>
     {% endif %}
@@ -128,53 +153,86 @@
 {% macro render_divider(node) %}
   {% set props = node.properties or {} %}
   {% set my = props.get('my', '1rem') %}
-  <hr class="portal-divider" style="margin-top: {{ my }}; margin-bottom: {{ my }};" />
+  <hr data-anchor="portal_divider" class="portal-divider" style="margin-top: {{ my }}; margin-bottom: {{ my }};" />
 {% endmacro %}
 
-{# Render a column #}
+{# Render a column.
+
+   Children are rendered FIRST, then the column is emitted only if they produced anything:
+   now that an empty field renders nothing, a column of nothing but empty fields would
+   otherwise leave its title standing over blank space (and hold a grid slot open). The
+   same check one level up lets a whole section disappear. #}
 {% macro render_column(col) %}
   {% set span = col.span or 12 %}
   {% set props = col.properties or {} %}
   {% set style = props.get('style', '') %}
-  {% set css_class = props.get('class', '') %}
-  <div class="portal-col portal-col-{{ span }}{% if css_class %} {{ css_class }}{% endif %}"{% if style %} style="{{ style }}"{% endif %}>
-    {% if col.title %}
-    <h6 class="portal-section-title">{{ col.title }}</h6>
-    {% endif %}
+  {# `className` is the prop the view schema declares; the old `class` read here was
+     never accepted by the gate, so no valid view could reach it. #}
+  {% set css_class = props.get('className', '') %}
+  {% set inner %}
     {% for child in col.content or [] %}
       {{ render_node(child) }}
     {% endfor %}
+  {% endset %}
+  {% if inner.strip() %}
+  <div data-anchor="portal_col" class="portal-col portal-col-{{ span }}{% if css_class %} {{ css_class }}{% endif %}"{% if style %} style="{{ style }}"{% endif %}>
+    {% if col.title %}
+    <h6 class="portal-section-title">{{ col.title }}</h6>
+    {% endif %}
+    {{ inner }}
   </div>
+  {% endif %}
 {% endmacro %}
 
-{# Render a row #}
+{# Render a row.
+
+   A row whose columns all declare the SAME span is a set of equal cells — a field group —
+   and its cells share the width evenly rather than holding fixed percentages. That matters
+   now that an empty field can remove a column: a four-up row with one unset value used to
+   leave a quarter of the card blank on the right, because the three survivors kept their
+   25% each. Marked here rather than in CSS because only the arch knows the spans.
+
+   A row of MIXED spans is a deliberate proportion (the document header's span-8 title
+   beside a span-4 status) and keeps its declared widths — growing those would drag a
+   right-aligned badge inwards. #}
 {% macro render_row(row) %}
   {% set props = row.properties or {} %}
-  <div class="portal-row">
+  {% set columns = (row.content or []) | selectattr('type', 'equalto', 'column') | list %}
+  {% set spans = columns | map(attribute='span') | list | unique | list %}
+  {% set even = columns | length > 1 and spans | length == 1 %}
+  <div data-anchor="portal_row_j131j" class="portal-row{% if even %} portal-row-even{% endif %}">
     {% for child in row.content or [] %}
       {{ render_node(child) }}
     {% endfor %}
   </div>
 {% endmacro %}
 
-{# Render a card container #}
+{# Render an arch `card` node as a SECTION of the document's single surface — not as its
+   own bordered panel (see `.portal-section`, and the grouping at the bottom of this file).
+   The node's `icon` renders with the label: it was dropped for a while as decoration, which
+   left every view declaring an `icon:` that silently did nothing AND took away the anchor
+   that makes a section findable in a scan — the label then had to carry that alone, through
+   colour, size and finally weight. Small and muted, it marks the section without competing.
+
+   Skipped entirely when its content came out empty, so a section of unset optionals
+   doesn't leave a heading over blank space. #}
 {% macro render_card(card) %}
   {% set props = card.properties or {} %}
-  <div class="portal-card">
+  {% set inner %}
+    {% for child in card.content or [] %}
+      {{ render_node(child) }}
+    {% endfor %}
+  {% endset %}
+  {% if inner.strip() %}
+  <section data-anchor="portal_section_2" class="portal-section">
     {% if card.title %}
-    <div class="portal-card-header">
-      <h5 class="portal-card-title">
-        {% if card.icon %}<i class="bi {{ card.icon }}"></i>{% endif %}
-        {{ card.title }}
-      </h5>
-    </div>
+    <h2 class="portal-section-heading">
+      {% if card.icon %}<i class="bi {{ card.icon }}"></i>{% endif %}{{ card.title }}
+    </h2>
     {% endif %}
-    <div class="portal-card-body">
-      {% for child in card.content or [] %}
-        {{ render_node(child) }}
-      {% endfor %}
-    </div>
-  </div>
+    {{ inner }}
+  </section>
+  {% endif %}
 {% endmacro %}
 
 
@@ -182,11 +240,11 @@
 {% macro render_totals(node) %}
   {% set content = node.content or [] %}
   {% if content %}
-  <div class="portal-totals">
-    <div class="portal-totals-grid">
+  <div data-anchor="portal_totals" class="portal-totals">
+    <div data-anchor="portal_totals_grid" class="portal-totals-grid">
       {% for field in content %}
       {% if field.value is not none %}
-      <div class="portal-totals-row{% if loop.last %} total{% endif %}">
+      <div data-anchor="portal_totals_row_j154j" class="portal-totals-row{% if loop.last %} total{% endif %}">
         <span class="portal-totals-label">{{ field.label }}</span>
         <span class="portal-totals-value">
           {% if field.widget == 'Monetary' %}
@@ -203,74 +261,72 @@
   {% endif %}
 {% endmacro %}
 
-{# Render messages section #}
-{% macro render_messages(node) %}
-  <div class="portal-card" style="margin-top: 1.25rem;">
-    <div class="portal-card-header" style="display: flex; justify-content: space-between; align-items: center;">
-      <h5 class="portal-card-title"><i class="bi bi-chat-dots"></i> Messages</h5>
-      <span class="portal-badge portal-badge-sent">{{ messages|length if messages else 0 }} messages</span>
-    </div>
-    <div class="portal-card-body">
-      {# Message Compose Form #}
-      <form id="portal-message-form" class="portal-message-form" data-model="{{ current_template.model }}" data-document="{{ doc.id }}">
-        <div style="display: flex; gap: 0.75rem; align-items: flex-start;">
-          <div class="portal-avatar" style="flex-shrink: 0;">
-            <i class="bi bi-person-circle" style="font-size: 2rem; color: var(--portal-text-muted);"></i>
-          </div>
-          <div style="flex: 1;">
-            <textarea
-              name="message"
-              class="portal-message-input"
-              placeholder="Write a message..."
-              rows="2"
-              style="width: 100%; padding: 0.75rem; border: 1px solid var(--portal-border); border-radius: 6px; font-size: 0.875rem; resize: vertical; min-height: 60px; background: var(--portal-surface); color: var(--portal-text);"
-            ></textarea>
-            <div style="margin-top: 0.5rem; display: flex; justify-content: flex-end;">
-              <button type="submit" class="portal-btn portal-btn-primary" style="padding: 0.375rem 1rem;">
-                <i class="bi bi-send"></i> Send
-              </button>
-            </div>
-          </div>
-        </div>
-      </form>
+{# Render messages section.
 
+   The conversation keeps a card of its own — unlike the document's field sections, it IS a
+   separate object, with its own compose box and its own history. The count is muted text
+   beside the heading rather than a blue pill competing with the document's status badge,
+   and it is pluralised: it used to read "1 messages". #}
+{% macro render_messages(node) %}
+  {% set message_count = messages|length if messages else 0 %}
+  <div data-anchor="portal_card" class="portal-card portal-card-flush">
+    <div data-anchor="portal_section_3" class="portal-section">
+      <div data-anchor="portal_section_head" class="portal-section-head">
+        <h2 class="portal-section-heading">{{ t('Messages') }}</h2>
+        <span class="portal-section-count">
+          {%- if message_count == 1 -%}{{ t('1 message') }}{%- else -%}{{ t('{count} messages', count=message_count) }}{%- endif -%}
+        </span>
+      </div>
+      {# History first, composing second — and folded away until asked for.
+
+         An always-open compose box above the history made writing the primary thing this
+         panel offered, on a document most customers only ever read. A disclosure says the
+         same thing quietly: the conversation is what you see, replying is one click. It is
+         a <details>, so it costs no JavaScript and works with none. #}
       {# Messages List #}
-      <div class="portal-messages" style="margin-top: 1.5rem;">
+      <div data-anchor="portal_messages" class="portal-messages">
         {% if messages %}
           {% for msg in messages %}
-          <div class="portal-message" style="display: flex; gap: 0.75rem; padding: 1rem 0; border-top: 1px solid var(--portal-border);">
-            <div class="portal-avatar" style="flex-shrink: 0;">
-              <i class="bi bi-person-circle" style="font-size: 2rem; color: var(--portal-text-muted);"></i>
-            </div>
-            <div style="flex: 1; min-width: 0;">
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.25rem;">
+          <div class="portal-message">
+            {{ avatar(msg.author.name if msg.author else (msg.from_email or t('System')), size=40) }}
+            <div data-anchor="portal_div" style="flex: 1; min-width: 0;">
+              <div data-anchor="portal_div_2" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.25rem;">
                 <span style="font-weight: 600; font-size: 0.875rem; color: var(--portal-heading);">
-                  {{ msg.author.name if msg.author else msg.from_email or 'System' }}
+                  {{ msg.author.name if msg.author else msg.from_email or t('System') }}
                 </span>
                 <span style="font-size: 0.75rem; color: var(--portal-text-muted);">
-                  {{ msg.created_date.strftime('%b %d, %Y at %H:%M') if msg.created_date else '' }}
+                  {{ msg.created_date | portal_datetime if msg.created_date else '' }}
                 </span>
               </div>
+              {# Real messages only — the route hands this page nothing else, so there is no
+                 Tracking styling or "Internal Note" badge to render. Those styled the audit
+                 trail and internal notes for a customer's eyes, which is not a presentation
+                 problem: they do not belong on this page at all. #}
               <div style="font-size: 0.875rem; color: var(--portal-text); line-height: 1.5;">
-                {% if msg.message_type == 'Tracking' %}
-                  <span style="font-style: italic; color: var(--portal-text-muted);">{{ msg.content|safe }}</span>
-                {% else %}
-                  {{ msg.content|safe }}
-                {% endif %}
+                {{ msg.content|sanitize_html }}
               </div>
-              {% if msg.message_type == 'Note' %}
-              <span class="portal-badge portal-badge-draft" style="margin-top: 0.5rem;">Internal Note</span>
-              {% endif %}
             </div>
           </div>
           {% endfor %}
         {% else %}
-          <div style="text-align: center; padding: 2rem 1rem; color: var(--portal-text-muted);">
-            <i class="bi bi-chat" style="font-size: 2rem; opacity: 0.5;"></i>
-            <p style="margin: 0.5rem 0 0; font-size: 0.875rem;">No messages yet. Start the conversation!</p>
-          </div>
+          <p class="portal-messages-empty">{{ t('No messages yet.') }}</p>
         {% endif %}
       </div>
+
+      <details class="portal-reply">
+        <summary class="portal-reply-toggle">{{ t('Write a message') }}</summary>
+        <form id="portal-message-form" class="portal-message-form" data-model="{{ current_template.model }}" data-document="{{ doc.id }}">
+          <div class="portal-reply-body">
+            {{ avatar(contact.name if contact else t('You'), size=32) }}
+            <div data-anchor="portal_reply_field" class="portal-reply-field">
+              <textarea name="message" class="portal-message-input" placeholder="{{ t('Write a message...') }}" rows="3"></textarea>
+              <div data-anchor="portal_reply_submit" class="portal-reply-submit">
+                <button type="submit" class="portal-btn portal-btn-primary">{{ t('Send') }}</button>
+              </div>
+            </div>
+          </div>
+        </form>
+      </details>
     </div>
   </div>
 {% endmacro %}
@@ -303,24 +359,134 @@
 
 {# ===== Main Content ===== #}
 
-{# Render the processed arch #}
+{# The document is ONE surface, its parts are sections of it.
+   `card` / `totals` / a `List` field are the document's own content, so they are collected
+   into a single `.portal-card` and divided by hairlines. Everything the view puts BEFORE
+   them (the header row carrying the title and status) renders on the page as it always
+   did, and the conversation gets its own card after — it is a separate object, not a
+   section of the document.
+
+   Order is preserved rather than assumed: the head is whatever precedes the first section
+   node, the tail is whatever non-section content follows it. Rendering "all rows, then all
+   cards" would have silently moved a row that a view deliberately placed between two
+   sections. #}
 {% set arch = vd.arch or [] %}
+{% set ns = namespace(first=arch|length) %}
 {% for node in arch %}
-  {{ render_node(node) }}
+  {% if ns.first == arch|length and node is mapping
+        and (node.type in ('card', 'totals') or (node.type == 'field' and node.widget == 'List')) %}
+    {% set ns.first = loop.index0 %}
+  {% endif %}
 {% endfor %}
 
-{# Signature Modal - rendered when document is in Draft/Quote state #}
-{% if doc.state in ('Draft', 'Quote') %}
-<div id="sign-modal" class="portal-modal" style="display: none;">
-  <div class="portal-modal-backdrop" onclick="closeSignModal()"></div>
-  <div class="portal-modal-content">
-    <div class="portal-modal-header">
-      <h3 class="portal-modal-title">Accept & Sign</h3>
-      <button type="button" class="portal-modal-close" onclick="closeSignModal()">&times;</button>
+{# THE DOCUMENT HEADER — identity on the left, the decision on the right.
+
+   What the customer opened this page to do (accept the quote, pay the invoice, reopen the
+   ticket) sits beside the number and the status, on the line the eye lands on, with the
+   amount it applies to next to it. It used to be a second card in the side rail: the page
+   showed the document while the decision about the document sat in a column beside it, and
+   the amount was a big centred figure with no relationship to the button under it.
+
+   Everything here comes from the view — the title/status row the arch puts before its
+   sections, the `display_mode: info_panel` fields, and the action buttons — so a document
+   type gets this by declaring what it already declares. #}
+{% set head_nodes %}
+  {% for node in arch[:ns.first] %}
+    {{ render_node(node) }}
+  {% endfor %}
+{% endset %}
+{% set amount_fields = (vd.info_panel or []) | selectattr('widget', 'equalto', 'Monetary') | list %}
+{% set meta_fields = (vd.info_panel or []) | rejectattr('widget', 'equalto', 'Monetary') | list %}
+{% if head_nodes.strip() or vd.actions or vd.info_panel %}
+{# The pin is a WRAPPER, not the card itself: pinned at exactly the site header's height
+   (gap 0) and carrying the page's own ground, so the strip between the nav and the card is
+   opaque and the document passes behind it instead of showing through. Its padding-top and
+   negative margin cancel out, so nothing moves when the page isn't scrolled. #}
+<div data-anchor="portal_doc_header_pin" class="portal-doc-header-pin ff-sticky">
+<header data-anchor="portal_doc_header" class="portal-doc-header">
+  {# Line one: who this document is, and what you can do with it. #}
+  <div data-anchor="portal_doc_header_top" class="portal-doc-header-top">
+    <div class="portal-doc-identity">{{ head_nodes }}</div>
+    {% if vd.actions %}
+    <div class="portal-doc-actions">{{ portal_actions(vd.actions, current_template, doc, base=portal_base, initiate_url=portal_pay_initiate_url) }}</div>
+    {% endif %}
+  </div>
+  {# Line two: what it says. Facts left, amount right — one line at one scale, rather than
+     a stacked figure competing with the title above it and a separator band under a single
+     fact. Absent entirely when the document has neither. #}
+  {% set meta %}
+    {% for field in meta_fields %}
+    {% if field.value is not none %}
+    <div data-anchor="portal_doc_meta_item" class="portal-doc-meta-item">
+      <span class="portal-doc-meta-label">{{ field.label }}</span>
+      <span class="portal-doc-meta-value">{{ portal_value(field, doc) }}</span>
     </div>
-    <div class="portal-modal-body">
-      <div class="portal-sign-document">
-        <div class="portal-sign-doc-name">{{ doc.name or doc.number or 'Document' }}</div>
+    {% endif %}
+    {% endfor %}
+  {% endset %}
+  {% set amount %}
+    {% for field in amount_fields %}
+    {% if field.value is not none %}
+    <div data-anchor="portal_doc_amount" class="portal-doc-amount">
+      <span class="portal-doc-amount-label">{{ field.label }}</span>
+      <span class="portal-doc-amount-value">{{ currency_value(field.value, doc.currency) }}</span>
+    </div>
+    {% endif %}
+    {% endfor %}
+  {% endset %}
+  {% if meta.strip() or amount.strip() %}
+  <div class="portal-doc-facts">
+    <div class="portal-doc-meta">{{ meta }}</div>
+    {{ amount }}
+  </div>
+  {% endif %}
+</header>
+</div>
+{% endif %}
+
+{# The document surface itself. #}
+{% set document_sections %}
+  {% for node in arch[ns.first:] %}
+    {% if node is mapping and (node.type in ('card', 'totals') or (node.type == 'field' and node.widget == 'List')) %}
+      {{ render_node(node) }}
+    {% endif %}
+  {% endfor %}
+{% endset %}
+{% if document_sections.strip() %}
+<div data-anchor="portal_card_2" class="portal-card portal-card-document">{{ document_sections }}</div>
+{% endif %}
+
+{# Tail: anything else the view placed after its sections, then the conversation. #}
+{% for node in arch[ns.first:] %}
+  {% if node is mapping and node.type != 'messages'
+        and not (node.type in ('card', 'totals') or (node.type == 'field' and node.widget == 'List')) %}
+    {{ render_node(node) }}
+  {% endif %}
+{% endfor %}
+{% for node in arch %}
+  {% if node is mapping and node.type == 'messages' %}
+    {{ render_node(node) }}
+  {% endif %}
+{% endfor %}
+
+{# Signature Modal — rendered exactly when a button can open it, rather than on a second,
+   hardcoded state list. The two drifted: the Accept & Sign button is shown for
+   Q(state__in=['Quote', 'Sent']) because emailing a quote moves it to Sent, but this gate
+   still said Draft/Quote — so on a Sent quote the button rendered with no modal behind it
+   and the click reported "Signing is not available for this document". Deriving the gate
+   from the action also makes it correct for any other document type that offers signing. #}
+{% set has_signature_action = (vd.actions or []) | selectattr('properties.modal', 'equalto', 'signature') | list | length > 0 %}
+{% if has_signature_action %}
+<div id="sign-modal" class="portal-modal" style="display: none;">
+  <div data-anchor="portal_modal_backdrop" class="portal-modal-backdrop" onclick="closeSignModal()"></div>
+  <div data-anchor="portal_modal_content" class="portal-modal-content">
+    <div data-anchor="portal_modal_header" class="portal-modal-header">
+      <h3 class="portal-modal-title">{{ t('Accept & Sign') }}</h3>
+      <button data-anchor="portal_modal_close" type="button" class="portal-modal-close" onclick="closeSignModal()">&times;</button>
+    </div>
+    <div data-anchor="portal_modal_body" class="portal-modal-body">
+      <div data-anchor="portal_sign_document" class="portal-sign-document">
+        <div class="portal-sign-doc-name">{{ doc.name or doc.number or t('Document') }}</div>
         {% if doc.total or doc.total_amount %}
         <div class="portal-sign-doc-amount">{{ currency_value(doc.total or doc.total_amount, doc.currency) }}</div>
         {% endif %}
@@ -328,52 +494,63 @@
 
       <form id="signature-form">
         <input type="hidden" id="sign-method" name="method" value="action_confirm">
-        <div class="portal-sign-field">
-          <label for="signed_by">Your Name</label>
-          <input type="text" id="signed_by" name="signed_by" value="{{ contact.name if contact else '' }}" required placeholder="Enter your full name" />
+        <div data-anchor="portal_sign_field" class="portal-sign-field">
+          <label for="signed_by">{{ t('Your Name') }}</label>
+          <input type="text" id="signed_by" name="signed_by" value="{{ contact.name if contact else '' }}" required placeholder="{{ t('Enter your full name') }}" />
         </div>
 
-        <div class="portal-sign-field">
-          <label>Signature</label>
-          <div class="portal-sign-canvas-container">
+        <div data-anchor="portal_sign_field_2" class="portal-sign-field">
+          <label>{{ t('Signature') }}</label>
+          <div data-anchor="portal_sign_canvas_container" class="portal-sign-canvas-container">
             <canvas id="signature-canvas"></canvas>
             <button type="button" id="clear-signature" class="portal-btn portal-btn-secondary">
-              <i class="bi bi-eraser"></i> Clear
+              <i class="bi bi-eraser"></i> {{ t('Clear') }}
             </button>
           </div>
-          <p class="portal-sign-hint">Draw your signature using your mouse or finger</p>
+          <p class="portal-sign-hint">{{ t('Draw your signature using your mouse or finger') }}</p>
         </div>
 
-        <div class="portal-sign-terms">
-          <label class="portal-sign-checkbox">
+        <div data-anchor="portal_sign_terms" class="portal-sign-terms">
+          <label data-anchor="portal_sign_checkbox" class="portal-sign-checkbox">
             <input type="checkbox" id="accept-terms" required />
-            <span>I agree to the terms and confirm I am authorized to sign on behalf of <strong>{{ contact.name if contact else 'my company' }}</strong>.</span>
+            {#- The company is bold inside a translated sentence: the sentence is escaped, then the
+                placeholder is swapped for markup built from the (escaped) name — so neither a
+                customer's name nor a translation can add markup of its own. -#}
+            {%- set _signer -%}<strong>{{ contact.name if contact else t('my company') }}</strong>{%- endset -%}
+            <span>{{ t('I agree to the terms and confirm I am authorized to sign on behalf of {company}.') | e | replace('{company}', _signer) }}</span>
           </label>
         </div>
 
         <div id="sign-error" class="portal-sign-error" style="display: none;"></div>
       </form>
     </div>
-    <div class="portal-modal-footer">
-      <button type="button" class="portal-btn portal-btn-secondary" onclick="closeSignModal()">Cancel</button>
+    <div data-anchor="portal_modal_footer" class="portal-modal-footer">
+      <button type="button" class="portal-btn portal-btn-secondary" onclick="closeSignModal()">{{ t('Cancel') }}</button>
       <button type="button" class="portal-btn portal-btn-success" id="submit-signature" onclick="submitSignature()">
-        <i class="bi bi-check-lg"></i> Accept & Sign
+        <i class="bi bi-check-lg"></i> {{ t('Accept & Sign') }}
       </button>
     </div>
   </div>
 </div>
+{% endif %}
 
-<style>
-  .portal-modal { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; }
-  .portal-modal-backdrop { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); }
-  .portal-modal-content { position: relative; background: var(--portal-surface); border-radius: var(--portal-radius); max-width: 480px; width: 90%; max-height: 90vh; overflow-y: auto; box-shadow: 0 10px 40px rgba(0,0,0,0.2); }
-  .portal-modal-header { display: flex; justify-content: space-between; align-items: center; padding: 1rem 1.25rem; border-bottom: 1px solid var(--portal-border); }
-  .portal-modal-title { margin: 0; font-size: 1.125rem; font-weight: 600; color: var(--portal-heading); }
+{# Modal + shared form styles — always emitted (not gated by the signature modal above), because the payment provider-picker island reuses .portal-modal-* / .portal-sign-error on Posted invoices too. #}
+<style data-anchor="portal_z_index_above">
+  /* z-index above the site header (sticky, z-index ~1030 in the themes) so the
+     backdrop dims the whole viewport, incl. the top nav; still below toasts. */
+  .portal-modal { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 2000; display: flex; align-items: center; justify-content: center; }
+  .portal-modal-backdrop { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); animation: portal-modal-fade 0.15s ease-out; }
+  .portal-modal-content { position: relative; background: var(--portal-surface); border-radius: var(--portal-radius); max-width: 480px; width: 90%; max-height: 90vh; overflow-y: auto; box-shadow: 0 10px 40px rgba(0,0,0,0.2); animation: portal-modal-pop 0.2s cubic-bezier(0.16, 1, 0.3, 1); }
+  @keyframes portal-modal-fade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes portal-modal-pop { from { opacity: 0; transform: translateY(10px) scale(0.98); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .portal-modal-backdrop, .portal-modal-content { animation: none; } }
+  .portal-modal-header { display: flex; justify-content: space-between; align-items: center; padding: 1.25rem 1.5rem 0.875rem; }
+  .portal-modal-title { margin: 0; font-size: 1.125rem; font-weight: 600; letter-spacing: -0.011em; color: var(--portal-heading); }
   .portal-modal-close { background: none; border: none; font-size: 1.5rem; color: var(--portal-text-muted); cursor: pointer; padding: 0; line-height: 1; }
   .portal-modal-close:hover { color: var(--portal-heading); }
   .portal-modal-body { padding: 1.25rem; }
   .portal-modal-footer { display: flex; justify-content: flex-end; gap: 0.75rem; padding: 1rem 1.25rem; border-top: 1px solid var(--portal-border); }
-  .portal-sign-document { background: var(--portal-background); border-radius: 6px; padding: 1rem; margin-bottom: 1.25rem; display: flex; justify-content: space-between; align-items: center; }
+  .portal-sign-document { background: var(--portal-band); border-radius: 6px; padding: 1rem; margin-bottom: 1.25rem; display: flex; justify-content: space-between; align-items: center; }
   .portal-sign-doc-name { font-weight: 600; color: var(--portal-heading); }
   .portal-sign-doc-amount { font-size: 1.125rem; font-weight: 600; color: var(--portal-heading); }
   .portal-sign-field { margin-bottom: 1rem; }
@@ -384,31 +561,60 @@
   #signature-canvas { display: block; width: 100%; height: 120px; cursor: crosshair; touch-action: none; }
   #clear-signature { position: absolute; top: 0.375rem; right: 0.375rem; padding: 0.25rem 0.5rem; font-size: 0.75rem; }
   .portal-sign-hint { font-size: 0.75rem; color: var(--portal-text-muted); margin: 0.375rem 0 0; }
-  .portal-sign-terms { padding: 0.75rem; background: var(--portal-background); border-radius: 6px; }
+  .portal-sign-terms { padding: 0.75rem; background: var(--portal-band); border-radius: 6px; }
   .portal-sign-checkbox { display: flex; gap: 0.5rem; font-size: 0.8125rem; color: var(--portal-text); cursor: pointer; }
   .portal-sign-checkbox input { flex-shrink: 0; margin-top: 0.125rem; accent-color: var(--portal-accent, #1a1a1a); }
   .portal-sign-error { margin-top: 1rem; padding: 0.75rem; background: #fef2f2; border: 1px solid #fecaca; border-radius: 6px; color: #dc2626; font-size: 0.8125rem; display: flex; align-items: center; gap: 0.5rem; }
   .portal-sign-error::before { content: '\F33A'; font-family: 'bootstrap-icons'; font-size: 1rem; }
 </style>
-{% endif %}
 
 {# Detail page styles #}
-<style>
+<style data-anchor="portal_field_styles_portal">
   /* Field styles */
-  .portal-field { margin-bottom: 0.75rem; }
-  .portal-field.no-label { margin-bottom: 0.75rem; margin-top: -0.5rem; }
-  .portal-field-label { display: block; font-size: 0.75rem; font-weight: 500; color: var(--portal-text-muted); margin-bottom: 0.25rem; text-transform: uppercase; letter-spacing: 0.025em; }
-  .portal-field-value { font-size: 0.875rem; color: var(--portal-text); }
+  .portal-field { margin-bottom: 0.625rem; }
+  .portal-field:last-child { margin-bottom: 0; }
+  .portal-field.no-label { margin-bottom: 0.625rem; margin-top: -0.5rem; }
+  .portal-field-label { display: block; font-size: 0.75rem; font-weight: 500; color: var(--portal-text-muted); margin-bottom: 0.3125rem; }
+  /* A VALUE is the content of this page, not body copy about it. It was set like prose —
+     body ink (#3a4149-ish), weight 400, line-height 1.55 — which is why the document read
+     lighter and looser than anything on the marketing site beside it. Heading ink, medium
+     weight, and a line-height for single lines rather than paragraphs. Prose that really is
+     prose opts back out below (`.portal-html-content`). */
+  /* Heading INK at regular weight. The ink was the fix; the weight was an overcorrection —
+     with labels, values, item names and figures all at 500 the page had one texture and no
+     hierarchy. A value is read, not emphasised: it earns clarity from colour and leading,
+     and leaves weight to the few things that should actually stand out (the document's
+     name, its total, each line's amount). */
+  .portal-field-value { font-size: 0.9375rem; line-height: 1.4; font-weight: 400; color: var(--portal-heading); }
   .portal-field-empty { color: var(--portal-text-muted); }
+  /* A column that flows its fields along a row instead of stacking them. Each field is
+     a block, so two short adjacent values (a pair of status badges) otherwise sit one
+     per line and read as a list rather than as one group. Alignment stays with the
+     column's own `style:` — this only controls the flow. */
+  .portal-col.portal-inline-fields { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; }
+  .portal-col.portal-inline-fields .portal-field,
+  .portal-col.portal-inline-fields .portal-field.no-label { margin: 0; }
 
-  /* Text sizes */
+  /* Progress bar (widget: ProgressBar) */
+  .portal-progress { height: 8px; border-radius: 999px; background: var(--portal-border); overflow: hidden; margin: 0.25rem 0 0.375rem; }
+  .portal-progress-bar { height: 100%; border-radius: 999px; background: var(--portal-accent); transition: width 0.3s ease; }
+  .portal-progress-label { font-size: 0.8125rem; font-weight: 600; color: var(--portal-heading); }
+
+  /* Text sizes. The xl step is the document title (a field with widget: Text, size: xl).
+     Display type set at default tracking reads loose and dated — the larger the step,
+     the tighter it wants to be. */
   .portal-text-sm { font-size: 0.75rem; }
-  .portal-text-md { font-size: 0.875rem; }
-  .portal-text-lg { font-size: 1.125rem; }
-  .portal-text-xl { font-size: 1.5rem; }
+  .portal-text-md { font-size: 0.9375rem; }
+  .portal-text-lg { font-size: 1.125rem; letter-spacing: -0.011em; }
+  .portal-text-xl { font-size: 1.75rem; letter-spacing: -0.021em; line-height: 1.2; }
 
   /* Row/Column grid */
-  .portal-row { display: flex; flex-wrap: wrap; margin-bottom: 1rem; }
+  .portal-row { display: flex; flex-wrap: wrap; margin-bottom: 0.875rem; }
+  /* Equal-span rows share the width, so a column dropped for having nothing to show
+     closes the gap instead of leaving one. `width: auto` overrides the span class. */
+  .portal-row-even > .portal-col { flex: 1 1 0; width: auto; min-width: 0; }
+  /* A section supplies the space below itself; a trailing margin inside it is dead air. */
+  .portal-section > .portal-row:last-child { margin-bottom: 0; }
   .portal-col { padding: 0 0.75rem; }
   .portal-col:first-child { padding-left: 0; }
   .portal-col:last-child { padding-right: 0; }
@@ -426,40 +632,68 @@
   .portal-col-12 { width: 100%; }
 
   /* Section title */
-  .portal-section-title { font-size: 0.875rem; font-weight: 600; color: var(--portal-heading); margin: 0 0 0.75rem; padding-bottom: 0.5rem; border-bottom: 1px solid var(--portal-border); }
+  /* No underline rule — same reasoning as the card header: whitespace groups a section,
+     a border draws a box around it. */
+  .portal-section-title { font-size: 0.8125rem; font-weight: 600; letter-spacing: -0.004em; color: var(--portal-heading); margin: 0 0 0.625rem; }
 
   /* Divider */
   .portal-divider { border: none; border-top: 1px solid var(--portal-border); margin: 1rem 0; }
 
-  /* HTML content */
-  .portal-html-content { line-height: 1.6; }
+  /* HTML content — real prose (terms, a description). Back to body ink, body weight and a
+     paragraph's leading; the value styling above is for data, not for sentences. */
+  .portal-html-content { line-height: 1.6; font-weight: 400; color: var(--portal-text); }
   .portal-html-content p { margin: 0 0 0.5rem; }
+  /* Terms are authored in a rich-text editor, so the value can be a list or a small table,
+     not just paragraphs. `padding-inline-start` (this is a browser, not the PDF engine) so a
+     bulleted clause indents on the reading side in Arabic as well as English. */
+  .portal-html-content > :last-child { margin-bottom: 0; }
+  .portal-html-content ul,
+  .portal-html-content ol { margin: 0 0 0.5rem; padding-inline-start: 1.25rem; }
+  .portal-html-content li { margin-bottom: 0.125rem; }
+  .portal-html-content table { width: 100%; border-collapse: collapse; margin: 0 0 0.5rem; }
+  .portal-html-content td,
+  .portal-html-content th { border: 1px solid var(--portal-border); padding: 0.25rem 0.5rem; }
 
-  /* Badge colors */
-  .portal-badge-gray { background: #f3f4f6; color: #374151; }
-  .portal-badge-green { background: #dcfce7; color: #166534; }
-  .portal-badge-teal { background: #ccfbf1; color: #0f766e; }
-  .portal-badge-blue { background: #dbeafe; color: #1e40af; }
-  .portal-badge-orange { background: #ffedd5; color: #c2410c; }
-  .portal-badge-red { background: #fee2e2; color: #dc2626; }
+  /* Badge colours are NOT declared here. They live in portal_styles.jinja, which every
+     portal page loads — this block did define them, and because this template is the
+     detail page only, the list could never resolve a colour class and silently used a
+     separate status-named palette instead. Declaring them beside the pairing rules is
+     what makes one badge look the same in a list row and in the document it opens. */
 
-  /* List totals (inside card) */
-  .portal-list-totals { padding: 1rem 1.25rem; border-top: 1px solid var(--portal-border); background: var(--portal-background); display: flex; justify-content: flex-end; }
-  .portal-list-totals-inner { min-width: 200px; }
+  /* List totals (inside card). Same typography as the standalone `.portal-totals` block
+     in portal_styles.jinja — these two render the same thing in different containers, and
+     letting them drift left the amounts here lighter and un-aligned against the money
+     column they summarise. The label stays muted; the AMOUNT is the figure being read, so
+     it takes the body ink and tabular figures, and the final row takes heading ink. */
+  /* No fill — see the note on `.portal-totals`. These two render the same thing in
+     different containers and must not drift, so they separate the same way. */
+  .portal-list-totals { padding: 1rem 1.25rem; border-top: 1px solid var(--portal-border); display: flex; justify-content: flex-end; }
+  .portal-list-totals-inner { min-width: 240px; }
   .portal-list-total-row { display: flex; justify-content: space-between; padding: 0.375rem 0; font-size: 0.875rem; gap: 2rem; }
   .portal-list-total-label { color: var(--portal-text-muted); }
-  .portal-list-total-value { color: var(--portal-text); text-align: right; }
+  .portal-list-total-value { color: var(--portal-heading); font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; }
   .portal-list-total-final { border-top: 1px solid var(--portal-border); margin-top: 0.5rem; padding-top: 0.75rem; font-size: 1rem; }
-  .portal-list-total-final .portal-list-total-label { color: var(--portal-heading); }
+  .portal-list-total-final .portal-list-total-label { color: var(--portal-heading); font-weight: 600; }
+  .portal-list-total-final .portal-list-total-value { font-weight: 600; }
 
   /* Responsive */
   @media (max-width: 768px) {
     .portal-row { flex-direction: column; }
     .portal-col { width: 100% !important; padding: 0; margin-bottom: 1rem; }
+    /* …except in the document header, where the row IS the title and its status. Stacking
+       is right for body sections (two 50% columns of fields don't fit a phone) and wrong
+       here: it gave the badge a full-width line of its own, which the arch's own
+       `text-align: right` then pushed to the far edge — the badge stranded in open space.
+       Higher specificity AND !important, because that is what it takes to beat the rule
+       above; a plain override loses to its !important however late it is declared. */
+    .portal-doc-identity .portal-row { flex-direction: row; }
+    .portal-doc-identity .portal-col { width: auto !important; margin-bottom: 0; }
   }
 </style>
 
-<script>
+<script data-anchor="portal_document_addeventlistener_domcontentloaded">
+const PORTAL_DOC_BASE = {{ portal_base | tojson }};
+const PORTAL_PAY_INITIATE_URL = {{ portal_pay_initiate_url | tojson }};
 document.addEventListener('DOMContentLoaded', function() {
   // Message form handling
   const form = document.getElementById('portal-message-form');
@@ -630,7 +864,7 @@ async function submitSignature() {
   submitBtn.innerHTML = '<i class="bi bi-hourglass-split"></i> Processing...';
 
   try {
-    const signUrl = window.location.pathname + '/sign/confirm';
+    const signUrl = PORTAL_DOC_BASE + '/sign/confirm';
     const response = await fetch(signUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -639,20 +873,40 @@ async function submitSignature() {
 
     const result = await response.json();
     if (result.success) {
+      // Accept & Pay defers acceptance to payment success, so NEITHER branch below may
+      // claim the document was accepted — the signature is stored, nothing else has
+      // happened yet. Saying "accepted" here is what made a cancelled/deferred payment
+      // look like a confirmed order.
+
       // Handle payment redirect (from action_accept_and_pay)
       if (result.redirect_url) {
-        window.fullfinity?.toast?.success('Order accepted! Redirecting to payment...');
+        window.fullfinity?.toast?.success('Signature saved — taking you to payment...');
         window.location.href = result.redirect_url;
         return;
       }
 
-      // Handle payment selection (multiple providers)
+      // Handle payment selection (multiple providers). Hand it to the payment island —
+      // it owns the picker AND the embedded-gateway form. This page used to render its
+      // own picker, which had no "Embedded JS" branch: choosing Stripe Elements closed
+      // the modal and did nothing at all.
       if (result.payment_selection) {
         closeSignModal();
-        window.fullfinity?.toast?.success('Order accepted!');
-        // Store payment selection data and show payment modal
-        window._pendingPaymentSelection = result.payment_selection;
-        showPaymentSelectionModal(result.payment_selection);
+        const signed = { signed_by: signedBy, signature: signature };
+        const open = window.fullfinity?.payments?.open;
+        if (!open) {
+          // The island isn't on the page — accept rather than strand a signed customer.
+          await acceptWithoutPaying(signed);
+          return;
+        }
+        window.fullfinity?.toast?.success('Signature saved — choose how you would like to pay');
+        // The footer accepts instead of abandoning: they have already signed and agreed to
+        // the terms, and paying online is an offer, not a condition of acceptance.
+        open(result.payment_selection, {
+          footerLabel: 'Accept & Pay Later',
+          initiateUrl: PORTAL_PAY_INITIATE_URL,
+          onFooter: () => acceptWithoutPaying(signed),
+          onClose: () => window.location.reload(),
+        });
         return;
       }
 
@@ -671,99 +925,28 @@ async function submitSignature() {
   }
 }
 
-function showPaymentSelectionModal(paymentData) {
-  // Create and show a simple payment selection modal
-  const integrations = paymentData.integrations || [];
-  const amount = paymentData.amount || 0;
-  const currency = paymentData.currency || '';
-  const documentId = paymentData.document_id;
-  const documentModel = paymentData.document_model;
-
-  let optionsHtml = integrations.map(p => `
-    <button class="portal-btn portal-btn-secondary portal-btn-block" style="margin-bottom: 0.5rem;"
-            onclick="selectPaymentProvider(${p.id}, ${documentId}, '${documentModel}', ${amount})">
-      <i class="bi bi-credit-card"></i> ${p.display_name || p.name}
-    </button>
-  `).join('');
-
-  const modalHtml = `
-    <div id="payment-select-modal" class="portal-modal" style="display: flex;">
-      <div class="portal-modal-backdrop" onclick="closePaymentSelectModal()"></div>
-      <div class="portal-modal-content" style="max-width: 400px;">
-        <div class="portal-modal-header">
-          <h3 class="portal-modal-title">Select Payment Method</h3>
-          <button type="button" class="portal-modal-close" onclick="closePaymentSelectModal()">&times;</button>
-        </div>
-        <div class="portal-modal-body">
-          <p style="margin-bottom: 1rem; color: var(--portal-text-muted);">
-            Amount: <strong>${currency} ${amount.toFixed(2)}</strong>
-          </p>
-          <div class="payment-providers">
-            ${optionsHtml}
-          </div>
-        </div>
-        <div class="portal-modal-footer">
-          <button type="button" class="portal-btn portal-btn-secondary" onclick="closePaymentSelectModal()">
-            Pay Later
-          </button>
-        </div>
-      </div>
-    </div>
-  `;
-
-  document.body.insertAdjacentHTML('beforeend', modalHtml);
-}
-
-function closePaymentSelectModal() {
-  const modal = document.getElementById('payment-select-modal');
-  if (modal) modal.remove();
-  // Reload to show updated state
-  window.location.reload();
-}
-
-async function selectPaymentProvider(integrationId, documentId, documentModel, amount) {
-  const buttons = document.querySelectorAll('#payment-select-modal .portal-btn');
-  buttons.forEach(btn => btn.disabled = true);
-
+async function acceptWithoutPaying(signed) {
+  // The customer signed and agreed to the terms, then chose to pay later. Paying online is
+  // an OFFER, never a condition of acceptance — so accept the document now and leave it
+  // unpaid, instead of discarding a signed intent (which left the quote sitting in Quote
+  // with a stored signature and no way back to the accept button).
+  if (!signed) { window.location.reload(); return; }
   try {
-    // Get signature data from pending payment selection (for Accept & Pay flow)
-    const pendingData = window._pendingPaymentSelection || {};
-    const signatureData = pendingData.signature_data;
-
-    const payload = {
-      integration_id: integrationId,
-      document_id: documentId,
-      model: documentModel,
-      amount: amount,
-    };
-
-    // Include signature data as pending_action_data for SaleOrder confirmation
-    if (signatureData) {
-      payload.pending_action_data = { signature_data: signatureData };
-    }
-
-    const response = await fetch('/api/online_payment/initiate', {
+    // Same endpoint as the signature modal: it re-stamps the signature and runs the
+    // document's plain confirm action elevated (the portal rule is read-only).
+    const response = await fetch(PORTAL_DOC_BASE + '/sign/confirm', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ signed_by: signed.signed_by, signature: signed.signature, method: 'action_confirm' })
     });
-
     const result = await response.json();
-    if (!response.ok) {
-      throw new Error(result.detail || 'Failed to initiate payment');
+    if (!result.success) {
+      throw new Error(result.details || result.detail || 'Unable to accept this document');
     }
-
-    const redirectUrl = result.redirect_url || result.checkout_url;
-    if (redirectUrl) {
-      window.location.href = redirectUrl;
-      return;
-    }
-
-    // For other types, close and reload
-    closePaymentSelectModal();
+    window.fullfinity?.toast?.success('Accepted — no payment taken');
   } catch (err) {
-    window.fullfinity?.toast?.error(err.message || 'Payment failed');
-    buttons.forEach(btn => btn.disabled = false);
+    window.fullfinity?.toast?.error(err.message || 'Unable to accept this document');
   }
+  window.location.reload();
 }
 </script>

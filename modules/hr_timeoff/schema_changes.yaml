@@ -1,0 +1,71 @@
+# schema_changes.yaml — this module's append-only, ordered ledger of sanctioned
+# breaking schema changes. Appended by `fullfinity-server resolve`. DO NOT
+# reorder entries or reuse/edit ids — ids are the replay clock, monotonic within this
+# module. Replayed by `-u all` against each DB's per-module high-water mark.
+changes:
+- id: 1
+  module: hr_timeoff
+  model: TimeOffLedger
+  action: rename
+  from: leave_request
+  to: time_off_request
+- id: 2
+  module: hr_timeoff
+  model: TimeOffLedger
+  action: rename
+  from: leave_type
+  to: time_off_type
+- id: 3
+  module: hr_timeoff
+  model: TimeOffRequest
+  action: rename
+  from: leave_type
+  to: time_off_type
+- id: 4
+  module: hr_timeoff
+  model: TimeOffRequest
+  action: rename_model
+  from_table: leaverequest
+  to_table: timeoffrequest
+- id: 5
+  module: hr_timeoff
+  model: TimeOffType
+  action: rename_model
+  from_table: leavetype
+  to_table: timeofftype
+- id: 6
+  module: hr_timeoff
+  model: TimeOffLedger
+  action: rename_model
+  from_table: leaveledger
+  to_table: timeoffledger
+# Time-off types gained `accrue_liability` (accumulating paid leave is owed while untaken).
+# The shipped annual-leave seeds are apply_once, so existing databases are flagged here.
+- id: 7
+  module: hr_timeoff
+  action: data
+  hook: fullfinity.modules.hr_timeoff.migrations:flag_shipped_annual_leave_as_liability
+  fixture: fullfinity/modules/hr_timeoff/tests/test_annual_leave_liability_migration.py
+# The standard Annual (accruing a liability), Sick and Unpaid types now ship in data/.
+# Existing databases get them here, and a pack or demo type that already played the part
+# replaces its standard counterpart instead of sitting beside it.
+- id: 8
+  module: hr_timeoff
+  action: data
+  hook: fullfinity.modules.hr_timeoff.migrations:ship_standard_time_off_types
+  fixture: fullfinity/modules/hr_timeoff/tests/test_standard_time_off_types.py
+# "Accrual" left the ledger's sources: accrual is computed, never posted.
+- id: 9
+  module: hr_timeoff
+  model: TimeOffLedger
+  action: rename_selection
+  field: source
+  from: Accrual
+  to: Adjustment
+# The module was `hr_leave` until its rename to Time Off. A database that has it installed
+# under the old identifier is carried onto this one, keeping its ledger mark, so ids 1-6 move
+# its tables across instead of Time Off installing fresh beside the old app.
+- id: 10
+  module: hr_timeoff
+  action: rename_module
+  from: hr_leave

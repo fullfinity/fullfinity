@@ -1,0 +1,272 @@
+- data_type: UiView
+  name: payroll_overview_form_view
+  identifier: payroll_overview_form_view
+  type: Form
+  model: PayrollOverview
+  arch:
+  - type: field
+    name: currency
+    properties:
+      visible: false
+  - type: actionButton
+    anchor: action_new_run
+    properties:
+      label: New Pay Run
+      icon: CalendarPlus
+      method: action_new_run
+      hint: Click on New Pay Run to start a new payroll batch for a period.
+      primary: true
+  - type: actionButton
+    anchor: action_view_runs
+    properties:
+      label: Pay Runs
+      icon: CalendarClock
+      method: action_view_runs
+      hint: Click on Pay Runs to open the full list of payroll batches.
+  # --- what needs doing ---
+  - type: row
+    content:
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: pending_payslips
+        properties:
+          widget: Card
+          icon: FileClock
+          color: orange
+          format: integer
+          method: action_view_pending
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: leave_advances_due
+        properties:
+          widget: Card
+          icon: PlaneTakeoff
+          color: yellow
+          format: integer
+          method: action_view_leave_advances
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: outstanding_net
+        properties:
+          widget: Card
+          icon: CircleDollarSign
+          color: red
+          format: currency
+          currencyField: currency
+          method: action_view_unpaid
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: latest_paid
+        properties:
+          widget: Card
+          icon: BadgeCheck
+          color: green
+          format: currency
+          currencyField: currency
+  # --- latest run figures ---
+  - type: row
+    content:
+    - type: column
+      span: 4
+      content:
+      - type: field
+        name: latest_gross
+        properties:
+          widget: Card
+          icon: Wallet
+          color: blue
+          format: currency
+          currencyField: currency
+    - type: column
+      span: 4
+      content:
+      - type: field
+        name: latest_net
+        properties:
+          widget: Card
+          icon: Banknote
+          color: teal
+          format: currency
+          currencyField: currency
+    - type: column
+      span: 4
+      content:
+      - type: field
+        name: latest_employer
+        properties:
+          widget: Card
+          label: Employer Contributions
+          icon: Building2
+          color: grape
+          format: currency
+          currencyField: currency
+  # --- charts ---
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: paper
+        title: Payroll Cost Trend
+        anchor: payroll_cost_trend
+        content:
+        - type: field
+          name: cost_trend
+          properties:
+            widget: AreaChart
+            dataKey: month
+            h: 250
+            nolabel: true
+            currencyField: currency
+    - type: column
+      span: 4
+      content:
+      - type: paper
+        title: Latest Run by Component
+        anchor: latest_run_by_component
+        content:
+        - type: field
+          name: by_component_type
+          properties:
+            widget: BarChart
+            dataKey: type
+            h: 250
+            nolabel: true
+            currencyField: currency
+  # --- lists ---
+  - type: row
+    content:
+    - type: column
+      span: 4
+      content:
+      - type: paper
+        title: Recent Pay Runs
+        anchor: recent_pay_runs
+        content:
+        - type: field
+          name: recent_runs
+          properties:
+            widget: CompactList
+            method: action_open_run
+            nolabel: true
+            currencyField: currency
+            columns:
+            - field: name
+              label: Batch
+              flex: 2
+              bold: true
+            - field: period
+              label: Period
+              flex: 1
+            - field: state
+              label: Status
+              flex: 1
+            - field: net
+              label: Net
+              format: currency
+              align: right
+              color: teal
+              bold: true
+    - type: column
+      span: 4
+      content:
+      - type: paper
+        title: Payslips to Process
+        anchor: payslips_to_process
+        content:
+        - type: field
+          name: pending_list
+          properties:
+            widget: CompactList
+            method: action_open_payslip
+            nolabel: true
+            currencyField: currency
+            columns:
+            - field: employee
+              label: Employee
+              flex: 2
+              bold: true
+            - field: period
+              label: Period
+              flex: 1
+            - field: state
+              label: Status
+              flex: 1
+            - field: gross
+              label: Gross
+              format: currency
+              align: right
+              color: blue
+              bold: true
+    # The names the control account can never give you: a residue on net-pay payable says
+    # how much is owed, never to whom.
+    - type: column
+      span: 4
+      content:
+      - type: paper
+        title: Awaiting Payment
+        anchor: awaiting_payment
+        content:
+        - type: field
+          name: unpaid_list
+          properties:
+            widget: CompactList
+            method: action_open_payslip
+            nolabel: true
+            currencyField: currency
+            columns:
+            - field: employee
+              label: Employee
+              flex: 2
+              bold: true
+            - field: period
+              label: Period
+              flex: 1
+            - field: due
+              label: Outstanding
+              format: currency
+              align: right
+              color: red
+              bold: true
+  # Salary owed before time off starts, soonest first — due on a date, not with a run.
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: paper
+        title: Leave Salary Advances
+        anchor: leave_salary_advances
+        content:
+        - type: field
+          name: leave_advance_list
+          properties:
+            widget: CompactList
+            method: action_open_payslip
+            nolabel: true
+            currencyField: currency
+            columns:
+            - field: employee
+              label: Employee
+              flex: 2
+              bold: true
+            - field: due
+              label: Pay By
+              flex: 1
+            - field: state
+              label: Status
+              flex: 1
+            - field: net
+              label: Net
+              format: currency
+              align: right
+              color: orange
+              bold: true

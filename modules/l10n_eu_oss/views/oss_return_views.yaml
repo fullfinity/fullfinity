@@ -1,0 +1,52 @@
+- data_type: UiView
+  name: oss_return_wizard_form_view
+  identifier: oss_return_wizard_form_view
+  type: Form
+  model: OssReturnWizard
+  arch:
+  - type: actionButton
+    anchor: action_generate_report
+    properties:
+      icon: FileText
+      method: action_generate_report
+      hint: Click on Generate Report to total the VAT charged to consumers in other EU countries for the quarter.
+      refetch: false
+      primary: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: date_from
+        properties:
+          required: true
+      - type: field
+        name: date_to
+        properties:
+          required: true
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: company
+        properties:
+          required: true
+- data_type: WindowAction
+  name: OSS Return
+  identifier: oss_return_wizard_action
+  model: OssReturnWizard
+  help_icon: Globe
+  help_message: >-
+    The quarterly One-Stop Shop return: the VAT you charged consumers in other EU
+    countries, per country and rate, in euros.
+  modes: Form
+  views:
+  - - set
+    - - oss_return_wizard_form_view
+- data_type: UiMenu
+  name: OSS Return
+  identifier: oss_return_report_menu
+  parent: invoicing_reports_menu
+  action: oss_return_wizard_action
+  sequence: 63

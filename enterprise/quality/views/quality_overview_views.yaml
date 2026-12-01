@@ -1,0 +1,203 @@
+- data_type: UiView
+  name: quality_overview_form_view
+  identifier: quality_overview_form_view
+  type: Form
+  model: QualityOverview
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 4
+      content:
+      - type: field
+        name: period
+  - type: actionButton
+    anchor: action_new_alert
+    properties:
+      icon: ShieldAlert
+      hint: Click on New Alert to raise a non-conformance / corrective-action record.
+      method: action_new_alert
+      primary: true
+  - type: actionButton
+    anchor: action_new_control_point
+    properties:
+      icon: ShieldCheck
+      hint: Click on New Control Point to define what gets inspected, where, and how often.
+      method: action_new_control_point
+  - type: row
+    content:
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: checks_todo
+        properties:
+          widget: Card
+          icon: ClipboardCheck
+          color: blue
+          format: integer
+          method: action_view_todo
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: checks_failed
+        properties:
+          widget: Card
+          icon: XCircle
+          color: red
+          format: integer
+          method: action_view_failed
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: blocked_gates
+        properties:
+          widget: Card
+          icon: ShieldX
+          color: orange
+          format: integer
+          method: action_view_blocked
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: pass_rate
+        properties:
+          widget: Card
+          compareField: pass_rate_before
+          compareLabel: the period before
+          icon: Gauge
+          color: teal
+          format: number
+          precision: 1
+          suffix: '%'
+  - type: row
+    content:
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: open_alerts
+        properties:
+          widget: Card
+          icon: ShieldAlert
+          color: violet
+          format: integer
+          method: action_view_open_alerts
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: critical_alerts
+        properties:
+          widget: Card
+          icon: AlertTriangle
+          color: red
+          format: integer
+          method: action_view_critical
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: solved_alerts
+        properties:
+          widget: Card
+          compareField: solved_alerts_before
+          compareLabel: the period before
+          icon: CheckCircle2
+          color: green
+          format: integer
+          method: action_view_solved
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: control_points
+        properties:
+          widget: Card
+          icon: ShieldCheck
+          color: gray
+          format: integer
+          method: action_view_control_points
+  - type: row
+    content:
+    - type: column
+      span: 7
+      content:
+      - type: paper
+        title: Checks by State
+        anchor: checks_by_state
+        content:
+        - type: field
+          name: checks_by_state
+          properties:
+            widget: BarChart
+            dataKey: state
+            h: 250
+            nolabel: true
+    - type: column
+      span: 5
+      content:
+      - type: paper
+        title: Open Alerts by Severity
+        anchor: alerts_by_severity
+        content:
+        - type: field
+          name: alerts_by_severity
+          properties:
+            widget: BarChart
+            dataKey: severity
+            h: 250
+            nolabel: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: paper
+        title: Top Failing Products
+        anchor: top_failing_products
+        content:
+        - type: field
+          name: top_failing_products
+          properties:
+            widget: CompactList
+            method: action_open_product
+            nolabel: true
+            columns:
+            - field: product
+              label: Product
+              flex: 2
+              bold: true
+            - field: fails
+              label: Failed Checks
+              align: right
+              format: integer
+              color: red
+              bold: true
+    - type: column
+      span: 6
+      content:
+      - type: paper
+        title: Open Alerts
+        anchor: recent_alerts
+        content:
+        - type: field
+          name: recent_alerts
+          properties:
+            widget: CompactList
+            method: action_open_alert
+            nolabel: true
+            columns:
+            - field: title
+              label: Alert
+              flex: 2
+              bold: true
+            - field: severity
+              label: Severity
+              align: right
+            - field: state
+              label: Status
+              align: right

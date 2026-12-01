@@ -1,0 +1,112 @@
+# === Groups ===
+# Picker — the LOWEST tier in the Inventory chain (picker → user → manager → admin) and the
+# locked-down barcode-picking kiosk operator. Implies only core_internal (bare app-shell access),
+# so a user assigned ONLY this group sees the Barcode Picking kiosk and nothing else — no back-
+# office Inventory app, no user-level rights. The exact transfer rights the kiosk needs are granted
+# to THIS group directly (the ModelAccess block below); the Inventory User group above inherits
+# them. Routing targets a PURE picker (this group WITHOUT inventory_user_group): a push for a
+# transfer opens it in the kiosk. A back-office user/manager keeps getting the Form.
+- data_type: Group
+  name: Picker
+  identifier: barcode_picking_operator_group
+  description: "Warehouse picker locked to the Barcode Picking kiosk (fewer rights than a back-office Inventory user). Push notifications for a transfer open it in the kiosk."
+  category: Inventory
+  implied_groups:
+  - - link
+    - core_internal
+
+# Slot the picker UNDER the base Inventory User group: inventory_user_group now sits above it in
+# the chain, inheriting its kiosk rights. Same additive `[[link, ...]]` extension every module uses to
+# add its Manager group to core_admin — it only ADDS the implied link, leaving inventory_user_group's
+# own name/description/ACLs untouched.
+- data_type: Group
+  identifier: inventory_user_group
+  implied_groups:
+  - - link
+    - barcode_picking_operator_group
+
+# === ModelAccess — the transactional SUBSET the Barcode Picking kiosk queries/writes. Perms
+#     mirror the base Inventory User grants for each model; Transfer.action_validate elevates its
+#     stock-move cascade so it needs no extra rights here. ProductVariant reads come from
+#     core_internal. (Multi-company read isolation is automatic for these stored-company models.)
+- data_type: ModelAccess
+  name: Barcode Picking Transfer Access (Picker)
+  identifier: barcode_picking_transfer_access_operator
+  model: Transfer
+  read_perm: true
+  write_perm: true
+  create_perm: false
+  delete_perm: false
+  group: barcode_picking_operator_group
+- data_type: ModelAccess
+  name: Barcode Picking Transfer Line Access (Picker)
+  identifier: barcode_picking_transfer_line_access_operator
+  model: TransferLine
+  read_perm: true
+  write_perm: true
+  create_perm: false
+  delete_perm: false
+  group: barcode_picking_operator_group
+- data_type: ModelAccess
+  name: Barcode Picking Rule Set Access (Picker)
+  identifier: barcode_picking_rule_set_access_operator
+  model: BarcodeRuleSet
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: barcode_picking_operator_group
+- data_type: ModelAccess
+  name: Barcode Picking Batch Access (Picker)
+  identifier: barcode_picking_batch_access_operator
+  model: PickingBatch
+  read_perm: true
+  write_perm: true
+  create_perm: false
+  delete_perm: false
+  group: barcode_picking_operator_group
+- data_type: ModelAccess
+  name: Barcode Picking Batch Line Access (Picker)
+  identifier: barcode_picking_batch_line_access_operator
+  model: BatchPickLine
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: barcode_picking_operator_group
+- data_type: ModelAccess
+  name: Barcode Picking Product Packaging Access (Picker)
+  identifier: barcode_picking_product_packaging_access_operator
+  model: ProductPackaging
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: barcode_picking_operator_group
+- data_type: ModelAccess
+  name: Barcode Picking Inventory Count Access (Picker)
+  identifier: barcode_picking_inventory_count_access_operator
+  model: InventoryCount
+  read_perm: true
+  write_perm: true
+  create_perm: false
+  delete_perm: false
+  group: barcode_picking_operator_group
+- data_type: ModelAccess
+  name: Barcode Picking Inventory Count Line Access (Picker)
+  identifier: barcode_picking_inventory_count_line_access_operator
+  model: InventoryCountLine
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: barcode_picking_operator_group
+- data_type: ModelAccess
+  name: BarcodePicking Access (barcode_picking_operator_group)
+  identifier: barcode_picking_read_access
+  model: BarcodePicking
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: barcode_picking_operator_group

@@ -1,9 +1,11 @@
+# Copyright (C) 2026 Fullfinity Inc. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 import calendar
 from datetime import date, datetime, timedelta
 
 from fullfinity.engine.base import *
 
-from ._capacity import gross_minutes_range, scheduled_minutes_range
+from ._capacity import load_over
 
 _MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 _DOW = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]
@@ -91,8 +93,8 @@ class WorkCenterLoad(Model):
         for wc in await WorkCenter.filter(active=True).order_by("sequence ASC", "name ASC").all():
             cells = []
             for (s, e, *_rest) in ranges:
-                gross = await gross_minutes_range(wc, s, e)
-                scheduled = await scheduled_minutes_range(wc, s, e)
+                totals = await load_over(wc, s, e)
+                gross, scheduled = totals["gross"], totals["booked"]
                 overload = scheduled > gross
                 if gross > 0:
                     load_pct = round(scheduled / gross * 100, 1)
@@ -101,7 +103,8 @@ class WorkCenterLoad(Model):
                 cells.append({
                     "value": load_pct,
                     "display": f"{round(load_pct)}%" if load_pct > 0 else "",
-                    "tooltip": f"{round(scheduled)} / {round(gross)} min · {load_pct}%",
+                    "tooltip": t("{scheduled} / {gross} min · {percent}%",
+                                 scheduled=round(scheduled), gross=round(gross), percent=load_pct),
                     "level": _classify(load_pct, overload),
                 })
             rows.append({"id": wc.id, "label": wc.name, "sublabel": wc.code or "", "cells": cells})

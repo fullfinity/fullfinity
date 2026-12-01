@@ -33,8 +33,6 @@
       name: scrap_date
     - type: field
       name: total_cost
-      properties:
-        widget: Monetary
     - type: field
       name: state
       properties:
@@ -49,12 +47,14 @@
   model: ScrapOrder
   arch:
   - type: actionButton
+    anchor: action_validate
     properties:
       label: Scrap
       icon: Trash2
-      variant: primary
+      hint: Click on Scrap to remove these damaged or unusable goods from stock and record the write-off.
       method: action_validate
       visible: Q(state='Draft')
+      primary: true
   - type: linkButton
     name: total_cost
     properties:
@@ -71,39 +71,30 @@
   - type: statusbar
     name: state
     properties:
-      widget: Badge
-      variant: dot
       colors:
         Draft: gray
         Done: green
-  - type: row
-    content:
-    - type: column
-      span: 10
-      properties:
-        style:
-          width: 75%
-          maxWidth: 600px
-      content:
-      - type: field
-        name: name
-        properties:
-          widget: Text
-          size: lg
-          nolabel: true
-          readonly: true
-          fw: 600
+  # The reference (name) is auto-generated and already shown in the title bar —
+  # don't repeat it as a header field.
   - type: row
     content:
     - type: column
       span: 6
       title: Product Details
+      anchor: product_details
       content:
+      - type: field
+        name: transfer
+        properties:
+          readonly: Q(state='Done')
+      # Raised on a transfer, a scrap is of something it moves — the picker offers only those
+      # (ScrapOrder.validate_belongs_to_transfer holds it on every other path).
       - type: field
         name: product_variant
         properties:
-          widget: DataCombo
           readonly: Q(state='Done')
+          ctx:
+            transfer_products: '[transfer]'
       - type: row
         content:
         - type: column
@@ -112,7 +103,7 @@
           - type: field
             name: quantity
             properties:
-              widget: NumberInput
+              suffix_field: false
               readonly: Q(state='Done')
         - type: column
           span: 6
@@ -120,49 +111,36 @@
           - type: field
             name: uom
             properties:
-              widget: DataCombo
               readonly: true
       - type: field
         name: lot
         properties:
-          widget: DataCombo
-          filter: Q(product=product_variant__product)
           readonly: Q(state='Done')
           visible_setting: Q(inventory_use_lots=True)
     - type: column
       span: 6
       title: Scrap Information
+      anchor: scrap_information
       content:
       - type: field
         name: source_location
         properties:
-          widget: DataCombo
           readonly: Q(state='Done')
           visible_setting: Q(inventory_use_multi_locations=True)
-          filter: Q(location_type='Storage')
       - type: field
         name: scrap_location
         properties:
-          widget: DataCombo
           readonly: Q(state='Done')
           visible_setting: Q(inventory_use_multi_locations=True)
-          filter: Q(is_scrap=True)
       - type: field
         name: reason
         properties:
-          widget: SelectCombo
           readonly: Q(state='Done')
       - type: field
         name: scrap_date
         properties:
-          widget: DateTimePicker
           readonly: true
           visible: Q(state='Done')
-  - type: field
-    name: note
-    properties:
-      widget: TextArea
-      placeholder: Add internal notes here...
 - data_type: UiView
   name: scrap_order_search_view
   identifier: scrap_order_search_view
@@ -195,5 +173,7 @@
     description: Reason
   - type: group
     identifier: group_product
-    name: product
+    # `product` is a non-stored passthrough of product_variant__product — no column to
+    # group by. The variant is the stored one.
+    name: product_variant
     description: Product

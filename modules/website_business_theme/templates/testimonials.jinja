@@ -1,66 +1,52 @@
-{# Testimonials - Business Theme #}
-{%- set tv = theme_variables or {} -%}
-{%- set primary = tv.primary or '#4f46e5' -%}
-{%- set secondary = tv.secondary or '#7c3aed' -%}
-{%- set heading_color = tv.heading_color or '#1f2937' -%}
-{%- set text_muted = tv.text_muted or '#6b7280' -%}
-<section class="section-testimonials py-5 py-lg-6" style="background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);">
+{#- Business Theme: Testimonials — one story raised, the rest beneath.
+
+    Three equal cards give three quotes equal claim. The first runs large on the gradient band
+    with its attribution, and the rest sit beneath at body size — the same first-among-equals
+    idea as the bento, applied to proof.
+
+    Vocabulary is the base module's plus this pack's additions where declared: heading,
+    subheading, testimonials -> quote/name/title/avatar. -#}
+{%- set quotes = settings.testimonials or [] -%}
+{%- set lead = quotes[0] if quotes else None -%}
+{%- set rest = quotes[1:] if quotes | length > 1 else [] -%}
+<section class="section-testimonials py-5">
     <div class="container py-4">
         {% if settings.heading or settings.subheading %}
-        <div class="text-center mb-5 pb-3">
-            {% if settings.eyebrow %}
-            <p class="text-uppercase fw-semibold small mb-3" style="color: {{ primary }}; letter-spacing: 0.1em;">{{ settings.eyebrow }}</p>
-            {% endif %}
-            {% if settings.heading %}
-            <h2 class="display-5 fw-bold mb-3" style="color: {{ heading_color }};">{{ settings.heading }}</h2>
-            {% endif %}
-            {% if settings.subheading %}
-            <p class="lead mx-auto mb-0" style="max-width: 600px; color: {{ text_muted }};">{{ settings.subheading }}</p>
-            {% endif %}
+        <div class="biz-head biz-head-center" data-animate>
+            {% if settings.eyebrow %}<div class="biz-eyebrow">{{ t(settings.eyebrow) }}</div>{% endif %}
+            {% if settings.heading %}<h2 class="biz-title">{{ t(settings.heading) }}</h2>{% endif %}
+            {% if settings.subheading %}<p class="biz-sub">{{ t(settings.subheading) }}</p>{% endif %}
         </div>
         {% endif %}
 
-        <div class="row g-4">
-            {% for testimonial in settings.testimonials or [] %}
-            <div class="col-md-6 col-lg-4">
-                <div class="h-100 p-4 p-lg-5" style="background: #fff; border-radius: 24px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05), 0 10px 15px -3px rgba(0,0,0,0.05); border: 1px solid #f1f5f9;">
-                    {# Star rating #}
-                    {% if testimonial.rating %}
-                    <div class="mb-4">
-                        {% for i in range(testimonial.rating or 5) %}
-                        <i class="bi bi-star-fill me-1" style="color: #fbbf24;"></i>
-                        {% endfor %}
-                    </div>
-                    {% else %}
-                    <div class="mb-4">
-                        <i class="bi bi-star-fill me-1" style="color: #fbbf24;"></i>
-                        <i class="bi bi-star-fill me-1" style="color: #fbbf24;"></i>
-                        <i class="bi bi-star-fill me-1" style="color: #fbbf24;"></i>
-                        <i class="bi bi-star-fill me-1" style="color: #fbbf24;"></i>
-                        <i class="bi bi-star-fill" style="color: #fbbf24;"></i>
-                    </div>
-                    {% endif %}
-
-                    <p class="mb-4" style="color: #374151; font-size: 1.1rem; line-height: 1.8;">"{{ testimonial.quote }}"</p>
-
-                    <div class="d-flex align-items-center mt-auto">
-                        {% if testimonial.avatar %}
-                        <img src="{{ testimonial.avatar }}" alt="{{ testimonial.name }}" class="me-3" width="56" height="56" style="border-radius: 16px; object-fit: cover;">
-                        {% else %}
-                        <div class="me-3" style="width: 56px; height: 56px; background: linear-gradient(135deg, {{ primary }} 0%, {{ secondary }} 100%); border-radius: 16px; display: flex; align-items: center; justify-content: center;">
-                            <span style="color: #fff; font-weight: 600; font-size: 1.25rem;">{{ testimonial.name[:1] }}</span>
-                        </div>
-                        {% endif %}
-                        <div>
-                            <strong class="d-block" style="color: {{ heading_color }};">{{ testimonial.name }}</strong>
-                            {% if testimonial.title %}
-                            <span style="color: {{ text_muted }}; font-size: 0.875rem;">{{ testimonial.title }}</span>
-                            {% endif %}
-                        </div>
-                    </div>
+        {% if lead %}
+        <div class="biz-story" data-animate>
+            <blockquote class="biz-story-quote">{{ t(lead.quote) }}</blockquote>
+            <div class="biz-attrib">
+                {% if lead.avatar %}<img src="{{ lead.avatar }}" alt="{{ t(lead.name) }}">{% endif %}
+                <div>
+                    <div class="biz-attrib-name">{{ t(lead.name) }}</div>
+                    {% if lead.title %}<div class="biz-attrib-role">{{ t(lead.title) }}</div>{% endif %}
                 </div>
             </div>
+        </div>
+        {% endif %}
+
+        {% if rest %}
+        <div class="biz-quotes">
+            {% for tm in rest %}
+            <figure class="biz-quote m-0" data-animate data-animate-delay="{{ (loop.index0 % 3) * 60 }}">
+                <blockquote class="biz-quote-text">{{ t(tm.quote) }}</blockquote>
+                <figcaption class="biz-attrib">
+                    {% if tm.avatar %}<img src="{{ tm.avatar }}" alt="{{ t(tm.name) }}">{% endif %}
+                    <div>
+                        <div class="biz-attrib-name">{{ t(tm.name) }}</div>
+                        {% if tm.title %}<div class="biz-attrib-role">{{ t(tm.title) }}</div>{% endif %}
+                    </div>
+                </figcaption>
+            </figure>
             {% endfor %}
         </div>
+        {% endif %}
     </div>
 </section>

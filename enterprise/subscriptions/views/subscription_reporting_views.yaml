@@ -1,0 +1,115 @@
+# MRR movement + churn — the New/Expansion/Contraction/Churn/Reactivation waterfall
+- data_type: UiView
+  name: subscription_mrr_log_list_view
+  identifier: subscription_mrr_log_list_view
+  type: List
+  model: SubscriptionMrrLog
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: date
+    - type: field
+      name: subscription
+    - type: field
+      name: contact
+    - type: field
+      name: event_type
+      properties:
+        widget: Badge
+        colors:
+          New: green
+          Expansion: teal
+          Contraction: orange
+          Churn: red
+          Reactivation: blue
+    - type: field
+      name: mrr_delta
+    - type: field
+      name: mrr_after
+
+- data_type: UiView
+  name: subscription_mrr_movement_pivot_view
+  identifier: subscription_mrr_movement_pivot_view
+  type: Pivot
+  model: SubscriptionMrrLog
+  arch:
+  - row_fields:
+    - field: date
+      interval: month
+    column_fields:
+    - field: event_type
+    measures:
+    - Sum_of_mrr_delta
+    - Count
+    heatmap: false
+
+- data_type: UiView
+  name: subscription_mrr_log_search_view
+  identifier: subscription_mrr_log_search_view
+  type: Search
+  model: SubscriptionMrrLog
+  arch:
+  - type: filter
+    identifier: mrr_log_this_month
+    description: This Month
+    filter: (Q(date__gte=D('start_of_month', 0)) & Q(date__lt=D('start_of_month', 1)))
+  - type: filter
+    identifier: mrr_log_this_quarter
+    description: This Quarter
+    filter: (Q(date__gte=D('start_of_quarter', 0)) & Q(date__lt=D('start_of_quarter', 1)))
+  - type: filter
+    identifier: mrr_log_this_year
+    description: This Year
+    filter: (Q(date__gte=D('start_of_year', 0)) & Q(date__lt=D('start_of_year', 1)))
+  - type: filter
+    identifier: mrr_log_gained
+    description: New & Expansion
+    filter: (Q(event_type__in=['New', 'Expansion', 'Reactivation']))
+  - type: filter
+    identifier: mrr_log_lost
+    description: Churn & Contraction
+    filter: (Q(event_type__in=['Churn', 'Contraction']))
+  - type: browsepanel
+    name: event_type
+    description: Movement
+  # No `type: group` facets declared on purpose — the engine auto-derives the
+  # pivot's own row/column groupings (date-by-month, event_type) into Organize-By
+  # checkboxes. This is the deliberate test that the framework fix works without
+  # hand-declared facets.
+
+# Current MRR/ARR snapshot across active subscriptions
+- data_type: UiView
+  name: subscription_mrr_snapshot_pivot_view
+  identifier: subscription_mrr_snapshot_pivot_view
+  type: Pivot
+  model: Subscription
+  arch:
+  - row_fields:
+    - field: recurring_plan
+    column_fields: []
+    measures:
+    - Sum_of_mrr
+    - Sum_of_arr
+    - Count
+    heatmap: false
+
+- data_type: UiView
+  name: subscription_snapshot_search_view
+  identifier: subscription_snapshot_search_view
+  type: Search
+  model: Subscription
+  arch:
+  - type: filter
+    identifier: snapshot_active
+    description: Active
+    filter: (Q(state='Active'))
+  - type: filter
+    identifier: snapshot_trial
+    description: On Trial
+    filter: (Q(state='Trial'))
+  - type: browsepanel
+    name: recurring_plan
+    description: Plan
+  # No `type: group` facets — the engine auto-derives the pivot's row grouping
+  # (recurring_plan) into an Organize-By checkbox.

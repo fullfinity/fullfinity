@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """
 Tests for the Square payment provider (SquareIntegration).
 
@@ -44,7 +45,7 @@ class SquareProviderTestBase(TestCase):
         cls.integration = await Integration.create(
             name="Square Test Gateway",
             integration_category="Online Payment",
-            company=cls.company.id,
+            provides=await get_model("Integration").provides_commands("payments"),
             module=cls.module.id,
         )
         await cls.integration.update(
@@ -103,7 +104,7 @@ class TestSquareWebhookSignature(SquareProviderTestBase):
         integration = await Integration.create(
             name="Square No Key",
             integration_category="Online Payment",
-            company=self.company.id,
+            provides=await get_model("Integration").provides_commands("payments"),
             module=self.module.id,
         )
         integration = await Integration.filter(id=integration.id).prefetch_related("module").first()
@@ -111,6 +112,34 @@ class TestSquareWebhookSignature(SquareProviderTestBase):
         headers = {"x-square-hmacsha256-signature": self.sign(payload)}
         result = await integration.verify_webhook_signature(payload, "", headers=headers)
         self.assertFalse(result)
+
+
+class TestSquareWebhookUrlDefaultsToOwnEndpoint(SquareProviderTestBase):
+    """Square signs the notification URL with the body. Left blank, that URL is this
+    integration's own webhook address — a delivery signed for another URL is refused."""
+
+    async def _without_override(self):
+        Integration = get_model("Integration")
+        integration = await Integration.create(
+            name="Square Own URL", integration_category="Online Payment", provides=await get_model("Integration").provides_commands("payments"), module=self.module.id)
+        await integration.update(square_access_token="t", square_location_id="L",
+                                 square_webhook_signature_key=SIGNATURE_KEY)
+        return await Integration.filter(id=integration.id).prefetch_related("module").first()
+
+    async def test_signed_for_its_own_address_is_accepted(self):
+        integration = await self._without_override()
+        payload = b'{"type":"payment.updated"}'
+        signature = self.sign(payload, url=integration.payment_webhook_url)
+        self.assertTrue(integration.payment_webhook_url)
+        self.assertTrue(await integration.verify_webhook_signature(
+            payload, "", headers={"x-square-hmacsha256-signature": signature}))
+
+    async def test_signed_for_another_address_is_rejected(self):
+        integration = await self._without_override()
+        payload = b'{"type":"payment.updated"}'
+        signature = self.sign(payload, url="https://attacker.example/hook")
+        self.assertFalse(await integration.verify_webhook_signature(
+            payload, "", headers={"x-square-hmacsha256-signature": signature}))
 
 
 class TestSquareProcessWebhook(SquareProviderTestBase):
@@ -161,7 +190,7 @@ class TestSquareMisc(SquareProviderTestBase):
         integration = await Integration.create(
             name="Square Unconfigured",
             integration_category="Online Payment",
-            company=self.company.id,
+            provides=await get_model("Integration").provides_commands("payments"),
             module=self.module.id,
         )
         integration = await Integration.filter(id=integration.id).prefetch_related("module").first()
@@ -225,3 +254,48 @@ class TestSquareTerminal(SquareProviderTestBase):
     async def test_supports_terminal(self):
         integration = await self.get_integration()
         self.assertTrue(await integration.supports_terminal())
+
+
+class TestSquareReturnReadsTheStoredOrder(SquareProviderTestBase):
+    """A `transactionId` on the return URL is only the browser's copy: a payment of ANOTHER
+    order — someone's genuine $1 — must not be read as this attempt's."""
+
+    async def _txn(self, order_id):
+        PaymentTransaction = get_model("PaymentTransaction")
+        return (await PaymentTransaction.create(
+            integration=self.integration.id, amount=5000.0, currency=self.usd.id,
+            company=self.company.id, state="Pending", gateway_reference=order_id,
+        ))[0]
+
+    async def test_a_payment_of_another_order_is_not_reported_captured(self):
+        integration = await self.get_integration()
+        txn = await self._txn("ORDER-OURS")
+
+        async def fake(self, method, path, **kwargs):
+            if path.startswith("/v2/payments/"):
+                return {"payment": {"id": "PAY-OTHER", "status": "COMPLETED", "order_id": "ORDER-OTHER",
+                                    "amount_money": {"amount": 100, "currency": "USD"}}}
+            if path == "/v2/orders/ORDER-OURS":
+                return {"order": {"id": "ORDER-OURS", "state": "OPEN",
+                                  "total_money": {"amount": 500000, "currency": "USD"}}}
+            raise AssertionError(f"unexpected read {path}")
+
+        with patch.object(get_model("Integration"), "_square_request", fake):
+            result = await integration.process_return(
+                {"orderId": "ORDER-OTHER", "transactionId": "PAY-OTHER"}, txn
+            )
+        self.assertNotEqual(result["status"], "captured")
+        self.assertEqual(result["gateway_reference"], "ORDER-OURS")
+
+    async def test_this_orders_payment_is_reported_with_its_amount(self):
+        integration = await self.get_integration()
+        txn = await self._txn("ORDER-MINE")
+
+        async def fake(self, method, path, **kwargs):
+            return {"payment": {"id": "PAY-MINE", "status": "COMPLETED", "order_id": "ORDER-MINE",
+                                "amount_money": {"amount": 500000, "currency": "USD"}}}
+
+        with patch.object(get_model("Integration"), "_square_request", fake):
+            result = await integration.resolve_return({"transactionId": "PAY-MINE"}, txn)
+        self.assertEqual(result["status"], "captured")
+        self.assertEqual(result["amount"], 5000.0)

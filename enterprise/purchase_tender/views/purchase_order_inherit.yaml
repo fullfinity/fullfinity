@@ -1,0 +1,20 @@
+# Show which tender an RFQ or purchase order was fanned out from — set by the tender's send,
+# never picked — as the link back to it, beside the agreement it may be drawn against.
+- data_type: UiView
+  name: purchase_order_form_view_tender
+  identifier: purchase_order_form_view_tender
+  type: Form
+  model: PurchaseOrder
+  inherited_view: purchase_order_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        field: agreement
+      position: after
+      value:
+        type: field
+        name: tender
+        properties:
+          readonly: true
+          visible: Q(tender__isnull=False)

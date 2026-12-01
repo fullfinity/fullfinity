@@ -1,0 +1,27 @@
+# schema_changes.yaml — this module's append-only, ordered ledger of sanctioned
+# breaking schema changes. Appended by `fullfinity-server resolve`. DO NOT
+# reorder entries or reuse/edit ids — ids are the replay clock, monotonic within this
+# module. Replayed by `-u all` against each DB's per-module high-water mark.
+changes:
+- id: 1
+  module: subscriptions
+  model: null
+  action: data
+  hook: fullfinity.enterprise.subscriptions.migrations:staff_no_longer_read_subscriptions
+  fixture: fullfinity/enterprise/subscriptions/tests/test_staff_role.py
+- id: 2
+  module: subscriptions
+  model: null
+  action: data
+  hook: fullfinity.enterprise.subscriptions.migrations:billing_period_to_supply_period
+  fixture: fullfinity/enterprise/subscriptions/tests/test_supply_period_migration.py
+- id: 3
+  module: subscriptions
+  model: FinancialDocument
+  action: delete
+  field: subscription_period_end
+- id: 4
+  module: subscriptions
+  model: FinancialDocument
+  action: delete
+  field: subscription_period_start

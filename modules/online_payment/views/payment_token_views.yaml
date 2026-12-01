@@ -7,24 +7,26 @@
   - content:
     - type: field
       name: display_name
-      properties: {widget: Text, fw: 600, label: Saved Method}
+      properties: {widget: Text, fw: 600}
     - type: field
       name: contact
-      properties: {widget: DataCombo, label: Customer}
     - type: field
       name: integration
-      properties: {widget: DataCombo, label: Gateway}
     - type: field
       name: state
       properties:
         widget: Badge
         colors: {Active: green, Revoked: red, Expired: gray}
     - type: field
+      name: verification_status
+      properties:
+        widget: Badge
+        colors: {Verified: green, Pending Verification: orange, Failed: red}
+    - type: field
       name: is_default
       properties: {widget: Switch, label: Default}
     - type: field
       name: last_used
-      properties: {widget: DateTimePicker, label: Last Used}
 
 - data_type: UiView
   name: payment_token_form_view
@@ -32,6 +34,25 @@
   type: Form
   model: PaymentToken
   arch:
+  # Both are the token's standing, so both ride the ribbon. Revoking is an act, so it is a
+  # button, never a status picked from a dropdown.
+  - type: statusbar
+    name: state
+    properties:
+      colors: {Active: green, Revoked: red, Expired: gray}
+  - type: statusbar
+    name: verification_status
+    properties:
+      colors: {Verified: green, Pending Verification: orange, Failed: red}
+  - type: actionButton
+    anchor: action_revoke
+    properties:
+      method: action_revoke
+      icon: Ban
+      color: red
+      visible: Q(state='Active')
+      groups: [online_payment_admin]
+      confirm: Revoke this payment method? It stays on record but is never charged again.
   - type: row
     content:
     - type: column
@@ -39,22 +60,19 @@
       content:
       - type: field
         name: contact
-        properties: {widget: DataCombo, label: Customer}
       - type: field
         name: integration
-        properties: {widget: DataCombo, label: Gateway}
       - type: field
         name: payment_method_type
-        properties: {widget: Text, label: Method Type, readonly: true}
+        properties: {widget: Text, readonly: true}
+      - type: field
+        name: mandate_reference
+        properties: {widget: Text, readonly: true, visible: 'Q(payment_method_type=''ach'')'}
     - type: column
       span: 6
       content:
       - type: field
-        name: state
-        properties: {widget: SelectCombo, label: Status}
-      - type: field
         name: is_default
-        properties: {widget: Switch, label: Default Method}
       - type: field
         name: last_used
-        properties: {widget: DateTimePicker, label: Last Used, readonly: true}
+        properties: {readonly: true}

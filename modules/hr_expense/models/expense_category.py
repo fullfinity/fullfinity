@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 
 
@@ -16,4 +17,13 @@ class ExpenseCategory(Model):
         required=True,
         on_delete="RESTRICT",
         description="Expense Account",
+        filter="Q(type__in=['Expense', 'Cost of Revenue'])",
     )
+
+    async def _default_get(cls, context=None):
+        # A new category opens with its expense account pre-filled from the role (editable).
+        defaults = await super()._default_get(context)
+        await get_model("AccountRole").apply_role_defaults(
+            defaults, {"account": "default_expense"}
+        )
+        return defaults

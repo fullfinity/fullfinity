@@ -7,12 +7,18 @@
   - content:
     - type: field
       name: product
+    # Directly after the product, because its whole job is to tell two BoMs for the same
+    # product apart — a column further right would not be read together with it.
+    - type: field
+      name: reference
     - type: field
       name: product_variant
       properties:
         visible_setting: Q(product_use_variants=True)
     - type: field
       name: quantity
+      properties:
+        suffix_field: false
     - type: field
       name: uom
 - data_type: UiView
@@ -21,56 +27,56 @@
   type: Form
   model: Bom
   arch:
-  - type: field
-    name: type
+  # BoM spec (what product, how much) in the Properties rail; the Components grid
+  # (and mrp Operations / plm Documents, appended after `lines`) are the canvas.
+  - type: actionButton
+    anchor: action_structure_report
     properties:
-      widget: Radio
-  - type: row
+      label: Structure & Cost
+      icon: Network
+      hint: Click on Structure & Cost to explode this bill of materials into its full component tree with rolled-up cost.
+      method: action_structure_report
+      primary: true
+  - type: propertiesPanel
     content:
-    - type: column
-      span: 6
-      content:
-      - type: field
-        name: product
-        properties:
-          widget: DataCombo
-          placeholder: Select Product
-      - type: field
-        name: product_variant
-        properties:
-          widget: DataCombo
-          placeholder: All Variants
-          filter: Q(product=product)
-          visible_setting: Q(product_use_variants=True)
-    - type: column
-      span: 3
-      content:
-      - type: field
-        name: quantity
-        properties:
-          widget: NumberInput
-    - type: column
-      span: 3
-      content:
-      - type: field
-        name: uom
-        properties:
-          widget: DataCombo
-  - type: row
+    - type: field
+      name: product
+      properties:
+        placeholder: Select Product
+    # Carried for the gates only, never shown. Downstream tabs read the product's declaration
+    # (mrp hides Operations on a kit) and a Q-expression can only reference a field the view
+    # actually includes. Displaying it was worse than useless: a Boolean rendered as a Badge
+    # shows the literal text `true`, with no label to say what is true.
+    - type: field
+      name: is_kit
+      properties:
+        visible: false
+    - type: field
+      name: reference
+      properties:
+        placeholder: e.g. Retail Kit
+    - type: field
+      name: product_variant
+      properties:
+        placeholder: All Variants
+        visible_setting: Q(product_use_variants=True)
+    - type: field
+      name: quantity
+      properties:
+        suffix_field: false
+    - type: field
+      name: uom
+  - type: tabs
     content:
-    - type: column
-      span: 6
-      content:
-  - type: row
-    content:
-    - type: column
-      span: 12
+    - type: tab
       title: Components
+      anchor: components
+      properties:
+        icon: Package
       content:
       - type: field
         name: lines
         properties:
-          widget: List
           editable: true
           view: bom_line_inline_list_view
 - data_type: UiView
@@ -78,7 +84,33 @@
   identifier: bom_search_view
   type: Search
   model: Bom
-  arch: []
+  # An empty arch renders the Filter By / Organize By panels as empty headings — the
+  # affordance is offered and then has nothing in it. The dimensions a BOM is actually
+  # looked up along is its product, so that is what it groups by; modules that add a
+  # dimension of their own (mrp adds the subcontractor, mrp_plm adds revisions) contribute
+  # their filters by inheriting this view.
+  #
+  # Kind is a FILTER, not a grouping or a column: it belongs to the product, so it reads
+  # through the relation. A mixed list otherwise gives no way to separate the two, and they
+  # mean opposite things — one bill explodes into its components, the other is consumed to
+  # build the thing.
+  arch:
+  - type: filter
+    identifier: kit_boms
+    description: Kits
+    filter: (Q(product__is_kit=True))
+  - type: filter
+    identifier: production_boms
+    description: Production Bills
+    filter: (Q(product__is_kit=False))
+  - type: group
+    identifier: group_bom_product
+    name: product
+    description: Product
+  - type: group
+    identifier: group_bom_uom
+    name: uom
+    description: Unit of Measure
 - data_type: UiView
   name: bom_line_inline_list_view
   identifier: bom_line_inline_list_view
@@ -90,18 +122,91 @@
     content:
     - type: field
       name: component_variant
-      properties:
-        widget: DataCombo
     - type: field
       name: quantity
       properties:
-        widget: NumberInput
+        suffix_field: false
     - type: field
       name: product_uom_category
       properties:
         visible: false
     - type: field
       name: uom
+# Kit-only component line view — deliberately NOT bom_line_inline_list_view (which
+# mrp patches with operation/by-product columns). A kit is a pick-list, so it keeps
+# just component/qty/uom.
+- data_type: UiView
+  name: kit_bom_line_inline_list_view
+  identifier: kit_bom_line_inline_list_view
+  type: List
+  model: BomLine
+  arch:
+  - editable: true
+    reorderable: sequence
+    content:
+    - type: field
+      name: component_variant
+    - type: field
+      name: quantity
       properties:
-        widget: DataCombo
-        filter: Q(category=product_uom_category)
+        suffix_field: false
+    - type: field
+      name: product_uom_category
+      properties:
+        visible: false
+    - type: field
+      name: uom
+# Simplified BoM form for Kits. Standalone (NOT inheriting bom_form_view), so mrp's
+# Operations/subcontractor and mrp_plm's Version/Documents never attach. Nothing pins a
+# kind here — the Kits action filters on the product's own declaration, and components use
+# the kit-only line view above so no MRP columns leak in.
+- data_type: UiView
+  name: kit_bom_form_view
+  identifier: kit_bom_form_view
+  # Not the model's default form — a kit is a special case of a BOM; bom_form_view is the model's face. Lowest priority wins.
+  priority: 10
+  type: Form
+  model: Bom
+  arch:
+  - type: propertiesPanel
+    content:
+    # Kits only — this form reaches a bill through the Kits menu, so offering every product
+    # would let a production bill be created from it and land in a list that then filters it
+    # straight back out. Creating inline declares the kit too: without the ctx the new
+    # product saves with `is_kit` false and immediately fails the picker's own filter.
+    - type: field
+      name: product
+      properties:
+        placeholder: Select Product
+        filter: Q(is_kit=True)
+        create: true
+        ctx:
+          default_is_kit: true
+    - type: field
+      name: reference
+      properties:
+        placeholder: e.g. Retail Kit
+    - type: field
+      name: product_variant
+      properties:
+        placeholder: All Variants
+        visible_setting: Q(product_use_variants=True)
+    - type: field
+      name: quantity
+      properties:
+        suffix_field: false
+    - type: field
+      name: uom
+  - type: tabs
+    content:
+    - type: tab
+      title: Components
+      anchor: components
+      properties:
+        icon: Package
+      content:
+      - type: field
+        name: lines
+        properties:
+          editable: true
+          view: kit_bom_line_inline_list_view

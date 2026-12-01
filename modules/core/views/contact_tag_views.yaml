@@ -1,0 +1,51 @@
+# Contact reference lists — edited in the list itself, reached from the General tab's Setup
+# panel. Deleting one only detaches it: Contact.categories is a many-to-many, and
+# Contact.industry is cleared (SET NULL).
+- data_type: UiView
+  name: contact_category_list_view
+  identifier: contact_category_list_view
+  type: List
+  model: ContactCategory
+  arch:
+  - editable: true
+    content:
+    - type: field
+      name: name
+      properties: {label: Category, fw: 500}
+    - type: field
+      name: color
+      properties: {widget: ColorInput, swatches: true}
+- data_type: UiView
+  name: industry_list_view
+  identifier: industry_list_view
+  type: List
+  model: Industry
+  arch:
+  - editable: true
+    content:
+    - type: field
+      name: name
+      properties: {label: Industry, fw: 500}
+- data_type: WindowAction
+  name: Contact Categories
+  identifier: contact_category_action
+  model: ContactCategory
+  help_icon: Tags
+  help_message: >-
+    Labels for sorting contacts — VIP, Wholesale, Partner. Rename or recolour one here and
+    every contact carrying it follows.
+  modes: List
+  views:
+  - - set
+    - - contact_category_list_view
+- data_type: WindowAction
+  name: Industries
+  identifier: industry_action
+  model: Industry
+  help_icon: Factory
+  help_message: >-
+    The industries a company contact can be classified under.
+  modes: List
+  views:
+  - - set
+    - - industry_list_view

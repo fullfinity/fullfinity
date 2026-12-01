@@ -1,69 +1,166 @@
-- data_type: SalaryStructure
-  identifier: l10n_sa_payroll_structure
-  name: Saudi Standard
-- data_type: SalaryComponent
-  identifier: l10n_sa_payroll_basic
-  structure: l10n_sa_payroll_structure
-  name: Basic Salary
-  code: basic
-  component_type: Base
-  amount_type: Code
-  formula: wage * 0.6 * paid_days / working_days
-  sequence: 10
-- data_type: SalaryComponent
-  identifier: l10n_sa_payroll_housing
-  structure: l10n_sa_payroll_structure
-  name: Housing Allowance
-  code: housing
-  component_type: Allowance
-  amount_type: Code
-  formula: wage * 0.25 * paid_days / working_days
-  sequence: 20
-- data_type: SalaryComponent
-  identifier: l10n_sa_payroll_transport
-  structure: l10n_sa_payroll_structure
-  name: Transport Allowance
-  code: transport
-  component_type: Allowance
-  amount_type: Code
-  formula: wage * 0.15 * paid_days / working_days
-  sequence: 30
+# Saudi Arabia payroll — built from GOSI's and HRSD's own texts (checked November 2026):
+#   - Social Insurance Law (Royal Decree M/273, Council of Ministers Resolution 1022,
+#     in force 3 July 2024) and GOSI's guide to its gradual increase (Contributions.pdf);
+#   - GOSI employer FAQ (contribution base, minimum and maximum wage, hazards);
+#   - Labor Law arts. 2, 84, 85 (end-of-service award), HRSD's copy as amended in 2025.
+#
+# The contract states the pay: Basic, Housing, Transport and Other Allowances are the
+# contract's own figures (Fixed). Unpaid days are a deduction line, so gross stays the
+# contractual pay GOSI contributes on ("before any deduction ... or unpaid absence").
+#
+# Social insurance is calculated for Saudi nationals (nationality = the company's
+# country) and, for occupational hazards, for everyone. GCC nationals pay into their home
+# scheme and are treated like other non-Saudis here.
 
-# GOSI — national vs expat. Saudi nationals: 9.75% employee + 11.75% employer
-# (annuities 9/9 + SANED 0.75/0.75 + 2% employer occupational hazard); expats: 2%
-# employer hazard only, no employee share. The sandbox has no comparison operator, so
-# is_national (1/0) gates the national share and (1 - is_national) the expat share.
-# Base = basic + housing, capped at SAR 45,000. Illustrative — verify current rates.
-- data_type: SalaryComponent
-  identifier: l10n_sa_gosi_employee
-  structure: l10n_sa_payroll_structure
-  name: GOSI (Employee)
-  code: gosi_ee
-  component_type: Deduction
-  amount_type: Code
-  formula: is_national * 0.0975 * min(basic + housing, 45000)
-  sequence: 40
-- data_type: SalaryComponent
-  identifier: l10n_sa_gosi_employer
-  structure: l10n_sa_payroll_structure
-  name: GOSI (Employer)
-  code: gosi_er
-  component_type: Employer Contribution
-  amount_type: Code
-  formula: (0.02 + is_national * 0.0975) * min(basic + housing, 45000)
-  sequence: 50
+# --- Rate tables (Piecewise: a band's formula is the value for a base inside it) --------
 
-# End-of-service award: half a month's wage per year for the first 5 years, one month
-# per year thereafter (on the last wage). years_of_service is the tenure input.
+# New-system member: first registered for social insurance on or after 3 July 2024, read
+# from the employee's Social Insurance Registration (0 = not recorded = old system).
+- {data_type: TaxBracketTable, identifier: l10n_sa_gosi_new_member, is_system: true, name: GOSI New-System Member, code: sa_gosi_new_member, mode: Piecewise}
+- {data_type: TaxBracket, identifier: l10n_sa_gosi_new_member_1, is_system: true, table: l10n_sa_gosi_new_member, from_amount: 20240702, to_amount: 0, formula: "1", sequence: 10}
+
+# Annuities rate for new-system members, each side, by payslip period (Resolution 1022
+# clause 3/1; GOSI's dated steps). Old-system members stay at 9% each.
+- {data_type: TaxBracketTable, identifier: l10n_sa_gosi_annuity_new, is_system: true, name: GOSI Annuities Rate (New System), code: sa_gosi_annuity_new, mode: Piecewise}
+- {data_type: TaxBracket, identifier: l10n_sa_gosi_annuity_new_1, is_system: true, table: l10n_sa_gosi_annuity_new, from_amount: 0, to_amount: 20250630, formula: "9", sequence: 10}
+- {data_type: TaxBracket, identifier: l10n_sa_gosi_annuity_new_2, is_system: true, table: l10n_sa_gosi_annuity_new, from_amount: 20250630, to_amount: 20260630, formula: "9.5", sequence: 20}
+- {data_type: TaxBracket, identifier: l10n_sa_gosi_annuity_new_3, is_system: true, table: l10n_sa_gosi_annuity_new, from_amount: 20260630, to_amount: 20270630, formula: "10", sequence: 30}
+- {data_type: TaxBracket, identifier: l10n_sa_gosi_annuity_new_4, is_system: true, table: l10n_sa_gosi_annuity_new, from_amount: 20270630, to_amount: 20280630, formula: "10.5", sequence: 40}
+- {data_type: TaxBracket, identifier: l10n_sa_gosi_annuity_new_5, is_system: true, table: l10n_sa_gosi_annuity_new, from_amount: 20280630, to_amount: 0, formula: "11", sequence: 50}
+
+# Share of the end-of-service award due on resignation, by years of service (Labor Law
+# art. 85): none under two years, a third up to five, two-thirds under ten, all from ten.
+# Years are measured to two decimals, so the bands sit half a hundredth below each mark.
+- {data_type: TaxBracketTable, identifier: l10n_sa_resignation_share, is_system: true, name: End-of-Service Share on Resignation, code: sa_resignation_share, mode: Piecewise}
+- {data_type: TaxBracket, identifier: l10n_sa_resignation_share_1, is_system: true, table: l10n_sa_resignation_share, from_amount: 0, to_amount: 1.995, formula: "0", sequence: 10}
+- {data_type: TaxBracket, identifier: l10n_sa_resignation_share_2, is_system: true, table: l10n_sa_resignation_share, from_amount: 1.995, to_amount: 5, formula: "1 / 3", sequence: 20}
+- {data_type: TaxBracket, identifier: l10n_sa_resignation_share_3, is_system: true, table: l10n_sa_resignation_share, from_amount: 5, to_amount: 9.995, formula: "2 / 3", sequence: 30}
+- {data_type: TaxBracket, identifier: l10n_sa_resignation_share_4, is_system: true, table: l10n_sa_resignation_share, from_amount: 9.995, to_amount: 0, formula: "1", sequence: 40}
+
+# --- Structures ------------------------------------------------------------------------
+
+# Declared first so the standard structure can name it: employees on the standard
+# structure accrue this end-of-service award, carried as a provision.
 - data_type: SalaryStructure
   identifier: l10n_sa_eosb_structure
+  is_system: true
   name: Saudi End-of-Service Award
+- data_type: SalaryStructure
+  identifier: l10n_sa_payroll_structure
+  is_system: true
+  name: Saudi Standard
+  end_of_service_structure: l10n_sa_eosb_structure
+
+- {data_type: SalaryComponent, identifier: l10n_sa_payroll_basic, is_system: true, structure: l10n_sa_payroll_structure, name: Basic Salary, code: basic, component_type: Base, amount_type: Fixed, sequence: 10}
+- {data_type: SalaryComponent, identifier: l10n_sa_payroll_housing, is_system: true, structure: l10n_sa_payroll_structure, name: Housing Allowance, code: housing, component_type: Allowance, amount_type: Fixed, sequence: 20}
+- {data_type: SalaryComponent, identifier: l10n_sa_payroll_transport, is_system: true, structure: l10n_sa_payroll_structure, name: Transport Allowance, code: transport, component_type: Allowance, amount_type: Fixed, sequence: 30}
+- {data_type: SalaryComponent, identifier: l10n_sa_payroll_other, is_system: true, structure: l10n_sa_payroll_structure, name: Other Allowances, code: other_allowances, component_type: Allowance, amount_type: Fixed, sequence: 40}
+
+# Days not paid: unpaid time off. (Leave salary paid in advance is taken back on its own
+# line by the payroll engine, whatever the structure — see Payslip._leave_advance_recoveries.)
+- data_type: SalaryComponent
+  identifier: l10n_sa_payroll_unpaid
+  is_system: true
+  structure: l10n_sa_payroll_structure
+  name: Unpaid Days
+  code: unpaid_days
+  component_type: Deduction
+  amount_type: Code
+  formula: (basic + housing + transport + other_allowances) * (working_days - paid_days) / max(working_days, 1)
+  sequence: 50
+
+# GOSI contribution wage: the wage registered with GOSI (the contract's Social Insurance
+# Wage) or, when none is stated, basic + cash housing; at least SAR 1,500 for a Saudi (SAR 400 for
+# someone covered by hazards only) and at most SAR 45,000 (Social Insurance Law art. 8;
+# GOSI employer FAQ).
+- data_type: SalaryComponent
+  identifier: l10n_sa_gosi_annuity_employee
+  is_system: true
+  structure: l10n_sa_payroll_structure
+  name: GOSI Annuities (Employee)
+  code: gosi_annuity_ee
+  component_type: Deduction
+  amount_type: Code
+  formula: is_national * min(max(si_wage_set * si_wage + (1 - si_wage_set) * (basic + housing), 1500), 45000) * (9 + sa_gosi_new_member(si_registration) * (sa_gosi_annuity_new(period) - 9)) / 100
+  sequence: 60
+- data_type: SalaryComponent
+  identifier: l10n_sa_saned_employee
+  is_system: true
+  structure: l10n_sa_payroll_structure
+  name: SANED Unemployment Insurance (Employee)
+  code: saned_ee
+  component_type: Deduction
+  amount_type: Code
+  formula: is_national * min(max(si_wage_set * si_wage + (1 - si_wage_set) * (basic + housing), 1500), 45000) * 0.0075
+  sequence: 70
+- data_type: SalaryComponent
+  identifier: l10n_sa_gosi_annuity_employer
+  is_system: true
+  structure: l10n_sa_payroll_structure
+  name: GOSI Annuities (Employer)
+  code: gosi_annuity_er
+  component_type: Employer Contribution
+  amount_type: Code
+  formula: is_national * min(max(si_wage_set * si_wage + (1 - si_wage_set) * (basic + housing), 1500), 45000) * (9 + sa_gosi_new_member(si_registration) * (sa_gosi_annuity_new(period) - 9)) / 100
+  sequence: 80
+- data_type: SalaryComponent
+  identifier: l10n_sa_saned_employer
+  is_system: true
+  structure: l10n_sa_payroll_structure
+  name: SANED Unemployment Insurance (Employer)
+  code: saned_er
+  component_type: Employer Contribution
+  amount_type: Code
+  formula: is_national * min(max(si_wage_set * si_wage + (1 - si_wage_set) * (basic + housing), 1500), 45000) * 0.0075
+  sequence: 90
+- data_type: SalaryComponent
+  identifier: l10n_sa_hazards_employer
+  is_system: true
+  structure: l10n_sa_payroll_structure
+  name: GOSI Occupational Hazards (Employer)
+  code: hazards_er
+  component_type: Employer Contribution
+  amount_type: Code
+  formula: (is_national * min(max(si_wage_set * si_wage + (1 - si_wage_set) * (basic + housing), 1500), 45000) + (1 - is_national) * min(max(si_wage_set * si_wage + (1 - si_wage_set) * (basic + housing), 400), 45000)) * 0.02
+  sequence: 100
+
+# End-of-service award (Labor Law art. 84): half a month's wage for each of the first five
+# years, a month for each year after, parts of a year in proportion, on the LAST ACTUAL
+# wage — basic plus its regular allowances (art. 2). On resignation only the art. 85 share.
 - data_type: SalaryComponent
   identifier: l10n_sa_eosb_component
+  is_system: true
   structure: l10n_sa_eosb_structure
   name: End-of-Service Award
   code: eosb
   component_type: Allowance
   amount_type: Code
-  formula: (min(years_of_service, 5) * 0.5 + max(years_of_service - 5, 0)) * wage
+  formula: (min(years_of_service, 5) * 0.5 + max(years_of_service - 5, 0)) * (basic + housing + transport + other_allowances) * ((1 - is_resignation) + is_resignation * sa_resignation_share(years_of_service))
   sequence: 10
+
+# --- Sick leave ------------------------------------------------------------------------
+
+# Labor Law (Royal Decree M/51) Art. 117: "paid sick leave for the first thirty days,
+# three quarters of the wage for the next sixty days and without pay for the following
+# thirty days, during a single year ... A single year shall mean the year which begins
+# from the date of the first sick leave." No qualifying service. Paid on the actual wage
+# (Art. 2).
+# Days are calendar days of sick leave. Seeded once: a company that pays more by contract
+# raises the tiers, and its change is kept.
+- data_type: TimeOffType
+  identifier: l10n_sa_leave_sick
+  apply_once: true   # user-editable configuration: seed it, never overwrite it
+  name: Sick
+  color: "#EF4444"
+  unit: Day
+  is_paid: true
+  requires_approval: true
+  allow_negative: true
+  accrue_liability: false
+  pay_tier_year: Year From First Day of Leave
+  paid_after_months: 0
+  pay_tier_carry_over: 0
+  replaces: hr_timeoff_type_sick
+- {data_type: TimeOffPayTier, identifier: l10n_sa_leave_sick_tier_1, apply_once: true, time_off_type: l10n_sa_leave_sick, sequence: 10, days: 30, pay_percent: 100}
+- {data_type: TimeOffPayTier, identifier: l10n_sa_leave_sick_tier_2, apply_once: true, time_off_type: l10n_sa_leave_sick, sequence: 20, days: 60, pay_percent: 75}
+- {data_type: TimeOffPayTier, identifier: l10n_sa_leave_sick_tier_3, apply_once: true, time_off_type: l10n_sa_leave_sick, sequence: 30, days: 30, pay_percent: 0}

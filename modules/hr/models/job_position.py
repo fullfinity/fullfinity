@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 
 
@@ -8,6 +9,15 @@ class JobPosition(Model):
 
     _verbose_name = "Job Position"
     _order_by = ["name ASC"]
+    _track = True
+    _collaborate = True
+    # No `_follow_fields` here: the only person to auto-subscribe is the recruiter, and
+    # `recruiter` is a field `hr_recruitment` adds. Naming it from this module made a base
+    # `hr` install fail validation outright ("segment 'recruiter' is not a relational field
+    # on JobPosition"), because the path is resolved against whatever is composed — which,
+    # without the add-on, is a JobPosition that has no recruiter. The subscription is
+    # declared beside the field, on `JobPositionRecruitment`; the engine unions each
+    # fragment's list onto the base, so it takes effect exactly when the field exists.
 
     name = Char(max_length=255, required=True, description="Job Title")
     active = Boolean(default=True, description="Active")
@@ -22,7 +32,7 @@ class JobPosition(Model):
     expected_count = Integer(default=1, description="Target Headcount")
     employees = OneToMany("Employee", related_name="job_position", description="Employees")
     employee_count = Integer(
-        calculate="compute_employee_count",
+        aggregate=Count("employees"),
         store=False,
         description="Current Headcount",
     )
@@ -32,10 +42,5 @@ class JobPosition(Model):
         on_delete="CASCADE",
         default=lambda self: get_user_company(self),
         description="Company",
+        required=True,
     )
-
-    @Model.calculate("employees")
-    async def compute_employee_count(self):
-        for record in self:
-            await record.fetch_related("employees")
-            record.employee_count = len(record.employees or [])

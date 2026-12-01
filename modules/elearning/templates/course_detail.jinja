@@ -1,0 +1,121 @@
+{# Course detail — hero + enroll/continue + curriculum outline. #}
+{% set first_lesson = (outline | selectattr('lessons') | map(attribute='lessons') | first) %}
+<section class="py-5 bg-light">
+  <div class="container">
+    <nav aria-label="breadcrumb">
+      <ol class="breadcrumb mb-3">
+        <li class="breadcrumb-item"><a href="/">{{ t('Home') }}</a></li>
+        <li class="breadcrumb-item"><a href="/courses">{{ t('Courses') }}</a></li>
+        <li class="breadcrumb-item active" aria-current="page">{{ course.title }}</li>
+      </ol>
+    </nav>
+    <div class="row align-items-center g-4">
+      <div class="col-lg-7">
+        {% if course.category %}<span class="badge bg-primary-subtle text-primary mb-2">{{ course.category.name }}</span>{% endif %}
+        {% if course.is_certification %}<span class="badge bg-success-subtle text-success-emphasis mb-2"><i class="bi bi-award me-1"></i>{{ t('Certificate on completion') }}</span>{% endif %}
+        <h1 class="display-5 fw-bold mb-2">{{ course.title }}</h1>
+        {% if course.subtitle %}<p class="lead text-muted">{{ course.subtitle }}</p>{% endif %}
+        {% if course.description %}<p>{{ course.description }}</p>{% endif %}
+        <div class="d-flex flex-wrap gap-3 text-muted small mb-3">
+          <span><i class="bi bi-collection-play me-1"></i>{{ t('{count} lessons', count=course.lesson_count) }}</span>
+          <span><i class="bi bi-people me-1"></i>{{ t('{count} enrolled', count=course.enrollment_count) }}</span>
+        </div>
+
+        {% if is_enrolled %}
+          <div class="mb-3">
+            <div class="progress" style="height: 8px; max-width: 340px;">
+              <div class="progress-bar bg-success" role="progressbar" style="width: {{ enrollment.progress_pct | round(0) }}%;"></div>
+            </div>
+            <small class="text-muted">{{ t('{pct}% complete', pct=enrollment.progress_pct | round(0)) }}
+              {% if enrollment.state == 'Certified' %}· <span class="text-success"><i class="bi bi-award"></i> {{ t('Certified') }}</span>{% endif %}
+            </small>
+          </div>
+          {% if first_lesson %}
+          <a href="/courses/{{ course.slug }}/{{ first_lesson[0].slug }}" class="btn btn-primary btn-lg">
+            {{ t('Continue') if enrollment.progress_pct > 0 else t('Start Course') }}
+          </a>
+          {% endif %}
+          {% if course.final_exam %}
+          <a href="/courses/{{ course.slug }}/final-exam" class="btn btn-outline-primary btn-lg ms-2"><i class="bi bi-ui-checks me-1"></i>{{ t('Final exam') }}</a>
+          {% endif %}
+          {% if enrollment.state == 'Certified' and enrollment.certificate %}
+          <a href="/filestore/view/{{ enrollment.certificate }}" class="btn btn-outline-success btn-lg ms-2" target="_blank"><i class="bi bi-download me-1"></i>{{ t('Certificate') }}</a>
+          {% endif %}
+        {% elif course.access_mode == 'Public' %}
+          {# Anyone may read a Public course, but only an enrolment records progress, passes a
+             quiz with attempt rules and earns the certificate — so the learner is still offered
+             one. Without it a Public course's quiz said "Enroll in … to take this" on a page
+             that had no way to enroll. #}
+          {% if first_lesson %}
+          <a href="/courses/{{ course.slug }}/{{ first_lesson[0].slug }}" class="btn btn-primary btn-lg">{{ t('Start Learning') }}</a>
+          {% endif %}
+          {% if not enroll_refusal %}
+            {% if logged_in %}
+          <form method="post" action="/courses/{{ course.slug }}/enroll" class="d-inline">
+            <button type="submit" class="btn btn-outline-primary btn-lg ms-2">{{ t('Enroll Now') }}</button>
+          </form>
+            {% else %}
+          <a href="/login?next=/courses/{{ course.slug }}" class="btn btn-outline-primary btn-lg ms-2">{{ t('Log in to Enroll') }}</a>
+            {% endif %}
+          {% endif %}
+        {% elif enroll_refusal %}
+          {% if enroll_refusal.url %}
+          <a href="{{ enroll_refusal.url }}" class="btn btn-primary btn-lg">{{ enroll_refusal.url_label }}</a>
+          {% endif %}
+          <p class="text-muted mt-2 mb-0">{{ enroll_refusal.message }}</p>
+        {% elif logged_in %}
+          <form method="post" action="/courses/{{ course.slug }}/enroll" class="d-inline">
+            <button type="submit" class="btn btn-primary btn-lg">{{ t('Enroll Now') }}</button>
+          </form>
+        {% else %}
+          <a href="/login?next=/courses/{{ course.slug }}" class="btn btn-primary btn-lg">{{ t('Log in to Enroll') }}</a>
+        {% endif %}
+      </div>
+      <div class="col-lg-5">
+        {% if course.image %}
+        <img src="{{ course.image|image(1024) }}"
+             srcset="{{ course.image|image_srcset(512, 1024) }}"
+             sizes="(max-width: 991px) 100vw, 42vw"
+             class="img-fluid rounded shadow-sm" alt="{{ course.title }}"
+             fetchpriority="high" decoding="async">
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="py-5">
+  <div class="container">
+    <h3 class="fw-bold mb-4">{{ t('Curriculum') }}</h3>
+    <div class="accordion" id="curriculum">
+      {% for grp in outline %}
+      <div class="accordion-item">
+        <h2 class="accordion-header">
+          <button class="accordion-button {{ '' if loop.first else 'collapsed' }}" type="button" data-bs-toggle="collapse" data-bs-target="#sec{{ grp.section.id }}">
+            {{ grp.section.title }} <span class="text-muted ms-2 small">· {{ t('{count} lessons', count=grp.lessons | length) }}</span>
+          </button>
+        </h2>
+        <div id="sec{{ grp.section.id }}" class="accordion-collapse collapse {{ 'show' if loop.first else '' }}" data-bs-parent="#curriculum">
+          <div class="accordion-body p-0">
+            <ul class="list-group list-group-flush">
+              {% for lesson in grp.lessons %}
+              <li class="list-group-item d-flex align-items-center justify-content-between">
+                <span>
+                  {% if lesson.id in completed_ids %}<i class="bi bi-check-circle-fill text-success me-2"></i>
+                  {% else %}<i class="bi bi-{{ {'Video':'play-circle','Quiz':'question-circle','PDF':'file-earmark-pdf','Slides':'easel','Resource':'download'}.get(lesson.content_type, 'file-text') }} text-muted me-2"></i>{% endif %}
+                  {% if is_enrolled or course.access_mode == 'Public' or lesson.is_preview %}
+                  <a href="/courses/{{ course.slug }}/{{ lesson.slug }}" class="text-decoration-none">{{ lesson.title }}</a>
+                  {% else %}{{ lesson.title }}{% endif %}
+                  {% if lesson.is_preview and not is_enrolled %}<span class="badge bg-info-subtle text-info-emphasis ms-2">{{ t('Preview') }}</span>{% endif %}
+                </span>
+                {% if lesson.duration_minutes %}<span class="text-muted small">{{ t('{count} min', count=lesson.duration_minutes) }}</span>{% endif %}
+              </li>
+              {% endfor %}
+            </ul>
+          </div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>

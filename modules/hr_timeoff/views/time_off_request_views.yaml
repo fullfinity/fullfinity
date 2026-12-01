@@ -1,0 +1,337 @@
+- data_type: UiView
+  name: time_off_request_list_view
+  identifier: time_off_request_list_view
+  type: List
+  model: TimeOffRequest
+  arch:
+  # A manager with a queue ticks the requests and decides them together; a request this
+  # user may not approve is skipped and counted in the result.
+  - type: actionButton
+    anchor: time_off_approve_selected
+    properties:
+      label: Approve
+      icon: Check
+      primary: true
+      method: action_approve_selected
+      auto_refetch: true
+  - type: actionButton
+    anchor: time_off_refuse_selected
+    properties:
+      label: Refuse
+      icon: X
+      color: red
+      method: action_refuse_selected
+      auto_refetch: true
+  - editable: false
+    content:
+    - type: field
+      name: employee
+    - type: field
+      name: time_off_type
+      properties:
+        label: Type
+    - type: field
+      name: date_from
+    - type: field
+      name: date_to
+    - type: field
+      name: duration
+    - type: field
+      name: manager
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+    - type: field
+      name: can_approve
+      properties:
+        visible: false
+    - type: inlineButton
+      anchor: time_off_row_approve
+      properties:
+        icon: Check
+        method: action_approve
+        auto_refetch: true
+        visible: Q(can_approve=True)
+    - type: inlineButton
+      anchor: time_off_row_refuse
+      properties:
+        icon: X
+        color: red
+        method: action_refuse
+        auto_refetch: true
+        visible: Q(can_approve=True)
+
+# The request board, in status lanes (grouped by the action, never dragged: a request moves
+# only through Submit / Approve / Refuse, which check who may move it).
+- data_type: UiView
+  name: time_off_request_kanban_view
+  identifier: time_off_request_kanban_view
+  type: Kanban
+  model: TimeOffRequest
+  arch:
+  - type: inlineButton
+    anchor: time_off_card_approve
+    properties:
+      icon: Check
+      method: action_approve
+      visible: Q(can_approve=True)
+  - type: inlineButton
+    anchor: time_off_card_refuse
+    properties:
+      icon: X
+      color: red
+      method: action_refuse
+      visible: Q(can_approve=True)
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: employee
+        properties:
+          widget: Text
+          fw: '600'
+      - type: field
+        name: time_off_type
+        properties:
+          widget: Badge
+      - type: group
+        properties:
+          justify: space-between
+        content:
+        - type: field
+          name: date_from
+          properties:
+            widget: Text
+            size: xs
+            c: dimmed
+        - type: field
+          name: date_to
+          properties:
+            widget: Text
+            size: xs
+            c: dimmed
+      - type: field
+        name: duration
+        properties:
+          widget: Text
+          size: xs
+      - type: field
+        name: state
+        properties:
+          widget: Badge
+      - type: field
+        name: can_approve
+        properties:
+          visible: false
+
+- data_type: UiView
+  name: time_off_request_calendar_view
+  identifier: time_off_request_calendar_view
+  type: Calendar
+  model: TimeOffRequest
+  arch:
+  - content:
+    - type: field
+      name: employee
+      display_mode: title
+    - type: field
+      name: date_from
+      display_mode: start
+    - type: field
+      name: date_to
+      display_mode: end
+    - type: QuickCreate
+      ctx:
+        form_identifier: time_off_request_form_view
+    - type: PopOver
+      content:
+      - type: field
+        name: time_off_type
+        properties:
+          widget: DataCombo
+      - type: field
+        name: duration
+        properties:
+          widget: NumberInput
+      - type: field
+        name: state
+        properties:
+          widget: Badge
+
+- data_type: UiView
+  name: time_off_request_search_view
+  identifier: time_off_request_search_view
+  type: Search
+  model: TimeOffRequest
+  arch:
+  # Whose requests these are, resolved through the employee record backing the
+  # signed-in user — the list is shared with managers and HR, so "just mine" is the
+  # first thing most people want from it.
+  - description: My Requests
+    type: filter
+    identifier: time_off_my_requests_filter
+    filter: (Q(employee__user__id=uid))
+  - description: To Approve
+    type: filter
+    identifier: leave_to_approve_filter
+    filter: (Q(state='To Approve'))
+  - description: HR Approval
+    type: filter
+    identifier: leave_hr_approval_filter
+    filter: (Q(state='HR Approval'))
+  - description: Approved
+    type: filter
+    identifier: leave_approved_filter
+    filter: (Q(state='Approved'))
+  - type: browsepanel
+    name: time_off_type
+    description: Type
+  - type: browsepanel
+    name: state
+    description: Status
+  - type: group
+    identifier: time_off_request_group_employee
+    name: employee
+    description: Employee
+  - type: group
+    identifier: time_off_request_group_time_off_type
+    name: time_off_type
+    description: Time Off Type
+  - type: group
+    identifier: time_off_request_group_state
+    name: state
+    description: Status
+  - type: group
+    identifier: time_off_request_group_manager
+    name: manager
+    description: Approver
+  - type: group
+    identifier: time_off_request_group_date_from
+    name: date_from
+    description: From
+
+- data_type: UiView
+  name: time_off_request_form_view
+  identifier: time_off_request_form_view
+  type: Form
+  model: TimeOffRequest
+  arch:
+  - type: actionButton
+    anchor: action_submit
+    properties:
+      icon: Send
+      method: action_submit
+      visible: Q(state='Draft')
+      primary: true
+      hint: Click on Submit to route this request to your approver for review and approval.
+  - type: actionButton
+    anchor: action_approve
+    properties:
+      icon: Check
+      method: action_approve
+      visible: Q(can_approve=True)
+      primary: true
+      hint: Click on Approve to grant the time off and deduct the days from the employee's balance.
+  - type: actionButton
+    anchor: action_refuse
+    properties:
+      icon: X
+      color: red
+      method: action_refuse
+      visible: Q(state__in=['Draft', 'To Approve', 'HR Approval', 'Approved'])
+      hint: Click on Refuse to decline the time off and restore any deducted days to the balance.
+  - type: actionButton
+    anchor: action_reset_to_draft
+    properties:
+      icon: RotateCcw
+      method: action_reset_to_draft
+      # Every state except Draft: a requester must be able to withdraw a request they
+      # submitted by mistake, and an approver to hand one back for correction — not only
+      # after it has been approved or refused. The method itself guards WHO may do it
+      # (owner, their manager, or HR).
+      visible: Q(state__in=['To Approve', 'HR Approval', 'Approved', 'Refused'])
+      primary: Q(state='Refused')
+      hint: Click on Reset to Draft to reopen this request for editing and restore any deducted days.
+  - type: statusbar
+    name: state
+    properties:
+      colors:
+        Draft: gray
+        To Approve: orange
+        HR Approval: blue
+        Approved: green
+        Refused: red
+  # A short scalar form: no rail (rule 12 — one tab, no embedded list, eight fields),
+  # so the two groups sit side by side in the ordinary 12-column grid.
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Request
+      anchor: request
+      content:
+      - type: field
+        name: employee
+        properties:
+          required: true
+          # Scope the picker to who you may file for: yourself + your reports
+          # (direct and indirect), or everyone for HR. Enforced again on save.
+          ctx:
+            scope: org_reports
+      - type: field
+        name: time_off_type
+        properties:
+          required: true
+      # Shown where the employee asks: what they have to spend of this type.
+      - type: field
+        name: available_balance
+        properties:
+          readonly: true
+          visible: Q(time_off_type__isnull=False)
+      - type: field
+        name: half_day
+      - type: field
+        name: can_approve
+        properties:
+          visible: false
+    - type: column
+      span: 6
+      title: Period
+      anchor: period
+      content:
+      - type: field
+        name: date_from
+        properties:
+          required: true
+      - type: field
+        name: date_to
+        properties:
+          required: true
+      - type: field
+        name: duration
+        properties:
+          readonly: true
+      - type: field
+        name: manager
+        properties:
+          readonly: true
+      - type: field
+        name: hr_approver
+        properties:
+          readonly: true
+          visible: Q(hr_approver__isnull=False)
+  - type: row
+    content:
+    - type: column
+      span: 12
+      title: Reason
+      anchor: reason
+      content:
+      - type: field
+        name: reason
+        properties:
+          nolabel: true
+          placeholder: Optional note for the approver…

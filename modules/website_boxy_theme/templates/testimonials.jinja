@@ -1,0 +1,33 @@
+{#- Boxy: quotes as a ruled index.
+
+    All four packs shipped a row of three quote cards. This pack does not use cards for
+    anything else — its device is the rule and the label — so the quotes are an index:
+    numbered, divided, the attribution set as a caption in the label face.
+
+    Vocabulary unchanged: testimonials[].quote/name/title/avatar, heading, subheading. -#}
+<section class="section-testimonials">
+  <div class="container">
+    {% if settings.heading or settings.subheading %}
+    <div class="bx-index-head">
+      {% if settings.heading %}<h2>{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p>{{ t(settings.subheading) }}</p>{% endif %}
+    </div>
+    {% endif %}
+
+    <div class="bx-quote-index">
+      {% for testimonial in settings.testimonials or [] %}
+      <figure class="bx-quote-entry">
+        <span class="bx-quote-number">{{ '%02d' | format(loop.index) }}</span>
+        <blockquote>{{ t(testimonial.quote or '') }}</blockquote>
+        <figcaption>
+          {% if testimonial.avatar %}
+          <img class="bx-quote-avatar" src="{{ testimonial.avatar }}" alt="{{ testimonial.name or '' }}">
+          {% endif %}
+          {% if testimonial.name %}<span class="bx-quote-name">{{ testimonial.name }}</span>{% endif %}
+          {% if testimonial.title %}<span class="bx-quote-role">{{ t(testimonial.title) }}</span>{% endif %}
+        </figcaption>
+      </figure>
+      {% endfor %}
+    </div>
+  </div>
+</section>

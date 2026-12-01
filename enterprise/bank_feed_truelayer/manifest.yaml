@@ -1,0 +1,31 @@
+name: TrueLayer
+identifier: bank_feed_truelayer
+version: '1.0'
+requires_engine: 1
+category: module_category_integrations
+integration_category: Banking
+provides: [bank_feed]
+description: Pull bank transactions via TrueLayer — connect UK bank accounts through
+  TrueLayer's hosted open-banking dialog, then sync booked transactions into bank
+  statements for reconciliation.
+dependencies:
+- bank_feed
+icon: Landmark
+image: /static/img/truelayer_logo.png
+cron_sync_method: sync_bank_feed
+static_paths:
+- img
+publisher: 'Fullfinity, Inc.'
+integration_release:
+  status: Ready
+  verified_on: '2026-11-23'
+  api: TrueLayer Data API v1 (auth.truelayer.com OAuth code + refresh grant, api.truelayer.com/data/v1 accounts,
+    transactions, balance)
+  docs: https://docs.truelayer.com/docs/data-api-basics
+  inbound: [OAuth callback, Polled]
+  tests:
+    happy_path:
+    - tests/test_truelayer_against_mock.py::TrueLayerConnectFlowAgainstMockTest::test_the_right_state_finalizes_the_connection
+    - tests/test_truelayer_against_mock.py::TrueLayerAgainstMockTest::test_a_deposit_is_positive_and_a_spend_is_negative
+    inbound_verification: tests/test_truelayer_against_mock.py::TrueLayerConnectFlowAgainstMockTest::test_a_return_with_a_wrong_or_missing_state_is_rejected
+    failure_modes: tests/test_truelayer_against_mock.py::TrueLayerFailureAgainstMockTest::test_a_refused_refresh_asks_for_reauth

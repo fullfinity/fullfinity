@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """
 Tests for PurchaseOrder and PurchaseOrderLine computed fields.
 
@@ -38,7 +39,7 @@ class PurchaseComputedTestBase(TestCase):
 
         cls.product = await Product.create(
             name="PO Computed Test Product",
-            product_type="Service",
+            track_inventory=False,
         )
         cls.variant = await get_model("ProductVariant").filter(product=cls.product.id).first()
 
@@ -185,7 +186,7 @@ class TestPurchaseOrderLineTotals(PurchaseComputedTestBase):
             product_variant=self.variant.id,
             quantity=1,
             unit_price=100.0,
-            taxes=[["L", self.tax_10.id]],
+            taxes=[["link", self.tax_10.id]],
         )
         self.assertGreater(float(line.price_total or 0), float(line.subtotal or 0))
 

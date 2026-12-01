@@ -1,0 +1,16 @@
+# Hourly, but it acts once a day.
+#
+# The ECB publishes on working days around 16:00 CET, so there is nothing to collect before
+# then. The method derives its own hour within the window from a hash of the database name and
+# returns immediately outside it — which is what keeps a hundred thousand instances from all
+# asking at the same instant. Hourly is therefore not a polling rate; it is how an instance
+# finds its slot and how it retries a day it missed.
+- data_type: CronJob
+  identifier: cron_currency_sync_rates
+  name: Sync Exchange Rates
+  model: Integration
+  method: sync_exchange_rates
+  frequency: 1
+  frequency_unit: Hours
+  active: true
+  apply_once: true

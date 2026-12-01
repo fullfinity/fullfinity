@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """
 Company-scoped pricing fields on Product.
 
@@ -32,7 +33,7 @@ class TestProductCompanyScoped(TestCase):
 
         self.company_b = await Company.filter(identifier="test_company_b").first()
         if not self.company_b:
-            eur = await Currency.filter(name="EUR").first()
+            eur = await Currency.filter(name="EUR").include_archived().first()
             if not eur:
                 eur = await Currency.create(name="EUR", symbol="€", rounding=0.01)
             self.company_b = await Company.create(
@@ -48,7 +49,7 @@ class TestProductCompanyScoped(TestCase):
         # company_scoped cost_price then stores an independent value per company.
         product = await Product.create(
             name="Multi-Company Cost Test Product",
-            product_type="Storable",
+            track_inventory=True,
             company=None,
         )
 
@@ -80,7 +81,7 @@ class TestProductCompanyScoped(TestCase):
         # Shared product (no company) — visible under both company contexts.
         product = await Product.create(
             name="Multi-Company Sale Price Test",
-            product_type="Consumable",
+            track_inventory=False,
             company=None,
         )
 

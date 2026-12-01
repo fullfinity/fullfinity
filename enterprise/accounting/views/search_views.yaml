@@ -1,69 +1,207 @@
+# Accounting's operational lists. Commission plans and follow-up levels are configured
+# once and left alone, so they get no presets.
+
+# Journal items is the general ledger — the largest table in accounting, and always read
+# for one account, one contact, or what is still unreconciled.
 - data_type: UiView
-  name: Bank Statement Search View
+  name: journal_entry_line_search_view
+  identifier: journal_entry_line_search_view
+  type: Search
+  model: JournalEntryLine
+  arch:
+  - type: filter
+    identifier: jel_unreconciled
+    description: Unreconciled
+    filter: (Q(reconciled=False))
+  - type: filter
+    identifier: jel_posted
+    description: Posted
+    filter: (Q(entry_state='Posted'))
+  - type: filter
+    identifier: jel_overdue
+    description: Past Due
+    filter: (Q(due_date__lt=D('today')) & Q(reconciled=False))
+  - type: group
+    identifier: group_jel_account
+    name: account
+    description: Account
+  - type: group
+    identifier: group_jel_contact
+    name: contact
+    description: Contact
+  - type: group
+    identifier: group_jel_entry
+    name: entry
+    description: Entry
+
+- data_type: UiView
+  name: currency_revaluation_search_view
+  identifier: currency_revaluation_search_view
+  type: Search
+  model: CurrencyRevaluation
+  arch:
+  - type: filter
+    identifier: revaluation_draft
+    description: Draft
+    filter: (Q(state='Draft'))
+  - type: filter
+    identifier: revaluation_posted
+    description: Posted
+    filter: (Q(state='Posted'))
+  - type: filter
+    identifier: revaluation_this_year
+    description: This Year
+    filter: (Q(date__gte=D('start_of_year', 0)) & Q(date__lt=D('start_of_year', 1)))
+  - type: group
+    identifier: group_revaluation_state
+    name: state
+    description: Status
+  - type: group
+    identifier: group_revaluation_journal
+    name: journal
+    description: Journal
+
+- data_type: UiView
+  name: financial_report_search_view
+  identifier: financial_report_search_view
+  type: Search
+  model: FinancialReport
+  arch:
+  # The distinction that matters when someone is hunting for a report they customized:
+  # what shipped with the system versus what this company wrote.
+  - type: filter
+    identifier: financial_report_custom
+    description: Custom
+    filter: (Q(is_system=False))
+  - type: filter
+    identifier: financial_report_in_menu
+    description: Shown in Menu
+    filter: (Q(show_in_menu=True))
+  - type: group
+    identifier: group_financial_report_format
+    name: report_format
+    description: Format
+  - type: group
+    identifier: group_financial_report_localization
+    name: localization
+    description: Localization
+
+# ---------------------------------------------------------------------------
+# Two views that the bank statement actions have always referenced but which were
+# never defined — the same defect found in invoicing. `search_view` is an FK, so
+# both references resolved to nothing on the reconciliation lists.
+# ---------------------------------------------------------------------------
+- data_type: UiView
+  name: bank_statement_search_view
   identifier: bank_statement_search_view
   type: Search
   model: BankStatement
   arch:
   - type: filter
-    identifier: bank_statement_draft_filter
-    description: Draft
-    filter: "(Q(state='Draft'))"
+    identifier: bank_statement_open
+    description: Not Reconciled
+    filter: (Q(state__in=['Draft', 'Processing']))
   - type: filter
-    identifier: bank_statement_processing_filter
-    description: Processing
-    filter: "(Q(state='Processing'))"
-  - type: filter
-    identifier: bank_statement_reconciled_filter
+    identifier: bank_statement_reconciled
     description: Reconciled
-    filter: "(Q(state='Reconciled'))"
-  - type: browsepanel
-    name: state
-    description: Status
-  - type: browsepanel
-    name: journal
-    description: Bank/Cash Account
+    filter: (Q(state='Reconciled'))
+  - type: filter
+    identifier: bank_statement_this_month
+    description: This Month
+    filter: (Q(date_from__gte=D('start_of_month', 0)) & Q(date_from__lt=D('start_of_month', 1)))
   - type: group
-    identifier: bank_statement_group_state
+    identifier: group_bank_statement_state
     name: state
     description: Status
   - type: group
-    identifier: bank_statement_group_journal
+    identifier: group_bank_statement_journal
     name: journal
-    description: Bank/Cash Account
+    description: Journal
 
 - data_type: UiView
-  name: Bank Statement Line Search View
+  name: bank_statement_line_search_view
   identifier: bank_statement_line_search_view
   type: Search
   model: BankStatementLine
+  # Reconciliation is worked entirely from the unmatched pile, so that is the first
+  # preset and the one the list is opened for.
   arch:
   - type: filter
-    identifier: bank_statement_line_unmatched_filter
+    identifier: bank_statement_line_unmatched
     description: Unmatched
-    filter: "(Q(status='Unmatched'))"
+    filter: (Q(status='Unmatched'))
   - type: filter
-    identifier: bank_statement_line_matched_filter
+    identifier: bank_statement_line_matched
     description: Matched
-    filter: "(Q(status='Matched'))"
+    filter: (Q(status='Matched'))
   - type: filter
-    identifier: bank_statement_line_deposits_filter
-    description: Deposits
-    filter: "(Q(amount__gt=0))"
-  - type: filter
-    identifier: bank_statement_line_withdrawals_filter
-    description: Withdrawals
-    filter: "(Q(amount__lt=0))"
-  - type: browsepanel
-    name: status
-    description: Status
-  - type: browsepanel
-    name: statement
-    description: Statement
+    identifier: bank_statement_line_this_month
+    description: This Month
+    filter: (Q(date__gte=D('start_of_month', 0)) & Q(date__lt=D('start_of_month', 1)))
   - type: group
-    identifier: bank_statement_line_group_status
+    identifier: group_bank_statement_line_status
     name: status
     description: Status
   - type: group
-    identifier: bank_statement_line_group_statement
+    identifier: group_bank_statement_line_statement
     name: statement
     description: Statement
+  - type: group
+    identifier: group_bank_statement_line_contact
+    name: contact
+    description: Contact
+
+- data_type: UiView
+  name: commission_plan_search_view
+  identifier: commission_plan_search_view
+  type: Search
+  model: CommissionPlan
+  arch:
+  - type: filter
+    identifier: commission_plan_invoice_posted
+    description: Invoice Posted
+    filter: (Q(trigger_on='Invoice Posted'))
+  - type: filter
+    identifier: commission_plan_invoice_paid
+    description: Invoice Paid
+    filter: (Q(trigger_on='Invoice Paid'))
+  - type: group
+    identifier: group_commission_plan_trigger_on
+    name: trigger_on
+    description: Calculate Commission
+- data_type: UiView
+  name: follow_up_level_search_view
+  identifier: follow_up_level_search_view
+  type: Search
+  model: FollowUpLevel
+  arch:
+  - type: filter
+    identifier: follow_up_level_send_email
+    description: Send Email
+    filter: (Q(send_email=True))
+  - type: filter
+    identifier: follow_up_level_create_activity
+    description: Create Activity
+    filter: (Q(create_activity=True))
+  - type: group
+    identifier: group_follow_up_level_email_template
+    name: email_template
+    description: Email Template
+  - type: group
+    identifier: group_follow_up_level_activity_type
+    name: activity_type
+    description: Activity Type
+- data_type: UiView
+  name: account_group_search_view
+  identifier: account_group_search_view
+  type: Search
+  model: AccountGroup
+  arch:
+  - type: filter
+    identifier: account_group_is_system
+    description: System
+    filter: (Q(is_system=True))
+  - type: group
+    identifier: group_account_group_parent
+    name: parent
+    description: Parent Group

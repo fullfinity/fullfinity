@@ -3,20 +3,20 @@
     {% if settings.heading or settings.subheading %}
     <div class="text-center mb-5">
       {% if settings.heading %}
-      <h2 class="display-5 fw-bold mb-3">{{ settings.heading }}</h2>
+      <h2 class="display-5 fw-bold mb-3">{{ t(settings.heading) }}</h2>
       {% endif %}
       {% if settings.subheading %}
-      <p class="lead text-muted">{{ settings.subheading }}</p>
+      <p class="lead text-muted">{{ t(settings.subheading) }}</p>
       {% endif %}
     </div>
     {% endif %}
 
     <div class="row g-4">
       {% for service in settings.services or [] %}
-      <div class="col-md-6 col-lg-{{ 12 // (settings.columns or 3) }}">
+      <div class="col-md-6 col-lg-{{ 12 // ((settings.columns | int) or 3) }}">
         <div class="card h-100 border-0 shadow-sm {% if settings.hover_effect %}service-card{% endif %}">
           {% if service.image %}
-          <img src="{{ service.image }}" alt="{{ service.title }}" class="card-img-top" style="height: 200px; object-fit: cover;">
+          <img src="{{ service.image }}" alt="{{ t(service.title) }}" class="card-img-top" style="height: 200px; object-fit: cover;">
           {% endif %}
 
           <div class="card-body p-4">
@@ -29,27 +29,27 @@
             </div>
             {% endif %}
 
-            <h4 class="card-title fw-semibold mb-3">{{ service.title }}</h4>
-            <p class="card-text text-muted mb-3">{{ service.description }}</p>
+            <h4 class="card-title fw-semibold mb-3">{{ t(service.title) }}</h4>
+            <p class="card-text text-muted mb-3">{{ t(service.description) }}</p>
 
             {% if service.features %}
             <ul class="list-unstyled mb-3">
               {% for feature in service.features %}
               <li class="mb-2">
                 <i class="bi bi-check2 text-primary me-2"></i>
-                {{ feature }}
+                {{ t(feature) }}
               </li>
               {% endfor %}
             </ul>
             {% endif %}
 
             {% if service.price %}
-            <p class="fw-bold text-primary mb-3">{{ service.price }}</p>
+            <p class="fw-bold text-primary mb-3">{{ t(service.price) }}</p>
             {% endif %}
 
             {% if service.button_text %}
             <a href="{{ service.button_link or '#' }}" class="btn btn-{% if service.featured %}primary{% else %}outline-primary{% endif %}">
-              {{ service.button_text }}
+              {{ t(service.button_text) }}
               <i class="bi bi-arrow-right ms-1"></i>
             </a>
             {% endif %}

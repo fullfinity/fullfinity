@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 import math
 
 from fullfinity.engine.base import *
@@ -36,7 +37,7 @@ class PosCashRounding(Model):
 
     def round_amount(self, amount):
         """Round `amount` to the configured precision using the chosen strategy."""
-        precision = self.rounding or 0
+        precision = self.rounding
         if precision <= 0:
             return amount
         units = amount / precision

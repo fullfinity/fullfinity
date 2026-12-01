@@ -1,3 +1,5 @@
+# Copyright (C) 2026 Fullfinity Inc. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 """
 Tests for the FinancialReport / FinancialReportLine definition models (data model
 only; the report engine that computes values is tested separately).

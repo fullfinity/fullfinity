@@ -1,0 +1,55 @@
+- data_type: UiView
+  name: campaign_form_view_messaging
+  identifier: campaign_form_view_messaging
+  inherited_view: campaign_form_view
+  type: Form
+  model: Campaign
+  arch:
+    operations:
+    - action: add
+      target:
+        type: tab
+        anchor: content
+      position: inside
+      value:
+        type: row
+        content:
+        - type: column
+          span: 12
+          title: SMS Message
+          anchor: sms_message
+          properties:
+            visible: Q(channel='SMS')
+          content:
+          - type: field
+            name: sms_body
+            properties:
+              counter: sms
+              label: Message
+              hint: One SMS holds 160 characters (70 with an emoji or non-Latin text); longer messages are sent, and billed, as several. Merge fields like {{ contact.name }} are counted as typed, so the sent message can be longer.
+    - action: add
+      target:
+        type: tab
+        anchor: content
+      position: inside
+      value:
+        type: row
+        content:
+        - type: column
+          span: 6
+          title: WhatsApp Template
+          anchor: whatsapp_template
+          properties:
+            visible: Q(channel='WhatsApp')
+          content:
+          - type: field
+            name: whatsapp_template
+            properties:
+              label: Approved Template
+              hint: WhatsApp broadcasts must use a pre-approved template.
+          - type: field
+            name: whatsapp_variables
+            properties:
+              widget: KeyValueList
+              label: Variable Mapping
+              hint: 'Map each template variable (1, 2, …) to a merge field like {{ contact.name }}'

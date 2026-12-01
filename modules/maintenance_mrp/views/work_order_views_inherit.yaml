@@ -1,0 +1,48 @@
+- data_type: UiView
+  name: work_order_form_view_maintenance
+  identifier: work_order_form_view_maintenance
+  inherited_view: work_order_form_view
+  type: Form
+  model: WorkOrder
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: action_cancel
+      position: before
+      value:
+        type: actionButton
+        anchor: action_report_breakdown
+        properties:
+          icon: TriangleAlert
+          color: red
+          method: action_report_breakdown
+          visible: Q(state__in=['Pending', 'Ready', 'In Progress', 'Paused'])
+          hint: Click on Report Breakdown to raise a corrective maintenance request for this work center's machine.
+
+# The same action on the shop-floor board. It is a secondary action — the card's face is
+# for running the operation (Start / Pause / Done), and raising a maintenance request is
+# what you do INSTEAD of running it — so it belongs in the ⋮ menu, not beside them.
+# At the arch ROOT: the menu is built by filtering top-level nodes, so a button nested in
+# the card's content is simply never found. The card already declares `state`, which is
+# what the visibility rule reads.
+- data_type: UiView
+  name: work_order_kanban_view_maintenance
+  identifier: work_order_kanban_view_maintenance
+  inherited_view: work_order_kanban_view
+  type: Kanban
+  model: WorkOrder
+  arch:
+    operations:
+    - action: add
+      target:
+        root: true
+      position: first
+      value:
+        type: inlineButton
+        anchor: kanban_report_breakdown
+        properties:
+          icon: TriangleAlert
+          color: red
+          method: action_report_breakdown
+          visible: Q(state__in=['Pending', 'Ready', 'In Progress', 'Paused'])

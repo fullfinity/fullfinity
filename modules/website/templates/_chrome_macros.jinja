@@ -1,0 +1,276 @@
+{#
+  Shared header/footer chrome behaviour.
+
+  These macros are PREPENDED to every global chrome template before it is compiled, so a
+  header or footer variant composes them instead of reimplementing them. That split is the
+  whole point: the site header carries seven distinct behaviours (brand, nav with dropdowns
+  and mega menus, auth menu, language selector, dark-mode toggle, mobile collapse, module
+  extension anchor). Four header variants each owning private copies would be four places
+  for the login dropdown to break, and they would drift — which is exactly what happened
+  when three themes each kept a private interpretation of one CSS variable.
+
+  A variant owns LAYOUT: the wrapper element, where things sit, how it collapses. It calls
+  these for anything that behaves.
+
+  Macros are used rather than {% include %} because chrome templates are compiled from a
+  string with `Environment.from_string()` and that environment has no loader — an include
+  would fail at render. A macro defined in the same source resolves names against the
+  render context, so these read `nav_items`, `is_authenticated` etc. directly.
+#}
+
+{# The site's brand. A site logo wins, then the company's, then the site's NAME as text.
+
+   Not the `your_logo.png` placeholder: that is a note to the administrator ("upload your
+   logo"), and the header is read by visitors — a stock "your logo" graphic on a public page
+   or a sign-in screen looks unfinished, where the business's own name is simply correct.
+   Never `logo.png` either, which is the product's own mark and has no business on a
+   customer's site. The core shell's fallback navbar answers the same way. #}
+{# Neither the weight nor the mark's height is set here. `fw-bold` is `font-weight: 700
+   !important`, and an inline `max-height` cannot be overridden at all — so both beat the
+   theme roles that are supposed to govern them (`--theme-navbar_brand_weight`,
+   `--theme-navbar_logo_height`) and every theme drew the brand at one weight and one size.
+   The shell styles `.navbar-brand` and `.navbar-brand img` from those roles instead. #}
+{# The logo image(s), for any chrome that draws the brand. With a Dark Mode Logo both are
+   emitted and the page's colour scheme shows one (`.brand-logo-light`/`-dark`, styled by the
+   shell beside `data-theme`) — so a visitor's toggle swaps it with no request and no script.
+   Without one the single logo serves both schemes, as before. Callers check that a logo
+   exists first; what to draw when none does is theirs to decide. #}
+{% macro chrome_logo_imgs(alt, height=None) %}
+{%- set light_logo = website_logo or company_logo -%}
+{%- set h = (' height="' ~ height ~ '"') if height else '' -%}
+{%- if website_logo_dark -%}
+<img class="brand-logo brand-logo-light" src="{{ light_logo }}" alt="{{ alt }}"{{ h | safe }}><img class="brand-logo brand-logo-dark" src="{{ website_logo_dark }}" alt="{{ alt }}"{{ h | safe }}>
+{%- else -%}
+<img class="brand-logo" src="{{ light_logo }}" alt="{{ alt }}"{{ h | safe }}>
+{%- endif -%}
+{% endmacro %}
+
+{% macro chrome_brand(css_class="navbar-brand d-flex align-items-center") %}
+{#- Resolved by the controller (`brand_name`), so every chrome shows the same thing. The local
+    fallbacks remain for a context that has none — a preview, a showcase. -#}
+{% set brand_name = brand_name or website_name or company_name or site_name or 'Home' %}
+<a class="{{ css_class }}" href="/">
+  {% if website_logo or company_logo %}
+  {{ chrome_logo_imgs(brand_name) }}
+  {% else %}
+  <span>{{ brand_name }}</span>
+  {% endif %}
+</a>
+{% endmacro %}
+
+{# The disclosure arrow on a dropdown toggle.
+
+   Bootstrap draws its own caret as a CSS triangle built from borders on `.dropdown-toggle::after`.
+   It is a different shape and weight from every other glyph in the bar — the icon set is
+   Bootstrap Icons, so a border triangle beside `bi-person-circle` and `bi-cart` reads as a
+   rendering artefact rather than a control. This is the icon; the triangle is suppressed in the
+   shell's stylesheet, keyed on the same `.dropdown-toggle` class. #}
+{% macro chrome_caret() %}<i class="bi bi-chevron-down chrome-caret" aria-hidden="true"></i>{% endmacro %}
+
+{# The navigation items as <li> elements: mega menus, dropdowns and simple links. #}
+{% macro chrome_nav_items() %}
+{% for item in nav_items or [] %}
+  {% if item.mega_menu_html %}
+  <li class="nav-item dropdown mega-menu">
+    <a class="nav-link dropdown-toggle" href="{{ item.url }}" role="button" data-bs-toggle="dropdown" aria-expanded="false"{% if item.open_in_new_tab %} target="_blank"{% endif %}>
+      {% if item.icon %}<i class="{{ item.icon }} me-1"></i>{% endif %}{{ t(item.label) }}{{ chrome_caret() }}
+    </a>
+    <div class="dropdown-menu mega-menu-content">{{ item.mega_menu_html | safe }}</div>
+  </li>
+  {% elif item.children %}
+  <li class="nav-item dropdown">
+    <a class="nav-link dropdown-toggle" href="{{ item.url }}" role="button" data-bs-toggle="dropdown" aria-expanded="false"{% if item.open_in_new_tab %} target="_blank"{% endif %}>
+      {% if item.icon %}<i class="{{ item.icon }} me-1"></i>{% endif %}{{ t(item.label) }}{{ chrome_caret() }}
+    </a>
+    <ul class="dropdown-menu">
+      {% for child in item.children %}
+      <li>
+        <a class="dropdown-item" href="{{ child.url }}"{% if child.open_in_new_tab %} target="_blank"{% endif %}>
+          {% if child.icon %}<i class="{{ child.icon }} me-2"></i>{% endif %}{{ t(child.label) }}
+        </a>
+      </li>
+      {% endfor %}
+    </ul>
+  </li>
+  {% else %}
+  <li class="nav-item">
+    <a class="nav-link" href="{{ item.url }}"{% if item.open_in_new_tab %} target="_blank"{% endif %}>
+      {% if item.icon %}<i class="{{ item.icon }} me-1"></i>{% endif %}{{ t(item.label) }}
+    </a>
+  </li>
+  {% endif %}
+{% endfor %}
+{% endmacro %}
+
+{# The same links as plain anchors, for a layout that is not a Bootstrap navbar
+   (a centred row, a drawer). Dropdown children are flattened to their parents. #}
+{% macro chrome_nav_links(css_class="chrome-link") %}
+{% for item in nav_items or [] %}
+<a class="{{ css_class }}" href="{{ item.url }}"{% if item.open_in_new_tab %} target="_blank"{% endif %}>
+  {% if item.icon %}<i class="{{ item.icon }} me-1"></i>{% endif %}{{ t(item.label) }}
+</a>
+{% endfor %}
+{% endmacro %}
+
+{# Signed-in menu, or the sign-in link. Account entries are contributed per request by
+   whichever module owns them, so nothing here is hardcoded and no link can go dead. #}
+{% macro chrome_auth() %}
+{% if is_authenticated %}
+{# Wide layouts: a dropdown, because the header has no room to list account entries.
+   Narrow: the entries are LISTED. A dropdown inside an open hamburger is a disclosure
+   inside a disclosure — two taps and a floating panel to reach "Log out", inside a panel
+   that is already the menu. The account name becomes a heading and its items become rows,
+   which is what the rest of the mobile menu already is. #}
+<li class="nav-item dropdown d-none d-lg-block">
+  <a class="nav-link dropdown-toggle d-flex align-items-center" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+    <i class="bi bi-person-circle me-1"></i>{{ user_display_name }}{{ chrome_caret() }}
+  </a>
+  <ul class="dropdown-menu dropdown-menu-end">
+    {% for item in user_menu_items or [] %}
+    <li><a class="dropdown-item" href="{{ item.url }}">{% if item.icon %}<i class="{{ item.icon }} me-2"></i>{% endif %}{{ t(item.label) }}</a></li>
+    {% endfor %}
+    {% if user_menu_items %}<li><hr class="dropdown-divider"></li>{% endif %}
+    {# Logout is a core route — always present regardless of installed modules. #}
+    <li><a class="dropdown-item" href="/web/logout"><i class="bi bi-box-arrow-right me-2"></i>{{ t('Log out') }}</a></li>
+  </ul>
+</li>
+
+<li class="nav-item d-lg-none chrome-account-heading">
+  <span class="nav-link disabled"><i class="bi bi-person-circle me-1"></i>{{ user_display_name }}</span>
+</li>
+{% for item in user_menu_items or [] %}
+<li class="nav-item d-lg-none">
+  <a class="nav-link" href="{{ item.url }}">{% if item.icon %}<i class="{{ item.icon }} me-2"></i>{% endif %}{{ t(item.label) }}</a>
+</li>
+{% endfor %}
+<li class="nav-item d-lg-none">
+  <a class="nav-link" href="/web/logout"><i class="bi bi-box-arrow-right me-2"></i>{{ t('Log out') }}</a>
+</li>
+{% else %}
+<li class="nav-item">
+  {# /login is a core system page, so this works with no website module installed. Sending
+     a guest to /app instead just yields a wall of ACCESS_DENIED_INTERNAL_ONLY. #}
+  <a class="nav-link" href="{{ login_url or '/login' }}">{{ t('Sign in') }}</a>
+</li>
+{% endif %}
+{% endmacro %}
+
+{# Module-contributed navbar actions (the shop's cart, a currency picker), drawn from DATA.
+
+   A module contributes descriptors, not markup — see `WebController.navbar_actions`. This macro
+   is the Bootstrap rendering of them, shared by every base header so all five agree; a theme with
+   its own header loops the same list in its own markup instead of calling this.
+
+   Each descriptor is a LINK first and an island second. The anchor is what ships in the HTML, so
+   the control works before hydration, with no JavaScript, and can be middle-clicked; when
+   `component` is named the island mounts over it and takes the interaction from there. #}
+{% macro chrome_action_anchor() %}
+{% for action in navbar_actions | default([]) %}
+<li class="nav-item ms-2">
+  {% if action.component %}
+  <div data-component="{{ action.component }}"{% if action.props %} data-props='{{ action.props | tojson }}'{% endif %}>
+  {% endif %}
+    <a class="chrome-action" href="{{ action.url }}"
+       aria-label="{{ t(action.label) }}" title="{{ t(action.label) }}">
+      {{ lucide(action.icon or 'Box', size=20) }}
+      {%- if action.text %}<span class="chrome-action-text">{{ action.text }}</span>{% endif %}
+    </a>
+  {% if action.component %}
+  </div>
+  {% endif %}
+</li>
+{% endfor %}
+{% endmacro %}
+
+{# Language selector island. The inline markup is an SSR placeholder that prevents layout
+   shift before the island hydrates. #}
+{% macro chrome_language() %}
+{% if _languages %}
+<li class="nav-item ms-2">
+  <div data-component="LanguageSelector" data-props='{"languages": {{ _languages | tojson }}, "currentLanguage": "{{ _language }}"}'>
+    <div class="language-selector" style="position:relative">
+      <button class="language-toggle" aria-label="{{ t('Select language') }}">
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
+        <span class="language-code">{{ _language | upper }}</span>
+        <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+    </div>
+  </div>
+</li>
+{% endif %}
+{% endmacro %}
+
+{# Dark-mode toggle island, only when the active theme supports dark mode. #}
+{% macro chrome_theme_toggle() %}
+{% if supports_dark_mode %}
+<li class="nav-item ms-2">
+  <div data-component="ThemeToggle" data-props='{"websiteId": {{ _website_id or 0 }}}'>
+    <button class="theme-toggle" aria-label="{{ t('Toggle theme') }}" style="width: 36px; height: 36px;">
+      <svg class="theme-icon-light" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+      <svg class="theme-icon-dark" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+    </button>
+  </div>
+</li>
+{% endif %}
+{% endmacro %}
+
+{# The right-hand side of a header splits in TWO, and the split is not cosmetic.
+
+   A shopper's basket is not a menu entry. Folding the cart into the burger puts the thing
+   they are mid-task with behind a tap, filed next to a language picker they are not looking
+   for — and on a phone, which is where most of them are. The contact style always kept it
+   out; classic, centred and transparent each dropped the whole action list inside their
+   collapse, so on every one of them the cart, the wishlist and the currency picker rendered
+   as three more rows at the bottom of an open hamburger.
+
+   `chrome_bar_actions()` is PINNED — visible at every width, beside the burger.
+   `chrome_menu_actions()` COLLAPSES — settings a visitor opens the menu to change.
+
+   A module's contributed control therefore lands in the bar, which is what a module
+   contributes a control FOR. #}
+{% macro chrome_bar_actions() %}
+{{ chrome_action_anchor() }}
+{% endmacro %}
+
+{% macro chrome_menu_actions() %}
+{{ chrome_auth() }}
+{{ chrome_language() }}
+{{ chrome_theme_toggle() }}
+{% endmacro %}
+
+{# Both halves in one call, for a variant whose bar does not collapse at all (the drawer
+   keeps its navigation in an offcanvas, so nothing here is ever hidden behind it). A
+   variant WITH a collapse must call the two halves separately and place them on the right
+   sides of it — see header_classic. #}
+{% macro chrome_actions() %}
+{{ chrome_menu_actions() }}
+{{ chrome_bar_actions() }}
+{% endmacro %}
+
+{# Mobile collapse toggle. `target` must match the id of the collapsing container. #}
+{% macro chrome_collapse_toggle(target="chromeNav") %}
+<button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#{{ target }}" aria-controls="{{ target }}" aria-expanded="false" aria-label="{{ t('Toggle navigation') }}">
+  <span class="navbar-toggler-icon"></span>
+</button>
+{% endmacro %}
+
+{# Social links, shared by the footer variants. Values arrive as `social_<network>` in
+   settings, merged from the website record so a site's links win over template defaults. #}
+{% macro chrome_social(css_class="chrome-social") %}
+{# (setting, icon, the network's own name — what the icon-only link is announced as) #}
+{% set networks = [
+     ('facebook', 'bi-facebook', 'Facebook'), ('twitter', 'bi-twitter-x', 'X'),
+     ('linkedin', 'bi-linkedin', 'LinkedIn'), ('instagram', 'bi-instagram', 'Instagram'),
+     ('youtube', 'bi-youtube', 'YouTube'), ('tiktok', 'bi-tiktok', 'TikTok'),
+     ('github', 'bi-github', 'GitHub')] %}
+{% if settings.show_social %}
+<div class="{{ css_class }}">
+  {% for name, icon, label in networks %}
+    {% set url = settings.get('social_' ~ name) %}
+    {% if url %}
+    <a href="{{ url }}" target="_blank" rel="noopener" aria-label="{{ label }}"><i class="bi {{ icon }}" aria-hidden="true"></i></a>
+    {% endif %}
+  {% endfor %}
+</div>
+{% endif %}
+{% endmacro %}

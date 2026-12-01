@@ -1,21 +1,26 @@
 # UK VAT100 return boxes (full 9-box face), owned by the l10n_gb fiscal localization.
-# Boxes 2, 8 and 9 cover Northern Ireland / EU Member State acquisitions and dispatches
-# (post-Brexit): nil for a standard domestic GB business, so no tax maps to them and they
-# read zero — but they are present so the return shows the complete statutory face.
+# Boxes 2, 8 and 9 are Northern Ireland's goods trade with EU member states (VAT Notice 725):
+# nil for a business in Great Britain. Box 8 is part of Box 6 and Box 9 part of Box 7 ("figures
+# entered in this box must also be included in the box 6 / box 7 total", VAT Notice 700/12), so
+# the taxes map to 8 and 9 and the return counts them in 6 and 7 too. Boxes 6-9 are whole pounds
+# (the MTD VAT API takes them with zeroed decimals); pence are dropped.
 - data_type: TaxReportBox
   identifier: gb_vat_box_1
+  is_system: true
   localization: l10n_gb
   code: "1"
   name: VAT due on sales and other outputs
   sequence: 10
 - data_type: TaxReportBox
   identifier: gb_vat_box_2
+  is_system: true
   localization: l10n_gb
   code: "2"
   name: VAT due on acquisitions of goods made in Northern Ireland from EU Member States
   sequence: 20
 - data_type: TaxReportBox
   identifier: gb_vat_box_3
+  is_system: true
   localization: l10n_gb
   code: "3"
   name: Total VAT due (Box 1 + Box 2)
@@ -23,12 +28,14 @@
   formula: "B1 + B2"
 - data_type: TaxReportBox
   identifier: gb_vat_box_4
+  is_system: true
   localization: l10n_gb
   code: "4"
   name: VAT reclaimed on purchases and other inputs
   sequence: 40
 - data_type: TaxReportBox
   identifier: gb_vat_box_5
+  is_system: true
   localization: l10n_gb
   code: "5"
   name: Net VAT to pay to HMRC (or reclaim)
@@ -36,25 +43,35 @@
   formula: "abs(B3 - B4)"
 - data_type: TaxReportBox
   identifier: gb_vat_box_6
+  is_system: true
   localization: l10n_gb
   code: "6"
   name: Total value of sales and other outputs excluding VAT
   sequence: 60
+  whole_units: true
 - data_type: TaxReportBox
   identifier: gb_vat_box_7
+  is_system: true
   localization: l10n_gb
   code: "7"
   name: Total value of purchases and other inputs excluding VAT
   sequence: 70
+  whole_units: true
 - data_type: TaxReportBox
   identifier: gb_vat_box_8
+  is_system: true
   localization: l10n_gb
   code: "8"
   name: Total value of dispatches of goods and related costs (excluding VAT) from Northern Ireland to EU Member States
   sequence: 80
+  whole_units: true
+  parent: gb_vat_box_6
 - data_type: TaxReportBox
   identifier: gb_vat_box_9
+  is_system: true
   localization: l10n_gb
   code: "9"
   name: Total value of acquisitions of goods and related costs (excluding VAT) made in Northern Ireland from EU Member States
   sequence: 90
+  whole_units: true
+  parent: gb_vat_box_7

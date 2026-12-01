@@ -1,6 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
 from . import account
+from . import account_chart
+from . import account_role
 from . import apply_credit_wizard
+from . import books_check
+from . import batch_payment_wizard
 from . import company_invoicing
+from . import company_legal_identity
 from . import configuration_invoicing
 from . import contact_invoicing
 from . import currency_invoicing
@@ -9,6 +15,8 @@ from . import customer_statement_wizard
 from . import financial_document
 from . import financial_document_line
 from . import incoterm
+from . import invoice_discount_wizard
+from . import invoice_regime
 from . import invoicing_overview
 from . import journal
 from . import journal_entry
@@ -20,8 +28,9 @@ from . import product_invoicing
 from . import product_variant_invoicing
 from . import reconciliation
 from . import record_payment_wizard
-from . import recurring_invoice
+from . import recurring_entry
 from . import report_wizards
 from . import tax
+from . import tax_basis_change
 from . import tax_report_box
 from . import tax_rule

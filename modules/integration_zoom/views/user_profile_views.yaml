@@ -1,0 +1,49 @@
+# Connecting Zoom authorizes the person's own account, so it lives on their profile.
+- data_type: UiView
+  name: user_profile_form_view_zoom
+  identifier: user_profile_form_view_zoom
+  type: Wizard
+  model: UserProfile
+  inherited_view: user_profile_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: profile_security
+      position: before
+      value:
+        type: settingsPanel
+        anchor: profile_zoom
+        properties:
+          title: Zoom
+          visible: Q(zoom_available=True)
+        content:
+        - type: settingsRow
+          properties:
+            label: Zoom Account
+            description: Video calls you organize get Zoom links created in your account
+          content:
+          - type: button
+            properties:
+              label: Connect
+              icon: Video
+              method: action_connect_zoom
+              variant: filled
+              visible: Q(zoom_connected=False)
+          - type: button
+            properties:
+              label: Disconnect
+              icon: Unplug
+              method: action_disconnect_zoom
+              variant: default
+              color: red
+              confirm: Disconnect Zoom? New video calls you organize will stop getting Zoom links.
+              visible: Q(zoom_connected=True)
+          - type: field
+            name: zoom_connected
+            properties:
+              visible: false
+          - type: field
+            name: zoom_available
+            properties:
+              visible: false

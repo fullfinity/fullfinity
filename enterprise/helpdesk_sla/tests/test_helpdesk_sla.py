@@ -1,3 +1,5 @@
+# Copyright (C) 2026 Fullfinity Inc. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 """
 Helpdesk Phase 3 — SLA engine.
 
@@ -12,6 +14,7 @@ from types import SimpleNamespace
 
 from fullfinity.engine.testing import TestCase
 from fullfinity.engine.base import get_model
+from fullfinity.engine.utils import utc_now
 
 
 def _line(day, start, end):
@@ -119,6 +122,42 @@ class TestTransitions(SLABase):
         self.assertEqual(statuses[0].status, "Reached")
         self.assertIsNotNone(statuses[0].reached_at)
 
+    async def test_first_response_reached_from_message_panel(self):
+        """An agent answers from the ticket's message panel, which posts a message and never
+        calls `post_reply`. The first response must count there too — it used to be hooked
+        on `post_reply` only, so every First Response target ran on to Breached."""
+        team = await self._team()
+        await self._policy(team, target_kind="First Response")
+        ticket = await self._ticket(team, email="cust@example.com")
+        await self.admin.fetch_related("contact")
+        await get_model("Message").create(
+            content="Looking into it.", name="Re", author=self.admin.contact,
+            message_type="Message", model="HelpdeskTicket", document=ticket.id,
+        )
+        self.assertEqual((await self._statuses(ticket))[0].status, "Reached")
+
+    async def test_internal_note_is_not_a_first_response(self):
+        team = await self._team()
+        await self._policy(team, target_kind="First Response")
+        ticket = await self._ticket(team, email="cust@example.com")
+        await self.admin.fetch_related("contact")
+        await get_model("Message").create(
+            content="Checking logs.", name="Note", author=self.admin.contact,
+            message_type="Note", model="HelpdeskTicket", document=ticket.id,
+        )
+        self.assertEqual((await self._statuses(ticket))[0].status, "Ongoing")
+
+    async def test_ticket_created_closed_meets_its_targets(self):
+        """A ticket raised already Solved must not have clocks left running to breach."""
+        team = await self._team()
+        await self._policy(team, target_kind="First Response")
+        await self._policy(team, target_kind="Resolution")
+        solved = await get_model("HelpdeskStage").filter(is_close=True).order_by("sequence ASC").first()
+        ticket = await self._ticket(team, stage=solved)
+        statuses = await self._statuses(ticket)
+        self.assertEqual(len(statuses), 2)
+        self.assertEqual({s.status for s in statuses}, {"Reached"})
+
     async def test_resolution_reached_on_close_and_reverted_on_reopen(self):
         team = await self._team()
         await self._policy(team, target_kind="Resolution")
@@ -151,7 +190,7 @@ class TestBreachCron(SLABase):
         await self._policy(team)
         ticket = await self._ticket(team)
         status = (await self._statuses(ticket))[0]
-        await status.update(deadline=datetime.now() - timedelta(hours=1))
+        await status.update(deadline=utc_now() - timedelta(hours=1))
 
         n = await Status.cron_check_sla_breaches()
         self.assertGreaterEqual(n, 1)
@@ -164,6 +203,31 @@ class TestBreachCron(SLABase):
         ticket = await self._ticket(team)
         await ticket.action_close()  # → Reached
         status = (await self._statuses(ticket))[0]
-        await status.update(deadline=datetime.now() - timedelta(hours=1))
+        await status.update(deadline=utc_now() - timedelta(hours=1))
         await Status.cron_check_sla_breaches()
         self.assertEqual((await Status.filter(id=status.id).first()).status, "Reached")
+
+
+class TestDeadlineInTheTeamsZone(SLABase):
+    """An SLA's business hours are the team's own (its schedule's clock); the ticket's arrival
+    and the deadline are instants in UTC. Passed straight in, a Dubai team's 09:00 opening was
+    read as 09:00 UTC and every deadline sat off by the zone's offset."""
+
+    async def test_a_dubai_ticket_is_due_at_dubai_business_hours(self):
+        from unittest import mock
+
+        WorkSchedule, Line = get_model("WorkSchedule"), get_model("WorkScheduleLine")
+        schedule = (await WorkSchedule.create(name=f"Dubai 9-17 {uuid.uuid4().hex[:4]}",
+                                              timezone="Asia/Dubai"))[0]
+        for day in WEEK:
+            await Line.create(schedule=schedule.id, day_of_week=day, start_time=9.0, end_time=17.0)
+        team = await self._team()
+        await self._policy(team, target_kind="First Response", time_hours=4, work_schedule=schedule.id)
+
+        # Monday 10:00 in Dubai = 06:00 UTC; four business hours later = 14:00 Dubai = 10:00 UTC.
+        arrived = datetime(2026, 6, 22, 6, 0)
+        module = "fullfinity.enterprise.helpdesk_sla.models.helpdesk_ticket_sla"
+        with mock.patch(f"{module}.utc_now", return_value=arrived):
+            ticket = await self._ticket(team)
+        [status] = await self._statuses(ticket)
+        self.assertEqual(status.deadline.replace(tzinfo=None), datetime(2026, 6, 22, 10, 0))

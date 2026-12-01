@@ -1,0 +1,385 @@
+# New Zealand GST tax codes. Inland Revenue publishes the return boxes, not a code list; each
+# code here reports into the GST101A boxes its supplies belong in (see tax_report_boxes.yaml).
+#
+# Sources: GST guide IR375 (March 2026) and the GST101A return (April 2023), ird.govt.nz.
+# - Rate: "GST is a tax, usually 15%, charged by GST registered businesses on the supply (sale)
+#   of most goods and services in New Zealand, most goods imported into New Zealand" (IR375 p.5).
+# - Zero-rated: "exported goods", "sales of going concerns", "sale of land (where certain
+#   criteria are met)" (p.7); land MUST be zero-rated when supplied to a registered person who
+#   will use it for taxable supplies and not as a residence (p.38, GST Act 1985 s 11(1)(mb));
+#   an entity "selling goods or services through the internet to overseas buyers will
+#   generally charge GST at 0%" (p.37).
+# - Exempt: "financial services such as interest payments on loans or bank fees", "rent paid on
+#   a private home" (p.7); "they're not included in your GST return".
+# - Imported goods: Customs "charges GST on the landed value (including insurance, freight and
+#   duties)" and the GST on its documents is claimed in Box 13 (p.32) — so the import tax is
+#   self-assessed on the line's Customs Value, owed to Customs through a clearing account.
+# - Adjustments: the calculation sheet IR372's debit adjustments go to Box 9 and its credit
+#   adjustments to Box 13; IR375 computes them at 15% of a GST-exclusive value ("$100 × 15% =
+#   $15.00", p.34) or 3/23 of a GST-inclusive one.
+# - Imported services: a registered person "whose taxable supplies are less than 95% of total
+#   supplies" self-assesses GST at 15% of the price of services a non-resident supplies to it,
+#   where the supply would be taxable if made in New Zealand (GST Act 1985 s 8(4B); ird.govt.nz,
+#   Special supplies — Reverse charge). It is "treated as the supplier for ... output tax" and
+#   is the recipient for every other purpose, so it claims the input tax only to the extent the
+#   services are used for making taxable supplies (s 20(3C); IR375 p.25). Two shipped taxes
+#   cover services used wholly one way; a business with mixed use gets a tax of its own, at the
+#   share of taxable use it sets in the Invoicing settings (see l10n_nz/models/reverse_charge.py),
+#   which the Outside New Zealand tax rule then applies to its overseas services bills.
+# ── Sales and income ──
+- data_type: Tax
+  identifier: nz_gst_15
+  name: "GST 15% on Sales"
+  rate: 15.0
+  computation_method: Exclusive
+  sequence: 10
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  tax_box: nz_box_sg
+  base_box: nz_box_ts
+- data_type: TaxDistribution
+  identifier: nz_gst_15_distribution
+  depends:
+  - chart_of_accounts
+  tax: nz_gst_15
+  sequence: 10
+  account: gst_payable
+  percentage: 100
+  refund_account: gst_payable
+  apply_once: true
+- data_type: Tax
+  identifier: nz_gst_zero_export
+  name: "Zero-Rated: Goods Exported"
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 20
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: Zero Rated
+  exemption_reason: "Zero-rated supply: goods exported"
+  base_box: nz_box_6
+- data_type: TaxDistribution
+  identifier: nz_gst_zero_export_distribution
+  depends:
+  - chart_of_accounts
+  tax: nz_gst_zero_export
+  sequence: 10
+  account: gst_payable
+  percentage: 100
+  refund_account: gst_payable
+  apply_once: true
+- data_type: Tax
+  identifier: nz_gst_zero_services
+  name: "Zero-Rated: Services to a Non-Resident"
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 30
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: Zero Rated
+  exemption_reason: "Zero-rated supply: services to a non-resident outside New Zealand"
+  base_box: nz_box_6
+- data_type: TaxDistribution
+  identifier: nz_gst_zero_services_distribution
+  depends:
+  - chart_of_accounts
+  tax: nz_gst_zero_services
+  sequence: 10
+  account: gst_payable
+  percentage: 100
+  refund_account: gst_payable
+  apply_once: true
+- data_type: Tax
+  identifier: nz_gst_zero_land
+  name: "Zero-Rated: Land to a Registered Person"
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 40
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: Zero Rated
+  exemption_reason: "Zero-rated supply of land, GST Act 1985 s 11(1)(mb)"
+  base_box: nz_box_6
+- data_type: TaxDistribution
+  identifier: nz_gst_zero_land_distribution
+  depends:
+  - chart_of_accounts
+  tax: nz_gst_zero_land
+  sequence: 10
+  account: gst_payable
+  percentage: 100
+  refund_account: gst_payable
+  apply_once: true
+- data_type: Tax
+  identifier: nz_gst_zero_going_concern
+  name: "Zero-Rated: Going Concern"
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 50
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: Zero Rated
+  exemption_reason: "Zero-rated supply of a going concern"
+  base_box: nz_box_6
+- data_type: TaxDistribution
+  identifier: nz_gst_zero_going_concern_distribution
+  depends:
+  - chart_of_accounts
+  tax: nz_gst_zero_going_concern
+  sequence: 10
+  account: gst_payable
+  percentage: 100
+  refund_account: gst_payable
+  apply_once: true
+- data_type: Tax
+  identifier: nz_gst_exempt
+  name: "Exempt Supply (Financial Services, Residential Rent)"
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 60
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: Exempt
+  exemption_reason: "Exempt supply"
+  base_box: nz_box_ex
+- data_type: TaxDistribution
+  identifier: nz_gst_exempt_distribution
+  depends:
+  - chart_of_accounts
+  tax: nz_gst_exempt
+  sequence: 10
+  account: gst_payable
+  percentage: 100
+  refund_account: gst_payable
+  apply_once: true
+- data_type: Tax
+  identifier: nz_gst_debit_adjustment
+  name: "GST 15% Debit Adjustment (Box 9)"
+  rate: 15.0
+  computation_method: Exclusive
+  sequence: 70
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  tax_box: nz_box_9
+- data_type: TaxDistribution
+  identifier: nz_gst_debit_adjustment_distribution
+  depends:
+  - chart_of_accounts
+  tax: nz_gst_debit_adjustment
+  sequence: 10
+  account: gst_payable
+  percentage: 100
+  refund_account: gst_payable
+  apply_once: true
+# ── Purchases and expenses ──
+- data_type: Tax
+  identifier: nz_input_gst_15
+  name: "GST 15% on Purchases"
+  rate: 15.0
+  computation_method: Exclusive
+  sequence: 110
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  tax_box: nz_box_pg
+  base_box: nz_box_pt
+- data_type: TaxDistribution
+  identifier: nz_input_gst_15_distribution
+  depends:
+  - chart_of_accounts
+  tax: nz_input_gst_15
+  sequence: 10
+  account: gst_receivable
+  percentage: 100
+  refund_account: gst_receivable
+  apply_once: true
+- data_type: Tax
+  identifier: nz_input_no_gst
+  name: "No GST (Zero-Rated, Exempt or Unregistered Supplier)"
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 120
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: Outside Scope
+  exemption_reason: "No GST charged"
+  base_box: nz_box_ng
+- data_type: TaxDistribution
+  identifier: nz_input_no_gst_distribution
+  depends:
+  - chart_of_accounts
+  tax: nz_input_no_gst
+  sequence: 10
+  account: gst_receivable
+  percentage: 100
+  refund_account: gst_receivable
+  apply_once: true
+- data_type: Tax
+  identifier: nz_input_exempt_use
+  name: "GST 15% on Purchases for Exempt Supplies (not claimable)"
+  rate: 15.0
+  computation_method: Exclusive
+  sequence: 130
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  tax_box: nz_box_xg
+  base_box: nz_box_xp
+- data_type: TaxDistribution
+  identifier: nz_input_exempt_use_distribution
+  depends:
+  - chart_of_accounts
+  tax: nz_input_exempt_use
+  sequence: 10
+  account: gst_not_claimable
+  percentage: 100
+  refund_account: gst_not_claimable
+  apply_once: true
+- data_type: Tax
+  identifier: nz_input_import
+  name: "GST 15% on Imported Goods Paid to Customs (Box 13)"
+  rate: 15.0
+  computation_method: Exclusive
+  sequence: 140
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  self_assessed: true
+  self_assessed_account: gst_import_clearing
+  levied_on_customs_value: true
+  tax_box: nz_box_13c
+  base_box: nz_box_imv
+- data_type: TaxDistribution
+  identifier: nz_input_import_distribution
+  depends:
+  - chart_of_accounts
+  tax: nz_input_import
+  sequence: 10
+  account: gst_receivable
+  percentage: 100
+  refund_account: gst_receivable
+  apply_once: true
+- data_type: Tax
+  identifier: nz_input_credit_adjustment
+  name: "GST 15% Credit Adjustment (Box 13)"
+  rate: 15.0
+  computation_method: Exclusive
+  sequence: 150
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  tax_box: nz_box_13
+- data_type: TaxDistribution
+  identifier: nz_input_credit_adjustment_distribution
+  depends:
+  - chart_of_accounts
+  tax: nz_input_credit_adjustment
+  sequence: 10
+  account: gst_receivable
+  percentage: 100
+  refund_account: gst_receivable
+  apply_once: true
+- data_type: Tax
+  identifier: nz_input_reverse_charge
+  name: "GST 15% Reverse Charge on Imported Services, Fully Claimed"
+  rate: 15.0
+  computation_method: Exclusive
+  sequence: 160
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: Reverse Charge
+  exemption_reason: "Reverse charge: GST accounted for by the recipient, Goods and Services Tax Act 1985 s 8(4B)"
+  self_assessed: true
+  self_assessed_account: gst_payable
+  self_assessed_box: nz_box_rg
+  self_assessed_base_box: nz_box_rs
+  tax_box: nz_box_pg
+  base_box: nz_box_pt
+- data_type: TaxDistribution
+  identifier: nz_input_reverse_charge_distribution
+  depends:
+  - chart_of_accounts
+  tax: nz_input_reverse_charge
+  sequence: 10
+  account: gst_receivable
+  percentage: 100
+  refund_account: gst_receivable
+  apply_once: true
+- data_type: Tax
+  identifier: nz_input_reverse_charge_exempt_use
+  name: "GST 15% Reverse Charge on Imported Services for Exempt Supplies (not claimable)"
+  rate: 15.0
+  computation_method: Exclusive
+  sequence: 170
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: Reverse Charge
+  exemption_reason: "Reverse charge: GST accounted for by the recipient, Goods and Services Tax Act 1985 s 8(4B)"
+  self_assessed: true
+  self_assessed_account: gst_payable
+  self_assessed_box: nz_box_rg
+  self_assessed_base_box: nz_box_rs
+  tax_box: nz_box_xg
+  base_box: nz_box_xp
+- data_type: TaxDistribution
+  identifier: nz_input_reverse_charge_exempt_use_distribution
+  depends:
+  - chart_of_accounts
+  tax: nz_input_reverse_charge_exempt_use
+  sequence: 10
+  account: gst_not_claimable
+  percentage: 100
+  refund_account: gst_not_claimable
+  apply_once: true

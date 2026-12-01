@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Live chat — a website visitor conversation that IS a helpdesk ticket.
 
 Net-new vs internal chat is only the two things internal chat doesn't need: an anonymous
@@ -7,18 +8,32 @@ assignment, the transcript is ordinary `Message`s on the backing `HelpdeskTicket
 agent is notified through the Task B real-time rails (`register_customer_reply`).
 """
 
+import logging
 import secrets
 import re
 import html as _htmllib
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fullfinity.engine.base import *
-from fullfinity.engine.config import get_config
 from fullfinity.engine.valkey import get_async_valkey
+
+_logger = logging.getLogger(__name__)
+
+# The window a session falls back to when its widget was deleted out from under it.
+_DEFAULT_IDLE_MINUTES = 30
+
+
+def _naive_utc(value):
+    """Datetime columns come back naive UTC (the field converts on write). A value that
+    arrives aware — a freshly-assigned `datetime.now(timezone.utc)` — is put in the same
+    frame so the two are comparable at all."""
+    if value.tzinfo is not None:
+        return value.astimezone(timezone.utc).replace(tzinfo=None)
+    return value
 
 
 def _html_to_text(value):
-    """The chatter stores rich-text HTML; the visitor widget shows plain text, so turn block
+    """The collaboration stores rich-text HTML; the visitor widget shows plain text, so turn block
     tags into newlines, strip the rest, and decode entities (no '<p>test</p>' in the bubble)."""
     if not value:
         return ""
@@ -27,28 +42,73 @@ def _html_to_text(value):
     text = re.sub(r"<[^>]+>", "", text)
     return _htmllib.unescape(text).strip()
 
+
+def _text_to_html(value):
+    """The inverse: plain text the visitor typed → the rich-text HTML the ticket stores.
+
+    The widget's composer is a textarea, so a message legitimately carries newlines — and the
+    agent reads it through the collaboration, which renders `content` as HTML. Stored raw, every
+    line break collapsed into one run-on paragraph on the agent's screen while the widget (which
+    escapes into a `pre-wrap` bubble) showed them correctly, so nothing looked broken from the
+    visitor's side. Escaping is the same requirement from the other direction: a visitor writing
+    "a < b" must reach the agent as text, not as the start of a tag the sanitizer then eats.
+    `_html_to_text` reverses both, so the transcript the widget renders is what was typed."""
+    if not value:
+        return ""
+    return _htmllib.escape(value, quote=False).replace("\n", "<br>")
+
 # Presence is EPHEMERAL — held in Valkey TTL keys, NOT written to Postgres on the (frequent)
 # poll. A visitor poll fires every ~3s per open widget; doing a row UPDATE each time (WAL +
 # bloat + the record-change hook) is the dominant cost at scale. The TTL window doubles as the
 # "online" definition; the key simply lapses when the visitor stops polling.
 # The online TTL must outlast the visitor's poll interval. A FOREGROUND widget polls ~every 3s,
 # but a BACKGROUNDED browser tab is throttled to ~60s — so a 20s window made an open-but-
-# backgrounded visitor flicker offline. 70s comfortably survives the 60s throttle (trade-off:
-# "online" can linger up to ~70s after they actually close the widget).
-_ONLINE_WINDOW = 70  # seconds the seen-key lives → counts as online
-_TYPING_WINDOW = 6   # seconds the typing-key lives → shows "typing…" (only meaningful foreground)
+# Presence rides the visitor's live WebSocket: touch_seen on connect + each WS heartbeat (~25s),
+# and clear_presence on disconnect. The TTL is just a backstop if a disconnect is missed.
+_ONLINE_WINDOW = 40  # seconds the seen-key lives → counts as online (> the ~25s WS heartbeat)
+_TYPING_WINDOW = 6   # seconds the typing-key lives → shows "typing…"
 _PRESENCE_VALKEY = "websockets_valkey"
 
 
-def _signed_view_url(attachment_id, ttl=86400):
-    """A relative, HMAC-signed /filestore view URL the cookieless widget can load cross-origin
-    (the visitor has no session). Regenerated each poll, but only ever applied to new messages,
-    so an image isn't re-fetched. The widget prepends our origin."""
-    from fullfinity.engine.core.routes.attachment import generate_signature
+_LIVE_ATTACHMENT_TTL = 86400          # a day — the panel the visitor has open right now
+_EMAIL_ATTACHMENT_TTL = 30 * 86400    # a month — a transcript sitting in their inbox
 
-    expires = int(datetime.now(timezone.utc).timestamp()) + ttl
-    sig = generate_signature(attachment_id, expires)
-    return f"/filestore/view/{attachment_id}?expires={expires}&sig={sig}"
+
+def _signed_view_url(attachment_id, ttl=_LIVE_ATTACHMENT_TTL):
+    """A relative, HMAC-signed /filestore view URL the cookieless widget can load cross-origin
+    (the visitor has no session). The widget prepends our origin."""
+    from fullfinity.engine.utils import build_file_url
+
+    return build_file_url(attachment_id, ttl=ttl, relative=True)
+
+
+def _serialize_message(m, visitor_contact_id, attachment_ttl=_LIVE_ATTACHMENT_TTL):
+    """One public message in the visitor widget's shape (id/body/author/is_agent/attachments).
+    Shared by the initial transcript and the live WS push so both render identically.
+
+    `attachment_ttl` is how long the signed file links stay good. The panel's default is a day
+    because the panel is open now; an emailed transcript needs links that outlive the reader's
+    inbox habits, and a day-old signature is a dead link in a mail opened on Monday."""
+    attachments = [
+        {
+            "id": a.id,
+            "name": a.name,
+            "mimetype": a.mimetype,
+            "url": _signed_view_url(a.id, ttl=attachment_ttl),
+            "is_image": (a.mimetype or "").startswith("image/"),
+        }
+        for a in (m.attachments or [])
+    ]
+    return {
+        "id": m.id,
+        "body": _html_to_text(m.content),
+        "author_name": m.author.name if m.author else "Support",
+        # The widget's avatar letters, by the one rule every surface uses — the widget's
+        # own script had a copy that turned "Amir (Acme Tools)" into "A(".
+        "author_initials": initials_of(m.author.name if m.author else "Support", "S"),
+        "is_agent": (m.author_id != visitor_contact_id),
+        "attachments": attachments,
+    }
 
 
 
@@ -72,13 +132,24 @@ class LiveChatChannel(Model):
         default="Hi there! 👋 How can we help you today?",
         description="Welcome Message",
     )
+    offline_message = Text(
+        default="Nobody's available to chat right now — leave your message and we'll email you a reply.",
+        description="Offline Message",
+        hint="Shown to a visitor who starts a chat when no agent on the team is online.",
+    )
     button_text = Char(max_length=100, default="Chat with us", description="Button Text")
     color = Char(
         max_length=20,
-        default="#4f46e5",
         description="Accent Color",
-        hint="Header & button colour (hex). Text auto-contrasts; the panel surfaces follow the "
-        "host site's light/dark theme.",
+        hint="Leave blank and the widget wears your website theme's own accent — on an external "
+        "site it falls back to near-black. Set a hex colour to override it; the text on top "
+        "auto-contrasts either way.",
+    )
+    idle_timeout_minutes = Integer(
+        default=30,
+        description="End Chat After",
+        hint="Minutes of silence after the visitor has gone before the conversation is ended "
+        "and the transcript emailed to them. 0 never ends a chat automatically.",
     )
     active = Boolean(default=True, description="Active")
     # Show this widget on the Fullfinity website automatically (the base web template loads
@@ -95,22 +166,48 @@ class LiveChatChannel(Model):
         "window.__FLC_VISITOR__) to skip the pre-chat form for visitors the site already knows.",
     )
 
-    @Model.calculate()
+    @Model.calculate("id", "color")
     async def calc_embed_code(self):
         """The <script> snippet to drop on any external site (WordPress, etc.). The website
         itself is handled automatically via /livechat/auto.js, so this is for embedding
         elsewhere. data-db carries the tenant DB so the widget's cookieless cross-origin
-        fetches resolve the right database."""
-        if not self.id:
-            self.embed_code = ""
-            return
-        base = (get_config("WEB_BASE_URL", "") or "").rstrip("/") or "https://YOUR-DOMAIN"
+        fetches resolve the right database.
+
+        data-color is emitted only when an accent was actually chosen — an external page has
+        no theme variables to inherit, so an unset widget lets the script's own fallback
+        stand rather than baking today's default into a snippet somebody pastes once."""
+        base = await get_base_url() or "https://YOUR-DOMAIN"
         db = env_ctx.get().db_name
-        color = self.color or "#4f46e5"
-        self.embed_code = (
-            f'<script src="{base}/livechat/widget.js" '
-            f'data-channel="{self.id}" data-db="{db}" data-color="{color}" async></script>'
-        )
+        for record in self:
+            if not record.id:
+                record.embed_code = ""
+                continue
+            color = f' data-color="{record.color}"' if record.color else ""
+            record.embed_code = (
+                f'<script src="{base}/livechat/widget.js" '
+                f'data-channel="{record.id}" data-db="{db}"{color} async></script>'
+            )
+
+
+    async def has_online_agent(self):
+        """Is anyone on this widget's team actually at their desk?
+
+        A visitor typing into a widget nobody is watching is the worst version of live chat —
+        it looks synchronous and behaves like a void. The widget says so up front instead, which
+        is only honest now that an email address is mandatory: the reply always has somewhere to
+        land, so "we'll email you" is a promise we can keep.
+        """
+        from fullfinity.engine.websocket import is_online
+
+        await self.fetch_related("team")
+        if not self.team:
+            return False
+        await self.team.fetch_related("members")
+        db_name = env_ctx.get().db_name
+        for member in self.team.members or []:
+            if await is_online(member.id, db_name):
+                return True
+        return False
 
 
 class LiveChatSession(Model):
@@ -119,6 +216,11 @@ class LiveChatSession(Model):
     OWN session only — it never grants access to anything else."""
 
     _verbose_name = "Live Chat Session"
+    # Nothing locks: Active/Closed is the conversation's live status, written by the system
+    # (an idle sweep, an agent solving the ticket) — a session can be closed more than once and
+    # is stamped with its transcript afterwards. The transcript lives on the ticket.
+    _controlled_edits = []
+    _name_field = "visitor_name"
     _order_by = ["created_date DESC"]
 
     token = Char(max_length=80, required=True, index=True, description="Session Token")
@@ -134,6 +236,15 @@ class LiveChatSession(Model):
         on_delete="CASCADE",
         description="Ticket",
     )
+    # A session is created from its widget channel (before any ticket exists), so derive
+    # the company from the channel's team — the reliable path for pre-ticket visitor chats.
+    company = ManyToOne(
+        "Company",
+        related_name="livechat_sessions",
+        description="Company",
+        related_field="livechat_channel__team__company",
+        on_delete="CASCADE",
+    )
     visitor_name = Char(max_length=255, description="Visitor Name")
     visitor_email = Char(max_length=255, description="Visitor Email")
     status = Selection(
@@ -145,6 +256,11 @@ class LiveChatSession(Model):
     # Live presence lives in Valkey (see touch_seen/mark_typing) — NOT written here per poll.
     # last_seen is persisted only on close() as a record of when the visitor was last active.
     last_seen = Datetime(description="Visitor Last Seen")
+    # Stamped when the visitor has been emailed their copy of the conversation. It is the
+    # idempotence key, not a report: a session can be closed more than once (an idle sweep and
+    # an agent solving the ticket race each other), and a second transcript is a second email
+    # about a conversation that already ended.
+    transcript_sent_at = Datetime(description="Transcript Sent")
 
     def _presence_keys(self):
         db = env_ctx.get().db_name
@@ -175,19 +291,34 @@ class LiveChatSession(Model):
 
     # ------------------------------------------------------------------ lifecycle
     async def start(cls, livechat_channel, visitor_name=None, visitor_email=None):
-        """Anonymous visitor: match/create the Contact by email, then open a fresh Chat ticket +
-        session. Identity is only as good as the email they type — see resume_or_start_for_contact
-        for the logged-in path."""
+        """Anonymous visitor: open a fresh Chat ticket + session on an UNVERIFIED contact.
+
+        The email is whatever they typed, so it identifies nobody. The chat is never attached to
+        an existing contact with that address — that let a stranger author messages as the real
+        customer, inside that customer's own history, and have the transcript mailed to them.
+        It goes on a contact flagged `livechat_unverified`: the one an earlier anonymous chat
+        made for this address, else a new one. See resume_or_start_for_contact for the
+        logged-in path, where identity is real.
+
+        Name AND email are required. Without an address the conversation is unreachable the moment
+        the visitor closes the tab (the live push dies with the session and the email fallback has
+        no recipient), and every anonymous start would mint another undedupable contact."""
+        name = (visitor_name or "").strip()
+        email = (visitor_email or "").strip()
+        if not name:
+            raise UserError("Please enter your name to start a chat.")
+        if not email:
+            raise UserError("Please enter your email so we can reply to you.")
+        if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
+            raise UserError("That email address looks incomplete.")
+
         Contact = get_model("Contact")
-        contact = None
-        if visitor_email:
-            contact = await Contact.filter(email=visitor_email).first()
+        contact = await Contact.filter(
+            email__iexact=email, livechat_unverified=True
+        ).order_by("id ASC").first()
         if not contact:
-            contact = (await Contact.create(
-                name=visitor_name or "Website Visitor",
-                email=visitor_email or None,
-            ))[0]
-        return await cls._open(livechat_channel, contact, visitor_name, visitor_email)
+            contact = (await Contact.create(name=name, email=email, livechat_unverified=True))[0]
+        return await cls._open(livechat_channel, contact, name, email)
 
     async def resume_for_contact(cls, livechat_channel, contact):
         """The visitor's most recent still-open chat on this widget, or None. Identity-keyed
@@ -240,30 +371,36 @@ class LiveChatSession(Model):
         return self.ticket.contact
 
     async def post_visitor_message(self, body):
-        """A visitor message → a public `Message` authored by the visitor contact. The
-        ticket's MessageHelpdesk seam (register_customer_reply) notifies the assignee — no
-        extra push needed here."""
+        """A visitor message (PLAIN text, newlines and all) → a public `Message` authored by the
+        visitor contact, stored as the HTML the collaboration renders. Routed
+        through `notify_record_followers` so the ticket's followers (incl. the auto-followed
+        assignee) get it in their badge / unread inbox / WS toast."""
         contact = await self._visitor_contact()
         await self.touch_seen()
-        return (await get_model("Message").create(
-            content=body,
+        message = (await get_model("Message").create(
+            content=_text_to_html(body),
             author=contact,
             from_email=self.visitor_email or (contact.email if contact else None),
             message_type="Message",
             model="HelpdeskTicket",
             document=self.ticket_id,
-            read=False,
         ))[0]
+        await message.notify_record_followers()
+        return message
 
     async def post_visitor_attachment(self, filename, content_base64):
         """A visitor file upload → an Attachment on the ticket + a public Message linking it, so it
-        threads into the agent's chatter (which renders message attachments) and the transcript.
-        Same author/notify path as a text message — the agent is pinged either way."""
+        threads into the agent's collaboration (which renders message attachments) and the transcript.
+        Same author/notify path as a text message — followers get it via notify_record_followers."""
         contact = await self._visitor_contact()
         await self.touch_seen()
         att_id = await get_model("Attachment").create_from_file(
             content_base64, filename, model="HelpdeskTicket", record=self.ticket_id
         )
+        # The file is linked IN the create, not after it: creating a Message is what pushes it
+        # to the visitor's widget, so a message linked a moment later reaches them with no body
+        # and no attachment — an empty bubble, which renders as a featureless blob of accent
+        # colour in their own conversation. One write, one complete message.
         msg = (await get_model("Message").create(
             content="",
             name=filename,
@@ -272,30 +409,31 @@ class LiveChatSession(Model):
             message_type="Message",
             model="HelpdeskTicket",
             document=self.ticket_id,
-            read=False,
+            attachments=[["link", att_id]],
         ))[0]
-        await get_model("FkMessageAttachment").create(message=msg, attachment=att_id)
+        await msg.notify_record_followers()
         return msg
 
     async def post_agent_reply(self, body, author):
-        """An agent reply → a plain public `Message` (NO email — this is live chat, the
-        visitor reads it by polling). `author` is the agent User."""
+        """An agent reply (PLAIN text) → a public `Message` (NO email — this is live chat; the
+        message is pushed to the visitor's widget over the WebSocket). `author` is the agent User.
+        Agents replying from the ticket's collaboration go through `Message` directly with real
+        rich text; this is the API path, so the body is escaped like a visitor's."""
         author_contact = None
         if author is not None:
             await author.fetch_related("contact")
             author_contact = author.contact
         msg = (await get_model("Message").create(
-            content=body,
+            content=_text_to_html(body),
             author=author_contact,
             from_email=author_contact.name if author_contact else "Support",
             message_type="Message",
             model="HelpdeskTicket",
             document=self.ticket_id,
-            read=False,
         ))[0]
         return msg
 
-    async def messages_for_visitor(self, after_id=0):
+    async def messages_for_visitor(self, after_id=0, attachment_ttl=_LIVE_ATTACHMENT_TTL):
         """Transcript the visitor may see: public `Message`s only (never internal Notes or
         Tracking), oldest-first, after a cursor. The agent's contact differs from the
         visitor's, so `is_agent` flags who said it."""
@@ -304,29 +442,25 @@ class LiveChatSession(Model):
         Message = get_model("Message")
         q = Q(model="HelpdeskTicket", document=self.ticket_id, message_type="Message") & Q(id__gt=after_id)
         rows = await Message.filter(q).order_by("id ASC").prefetch_related("author", "attachments").all()
-        out = []
-        for m in rows:
-            attachments = [
-                {
-                    "id": a.id,
-                    "name": a.name,
-                    "mimetype": a.mimetype,
-                    "url": _signed_view_url(a.id),  # cookieless: HMAC-signed, no auth needed
-                    "is_image": (a.mimetype or "").startswith("image/"),
-                }
-                for a in (m.attachments or [])
-            ]
-            out.append({
-                "id": m.id,
-                "body": _html_to_text(m.content),
-                "author_name": m.author.name if m.author else "Support",
-                "is_agent": (m.author_id != visitor_contact_id),
-                "attachments": attachments,
-            })
-        return out
+        return [_serialize_message(m, visitor_contact_id, attachment_ttl) for m in rows]
+
+    async def serialize_message(self, message):
+        """One message in the visitor-facing shape — used to PUSH a new message over the WS
+        (no re-fetch). Resolves the visitor contact so `is_agent` is correct for this session."""
+        contact = await self._visitor_contact()
+        await message.fetch_related("author", "attachments")
+        return _serialize_message(message, contact.id if contact else None)
+
+    async def clear_presence(self):
+        """Mark the visitor offline immediately (WS disconnected) — drops the Valkey seen-key
+        rather than waiting for its TTL to lapse."""
+        seen, typing = self._presence_keys()
+        aws = get_async_valkey(_PRESENCE_VALKEY)
+        await aws.delete(seen)
+        await aws.delete(typing)
 
     async def last_message_id(self):
-        """Newest public message id on the ticket — the agent's open chatter polls this to
+        """Newest public message id on the ticket — the agent's open collaboration polls this to
         live-refresh when a visitor message lands (the WS push only reaches assignee/followers)."""
         Message = get_model("Message")
         m = (
@@ -337,5 +471,135 @@ class LiveChatSession(Model):
         return m.id if m else 0
 
     async def close(self):
+        """End the conversation: mark it closed, reset the visitor's widget, and email them
+        their copy of it. Every way a chat can end lands here — the idle sweep, an agent
+        solving the backing ticket, the close endpoint — so the transcript has one trigger
+        rather than one per caller."""
         # Persist a final last_seen for history (live presence was Valkey-only).
         await self.update(status="Closed", last_seen=datetime.now(timezone.utc))
+        # The transcript goes out BEFORE the widget is told, so what the widget says about it
+        # is what actually happened rather than a promise made ahead of the send. Queuing an
+        # email is fast; a failure here must not stop a chat ending or a ticket being solved,
+        # so it is logged loudly and the close continues.
+        emailed = False
+        try:
+            emailed = await self.email_transcript()
+        except Exception:
+            _logger.exception("Live chat transcript failed for session %s", self.id)
+        # Tell the open widget the chat ended — with whether a copy is on its way, so the
+        # conversation doesn't simply vanish from under someone who is still looking at it.
+        try:
+            from fullfinity.engine.websocket import publish_to_token
+
+            await publish_to_token(self.token, {
+                "type": "closed",
+                "transcript_emailed": emailed,
+                "email": self.visitor_email if emailed else None,
+            })
+        except Exception:
+            pass
+
+    # ------------------------------------------------------------------ transcript
+    async def email_transcript(self):
+        """Send the visitor the conversation they just had. Returns True if an email was queued.
+
+        The chat panel is the only place this conversation ever existed for them — closing it
+        clears the widget's session token, and there is no history view behind it — so without
+        this the record of what they were told is ours alone. The ticket keeps the durable copy;
+        this is their copy.
+
+        Deliberately quiet in the cases that would be noise: a session that already sent one, a
+        conversation the visitor never spoke in (a bubble opened and abandoned), and a session
+        with no address to send to. None of those are errors.
+        """
+        if self.transcript_sent_at or not self.visitor_email:
+            return False
+        rows = await self.messages_for_visitor(after_id=0, attachment_ttl=_EMAIL_ATTACHMENT_TTL)
+        if not any(not row["is_agent"] for row in rows):
+            return False
+
+        EmailTemplate = get_model("EmailTemplate")
+        template = await EmailTemplate.filter(identifier="livechat_transcript_email").first()
+        if not template:
+            # Shipped in data/, so it is present on every install. If a customer deleted it,
+            # say so once in the log rather than failing the close it is attached to.
+            _logger.warning(
+                "Live chat transcript template 'livechat_transcript_email' is missing; "
+                "session %s closed without emailing the visitor.", self.id
+            )
+            return False
+
+        await self.fetch_related("ticket", "company")
+        rendered = await template.render_template(
+            template, "HelpdeskTicket", self.ticket_id,
+            extra_context={
+                "visitor_name": self.visitor_name or "",
+                # Rendered rows rather than Message records: the widget's own shape, so the
+                # email shows exactly what the visitor saw (rich text flattened, notes absent).
+                "transcript": rows,
+                "conversation_date": self.created_date,
+            },
+        )
+        await get_model("OutgoingMailServer").send_email(
+            author=None,
+            contact_emails=[self.visitor_email],
+            subject=rendered["subject"],
+            body=rendered["content"],
+            attachments=[],
+            tracking_identifier=f"livechat_transcript_{self.id}",
+            layout="Branded",
+            company=self.company,
+            model="HelpdeskTicket",
+            document=self.ticket_id,
+        )
+        await self.update(transcript_sent_at=datetime.now(timezone.utc))
+        return True
+
+    # ------------------------------------------------------------------ idle sweep
+    async def close_idle_sessions(cls):
+        """Cron: end conversations that have gone quiet, so the visitor gets their transcript.
+
+        A chat has no natural end event — agents rarely press Close, and a visitor simply
+        closes the tab — so silence is the signal. Both halves are required: a visitor still
+        AT the widget is waiting for an answer, not finished, and closing under them would
+        wipe the conversation they are looking at. So a chat ends only once the visitor is
+        gone AND nothing has been said for the widget's window.
+        """
+        now = datetime.now(timezone.utc).replace(tzinfo=None)   # columns are naive UTC
+        sessions = await cls.filter(status="Active").prefetch_related("livechat_channel").all()
+        if not sessions:
+            return 0
+
+        # One query for the whole sweep rather than "when was this one last spoken in?" per
+        # session — the answer is the same table for all of them.
+        rows = await get_model("Message").filter(
+            model="HelpdeskTicket",
+            document__in=[s.ticket_id for s in sessions],
+            message_type="Message",
+        ).all()
+        last_message_at = {}
+        for row in rows:
+            seen = last_message_at.get(row.document)
+            if seen is None or row.created_date > seen:
+                last_message_at[row.document] = row.created_date
+
+        closed = 0
+        for session in sessions:
+            channel = session.livechat_channel
+            window = channel.idle_timeout_minutes if channel else _DEFAULT_IDLE_MINUTES
+            if not window:
+                continue                                  # 0 = never end it automatically
+            if await session.is_online():
+                continue                                  # still watching; still waiting
+            spoke_at = last_message_at.get(session.ticket_id) or session.created_date
+            if _naive_utc(spoke_at) > now - timedelta(minutes=window):
+                continue
+            # One conversation that cannot be closed must not strand every conversation
+            # behind it — a sweep that aborts halfway leaves the rest open until the next
+            # tick, and then aborts at the same one again.
+            try:
+                await session.close()
+                closed += 1
+            except Exception:
+                _logger.exception("Live chat idle sweep could not close session %s", session.id)
+        return closed

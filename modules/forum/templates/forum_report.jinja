@@ -1,0 +1,32 @@
+{# Report a post — the page the Report link opens without JavaScript. With it, the same
+   form appears in the ForumReportDialog. #}
+{% import 'forum_macros.jinja' as m %}
+<section class="py-5">
+  <div class="container" style="max-width: 560px;">
+    {{ m.breadcrumb(forum, True) }}
+    <h1 class="h4 fw-bold mb-3">{{ t('Report this post') }}</h1>
+    <div class="card border-0 bg-body-tertiary mb-4"><div class="card-body small text-body-secondary">{{ excerpt }}</div></div>
+    <form method="post" action="/forum/post/{{ post_id }}/report" class="card border-0 shadow-sm">
+      <div class="card-body p-4">
+        <fieldset>
+          <legend class="form-label fw-semibold fs-6">{{ t('What is wrong with it?') }}</legend>
+          {% for reason in reasons %}
+          <div class="form-check mb-2">
+            <input class="form-check-input" type="radio" name="reason" id="reason-{{ loop.index }}" value="{{ reason.value }}"{{ ' checked' if loop.first }}>
+            <label class="form-check-label" for="reason-{{ loop.index }}">
+              <span class="fw-semibold d-block">{{ reason.label }}</span>
+              <span class="small text-body-secondary">{{ reason.hint }}</span>
+            </label>
+          </div>
+          {% endfor %}
+        </fieldset>
+        <label class="form-label fw-semibold mt-2" for="report-note">{{ t('Anything a moderator should know?') }} <span class="fw-normal text-body-secondary">{{ t('(optional)') }}</span></label>
+        <textarea id="report-note" name="note" rows="3" maxlength="2000" class="form-control"></textarea>
+      </div>
+      <div class="card-footer bg-transparent border-0 px-4 pb-4 d-flex gap-2 justify-content-end">
+        <a href="{{ cancel_url }}" class="btn btn-outline-secondary">{{ t('Cancel') }}</a>
+        <button type="submit" class="btn btn-danger">{{ t('Send report') }}</button>
+      </div>
+    </form>
+  </div>
+</section>

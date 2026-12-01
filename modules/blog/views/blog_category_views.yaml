@@ -27,43 +27,37 @@
   type: Form
   model: BlogCategory
   arch:
+  # Published-post count as an Overview-rail smart button (drill to this
+  # category's posts), not a dead read-only input in the form body.
+  - type: linkButton
+    name: post_count
+    properties:
+      label: Posts
+      icon: FileText
+      method: action_view_posts
+      visible: Q(post_count__gt=0)
   - type: row
     content:
     - type: column
-      span: 8
+      span: 6
       content:
       - type: field
         name: name
         properties:
-          widget: TextInput
           size: lg
           placeholder: Category Name
   - type: row
     content:
     - type: column
       span: 6
-      title: Category Details
       content:
       - type: field
         name: slug
-        properties:
-          widget: TextInput
-      - type: field
-        name: description
-        properties:
-          widget: TextArea
     - type: column
       span: 6
-      title: Settings
       content:
       - type: field
-        name: sequence
-        properties:
-          widget: NumberInput
-      - type: field
-        name: post_count
-        properties:
-          readonly: true
+        name: description
 - data_type: UiView
   identifier: blog_tag_list_view
   name: Blog Tag List
@@ -74,12 +68,8 @@
     content:
     - type: field
       name: name
-      properties:
-        widget: TextInput
     - type: field
       name: slug
-      properties:
-        widget: TextInput
     - type: field
       name: color
       properties:
@@ -93,12 +83,11 @@
   - type: row
     content:
     - type: column
-      span: 8
+      span: 6
       content:
       - type: field
         name: name
         properties:
-          widget: TextInput
           size: lg
           placeholder: Tag Name
   - type: row
@@ -108,8 +97,6 @@
       content:
       - type: field
         name: slug
-        properties:
-          widget: TextInput
     - type: column
       span: 6
       content:

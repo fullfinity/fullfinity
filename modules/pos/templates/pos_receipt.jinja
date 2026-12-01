@@ -1,0 +1,158 @@
+{% set is_refund_doc = is_refund %}
+{% set doc_title = t('Refund Receipt') if is_refund_doc else t('Receipt') %}
+
+<!-- Header -->
+<div class="text-center mb-3" data-anchor="pos_receipt_title">
+  {% if config.pos_receipt_show_logo and company_image %}
+  <img data-anchor="pos_img" src="{{ company_image }}" alt="" style="max-height: 16mm; max-width: 55mm; object-fit: contain; margin: 0 auto 6px; display: block;">
+  {% endif %}
+  <h1 class="h3 mb-1">{{ doc_title }}</h1>
+  <p class="small text-muted mb-0"># {{ name }}</p>
+  {% if config.pos_receipt_show_tax_id and company.tax_number %}
+  <p class="small text-muted mb-0">{{ t('Tax ID') }}: {{ company.tax_number }}</p>
+  {% endif %}
+</div>
+<!-- Extension point: filled by an inheriting template (inherit "pos_receipt_template")
+     targeting this anchor — e.g. a store logo/address header. Empty otherwise. -->
+<div data-anchor="pos_receipt_header"></div>
+
+<!-- Meta -->
+<table class="small mb-3" style="width: 100%; border-collapse: collapse;" data-anchor="pos_receipt_meta_table">
+  {% if created_date %}
+  <tr data-anchor="pos_tr">
+    <td class="text-muted py-1">{{ t('Date') }}</td>
+    <td class="text-end py-1">{{ created_date | datetime }}</td>
+  </tr>
+  {% endif %}
+  {% if user and user.display_name and config.pos_receipt_show_cashier %}
+  <tr data-anchor="pos_tr_2">
+    <td class="text-muted py-1">{{ t('Cashier') }}</td>
+    <td class="text-end py-1">{{ user.display_name }}</td>
+  </tr>
+  {% endif %}
+  {% if register and register.display_name %}
+  <tr data-anchor="pos_tr_3">
+    <td class="text-muted py-1">{{ t('Register') }}</td>
+    <td class="text-end py-1">{{ register.display_name }}</td>
+  </tr>
+  {% endif %}
+  {% if customer and customer.display_name %}
+  <tr data-anchor="pos_tr_4">
+    <td class="text-muted py-1">{{ t('Customer') }}</td>
+    <td class="text-end py-1">{{ customer.display_name }}</td>
+  </tr>
+  {% endif %}
+</table>
+<!-- Extension point: extra meta rows (order reference, table #, loyalty id). Empty otherwise. -->
+<div data-anchor="pos_receipt_meta"></div>
+
+<!-- Items -->
+<table class="table" style="margin-bottom: 0.5rem;" data-anchor="pos_receipt_items_table">
+  <thead data-anchor="pos_thead">
+    <tr data-anchor="pos_receipt_items_head">
+      <th class="text-center" style="width: 12%;" data-anchor="pos_receipt_col_qty">{{ t('Qty') }}</th>
+      <th data-anchor="pos_receipt_col_item">{{ t('Item') }}</th>
+      <th class="text-end" style="width: 22%;" data-anchor="pos_receipt_col_price">{{ t('Price') }}</th>
+      <th class="text-end" style="width: 24%;" data-anchor="pos_receipt_col_amount">{{ t('Amount') }}</th>
+    </tr>
+  </thead>
+  <tbody data-anchor="pos_receipt_items_body">
+    {% if lines %}
+    {% for line in lines %}
+    <tr data-anchor="pos_tr_5">
+      <td class="text-center align-top">{{ line.qty | number(rounding=(line.uom and line.uom.rounding)) }}{% if line.uom and line.uom.display_name %} {{ line.uom.display_name }}{% endif %}</td>
+      <td data-anchor="pos_td" class="align-top">
+        <span class="fw-semibold">{% if line.product_variant and line.product_variant.display_name %}{{ line.product_variant.display_name }}{% elif line.description %}{{ line.description }}{% else %}-{% endif %}</span>
+        {% if line.discount %}<br><small class="text-muted">{{ t('Discount {pct}%', pct=line.discount) }}</small>{% endif %}
+      </td>
+      <td class="text-end align-top">{{ line.unit_price | money }}</td>
+      <td class="text-end align-top">{{ line.total | money }}</td>
+    </tr>
+    {% endfor %}
+    {% else %}
+    <tr data-anchor="pos_tr_6"><td colspan="4" class="text-center text-muted p-4">{{ t('No items') }}</td></tr>
+    {% endif %}
+  </tbody>
+</table>
+<!-- Extension point: content after the item lines (item-level notes, allergen info). Empty otherwise. -->
+<div data-anchor="pos_receipt_items"></div>
+
+<!-- Totals -->
+<div class="d-flex justify-content-end" data-anchor="pos_receipt_totals_section">
+  <div style="width: 60%; min-width: 220px;" data-anchor="pos_receipt_totals_body">
+    <div data-anchor="pos_div" class="d-flex justify-content-between py-1">
+      <span class="text-muted">{{ t('Subtotal') }}</span>
+      <span>{{ subtotal | money }}</span>
+    </div>
+    {% if report and report.tax_breakdown %}
+      {% for tax in report.tax_breakdown %}
+    <div class="d-flex justify-content-between py-1" data-anchor="pos_receipt_tax_line">
+      <span class="text-muted">{{ tax.name }}</span>
+      <span>{{ tax.amount | money }}</span>
+    </div>
+      {% endfor %}
+    {% else %}
+    <div data-anchor="pos_div_2" class="d-flex justify-content-between py-1">
+      <span class="text-muted">{{ t('Tax') }}</span>
+      <span>{{ tax_total | money }}</span>
+    </div>
+    {% endif %}
+    {% if rounding_diff %}
+    <div data-anchor="pos_div_3" class="d-flex justify-content-between py-1">
+      <span class="text-muted">{{ t('Rounding') }}</span>
+      <span>{{ rounding_diff | money }}</span>
+    </div>
+    {% endif %}
+    <div data-anchor="pos_div_4" class="d-flex justify-content-between py-2 border-top border-2 mt-1" style="background: #f8f9fa; margin: 0 -8px; padding-left: 8px; padding-right: 8px;">
+      <span class="h5 mb-0 fw-bold">{{ t('Total') }}</span>
+      <span class="h5 mb-0 fw-bold">{{ rounded_total | money }}</span>
+    </div>
+  </div>
+</div>
+<!-- Extension point: after totals (loyalty points earned, savings summary, tax breakdown). Empty otherwise. -->
+<div data-anchor="pos_receipt_totals"></div>
+
+<!-- Payments -->
+<div class="d-flex justify-content-end mt-2" data-anchor="pos_receipt_payments_section">
+  <div style="width: 60%; min-width: 220px;" data-anchor="pos_receipt_payments_body">
+    {% if tenders %}
+    {% for tender in tenders %}
+    <div data-anchor="pos_div_5" class="d-flex justify-content-between py-1">
+      <span class="text-muted">
+        {% if tender.tender_type and tender.tender_type.display_name %}{{ tender.tender_type.display_name }}{% else %}{{ t('Payment') }}{% endif %}{% if tender.transaction and tender.transaction.payment_method_details and tender.transaction.payment_method_details.last4 %} &bull;&bull;&bull;&bull; {{ tender.transaction.payment_method_details.last4 }}{% endif %}
+      </span>
+      <span>{{ tender.amount | money }}</span>
+    </div>
+    {% if tender.tip %}
+    <div data-anchor="pos_div_6" class="d-flex justify-content-between py-1">
+      <span class="text-muted" style="padding-left: 12px;">{{ t('Tip') }}</span>
+      <span>{{ tender.tip | money }}</span>
+    </div>
+    {% endif %}
+    {% endfor %}
+    {% endif %}
+    <div data-anchor="pos_div_7" class="d-flex justify-content-between py-1 border-top mt-1">
+      <span class="text-muted">{{ t('Paid') }}</span>
+      <span>{{ paid | money }}</span>
+    </div>
+    {% if change_due %}
+    <div data-anchor="pos_div_8" class="d-flex justify-content-between py-1">
+      <span class="text-muted">{{ t('Change') }}</span>
+      <span>{{ change_due | money }}</span>
+    </div>
+    {% endif %}
+  </div>
+</div>
+<!-- Extension point: after payments (signature line, loyalty balance, tip guide). Empty otherwise. -->
+<div data-anchor="pos_receipt_payments"></div>
+
+<!-- Barcode + Thank you -->
+<div class="text-center mt-4 pt-3 border-top" data-anchor="pos_receipt_barcode_section">
+  {% if name %}
+  <img data-anchor="pos_img_2" src="{{ name | barcode('code128') }}" style="height: 12mm; max-width: 55mm; object-fit: contain;" alt="{{ name }}">
+  <div class="small text-muted mb-2" style="letter-spacing: 1px;">{{ name }}</div>
+  {% endif %}
+  <!-- Extension point: promo message, QR code, fiscal/tax block (l10n), return policy. Empty otherwise. -->
+  <div data-anchor="pos_receipt_footer"></div>
+  <p class="small text-muted mb-0" style="white-space: pre-line">{{ config.pos_receipt_footer or t('Thank you for your purchase!') }}</p>
+</div>

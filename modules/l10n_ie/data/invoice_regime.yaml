@@ -1,0 +1,35 @@
+# What Irish law requires of the invoices a company established here issues — read by the
+# printed invoice and checked at posting (InvoiceRegime). Editable in Invoicing → Setup;
+# apply_once, so a change made there survives an update.
+#
+# Revenue, "Information required on a VAT invoice"
+# (https://www.revenue.ie/en/vat/vat-records-invoices-credit-notes/invoices/information-required-vat-invoice.aspx),
+# from VATCA 2010 s. 66 and S.I. No. 639/2010 (Value-Added Tax Regulations 2010) reg. 20:
+# - the supplier's VAT registration number → require_seller_tax_id;
+# - "the date on which the goods or services were supplied" is a required particular of every
+#   invoice → show_supply_date;
+# - "reverse charge applies" and "intra-Community supply of goods" are the notations, printed
+#   from the taxes' exemption reasons (taxes.yaml);
+# - a foreign-currency invoice or credit note: S.I. 639/2010 reg. 20(8), "The amount of tax
+#   included on an invoice or other document issued in accordance with Chapter 2 of Part 9 of
+#   the Act is required to be expressed in euro." Revenue's guidance on the same page asks for
+#   more: "If you issue an invoice in a foreign currency, it must also show the corresponding
+#   figures in Euro", converted at "the selling rate recorded by the Central Bank at the time
+#   the invoice is due to be issued" → Totals: the total before VAT, the VAT and the total in
+#   euro, with the exchange rate used. The law's minimum (the VAT) is part of it.
+# Revenue, "What information is required on a VAT credit note"
+# (https://www.revenue.ie/en/vat/vat-records-invoices-credit-notes/credit-notes/information-required.aspx):
+# "the reason why the note is being issued" and "a cross-reference to the original invoice"
+# → both refused at posting when missing.
+# The company's CRO number is not a VAT invoice particular, so posting does not ask for it.
+- data_type: InvoiceRegime
+  identifier: ie_invoice_regime
+  country: country_ie
+  apply_once: true
+  tax_id_label: "VAT No."
+  registry_label: "CRO No."
+  show_supply_date: true
+  company_currency_amounts: "Totals"
+  credit_note_cites_invoice: true
+  credit_note_states_reason: true
+  require_seller_tax_id: true

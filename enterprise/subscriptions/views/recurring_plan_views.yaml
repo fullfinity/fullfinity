@@ -1,0 +1,222 @@
+- data_type: UiView
+  name: recurring_plan_list_view
+  identifier: recurring_plan_list_view
+  type: List
+  model: RecurringPlan
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+        fw: '600'
+    - type: field
+      name: interval_count
+      properties:
+        widget: Text
+    - type: field
+      name: interval_unit
+      properties:
+        widget: Badge
+    - type: field
+      name: billing_timing
+      properties:
+        widget: Badge
+    - type: field
+      name: trial_days
+      properties:
+        widget: Text
+    - type: field
+      name: subscriptions_count
+      properties:
+        widget: Text
+    - type: field
+      name: active
+
+- data_type: UiView
+  name: recurring_plan_form_view
+  identifier: recurring_plan_form_view
+  type: Form
+  model: RecurringPlan
+  arch:
+  - type: statusbar
+    name: active
+    properties:
+      colors:
+        'true': green
+        'false': red
+  - type: propertiesPanel
+    content:
+    - type: field
+      name: name
+      properties:
+        size: lg
+        nolabel: true
+    - type: field
+      name: code
+      properties:
+        placeholder: monthly_standard
+    - type: column
+      title: Recurrence
+      anchor: recurrence
+      content:
+      # "Every 1 Month" is one setting read left to right — a group, not two grid columns.
+      - type: group
+        content:
+        - type: field
+          name: interval_count
+        - type: field
+          name: interval_unit
+      - type: field
+        name: billing_timing
+        properties:
+          widget: Radio
+      - type: field
+        name: trial_days
+    - type: column
+      title: Term & Renewal
+      anchor: term_renewal
+      content:
+      - type: field
+        name: term_count
+      - type: field
+        name: renewal_policy
+      - type: field
+        name: auto_post
+      - type: field
+        name: auto_charge
+    - type: column
+      title: Pricing
+      anchor: pricing
+      content:
+      - type: field
+        name: currency
+        properties:
+          visible_setting: Q(enable_multi_currency=True)
+      - type: field
+        name: recurring_total
+        properties:
+          readonly: true
+  - type: tabs
+    content:
+    - type: tab
+      title: Plan Lines
+      anchor: plan_lines
+      properties:
+        icon: List
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: lines
+            properties:
+              editable: true
+              create: true
+              view: plan_line_list_view
+              ctx:
+                form_identifier: plan_line_form_view
+    - type: tab
+      title: Notes
+      anchor: notes
+      properties:
+        icon: StickyNote
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: description
+
+# Embedded plan-line list (the products that make up a plan)
+- data_type: UiView
+  name: plan_line_list_view
+  identifier: plan_line_list_view
+  type: List
+  model: PlanLine
+  arch:
+  - editable: true
+    reorderable: sequence
+    content:
+    - type: field
+      name: product
+    # Under the product, as prose — not a column of its own. As a column it was clipped
+    # to an ellipsis; as the product's sub-line it wraps under the name it describes, and
+    # is left out at rest when it only restates that name (hide_if_same_as).
+    - type: field
+      name: description
+      properties:
+        widget: TextArea
+        under: product
+        autosize: true
+        minRows: 1
+        hide_if_same_as: product
+    # Editable here: a new line gets its charge type in this grid, not the line form.
+    # A Badge is a display widget and left every line stuck on the default "Recurring".
+    - type: field
+      name: charge_type
+    - type: field
+      name: quantity
+    - type: field
+      name: unit_price
+    - type: field
+      name: discount
+    - type: field
+      name: taxes
+      properties:
+        widget: MultiCombo
+    - type: field
+      name: subtotal
+
+- data_type: UiView
+  name: plan_line_form_view
+  identifier: plan_line_form_view
+  type: Form
+  model: PlanLine
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: product
+      - type: field
+        name: description
+      - type: field
+        name: charge_type
+        properties:
+          widget: Radio
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: quantity
+      - type: field
+        name: unit_price
+      - type: field
+        name: discount
+      - type: field
+        name: account
+      - type: field
+        name: taxes
+      - type: field
+        name: currency
+        properties:
+          visible: false
+
+- data_type: UiView
+  name: recurring_plan_search_view
+  identifier: recurring_plan_search_view
+  type: Search
+  model: RecurringPlan
+  arch:
+  - name: interval_unit
+    description: Interval
+    identifier: recurring_plan_group_unit
+    type: group

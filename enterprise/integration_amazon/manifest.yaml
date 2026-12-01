@@ -1,0 +1,36 @@
+name: Amazon
+identifier: integration_amazon
+version: '1.0'
+requires_engine: 1
+category: module_category_integrations
+integration_category: Sales Channels
+description: Sell on Amazon — import Amazon orders as sales orders, publish products
+  as listings, and keep merchant-fulfilled stock in sync with Seller Central over the
+  Selling Partner API.
+dependencies:
+- integrations
+- sales
+- inventory
+- sale_inventory
+icon: Link
+image: /static/img/amazon_logo.png
+static_paths:
+- img
+publisher: 'Fullfinity, Inc.'
+integration_release:
+  status: Ready
+  verified_on: '2026-11-23'
+  api: Amazon Selling Partner API — LWA token exchange; Orders 2026-01-01 (searchOrders/getOrder); Listings Items 2021-08-01; Catalog Items 2022-04-01; Reports 2021-06-30; Product Type Definitions 2020-09-01; FBA Inventory v1
+  docs: https://developer-docs.amazon.com/sp-api/docs/orders-api-migration-guide
+  inbound: [Polled]
+  tests:
+    happy_path:
+    - tests/test_amazon_flows.py::TestImportOrders::test_import_creates_draft_order_and_mapping
+    - tests/test_amazon_flows.py::TestImportOrders::test_us_order_books_net_price_and_clears_facilitator_tax
+    - tests/test_amazon_flows.py::TestPublish::test_barcode_publishes_and_captures_asin
+    - tests/test_amazon_flows.py::TestPushInventory::test_fbm_pushes_computed_quantity
+    failure_modes:
+    - tests/test_sp_api.py::TestRequestRetry::test_throttle_then_success
+    - tests/test_sp_api.py::TestLwaAuth::test_lwa_rejection_raises_reconnect_error
+    - tests/test_amazon_flows.py::TestImportOrders::test_order_in_a_currency_without_a_price_list_is_refused
+    - tests/test_sync_isolates_companies.py::TestSyncIsolatesCompanies::test_a_failed_company_leaves_nothing_and_the_others_still_sync

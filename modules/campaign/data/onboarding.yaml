@@ -1,0 +1,47 @@
+# Getting Started onboarding for Campaigns — the journey from an empty app to a sent
+# email/SMS blast you can measure: gather an audience, send to them, watch engagement.
+- data_type: OnboardingStep
+  identifier: onboarding_campaign_first_audience
+  apply_once: true
+  title: Build an audience list
+  description: Create a named list so you have a group to send your campaigns to.
+  icon: Users
+  app: campaign_root_menu
+  action: audience_list_action
+  sequence: 10
+  check_model: AudienceList
+
+- data_type: OnboardingStep
+  identifier: onboarding_campaign_add_contacts
+  apply_once: true
+  title: Add contacts to your list
+  description: Subscribe the people you want to reach — an empty list can't be sent to.
+  icon: UserPlus
+  app: campaign_root_menu
+  action: audience_list_action
+  sequence: 20
+  check_model: ListSubscription
+
+- data_type: OnboardingStep
+  identifier: onboarding_campaign_first_send
+  apply_once: true
+  title: Send your first campaign
+  description: Write an email or SMS, pick your audience and send it out.
+  icon: Send
+  app: campaign_root_menu
+  action: campaign_action
+  sequence: 30
+  check_model: Campaign
+  check_filter: Q(sent_at__isnull=False)
+
+- data_type: OnboardingStep
+  identifier: onboarding_campaign_review_engagement
+  apply_once: true
+  title: See who's engaging
+  description: Track opens and clicks to learn what your audience responds to.
+  icon: BarChart3
+  app: campaign_root_menu
+  action: campaign_dashboard_action
+  sequence: 40
+  check_model: Campaign
+  check_filter: Q(opened_count__gt=0)

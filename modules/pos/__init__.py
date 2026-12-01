@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 
 
@@ -11,17 +12,15 @@ async def post_install():
     are looked up by their stable identifiers.
     """
     PosRegister = get_model("PosRegister")
-    if await PosRegister.filter().first():
+    if await PosRegister.filter().exists():
         return
 
     Journal = get_model("Journal")
     Account = get_model("Account")
     Warehouse = get_model("Warehouse")
     Location = get_model("Location")
-    Company = get_model("Company")
     PosTenderType = get_model("PosTenderType")
 
-    warehouse = await Warehouse.filter().first()
     sale_journal = await Journal.filter(identifier="sale_journal").first()
     cash_journal = await Journal.filter(identifier="cash_journal").first()
     income = await Account.filter(identifier="revenue_product_sales").first()
@@ -31,14 +30,19 @@ async def post_install():
         or await Location.filter(location_type="Customer").first()
     )
 
-    # Without these a register can't function; leave it to manual setup.
-    if not (warehouse and sale_journal and cash_journal and income):
+    if not (sale_journal and cash_journal and income):
         return
 
-    await sale_journal.fetch_related("company")
-    await warehouse.fetch_related("company")
-    company = sale_journal.company or warehouse.company or await Company.filter().first()
-    company_id = company.id if company else None
+    # The register belongs to the company that owns the shipped sale journal (a Journal's
+    # company is required), and sells from THAT company's main warehouse — not whichever
+    # warehouse the database returned first, which on a multi-company install could be
+    # another company's and be refused as a cross-company reference.
+    company_id = sale_journal.company_id
+    warehouse = await Warehouse.main_for_company(company_id)
+
+    # Without a warehouse a register can't function; leave it to manual setup.
+    if not warehouse:
+        return
 
     cash_tender = await PosTenderType.filter(kind="Cash").first()
     if not cash_tender:
@@ -60,7 +64,7 @@ async def post_install():
         invoice_journal=sale_journal.id,
         sales_account=income.id,
         cash_difference_account=suspense.id if suspense else None,
-        tender_types=[["L", cash_tender.id]],
+        tender_types=[["link", cash_tender.id]],
     )
 
     # Backfill POS tenders for any payment provider already enabled before POS was

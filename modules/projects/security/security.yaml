@@ -1,21 +1,28 @@
 - data_type: Group
   name: User
   identifier: projects_user_group
+  description: "Create and edit projects, tasks and milestones (no delete), manage members and dependencies, log timesheets."
   category: Projects
   implied_groups:
-  - - L
+  - - link
     - core_internal
+  - - link
+    - timesheet_user_group
 - data_type: Group
   name: Manager
   identifier: projects_manager_group
+  description: "Everything a project user can do, plus delete projects/tasks/milestones and manage task stages and configuration."
   category: Projects
   implied_groups:
-  - - L
+  - - link
     - projects_user_group
+  - - link
+    - timesheet_manager_group
 - data_type: Group
   identifier: core_admin
+  description: "Full system administrator: configures all settings, reference data, mail, sequences, modules, views, security and multi-company."
   implied_groups:
-  - - L
+  - - link
     - projects_manager_group
 - data_type: ModelAccess
   name: Project Access (User)
@@ -53,6 +60,67 @@
   create_perm: true
   delete_perm: true
   group: projects_manager_group
+# The project itself is scoped the same way its tasks are — and, unlike the task rule,
+# this one also covers WRITE. That is the point of it: `members` is edited on the project,
+# so a contributor who can write any project can add themselves to it and satisfy the task
+# rule below honestly. Scoping task reads while leaving the membership list open to everyone
+# is not a boundary. Creator is included so a just-created project doesn't vanish from the
+# creator's own list before they have set a manager or a team.
+- data_type: RecordRule
+  name: 'Project: Own Involvement (User)'
+  identifier: project_involvement_rule
+  model: Project
+  groups:
+  - - set
+    - - projects_user_group
+  rule: Q(members__id__eq=uid) | Q(manager__id__eq=uid) | Q(created_by__id__eq=uid)
+  read_perm: true
+  write_perm: true
+  create_perm: false
+  delete_perm: false
+- data_type: RecordRule
+  name: 'Project: All (Manager)'
+  identifier: project_all_rule
+  model: Project
+  groups:
+  - - set
+    - - projects_manager_group
+  rule: Q(id__gte=0)
+  read_perm: true
+  write_perm: true
+  create_perm: false
+  delete_perm: false
+# A contributor sees only tasks they're involved in — assigned to them, or in a project
+# they're a member of / manage / created. The creator is here for the same reason it is on
+# the project rule above: without it, someone who created a project could open the project
+# and add tasks to it, and then not see a single one of those tasks. This scopes the timesheet grid's task picker (an unfiltered
+# task read) and every other ProjectTask read for that user. READ only: write/create stay
+# unrestricted so cross-module task creation (e.g. a sale confirming into a project) isn't
+# blocked for a non-member. Managers (and admins) read everything via the see-all rule.
+- data_type: RecordRule
+  name: 'ProjectTask: Own Involvement (User)'
+  identifier: project_task_involvement_rule
+  model: ProjectTask
+  groups:
+  - - set
+    - - projects_user_group
+  rule: Q(assigned_user__id__eq=uid) | Q(project__members__id__eq=uid) | Q(project__manager__id__eq=uid) | Q(project__created_by__id__eq=uid)
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+- data_type: RecordRule
+  name: 'ProjectTask: All (Manager)'
+  identifier: project_task_all_rule
+  model: ProjectTask
+  groups:
+  - - set
+    - - projects_manager_group
+  rule: Q(id__gte=0)
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
 - data_type: ModelAccess
   name: ProjectMilestone Access (User)
   identifier: project_milestone_user_access
@@ -66,24 +134,6 @@
   name: ProjectMilestone Access (Manager)
   identifier: project_milestone_manager_access
   model: ProjectMilestone
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: projects_manager_group
-- data_type: ModelAccess
-  name: ProjectTimesheet Access (User)
-  identifier: project_timesheet_user_access
-  model: ProjectTimesheet
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: projects_user_group
-- data_type: ModelAccess
-  name: ProjectTimesheet Access (Manager)
-  identifier: project_timesheet_manager_access
-  model: ProjectTimesheet
   read_perm: true
   write_perm: true
   create_perm: true
@@ -108,20 +158,11 @@
   delete_perm: true
   group: projects_manager_group
 - data_type: ModelAccess
-  name: FkProjectMember Access (User)
-  identifier: fk_project_member_user_access
-  model: FkProjectMember
+  name: ProjectsOverview Access (projects_user_group)
+  identifier: projects_overview_read_access
+  model: ProjectsOverview
   read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: projects_user_group
-- data_type: ModelAccess
-  name: FkTaskDependency Access (User)
-  identifier: fk_task_dependency_user_access
-  model: FkTaskDependency
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
   group: projects_user_group

@@ -1,5 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
+
+from ._ledger import check_books, open_items_as_of
+from fullfinity.engine.template_compiler import currency_display_dict
 from datetime import date
+from fullfinity.engine.jinja_filters import text_environment, untrusted_environment
 
 
 class CustomerStatementWizard(Model):
@@ -17,16 +22,19 @@ class CustomerStatementWizard(Model):
         required=True,
         description="Customer",
         on_delete="SET NULL",
+        filter="Q(is_customer=True) & Q(entity_type__neq='Address') & Q(journal_entry_lines__account__type='Receivable') & Q(journal_entry_lines__entry_state='Posted')",
     )
     statement_date = Date(
         description="Statement Date",
         required=True,
-        default=lambda self: date.today(),
+        default=lambda self: company_today(),
+        hint="The statement shows the balance and open items as they stood at the end of this day.",
     )
     company = ManyToOne(
         "Company",
         related_name="statement_wizards",
         description="Company",
+        required=True,
         default=lambda self: get_user_company(self),
         on_delete="SET NULL",
     )
@@ -47,10 +55,14 @@ class CustomerStatementWizard(Model):
         readonly=True,
         currency_field="active_currency",
     )
+    # The statement's company's currency — what the totals are in, and what the printed
+    # statement shows. Derived from `company`, never from whoever is signed in: the two can
+    # differ, and the preview and the document must not.
     active_currency = ManyToOne(
         "Currency",
         related_name="statement_wizard_currencies",
         description="Currency",
+        related_field="company__currency",
         store=False,
         on_delete="SET NULL",
     )
@@ -68,10 +80,9 @@ class CustomerStatementWizard(Model):
         if not contact_id:
             return defaults
 
-        env = env_ctx.get()
         contact = await get_model("Contact").filter(id=contact_id).first()
         if contact:
-            defaults["contact"] = contact_id
+            defaults["contact"] = contact
             defaults["contact_name"] = contact.display_name
 
         return defaults
@@ -91,94 +102,50 @@ class CustomerStatementWizard(Model):
         self.overdue_amount = data["overdue_amount"]
         self.contact_name = data.get("contact_name", "")
 
-        # Set currency
-        env = env_ctx.get()
-        company_id = env.default_company_id
-        if company_id:
-            Company = get_model("Company")
-            company = await Company.filter(id=company_id).prefetch_related("currency").first()
-            if company and company.currency:
-                self.active_currency = company.currency
-
     async def _get_statement_data(self):
-        """
-        Fetch open receivable items from journal entry lines using amount_residual.
-        Only shows items that are not fully reconciled (amount_residual != 0).
+        """The customer's open receivable items as they stood at the end of the statement
+        date, oldest due first.
+
+        Each item's amount due is what was still open on it THAT day, SIGNED: a payment or
+        credit note not yet set against an invoice is money the customer has already paid,
+        so it lowers what they owe. (The statement used to add every residual's absolute
+        value, so an unapplied payment of 30 against an invoice of 100 told the customer
+        they owed 130.) A statement dated in the past is the one the customer would have
+        received that day — a payment made since does not close an item on it
+        (`open_items_as_of`). Overdue is judged against the statement date too. Read through
+        the ORM for the statement's company only, in its currency.
         """
         await self.fetch_related("contact", "company")
+        await check_books(self.company)
+        company_id = self.company.id
+        as_of = self.statement_date or await company_today(self.company_id)
 
-        env = env_ctx.get()
-        contact_id = self.contact.id
-        as_of = self.statement_date or date.today()
-        company_id = self.company.id if self.company else None
-        today = date.today()
-
-        conditions = [
-            "je.state = 'Posted'",
-            "je.date <= $1",
-            "jel.contact_id = $2",
-            "a.type = 'Receivable'",
-            "ABS(jel.amount_residual) > 0.01",
-        ]
-        params = [as_of, contact_id]
-        param_idx = 3
-
-        if company_id:
-            conditions.append(f"je.company_id = ${param_idx}")
-            conditions.append(f"""(
-                NOT EXISTS (SELECT 1 FROM fkaccountcompany ac WHERE ac.account_id = a.id)
-                OR EXISTS (SELECT 1 FROM fkaccountcompany ac WHERE ac.account_id = a.id AND ac.company_id = ${param_idx})
-            )""")
-            params.append(company_id)
-            param_idx += 1
-
-        where_clause = " AND ".join(conditions)
-
-        query = f"""
-            SELECT
-                je.date as entry_date,
-                jel.label,
-                jel.debit,
-                jel.credit,
-                jel.amount_residual,
-                COALESCE(jel.due_date, je.date) as due_date
-            FROM journalentryline jel
-            JOIN journalentry je ON je.id = jel.entry_id
-            JOIN account a ON a.id = jel.account_id
-            WHERE {where_clause}
-            ORDER BY COALESCE(jel.due_date, je.date) ASC, je.date ASC, jel.id ASC
-        """
-
-        rows = await env.execute_sql(query, *params)
+        with as_company(company_id):
+            items = await open_items_as_of(company_id, as_of, "Receivable", contact_id=self.contact.id)
+        dated = sorted(
+            ((line.entry.date, line, residual) for line, residual in items),
+            key=lambda item: (item[1].due_date or item[0], item[0], item[1].id),
+        )
 
         lines = []
-        total_due = 0
-        total_overdue = 0
-        running_balance = 0
-
-        for row in rows:
-            debit = float(row["debit"] or 0)
-            credit = float(row["credit"] or 0)
-            amount_residual = float(row["amount_residual"] or 0)
-            amount_due = abs(amount_residual)
+        total_due = 0.0
+        total_overdue = 0.0
+        running_balance = 0.0
+        for entry_date, line, amount_due in dated:
             total_due += amount_due
-            running_balance += debit - credit
-
-            due_date = row["due_date"]
-            is_overdue = due_date and due_date < today and amount_residual > 0
-
-            if is_overdue:
+            running_balance += line.debit - line.credit
+            due_date = line.due_date or entry_date
+            if due_date < as_of and amount_due > 0:
                 total_overdue += amount_due
-
             lines.append(
                 {
-                    "date": row["entry_date"].isoformat() if row["entry_date"] else "",
-                    "reference": row["label"] or "",
-                    "due_date": due_date.isoformat() if due_date else "",
-                    "debit": debit,
-                    "credit": credit,
+                    "date": entry_date.isoformat(),
+                    "reference": line.label or "",
+                    "due_date": due_date.isoformat(),
+                    "debit": line.debit,
+                    "credit": line.credit,
                     "balance": running_balance,
-                    "original_amount": debit - credit,
+                    "original_amount": line.debit - line.credit,
                     "amount_due": amount_due,
                 }
             )
@@ -194,7 +161,8 @@ class CustomerStatementWizard(Model):
         return {
             "lines": lines,
             "total_due": total_due,
-            "overdue_amount": min(max(0, total_overdue), total_due),
+            # What is overdue never exceeds what is owed, once credits are set against it.
+            "overdue_amount": max(0.0, min(total_overdue, total_due)),
             "contact_name": contact_name,
             "statement_date": as_of.isoformat(),
         }
@@ -232,19 +200,21 @@ class CustomerStatementWizard(Model):
                 "vat": self.contact.tax_number or "",
             }
 
-        # Compute aging buckets from amount_due
-        today = date.today()
+        # Aging buckets from amount_due, aged as of the statement date.
+        as_of = date.fromisoformat(data["statement_date"])
         buckets = {"Current": 0, "1-30 Days": 0, "31-60 Days": 0, "61-90 Days": 0, "90+ Days": 0}
         for line in data["lines"]:
+            # A credit (an unapplied payment) is current: it is the customer's money now.
             amount = line.get("amount_due", 0)
             if amount <= 0:
+                buckets["Current"] += amount
                 continue
             due_date_str = line.get("due_date")
             if not due_date_str:
                 buckets["Current"] += amount
                 continue
             due_dt = date.fromisoformat(due_date_str)
-            days_overdue = (today - due_dt).days
+            days_overdue = (as_of - due_dt).days
             if days_overdue <= 0:
                 buckets["Current"] += amount
             elif days_overdue <= 30:
@@ -297,38 +267,51 @@ class CustomerStatementWizard(Model):
         if not template:
             raise UserError("Customer Statement email template not found. Please check module data.")
 
-        contacts = []
-        if self.contact:
-            contacts.append(
-                {
-                    "id": self.contact.id,
-                    "name": self.contact.display_name or self.contact.name,
-                    "email": self.contact.email or "",
-                }
-            )
+        # A customer that is a company usually keeps no email of its own — the address
+        # belongs to the person underneath it. Naming the company here handed the composer
+        # a contact the send would refuse, so a statement for one could not go out at all.
+        contacts = await self.contact.send_message_contacts() if self.contact else []
 
         # Pre-render template since wizard is transient (no DB record for frontend to render against)
         from jinja2 import Environment
-        from fullfinity.engine.jinja_filters import create_date_filter
-        from fullfinity.engine.template_compiler import format_monetary
+        from fullfinity.engine.jinja_filters import (
+            create_date_filter,
+            create_translate_function,
+            load_translations_for_language,
+            get_number_locale,
+        )
+        from fullfinity.engine.template_compiler import format_monetary, format_number
 
-        date_format, _ = await template._get_language_settings(self)
+        date_format, language_id = await template._get_language_settings(self)
 
         # Build currency context for money filter
         currency_context = None
         if self.company:
             await self.company.fetch_related("currency")
             if self.company.currency:
-                currency_context = {
-                    "symbol": self.company.currency.symbol or self.company.currency.name or "",
-                    "position": self.company.currency.position or "Before",
-                    "rounding": self.company.currency.rounding or 0.01,
-                }
+                currency_context = currency_display_dict(self.company.currency)
+                # A currency with no symbol falls back to its code, so a statement never
+                # prints a bare number where an amount was meant.
+                currency_context["symbol"] = currency_context["symbol"] or self.company.currency.name or ""
 
-        jinja_env = Environment()
+        # Same env shape as the shared email render path (EmailTemplate.render_template): the
+        # body is an editable EmailTemplate whose text is wrapped in `{{ t('…') }}`, so the
+        # translator global and the `|date`/`|money`/`|number` filters must all be present or
+        # the render dies on the first placeholder.
+        translations = await load_translations_for_language(env_ctx.get(), language_id)
+        # Punctuation from the statement's own language, like the email path it mirrors.
+        number_format = await get_number_locale(env_ctx.get(), language_id=language_id)
+
+        # The body is HTML holding the customer's own data, so escaped; the subject is plain
+        # text and renders through the unescaped overlay (see `build_render_context`).
+        jinja_env = untrusted_environment(autoescape=True)
         jinja_env.filters["date"] = create_date_filter(date_format)
+        jinja_env.filters["number"] = lambda value, decimals=None, rounding=None: format_number(
+            value, decimals, rounding, locale=number_format
+        )
+        jinja_env.globals["t"] = create_translate_function(translations)
         jinja_env.filters["money"] = lambda value, currency=None, show_symbol=True: format_monetary(
-            value, currency if currency else currency_context, show_symbol
+            value, currency if currency else currency_context, show_symbol, locale=number_format
         )
 
         tpl_ctx = {
@@ -337,11 +320,11 @@ class CustomerStatementWizard(Model):
                 "name": self.company.name if self.company else "",
             },
             "statement_date": str(self.statement_date or ""),
-            "total_due": self.total_due or 0,
-            "overdue_amount": self.overdue_amount or 0,
+            "total_due": self.total_due,
+            "overdue_amount": self.overdue_amount,
         }
 
-        rendered_subject = jinja_env.from_string(template.subject).render(**tpl_ctx)
+        rendered_subject = text_environment(jinja_env).from_string(template.subject).render(**tpl_ctx)
         rendered_body = jinja_env.from_string(template.content).render(**tpl_ctx)
 
         result = {

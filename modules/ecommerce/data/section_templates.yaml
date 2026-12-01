@@ -29,7 +29,7 @@
     - label: '4'
       value: '4'
     default: '4'
-  - type: checkbox
+  - type: switch
     id: show_rating
     label: Show Ratings
     default: true
@@ -189,3 +189,253 @@
     button_url: /shop
     text_color: '#ffffff'
     overlay_opacity: 0.5
+
+# =============================================================================
+# Storefront page cores (locked)
+# These render the live content of the shop / cart / product template pages.
+# They are seeded automatically onto their page, hidden from the "Add Section"
+# palette, and locked once placed (configurable, but not deletable/movable).
+# =============================================================================
+
+- data_type: WebsiteSectionTemplate
+  identifier: ecommerce_shop_grid
+  name: Product Grid
+  category: Ecommerce
+  icon: IconLayoutGrid
+  sequence: 10
+  locked: true
+  # Dynamic section: its content is the product catalog, not its settings. This provider builds
+  # that data so the page builder's live preview renders (and re-renders) the grid in place.
+  context_provider: fullfinity.modules.ecommerce.routes.shop:build_shop_grid_preview_context
+  template: ../templates/sections/shop_grid.jinja
+  schema:
+  - type: select
+    id: columns
+    label: Products Per Row
+    options:
+    - label: '2'
+      value: '2'
+    - label: '3'
+      value: '3'
+    - label: '4'
+      value: '4'
+    - label: '5'
+      value: '5'
+    default: '3'
+  - type: switch
+    id: show_breadcrumb
+    label: Show Breadcrumb & Heading
+    default: true
+  - type: switch
+    id: show_filters
+    label: Show Filter Sidebar
+    default: true
+  - type: header
+    content: Sidebar Filters
+  - type: switch
+    id: show_categories
+    label: Show Category Filter
+    default: true
+  - type: switch
+    id: show_price_filter
+    label: Show Price Filter
+    default: true
+  - type: switch
+    id: show_attribute_filters
+    label: Show Attribute Filters
+    default: true
+  - type: switch
+    id: show_rating_filter
+    label: Show Rating Filter
+    default: true
+  - type: switch
+    id: show_search
+    label: Show Search Box
+    default: true
+  - type: switch
+    id: show_sort
+    label: Show Sort Dropdown
+    default: true
+  - type: header
+    content: In-Grid Promo
+  - type: switch
+    id: promo_enabled
+    label: Insert Promo Card Into Grid
+    default: false
+  - type: number
+    id: promo_after
+    label: Insert After Every N Products
+    default: 6
+  - type: text
+    id: promo_heading
+    label: Promo Heading
+    placeholder: Free shipping over $50
+  - type: textarea
+    id: promo_text
+    label: Promo Text
+    placeholder: On all orders this week
+  - type: image
+    id: promo_image
+    label: Promo Background Image
+  - type: url
+    id: promo_link
+    label: Promo Link
+    placeholder: /shop/category/sale
+  default_settings:
+    columns: '3'
+    show_breadcrumb: true
+    show_filters: true
+    show_categories: true
+    show_price_filter: true
+    show_attribute_filters: true
+    show_rating_filter: true
+    show_search: true
+    show_sort: true
+    promo_enabled: false
+    promo_after: 6
+    promo_heading: ''
+    promo_text: ''
+    promo_image: ''
+    promo_link: ''
+
+- data_type: WebsiteSectionTemplate
+  identifier: ecommerce_cart
+  name: Shopping Cart
+  category: Ecommerce
+  icon: IconShoppingCart
+  sequence: 11
+  locked: true
+  template: ../templates/sections/cart_core.jinja
+  schema:
+  - type: text
+    id: heading
+    label: Page Heading
+    placeholder: Shopping Cart
+  - type: switch
+    id: show_breadcrumb
+    label: Show Breadcrumb
+    default: true
+  default_settings:
+    heading: Shopping Cart
+    show_breadcrumb: true
+
+# The product page's core: the product's identity (structured data, breadcrumb, gallery,
+# price, add-to-cart). Locked, because a product page without it is not a product page.
+# Everything that used to be welded to it — description, reviews, related products, recently
+# viewed — is a section below, so a merchant can reorder them, remove one, or put a section
+# of their own between them. Removing a section is how you turn that block off; that is why
+# the show_reviews / show_recently_viewed checkboxes are gone.
+- data_type: WebsiteSectionTemplate
+  identifier: ecommerce_product_details
+  name: Product Details
+  category: Ecommerce
+  icon: IconBox
+  sequence: 12
+  locked: true
+  context_provider: fullfinity.modules.ecommerce.routes.shop:build_product_preview_context
+  template: ../templates/sections/product_core.jinja
+  schema:
+  - type: switch
+    id: show_breadcrumb
+    label: Show Breadcrumb
+    default: true
+  default_settings:
+    show_breadcrumb: true
+
+- data_type: WebsiteSectionTemplate
+  identifier: ecommerce_product_description
+  name: Product Description
+  category: Ecommerce
+  icon: IconFileText
+  sequence: 13
+  context_provider: fullfinity.modules.ecommerce.routes.shop:build_product_preview_context
+  template: ../templates/sections/product_description.jinja
+  schema:
+  - type: switch
+    id: show_title
+    label: Show Heading
+    default: true
+  - type: text
+    id: title
+    label: Heading
+    default: Description
+  default_settings:
+    show_title: true
+    title: Description
+
+- data_type: WebsiteSectionTemplate
+  identifier: ecommerce_product_reviews
+  name: Product Reviews
+  category: Ecommerce
+  icon: IconStar
+  sequence: 14
+  context_provider: fullfinity.modules.ecommerce.routes.shop:build_product_preview_context
+  template: ../templates/sections/product_reviews.jinja
+  schema:
+  - type: text
+    id: title
+    label: Heading
+    default: Customer Reviews
+  - type: switch
+    id: show_form
+    label: Let Customers Write Reviews
+    default: true
+  default_settings:
+    title: Customer Reviews
+    show_form: true
+
+- data_type: WebsiteSectionTemplate
+  identifier: ecommerce_product_related
+  name: Related Products
+  category: Ecommerce
+  icon: IconGrid3x3
+  sequence: 15
+  context_provider: fullfinity.modules.ecommerce.routes.shop:build_product_preview_context
+  template: ../templates/sections/product_related.jinja
+  schema:
+  - type: text
+    id: title
+    label: Heading
+    default: You May Also Like
+  - type: number
+    id: limit
+    label: Products Shown
+    default: 4
+  - type: select
+    id: columns
+    label: Products Per Row
+    options:
+    - value: 2
+      label: '2'
+    - value: 3
+      label: '3'
+    - value: 4
+      label: '4'
+    - value: 6
+      label: '6'
+    default: 4
+  default_settings:
+    title: You May Also Like
+    limit: 4
+    columns: 4
+
+- data_type: WebsiteSectionTemplate
+  identifier: ecommerce_product_recently_viewed
+  name: Recently Viewed
+  category: Ecommerce
+  icon: IconHistory
+  sequence: 16
+  context_provider: fullfinity.modules.ecommerce.routes.shop:build_product_preview_context
+  template: ../templates/sections/product_recently_viewed.jinja
+  schema:
+  - type: text
+    id: title
+    label: Heading
+    default: Recently Viewed
+  - type: number
+    id: limit
+    label: Products Shown
+    default: 4
+  default_settings:
+    title: Recently Viewed
+    limit: 4

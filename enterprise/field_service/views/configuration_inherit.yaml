@@ -1,0 +1,118 @@
+- data_type: UiView
+  name: configuration_form_view_field_service
+  identifier: configuration_form_view_field_service
+  inherited_view: configuration_form_view
+  type: Form
+  model: Configuration
+  arch:
+    operations:
+    - action: add
+      target:
+        type: pageTabs
+      position: inside
+      value:
+        type: tab
+        name: field_service
+        title: Field Service
+        anchor: field_service
+        properties:
+          icon: MapPin
+          groups: [field_service_manager_group]
+        content:
+        - type: settingsPanel
+          properties:
+            title: Defaults
+          content:
+          - type: settingsRow
+            properties:
+              label: Default Team
+              description: Team applied to a new job that doesn't specify one
+            content:
+            - type: field
+              name: field_service_default_team
+              properties:
+                placeholder: "Resolves automatically — the shipped Field Service team, or your oldest team"
+          - type: settingsRow
+            properties:
+              label: Default Warehouse
+              description: Supplies spare parts and hosts the Field Service consumption location
+            content:
+            - type: field
+              name: field_service_default_warehouse
+              properties:
+                placeholder: "Resolves automatically — the company's first warehouse"
+        - type: settingsPanel
+          properties:
+            title: Map & Geocoding
+          content:
+          - type: settingsRow
+            properties:
+              label: Geocoding Provider
+              description: Nominatim (OpenStreetMap) is free and needs no key; Mapbox needs an API key
+            content:
+            - type: field
+              name: field_service_geocoding_provider
+          - type: settingsRow
+            properties:
+              label: Geocoding API Key
+              description: Required for Mapbox; unused by Nominatim
+            content:
+            - type: field
+              name: field_service_geocoding_api_key
+              properties:
+                widget: PasswordInput
+          - type: settingsRow
+            properties:
+              label: Geocoding Endpoint
+              description: Override the provider base URL (e.g. a self-hosted Nominatim). Leave blank for the default
+            content:
+            - type: field
+              name: field_service_geocoding_url
+          - type: settingsRow
+            properties:
+              label: Map Tile URL
+              description: Leaflet raster tile template. Defaults to OpenStreetMap; point at your own tile server for production traffic
+            content:
+            - type: field
+              name: field_service_map_tile_url
+          - type: settingsRow
+            properties:
+              label: Live Share Duration (minutes)
+              description: How long a technician's opt-in live-location share stays active before it auto-expires
+            content:
+            - type: field
+              name: field_service_live_share_minutes
+        - type: settingsPanel
+          anchor: field_service_features
+          properties:
+            title: Features
+          content:
+          - type: settingsRow
+            properties:
+              label: Require Customer Signature
+              description: A job cannot be marked Done until the customer has signed the worksheet
+            content:
+            - type: field
+              name: field_service_require_signature
+          - type: settingsRow
+            properties:
+              label: Require Proof Photos
+              description: A job cannot be completed until at least one proof-of-completion photo is attached
+            content:
+            - type: field
+              name: field_service_require_photos
+        - type: settingsPanel
+          anchor: field_service_setup
+          properties:
+            title: Setup
+          content:
+          - type: settingsLink
+            properties:
+              label: Teams
+              description: Organize field technicians into crews with a dispatcher
+              action: field_service_team_action
+          - type: settingsLink
+            properties:
+              label: Tags
+              description: Labels for classifying field service jobs
+              action: field_service_tag_action

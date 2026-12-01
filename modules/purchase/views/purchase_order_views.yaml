@@ -16,31 +16,18 @@
         fw: 600
     - type: field
       name: vendor
-      properties:
-        widget: DataCombo
-        label: Vendor
     - type: field
       name: date
       properties:
-        widget: DatePickerInput
         label: Date
     - type: field
       name: expected_date
-      properties:
-        widget: DatePickerInput
-        label: Expected Date
     - type: field
       name: user
-      properties:
-        widget: AvatarCombo
-        avatarField: image
-        label: Buyer
     - type: activities
     - type: field
       name: total
       properties:
-        widget: Monetary
-        label: Total
         fw: 600
     - type: field
       name: company
@@ -50,7 +37,6 @@
       name: state
       properties:
         widget: Badge
-        label: Status
         colors:
           RFQ: gray
           Sent: blue
@@ -75,31 +61,18 @@
         fw: 600
     - type: field
       name: vendor
-      properties:
-        widget: DataCombo
-        label: Vendor
     - type: field
       name: date
       properties:
-        widget: DatePickerInput
         label: Date
     - type: field
       name: expected_date
-      properties:
-        widget: DatePickerInput
-        label: Expected Date
     - type: field
       name: user
-      properties:
-        widget: AvatarCombo
-        avatarField: image
-        label: Buyer
     - type: activities
     - type: field
       name: total
       properties:
-        widget: Monetary
-        label: Total
         fw: 600
     - type: field
       name: company
@@ -109,7 +82,6 @@
       name: state
       properties:
         widget: Badge
-        label: Status
         colors:
           RFQ: gray
           Sent: blue
@@ -134,67 +106,82 @@
   model: PurchaseOrder
   arch:
   - type: actionButton
+    anchor: action_send
     properties:
-      label: Send
       icon: Send
-      variant: primary
       method: action_send
-      visible: Q(state__in=['RFQ', 'Purchase Order', 'Done'])
+      hint: Click on Send to email this request or order to the vendor for their review.
+      visible: Q(state__in=['RFQ', 'Sent', 'Purchase Order', 'Done'])
   - type: actionButton
+    anchor: action_confirm
     properties:
-      label: Confirm
       icon: Check
-      variant: primary
       method: action_confirm
+      hint: Click on Confirm to turn this quotation into a purchase order and start receiving the goods.
       visible: Q(state__in=['RFQ', 'Sent'])
+      primary: true
   - type: actionButton
+    anchor: action_create_bill
     properties:
-      label: Create Bill
       icon: FileText
-      variant: secondary
       method: action_create_bill
-      visible: Q(state='Purchase Order') & Q(bill_status__neq='Fully Billed')
+      hint: Click on Create Bill to record what you owe the vendor and get it ready to pay.
+      visible: Q(state='Purchase Order') & Q(bill_status='To Bill')
+      primary: true
   - type: actionButton
+    anchor: action_mark_done
     properties:
       label: Mark as Done
       icon: CheckCircle
-      variant: secondary
       method: action_mark_done
+      hint: Click on Mark as Done to close out this order once everything's been received and billed.
       visible: Q(state='Purchase Order') & Q(bill_status='Fully Billed')
+      primary: true
+  # The anchor keeps its historical id on purpose — it is the stable handle inheriting
+  # views target, and renaming it would break them; only the button's behaviour changed
+  # (it now opens the Return Items wizard instead of minting a draft return).
   - type: actionButton
+    anchor: action_create_return
     properties:
-      label: Create Return
       icon: Undo2
-      variant: secondary
-      method: action_create_return
+      method: action_return_items
+      hint: Click on Return Items to send some or all of these goods back to the vendor.
       visible: Q(state__in=['Purchase Order', 'Done'])
   - type: actionButton
+    anchor: action_cancel
     properties:
-      label: Cancel
       icon: X
-      variant: secondary
       color: red
       method: action_cancel
+      hint: Click on Cancel to void this order when you no longer intend to buy from the vendor.
       visible: Q(state__nin=['Done', 'Cancelled'])
   - type: actionButton
+    anchor: action_reset_draft
     properties:
       label: Reset to Draft
       icon: RotateCcw
-      variant: secondary
       method: action_reset_draft
+      hint: Click on Reset to Draft to reopen this cancelled order for editing and reuse.
       visible: Q(state='Cancelled')
+      primary: true
   - type: linkButton
     name: bills_count
     properties:
       label: Bills
       icon: FileText
       method: action_view_bills
+      groups:
+      - invoicing_user
       visible: Q(bills_count__gt=0)
-  - type: stepflow
+  - type: statusbar
     name: state
     properties:
-      hideInactive:
-      - Cancelled
+      colors:
+        RFQ: gray
+        Sent: blue
+        Purchase Order: green
+        Done: teal
+        Cancelled: red
   - type: statusbar
     name: bill_status
     properties:
@@ -203,48 +190,46 @@
         Nothing to Bill: gray
         To Bill: orange
         Fully Billed: green
-  - type: row
+  # Vendor + document dates sit in the Properties rail so the canvas stays focused
+  # on the order lines; the totals summary lives below the lines. Narrow rail —
+  # fields stack in one column.
+  - type: propertiesPanel
     content:
-    - type: column
-      span: 6
-      title:
-      content:
-      - type: field
-        name: vendor
-        properties:
-          widget: DataCombo
-          label: Vendor
-          filter: Q(is_vendor=True) & Q(parent__isnull=True)
-          required: true
-      - type: field
-        name: vendor_reference
-        properties:
-          widget: TextInput
-          label: Vendor Reference
-    - type: column
-      span: 6
-      title:
-      content:
-      - type: field
-        name: date
-        properties:
-          widget: DatePickerInput
-          label: Order Date
-          required: true
-      - type: field
-        name: expected_date
-        properties:
-          widget: DatePickerInput
-          label: Expected Date
-      - type: field
-        name: currency
-        properties:
-          widget: DataCombo
-          label: Currency
+    - type: field
+      name: vendor
+      properties:
+        required: true
+        ctx:
+          default_is_vendor: true
+    - type: field
+      name: vendor_reference
+    # Set by the lines, never picked: an order is drawn against an agreement when its lines
+    # are priced from one (by the agreement's New Order, or by picking a covered product).
+    - type: field
+      name: agreement
+      properties:
+        label: Agreement
+        readonly: true
+        visible: Q(agreement__isnull=False)
+    - type: field
+      name: date
+      properties:
+        required: true
+    - type: field
+      name: expected_date
+    - type: field
+      name: currency
+      properties:
+        visible_setting: Q(enable_multi_currency=True)
+    - type: field
+      name: payment_terms
   - type: tabs
     content:
     - type: tab
       title: Order Lines
+      anchor: order_lines
+      properties:
+        icon: List
       content:
       - type: row
         content:
@@ -254,7 +239,6 @@
           - type: field
             name: lines
             properties:
-              widget: List
               editable: true
               create: true
               view: purchase_order_line_list_view
@@ -267,92 +251,77 @@
           content:
           - type: field
             name: subtotal
-            properties:
-              label: Subtotal
           - type: field
-            name: total_tax
+            name: tax_breakdown
             properties:
-              label: Taxes
+              widget: KeyValueList
+              labelField: name
+              valueField: amount
+              currencyField: currency
+              size: sm
+          - type: divider
+            properties:
+              my: 4px
           - type: field
             name: total
             properties:
-              label: Total
+              emphasis: true
     - type: tab
       title: Additional Details
+      anchor: additional_details
+      properties:
+        icon: Info
       content:
       - type: row
         content:
         - type: column
           span: 6
           title: Purchase
+          anchor: purchase
           content:
           - type: field
             name: user
-            properties:
-              widget: DataCombo
-              label: Buyer
           - type: field
             name: origin
             properties:
-              widget: TextInput
-              label: Source Document
+              readonly: true
         - type: column
           span: 6
           title: Invoicing
+          anchor: invoicing
           content:
           - type: field
             name: bill_policy
             properties:
               widget: Radio
-              label: Billing Policy
-          - type: field
-            name: payment_terms
-            properties:
-              widget: DataCombo
-              label: Payment Terms
           - type: field
             name: tax_rule
-            properties:
-              widget: DataCombo
-              label: Tax Rule
       - type: row
         content:
         - type: column
           span: 6
           title: Shipping
+          anchor: shipping
           content:
           - type: field
             name: incoterm
-            properties:
-              widget: DataCombo
-              label: Incoterm
         - type: column
           span: 6
           title: Company
+          anchor: company
           content:
           - type: field
             name: company
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: terms_conditions
             properties:
-              widget: DataCombo
-              label: Company
-              groups:
-              - core_multi_company
-  - type: row
-    content:
-    - type: column
-      span: 12
-      content:
-      - type: field
-        name: terms_conditions
-        properties:
-          widget: TextArea
-          label: Terms & Conditions
-          hint: Displayed on printed purchase order
-      - type: field
-        name: note
-        properties:
-          widget: TextArea
-          label: Internal Notes
+              widget: RichTextEditor
+              hint: Displayed on printed purchase order
 - data_type: UiView
   name: purchase_order_line_list_view
   identifier: purchase_order_line_list_view
@@ -362,6 +331,13 @@
   - editable: true
     reorderable: sequence
     sectionAndNote: description
+    # "Catalog" beside "Add a line": the RFQ's canvas becomes the product grid, and each card
+    # adds or re-counts a line through this grid's own path — a product in several forms still
+    # opens the quantity matrix, and a card's price is the vendor price the line would get.
+    catalog:
+      item: product
+      quantity: quantity
+      view: product_catalog_kanban_view
     content:
     - type: field
       name: display_type
@@ -371,23 +347,79 @@
       name: sequence
       properties:
         visible: false
+    # WHAT YOU PICK. One row per product, not one per combination — a shirt in five sizes
+    # and four colours is one product, and buying a run of it is a grid, not twenty lookups.
+    # Picking one that comes in several forms opens the quantity matrix
+    # (PurchaseOrderLine.on_product_template_change), which fills in a line per size.
+    - type: field
+      name: product
+      properties:
+        # The description sits UNDER this cell rather than in a column of its own, so an
+        # empty product leaves the whole cell blank with nothing saying what goes in it.
+        placeholder: Select Product
+        # Not view-required: Section/Note lines carry no product. The backend
+        # enforces a product only for Product-type lines (gated on display_type),
+        # so it doesn't block adding sections/notes.
+        # WHAT THE LINE BUYS is fixed once it is committed — billed, on a closed order, or
+        # saved on a placed order (PurchaseOrderLine.compute_product_locked, which the
+        # server's `_guard_product_edit` reads too). A line added after the order is placed
+        # stays open until it is saved.
+        readonly: Q(product_locked=True)
+        # Change the combination of a product already chosen, from the product itself.
+        # Re-runs this field's effect, which reopens the quantity grid at the cell this row
+        # holds (PurchaseOrderLine.on_product_template_change); several cells split the row.
+        # Drawn only while the picker is editable, so `readonly` above is also its lock.
+        reask:
+          label: Edit Configuration
+          icon: SlidersHorizontal
+          visible: Q(is_configurable=True)
+    # THE OTHER WAY IN, never shown beside the Product — one column asks the question, the
+    # other answers it outright. Ships hidden; one click away in the column menu for a buyer
+    # who knows the exact combination and is ordering a single line of it.
     - type: field
       name: product_variant
       properties:
-        widget: DataCombo
-        label: Product
-        filter: Q(purchase_allowed=True)
-        required: true
+        alternates_with: product
+        default_hidden: true
+        placeholder: Select Variant
+        readonly: Q(product_locked=True)
+    # Drive the Product picker's lock and its Edit Configuration action — a rule naming a
+    # field the row was not fetched with answers False on every row, so both are fetched.
+    - type: field
+      name: is_configurable
+      properties:
+        visible: false
+    - type: field
+      name: product_locked
+      properties:
+        visible: false
+    # Set by picking a product an agreement covers (on_product_change). Carried so the save
+    # keeps it — a line priced from an agreement that is not recorded against it would
+    # never draw the agreement down.
+    - type: field
+      name: agreement_line
+      properties:
+        visible: false
+    # Under the Product, as prose — not a column of its own. This is the text that prints on
+    # the order sent to the vendor, so it is the one line field that can legitimately run
+    # long; as a column it was clipped to an ellipsis. As the product's sub-line it wraps
+    # under the name it describes, which is how it reads on the printed document.
     - type: field
       name: description
       properties:
-        widget: TextInput
-        label: Description
+        widget: TextArea
+        under: product
         required: true
+        autosize: true
+        minRows: 1
+        # Seeded from the product, so on a normal line it holds the product's name verbatim.
+        # At rest the sub-line is left out rather than restate the name printed directly above
+        # it; it is always drawn while the line is edited, so it can still be re-worded.
+        hide_if_same_as: product_variant
     - type: field
       name: quantity
       properties:
-        widget: NumberInput
+        suffix_field: false
         label: Qty
         required: true
     - type: field
@@ -397,39 +429,36 @@
     - type: field
       name: uom
       properties:
-        widget: DataCombo
         label: UoM
-        filter: Q(category=product_uom_category)
     - type: field
       name: unit_price
       properties:
-        widget: Monetary
-        label: Unit Price
         required: true
     - type: field
       name: discount
       properties:
-        widget: NumberInput
         label: Disc %
     - type: field
       name: taxes
       properties:
         widget: MultiCombo
-        label: Taxes
-        filter: Q(applies_on='Purchase') | Q(applies_on='Both')
     - type: field
       name: subtotal
       properties:
-        widget: Monetary
-        label: Subtotal
         readonly: true
+    # Fulfillment progress: how much of the line has been billed (and, with
+    # inventory, received) as one tinted icon that opens a popover with the
+    # quantities — the same indicator the sales order grid uses in place of its
+    # Delivered/Invoiced columns. Absent while quoting: there is nothing received
+    # or billed to report yet.
     - type: field
-      name: qty_billed
+      name: fulfillment_summary
       properties:
-        widget: NumberInput
-        label: Billed
+        widget: SummaryIndicator
+        nolabel: true
+        icon: ClipboardCheck
         readonly: true
-        visible: Q(_parent.state__eq='Purchase Order')
+        visible: Q(_parent.state__in=['Purchase Order', 'Done'])
 - data_type: UiView
   name: purchase_order_line_form_view
   identifier: purchase_order_line_form_view
@@ -441,25 +470,28 @@
     - type: column
       span: 6
       title: Product Information
+      anchor: product_information
       content:
       - type: field
         name: product_variant
         properties:
           label: Product
-          widget: DataCombo
-          filter: Q(purchase_allowed=True)
           required: true
+          # Same lock as the lines grid (PurchaseOrderLine.compute_product_locked).
+          readonly: Q(product_locked=True)
+      - type: field
+        name: product_locked
+        properties:
+          visible: false
       - type: field
         name: description
         properties:
-          label: Description
           widget: TextInput
           required: true
       - type: field
         name: quantity
         properties:
-          label: Quantity
-          widget: NumberInput
+          suffix_field: false
           required: true
       - type: field
         name: product_uom_category
@@ -467,45 +499,63 @@
           visible: false
       - type: field
         name: uom
-        properties:
-          label: Unit of Measure
-          widget: DataCombo
-          filter: Q(category=product_uom_category)
     - type: column
       span: 6
       title: Pricing
+      anchor: pricing
       content:
       - type: field
         name: unit_price
         properties:
-          label: Unit Price
-          widget: Monetary
           required: true
       - type: field
         name: discount
-        properties:
-          label: Discount %
-          widget: NumberInput
       - type: field
         name: taxes
-        properties:
-          label: Taxes
-          widget: MultiCombo
-          filter: Q(applies_on='Purchase') | Q(applies_on='Both')
       - type: field
         name: subtotal
         properties:
-          label: Subtotal
-          widget: Monetary
           readonly: true
+  # Fulfillment lives here rather than in the lines grid, where it is one compact
+  # indicator icon. The inventory bridge adds a Receipt column beside Billing.
+  # Hidden while quoting: nothing has been received or billed yet.
+  - type: row
+    properties:
+      visible: Q(_parent.state__in=['Purchase Order', 'Done'])
+    content:
+    - type: column
+      span: 6
+      title: Billing
+      anchor: billing
+      content:
+      - type: field
+        name: fulfillment_summary
+        properties:
+          label: Status
+          widget: SummaryIndicator
+          icon: ClipboardCheck
+          readonly: true
+      - type: field
+        name: qty_billed
+        properties:
+          suffix_field: false
+          readonly: true
+      - type: field
+        name: qty_to_bill
+        properties:
+          suffix_field: false
+          readonly: true
+  - type: field
+    name: currency
+    properties:
+      visible: false
 - data_type: UiView
   name: purchase_order_kanban_view
   identifier: purchase_order_kanban_view
   type: Kanban
   model: PurchaseOrder
   arch:
-  - group_by: state
-    type: row
+  - type: row
     content:
     - type: column
       span: 12

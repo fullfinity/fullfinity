@@ -8,10 +8,8 @@
     content:
     - type: field
       name: name
-      properties: {label: Goal}
     - type: field
       name: employee
-      properties: {label: Employee}
     - type: field
       name: target_date
       properties: {label: Target}
@@ -20,7 +18,7 @@
       properties: {widget: ProgressBar, label: Progress}
     - type: field
       name: state
-      properties: {widget: Badge, label: Status}
+      properties: {widget: Badge}
 
 - data_type: UiView
   name: goal_form_view
@@ -28,44 +26,49 @@
   type: Form
   model: Goal
   arch:
+  # Editable: nothing else moves a goal along (there is no button per status), so a
+  # read-only ribbon left every goal in Draft for good.
   - type: statusbar
     name: state
-    properties: {widget: Badge}
+    properties:
+      editable: true
   - type: row
     content:
     - type: column
-      span: 8
+      span: 6
       content:
       - type: field
         name: name
-        properties: {widget: TextInput, size: lg, placeholder: Goal, required: true}
+        properties: {size: lg, placeholder: Goal, required: true}
   - type: row
     content:
     - type: column
       span: 6
       title: Target
+      anchor: target
       content:
       - type: field
         name: employee
-        properties: {widget: DataCombo, label: Employee, required: true}
+        properties: {required: true}
       - type: field
         name: target_date
-        properties: {widget: DatePickerInput, label: Target Date}
       - type: field
         name: progress
-        properties: {widget: NumberInput, label: Progress (%)}
     - type: column
       span: 6
       title: Link
+      anchor: link
       content:
       - type: field
         name: appraisal
-        properties: {widget: DataCombo, label: Appraisal}
   - type: tabs
     content:
     - type: tab
       title: Description
+      anchor: description
+      properties:
+        icon: AlignLeft
       content:
       - type: field
         name: description
-        properties: {widget: TextArea, nolabel: true}
+        properties: {nolabel: true}

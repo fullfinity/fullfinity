@@ -1,0 +1,255 @@
+- data_type: Group
+  name: User
+  identifier: subscriptions_user
+  description: "Read-only access to subscriptions and their lines, plans, close reasons and MRR logs."
+  category: Subscriptions
+- data_type: Group
+  name: Manager
+  identifier: subscriptions_manager
+  description: "Everything a subscriptions user can do, plus configure recurring plans and close reasons and fully manage subscriptions and MRR logs."
+  category: Subscriptions
+  implied_groups:
+  - - link
+    - subscriptions_user
+# The superuser gets the manager role to configure plans and manage subscriptions. Everyone
+# else is given a Subscriptions role like any other app's — recurring revenue is not
+# every employee's business.
+- data_type: Group
+  identifier: core_admin
+  description: "Full system administrator: configures all settings, reference data, mail, sequences, modules, views, security and multi-company."
+  implied_groups:
+  - - link
+    - subscriptions_manager
+
+# === Subscription ===
+- data_type: ModelAccess
+  name: Subscription Manager Access
+  identifier: subscription_manager_access
+  model: Subscription
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: subscriptions_manager
+- data_type: ModelAccess
+  name: Subscription User Access
+  identifier: subscription_user_access
+  model: Subscription
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: subscriptions_user
+
+# === SubscriptionLine ===
+- data_type: ModelAccess
+  name: Subscription Line Manager Access
+  identifier: subscription_line_manager_access
+  model: SubscriptionLine
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: subscriptions_manager
+- data_type: ModelAccess
+  name: Subscription Line User Access
+  identifier: subscription_line_user_access
+  model: SubscriptionLine
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: subscriptions_user
+
+# === FkSubscriptionLineTax (junction) ===
+
+# === RecurringPlan ===
+- data_type: ModelAccess
+  name: Recurring Plan Manager Access
+  identifier: recurring_plan_manager_access
+  model: RecurringPlan
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: subscriptions_manager
+- data_type: ModelAccess
+  name: Recurring Plan User Access
+  identifier: recurring_plan_user_access
+  model: RecurringPlan
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: subscriptions_user
+
+# === PlanLine ===
+- data_type: ModelAccess
+  name: Plan Line Manager Access
+  identifier: plan_line_manager_access
+  model: PlanLine
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: subscriptions_manager
+- data_type: ModelAccess
+  name: Plan Line User Access
+  identifier: plan_line_user_access
+  model: PlanLine
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: subscriptions_user
+
+# === FkPlanLineTax (junction) ===
+
+# Portal read on plans/plan lines so the Change-Plan picker can list them. Scoped to the
+# ACTIVE catalog — the same set the picker itself offers (`_eligible_plans`), which is the
+# merchant's definition of "a customer may buy this". A retired plan carries the pricing
+# of deals that are no longer on sale, so archiving one must actually take it off the API.
+- data_type: ModelAccess
+  name: Recurring Plan Portal Access
+  identifier: recurring_plan_portal_access
+  model: RecurringPlan
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: core_portal
+- data_type: RecordRule
+  name: 'Plan: Portal Active Catalog'
+  identifier: recurring_plan_portal_rule
+  model: RecurringPlan
+  groups:
+  - - set
+    - - core_portal
+  rule: Q(active=True)
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+- data_type: ModelAccess
+  name: Plan Line Portal Access
+  identifier: plan_line_portal_access
+  model: PlanLine
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: core_portal
+- data_type: RecordRule
+  name: 'Plan Line: Portal Active Catalog'
+  identifier: plan_line_portal_rule
+  model: PlanLine
+  groups:
+  - - set
+    - - core_portal
+  rule: Q(plan__active=True)
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+
+# === SubscriptionCloseReason ===
+- data_type: ModelAccess
+  name: Close Reason Manager Access
+  identifier: subscription_close_reason_manager_access
+  model: SubscriptionCloseReason
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: subscriptions_manager
+- data_type: ModelAccess
+  name: Close Reason User Access
+  identifier: subscription_close_reason_user_access
+  model: SubscriptionCloseReason
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: subscriptions_user
+
+# === SubscriptionMrrLog ===
+- data_type: ModelAccess
+  name: MRR Log Manager Access
+  identifier: subscription_mrr_log_manager_access
+  model: SubscriptionMrrLog
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: subscriptions_manager
+- data_type: ModelAccess
+  name: MRR Log User Access
+  identifier: subscription_mrr_log_user_access
+  model: SubscriptionMrrLog
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: subscriptions_user
+
+# SubscriptionOverview is a transient dashboard model — no ModelAccess (transient
+# models are never persisted, so an ACL grant would be dead config).
+
+# === Portal read access ===
+# The grant is what the generic data API checks, so the row scoping has to live here
+# too — the portal route's own contact filter never runs for a direct query. The rules
+# below mirror the PortalAction's global_filter so route and data layer agree on which
+# states a customer may see (a Draft or Closed subscription is not the customer's).
+- data_type: ModelAccess
+  name: Subscription Portal Access
+  identifier: subscription_portal_access
+  model: Subscription
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: core_portal
+- data_type: RecordRule
+  name: 'Subscription: Portal Own Subscriptions'
+  identifier: subscription_portal_rule
+  model: Subscription
+  groups:
+  - - set
+    - - core_portal
+  rule: (Q(contact__user__id__eq=uid) | Q(contact__contacts__user__id__eq=uid)) & Q(state__in=['Trial', 'Active', 'Paused', 'Churned'])
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+- data_type: ModelAccess
+  name: Subscription Line Portal Access
+  identifier: subscription_line_portal_access
+  model: SubscriptionLine
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: core_portal
+# The parent rule does NOT cascade to the child — without this a portal user could
+# read every subscription's lines (products, quantities, prices) straight from the API.
+- data_type: RecordRule
+  name: 'Subscription Line: Portal Own Subscriptions'
+  identifier: subscription_line_portal_rule
+  model: SubscriptionLine
+  groups:
+  - - set
+    - - core_portal
+  rule: (Q(subscription__contact__user__id__eq=uid) | Q(subscription__contact__contacts__user__id__eq=uid)) & Q(subscription__state__in=['Trial', 'Active', 'Paused', 'Churned'])
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+- data_type: ModelAccess
+  name: SubscriptionOverview Access (subscriptions_user)
+  identifier: subscription_overview_read_access
+  model: SubscriptionOverview
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: subscriptions_user

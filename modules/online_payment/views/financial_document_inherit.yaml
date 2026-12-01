@@ -9,36 +9,55 @@
   inherited_view: financial_document_form_view
   arch:
     operations:
+    # The per-invoice online-payment opt-out, in the Properties rail directly under the
+    # billing terms — how this bill gets paid belongs with when it is due, and the rail is
+    # where a user sees it before sending rather than behind a tab.
+    - action: add
+      target:
+        field: due_date
+      position: after
+      value:
+        type: field
+        name: allow_online_payment
+        properties:
+          # Only the types that can be paid online at all (see compute_can_pay_online).
+          visible: Q(type='Customer Invoice')
+          # The company switch is a master: with it off, this one cannot turn anything on.
+          # Showing an inert control invites a user to flip it and wonder why no pay button
+          # appeared, so it only exists where it can actually decide something.
+          visible_setting: Q(offer_online_payment_on_invoices=True)
     # Add "Collect Payment" button after "Record Payment"
     - action: add
       target:
-        button: action_record_payment
+        anchor: action_record_payment
       position: after
       value:
         type: actionButton
+        anchor: action_collect_payment
         properties:
           label: Collect Online
           icon: CreditCard
-          variant: secondary
           method: action_collect_payment
-          visible: Q(state='Posted') & Q(payment_status__neq='Paid') & Q(type__in=['Customer Invoice', 'Debit Note'])
+          visible: Q(state='Posted') & Q(payment_status__neq='Paid') & Q(type='Customer Invoice')
+          # Not the hero — Record Payment stays the single primary for an unpaid invoice;
+          # Collect Online / Payment Link are alternative ways to get paid (secondary).
     # Add "Create Payment Link" button
     - action: add
       target:
-        button: action_collect_payment
+        anchor: action_collect_payment
       position: after
       value:
         type: actionButton
+        anchor: action_create_payment_link
         properties:
           label: Payment Link
           icon: Link
-          variant: secondary
           method: action_create_payment_link
-          visible: Q(state='Posted') & Q(payment_status__neq='Paid') & Q(type__in=['Customer Invoice', 'Debit Note'])
+          visible: Q(state='Posted') & Q(payment_status__neq='Paid') & Q(type='Customer Invoice')
     # Add "View Online Transactions" link button
     - action: add
       target:
-        button: action_create_payment_link
+        anchor: action_create_payment_link
       position: after
       value:
         type: linkButton
@@ -47,6 +66,8 @@
           label: Online Payments
           icon: Globe
           method: action_view_online_transactions
+          groups:
+          - online_payment_user
           visible: Q(online_transaction_count__gt=0)
 
 # Portal View Inheritance - Add "Pay Now" button to invoice portal detail
@@ -58,26 +79,28 @@
   inherited_view: invoice_portal_detail
   arch:
     operations:
-    # Add hidden field for can_pay_online (needed for visibility condition)
+    # Add hidden field for can_pay_online (needed for visibility condition).
+    # Targets the first stable field by name (hidden, so position is cosmetic only).
     - action: add
       target:
-        type: field
+        field: total_amount
       position: before
       value:
         type: field
         name: can_pay_online
         properties:
           visible: false
-    # Add "Pay Now" button after the first actionButton (Download PDF)
+    # Add "Pay Now" button after the Download PDF button.
     - action: add
       target:
-        type: actionButton
+        anchor: download_pdf
       position: after
       value:
         type: actionButton
+        anchor: action_pay_online
         properties:
           label: Pay Now
           icon: bi-credit-card
-          variant: primary
           method: action_pay_online
           visible: Q(can_pay_online=True)
+          primary: true

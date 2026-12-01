@@ -1,0 +1,33 @@
+# Surface the rate-service override on the shared Integration form, gated on this module's own
+# identifier (a scalar that serializes to the client — an M2O module__identifier would not).
+#
+# Only the URL is exposed. There is no credential to enter: the instance authenticates with the
+# licence it already holds, which is the whole point of the access design — a free-edition install
+# has nothing to type here because it has no token at all.
+- data_type: UiView
+  name: Exchange Rate Sync Integration Form Extension
+  identifier: currency_sync_form_extension
+  type: Form
+  model: Integration
+  inherited_view: integration_form_view
+  arch:
+    operations:
+    - action: add
+      target: {anchor: integration_description_col, field: sandbox_url}
+      position: after
+      value:
+        type: field
+        name: rate_service_url
+        properties:
+          placeholder: Resolves automatically — Fullfinity's hosted rate service
+          visible: "Q(identifier='currency_sync') & Q(state__neq='Not Installed')"
+    - action: add
+      target: {anchor: integration_description_col, field: rate_service_url}
+      position: after
+      value:
+        type: field
+        name: rate_last_synced
+        properties:
+          widget: Text
+          readonly: true
+          visible: "Q(identifier='currency_sync') & Q(state__neq='Not Installed')"

@@ -1,0 +1,269 @@
+# POS sales (tickets) with lines + tenders, spread across the demo sessions.
+# Mix of Done and Draft, walk-in and named customers, cash / card / QR tenders,
+# so the Sales list and Sales Analysis pivot look populated. All lines carry the
+# 15% sales tax (demo_tax_sale_15); amounts/tax/total are recomputed on load.
+
+# ══════════════════════════════════════════════════════════════════════
+# FRONT COUNTER — closed shift (FC-0001): completed sales
+# ══════════════════════════════════════════════════════════════════════
+
+# ── Sale 1: walk-in, paid cash ──
+- depends:
+  - demo_pos_config
+  - demo_pos_sessions
+  data_type: PosSale
+  identifier: demo_pos_sale_fc1
+  name: FC-00001
+  session: demo_pos_session_fc_closed
+  register: demo_pos_register_front
+  user: core_system_user
+  state: Done
+  apply_once: true
+
+- data_type: PosSaleLine
+  identifier: demo_pos_saleline_fc1_cable
+  sale: demo_pos_sale_fc1
+  product_variant: demo_variant_usbc_cable
+  description: LinkPro USB-C Cable
+  qty: 2
+  unit_price: 15.00
+  uom: uom_unit
+  taxes: [["link", ["demo_tax_sale_15"]]]
+  apply_once: true
+
+- data_type: PosSaleLine
+  identifier: demo_pos_saleline_fc1_mouse
+  sale: demo_pos_sale_fc1
+  product_variant: demo_variant_precision_mouse
+  description: Glide Precision Mouse
+  qty: 1
+  unit_price: 49.00
+  uom: uom_unit
+  taxes: [["link", ["demo_tax_sale_15"]]]
+  apply_once: true
+
+- data_type: PosTender
+  identifier: demo_pos_tender_fc1_cash
+  sale: demo_pos_sale_fc1
+  tender_type: demo_pos_tender_cash
+  amount: 90.85
+  apply_once: true
+
+# ── Sale 2: Clearview Studio, paid card ──
+- data_type: PosSale
+  identifier: demo_pos_sale_fc2
+  name: FC-00002
+  session: demo_pos_session_fc_closed
+  register: demo_pos_register_front
+  user: core_system_user
+  customer: demo_customer_clearview_studio
+  state: Done
+  apply_once: true
+
+- data_type: PosSaleLine
+  identifier: demo_pos_saleline_fc2_keyboard
+  sale: demo_pos_sale_fc2
+  product_variant: demo_variant_mech_keyboard
+  description: Tactix Wireless Keyboard
+  qty: 1
+  unit_price: 89.00
+  uom: uom_unit
+  taxes: [["link", ["demo_tax_sale_15"]]]
+  apply_once: true
+
+- data_type: PosSaleLine
+  identifier: demo_pos_saleline_fc2_mouse
+  sale: demo_pos_sale_fc2
+  product_variant: demo_variant_precision_mouse
+  description: Glide Precision Mouse
+  qty: 1
+  unit_price: 49.00
+  uom: uom_unit
+  taxes: [["link", ["demo_tax_sale_15"]]]
+  apply_once: true
+
+- data_type: PosTender
+  identifier: demo_pos_tender_fc2_card
+  sale: demo_pos_sale_fc2
+  tender_type: demo_pos_tender_card
+  amount: 158.70
+  tip: 5.00
+  apply_once: true
+
+# ── Sale 3: walk-in, stationery, paid cash ──
+- data_type: PosSale
+  identifier: demo_pos_sale_fc3
+  name: FC-00003
+  session: demo_pos_session_fc_closed
+  register: demo_pos_register_front
+  user: core_system_user
+  state: Done
+  apply_once: true
+
+- data_type: PosSaleLine
+  identifier: demo_pos_saleline_fc3_paper
+  sale: demo_pos_sale_fc3
+  product_variant: demo_variant_copy_paper
+  description: EcoBright A4 Paper
+  qty: 1
+  unit_price: 32.00
+  uom: uom_unit
+  taxes: [["link", ["demo_tax_sale_15"]]]
+  apply_once: true
+
+- data_type: PosSaleLine
+  identifier: demo_pos_saleline_fc3_pen
+  sale: demo_pos_sale_fc3
+  product_variant: demo_variant_fineline_pen
+  description: FineLine Pro Pen Pack
+  qty: 1
+  unit_price: 8.50
+  uom: uom_unit
+  taxes: [["link", ["demo_tax_sale_15"]]]
+  apply_once: true
+
+- data_type: PosTender
+  identifier: demo_pos_tender_fc3_cash
+  sale: demo_pos_sale_fc3
+  tender_type: demo_pos_tender_cash
+  amount: 46.60
+  apply_once: true
+
+# ══════════════════════════════════════════════════════════════════════
+# EXPRESS KIOSK — closed shift (EK-0001): completed sales
+# ══════════════════════════════════════════════════════════════════════
+
+# ── Sale 4: walk-in, paid QR ──
+- data_type: PosSale
+  identifier: demo_pos_sale_ek1
+  name: EK-00001
+  session: demo_pos_session_ek_closed
+  register: demo_pos_register_kiosk
+  user: core_system_user
+  state: Done
+  apply_once: true
+
+- data_type: PosSaleLine
+  identifier: demo_pos_saleline_ek1_glasses
+  sale: demo_pos_sale_ek1
+  product_variant: demo_variant_safety_glasses
+  description: ClearVision Safety Glasses
+  qty: 2
+  unit_price: 12.00
+  uom: uom_unit
+  taxes: [["link", ["demo_tax_sale_15"]]]
+  apply_once: true
+
+- data_type: PosSaleLine
+  identifier: demo_pos_saleline_ek1_kit
+  sale: demo_pos_sale_ek1
+  product_variant: demo_variant_first_aid_kit
+  description: Workplace First Aid Kit
+  qty: 1
+  unit_price: 42.00
+  uom: uom_unit
+  taxes: [["link", ["demo_tax_sale_15"]]]
+  apply_once: true
+
+- data_type: PosTender
+  identifier: demo_pos_tender_ek1_qr
+  sale: demo_pos_sale_ek1
+  tender_type: demo_pos_tender_qr
+  amount: 75.90
+  apply_once: true
+
+# ── Sale 5: Northwind Traders, paid card (kiosk, offline-captured) ──
+- data_type: PosSale
+  identifier: demo_pos_sale_ek2
+  name: EK-00002
+  session: demo_pos_session_ek_closed
+  register: demo_pos_register_kiosk
+  user: core_system_user
+  customer: demo_customer_northwind_traders
+  state: Done
+  apply_once: true
+
+- data_type: PosSaleLine
+  identifier: demo_pos_saleline_ek2_cable
+  sale: demo_pos_sale_ek2
+  product_variant: demo_variant_usbc_cable
+  description: LinkPro USB-C Cable
+  qty: 4
+  unit_price: 15.00
+  uom: uom_unit
+  taxes: [["link", ["demo_tax_sale_15"]]]
+  apply_once: true
+
+- data_type: PosTender
+  identifier: demo_pos_tender_ek2_card
+  sale: demo_pos_sale_ek2
+  tender_type: demo_pos_tender_card
+  amount: 69.00
+  offline_captured: true
+  offline_reconciled: false
+  apply_once: true
+
+# ══════════════════════════════════════════════════════════════════════
+# FRONT COUNTER — open shift (FC-0002): one Done + one in-progress Draft
+# ══════════════════════════════════════════════════════════════════════
+
+# ── Sale 6: Summit Works, on customer account ──
+- data_type: PosSale
+  identifier: demo_pos_sale_fc4
+  name: FC-00004
+  session: demo_pos_session_fc_open
+  register: demo_pos_register_front
+  user: core_system_user
+  customer: demo_customer_summit_works
+  state: Done
+  apply_once: true
+
+- data_type: PosSaleLine
+  identifier: demo_pos_saleline_fc4_dock
+  sale: demo_pos_sale_fc4
+  product_variant: demo_variant_docking_station
+  description: Nexus USB-C Dock Pro
+  qty: 1
+  unit_price: 189.00
+  uom: uom_unit
+  taxes: [["link", ["demo_tax_sale_15"]]]
+  apply_once: true
+
+- data_type: PosTender
+  identifier: demo_pos_tender_fc4_cash
+  sale: demo_pos_sale_fc4
+  tender_type: demo_pos_tender_cash
+  amount: 217.35
+  apply_once: true
+
+# ── Sale 7: in-progress draft ticket (not yet tendered) ──
+- data_type: PosSale
+  identifier: demo_pos_sale_fc5_draft
+  name: FC-00005
+  session: demo_pos_session_fc_open
+  register: demo_pos_register_front
+  user: core_system_user
+  state: Draft
+  apply_once: true
+
+- data_type: PosSaleLine
+  identifier: demo_pos_saleline_fc5_display
+  sale: demo_pos_sale_fc5_draft
+  product_variant: demo_variant_widescreen
+  description: Horizon 27 4K Display
+  qty: 1
+  unit_price: 549.00
+  uom: uom_unit
+  taxes: [["link", ["demo_tax_sale_15"]]]
+  apply_once: true
+
+- data_type: PosSaleLine
+  identifier: demo_pos_saleline_fc5_cable
+  sale: demo_pos_sale_fc5_draft
+  product_variant: demo_variant_usbc_cable
+  description: LinkPro USB-C Cable
+  qty: 1
+  unit_price: 15.00
+  uom: uom_unit
+  taxes: [["link", ["demo_tax_sale_15"]]]
+  apply_once: true

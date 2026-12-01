@@ -1,0 +1,66 @@
+# Requests — Pivot
+- data_type: UiView
+  name: maintenance_request_pivot_view
+  identifier: maintenance_request_pivot_view
+  type: Pivot
+  model: MaintenanceRequest
+  arch:
+  - row_fields:
+    - field: equipment
+    column_fields:
+    - field: maintenance_type
+    measures:
+    - Count
+    heatmap: true
+
+# Requests — Chart
+- data_type: UiView
+  name: maintenance_request_chart_view
+  identifier: maintenance_request_chart_view
+  type: Chart
+  model: MaintenanceRequest
+  arch: []
+
+# Requests — Reports Search
+- data_type: UiView
+  name: maintenance_reports_search_view
+  identifier: maintenance_reports_search_view
+  type: Search
+  model: MaintenanceRequest
+  arch:
+  - type: filter
+    identifier: reports_open
+    description: Open
+    filter: (Q(stage__is_done=False))
+  - type: filter
+    identifier: reports_closed
+    description: Closed
+    filter: (Q(stage__is_done=True))
+  - type: filter
+    identifier: reports_corrective
+    description: Corrective
+    filter: (Q(maintenance_type='Corrective'))
+  - type: filter
+    identifier: reports_preventive
+    description: Preventive
+    filter: (Q(maintenance_type='Preventive'))
+  - type: filter
+    identifier: reports_this_month
+    description: This Month
+    filter: (Q(created_date__gte=D('start_of_month', 0)) & Q(created_date__lt=D('start_of_month', 1)))
+  - type: filter
+    identifier: reports_this_year
+    description: This Year
+    filter: (Q(created_date__gte=D('start_of_year', 0)) & Q(created_date__lt=D('start_of_year', 1)))
+  - type: browsepanel
+    name: team
+    description: Team
+  - type: browsepanel
+    name: maintenance_type
+    description: Type
+  - type: browsepanel
+    name: stage
+    description: Stage
+  - type: browsepanel
+    name: technician
+    description: Technician

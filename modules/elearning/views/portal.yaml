@@ -1,0 +1,155 @@
+# eLearning portal — "My Learning": a learner sees their own enrollments,
+# progress and certificates. Contact-scoped on `student` (the learner's Contact).
+- data_type: UiView
+  name: enrollment_portal_list
+  identifier: enrollment_portal_list
+  type: PortalList
+  model: Enrollment
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties: {widget: Text, label: Course, fw: 600}
+    - type: field
+      name: progress_pct
+      properties: {widget: Text, label: Progress, suffix: '%', precision: 0}
+    - type: field
+      name: certificate_expires_on
+      properties: {widget: Date, label: Certificate Expires}
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        label: Status
+        colors: {Enrolled: gray, In Progress: blue, Completed: teal, Certified: green, Expired: red}
+
+# Per-lesson progress rows shown as the learner's curriculum on the detail page.
+- data_type: UiView
+  name: enrollment_lesson_portal_list
+  identifier: enrollment_lesson_portal_list
+  type: PortalList
+  model: LessonProgress
+  arch:
+  - content:
+    - type: field
+      name: lesson__title
+      properties: {widget: Text, label: Lesson}
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        label: Status
+        colors: {Not Started: gray, In Progress: blue, Completed: green}
+    - type: field
+      name: completed_on
+      properties: {widget: Date, label: Completed}
+
+- data_type: UiView
+  name: enrollment_portal_detail
+  identifier: enrollment_portal_detail
+  type: PortalDetail
+  model: Enrollment
+  arch:
+  # ----- Sidebar: quick actions + status at a glance -----
+  - type: actionButton
+    anchor: continue
+    properties:
+      label: Continue Learning
+      icon: bi-play-circle-fill
+      primary: true
+      url: "/courses/{course__slug}"
+  - type: actionButton
+    anchor: certificate
+    properties:
+      label: Download Certificate
+      icon: bi-award
+      report: course_certificate_report
+      visible: Q(state='Certified')
+  - type: field
+    name: course
+    properties: {display_mode: info_panel, label: Course}
+  - type: field
+    name: progress_pct
+    properties: {display_mode: info_panel, label: Progress, suffix: '%', precision: 0}
+  - type: field
+    name: state
+    properties:
+      display_mode: info_panel
+      label: Status
+      widget: Badge
+      colors: {Enrolled: gray, In Progress: blue, Completed: teal, Certified: green, Expired: red}
+  - type: field
+    name: certified_on
+    properties: {display_mode: info_panel, label: Certified On, widget: Date}
+  - type: field
+    name: certificate_expires_on
+    properties: {display_mode: info_panel, label: Certificate Expires, widget: Date}
+
+  # ----- Main body -----
+  # Header: enrollment title + workflow state
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: name
+        properties: {widget: Text, size: xl, fw: 700, nolabel: true}
+    - type: column
+      span: 4
+      properties: {style: "text-align: right;"}
+      content:
+      - type: field
+        name: state
+        properties:
+          widget: Badge
+          nolabel: true
+          colors: {Enrolled: gray, In Progress: blue, Completed: teal, Certified: green, Expired: red}
+
+  # About the course + overall progress
+  - type: card
+    title: About This Course
+    icon: bi-mortarboard
+    content:
+    - type: field
+      name: course__subtitle
+      properties: {widget: Text, fw: 600, nolabel: true}
+    - type: field
+      name: course__description
+      properties: {widget: Text, nolabel: true}
+    - type: row
+      content:
+      - type: column
+        span: 12
+        title: Your Progress
+        anchor: your_progress
+        content:
+        - type: field
+          name: progress_pct
+          properties: {widget: ProgressBar, nolabel: true, suffix: '%', precision: 0}
+
+  # Curriculum — the learner's per-lesson completion
+  - type: field
+    name: lesson_progress
+    properties:
+      widget: List
+      view: enrollment_lesson_portal_list
+      title: Curriculum
+      icon: bi-list-check
+
+  # Conversation with the instructor / support
+  - type: messages
+
+- data_type: PortalAction
+  identifier: portal_my_learning
+  name: My Learning
+  model: Enrollment
+  module: elearning
+  icon: bi-mortarboard
+  sequence: 30
+  contact_field: student
+  # A learner's own training, not their colleagues' (the portal default is the whole company).
+  audience: Person
+  list_view: enrollment_portal_list
+  detail_view: enrollment_portal_detail
+  active: true

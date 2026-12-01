@@ -4,61 +4,55 @@
   identifier: blog_category_action
   name: Blog Categories
   model: BlogCategory
-  default_view: blog_category_list_view
   modes: List, Form
   views:
-  - - L
-    - blog_category_list_view
-  - - L
-    - blog_category_form_view
-  action_ctx:
-    form_identifier: blog_category_form_view
+  - - set
+    - - blog_category_list_view
+      - blog_category_form_view
 - data_type: WindowAction
   depends:
   - blog_category_views
   identifier: blog_tag_action
   name: Blog Tags
   model: BlogTag
-  default_view: blog_tag_list_view
   modes: List, Form
   views:
-  - - L
-    - blog_tag_list_view
-  - - L
-    - blog_tag_form_view
-  action_ctx:
-    form_identifier: blog_tag_form_view
+  - - set
+    - - blog_tag_list_view
+      - blog_tag_form_view
 - data_type: WindowAction
   depends:
   - blog_post_views
   identifier: blog_post_action
   name: Blog Posts
   model: BlogPost
-  default_view: blog_post_list_view
+  help_icon: Newspaper
+  help_message: >-
+    Write and publish articles for your website. Create a post, add your content
+    and images, then publish it to make it live for readers.
   modes: List, Form, Kanban
   views:
-  - - L
-    - blog_post_list_view
-  - - L
-    - blog_post_form_view
-  - - L
-    - blog_post_kanban_view
+  - - set
+    - - blog_post_list_view
+      - blog_post_form_view
+      - blog_post_kanban_view
   search_view: blog_post_search_view
-  action_ctx:
-    form_identifier: blog_post_form_view
 - depends: blog_comment_views
   data_type: WindowAction
   name: Blog Comments
   identifier: blog_comment_action
   model: BlogComment
-  default_view: blog_comment_list_view
+  help_icon: MessageSquare
+  help_message: >-
+    Review the comments readers leave on your posts. Approve the ones you want
+    shown publicly, or mark unwanted ones as spam.
   modes: List, Form
   action_ctx:
-    form_identifier: blog_comment_form_view
-    default_filters:
-    - blog_comment_pending
+    view:
+      filters:
+      - blog_comment_pending
   search_view: blog_comment_search_view
   views:
-  - - R
+  - - set
     - - blog_comment_list_view
       - blog_comment_form_view

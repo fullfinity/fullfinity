@@ -1,8 +1,10 @@
 name: Mollie Payments
 identifier: payment_mollie
 version: '1.0'
+requires_engine: 1
 category: module_category_integrations
 integration_category: Online Payment
+provides: [payments]
 description: Accept payments via Mollie (iDEAL, Bancontact, SEPA, cards, and more)
 dependencies:
 - online_payment
@@ -10,3 +12,20 @@ icon: CreditCard
 image: /static/img/mollie_logo.png
 static_paths:
 - img
+publisher: 'Fullfinity, Inc.'
+integration_release:
+  status: Ready
+  verified_on: '2026-11-23'
+  api: Mollie Payments API v2 (api.mollie.com/v2) with classic payment webhooks
+  docs: https://docs.mollie.com/reference/webhooks
+  inbound: [Polled]
+  tests:
+    happy_path: tests/test_mollie_against_mock.py::MollieAgainstMockTest::test_a_webhook_is_confirmed_by_reading_the_payment_back
+    inbound_verification:
+    - tests/test_mollie_provider.py::TestMollieWebhook::test_a_forged_id_mollie_does_not_know_is_rejected
+    - tests/test_mollie_provider.py::TestMollieWebhook::test_what_the_body_claims_is_ignored
+    - tests/test_mollie_provider.py::TestMollieWebhook::test_a_malformed_id_is_never_sent_to_mollie
+    failure_modes:
+    - tests/test_mollie_against_mock.py::MollieAgainstMockTest::test_a_failed_payment_reports_mollies_reason
+    - tests/test_mollie_against_mock.py::MollieAgainstMockTest::test_an_unreachable_gateway_is_a_message_not_a_crash
+    - tests/test_mollie_provider.py::TestMollieWebhook::test_a_mollie_outage_is_retried_not_acknowledged

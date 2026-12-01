@@ -1,0 +1,32 @@
+name: UPS
+identifier: shipping_ups
+version: '1.0'
+requires_engine: 1
+category: module_category_integrations
+integration_category: Shipping
+provides: [shipping]
+description: Ship with UPS — live rates, labels, tracking, and address validation via the UPS REST API.
+dependencies:
+- shipping_carrier
+icon: Truck
+image: /static/img/ups_logo.png
+static_paths:
+- img
+publisher: 'Fullfinity, Inc.'
+integration_release:
+  status: Ready
+  verified_on: '2026-11-23'
+  api: UPS REST APIs — OAuth client-credentials, Rating v2409, Shipping/Void v2409, Tracking v1, Address Validation v2
+  docs: https://github.com/UPS-API/api-documentation
+  inbound: [Polled]
+  tests:
+    happy_path:
+    - tests/test_ups_against_mock.py::UpsAgainstMockTest::test_a_label_round_trip
+    - tests/test_ups_against_mock.py::UpsAgainstMockTest::test_a_us_shipper_rates_in_pounds
+    - tests/test_ups_against_mock.py::UpsAgainstMockTest::test_a_multi_box_shipment_gets_every_label
+    - tests/test_ups_against_mock.py::UpsAgainstMockTest::test_tracking_round_trip
+    - tests/test_ups_against_mock.py::UpsAgainstMockTest::test_an_international_label_carries_its_declaration
+    failure_modes:
+    - tests/test_ups_against_mock.py::UpsAgainstMockTest::test_a_refused_void_reads_as_a_message
+    - tests/test_ups_against_mock.py::UpsAgainstMockTest::test_a_line_without_hs_code_is_refused_by_name
+    - tests/test_ups_against_mock.py::UpsAgainstMockTest::test_address_validation_outside_its_coverage_says_so

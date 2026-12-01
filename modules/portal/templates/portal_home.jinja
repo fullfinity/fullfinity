@@ -1,19 +1,19 @@
-<div class="portal-welcome">
-  <h1 class="portal-title">Welcome{% if contact %}, {{ contact.name }}{% endif %}</h1>
-  <p class="portal-subtitle">Access your documents and account information</p>
+<div data-anchor="portal_welcome" class="portal-welcome">
+  <h1 class="portal-title">{% if user_display_name %}{{ t('Welcome, {name}', name=user_display_name) }}{% else %}{{ t('Welcome') }}{% endif %}</h1>
+  <p class="portal-subtitle">{{ t('Access your documents and account information') }}</p>
 </div>
 
 {% if documents %}
-<div class="row g-2">
+<div data-anchor="portal_div" class="row g-2">
   {% for doc in documents %}
-  <div class="col-md-6 col-lg-4">
-    <a href="{{ doc.url }}" class="portal-home-card">
-      <div class="portal-home-card-icon">
+  <div data-anchor="portal_div_2" class="col-md-6 col-lg-4">
+    <a data-anchor="portal_home_card" href="{{ doc.url }}" class="portal-home-card">
+      <div data-anchor="portal_home_card_icon" class="portal-home-card-icon">
         <i class="bi {{ doc.icon }}"></i>
       </div>
-      <div class="portal-home-card-content">
+      <div data-anchor="portal_home_card_content" class="portal-home-card-content">
         <h5 class="portal-home-card-title">{{ doc.name }}</h5>
-        <p class="portal-home-card-count">{{ doc.count }} document{{ 's' if doc.count != 1 else '' }}</p>
+        <p class="portal-home-card-count">{% if doc.count == 1 %}{{ t('{count} document', count=doc.count) }}{% else %}{{ t('{count} documents', count=doc.count) }}{% endif %}</p>
       </div>
       <i class="bi bi-chevron-right portal-home-card-arrow"></i>
     </a>
@@ -21,11 +21,11 @@
   {% endfor %}
 </div>
 {% else %}
-<div class="portal-card">
-  <div class="portal-empty">
+<div data-anchor="portal_card" class="portal-card portal-card-flush">
+  <div data-anchor="portal_empty" class="portal-empty">
     <i class="bi bi-inbox portal-empty-icon"></i>
-    <h3 class="portal-empty-title">No documents available</h3>
-    <p class="portal-empty-text">There are no documents to display in your portal.</p>
+    <h3 class="portal-empty-title">{{ t('No documents available') }}</h3>
+    <p class="portal-empty-text">{{ t('There are no documents to display in your portal.') }}</p>
   </div>
 </div>
 {% endif %}

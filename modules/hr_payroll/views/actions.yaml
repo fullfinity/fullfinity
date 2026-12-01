@@ -1,52 +1,84 @@
+- depends: payroll_overview_views
+  data_type: WindowAction
+  name: Overview
+  identifier: hr_payroll_overview_action
+  model: PayrollOverview
+  help_icon: LayoutDashboard
+  help_message: >-
+    Payroll at a glance. Track the latest run's gross, net and employer contributions,
+    see what's still waiting to be processed, and jump straight into a new pay run.
+  modes: Form
+  action_ctx:
+    editable: false
+    pagination: false
+  views:
+  - - set
+    - - payroll_overview_form_view
+
 - data_type: WindowAction
   name: Payroll Setup
   identifier: configuration_hr_payroll_setup_action
   model: Configuration
-  default_view: configuration_form_view
   modes: Form
   action_ctx:
     default_tab: hr_payroll
   views:
-  - - R
+  - - set
     - - configuration_form_view
-- depends: payslip_views
+- depends: [payslip_views, search_views]
   data_type: WindowAction
   name: Payslips
   identifier: hr_payslip_action
+  search_view: payslip_search_view
   model: Payslip
-  default_view: payslip_list_view
+  help_icon: ReceiptText
+  help_message: >-
+    See each employee's pay for a period. Open a payslip and compute it to break
+    down gross, deductions and net pay, then lock it once the figures are final.
   modes: List, Form
-  action_ctx:
-    form_identifier: payslip_form_view
   views:
-  - - R
+  - - set
     - - payslip_list_view
       - payslip_form_view
 
-- depends: payslip_views
+- depends: [payslip_views, search_views]
   data_type: WindowAction
   name: Pay Runs
   identifier: hr_payslip_run_action
+  search_view: payslip_run_search_view
   model: PayslipRun
-  default_view: payslip_run_list_view
+  help_icon: CalendarClock
+  help_message: >-
+    Run payroll for a whole period in one batch. Set the dates, generate a payslip
+    for every employee on a running contract, compute them together, then lock the run.
   modes: List, Form
-  action_ctx:
-    form_identifier: payslip_run_form_view
   views:
-  - - R
+  - - set
     - - payslip_run_list_view
       - payslip_run_form_view
 
-- depends: tax_bracket_views
+- depends: [tax_bracket_views, search_views]
   data_type: WindowAction
   name: Tax Bracket Tables
   identifier: hr_tax_bracket_table_action
+  search_view: tax_bracket_table_search_view
   model: TaxBracketTable
-  default_view: tax_bracket_table_list_view
   modes: List, Form
-  action_ctx:
-    form_identifier: tax_bracket_table_form_view
   views:
-  - - R
+  - - set
     - - tax_bracket_table_list_view
       - tax_bracket_table_form_view
+
+- depends: payslip_input_type_views
+  data_type: WindowAction
+  name: Payslip Input Types
+  identifier: hr_payslip_input_type_action
+  model: PayslipInputType
+  help_icon: CirclePlus
+  help_message: >-
+    The one-off amounts a payslip can carry — a bonus, a commission, a correction. A
+    salary component's formula reads one by its code; a payslip without it reads 0.
+  modes: List
+  views:
+  - - set
+    - - payslip_input_type_list_view

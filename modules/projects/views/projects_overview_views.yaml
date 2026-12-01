@@ -1,0 +1,146 @@
+- data_type: UiView
+  name: projects_overview_form_view
+  identifier: projects_overview_form_view
+  type: Form
+  model: ProjectsOverview
+  arch:
+  - type: actionButton
+    anchor: action_new_project
+    properties:
+      icon: Plus
+      hint: Click on New Project to start a new project.
+      method: action_new_project
+      primary: true
+  # --- Delivery KPI row ---
+  - type: row
+    content:
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: active_projects
+        properties:
+          widget: Card
+          icon: FolderKanban
+          color: blue
+          format: integer
+          method: action_view_projects
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: open_tasks
+        properties:
+          widget: Card
+          icon: ListTodo
+          color: violet
+          format: integer
+          method: action_view_open_tasks
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: overdue_tasks
+        properties:
+          widget: Card
+          icon: CalendarClock
+          color: red
+          format: integer
+          method: action_view_overdue
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: upcoming_milestones
+        properties:
+          widget: Card
+          icon: Flag
+          color: teal
+          format: integer
+          method: action_view_milestones
+  # --- Charts ---
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: paper
+        title: Tasks Created (30 Days)
+        anchor: tasks_created_30_days
+        content:
+        - type: field
+          name: tasks_trend
+          properties:
+            widget: AreaChart
+            dataKey: day
+            h: 250
+            nolabel: true
+    - type: column
+      span: 4
+      content:
+      - type: paper
+        title: Open Tasks by Stage
+        anchor: open_tasks_by_stage
+        content:
+        - type: field
+          name: tasks_by_stage
+          properties:
+            widget: BarChart
+            dataKey: stage
+            h: 250
+            nolabel: true
+  # --- Lists ---
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: paper
+        title: Overdue Tasks
+        anchor: overdue_tasks
+        content:
+        - type: field
+          name: overdue_list
+          properties:
+            widget: CompactList
+            method: action_open_task
+            nolabel: true
+            columns:
+            - field: name
+              label: Task
+              flex: 2
+              bold: true
+            - field: project
+              label: Project
+              flex: 2
+            - field: deadline
+              label: Due
+              align: right
+              color: red
+              bold: true
+    - type: column
+      span: 6
+      content:
+      - type: paper
+        title: Upcoming Milestones
+        anchor: upcoming_milestones
+        content:
+        - type: field
+          name: milestones_list
+          properties:
+            widget: CompactList
+            method: action_open_milestone
+            nolabel: true
+            columns:
+            - field: name
+              label: Milestone
+              flex: 2
+              bold: true
+            - field: project
+              label: Project
+              flex: 2
+            - field: deadline
+              label: Target
+              align: right
+              color: blue
+              bold: true

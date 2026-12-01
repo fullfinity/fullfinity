@@ -1,0 +1,347 @@
+# Maintenance demo data — a small, interconnected fleet so the app looks alive on
+# first run: equipment with running meters, calendar and meter preventive plans (one
+# routine covering several units, each on its own staggered schedule), and
+# corrective/preventive requests spread across the pipeline.
+
+# ── Equipment ──
+- data_type: Equipment
+  identifier: demo_equipment_cnc
+  name: CNC Milling Machine #1
+  category: equipment_category_machines
+  image: images/equipment_cnc.png
+  state: Operational
+  serial_number: CNC-4471-A
+  model_number: HAAS VF-2
+  vendor: demo_vendor_titan_steel
+  location: Plant A — Bay 3
+  team: maintenance_team_default
+  meter_unit: Hours
+  purchase_date: '@today-900d'
+  commission_date: '@today-880d'
+  warranty_expiration: '@today+90d'
+  cost: 68000.0
+  apply_once: true
+
+- data_type: Equipment
+  identifier: demo_equipment_ahu
+  name: Air Handling Unit — Roof
+  category: equipment_category_facilities
+  image: images/equipment_ahu.png
+  state: Operational
+  serial_number: AHU-2209
+  model_number: Carrier 39M
+  vendor: demo_vendor_ironbark_supply
+  location: Building 1 — Rooftop
+  team: maintenance_team_default
+  meter_unit: Hours
+  purchase_date: '@today-1500d'
+  commission_date: '@today-1470d'
+  cost: 24500.0
+  apply_once: true
+
+- data_type: Equipment
+  identifier: demo_equipment_van
+  name: Delivery Van — Fleet 07
+  category: equipment_category_vehicles
+  image: images/equipment_van.png
+  state: Operational
+  serial_number: VIN-8830-KX
+  model_number: Ford Transit 350
+  vendor: demo_vendor_alpine_logistics
+  location: Depot — Yard
+  team: maintenance_team_default
+  meter_unit: km
+  purchase_date: '@today-1100d'
+  commission_date: '@today-1090d'
+  cost: 41000.0
+  apply_once: true
+
+- data_type: Equipment
+  identifier: demo_equipment_forklift
+  name: Warehouse Forklift #2
+  category: equipment_category_machines
+  image: images/equipment_forklift.png
+  state: Operational
+  serial_number: FLT-1177
+  model_number: Toyota 8FGU25
+  vendor: demo_vendor_southland_freight
+  location: Warehouse — Aisle 1
+  team: maintenance_team_default
+  meter_unit: Hours
+  purchase_date: '@today-620d'
+  commission_date: '@today-610d'
+  cost: 32000.0
+  apply_once: true
+
+- data_type: Equipment
+  identifier: demo_equipment_forklift_3
+  name: Warehouse Forklift #3
+  category: equipment_category_machines
+  image: images/equipment_forklift.png
+  state: Operational
+  serial_number: FLT-1342
+  model_number: Toyota 8FGU25
+  vendor: demo_vendor_southland_freight
+  location: Warehouse — Dock 2
+  team: maintenance_team_default
+  meter_unit: Hours
+  purchase_date: '@today-300d'
+  commission_date: '@today-290d'
+  warranty_expiration: '@today+430d'
+  cost: 34500.0
+  apply_once: true
+
+# An old compressor beyond economic repair. Its closing request is scrapped by
+# post_install (maintenance/__init__.py) through the request's Scrap action, which is what
+# retires the asset — so it is Operational here and Scrapped once the demo has loaded.
+- data_type: Equipment
+  identifier: demo_equipment_compressor_old
+  name: Air Compressor (1998)
+  category: equipment_category_machines
+  state: Operational
+  serial_number: CMP-98-0412
+  model_number: Atlas GA11
+  vendor: demo_vendor_titan_steel
+  location: Plant A — Compressor Room
+  team: maintenance_team_default
+  purchase_date: '@today-9800d'
+  commission_date: '@today-9790d'
+  cost: 6200.0
+  apply_once: true
+
+# ── Meter readings (latest one denormalises onto Equipment.meter_reading) ──
+- data_type: EquipmentMeterReading
+  identifier: demo_meter_cnc_1
+  equipment: demo_equipment_cnc
+  date: '@today-60d'
+  value: 3820.0
+  apply_once: true
+- data_type: EquipmentMeterReading
+  identifier: demo_meter_cnc_2
+  equipment: demo_equipment_cnc
+  date: '@today-5d'
+  value: 4110.0
+  apply_once: true
+- data_type: EquipmentMeterReading
+  identifier: demo_meter_van_1
+  equipment: demo_equipment_van
+  date: '@today-40d'
+  value: 61250.0
+  apply_once: true
+- data_type: EquipmentMeterReading
+  identifier: demo_meter_van_2
+  equipment: demo_equipment_van
+  date: '@today-3d'
+  value: 64980.0
+  apply_once: true
+- data_type: EquipmentMeterReading
+  identifier: demo_meter_forklift_1
+  equipment: demo_equipment_forklift
+  date: '@today-7d'
+  value: 1980.0
+  apply_once: true
+
+- data_type: EquipmentMeterReading
+  identifier: demo_meter_forklift_3_1
+  equipment: demo_equipment_forklift_3
+  date: '@today-2d'
+  value: 870.0
+  apply_once: true
+
+# ── Preventive plans (calendar + meter) — the routine; each covered unit is a line ──
+- data_type: MaintenancePlan
+  identifier: demo_plan_cnc_lubrication
+  name: Quarterly Lubrication — CNC
+  team: maintenance_team_default
+  trigger: Calendar
+  interval_count: 3
+  interval_unit: Month
+  repeat_from: Scheduled Date
+  lead_time_days: 7
+  priority: Medium
+  duration: 2.0
+  instructions: "Grease all axis ways, check coolant level, inspect spindle belt tension."
+  apply_once: true
+
+- data_type: MaintenancePlan
+  identifier: demo_plan_van_oil
+  name: Oil Change — Delivery Van
+  team: maintenance_team_default
+  trigger: Meter
+  meter_interval: 10000.0
+  priority: Medium
+  duration: 1.0
+  instructions: "Drain and replace engine oil, swap oil filter, reset service light."
+  apply_once: true
+
+- data_type: MaintenancePlan
+  identifier: demo_plan_ahu_filter
+  name: Filter Replacement — AHU
+  team: maintenance_team_default
+  trigger: Calendar
+  interval_count: 1
+  interval_unit: Month
+  repeat_from: Completion Date
+  lead_time_days: 5
+  priority: Low
+  duration: 0.5
+  instructions: "Replace intake filters, check belt wear, log differential pressure."
+  apply_once: true
+
+# One routine across the whole lift fleet — and the CNC, whose guarding is inspected on the
+# same checklist. Each unit's month is staggered so inspections don't all land on one day.
+- data_type: MaintenancePlan
+  identifier: demo_plan_safety_inspection
+  name: Monthly Safety Inspection
+  team: maintenance_team_default
+  trigger: Calendar
+  interval_count: 1
+  interval_unit: Month
+  repeat_from: Completion Date
+  lead_time_days: 7
+  priority: High
+  duration: 1.0
+  instructions: "Check guards, emergency stops, horn and lights, fluid leaks and warning labels. Tag out anything unsafe."
+  apply_once: true
+
+# Engine service every 250 running hours, each lift measured from its own last service.
+- data_type: MaintenancePlan
+  identifier: demo_plan_forklift_engine_service
+  name: Engine Service — 250 Hours
+  team: maintenance_team_default
+  trigger: Meter
+  meter_interval: 250.0
+  priority: Medium
+  duration: 1.5
+  instructions: "Change engine oil and filter, check air filter, inspect drive belts and hydraulic hoses."
+  apply_once: true
+
+# ── Plan units: each equipment's own schedule on a plan ──
+# (A line migrated from a pre-multi-unit plan carries the plan's identifier + `_line`, so the
+# three below line up with that on an upgraded database instead of duplicating it.)
+- data_type: MaintenancePlanLine
+  identifier: demo_plan_cnc_lubrication_line
+  plan: demo_plan_cnc_lubrication
+  equipment: demo_equipment_cnc
+  next_due_date: '@today+20d'
+  apply_once: true
+
+- data_type: MaintenancePlanLine
+  identifier: demo_plan_van_oil_line
+  plan: demo_plan_van_oil
+  equipment: demo_equipment_van
+  last_meter_service: 54000.0
+  apply_once: true
+
+- data_type: MaintenancePlanLine
+  identifier: demo_plan_ahu_filter_line
+  plan: demo_plan_ahu_filter
+  equipment: demo_equipment_ahu
+  next_due_date: '@today+3d'
+  apply_once: true
+
+- data_type: MaintenancePlanLine
+  identifier: demo_plan_safety_inspection_forklift
+  plan: demo_plan_safety_inspection
+  equipment: demo_equipment_forklift
+  next_due_date: '@today+15d'
+  apply_once: true
+
+- data_type: MaintenancePlanLine
+  identifier: demo_plan_safety_inspection_forklift_3
+  plan: demo_plan_safety_inspection
+  equipment: demo_equipment_forklift_3
+  next_due_date: '@today+25d'
+  apply_once: true
+
+- data_type: MaintenancePlanLine
+  identifier: demo_plan_safety_inspection_cnc
+  plan: demo_plan_safety_inspection
+  equipment: demo_equipment_cnc
+  next_due_date: '@today-2d'
+  apply_once: true
+
+- data_type: MaintenancePlanLine
+  identifier: demo_plan_forklift_engine_service_forklift
+  plan: demo_plan_forklift_engine_service
+  equipment: demo_equipment_forklift
+  last_meter_service: 1800.0
+  apply_once: true
+
+- data_type: MaintenancePlanLine
+  identifier: demo_plan_forklift_engine_service_forklift_3
+  plan: demo_plan_forklift_engine_service
+  equipment: demo_equipment_forklift_3
+  last_meter_service: 750.0
+  apply_once: true
+
+# ── Requests across the pipeline ──
+- data_type: MaintenanceRequest
+  identifier: demo_request_cnc_spindle
+  name: CNC spindle overheating under load
+  equipment: demo_equipment_cnc
+  maintenance_type: Corrective
+  stage: maintenance_stage_in_progress
+  team: maintenance_team_default
+  priority: High
+  scheduled_date: '@now+1d'
+  duration: 4.0
+  description: "Spindle temperature alarm trips after ~30 min at 8000 rpm. Suspect coolant flow or bearing wear."
+  apply_once: true
+
+- data_type: MaintenanceRequest
+  identifier: demo_request_van_brakes
+  name: Delivery van — grinding noise on braking
+  equipment: demo_equipment_van
+  maintenance_type: Corrective
+  stage: maintenance_stage_repaired
+  team: maintenance_team_default
+  priority: Medium
+  request_date: '@today-14d'
+  scheduled_date: '@now-12d'
+  duration: 2.0
+  description: "Front pads worn to metal. Replaced pads and machined rotors."
+  apply_once: true
+
+- data_type: MaintenanceRequest
+  identifier: demo_request_forklift_inspection
+  name: Monthly Safety Inspection
+  equipment: demo_equipment_forklift
+  maintenance_type: Preventive
+  plan: demo_plan_safety_inspection
+  plan_line: demo_plan_safety_inspection_forklift
+  stage: maintenance_stage_new
+  team: maintenance_team_default
+  priority: Low
+  scheduled_date: '@now+15d'
+  duration: 1.5
+  instructions: "Check guards, emergency stops, horn and lights, fluid leaks and warning labels. Tag out anything unsafe."
+  apply_once: true
+
+- data_type: MaintenanceRequest
+  identifier: demo_request_ahu_noise
+  name: AHU rooftop unit rattling
+  equipment: demo_equipment_ahu
+  maintenance_type: Corrective
+  stage: maintenance_stage_new
+  team: maintenance_team_default
+  priority: Medium
+  scheduled_date: '@now+2d'
+  description: "Audible rattle from supply fan housing — check for loose panel or bearing."
+  apply_once: true
+
+# The compressor's last breakdown: the motor windings burnt out, and a rewind costs more
+# than the unit is worth. Scrapped on install by post_install, retiring the compressor.
+- data_type: MaintenanceRequest
+  identifier: demo_request_compressor_motor
+  name: Compressor motor burnt out
+  equipment: demo_equipment_compressor_old
+  maintenance_type: Corrective
+  stage: maintenance_stage_in_progress
+  team: maintenance_team_default
+  priority: High
+  request_date: '@today-9d'
+  scheduled_date: '@now-8d'
+  duration: 3.0
+  description: "Motor windings burnt out. A rewind quote came in above the unit's value — replace, don't repair."
+  apply_once: true

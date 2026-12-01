@@ -1,54 +1,210 @@
-# Adds billing config (billable / service product / rate) and a Create Invoice
-# button to the Project form, active only when project_invoicing is installed.
+# Billing is sales-order-driven: there is no project-level rate or Create-Invoice
+# button. The project form gains a Billing tab showing the linked order, the
+# internal cost rate, and the profitability roll-up; service products gain the
+# tracking config that turns their order lines into project tasks.
+
+# === Project form: Billing / profitability tab ===
 - data_type: UiView
-  name: Project Form (Invoicing)
-  identifier: project_form_view_invoicing_ext
+  name: Project Form (Billing)
+  identifier: project_form_view_billing_ext
   type: Form
   model: Project
   inherited_view: project_form_view
   arch:
     operations:
+    # The order this project came from is a RECORD you go to, not a field you read. As a
+    # read-only picker it rendered as a dash on a tab and went nowhere; as a button it sits
+    # beside Tasks and opens the order. `groups` names the app the button OPENS (Sales) —
+    # without it the button's field is fetched for every reader, so a user with no Sales
+    # access could not open the project at all.
     - action: add
       target:
-        field: contact
+        linkButton: task_count
+      position: after
+      value:
+        type: linkButton
+        anchor: sale_order_link
+        properties:
+          label: Sales Order
+          icon: ShoppingCart
+          method: action_view_sale_order
+          groups:
+          - sales_user_group
+          visible: Q(sale_order__isnull=False)
+    # Into the base form's Details tab, not a tab of its own. These are more facts ABOUT
+    # this project, and a bridge that adds a whole tab for two of them leaves the form
+    # reading as two half-empty pages once the bridge is installed. The base owns the tab —
+    # schedule and colour are base Project fields and must survive without this module — so
+    # this contributes a row into it rather than defining a page of its own.
+    # Carried hidden so the Sales Order button's `visible:` rule has a value to read: a
+    # linkButton whose field no node binds is dropped along with its fetch, so the rule would
+    # read a missing field and the button would never appear. Outside the block below, which
+    # is gated to project managers — the button answers to Sales access, not to that.
+    - action: add
+      target:
+        anchor: details
+      position: inside
+      value:
+        type: field
+        name: sale_order
+        properties:
+          visible: false
+    - action: add
+      target:
+        anchor: details
+      position: inside
+      value:
+        type: row
+        properties:
+          # Presentation only — `Field(groups=...)` on the five figures is what withholds
+          # them. Without this the manager-less user reads a column of empty labels.
+          groups:
+          - projects_manager_group
+        content:
+        - type: column
+          span: 6
+          title: Billing
+          anchor: billing_2
+          content:
+          # Carried hidden so every Monetary below it renders with a currency symbol —
+          # a Monetary reads its `currency_field` off the view, and Project's `currency`
+          # is a related_field on company__currency that nothing else here surfaces.
+          - type: field
+            name: currency
+            properties:
+              visible: false
+          - type: field
+            name: timesheet_cost_rate
+        - type: column
+          span: 6
+          title: Profitability
+          anchor: profitability
+          content:
+          - type: field
+            name: project_revenue
+            properties:
+              readonly: true
+          - type: field
+            name: project_cost
+            properties:
+              readonly: true
+          - type: field
+            name: project_margin
+            properties:
+              readonly: true
+          - type: field
+            name: project_margin_percent
+            properties:
+              readonly: true
+
+# === Task form: the order this task's line belongs to ===
+# `sale_line` is what makes a task billable — timesheets on it feed the line's delivered
+# quantity, and `invoice_project_billing` reads it to decide what a project invoice covers.
+# It was set by the order->task automation and shown on NO view, so the one link that ties a
+# task to what is being sold was invisible: nobody could see which line a task delivered, or
+# tell a task that had lost its link from one that never had one.
+#
+# A BUTTON, not a field: an order line has no form of its own (it is a row on its order), so
+# the only useful thing to do with the link is open the order. As a read-only picker it drew
+# a dash in the rail and went nowhere. `groups` names the app it OPENS (Sales).
+- data_type: UiView
+  name: Task Form (Sales Order)
+  identifier: project_task_form_view_sale_line_ext
+  type: Form
+  model: ProjectTask
+  inherited_view: project_task_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        field: project
+      position: after
+      value:
+        # Carried hidden so the button's `visible:` rule has a value to read — a field no
+        # node binds is never fetched, and the rule would never be true.
+        type: field
+        name: sale_line
+        properties:
+          visible: false
+    - action: add
+      target:
+        anchor: action_mark_done
+      position: after
+      value:
+        type: linkButton
+        anchor: sale_line_link
+        properties:
+          label: Sales Order
+          icon: ShoppingCart
+          method: action_view_sale_line
+          groups:
+          - sales_user_group
+          visible: Q(sale_line__isnull=False)
+
+# === Product form: service tracking config ===
+- data_type: UiView
+  name: Product Form (Service Tracking)
+  identifier: product_form_view_service_tracking_ext
+  type: Form
+  model: Product
+  inherited_view: product_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: details
+        field: uom
       position: after
       value:
         type: field
-        name: billable
+        name: service_tracking
         properties:
-          widget: Switch
-          label: Billable
+          # Only services generate project work; storables deliver from stock.
+          visible: Q(track_inventory=False)
     - action: add
       target:
-        field: billable
+        anchor: details
+        field: service_tracking
       position: after
       value:
         type: field
-        name: service_product
+        name: service_default_project
         properties:
-          widget: DataCombo
-          label: Service Product
-          visible: Q(billable=True)
+          visible: Q(service_tracking__eq='Create Task in Existing Project')
+
+# === Product variant form: the same service settings ===
+# The variant form is where a sales order line lands, so the settings that decide how that
+# line behaves have to be answerable there too (writable related_field — they belong to the
+# product, so every variant moves together).
+- data_type: UiView
+  name: ProductVariant Form (Service Tracking)
+  identifier: product_variant_form_view_service_tracking_ext
+  type: Form
+  model: ProductVariant
+  inherited_view: product_variant_form_view
+  arch:
+    operations:
     - action: add
       target:
-        field: service_product
+        anchor: details
+        field: uom
       position: after
       value:
         type: field
-        name: timesheet_rate
+        name: service_tracking
         properties:
-          widget: Monetary
-          label: Rate / Hour
-          visible: Q(billable=True)
+          # Only services generate project work; storables deliver from stock.
+          visible: Q(track_inventory=False)
     - action: add
       target:
-        field: timesheet_rate
+        anchor: details
+        field: service_tracking
       position: after
       value:
-        type: actionButton
+        type: field
+        name: service_default_project
         properties:
-          label: Create Invoice
-          icon: ReceiptText
-          variant: primary
-          method: action_create_invoice
-          visible: Q(billable=True)
+          visible: Q(service_tracking__eq='Create Task in Existing Project')
+
+# Note: the billable flag on timesheet views is contributed by `timesheet_invoicing`
+# (on the shared Timesheet views) — no per-app view inheritance needed here.

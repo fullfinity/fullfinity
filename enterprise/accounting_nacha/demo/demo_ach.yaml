@@ -1,0 +1,55 @@
+# The demo company pays its US suppliers by ACH from its operating account: two vendors are
+# set to be paid by ACH (one already proven by a prenote, one not yet), and a draft batch is
+# ready for their payments to be collected into.
+- data_type: BankAccount
+  identifier: demo_company_operating_account
+  bank_name: JPMorgan Chase
+  routing_number: "021000021"
+  account_number: "000123456789"
+  account_type: Checking
+  apply_once: true
+
+- data_type: Journal
+  identifier: bank_journal
+  bank_account: demo_company_operating_account
+  outbound_payment_method: payment_method_ach_nacha
+  nacha_immediate_origin: "1123456789"
+  nacha_entry_description: VENDOR PAY
+
+- data_type: BankAccount
+  identifier: demo_bank_ironbark_supply
+  contact: demo_vendor_ironbark_supply
+  bank_name: Wells Fargo
+  account_holder: Ironbark Supply Co
+  routing_number: "121000248"
+  account_number: "4401928837"
+  account_type: Checking
+  ach_prenote_status: Verified
+  ach_prenote_date: "@today-30d"
+  apply_once: true
+
+- data_type: BankAccount
+  identifier: demo_bank_nexgen_tech
+  contact: demo_vendor_nexgen_tech
+  bank_name: Bank of America
+  account_holder: NexGen Tech
+  routing_number: "026009593"
+  account_number: "8820013377"
+  account_type: Checking
+  apply_once: true
+
+- data_type: Contact
+  identifier: demo_vendor_ironbark_supply
+  vendor_payment_method: payment_method_ach_nacha
+
+- data_type: Contact
+  identifier: demo_vendor_nexgen_tech
+  vendor_payment_method: payment_method_ach_nacha
+
+- data_type: PaymentBatch
+  identifier: demo_ach_batch
+  name: ACH-WEEKLY
+  payment_method: payment_method_ach_nacha
+  journal: bank_journal
+  execution_date: "@today+2d"
+  apply_once: true

@@ -1,0 +1,28 @@
+# The entry point lives on the vendor bill list, next to the other things you do to a
+# batch of bills, rather than on a menu of its own — reading a bill is one more way to
+# create one, not a separate place to go.
+- data_type: UiView
+  name: vendor_bill_list_view_ai
+  identifier: vendor_bill_list_view_ai
+  inherited_view: vendor_bill_list_view
+  type: List
+  model: FinancialDocument
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: action_batch_record_payment
+      position: before
+      value:
+        type: actionButton
+        anchor: ai_read_bill
+        properties:
+          label: Upload a Bill
+          icon: Sparkles
+          method: action_open_bill_import
+          hint: Click on Upload a Bill to turn a supplier's invoice into a draft bill you check and post.
+          # Hidden until AI is switched on AND holds a key. `ai_usable` is a mirror the AI
+          # integration writes, because view gating resolves Configuration keys and cannot
+          # read the Integration record where the truth lives.
+          visible_setting: Q(ai_usable=True)
+          groups: [core_internal]

@@ -1,40 +1,16 @@
-- data_type: Tax
-  identifier: us_sales_tax
-  name: Sales Tax
-  rate: 7.5
-  computation_method: Exclusive
-  label: Sales Tax 7.5%
-  sequence: 10
-  applies_on: Sale
-  affect_subsequent_taxes: false
-  apply_once: true
-- data_type: Tax
-  identifier: us_purchase_tax
-  name: Purchase Tax
-  rate: 7.5
-  computation_method: Exclusive
-  label: Purchase Tax 7.5%
-  sequence: 10
-  applies_on: Purchase
-  affect_subsequent_taxes: false
-  apply_once: true
-- data_type: TaxDistribution
-  identifier: us_sales_tax_distribution
-  depends:
-  - chart_of_accounts
-  tax: us_sales_tax
-  sequence: 10
-  account: tax_payable
-  percentage: 100
-  refund_account: tax_payable
-  apply_once: true
-- data_type: TaxDistribution
-  identifier: us_purchase_tax_distribution
-  depends:
-  - chart_of_accounts
-  tax: us_purchase_tax
-  sequence: 10
-  account: tax_payable
-  percentage: 100
-  refund_account: tax_payable
-  apply_once: true
+# The United States has no national sales tax, so this pack ships no tax rate.
+#
+# Sales tax is set by each state, and in most states by counties, cities and special
+# districts on top of it: one business can owe several thousand different combined rates,
+# decided by where each order is delivered and what is sold. Any single rate shipped here
+# would be wrong for almost every company, and a default that charges the wrong rate on
+# every invoice is worse than none.
+#
+# - A business that collects in one place creates its own tax at its combined rate (state +
+#   local) and sets it as the default sale tax.
+# - A business that collects in several states adds a tax per state and a tax rule per state
+#   (Delivered To), or turns on Stripe Tax, which works out every order's jurisdictions and
+#   rates from the delivery address.
+# - Sales tax paid to a vendor is not recoverable: it is part of what the purchase cost, so a
+#   vendor bill is entered at its total and needs no tax.
+[]

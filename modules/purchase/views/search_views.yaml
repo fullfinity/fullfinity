@@ -1,0 +1,112 @@
+# Purchase-side documents are worked by lifecycle first — what still needs action versus
+# what is settled — and then by who/whom. `uid` resolves to the current user, so "Mine"
+# is a real preset rather than a filter each buyer rebuilds by hand.
+- data_type: UiView
+  name: purchase_requisition_search_view
+  identifier: purchase_requisition_search_view
+  type: Search
+  model: PurchaseRequisition
+  arch:
+  - type: filter
+    identifier: requisition_open
+    description: Open
+    filter: (Q(state='Draft'))
+  - type: filter
+    identifier: requisition_mine
+    description: My Requests
+    filter: (Q(requester__id=uid))
+  - type: filter
+    identifier: requisition_done
+    description: Done
+    filter: (Q(state='Done'))
+  - type: group
+    identifier: group_requisition_state
+    name: state
+    description: Status
+  - type: group
+    identifier: group_requisition_requester
+    name: requester
+    description: Requester
+  - type: group
+    identifier: group_requisition_vendor
+    name: vendor
+    description: Vendor
+
+- data_type: UiView
+  name: purchase_agreement_search_view
+  identifier: purchase_agreement_search_view
+  type: Search
+  model: PurchaseAgreement
+  arch:
+  - type: filter
+    identifier: agreement_running
+    description: Running
+    filter: (Q(state='Confirmed') & (Q(date_end__isnull=True) | Q(date_end__gte=D('today'))))
+  # Past its end date but not yet closed. Expiry already stops it pricing orders and the
+  # daily job closes it; this catches the gap until that runs.
+  - type: filter
+    identifier: agreement_expired
+    description: Expired, Not Closed
+    filter: (Q(date_end__lt=D('today')) & Q(state='Confirmed'))
+  - type: filter
+    identifier: agreement_draft
+    description: Draft
+    filter: (Q(state='Draft'))
+  - type: group
+    identifier: group_agreement_state
+    name: state
+    description: Status
+  - type: group
+    identifier: group_agreement_vendor
+    name: vendor
+    description: Vendor
+
+- data_type: UiView
+  name: purchase_return_search_view
+  identifier: purchase_return_search_view
+  type: Search
+  model: PurchaseReturn
+  arch:
+  - type: filter
+    identifier: purchase_return_draft
+    description: Draft
+    filter: (Q(state='Draft'))
+  - type: filter
+    identifier: purchase_return_done
+    description: Done
+    filter: (Q(state='Done'))
+  - type: filter
+    identifier: purchase_return_recent
+    description: Last 30 Days
+    filter: (Q(return_date__gte=D('today', days=-30)))
+  - type: group
+    identifier: group_purchase_return_state
+    name: state
+    description: Status
+  - type: group
+    identifier: group_purchase_return_vendor
+    name: vendor
+    description: Vendor
+
+- data_type: UiView
+  name: product_vendor_search_view
+  identifier: product_vendor_search_view
+  type: Search
+  model: ProductVendor
+  arch:
+  - type: filter
+    identifier: product_vendor_current
+    description: Valid Today
+    filter: ((Q(date_start__isnull=True) | Q(date_start__lte=D('today'))) & (Q(date_end__isnull=True) | Q(date_end__gte=D('today'))))
+  - type: filter
+    identifier: product_vendor_expired
+    description: Expired
+    filter: (Q(date_end__lt=D('today')))
+  - type: group
+    identifier: group_product_vendor_vendor
+    name: vendor
+    description: Vendor
+  - type: group
+    identifier: group_product_vendor_product
+    name: product
+    description: Product

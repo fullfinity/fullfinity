@@ -1,0 +1,162 @@
+# Stops against a work centre, and the shared vocabulary of reasons for them.
+
+- data_type: UiView
+  name: work_center_downtime_list_view
+  identifier: work_center_downtime_list_view
+  type: List
+  model: WorkCenterDowntime
+  arch:
+  - content:
+    - type: field
+      name: work_center
+    - type: field
+      name: reason
+      properties:
+        widget: Badge
+    - type: field
+      name: date_start
+    - type: field
+      name: date_end
+    - type: field
+      name: duration
+    - type: field
+      name: company
+      properties:
+        visible: false
+
+- data_type: UiView
+  name: work_center_downtime_search_view
+  identifier: work_center_downtime_search_view
+  type: Search
+  model: WorkCenterDowntime
+  arch:
+  # Empty "Until" is how a stop that is still going is recorded.
+  - type: filter
+    identifier: mrp_downtime_ongoing
+    description: Ongoing
+    filter: (Q(date_end__isnull=True))
+  - type: filter
+    identifier: mrp_downtime_unplanned
+    description: Unplanned
+    filter: (Q(reason__is_planned=False))
+  - type: group
+    identifier: mrp_downtime_group_work_center
+    name: work_center
+    description: Work Center
+  - type: group
+    identifier: mrp_downtime_group_reason
+    name: reason
+    description: Reason
+  - type: group
+    identifier: mrp_downtime_group_date_start
+    name: date_start
+    description: From
+  - type: browsepanel
+    name: work_center
+    description: Work Center
+  - type: browsepanel
+    name: reason
+    description: Reason
+
+- data_type: UiView
+  name: work_center_downtime_form_view
+  identifier: work_center_downtime_form_view
+  type: Form
+  model: WorkCenterDowntime
+  arch:
+  - type: actionButton
+    anchor: action_end
+    properties:
+      label: Back Up
+      icon: Play
+      method: action_end
+      visible: Q(date_end__isnull=True)
+      primary: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Stop
+      anchor: stop
+      content:
+      - type: field
+        name: work_center
+      - type: field
+        name: reason
+    - type: column
+      span: 6
+      title: Period
+      anchor: period
+      content:
+      - type: field
+        name: date_start
+        properties: {widget: DatePickerInput}
+      - type: field
+        name: date_end
+        properties:
+          widget: DatePickerInput
+          placeholder: Still down
+      - type: field
+        name: duration
+        properties:
+          readonly: true
+  - type: row
+    content:
+    - type: column
+      span: 12
+      title: Notes
+      anchor: notes
+      content:
+      - type: field
+        name: note
+
+- data_type: UiView
+  name: work_center_downtime_reason_list_view
+  identifier: work_center_downtime_reason_list_view
+  type: List
+  model: WorkCenterDowntimeReason
+  arch:
+  - reorderable: sequence
+    content:
+    - type: field
+      name: name
+    - type: field
+      name: is_planned
+    - type: field
+      name: active
+      properties:
+        visible: false
+
+- data_type: UiView
+  name: work_center_downtime_reason_form_view
+  identifier: work_center_downtime_reason_form_view
+  type: Form
+  model: WorkCenterDowntimeReason
+  arch:
+  - type: statusbar
+    name: active
+    properties:
+      labels:
+        'true': Active
+        'false': Archived
+      colors:
+        'true': green
+        'false': red
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: name
+        properties:
+          size: lg
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Classification
+      anchor: classification
+      content:
+      - type: field
+        name: is_planned

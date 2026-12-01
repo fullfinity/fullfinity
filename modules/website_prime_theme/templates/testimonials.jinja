@@ -1,0 +1,37 @@
+{#- Prime: testimonials — reviews, with a face and a place.
+
+    Five stars, the quote, then who said it and where they are. The locality is what makes a
+    review believable to someone two streets away, so `title` is presented as the place
+    rather than as a job title — that is how a service business fills it in.
+
+    Vocabulary is the base module's (testimonials[].quote/name/title/avatar). -#}
+<section class="section-band">
+  <div class="container">
+    {% if settings.heading or settings.subheading %}
+    <div class="prime-section-head">
+      {% if settings.heading %}<h2>{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="lead">{{ t(settings.subheading) }}</p>{% endif %}
+    </div>
+    {% endif %}
+
+    <div class="row g-4">
+      {% for testimonial in settings.testimonials or [] %}
+      <div class="col-md-6 col-lg-4">
+        <div class="prime-card d-flex flex-column">
+          <div class="prime-stars" aria-label="{{ t('Rated five out of five') }}">★★★★★</div>
+          {% if testimonial.quote %}<p class="prime-quote">{{ t(testimonial.quote) }}</p>{% endif %}
+          <div class="prime-reviewer mt-auto">
+            {% if testimonial.avatar %}
+            <img src="{{ testimonial.avatar }}" alt="{{ testimonial.name or '' }}">
+            {% endif %}
+            <div>
+              {% if testimonial.name %}<div class="prime-reviewer-name">{{ testimonial.name }}</div>{% endif %}
+              {% if testimonial.title %}<div class="prime-reviewer-where">{{ t(testimonial.title) }}</div>{% endif %}
+            </div>
+          </div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>

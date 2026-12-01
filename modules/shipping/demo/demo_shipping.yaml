@@ -1,0 +1,63 @@
+# Shipping demo data — a spread of shipping methods (express, free pickup, and
+# weight-based with tiered rules) layered on top of the always-present
+# `default_shipping_method`, so the catalog looks alive on first run. All reuse
+# the `shipping_costs_product` service defined in the module's data. Loaded only
+# when the DB has demo=true.
+
+# ── Express (higher fixed price) ──
+- data_type: ShippingMethod
+  identifier: demo_shipping_express
+  name: Express Delivery
+  delivery_type: Fixed Price
+  fixed_price: 24.99
+  product: shipping_costs_product
+  sequence: 20
+  apply_once: true
+
+# ── Free in-store pickup ──
+- data_type: ShippingMethod
+  identifier: demo_shipping_pickup
+  name: Store Pickup
+  delivery_type: Free Shipping
+  product: shipping_costs_product
+  sequence: 5
+  apply_once: true
+
+# ── Weight-based courier with tiered rules ──
+- data_type: ShippingMethod
+  identifier: demo_shipping_weight
+  name: Weight-Based Courier
+  delivery_type: Based on Weight
+  product: shipping_costs_product
+  tracking_url_template: "https://track.example.com/{tracking_number}"
+  sequence: 30
+  apply_once: true
+
+- data_type: ShippingPriceRule
+  identifier: demo_shipping_weight_rule_light
+  shipping_method: demo_shipping_weight
+  min_value: 0.0
+  max_value: 5.0
+  price_type: Fixed Amount
+  price: 7.50
+  sequence: 10
+  apply_once: true
+
+- data_type: ShippingPriceRule
+  identifier: demo_shipping_weight_rule_mid
+  shipping_method: demo_shipping_weight
+  min_value: 5.0
+  max_value: 20.0
+  price_type: Fixed Amount
+  price: 15.00
+  sequence: 20
+  apply_once: true
+
+- data_type: ShippingPriceRule
+  identifier: demo_shipping_weight_rule_heavy
+  shipping_method: demo_shipping_weight
+  min_value: 20.0
+  price_type: Fixed Amount
+  price: 35.00
+  sequence: 30
+  apply_once: true

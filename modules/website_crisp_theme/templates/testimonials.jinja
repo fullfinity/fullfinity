@@ -1,59 +1,62 @@
-{#- Crisp Theme: Testimonials -#}
-{%- set tv = theme_variables or {} -%}
-{%- set primary = tv.primary or '#0a2540' -%}
-{%- set secondary = tv.secondary or '#635bff' -%}
-{%- set text_color = tv.text_color or '#425466' -%}
+{#- Crisp Theme: Testimonials — one story carrying the weight, then the rest.
 
-<section class="section-testimonials">
-    <div class="container">
-        <div class="section-header" data-animate>
-            {% if settings.eyebrow %}
-            <div class="section-eyebrow">{{ settings.eyebrow }}</div>
-            {% endif %}
+    Three equal cards give three quotes equal claim, which is not how a page that wants to be
+    believed is set. The first testimonial runs large across seven columns with its attribution
+    beside it, and the remainder set below at body size on the open grid — no cards, so the
+    quotes read as testimony rather than as tiles.
 
-            {% if settings.heading %}
-            <h2 class="display-5 fw-bold mb-3" style="color: {{ primary }};">
-                {{ settings.heading }}
-            </h2>
-            {% endif %}
+    Vocabulary is the base module's plus this pack's `eyebrow` and `testimonials.rating`:
+    heading, subheading, testimonials -> quote/name/title/avatar/rating. -#}
+{%- set quotes = settings.testimonials or [] -%}
+{%- set lead = quotes[0] if quotes else None -%}
+{%- set rest = quotes[1:] if quotes | length > 1 else [] -%}
 
-            {% if settings.subheading %}
-            <p class="lead mb-0" style="color: {{ text_color }};">
-                {{ settings.subheading }}
-            </p>
-            {% endif %}
+<section class="section-testimonials py-5" style="background: var(--theme-background);">
+    <div class="container py-4">
+        {% if settings.eyebrow or settings.heading or settings.subheading %}
+        <div class="mb-5" style="max-width: 42rem;" data-animate>
+            {% if settings.eyebrow %}<div class="crisp-eyebrow">{{ t(settings.eyebrow) }}</div>{% endif %}
+            {% if settings.heading %}<h2 class="crisp-aside-title">{{ t(settings.heading) }}</h2>{% endif %}
+            {% if settings.subheading %}<p class="crisp-aside-text mb-0">{{ t(settings.subheading) }}</p>{% endif %}
         </div>
+        {% endif %}
 
-        <div class="row g-4">
-            {% for testimonial in settings.testimonials or [] %}
-            <div class="col-lg-4" data-animate data-animate-delay="{{ loop.index0 * 100 }}">
-                <div class="testimonial-card">
-                    {% if testimonial.rating %}
-                    <div class="testimonial-rating">
-                        {% for i in range(testimonial.rating or 5) %}
-                        <i class="bi bi-star-fill"></i>
-                        {% endfor %}
-                    </div>
-                    {% endif %}
-
-                    <p class="testimonial-quote">"{{ testimonial.quote }}"</p>
-
-                    <div class="testimonial-author">
-                        {% if testimonial.avatar %}
-                        <img src="{{ testimonial.avatar }}" alt="{{ testimonial.name }}" class="testimonial-avatar">
-                        {% else %}
-                        <div class="testimonial-avatar d-flex align-items-center justify-content-center" style="background: linear-gradient(135deg, {{ secondary }} 0%, {{ tv.accent or '#00d4ff' }} 100%); color: white; font-weight: 600;">
-                            {{ testimonial.name[0] if testimonial.name else 'U' }}
-                        </div>
-                        {% endif %}
-                        <div>
-                            <div class="testimonial-name">{{ testimonial.name }}</div>
-                            <div class="testimonial-role">{{ testimonial.title }}</div>
-                        </div>
+        {% if lead %}
+        <div class="crisp-story mb-5" data-animate>
+            <blockquote class="crisp-story-quote">{{ t(lead.quote) }}</blockquote>
+            <div>
+                {% if lead.rating %}
+                <div class="crisp-rating" aria-label="{{ lead.rating }}">{% for _ in range(lead.rating | int) %}★{% endfor %}</div>
+                {% endif %}
+                <div class="crisp-attrib">
+                    {% if lead.avatar %}<img src="{{ lead.avatar }}" alt="{{ t(lead.name) }}">{% endif %}
+                    <div>
+                        <div class="crisp-attrib-name">{{ t(lead.name) }}</div>
+                        {% if lead.title %}<div class="crisp-attrib-role">{{ t(lead.title) }}</div>{% endif %}
                     </div>
                 </div>
             </div>
+        </div>
+        {% endif %}
+
+        {% if rest %}
+        <div class="crisp-quotes">
+            {% for testimonial in rest %}
+            <figure class="m-0" data-animate data-animate-delay="{{ (loop.index0 % 3) * 60 }}">
+                {% if testimonial.rating %}
+                <div class="crisp-rating" aria-label="{{ testimonial.rating }}">{% for _ in range(testimonial.rating | int) %}★{% endfor %}</div>
+                {% endif %}
+                <blockquote class="crisp-quote-text">{{ t(testimonial.quote) }}</blockquote>
+                <figcaption class="crisp-attrib">
+                    {% if testimonial.avatar %}<img src="{{ testimonial.avatar }}" alt="{{ t(testimonial.name) }}">{% endif %}
+                    <div>
+                        <div class="crisp-attrib-name">{{ t(testimonial.name) }}</div>
+                        {% if testimonial.title %}<div class="crisp-attrib-role">{{ t(testimonial.title) }}</div>{% endif %}
+                    </div>
+                </figcaption>
+            </figure>
             {% endfor %}
         </div>
+        {% endif %}
     </div>
 </section>

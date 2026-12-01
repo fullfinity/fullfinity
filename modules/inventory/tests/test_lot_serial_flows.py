@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """
 Tests for lot/serial tracking through complete transfer workflows.
 
@@ -9,6 +10,8 @@ lot_name generation/resolution, backorders with lots, and mixed products.
 Run with:
     ./fullfinity-server -c config.yaml -db testdb test --module inventory -k "test_lot_serial"
 """
+
+import re
 
 from fullfinity.engine.testing import TestCase
 from fullfinity.engine.base import get_model, UserError
@@ -65,7 +68,7 @@ class LotFlowTestBase(TestCase):
             default_source_location=self.stock_location,
             default_dest_location=self.customer_location,
             reservation_policy="Partial",
-            create_backorder=True,
+            backorder_policy="Ask",
         )
 
     async def _generate_lot_names(self, transfer, overwrite=False):
@@ -148,7 +151,7 @@ class TestLotReceipt(LotFlowTestBase):
 
         self.product = await Product.create(
             name="Lot Receipt Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="Lot",
         )
         self.variant = await ProductVariant.filter(product=self.product).first()
@@ -240,7 +243,7 @@ class TestLotDelivery(LotFlowTestBase):
 
         self.product = await Product.create(
             name="Lot Delivery Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="Lot",
         )
         self.variant = await ProductVariant.filter(product=self.product).first()
@@ -325,7 +328,7 @@ class TestSerialReceipt(LotFlowTestBase):
 
         self.product = await Product.create(
             name="Serial Receipt Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="Serial",
         )
         self.variant = await ProductVariant.filter(product=self.product).first()
@@ -399,7 +402,7 @@ class TestSerialDelivery(LotFlowTestBase):
 
         self.product = await Product.create(
             name="Serial Delivery Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="Serial",
         )
         self.variant = await ProductVariant.filter(product=self.product).first()
@@ -473,6 +476,252 @@ class TestSerialDelivery(LotFlowTestBase):
         self.assertEqual(stock2.quantity, 1)
 
 
+class TestLotReassignment(LotFlowTestBase):
+    """Re-assigning the lot on a reserved delivery line moves the reservation with it.
+
+    The lot on an outbound line states which stock the pick takes, so the reservation has
+    to follow it. If it doesn't, the line reports stock reserved against a lot it no longer
+    names, and that stock stays unavailable to every other document.
+    """
+
+    async def setUp(self):
+        await super().setUp()
+        Product = get_model("Product")
+        ProductVariant = get_model("ProductVariant")
+        Lot = get_model("Lot")
+        StockLevel = get_model("StockLevel")
+
+        self.product = await Product.create(
+            name="Lot Reassign Product",
+            track_inventory=True,
+            tracking="Lot",
+        )
+        self.variant = await ProductVariant.filter(product=self.product).first()
+        self.lot_a = await Lot.create(name="LOT-RE-A", product=self.product, lot_type="Lot")
+        self.lot_b = await Lot.create(name="LOT-RE-B", product=self.product, lot_type="Lot")
+        self.lot_thin = await Lot.create(name="LOT-RE-THIN", product=self.product, lot_type="Lot")
+
+        for lot, qty in ((self.lot_a, 5), (self.lot_b, 5), (self.lot_thin, 1)):
+            await StockLevel.update_quantity(
+                product_variant=self.variant,
+                location=self.stock_location,
+                quantity_change=qty,
+                lot=lot,
+            )
+
+    async def _confirmed_delivery(self, quantity=2, lot=None):
+        """A confirmed delivery reserving `quantity` from `lot` (defaults to LOT-A)."""
+        Transfer = get_model("Transfer")
+        TransferPlan = get_model("TransferPlan")
+        TransferLine = get_model("TransferLine")
+
+        transfer = await Transfer.create(
+            transfer_type=self.delivery_type,
+            warehouse=self.warehouse,
+            source_location=self.stock_location,
+            dest_location=self.customer_location,
+        )
+        await TransferPlan.create(
+            transfer=transfer,
+            product_variant=self.variant,
+            quantity=quantity,
+            lot=lot or self.lot_a,
+        )
+        await transfer.action_confirm()
+        line = await TransferLine.filter(transfer=transfer).first()
+        return transfer, line
+
+    async def _reserved_on(self, lot):
+        """Quantity currently reserved against `lot` at the stock location."""
+        StockLevel = get_model("StockLevel")
+        level = await StockLevel.filter(
+            product_variant=self.variant, location=self.stock_location, lot=lot
+        ).first()
+        if not level:
+            return 0
+        await level.compute_reserved_quantity()
+        return level.reserved_quantity or 0
+
+    async def test_changing_lot_moves_the_reservation(self):
+        transfer, line = await self._confirmed_delivery()
+        self.assertAlmostEqual(await self._reserved_on(self.lot_a), 2, places=2)
+
+        await line.update(lot=self.lot_b)
+
+        line = await get_model("TransferLine").filter(id=line.id).prefetch_related(
+            "reservation", "lot"
+        ).first()
+        self.assertEqual(line.lot.id, self.lot_b.id)
+        self.assertIsNotNone(line.reservation, "the line must still hold a reservation")
+        await line.reservation.fetch_related("lot")
+        self.assertEqual(line.reservation.lot.id, self.lot_b.id)
+        self.assertEqual(line.reservation.state, "Reserved")
+        self.assertAlmostEqual(line.planned_qty, 2, places=2)
+        self.assertAlmostEqual(await self._reserved_on(self.lot_b), 2, places=2)
+        self.assertAlmostEqual(
+            await self._reserved_on(self.lot_a), 0, places=2, msg="the old lot must be freed"
+        )
+
+    async def test_clearing_lot_releases_the_reservation(self):
+        transfer, line = await self._confirmed_delivery()
+        old_reservation_id = line.reservation_id
+
+        await line.update(lot=None)
+
+        line = await get_model("TransferLine").filter(id=line.id).first()
+        self.assertIsNone(line.reservation_id, "a line with no lot holds nothing")
+        self.assertAlmostEqual(line.planned_qty, 0, places=2)
+        self.assertAlmostEqual(
+            await self._reserved_on(self.lot_a), 0, places=2, msg="the stock must go back on offer"
+        )
+        released = await get_model("StockReservation").filter(id=old_reservation_id).first()
+        self.assertEqual(released.state, "Released")
+        transfer = await get_model("Transfer").filter(id=transfer.id).first()
+        self.assertEqual(transfer.state, "Waiting")
+
+    async def test_assigning_a_lot_back_reserves_the_outstanding_demand(self):
+        """Clear then re-assign — the second save must reserve again, not leave the line empty."""
+        transfer, line = await self._confirmed_delivery()
+        await line.update(lot=None)
+
+        line = await get_model("TransferLine").filter(id=line.id).first()
+        await line.update(lot=self.lot_b)
+
+        line = await get_model("TransferLine").filter(id=line.id).prefetch_related("reservation").first()
+        self.assertIsNotNone(line.reservation)
+        self.assertAlmostEqual(line.planned_qty, 2, places=2)
+        self.assertAlmostEqual(await self._reserved_on(self.lot_b), 2, places=2)
+        transfer = await get_model("Transfer").filter(id=transfer.id).first()
+        self.assertEqual(transfer.state, "Ready")
+
+    async def test_reserve_stock_refills_the_emptied_line(self):
+        """Clear the lot, save, hit Reserve Stock: the emptied row gets filled back in. A new
+        row beside it would leave the blank one there forever — the Reservations tab would
+        show two rows for one pick, one of them holding nothing."""
+        TransferLine = get_model("TransferLine")
+        transfer, line = await self._confirmed_delivery()
+        await line.update(lot=None)
+
+        transfer = await get_model("Transfer").filter(id=transfer.id).first()
+        await transfer.action_reserve_stock()
+
+        lines = await TransferLine.filter(transfer=transfer).prefetch_related("lot").all()
+        self.assertEqual(len(lines), 1, "the emptied row is refilled, not duplicated")
+        self.assertEqual(lines[0].id, line.id, "and it is the same row the user was editing")
+        self.assertIsNotNone(lines[0].lot)
+        self.assertAlmostEqual(lines[0].planned_qty, 2, places=2)
+        self.assertIsNotNone(lines[0].reservation_id)
+
+    async def test_lot_without_enough_stock_is_refused(self):
+        """The user named this lot for this pick — a lot that can't cover it is their call,
+        so it fails loudly and the line keeps the lot it was already holding."""
+        transfer, line = await self._confirmed_delivery()
+
+        with self.assertRaises(UserError):
+            await line.update(lot=self.lot_thin)
+
+        self.assertAlmostEqual(await self._reserved_on(self.lot_thin), 0, places=2)
+
+    async def test_clearing_lot_zeroes_the_shown_quantity_before_save(self):
+        """On screen, the reserved figure has to follow the picker immediately — otherwise
+        the row reads '2 reserved' against no lot until the form is saved."""
+        transfer, line = await self._confirmed_delivery()
+        self.assertAlmostEqual(line.planned_qty, 2, places=2)
+
+        line.lot = None
+        await line.on_lot_change()
+
+        self.assertAlmostEqual(line.planned_qty, 0, places=2)
+
+    async def test_relinking_the_same_lot_restores_the_shown_quantity(self):
+        """Clear then pick the same lot again: the figure has to come back, or the row now
+        lies the other way round and claims the line will pick nothing."""
+        transfer, line = await self._confirmed_delivery()
+
+        line.lot = None
+        await line.on_lot_change()
+        self.assertAlmostEqual(line.planned_qty, 0, places=2)
+
+        line.lot = self.lot_a
+        await line.on_lot_change()
+        self.assertAlmostEqual(line.planned_qty, 2, places=2)
+
+    async def test_picking_a_lot_after_a_saved_clear_shows_what_it_can_give(self):
+        """Once the clear is saved the claim is gone, so the figure comes from the demand the
+        line still owes — capped by what that lot can actually spare."""
+        transfer, line = await self._confirmed_delivery()
+        await line.update(lot=None)
+
+        line = await get_model("TransferLine").filter(id=line.id).first()
+        line.lot = self.lot_b
+        await line.on_lot_change()
+        self.assertAlmostEqual(line.planned_qty, 2, places=2)
+
+        line.lot = self.lot_thin  # only 1 on hand
+        await line.on_lot_change()
+        self.assertAlmostEqual(line.planned_qty, 1, places=2)
+
+    async def test_cleared_lot_is_not_echoed_back_to_the_client(self):
+        """The client sent the clear; hearing it back as a value makes it read as "nothing
+        changed" and drops it from the save — which is how an unlinked lot came back."""
+        TransferLine = get_model("TransferLine")
+        transfer, line = await self._confirmed_delivery()
+
+        # What the ui-effect endpoint builds from the row after the picker is emptied.
+        pending = await TransferLine.new(
+            {"id": line.id, "lot": None, "planned_qty": line.planned_qty, "transfer": transfer.id},
+            False,
+        )
+        pending, changed = await pending.trigger_ui_effects("lot")
+
+        self.assertIsNone(pending.lot, "the effect must not put the cleared lot back")
+        self.assertNotIn("lot", changed, "the user's own clear is not news to the client")
+        self.assertIn("planned_qty", changed, "what the effect DID change is reported")
+        self.assertAlmostEqual(pending.planned_qty, 0, places=2)
+
+    async def test_switching_lot_keeps_the_shown_quantity(self):
+        """A different lot still holds the same amount once saved — zeroing it here would
+        flash a wrong number and then put it back."""
+        transfer, line = await self._confirmed_delivery()
+
+        line.lot = self.lot_b
+        await line.on_lot_change()
+
+        self.assertAlmostEqual(line.planned_qty, 2, places=2)
+
+    async def test_receipt_line_quantity_is_left_alone(self):
+        """A receipt line's quantity is demand, not a claim — it has no reservation to give
+        up, so an empty lot must not zero it."""
+        Transfer = get_model("Transfer")
+        TransferPlan = get_model("TransferPlan")
+        TransferLine = get_model("TransferLine")
+
+        transfer = await Transfer.create(
+            transfer_type=self.receipt_type,
+            warehouse=self.warehouse,
+            source_location=self.supplier_location,
+            dest_location=self.stock_location,
+        )
+        await TransferPlan.create(transfer=transfer, product_variant=self.variant, quantity=7)
+        await transfer.action_confirm()
+        line = await TransferLine.filter(transfer=transfer).first()
+
+        line.lot = None
+        await line.on_lot_change()
+
+        self.assertAlmostEqual(line.planned_qty, 7, places=2)
+
+    async def test_lot_change_blocked_mid_pick(self):
+        """A partially-consumed reservation is a picking in progress; relabelling it would
+        falsify what was already handled."""
+        transfer, line = await self._confirmed_delivery()
+        await line.fetch_related("reservation")
+        await line.reservation.consume(1)
+
+        with self.assertRaises(UserError):
+            await line.update(lot=self.lot_b)
+
+
 class TestLotQtyOnHand(LotFlowTestBase):
     """Test lot.qty_on_hand computed field."""
 
@@ -485,7 +734,7 @@ class TestLotQtyOnHand(LotFlowTestBase):
 
         self.product = await Product.create(
             name="Lot QOH Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="Lot",
         )
         self.variant = await ProductVariant.filter(product=self.product).first()
@@ -508,8 +757,8 @@ class TestLotQtyOnHand(LotFlowTestBase):
         """lot.qty_on_hand matches sum of stock levels for that lot."""
         Lot = get_model("Lot")
 
+        # Reading the record computes it: one grouped query over the lot's physical stock.
         lot = await Lot.filter(id=self.lot.id).first()
-        await lot.compute_qty_on_hand()
         self.assertAlmostEqual(lot.qty_on_hand, 75.0, places=2)
 
     async def test_lot_qty_on_hand_after_delivery(self):
@@ -538,8 +787,8 @@ class TestLotQtyOnHand(LotFlowTestBase):
             await line.update(done_qty=line.planned_qty)
         await transfer.action_validate()
 
+        # No compute to invoke: the field is an `aggregate=`, so reading the record IS the query.
         lot = await Lot.filter(id=self.lot.id).first()
-        await lot.compute_qty_on_hand()
         self.assertAlmostEqual(lot.qty_on_hand, 50.0, places=2)
 
 
@@ -558,21 +807,21 @@ class TestSerialExplosion(LotFlowTestBase):
 
         self.serial_product = await Product.create(
             name="Serial Explosion Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="Serial",
         )
         self.serial_variant = await ProductVariant.filter(product=self.serial_product).first()
 
         self.lot_product = await Product.create(
             name="Lot Explosion Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="Lot",
         )
         self.lot_variant = await ProductVariant.filter(product=self.lot_product).first()
 
         self.untracked_product = await Product.create(
             name="Untracked Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="None",
         )
         self.untracked_variant = await ProductVariant.filter(product=self.untracked_product).first()
@@ -748,21 +997,21 @@ class TestGenerateLotNames(LotFlowTestBase):
 
         self.serial_product = await Product.create(
             name="Gen Serial Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="Serial",
         )
         self.serial_variant = await ProductVariant.filter(product=self.serial_product).first()
 
         self.lot_product = await Product.create(
             name="Gen Lot Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="Lot",
         )
         self.lot_variant = await ProductVariant.filter(product=self.lot_product).first()
 
         self.no_track_product = await Product.create(
             name="Gen NoTrack Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="None",
         )
         self.no_track_variant = await ProductVariant.filter(product=self.no_track_product).first()
@@ -794,7 +1043,7 @@ class TestGenerateLotNames(LotFlowTestBase):
         return transfer
 
     async def test_generate_serial_names_unique_per_line(self):
-        """Each serial line gets a unique SN/XXXXX name."""
+        """Each serial line gets a unique SN-XXXXX name."""
         TransferLine = get_model("TransferLine")
 
         transfer = await self._create_confirmed_receipt([(self.serial_variant, 3)])
@@ -807,12 +1056,12 @@ class TestGenerateLotNames(LotFlowTestBase):
         # All should be set
         for name in lot_names:
             self.assertIsNotNone(name)
-            self.assertTrue(name.startswith("SN/"))
+            self.assertTrue(name.startswith("SN-"))
         # All should be unique
         self.assertEqual(len(set(lot_names)), 3)
 
     async def test_generate_lot_names_shared_per_product(self):
-        """All lot-tracked lines for the same product share one LOT/XXXXX name."""
+        """All lot-tracked lines for the same product share one LOT-XXXXX name."""
         TransferLine = get_model("TransferLine")
 
         # Create receipt with 2 plan lines for the same lot product
@@ -845,7 +1094,7 @@ class TestGenerateLotNames(LotFlowTestBase):
         lot_names = [line.lot_name for line in lines]
         for name in lot_names:
             self.assertIsNotNone(name)
-            self.assertTrue(name.startswith("LOT/"))
+            self.assertTrue(name.startswith("LOT-"))
         # Both lines should share the same lot name
         self.assertEqual(lot_names[0], lot_names[1])
 
@@ -890,8 +1139,8 @@ class TestGenerateLotNames(LotFlowTestBase):
         # First line should keep its manual name
         self.assertEqual(lines[0].lot_name, "MANUAL-SN-001")
         # Other lines should have generated names
-        self.assertTrue(lines[1].lot_name.startswith("SN/"))
-        self.assertTrue(lines[2].lot_name.startswith("SN/"))
+        self.assertTrue(lines[1].lot_name.startswith("SN-"))
+        self.assertTrue(lines[2].lot_name.startswith("SN-"))
 
     async def test_generate_skips_untracked_products(self):
         """Non-tracked product lines are not assigned lot_names."""
@@ -945,6 +1194,57 @@ class TestGenerateLotNames(LotFlowTestBase):
         with self.assertRaises(Exception):
             await transfer.action_generate_lot_names()
 
+    async def test_open_wizard_passes_ctx_and_prefills_products(self):
+        """The Transfer button must open the wizard with a ctx (not context) key so
+        _default_get receives the transfer — otherwise the wizard opens with no
+        transfer linked and no products pre-selected. Guards the real UI path that
+        the other tests bypass by constructing the wizard directly.
+        """
+        LotGenerateWizard = get_model("LotGenerateWizard")
+
+        transfer = await self._create_confirmed_receipt(
+            [
+                (self.serial_variant, 2),
+                (self.lot_variant, 5),
+                (self.no_track_variant, 3),
+            ]
+        )
+
+        action = await transfer.action_generate_lot_names()
+
+        # Wizard chrome: proper title and the ctx key the frontend actually reads.
+        self.assertEqual(action["type"], "wizard")
+        self.assertEqual(action["title"], "Generate Lot/Serial Numbers")
+        self.assertIn("ctx", action)
+        self.assertNotIn("context", action)
+        self.assertEqual(action["ctx"]["default_transfer"], transfer.id)
+        self.assertEqual(action["ctx"]["active_id"], transfer.id)
+
+        # _default_get, driven by that ctx, links the transfer and pre-selects only
+        # the lot/serial-tracked products on the picking (never the untracked one).
+        defaults = await LotGenerateWizard._default_get(action["ctx"])
+        self.assertEqual(defaults["transfer"], transfer.id)
+
+        prefilled_ids = {p.id for p in defaults["products"]}
+        self.assertEqual(prefilled_ids, {self.serial_product.id, self.lot_product.id})
+        self.assertNotIn(self.no_track_product.id, prefilled_ids)
+
+        # And the wizard built from those defaults generates names (no "No transfer
+        # linked" error), proving the end-to-end open→generate path works.
+        wizard = await LotGenerateWizard.new(
+            {
+                "transfer": defaults["transfer"],
+                "products": [p.id for p in defaults["products"]],
+            },
+            init_mode=False,
+        )
+        await wizard.action_generate()
+
+        TransferLine = get_model("TransferLine")
+        named = [l for l in await TransferLine.filter(transfer=transfer).all() if l.lot_name]
+        # 2 serial lines + 1 lot line = 3 named; the untracked line stays unnamed.
+        self.assertEqual(len(named), 3)
+
     async def test_generate_mixed_serial_and_lot_products(self):
         """Transfer with both serial and lot products generates correct names."""
         TransferLine = get_model("TransferLine")
@@ -961,8 +1261,8 @@ class TestGenerateLotNames(LotFlowTestBase):
         # 3 serial lines + 1 lot line = 4 lines total
         self.assertEqual(len(lines), 4)
 
-        serial_lines = [l for l in lines if l.lot_name and l.lot_name.startswith("SN/")]
-        lot_lines = [l for l in lines if l.lot_name and l.lot_name.startswith("LOT/")]
+        serial_lines = [l for l in lines if l.lot_name and l.lot_name.startswith("SN-")]
+        lot_lines = [l for l in lines if l.lot_name and l.lot_name.startswith("LOT-")]
 
         self.assertEqual(len(serial_lines), 3)
         self.assertEqual(len(lot_lines), 1)
@@ -981,8 +1281,10 @@ class TestGenerateLotNames(LotFlowTestBase):
         lines = await TransferLine.filter(transfer=transfer).order_by("id ASC").all()
         names = [line.lot_name for line in lines]
 
-        # Extract numeric parts and verify they're sequential
-        numbers = [int(n.split("/")[-1]) for n in names]
+        # Take the trailing digits rather than splitting on a separator. The sequence
+        # prefix is the customer's to change and ours has already moved once ("SN/" ->
+        # "SN-"), which broke this test while the behaviour it checks was never at issue.
+        numbers = [int(re.search(r"(\d+)$", n).group(1)) for n in names]
         for i in range(1, len(numbers)):
             self.assertEqual(numbers[i], numbers[i - 1] + 1)
 
@@ -1002,14 +1304,14 @@ class TestResolveLotNames(LotFlowTestBase):
 
         self.serial_product = await Product.create(
             name="Resolve Serial Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="Serial",
         )
         self.serial_variant = await ProductVariant.filter(product=self.serial_product).first()
 
         self.lot_product = await Product.create(
             name="Resolve Lot Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="Lot",
         )
         self.lot_variant = await ProductVariant.filter(product=self.lot_product).first()
@@ -1215,7 +1517,7 @@ class TestResolveLotNames(LotFlowTestBase):
         self.assertEqual(len(lines), 3)
         generated_names = [line.lot_name for line in lines]
         for name in generated_names:
-            self.assertTrue(name.startswith("SN/"))
+            self.assertTrue(name.startswith("SN-"))
 
         # Step 2: Set done_qty on all lines
         for line in lines:
@@ -1260,14 +1562,14 @@ class TestLotNameValidation(LotFlowTestBase):
 
         self.serial_product = await Product.create(
             name="LotNameVal Serial",
-            product_type="Storable",
+            track_inventory=True,
             tracking="Serial",
         )
         self.serial_variant = await ProductVariant.filter(product=self.serial_product).first()
 
         self.lot_product = await Product.create(
             name="LotNameVal Lot",
-            product_type="Storable",
+            track_inventory=True,
             tracking="Lot",
         )
         self.lot_variant = await ProductVariant.filter(product=self.lot_product).first()
@@ -1369,14 +1671,14 @@ class TestLotUniqueTogether(LotFlowTestBase):
 
         self.product_a = await Product.create(
             name="UniqLot Product A",
-            product_type="Storable",
+            track_inventory=True,
             tracking="Lot",
         )
         self.variant_a = await ProductVariant.filter(product=self.product_a).first()
 
         self.product_b = await Product.create(
             name="UniqLot Product B",
-            product_type="Storable",
+            track_inventory=True,
             tracking="Lot",
         )
         self.variant_b = await ProductVariant.filter(product=self.product_b).first()
@@ -1449,21 +1751,21 @@ class TestMixedProductTransfer(LotFlowTestBase):
 
         self.serial_product = await Product.create(
             name="Mixed Serial Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="Serial",
         )
         self.serial_variant = await ProductVariant.filter(product=self.serial_product).first()
 
         self.lot_product = await Product.create(
             name="Mixed Lot Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="Lot",
         )
         self.lot_variant = await ProductVariant.filter(product=self.lot_product).first()
 
         self.plain_product = await Product.create(
             name="Mixed Plain Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="None",
         )
         self.plain_variant = await ProductVariant.filter(product=self.plain_product).first()
@@ -1598,7 +1900,7 @@ class TestSerialBackorder(LotFlowTestBase):
 
         self.serial_product = await Product.create(
             name="Serial BO Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="Serial",
         )
         self.serial_variant = await ProductVariant.filter(product=self.serial_product).first()
@@ -1612,7 +1914,7 @@ class TestSerialBackorder(LotFlowTestBase):
             warehouse=self.warehouse,
             default_source_location=self.supplier_location,
             default_dest_location=self.stock_location,
-            create_backorder=True,
+            backorder_policy="Ask",
         )
 
     async def test_partial_serial_receipt_creates_backorder(self):
@@ -1647,7 +1949,7 @@ class TestSerialBackorder(LotFlowTestBase):
             await line.update(done_qty=1)
         # Lines 4,5 remain done_qty=0
 
-        await transfer.action_validate()
+        await transfer.with_ctx(create_backorder=True).action_validate()
 
         transfer = await Transfer.filter(id=transfer.id).first()
         self.assertEqual(transfer.state, "Done")
@@ -1686,7 +1988,7 @@ class TestSerialBackorder(LotFlowTestBase):
         for line in lines[:2]:
             await line.update(done_qty=1)
 
-        await transfer.action_validate()
+        await transfer.with_ctx(create_backorder=True).action_validate()
 
         backorder = await Transfer.filter(backorder_of=transfer.id).first()
         self.assertIsNotNone(backorder)
@@ -1722,7 +2024,7 @@ class TestSerialBackorder(LotFlowTestBase):
         lines = await TransferLine.filter(transfer=transfer).order_by("id ASC").all()
         for line in lines[:2]:
             await line.update(done_qty=1)
-        await transfer.action_validate()
+        await transfer.with_ctx(create_backorder=True).action_validate()
 
         # Find backorder and process it
         backorder = await Transfer.filter(backorder_of=transfer.id).first()
@@ -1759,7 +2061,7 @@ class TestLotBackorder(LotFlowTestBase):
 
         self.lot_product = await Product.create(
             name="Lot BO Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="Lot",
         )
         self.lot_variant = await ProductVariant.filter(product=self.lot_product).first()
@@ -1772,7 +2074,7 @@ class TestLotBackorder(LotFlowTestBase):
             warehouse=self.warehouse,
             default_source_location=self.supplier_location,
             default_dest_location=self.stock_location,
-            create_backorder=True,
+            backorder_policy="Ask",
         )
 
     async def test_partial_lot_receipt_backorder(self):
@@ -1798,7 +2100,7 @@ class TestLotBackorder(LotFlowTestBase):
         line = await TransferLine.filter(transfer=transfer).first()
         await line.update(done_qty=6)
 
-        await transfer.action_validate()
+        await transfer.with_ctx(create_backorder=True).action_validate()
 
         transfer = await Transfer.filter(id=transfer.id).first()
         self.assertEqual(transfer.state, "Done")
@@ -1833,7 +2135,7 @@ class TestLotBackorder(LotFlowTestBase):
 
         line = await TransferLine.filter(transfer=transfer).first()
         await line.update(done_qty=6)
-        await transfer.action_validate()
+        await transfer.with_ctx(create_backorder=True).action_validate()
 
         backorder = await Transfer.filter(backorder_of=transfer.id).first()
         self.assertIsNotNone(backorder)
@@ -1870,7 +2172,7 @@ class TestDeliveryLotSelection(LotFlowTestBase):
 
         self.serial_product = await Product.create(
             name="Delivery Lot Select Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="Serial",
         )
         self.serial_variant = await ProductVariant.filter(product=self.serial_product).first()
@@ -1978,14 +2280,14 @@ class TestLotSerialEdgeCases(LotFlowTestBase):
 
         self.serial_product = await Product.create(
             name="Edge Serial Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="Serial",
         )
         self.serial_variant = await ProductVariant.filter(product=self.serial_product).first()
 
         self.lot_product = await Product.create(
             name="Edge Lot Product",
-            product_type="Storable",
+            track_inventory=True,
             tracking="Lot",
         )
         self.lot_variant = await ProductVariant.filter(product=self.lot_product).first()
@@ -2229,3 +2531,642 @@ class TestLotSerialEdgeCases(LotFlowTestBase):
 
         # Should be 6 distinct lots
         self.assertEqual(len(serial_stocks), 6)
+
+
+def _named(name, offered):
+    """Is `name` among the offered options? They carry an availability suffix."""
+    return any(option == name or option.startswith(f"{name} ·") for option in offered)
+
+
+class TestLotPickerScope(LotFlowTestBase):
+    """The lot picker on a transfer line offers only lots that pick can actually take.
+
+    Scoping it by product alone listed every lot ever created for the product — empty ones,
+    ones sitting in another warehouse, ones on hold — and `_sync_reservation_to_lot` then
+    refused most of them at the save. The options and the rule have to agree.
+    """
+
+    async def setUp(self):
+        await super().setUp()
+        Location = get_model("Location")
+        Product = get_model("Product")
+        ProductVariant = get_model("ProductVariant")
+        Lot = get_model("Lot")
+        StockLevel = get_model("StockLevel")
+
+        self.other_location = await Location.create(name="LF Other Stock", location_type="Storage")
+
+        self.product = await Product.create(
+            name="Picker Scope Product",
+            track_inventory=True,
+            tracking="Lot",
+        )
+        self.variant = await ProductVariant.filter(product=self.product).first()
+
+        self.lot_stocked = await Lot.create(name="PS-STOCKED", product=self.product, lot_type="Lot")
+        self.lot_empty = await Lot.create(name="PS-EMPTY", product=self.product, lot_type="Lot")
+        self.lot_held = await Lot.create(name="PS-HELD", product=self.product, lot_type="Lot")
+        self.lot_elsewhere = await Lot.create(name="PS-ELSEWHERE", product=self.product, lot_type="Lot")
+
+        for lot, location, qty in (
+            (self.lot_stocked, self.stock_location, 10),
+            (self.lot_held, self.stock_location, 10),
+            (self.lot_elsewhere, self.other_location, 10),
+        ):
+            await StockLevel.update_quantity(
+                product_variant=self.variant,
+                location=location,
+                quantity_change=qty,
+                lot=lot,
+            )
+        # PS-EMPTY exists as a record but has never held stock — the shipped-out lot that
+        # made the old picker mostly a list of numbers that are gone.
+        await self.lot_held.update(lot_state="On Hold")
+
+    async def _offered(self, line):
+        """The lot names the picker on `line` offers, driven exactly as the client does."""
+        from fullfinity.engine.context import name_search_ctx
+
+        Lot = get_model("Lot")
+        from fullfinity.engine.Q import Q
+
+        token = name_search_ctx.set({"pick_line": line.id})
+        try:
+            # The client also sends the field's own `filter:` — lots of this line's product.
+            results = await Lot.name_search(filters=Q(product=self.product.id))
+        finally:
+            name_search_ctx.reset(token)
+        # Display names, not raw names: the option carries the lot's available quantity, and
+        # that suffix is part of what the user is offered.
+        return {lot.display_name for lot in results}
+
+    async def _delivery_line(self, quantity=2, lot=None):
+        Transfer = get_model("Transfer")
+        TransferPlan = get_model("TransferPlan")
+        TransferLine = get_model("TransferLine")
+
+        transfer = await Transfer.create(
+            transfer_type=self.delivery_type,
+            warehouse=self.warehouse,
+            source_location=self.stock_location,
+            dest_location=self.customer_location,
+        )
+        await TransferPlan.create(
+            transfer=transfer,
+            product_variant=self.variant,
+            quantity=quantity,
+            lot=lot,
+        )
+        await transfer.action_confirm()
+        return transfer, await TransferLine.filter(transfer=transfer).first()
+
+    async def test_picker_offers_only_lots_with_stock_here(self):
+        _transfer, line = await self._delivery_line(lot=self.lot_stocked)
+
+        offered = await self._offered(line)
+
+        self.assertTrue(_named("PS-STOCKED", offered))
+        self.assertFalse(_named("PS-EMPTY", offered), "a lot that has never held stock is not pickable")
+        self.assertFalse(_named("PS-HELD", offered), "an On Hold lot is not pickable")
+        self.assertFalse(
+            _named("PS-ELSEWHERE", offered), "stock in another location is not this line's to take"
+        )
+
+    async def test_picker_keeps_the_lot_the_line_already_holds(self):
+        """The line's own reservation is what consumed that lot's spare stock, so an
+        availability scan alone would drop the current value out of its own picker."""
+        Lot = get_model("Lot")
+        StockLevel = get_model("StockLevel")
+
+        # A lot with exactly enough for this line and nothing to spare afterwards.
+        lot_exact = await Lot.create(name="PS-EXACT", product=self.product, lot_type="Lot")
+        await StockLevel.update_quantity(
+            product_variant=self.variant,
+            location=self.stock_location,
+            quantity_change=2,
+            lot=lot_exact,
+        )
+        _transfer, line = await self._delivery_line(quantity=2, lot=lot_exact)
+        line = await get_model("TransferLine").filter(id=line.id).prefetch_related("lot").first()
+        self.assertEqual(line.lot.id, lot_exact.id)
+
+        offered = await self._offered(line)
+
+        self.assertTrue(_named("PS-EXACT", offered))
+
+    async def test_recalled_lots_are_not_offered(self):
+        """Recalled on a lot the line does NOT hold — a recalled lot it DOES hold stays
+        offered as the current value, so the user can see it and pick their way off it."""
+        Lot = get_model("Lot")
+        StockLevel = get_model("StockLevel")
+
+        lot_other = await Lot.create(name="PS-OTHER", product=self.product, lot_type="Lot")
+        await StockLevel.update_quantity(
+            product_variant=self.variant,
+            location=self.stock_location,
+            quantity_change=10,
+            lot=lot_other,
+        )
+        _transfer, line = await self._delivery_line(lot=lot_other)
+        await self.lot_stocked.update(lot_state="Recalled")
+
+        offered = await self._offered(line)
+
+        self.assertFalse(_named("PS-STOCKED", offered))
+        self.assertTrue(_named("PS-OTHER", offered))
+
+    async def test_receipt_line_picker_is_not_narrowed(self):
+        """A receipt names lots that do not exist in stock yet. Scoping it to what is on the
+        shelf would leave an empty picker for a legitimate entry."""
+        Transfer = get_model("Transfer")
+        TransferPlan = get_model("TransferPlan")
+        TransferLine = get_model("TransferLine")
+
+        transfer = await Transfer.create(
+            transfer_type=self.receipt_type,
+            warehouse=self.warehouse,
+            source_location=self.supplier_location,
+            dest_location=self.stock_location,
+        )
+        await TransferPlan.create(transfer=transfer, product_variant=self.variant, quantity=5)
+        await transfer.action_confirm()
+        line = await TransferLine.filter(transfer=transfer).first()
+
+        offered = await self._offered(line)
+
+        self.assertEqual(
+            offered, {"PS-STOCKED", "PS-EMPTY", "PS-HELD", "PS-ELSEWHERE"},
+            "a receipt keeps the whole registry, unannotated — none of it is on a shelf yet",
+        )
+
+    async def test_a_pick_that_reserves_nothing_is_still_scoped(self):
+        """A "To Order" plan and a `None`-policy type hold no reservation and still take the
+        goods off our shelf, so their lot cell is as much a choice of which stock leaves as
+        any other pick's. Keying the scope on "does it reserve" left exactly these unscoped."""
+        Transfer = get_model("Transfer")
+        TransferPlan = get_model("TransferPlan")
+        TransferLine = get_model("TransferLine")
+        TransferType = get_model("TransferType")
+
+        loose_type = await TransferType.create(
+            name="LF Loose Deliveries",
+            code="LF-OUT-LOOSE",
+            direction="Outbound",
+            move_type="Delivery",
+            warehouse=self.warehouse,
+            default_source_location=self.stock_location,
+            default_dest_location=self.customer_location,
+            reservation_policy="None",
+        )
+        transfer = await Transfer.create(
+            transfer_type=loose_type,
+            warehouse=self.warehouse,
+            source_location=self.stock_location,
+            dest_location=self.customer_location,
+        )
+        await TransferPlan.create(transfer=transfer, product_variant=self.variant, quantity=2)
+        await transfer.action_confirm()
+        line = await TransferLine.filter(transfer=transfer).first()
+        self.assertIsNone(line.reservation_id, "a None-policy line reserves nothing")
+
+        offered = await self._offered(line)
+
+        self.assertTrue(_named("PS-STOCKED", offered))
+        self.assertFalse(_named("PS-EMPTY", offered))
+        self.assertFalse(_named("PS-HELD", offered))
+        self.assertFalse(_named("PS-ELSEWHERE", offered))
+
+    async def test_the_option_says_how_much_the_lot_has(self):
+        """Which lot to take from is a decision about quantity, and a bare list of numbers
+        cannot inform it."""
+        _transfer, line = await self._delivery_line(lot=self.lot_stocked)
+
+        offered = await self._offered(line)
+
+        self.assertIn("PS-STOCKED · 10 available", offered)
+
+    async def test_reserved_reads_the_claim_not_the_quantity(self):
+        """The column that used to say "Qty Reserved" was the line's quantity, which on a
+        line that reserves nothing is simply the demand — 60 units "reserved" against a
+        blank lot. Reading the reservation itself cannot lie."""
+        Transfer = get_model("Transfer")
+        TransferPlan = get_model("TransferPlan")
+        TransferLine = get_model("TransferLine")
+        TransferType = get_model("TransferType")
+
+        # A line that genuinely holds stock: quantity and reserved agree.
+        _transfer, line = await self._delivery_line(quantity=2, lot=self.lot_stocked)
+        line = await TransferLine.filter(id=line.id).first()
+        await line.compute_reserved_qty()
+        self.assertAlmostEqual(line.planned_qty, 2, places=2)
+        self.assertAlmostEqual(line.reserved_qty, 2, places=2)
+
+        # A line that reserves nothing: it still carries its quantity, and holds nothing.
+        loose_type = await TransferType.create(
+            name="LF Loose Deliveries 2",
+            code="LF-OUT-LOOSE-2",
+            direction="Outbound",
+            move_type="Delivery",
+            warehouse=self.warehouse,
+            default_source_location=self.stock_location,
+            default_dest_location=self.customer_location,
+            reservation_policy="None",
+        )
+        transfer = await Transfer.create(
+            transfer_type=loose_type,
+            warehouse=self.warehouse,
+            source_location=self.stock_location,
+            dest_location=self.customer_location,
+        )
+        await TransferPlan.create(transfer=transfer, product_variant=self.variant, quantity=60)
+        await transfer.action_confirm()
+        loose = await TransferLine.filter(transfer=transfer).first()
+        await loose.compute_reserved_qty()
+        self.assertAlmostEqual(loose.planned_qty, 60, places=2, msg="it still carries the demand")
+        self.assertAlmostEqual(loose.reserved_qty, 0, places=2, msg="nothing is held for it")
+
+    async def test_other_lot_pickers_are_unaffected(self):
+        """No `pick_line` in context — every other Lot picker in the product keeps its
+        existing scope."""
+        Lot = get_model("Lot")
+        from fullfinity.engine.Q import Q
+
+        results = await Lot.name_search(filters=Q(product=self.product.id))
+
+        self.assertEqual(
+            {lot.name for lot in results},
+            {"PS-STOCKED", "PS-EMPTY", "PS-HELD", "PS-ELSEWHERE"},
+        )
+
+
+class TestLineSplitOnPick(LotFlowTestBase):
+    """Splitting a reserved delivery line moves the reservations onto the parts.
+
+    Reservation splits a line when the stock it found sat in more than one bin; nothing
+    split one by LOT, so a pick drawing 3 from one batch and 2 from another could not be
+    recorded at all — the lot cell holds one value and the grid refuses hand-added rows.
+    """
+
+    async def setUp(self):
+        await super().setUp()
+        Product = get_model("Product")
+        ProductVariant = get_model("ProductVariant")
+        Lot = get_model("Lot")
+        StockLevel = get_model("StockLevel")
+
+        self.product = await Product.create(
+            name="Split Pick Product",
+            track_inventory=True,
+            tracking="Lot",
+        )
+        self.variant = await ProductVariant.filter(product=self.product).first()
+        self.lot_a = await Lot.create(name="SP-A", product=self.product, lot_type="Lot")
+        self.lot_b = await Lot.create(name="SP-B", product=self.product, lot_type="Lot")
+        self.lot_thin = await Lot.create(name="SP-THIN", product=self.product, lot_type="Lot")
+
+        for lot, qty in ((self.lot_a, 3), (self.lot_b, 10), (self.lot_thin, 1)):
+            await StockLevel.update_quantity(
+                product_variant=self.variant,
+                location=self.stock_location,
+                quantity_change=qty,
+                lot=lot,
+            )
+
+    async def _delivery(self, quantity=5, lot=None):
+        Transfer = get_model("Transfer")
+        TransferPlan = get_model("TransferPlan")
+        TransferLine = get_model("TransferLine")
+
+        transfer = await Transfer.create(
+            transfer_type=self.delivery_type,
+            warehouse=self.warehouse,
+            source_location=self.stock_location,
+            dest_location=self.customer_location,
+        )
+        await TransferPlan.create(
+            transfer=transfer,
+            product_variant=self.variant,
+            quantity=quantity,
+            lot=lot or self.lot_b,
+        )
+        await transfer.action_confirm()
+        return transfer, await TransferLine.filter(transfer=transfer).first()
+
+    async def _wizard(self, line, parts):
+        """Open the split wizard on `line` and set its grid to `parts`.
+
+        Drives it the way the client does: the row button opens it, `_default_get` seeds
+        the grid, and the posted rows replace that seed.
+        """
+        Wizard = get_model("TransferLineSplitWizard")
+        WizardLine = get_model("TransferLineSplitWizardLine")
+
+        action = await line.action_split_line()
+        self.assertEqual(action["model"], "TransferLineSplitWizard")
+
+        rows = []
+        for lot, qty, name in parts:
+            rows.append(
+                await WizardLine.new(
+                    {"lot": lot, "quantity": qty, "lot_name": name},
+                    init_mode=False,
+                    _skip_defaults=True,
+                )
+            )
+        return await Wizard.new(
+            {"line": line.id, "lines": rows},
+            init_mode=False,
+        )
+
+    async def _reserved_on(self, lot):
+        StockLevel = get_model("StockLevel")
+        level = await StockLevel.filter(
+            product_variant=self.variant, location=self.stock_location, lot=lot
+        ).first()
+        if not level:
+            return 0
+        await level.compute_reserved_quantity()
+        return level.reserved_quantity or 0
+
+    async def test_split_across_two_lots_repoints_the_reservations(self):
+        transfer, line = await self._delivery(quantity=5)
+        self.assertAlmostEqual(await self._reserved_on(self.lot_b), 5, places=2)
+
+        wizard = await self._wizard(line, [(self.lot_a, 3, None), (self.lot_b, 2, None)])
+        await wizard.action_split()
+
+        TransferLine = get_model("TransferLine")
+        lines = await TransferLine.filter(transfer=transfer).prefetch_related("lot", "reservation").all()
+        self.assertEqual(len(lines), 2, "the line became two")
+        by_lot = {l.lot.name: l for l in lines}
+        self.assertEqual(set(by_lot), {"SP-A", "SP-B"})
+        self.assertAlmostEqual(by_lot["SP-A"].planned_qty, 3, places=2)
+        self.assertAlmostEqual(by_lot["SP-B"].planned_qty, 2, places=2)
+        for part in lines:
+            self.assertIsNotNone(part.reservation, "every part holds its own reservation")
+            self.assertEqual(part.reservation.state, "Reserved")
+
+        self.assertAlmostEqual(await self._reserved_on(self.lot_a), 3, places=2)
+        self.assertAlmostEqual(
+            await self._reserved_on(self.lot_b), 2, places=2, msg="the rest goes back on offer"
+        )
+        transfer = await get_model("Transfer").filter(id=transfer.id).first()
+        self.assertEqual(transfer.state, "Ready")
+
+    async def test_first_part_keeps_the_original_line(self):
+        """The split must not replace the row with strangers — anything pointing at the
+        line (its reservation history, a batch pick) still finds it."""
+        _transfer, line = await self._delivery(quantity=5)
+        original_id = line.id
+
+        wizard = await self._wizard(line, [(self.lot_b, 2, None), (self.lot_a, 3, None)])
+        await wizard.action_split()
+
+        TransferLine = get_model("TransferLine")
+        kept = await TransferLine.filter(id=original_id).prefetch_related("lot").first()
+        self.assertIsNotNone(kept, "the original row survives the split")
+        self.assertEqual(kept.lot.name, "SP-B")
+        self.assertAlmostEqual(kept.planned_qty, 2, places=2)
+
+    async def test_parts_must_add_up_to_the_line(self):
+        _transfer, line = await self._delivery(quantity=5)
+
+        wizard = await self._wizard(line, [(self.lot_a, 3, None), (self.lot_b, 1, None)])
+
+        with self.assertRaises(UserError) as ctx:
+            await wizard.action_split()
+        self.assertIn("add up", str(ctx.exception))
+        # Nothing moved.
+        self.assertAlmostEqual(await self._reserved_on(self.lot_b), 5, places=2)
+
+    async def test_a_part_a_lot_cannot_cover_is_refused_before_anything_moves(self):
+        _transfer, line = await self._delivery(quantity=5)
+
+        wizard = await self._wizard(line, [(self.lot_thin, 4, None), (self.lot_b, 1, None)])
+
+        with self.assertRaises(UserError) as ctx:
+            await wizard.action_split()
+        self.assertIn("SP-THIN", str(ctx.exception))
+        self.assertAlmostEqual(
+            await self._reserved_on(self.lot_b), 5, places=2, msg="the original hold stands"
+        )
+
+    async def test_the_same_lot_twice_is_not_a_split(self):
+        _transfer, line = await self._delivery(quantity=5)
+
+        wizard = await self._wizard(line, [(self.lot_b, 3, None), (self.lot_b, 2, None)])
+
+        with self.assertRaises(UserError) as ctx:
+            await wizard.action_split()
+        self.assertIn("SP-B", str(ctx.exception))
+
+    async def test_a_pick_part_must_name_a_lot(self):
+        _transfer, line = await self._delivery(quantity=5)
+
+        wizard = await self._wizard(line, [(self.lot_a, 3, None), (None, 2, None)])
+
+        with self.assertRaises(UserError) as ctx:
+            await wizard.action_split()
+        self.assertIn("lot", str(ctx.exception).lower())
+
+    async def test_splitting_the_line_it_already_holds_is_allowed(self):
+        """The line's own reservation is the stock being divided — measuring the parts
+        against the free pool alone would refuse every split of a reserved line."""
+        _transfer, line = await self._delivery(quantity=5)
+
+        wizard = await self._wizard(line, [(self.lot_b, 4, None), (self.lot_a, 1, None)])
+        await wizard.action_split()
+
+        self.assertAlmostEqual(await self._reserved_on(self.lot_b), 4, places=2)
+        self.assertAlmostEqual(await self._reserved_on(self.lot_a), 1, places=2)
+
+    async def test_done_quantity_follows_the_parts(self):
+        """What is already handled is divided the same way the demand is — leaving it all
+        on the first part would report units picked from a lot holding a fraction of them."""
+        _transfer, line = await self._delivery(quantity=5)
+        await line.update(done_qty=4)
+
+        wizard = await self._wizard(line, [(self.lot_b, 2, None), (self.lot_a, 3, None)])
+        await wizard.action_split()
+
+        TransferLine = get_model("TransferLine")
+        lines = await TransferLine.filter(transfer=line.transfer_id).prefetch_related("lot").all()
+        by_lot = {l.lot.name: l for l in lines}
+        self.assertAlmostEqual(by_lot["SP-B"].done_qty, 2, places=2)
+        self.assertAlmostEqual(by_lot["SP-A"].done_qty, 2, places=2)
+        self.assertAlmostEqual(
+            sum(l.done_qty or 0 for l in lines), 4, places=2, msg="the total is preserved"
+        )
+
+
+class TestLineSplitOnReceipt(LotFlowTestBase):
+    """A receipt names lots that do not exist yet, so its split labels rather than allocates.
+
+    Ten serial-tracked units arriving on one line used to be unrecordable: the line held one
+    lot name, and Generate Lot/Serial stamped a single serial across all ten.
+    """
+
+    async def setUp(self):
+        await super().setUp()
+        Product = get_model("Product")
+        ProductVariant = get_model("ProductVariant")
+
+        self.product = await Product.create(
+            name="Split Receipt Product",
+            track_inventory=True,
+            tracking="Lot",
+        )
+        self.variant = await ProductVariant.filter(product=self.product).first()
+
+        self.serial_product = await Product.create(
+            name="Split Receipt Serial",
+            track_inventory=True,
+            tracking="Serial",
+        )
+        self.serial_variant = await ProductVariant.filter(product=self.serial_product).first()
+
+    async def _receipt(self, variant, quantity):
+        Transfer = get_model("Transfer")
+        TransferPlan = get_model("TransferPlan")
+        TransferLine = get_model("TransferLine")
+
+        transfer = await Transfer.create(
+            transfer_type=self.receipt_type,
+            warehouse=self.warehouse,
+            source_location=self.supplier_location,
+            dest_location=self.stock_location,
+        )
+        await TransferPlan.create(transfer=transfer, product_variant=variant, quantity=quantity)
+        await transfer.action_confirm()
+        return transfer, await TransferLine.filter(transfer=transfer).first()
+
+    async def _wizard(self, line, parts):
+        Wizard = get_model("TransferLineSplitWizard")
+        WizardLine = get_model("TransferLineSplitWizardLine")
+
+        rows = []
+        for lot, qty, name in parts:
+            rows.append(
+                await WizardLine.new(
+                    {"lot": lot, "quantity": qty, "lot_name": name},
+                    init_mode=False,
+                    _skip_defaults=True,
+                )
+            )
+        return await Wizard.new({"line": line.id, "lines": rows}, init_mode=False)
+
+    async def test_receipt_split_carries_lot_names_and_reserves_nothing(self):
+        transfer, line = await self._receipt(self.variant, 10)
+
+        wizard = await self._wizard(line, [(None, 6, "RCV-A"), (None, 4, "RCV-B")])
+        await wizard.action_split()
+
+        TransferLine = get_model("TransferLine")
+        lines = await TransferLine.filter(transfer=transfer).all()
+        self.assertEqual(len(lines), 2)
+        by_name = {l.lot_name: l for l in lines}
+        self.assertEqual(set(by_name), {"RCV-A", "RCV-B"})
+        self.assertAlmostEqual(by_name["RCV-A"].planned_qty, 6, places=2)
+        self.assertAlmostEqual(by_name["RCV-B"].planned_qty, 4, places=2)
+        for part in lines:
+            self.assertIsNone(part.reservation_id, "a receipt allocates nothing")
+
+    async def test_receipt_split_validates_into_separate_lots(self):
+        """The whole point: the goods land as two real lots with the right quantities."""
+        transfer, line = await self._receipt(self.variant, 10)
+        wizard = await self._wizard(line, [(None, 6, "RCV-SPLIT-A"), (None, 4, "RCV-SPLIT-B")])
+        await wizard.action_split()
+
+        TransferLine = get_model("TransferLine")
+        for part in await TransferLine.filter(transfer=transfer).all():
+            await part.update(done_qty=part.planned_qty)
+        transfer = await get_model("Transfer").filter(id=transfer.id).first()
+        await transfer.action_validate()
+
+        StockLevel = get_model("StockLevel")
+        levels = (
+            await StockLevel.filter(product_variant=self.variant, location=self.stock_location)
+            .prefetch_related("lot")
+            .all()
+        )
+        on_hand = {l.lot.name: l.quantity for l in levels if l.lot}
+        self.assertEqual(on_hand, {"RCV-SPLIT-A": 6.0, "RCV-SPLIT-B": 4.0})
+
+    async def test_a_serial_line_has_nothing_to_split(self):
+        """A serial IS one unit, so explosion already made one line per unit. Refused at the
+        door, with the reason — not left to fail the arithmetic with a message about
+        quantities, which would not explain why."""
+        TransferLine = get_model("TransferLine")
+        transfer, _line = await self._receipt(self.serial_variant, 3)
+
+        lines = await TransferLine.filter(transfer=transfer).all()
+        self.assertEqual(len(lines), 3, "the plan already exploded to one line per serial")
+
+        with self.assertRaises(UserError) as ctx:
+            await lines[0].action_split_line()
+        self.assertIn("already one unit", str(ctx.exception))
+
+    async def test_an_untracked_line_splits_to_two_destinations(self):
+        """A lot is the commonest reason two parts of a line differ, not the only one: sixty
+        received, forty to one bin and twenty to another. `dest_location` is per line and
+        editable, so with one line there was no way to say it."""
+        Location = get_model("Location")
+        Product = get_model("Product")
+        ProductVariant = get_model("ProductVariant")
+        TransferLine = get_model("TransferLine")
+
+        bin_a = await Location.create(name="LF Bin A", location_type="Storage", parent=self.stock_location)
+        bin_b = await Location.create(name="LF Bin B", location_type="Storage", parent=self.stock_location)
+        plain = await Product.create(name="Split Plain Product", track_inventory=True)
+        variant = await ProductVariant.filter(product=plain).first()
+        transfer, line = await self._receipt(variant, 60)
+
+        Wizard = get_model("TransferLineSplitWizard")
+        WizardLine = get_model("TransferLineSplitWizardLine")
+        rows = [
+            await WizardLine.new({"quantity": 40, "dest_location": bin_a}, init_mode=False, _skip_defaults=True),
+            await WizardLine.new({"quantity": 20, "dest_location": bin_b}, init_mode=False, _skip_defaults=True),
+        ]
+        wizard = await Wizard.new({"line": line.id, "lines": rows}, init_mode=False)
+        await wizard.action_split()
+
+        lines = await TransferLine.filter(transfer=transfer).prefetch_related("dest_location").all()
+        self.assertEqual(len(lines), 2)
+        by_bin = {l.dest_location.name: l.planned_qty for l in lines}
+        self.assertEqual(by_bin, {"LF Bin A": 40.0, "LF Bin B": 20.0})
+
+    async def test_a_lot_receipt_opens_on_the_line_as_it_stands(self):
+        _transfer, line = await self._receipt(self.variant, 10)
+
+        Wizard = get_model("TransferLineSplitWizard")
+        defaults = await Wizard._default_get({"active_id": line.id})
+
+        self.assertFalse(defaults["reserves_stock"], "a receipt holds no stock")
+        self.assertAlmostEqual(defaults["total_qty"], 10, places=2)
+        # The whole quantity on the first row; the second is the part about to be split off.
+        # ONE row, carrying the line exactly as it is. A second, empty row would be a guess
+        # presented as data — a 0-unit part is nothing anyone wants, and it fails the
+        # arithmetic the moment Split is pressed. Adding a part is the user's move.
+        self.assertEqual([row.quantity for row in defaults["lines"]], [10.0])
+
+    async def test_the_same_lot_name_twice_is_not_a_split(self):
+        _transfer, line = await self._receipt(self.variant, 10)
+
+        wizard = await self._wizard(line, [(None, 6, "RCV-DUP"), (None, 4, "RCV-DUP")])
+
+        with self.assertRaises(UserError) as ctx:
+            await wizard.action_split()
+        self.assertIn("RCV-DUP", str(ctx.exception))
+
+    async def test_a_receipt_part_may_be_left_unnamed(self):
+        """The numbers are read off the cartons when the goods arrive — a split done in
+        advance must not force names that nobody has yet."""
+        transfer, line = await self._receipt(self.variant, 10)
+
+        wizard = await self._wizard(line, [(None, 6, None), (None, 4, None)])
+        await wizard.action_split()
+
+        TransferLine = get_model("TransferLine")
+        lines = await TransferLine.filter(transfer=transfer).all()
+        self.assertEqual(len(lines), 2)
+        self.assertEqual(sorted(l.planned_qty for l in lines), [4.0, 6.0])

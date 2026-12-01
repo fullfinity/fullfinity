@@ -1,0 +1,50 @@
+# The Google provider's setup screen: the one Cloud app's credentials, and the mailboxes
+# connected with it. Mail and calendar share this app, so it is contributed once here rather
+# than by each capability's own view file.
+- data_type: UiView
+  name: google_integration_form_view
+  identifier: google_integration_form_view
+  type: Form
+  model: Integration
+  inherited_view: integration_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: integration_description_col
+        field: description
+      position: after
+      value:
+        type: field
+        name: google_client_id
+        properties:
+          placeholder: 000000000000-xxxxxxxxxxxxxxxxxxxx.apps.googleusercontent.com
+          visible: Q(identifier='integration_google') & Q(state__neq='Not Installed')
+    - action: add
+      target:
+        anchor: integration_description_col
+        field: google_client_id
+      position: after
+      value:
+        type: field
+        name: google_client_secret
+        properties:
+          visible: Q(identifier='integration_google') & Q(state__neq='Not Installed')
+    # Connecting a mailbox is the thing an admin comes here to do, so it is an action on this
+    # screen rather than something to go and find under Mail Servers.
+    - action: add
+      target:
+        anchor: sync_now
+      position: after
+      value:
+        type: actionButton
+        anchor: connect_google_mailbox
+        properties:
+          label: Connect a Mailbox
+          icon: Mail
+          method: action_connect_google_mailbox
+          primary: true
+          hint: Authorize a Google mailbox to send and receive company email.
+          visible: Q(identifier='integration_google') & Q(state__neq='Not Installed')
+          groups:
+          - core_admin

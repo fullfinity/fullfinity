@@ -1,0 +1,374 @@
+# Manufacturing demo — kit products, their BoMs (operations + components), and a draft
+# manufacturing order. Authored in demo YAML (not post_install) so the kit BoMs and the
+# kit product variants carry stable identifiers available during demo import (Phase 3),
+# which the enterprise mrp add-ons (capacity/aps/shopfloor/plm) reference. Work centers
+# (demo_wc_*) come from demo_mrp.yaml (same module) — depends on it for load order.
+# Component variants (demo_variant_*) come from the product module demo.
+
+# ── Workstation Kit (desk + chair + glass board) ──
+- depends:
+  - demo_mrp
+  data_type: Product
+  identifier: demo_product_workstation_kit
+  name: Complete Workstation Kit
+  default_code: KIT-WS
+  sale_price: 890.00
+  cost_price: 530.00
+  sale_allowed: true
+  image: images/product_workstation_kit.png
+  routes:
+  - - link
+    - - manufacture_route
+  apply_once: true
+
+# Define the kit's variant explicitly so its auto-created default variant is merged and
+# given a stable identifier (ProductVariant.create merges into the existing default).
+- data_type: ProductVariant
+  identifier: demo_variant_workstation_kit
+  product: demo_product_workstation_kit
+  apply_once: true
+
+- data_type: Bom
+  identifier: demo_bom_workstation_kit
+  product: demo_product_workstation_kit
+  quantity: 1.0
+  uom: uom_unit
+  apply_once: true
+
+# Operations (routing across work centers)
+- data_type: BomOperation
+  identifier: demo_bomop_ws_assemble
+  bom: demo_bom_workstation_kit
+  name: Assemble workstation components
+  sequence: 10
+  work_center: demo_wc_assembly
+  setup_time: 10.0
+  duration_per_unit: 45.0
+  cleanup_time: 5.0
+  worksheet: |
+    <h3>Assemble the workstation</h3>
+    <ol>
+      <li>Attach the two side legs to the desk frame — torque bolts to <strong>25&nbsp;Nm</strong>.</li>
+      <li>Mount the monitor arm to the rear channel; confirm it swivels freely end to end.</li>
+      <li>Seat the ergonomic chair base and press-fit the gas lift until it clicks.</li>
+      <li>Route cabling through the spine clips; leave <strong>15&nbsp;cm</strong> of slack at the desk edge.</li>
+    </ol>
+    <p><em>Check that no fasteners are left loose before moving to inspection.</em></p>
+  apply_once: true
+
+- data_type: BomOperation
+  identifier: demo_bomop_ws_quality
+  bom: demo_bom_workstation_kit
+  name: Quality inspection
+  sequence: 20
+  work_center: demo_wc_quality
+  setup_time: 5.0
+  duration_per_unit: 15.0
+  cleanup_time: 0.0
+  apply_once: true
+
+- data_type: BomOperation
+  identifier: demo_bomop_ws_package
+  bom: demo_bom_workstation_kit
+  name: Package for delivery
+  sequence: 30
+  work_center: demo_wc_packaging
+  setup_time: 5.0
+  duration_per_unit: 20.0
+  cleanup_time: 5.0
+  apply_once: true
+
+# Components
+- data_type: BomLine
+  identifier: demo_bomline_ws_desk
+  bom: demo_bom_workstation_kit
+  component_variant: demo_variant_standing_desk
+  quantity: 1.0
+  uom: uom_unit
+  sequence: 10
+  apply_once: true
+
+- data_type: BomLine
+  identifier: demo_bomline_ws_chair
+  bom: demo_bom_workstation_kit
+  component_variant: demo_variant_ergo_chair
+  quantity: 1.0
+  uom: uom_unit
+  sequence: 20
+  apply_once: true
+
+- data_type: BomLine
+  identifier: demo_bomline_ws_board
+  bom: demo_bom_workstation_kit
+  component_variant: demo_variant_glass_board
+  quantity: 1.0
+  uom: uom_unit
+  sequence: 30
+  apply_once: true
+
+# ── IT Desk Setup Kit (laptop + monitor + keyboard + mouse) ──
+- data_type: Product
+  identifier: demo_product_it_desk_kit
+  name: IT Desk Setup Kit
+  default_code: KIT-IT
+  sale_price: 1986.00
+  cost_price: 1234.00
+  sale_allowed: true
+  image: images/product_it_desk_kit.png
+  routes:
+  - - link
+    - - manufacture_route
+  apply_once: true
+
+- data_type: ProductVariant
+  identifier: demo_variant_it_desk_kit
+  product: demo_product_it_desk_kit
+  apply_once: true
+
+- data_type: Bom
+  identifier: demo_bom_it_desk_kit
+  product: demo_product_it_desk_kit
+  quantity: 1.0
+  uom: uom_unit
+  apply_once: true
+
+# Operations — routing across the electronics bench, then QC and packaging.
+- data_type: BomOperation
+  identifier: demo_bomop_it_configure
+  bom: demo_bom_it_desk_kit
+  name: Image & configure devices
+  sequence: 10
+  work_center: demo_wc_electronics_bench
+  setup_time: 15.0
+  duration_per_unit: 30.0
+  cleanup_time: 10.0
+  worksheet: |
+    <h3>Image &amp; configure the device</h3>
+    <ol>
+      <li>Boot to the deployment menu and apply the <strong>Standard-2024</strong> OS image.</li>
+      <li>Join the domain and confirm the asset appears in the directory.</li>
+      <li>Install the standard software bundle; verify each app launches once.</li>
+      <li>Print and apply the asset label to the underside, then record the serial.</li>
+    </ol>
+    <p><em>Do not ship a device that has not completed a full first-boot cycle.</em></p>
+  apply_once: true
+
+- data_type: BomOperation
+  identifier: demo_bomop_it_test
+  bom: demo_bom_it_desk_kit
+  name: Functional test
+  sequence: 20
+  work_center: demo_wc_quality
+  setup_time: 5.0
+  duration_per_unit: 12.0
+  cleanup_time: 0.0
+  apply_once: true
+
+- data_type: BomOperation
+  identifier: demo_bomop_it_package
+  bom: demo_bom_it_desk_kit
+  name: Pack for delivery
+  sequence: 30
+  work_center: demo_wc_packaging
+  setup_time: 5.0
+  duration_per_unit: 18.0
+  cleanup_time: 5.0
+  apply_once: true
+
+- data_type: BomLine
+  identifier: demo_bomline_it_laptop
+  bom: demo_bom_it_desk_kit
+  component_variant: demo_variant_ultrabook
+  quantity: 1.0
+  uom: uom_unit
+  sequence: 10
+  apply_once: true
+
+- data_type: BomLine
+  identifier: demo_bomline_it_monitor
+  bom: demo_bom_it_desk_kit
+  component_variant: demo_variant_widescreen
+  quantity: 1.0
+  uom: uom_unit
+  sequence: 20
+  apply_once: true
+
+- data_type: BomLine
+  identifier: demo_bomline_it_keyboard
+  bom: demo_bom_it_desk_kit
+  component_variant: demo_variant_mech_keyboard
+  quantity: 1.0
+  uom: uom_unit
+  sequence: 30
+  apply_once: true
+
+- data_type: BomLine
+  identifier: demo_bomline_it_mouse
+  bom: demo_bom_it_desk_kit
+  component_variant: demo_variant_precision_mouse
+  quantity: 1.0
+  uom: uom_unit
+  sequence: 40
+  apply_once: true
+
+# ══════════════════════════════════════════════════════════════════════
+# In-house manufactured product — Executive Standing Desk
+# Built from raw materials (oak top, steel frame, hardware pack) so the CNC and
+# Finishing work centers carry real routing, not just the kit-assembly stations.
+# The raw components are purchased; the finished desk is manufactured.
+# ══════════════════════════════════════════════════════════════════════
+
+# ── Raw materials ──
+- data_type: Product
+  identifier: demo_product_oak_top
+  name: Oak Desk Top (raw)
+  default_code: RAW-OAK-TOP
+  cost_price: 145.00
+  purchase_allowed: true
+  image: images/product_oak_top.png
+  apply_once: true
+- data_type: ProductVariant
+  identifier: demo_variant_oak_top
+  product: demo_product_oak_top
+  apply_once: true
+
+- data_type: Product
+  identifier: demo_product_steel_frame
+  name: Height-Adjustable Steel Frame
+  default_code: RAW-STL-FRM
+  cost_price: 190.00
+  purchase_allowed: true
+  image: images/product_steel_frame.png
+  apply_once: true
+- data_type: ProductVariant
+  identifier: demo_variant_steel_frame
+  product: demo_product_steel_frame
+  apply_once: true
+
+- data_type: Product
+  identifier: demo_product_desk_hardware
+  name: Desk Assembly Hardware Pack
+  default_code: RAW-HW-PACK
+  cost_price: 18.00
+  purchase_allowed: true
+  image: images/product_desk_hardware.png
+  apply_once: true
+- data_type: ProductVariant
+  identifier: demo_variant_desk_hardware
+  product: demo_product_desk_hardware
+  apply_once: true
+
+# ── Finished product ──
+- data_type: Product
+  identifier: demo_product_exec_desk
+  name: Executive Standing Desk
+  default_code: MFG-DESK-EX
+  sale_price: 649.00
+  cost_price: 385.00
+  sale_allowed: true
+  image: images/product_exec_desk.png
+  routes:
+  - - link
+    - - manufacture_route
+  apply_once: true
+- data_type: ProductVariant
+  identifier: demo_variant_exec_desk
+  product: demo_product_exec_desk
+  apply_once: true
+
+- data_type: Bom
+  identifier: demo_bom_exec_desk
+  product: demo_product_exec_desk
+  quantity: 1.0
+  uom: uom_unit
+  apply_once: true
+
+# Operations — cut on the CNC, finish/paint, assemble, then inspect.
+- data_type: BomOperation
+  identifier: demo_bomop_desk_cnc
+  bom: demo_bom_exec_desk
+  name: CNC-cut top & mounting holes
+  sequence: 10
+  work_center: demo_wc_cnc_machine
+  setup_time: 30.0
+  duration_per_unit: 40.0
+  cleanup_time: 15.0
+  worksheet: |
+    <h3>CNC-cut the oak top</h3>
+    <ol>
+      <li>Clamp the blank to the bed; zero the tool to the <strong>front-left</strong> corner.</li>
+      <li>Run program <code>DESK-TOP-EX</code> — trim to profile, then drill the mounting pattern.</li>
+      <li>Vacuum chips and deburr all drilled holes by hand.</li>
+      <li>Verify the mounting pattern against the frame template before releasing the part.</li>
+    </ol>
+    <p><em>Stop the spindle and re-check tool wear every 5 parts.</em></p>
+  apply_once: true
+
+- data_type: BomOperation
+  identifier: demo_bomop_desk_finish
+  bom: demo_bom_exec_desk
+  name: Sand & finish top
+  sequence: 20
+  work_center: demo_wc_finishing
+  setup_time: 20.0
+  duration_per_unit: 50.0
+  cleanup_time: 15.0
+  apply_once: true
+
+- data_type: BomOperation
+  identifier: demo_bomop_desk_assemble
+  bom: demo_bom_exec_desk
+  name: Mount frame & wiring
+  sequence: 30
+  work_center: demo_wc_assembly
+  setup_time: 10.0
+  duration_per_unit: 35.0
+  cleanup_time: 5.0
+  apply_once: true
+
+- data_type: BomOperation
+  identifier: demo_bomop_desk_quality
+  bom: demo_bom_exec_desk
+  name: Height-cycle & inspect
+  sequence: 40
+  work_center: demo_wc_quality
+  setup_time: 5.0
+  duration_per_unit: 15.0
+  cleanup_time: 0.0
+  apply_once: true
+
+# Components
+- data_type: BomLine
+  identifier: demo_bomline_desk_top
+  bom: demo_bom_exec_desk
+  component_variant: demo_variant_oak_top
+  quantity: 1.0
+  uom: uom_unit
+  sequence: 10
+  apply_once: true
+
+- data_type: BomLine
+  identifier: demo_bomline_desk_frame
+  bom: demo_bom_exec_desk
+  component_variant: demo_variant_steel_frame
+  quantity: 1.0
+  uom: uom_unit
+  sequence: 20
+  apply_once: true
+
+- data_type: BomLine
+  identifier: demo_bomline_desk_hardware
+  bom: demo_bom_exec_desk
+  component_variant: demo_variant_desk_hardware
+  quantity: 1.0
+  uom: uom_unit
+  sequence: 30
+  apply_once: true
+
+# NOTE: Manufacturing orders are created in the module's post_install demo hook
+# (mrp/__init__.py), not here. An MO's Components tab and Work Orders are populated
+# by the confirm/produce lifecycle (which builds the picking transfer and work
+# orders), and produced quantities need on-hand component stock — none of which a
+# static YAML record can carry. The hook seeds component stock and drives a spread
+# of orders through Draft → Confirmed → In Progress → Done (+ a cancellation) with
+# back-dated dates, so the app opens on a live, historically-plausible shop floor.

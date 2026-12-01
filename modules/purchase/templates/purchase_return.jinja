@@ -1,0 +1,136 @@
+<!-- Document Header -->
+<div class="d-flex justify-content-between align-items-start mb-4" data-anchor="pret_header">
+  <div data-anchor="purchase_div">
+    <h1 class="h1 mb-1">{{ t('Purchase Return') }}</h1>
+    <p class="h5 mb-0"># {{ name }}</p>
+  </div>
+  <div data-anchor="purchase_div_2" class="text-end">
+    {% if name %}
+    <img data-anchor="purchase_img" src="{{ name | barcode('code128') }}" style="height: 14mm; max-width: 60mm; object-fit: contain;" alt="{{ name }}">
+    <div class="small text-muted" style="letter-spacing: 1px;">{{ name }}</div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Meta -->
+<table class="small mb-4" style="width: 100%; border-collapse: collapse;" data-anchor="pret_meta">
+  <tr data-anchor="purchase_tr">
+    {% if return_date %}
+    <td data-anchor="purchase_td" class="pb-1 pe-4"><dl data-anchor="purchase_field" class="field"><dt>{{ t('Return Date') }}</dt><dd>{{ return_date | date }}</dd></dl></td>
+    {% endif %}
+    {% if state %}
+    <td data-anchor="purchase_td_2" class="pb-1 pe-4"><dl data-anchor="purchase_field_2" class="field"><dt>{{ t('Status') }}</dt><dd>{{ t(state) }}</dd></dl></td>
+    {% endif %}
+    {% if purchase_order and purchase_order.display_name %}
+    <td data-anchor="purchase_td_3" class="pb-1 pe-4"><dl data-anchor="purchase_field_3" class="field"><dt>{{ t('Purchase Order') }}</dt><dd>{{ purchase_order.display_name }}</dd></dl></td>
+    {% endif %}
+    {% if debit_note and debit_note.display_name %}
+    <td data-anchor="purchase_td_4" class="pb-1 pe-4"><dl data-anchor="purchase_field_4" class="field"><dt>{{ t('Debit Note') }}</dt><dd>{{ debit_note.display_name }}</dd></dl></td>
+    {% endif %}
+  </tr>
+</table>
+
+<!-- Vendor -->
+{% if vendor %}
+<div class="mb-4" data-anchor="pret_vendor">
+  <h6 class="section-heading">{{ t('Return To') }}</h6>
+  <p class="fw-semibold mb-1">{{ vendor.display_name }}</p>
+  {% if vendor.street %}<p class="small mb-0">{{ vendor.street }}</p>{% endif %}
+  {% if vendor.city or vendor.zip %}<p class="small mb-0">{{ vendor.city }}{% if vendor.city and vendor.zip %}, {% endif %}{{ vendor.zip }}</p>{% endif %}
+  {% if vendor.country and vendor.country.display_name %}<p class="small mb-0">{{ vendor.country.display_name }}</p>{% endif %}
+  {% if vendor.tax_number %}<p class="small mb-0 mt-2">{{ t('Tax ID') }}: {{ vendor.tax_number }}</p>{% endif %}
+  {% if vendor.email %}<p class="small text-muted mb-0">{{ vendor.email }}</p>{% endif %}
+  {% if vendor.phone %}<p class="small text-muted mb-0">{{ vendor.phone }}</p>{% endif %}
+</div>
+{% endif %}
+
+<!-- Returned Items -->
+{% set ns = namespace(subtotal=0, tax=0, total=0) %}
+<table class="table table-striped" data-anchor="pret_lines_table">
+  <thead data-anchor="purchase_thead">
+    <tr data-anchor="pret_lines_head">
+      <th style="width: 6%;" data-anchor="pret_col_seq">#</th>
+      <th data-anchor="pret_col_desc">{{ t('Description') }}</th>
+      <th class="text-end" style="width: 12%;" data-anchor="pret_col_qty">{{ t('Returned Qty') }}</th>
+      <th class="text-end" style="width: 15%;" data-anchor="pret_col_price">{{ t('Unit Price') }}</th>
+      <th class="text-center" style="width: 12%;" data-anchor="pret_col_tax">{{ t('Tax') }}</th>
+      <th class="text-end" style="width: 15%;" data-anchor="pret_col_amount">{{ t('Amount') }}</th>
+    </tr>
+  </thead>
+  <tbody data-anchor="pret_lines_body">
+    {% if lines %}
+    {% for line in lines %}
+    {# Net and total are the line's own stored figures (the tax engine's answer). #}
+    {% set net = line.subtotal or 0 %}
+    {% set ns.subtotal = ns.subtotal + net %}
+    {% set ns.tax = ns.tax + (line.price_total or 0) - net %}
+    {% set ns.total = ns.total + (line.price_total or 0) %}
+    <tr data-anchor="purchase_tr_2">
+      <td class="text-center" data-anchor="pret_cell_seq">{{ loop.index }}</td>
+      <td data-anchor="purchase_td_5">
+        {% set heading, detail = line.description | line_text(line.product_variant.display_name if line.product_variant else None) %}
+        <span class="fw-semibold">{{ heading }}</span>
+        {% if detail %}<br><small class="text-muted">{{ detail }}</small>{% endif %}
+      </td>
+      <td class="text-end">{{ line.quantity | number }}</td>
+      <td class="text-end">{{ line.unit_price | money }}</td>
+      <td class="text-center" data-anchor="pret_cell_tax">{% if line.taxes %}{% for tax in line.taxes %}{{ tax.display_name or tax.name }}{% if not loop.last %}, {% endif %}{% endfor %}{% else %}-{% endif %}</td>
+      <td class="text-end" data-anchor="pret_cell_amount">{{ net | money }}</td>
+    </tr>
+    {% endfor %}
+    {% else %}
+    <tr data-anchor="purchase_tr_3"><td colspan="6" class="text-center text-muted p-4">{{ t('No items returned') }}</td></tr>
+    {% endif %}
+  </tbody>
+</table>
+
+<!-- Totals -->
+{% if lines %}
+<div class="d-flex justify-content-end mt-3" data-anchor="pret_totals">
+  <div style="width: 300px;" data-anchor="pret_totals_body">
+    <div class="d-flex justify-content-between py-1" data-anchor="pret_total_subtotal">
+      <span class="text-muted">{{ t('Subtotal') }}</span>
+      <span class="fw-semibold">{{ ns.subtotal | money }}</span>
+    </div>
+    {% if tax_breakdown %}
+      {% for tax in tax_breakdown %}
+    <div class="d-flex justify-content-between py-1" data-anchor="pret_total_tax">
+      <span class="text-muted">{{ tax.name }}</span>
+      <span class="fw-semibold">{{ tax.amount | money }}</span>
+    </div>
+      {% endfor %}
+    {% elif ns.tax %}
+    <div class="d-flex justify-content-between py-1" data-anchor="pret_total_tax_single">
+      <span class="text-muted">{{ t('Tax') }}</span>
+      <span class="fw-semibold">{{ ns.tax | money }}</span>
+    </div>
+    {% endif %}
+    <div class="d-flex justify-content-between py-2 border-top border-2 mt-1" data-anchor="pret_total_grand" style="background: #f8f9fa; margin: 0 -8px; padding-left: 8px; padding-right: 8px;">
+      <span class="h5 mb-0 fw-bold">{{ t('Total Credit') }}</span>
+      <span class="h5 mb-0 fw-bold">{{ ns.total | money }}</span>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<!-- Reason -->
+{% if reason %}
+<div class="mt-4 pt-3 border-top" data-anchor="pret_reason">
+  <h6 class="section-heading">{{ t('Reason for Return') }}</h6>
+  <div class="small" style="white-space: pre-wrap;">{{ reason }}</div>
+</div>
+{% endif %}
+
+<!-- Signatures -->
+<div class="mt-5 pt-3" data-anchor="pret_signatures">
+  <div data-anchor="purchase_div_3" class="d-flex gap-5">
+    <div data-anchor="purchase_div_4" style="flex: 1;">
+      <p class="small text-muted mb-4">{{ t('Authorised by') }}</p>
+      <div data-anchor="purchase_div_5" class="border-top pt-1"><span class="small text-muted">{{ t('Name & Signature') }}</span></div>
+    </div>
+    <div data-anchor="purchase_div_6" style="flex: 1;">
+      <p class="small text-muted mb-4">{{ t('Received by (Vendor)') }}</p>
+      <div data-anchor="purchase_div_7" class="border-top pt-1"><span class="small text-muted">{{ t('Name & Signature') }}</span></div>
+    </div>
+  </div>
+</div>

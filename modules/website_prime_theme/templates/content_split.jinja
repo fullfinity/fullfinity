@@ -1,0 +1,31 @@
+{#- Prime: content beside an image — the "about us" of a local business.
+
+    A photograph of the people, a couple of paragraphs, one link. The image carries the same
+    soft frame as the hero so the page has one visual language for photography, and the copy
+    column is held to a readable measure rather than running the full half.
+
+    Vocabulary is the base module's (heading, content, image, image_alt, image_position,
+    button_text, button_link). -#}
+{%- set image_left = settings.image_position == 'left' -%}
+<section>
+  <div class="container">
+    <div class="row align-items-center g-4 g-lg-5{% if image_left %} flex-row-reverse{% endif %}">
+      <div class="col-lg-6">
+        <div class="prime-measure">
+          {% if settings.heading %}<h2 class="mb-3">{{ t(settings.heading) }}</h2>{% endif %}
+          {% if settings.content %}<div class="prime-prose">{{ settings.content | sanitize_html }}</div>{% endif %}
+          {% if settings.button_text %}
+          <a href="{{ settings.button_link or '#' }}" class="btn btn-primary mt-4">{{ t(settings.button_text) }}</a>
+          {% endif %}
+        </div>
+      </div>
+      <div class="col-lg-6">
+        {% if settings.image %}
+        <div class="prime-hero-figure">
+          <img src="{{ settings.image }}" alt="{{ t(settings.image_alt or settings.heading or '') }}">
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</section>

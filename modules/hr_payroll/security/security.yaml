@@ -1,137 +1,216 @@
-# Payroll is the most sensitive HR data: HR Manager governs; employees read their
-# own payslip (record rule). HR Assistant has no special payroll access.
+# Payroll is its own department — often separate from HR (Finance/Payroll, not People).
+# It has its own groups, NOT bolted onto HR:
+#   Payroll User    — operate: generate/compute payslips; implies Contract Manager
+#                     (payroll needs to read & manage the contracts it pays from).
+#   Payroll Manager — govern: lock payslips, delete, and manage tax configuration.
+# HR groups get NO payroll access. There is no employee self-service payslip view
+# (full lockdown) — only Payroll users/managers see payslips.
+
+# --- Groups ---
+- data_type: Group
+  name: Payroll User
+  identifier: payroll_user
+  description: "Everything a Contract Manager can do, plus generating and computing payslips, batches, lines, and inputs, and reading tax tables."
+  category: Payroll
+  implied_groups:
+  - - link
+    - contract_manager
+- data_type: Group
+  name: Payroll Manager
+  identifier: payroll_manager
+  description: "Everything a Payroll User can do, plus deleting payslips and managing tax bracket configuration."
+  category: Payroll
+  implied_groups:
+  - - link
+    - payroll_user
+# Admin retains full payroll access.
+- data_type: Group
+  identifier: core_admin
+  description: "Full system administrator: configures all settings, reference data, mail, sequences, modules, views, security and multi-company."
+  implied_groups:
+  - - link
+    - payroll_manager
+
+# --- PayslipRun / Payslip / PayslipLine / PayslipInput ---
+# Payroll User operates (read/write/create); Payroll Manager also deletes.
 - data_type: ModelAccess
-  name: Payslip Batch Access (HR Manager)
+  name: Payslip Batch Access (Payroll User)
+  identifier: hr_payslip_run_user_access
+  model: PayslipRun
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  group: payroll_user
+- data_type: ModelAccess
+  name: Payslip Batch Access (Payroll Manager)
   identifier: hr_payslip_run_manager_access
   model: PayslipRun
   read_perm: true
   write_perm: true
   create_perm: true
   delete_perm: true
-  group: hr_manager
+  group: payroll_manager
 - data_type: ModelAccess
-  name: Payslip Access (Employee)
+  name: Payslip Access (Payroll User)
   identifier: hr_payslip_user_access
   model: Payslip
   read_perm: true
-  group: hr_user
+  write_perm: true
+  create_perm: true
+  group: payroll_user
 - data_type: ModelAccess
-  name: Payslip Access (HR Manager)
+  name: Payslip Access (Payroll Manager)
   identifier: hr_payslip_manager_access
   model: Payslip
   read_perm: true
   write_perm: true
   create_perm: true
   delete_perm: true
-  group: hr_manager
+  group: payroll_manager
 - data_type: ModelAccess
-  name: Payslip Line Access (Employee)
+  name: Payslip Line Access (Payroll User)
   identifier: hr_payslip_line_user_access
   model: PayslipLine
   read_perm: true
-  group: hr_user
+  write_perm: true
+  create_perm: true
+  # Computing a payslip REPLACES its lines, and a payroll user computes payslips.
+  delete_perm: true
+  group: payroll_user
 - data_type: ModelAccess
-  name: Payslip Line Access (HR Manager)
+  name: Payslip Line Access (Payroll Manager)
   identifier: hr_payslip_line_manager_access
   model: PayslipLine
   read_perm: true
   write_perm: true
   create_perm: true
   delete_perm: true
-  group: hr_manager
-- data_type: RecordRule
-  identifier: hr_payslip_own_rule
-  name: 'Payslip: own'
-  model: Payslip
-  groups: [hr_user]
-  rule: Q(employee__user__id__eq=uid)
-  read_perm: true
-- data_type: RecordRule
-  identifier: hr_payslip_all_rule
-  name: 'Payslip: HR Manager sees all'
-  model: Payslip
-  groups: [hr_manager]
-  rule: Q(id__gte=0)
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-- data_type: RecordRule
-  identifier: hr_payslip_line_own_rule
-  name: 'Payslip Line: own'
-  model: PayslipLine
-  groups: [hr_user]
-  rule: Q(payslip__employee__user__id__eq=uid)
-  read_perm: true
-- data_type: RecordRule
-  identifier: hr_payslip_line_all_rule
-  name: 'Payslip Line: HR Manager sees all'
-  model: PayslipLine
-  groups: [hr_manager]
-  rule: Q(id__gte=0)
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
+  group: payroll_manager
 - data_type: ModelAccess
-  name: Payslip Input Access (Employee)
+  name: Payslip Input Access (Payroll User)
   identifier: hr_payslip_input_user_access
   model: PayslipInput
   read_perm: true
-  group: hr_user
+  write_perm: true
+  create_perm: true
+  group: payroll_user
 - data_type: ModelAccess
-  name: Payslip Input Access (HR Manager)
+  name: Payslip Input Access (Payroll Manager)
   identifier: hr_payslip_input_manager_access
   model: PayslipInput
   read_perm: true
   write_perm: true
   create_perm: true
   delete_perm: true
-  group: hr_manager
-- data_type: RecordRule
-  identifier: hr_payslip_input_own_rule
-  name: 'Payslip Input: own'
-  model: PayslipInput
-  groups: [hr_user]
-  rule: Q(payslip__employee__user__id__eq=uid)
-  read_perm: true
-- data_type: RecordRule
-  identifier: hr_payslip_input_all_rule
-  name: 'Payslip Input: HR Manager sees all'
-  model: PayslipInput
-  groups: [hr_manager]
-  rule: Q(id__gte=0)
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
+  group: payroll_manager
+
+# --- Tax configuration (Payroll User reads for compute; Payroll Manager governs) ---
 - data_type: ModelAccess
-  name: Tax Bracket Table Access (Employee)
+  name: Tax Bracket Table Access (Payroll User)
   identifier: hr_tax_bracket_table_user_access
   model: TaxBracketTable
   read_perm: true
-  group: hr_user
+  group: payroll_user
 - data_type: ModelAccess
-  name: Tax Bracket Table Access (HR Manager)
+  name: Tax Bracket Table Access (Payroll Manager)
   identifier: hr_tax_bracket_table_manager_access
   model: TaxBracketTable
   read_perm: true
   write_perm: true
   create_perm: true
   delete_perm: true
-  group: hr_manager
+  group: payroll_manager
 - data_type: ModelAccess
-  name: Tax Bracket Access (Employee)
+  name: Tax Bracket Access (Payroll User)
   identifier: hr_tax_bracket_user_access
   model: TaxBracket
   read_perm: true
-  group: hr_user
+  group: payroll_user
 - data_type: ModelAccess
-  name: Tax Bracket Access (HR Manager)
+  name: Tax Bracket Access (Payroll Manager)
   identifier: hr_tax_bracket_manager_access
   model: TaxBracket
   read_perm: true
   write_perm: true
   create_perm: true
   delete_perm: true
+  group: payroll_manager
+
+# --- Payslip input types (the declared one-off amounts: bonus, commission, …) ---
+# Payroll users pick them on payslips; Payroll Managers declare them.
+- data_type: ModelAccess
+  name: Payslip Input Type Access (Payroll User)
+  identifier: hr_payslip_input_type_user_access
+  model: PayslipInputType
+  read_perm: true
+  group: payroll_user
+- data_type: ModelAccess
+  name: Payslip Input Type Access (Payroll Manager)
+  identifier: hr_payslip_input_type_manager_access
+  model: PayslipInputType
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: payroll_manager
+
+# No record rules on the payroll models themselves: Payroll users/managers see every
+# payslip (company isolation is automatic for the stored `company` field). No employee
+# self-service view.
+
+# --- Payroll reads the overtime a payslip paid -------------------------------------
+# Payroll does NOT get a standing see-all on overtime/attendance/leave. Compute reads
+# the source data ELEVATED (the API method path runs actions elevated), so correct
+# payslips never depended on a grant. The worked/paid days and overtime hours are stored
+# ON the payslip (payroll-owned, readonly) — visible without any cross-model read. The
+# only live cross-model view is the payslip's "Overtime" tab, which lists the overtime
+# `_link_overtime` stamped with this payslip's id at compute. So the precise grant is:
+# a Payroll user may READ overtime that is ON a payslip — inherently payroll's domain —
+# and nothing more (unpaid/unlinked overtime stays scoped to the employee self-view).
+# Attendance and unpaid leave aren't surfaced on the payslip, so no standing read there.
+- data_type: RecordRule
+  identifier: hr_payroll_overtime_on_payslip_rule
+  name: 'Overtime: Payroll reads what a payslip paid'
+  model: Overtime
+  groups: [[set, [payroll_user]]]
+  rule: Q(payslip__id__gte=0)
+  read_perm: true
+- data_type: ModelAccess
+  name: PayrollOverview Access (payroll_user)
+  identifier: payroll_overview_read_access
+  model: PayrollOverview
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: payroll_user
+
+# --- TimeOffPayTier: a leave type's pay by length of leave — config like the type itself:
+# everyone reads it, HR Managers and Payroll Managers set it.
+- data_type: ModelAccess
+  name: Time Off Pay Tier Access (Employee)
+  identifier: hr_payroll_time_off_pay_tier_user_access
+  model: TimeOffPayTier
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: hr_user
+- data_type: ModelAccess
+  name: Time Off Pay Tier Access (HR Manager)
+  identifier: hr_payroll_time_off_pay_tier_hr_manager_access
+  model: TimeOffPayTier
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
   group: hr_manager
+- data_type: ModelAccess
+  name: Time Off Pay Tier Access (Payroll Manager)
+  identifier: hr_payroll_time_off_pay_tier_payroll_manager_access
+  model: TimeOffPayTier
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: payroll_manager

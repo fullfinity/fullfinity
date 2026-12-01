@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """
 Tests for multi-company and multi-currency functionality in the invoicing module.
 
@@ -11,6 +12,8 @@ These tests verify:
 
 from fullfinity.engine.testing import TestCase
 from fullfinity.engine.base import get_model
+from fullfinity.engine.exceptions import UserError
+from fullfinity.engine.Q import Q
 from datetime import date, timedelta
 
 
@@ -38,28 +41,28 @@ class TestReportWizardFilters(TestCase):
             type="Receivable",
         )
         # Link to company A after creation
-        await cls.receivable_a.update(companies=[["L", cls.company_a.id]])
+        await cls.receivable_a.update(companies=[["link", cls.company_a.id]])
 
         cls.receivable_b = await Account.create(
             name="AR - Report B",
             code="1100-RPT-B",
             type="Receivable",
         )
-        await cls.receivable_b.update(companies=[["L", cls.company_b.id]])
+        await cls.receivable_b.update(companies=[["link", cls.company_b.id]])
 
         cls.income_a = await Account.create(
             name="Income - Report A",
             code="4000-RPT-A",
             type="Income",
         )
-        await cls.income_a.update(companies=[["L", cls.company_a.id]])
+        await cls.income_a.update(companies=[["link", cls.company_a.id]])
 
         cls.income_b = await Account.create(
             name="Income - Report B",
             code="4000-RPT-B",
             type="Income",
         )
-        await cls.income_b.update(companies=[["L", cls.company_b.id]])
+        await cls.income_b.update(companies=[["link", cls.company_b.id]])
 
         # Shared account (no company restriction)
         cls.shared_account = await Account.create(
@@ -165,7 +168,7 @@ class TestTaxComputation(TestCase):
             code="2200-TAX-A",
             type="Current Liability",
         )
-        await cls.tax_account_a.update(companies=[["L", cls.company_a.id]])
+        await cls.tax_account_a.update(companies=[["link", cls.company_a.id]])
 
         # Tax with shared account
         cls.tax_shared = await Tax.create(
@@ -279,11 +282,11 @@ class TestCurrencyRateConversion(TestCase):
         if not cls.usd:
             cls.usd = await Currency.create(name="USD", symbol="$", rounding=0.01, active=True)
 
-        cls.eur = await Currency.filter(name__eq="EUR").first()
+        cls.eur = await Currency.filter(name__eq="EUR").include_archived().first()
         if not cls.eur:
             cls.eur = await Currency.create(name="EUR", symbol="€", rounding=0.01, active=True)
 
-        cls.gbp = await Currency.filter(name__eq="GBP").first()
+        cls.gbp = await Currency.filter(name__eq="GBP").include_archived().first()
         if not cls.gbp:
             cls.gbp = await Currency.create(name="GBP", symbol="£", rounding=0.01, active=True)
 
@@ -321,13 +324,22 @@ class TestCurrencyRateConversion(TestCase):
         rate = await CurrencyRate.get_rate(self.usd.id, self.company.id, date.today())
         self.assertEqual(rate, 1.0)
 
-    async def test_get_rate_missing_defaults_to_1(self):
-        """Test that missing rate defaults to 1.0."""
+    async def test_a_currency_with_no_rate_is_unanswerable_never_1(self):
+        """A currency with no rate on file answers None — it does not default to par.
+
+        1.0 is a plausible number nobody measured: it says these two currencies trade at par
+        and it multiplies silently, so a foreign-currency document booked at par and looked
+        entirely correct. None cannot be multiplied by accident, which forces each caller to
+        say what it wants — display surfaces degrade, anything that books money raises.
+        """
         CurrencyRate = get_model("CurrencyRate")
 
         # GBP has no rate defined
-        rate = await CurrencyRate.get_rate(self.gbp.id, self.company.id, date.today())
-        self.assertEqual(rate, 1.0)
+        self.assertIsNone(await CurrencyRate.get_rate(self.gbp.id, self.company.id, date.today()))
+        with self.assertRaises(UserError):
+            await CurrencyRate.get_rate(
+                self.gbp.id, self.company.id, date.today(), required=True
+            )
 
     async def test_currency_conversion(self):
         """Test converting between currencies."""
@@ -447,21 +459,21 @@ class TestAccountCompanyFiltering(TestCase):
             code="TEST-X-ONLY",
             type="Expense",
         )
-        await cls.account_x_only.update(companies=[["L", cls.company_x.id]])
+        await cls.account_x_only.update(companies=[["link", cls.company_x.id]])
 
         cls.account_y_only = await Account.create(
             name="Account Y Only",
             code="TEST-Y-ONLY",
             type="Expense",
         )
-        await cls.account_y_only.update(companies=[["L", cls.company_y.id]])
+        await cls.account_y_only.update(companies=[["link", cls.company_y.id]])
 
         cls.account_both = await Account.create(
             name="Account Both",
             code="TEST-BOTH",
             type="Expense",
         )
-        await cls.account_both.update(companies=[["L", cls.company_x.id], ["L", cls.company_y.id]])
+        await cls.account_both.update(companies=[["link", cls.company_x.id], ["link", cls.company_y.id]])
 
         cls.account_shared = await Account.create(
             name="Account No Restriction",
@@ -513,3 +525,85 @@ class TestAccountCompanyFiltering(TestCase):
 
         self.assertIn(self.account_both.id, accounts_x)
         self.assertIn(self.account_both.id, accounts_y)
+
+
+class TestSharedCompanyReferenceValidation(TestCase):
+    """The engine's cross-company reference check understands SHARED master data.
+
+    A model declaring `company` (M2O) is owned by one company; a model declaring
+    `companies` (M2M) — Account, Tax — is shared: usable by the companies linked to it, and
+    by everyone while that set is empty. Before the set-valued form existed, the check
+    resolved a shared target's company to None and waved EVERY reference through, so only
+    the app-level guards that happened to be written caught a company-B document pointing
+    at a company-A-only account.
+    """
+
+    @classmethod
+    async def setUpClass(cls):
+        Company = get_model("Company")
+        Currency = get_model("Currency")
+        Account = get_model("Account")
+
+        cls.usd = await Currency.filter(name="USD").first()
+        if not cls.usd:
+            cls.usd = await Currency.create(name="USD", symbol="$", rounding=0.01, active=True)
+
+        cls.co_a = await Company.create(name="Shared Ref Co A", currency=cls.usd.id)
+        cls.co_b = await Company.create(name="Shared Ref Co B", currency=cls.usd.id)
+
+        cls.acct_a_only = await Account.create(
+            name="A Only", code="SREF-A", type="Expense",
+        )
+        await cls.acct_a_only.update(companies=[["link", cls.co_a.id]])
+
+        cls.acct_unlinked = await Account.create(
+            name="Unlinked", code="SREF-NONE", type="Expense",
+        )
+
+        cls.acct_both = await Account.create(
+            name="Both", code="SREF-BOTH", type="Expense",
+        )
+        await cls.acct_both.update(companies=[["link", cls.co_a.id], ["link", cls.co_b.id]])
+
+    async def _company_ids_of(self, record):
+        """Resolve a target's company set through the engine helper under test."""
+        Account = get_model("Account")
+        probe = await Account.filter(id=record.id).first()
+        return await probe._company_ids_of(Account, record.id)
+
+    async def test_linked_account_resolves_to_its_companies(self):
+        ids = await self._company_ids_of(self.acct_a_only)
+        self.assertEqual(ids, frozenset([self.co_a.id]))
+
+    async def test_multi_linked_account_resolves_to_all_of_them(self):
+        ids = await self._company_ids_of(self.acct_both)
+        self.assertEqual(ids, frozenset([self.co_a.id, self.co_b.id]))
+
+    async def test_unlinked_account_objects_to_nothing(self):
+        """An empty set is what lets shipped master data work before anyone adopts it."""
+        ids = await self._company_ids_of(self.acct_unlinked)
+        self.assertEqual(ids, frozenset())
+
+    async def test_declaration_is_keyed_on_field_name_not_type(self):
+        """`User.allowed_companies` is also an M2M to Company but means "may act for".
+
+        Reading it as ownership would refuse any write referencing a user whose grant list
+        does not happen to include the writing company.
+        """
+        Account = get_model("Account")
+        User = get_model("User")
+        probe = await Account.filter(id=self.acct_both.id).first()
+
+        self.assertEqual(probe._company_declaration(Account)[0], "shared")
+        self.assertIsNone(probe._company_declaration(User))
+
+    async def test_visibility_predicate_matches_linked_and_unlinked(self):
+        """`company_visibility_q` — one predicate instead of one per call site."""
+        Account = get_model("Account")
+        visible = await Account.filter(
+            Account.company_visibility_q(self.co_b.id) & Q(code__startswith="SREF-")
+        ).all()
+        codes = {a.code for a in visible}
+        self.assertIn("SREF-BOTH", codes)
+        self.assertIn("SREF-NONE", codes, "an unlinked account stays available to everyone")
+        self.assertNotIn("SREF-A", codes, "another company's account must not be visible")

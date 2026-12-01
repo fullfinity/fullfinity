@@ -1,0 +1,33 @@
+- data_type: AccrualPlan
+  identifier: l10n_ae_accrual_annual
+  apply_once: true   # user-editable configuration: seed it, never overwrite it
+  name: UAE Annual Accrual
+  accrual_method: Worked Day
+- data_type: AccrualLevel
+  identifier: l10n_ae_accrual_annual_partial
+  apply_once: true   # user-editable configuration: seed it, never overwrite it
+  plan: l10n_ae_accrual_annual
+  start_after_months: 6
+  rate: 2
+  rate_period: Month
+  sequence: 10
+- data_type: AccrualLevel
+  identifier: l10n_ae_accrual_annual_full
+  apply_once: true   # user-editable configuration: seed it, never overwrite it
+  plan: l10n_ae_accrual_annual
+  start_after_months: 12
+  rate: 30
+  rate_period: Year
+  sequence: 20
+- data_type: TimeOffType
+  identifier: l10n_ae_leave_annual
+  apply_once: true   # user-editable configuration: seed it, never overwrite it
+  name: Annual
+  unit: Day
+  is_paid: true
+  # Accumulating paid leave: the untaken balance is owed, and carried as a liability.
+  accrue_liability: true
+  requires_approval: true
+  accrual_plan: l10n_ae_accrual_annual
+  # The statutory policy stands in for the generic Annual type hr_timeoff ships.
+  replaces: hr_timeoff_type_annual

@@ -1,48 +1,281 @@
-# UAE VAT201 return — core boxes, owned by the l10n_ae fiscal localization.
-# NOTE: the official VAT201 has an Amount and a VAT Amount column per box and splits
-# standard-rated supplies by emirate (Boxes 1a-1g). This reference flattens the
-# emirate split and represents the two columns as separate rows (<code> = net amount,
-# <code>V = VAT amount). Reverse-charge / imports (Boxes 3, 6, 7, 10) are out of scope.
+# UAE VAT201 return (Federal Tax Authority), owned by the l10n_ae fiscal localization.
+# Box numbers and titles are the EmaraTax form's. Each box with a VAT column has a second
+# row, <code>V.
+#
+# Box 1 is filed per emirate (1a-1g): "the supply should be reported in the Emirate where the
+# fixed establishment most closely connected to the supply is located" (FTA VAT Returns User
+# Guide; Executive Regulation Art. 72). Boxes 1 and 1V are the totals the taxes map to; each
+# emirate's part receives the supplies of the establishment in it — the sales journal's
+# Establishment, else the company's emirate.
+#
+# Not computed here, because the FTA fills them: Box 2 (tourist refunds, from the Planet
+# system) and Box 7 (corrections to the customs figures pre-filled in Box 6 — enter there
+# the difference between Box 6 below and the portal's). The Adjustment column (bad debt
+# relief, Capital Assets Scheme, annual apportionment) is entered on the portal; Boxes 8 and
+# 11-14 below are therefore the totals before Boxes 2 and 7 and before adjustments.
 - data_type: TaxReportBox
   identifier: ae_box_1
+  is_system: true
   localization: l10n_ae
-  code: "1"
-  name: Standard rated supplies (net amount)
+  code: '1'
+  name: Standard rated supplies, all emirates
   sequence: 10
 - data_type: TaxReportBox
   identifier: ae_box_1v
+  is_system: true
   localization: l10n_ae
-  code: 1V
-  name: Output VAT on standard rated supplies
+  code: '1V'
+  name: VAT on standard rated supplies, all emirates
+  sequence: 11
+- data_type: TaxReportBox
+  identifier: ae_box_1a
+  is_system: true
+  localization: l10n_ae
+  code: '1a'
+  name: Standard rated supplies in Abu Dhabi
+  sequence: 12
+  parent: ae_box_1
+  region_code: AE-AZ
+- data_type: TaxReportBox
+  identifier: ae_box_1av
+  is_system: true
+  localization: l10n_ae
+  code: '1aV'
+  name: VAT on standard rated supplies in Abu Dhabi
+  sequence: 13
+  parent: ae_box_1v
+  region_code: AE-AZ
+- data_type: TaxReportBox
+  identifier: ae_box_1b
+  is_system: true
+  localization: l10n_ae
+  code: '1b'
+  name: Standard rated supplies in Dubai
+  sequence: 14
+  parent: ae_box_1
+  region_code: AE-DU
+- data_type: TaxReportBox
+  identifier: ae_box_1bv
+  is_system: true
+  localization: l10n_ae
+  code: '1bV'
+  name: VAT on standard rated supplies in Dubai
   sequence: 15
+  parent: ae_box_1v
+  region_code: AE-DU
+- data_type: TaxReportBox
+  identifier: ae_box_1c
+  is_system: true
+  localization: l10n_ae
+  code: '1c'
+  name: Standard rated supplies in Sharjah
+  sequence: 16
+  parent: ae_box_1
+  region_code: AE-SH
+- data_type: TaxReportBox
+  identifier: ae_box_1cv
+  is_system: true
+  localization: l10n_ae
+  code: '1cV'
+  name: VAT on standard rated supplies in Sharjah
+  sequence: 17
+  parent: ae_box_1v
+  region_code: AE-SH
+- data_type: TaxReportBox
+  identifier: ae_box_1d
+  is_system: true
+  localization: l10n_ae
+  code: '1d'
+  name: Standard rated supplies in Ajman
+  sequence: 18
+  parent: ae_box_1
+  region_code: AE-AJ
+- data_type: TaxReportBox
+  identifier: ae_box_1dv
+  is_system: true
+  localization: l10n_ae
+  code: '1dV'
+  name: VAT on standard rated supplies in Ajman
+  sequence: 19
+  parent: ae_box_1v
+  region_code: AE-AJ
+- data_type: TaxReportBox
+  identifier: ae_box_1e
+  is_system: true
+  localization: l10n_ae
+  code: '1e'
+  name: Standard rated supplies in Umm Al Quwain
+  sequence: 20
+  parent: ae_box_1
+  region_code: AE-UQ
+- data_type: TaxReportBox
+  identifier: ae_box_1ev
+  is_system: true
+  localization: l10n_ae
+  code: '1eV'
+  name: VAT on standard rated supplies in Umm Al Quwain
+  sequence: 21
+  parent: ae_box_1v
+  region_code: AE-UQ
+- data_type: TaxReportBox
+  identifier: ae_box_1f
+  is_system: true
+  localization: l10n_ae
+  code: '1f'
+  name: Standard rated supplies in Ras Al Khaimah
+  sequence: 22
+  parent: ae_box_1
+  region_code: AE-RK
+- data_type: TaxReportBox
+  identifier: ae_box_1fv
+  is_system: true
+  localization: l10n_ae
+  code: '1fV'
+  name: VAT on standard rated supplies in Ras Al Khaimah
+  sequence: 23
+  parent: ae_box_1v
+  region_code: AE-RK
+- data_type: TaxReportBox
+  identifier: ae_box_1g
+  is_system: true
+  localization: l10n_ae
+  code: '1g'
+  name: Standard rated supplies in Fujairah
+  sequence: 24
+  parent: ae_box_1
+  region_code: AE-FU
+- data_type: TaxReportBox
+  identifier: ae_box_1gv
+  is_system: true
+  localization: l10n_ae
+  code: '1gV'
+  name: VAT on standard rated supplies in Fujairah
+  sequence: 25
+  parent: ae_box_1v
+  region_code: AE-FU
+- data_type: TaxReportBox
+  identifier: ae_box_3
+  is_system: true
+  localization: l10n_ae
+  code: '3'
+  name: Supplies subject to reverse charge provisions
+  sequence: 30
+- data_type: TaxReportBox
+  identifier: ae_box_3v
+  is_system: true
+  localization: l10n_ae
+  code: '3V'
+  name: VAT on supplies subject to reverse charge provisions
+  sequence: 31
 - data_type: TaxReportBox
   identifier: ae_box_4
+  is_system: true
   localization: l10n_ae
-  code: "4"
+  code: '4'
   name: Zero rated supplies
   sequence: 40
 - data_type: TaxReportBox
   identifier: ae_box_5
+  is_system: true
   localization: l10n_ae
-  code: "5"
+  code: '5'
   name: Exempt supplies
   sequence: 50
 - data_type: TaxReportBox
-  identifier: ae_box_9
+  identifier: ae_box_6
+  is_system: true
   localization: l10n_ae
-  code: "9"
-  name: Standard rated expenses (net amount)
+  code: '6'
+  name: Goods imported into the UAE
+  sequence: 60
+- data_type: TaxReportBox
+  identifier: ae_box_6v
+  is_system: true
+  localization: l10n_ae
+  code: '6V'
+  name: VAT on goods imported into the UAE
+  sequence: 61
+- data_type: TaxReportBox
+  identifier: ae_box_8
+  is_system: true
+  localization: l10n_ae
+  code: '8'
+  name: Totals
+  sequence: 80
+  formula: B1 + B3 + B4 + B5 + B6
+- data_type: TaxReportBox
+  identifier: ae_box_8v
+  is_system: true
+  localization: l10n_ae
+  code: '8V'
+  name: Total VAT on outputs
+  sequence: 81
+  formula: B1V + B3V + B6V
+- data_type: TaxReportBox
+  identifier: ae_box_9
+  is_system: true
+  localization: l10n_ae
+  code: '9'
+  name: Standard rated expenses
   sequence: 90
 - data_type: TaxReportBox
   identifier: ae_box_9v
+  is_system: true
   localization: l10n_ae
-  code: 9V
-  name: Recoverable VAT on expenses
-  sequence: 95
+  code: '9V'
+  name: Recoverable VAT on standard rated expenses
+  sequence: 91
+- data_type: TaxReportBox
+  identifier: ae_box_10
+  is_system: true
+  localization: l10n_ae
+  code: '10'
+  name: Supplies subject to the reverse charge provisions
+  sequence: 100
+- data_type: TaxReportBox
+  identifier: ae_box_10v
+  is_system: true
+  localization: l10n_ae
+  code: '10V'
+  name: Recoverable VAT on supplies subject to the reverse charge provisions
+  sequence: 101
+- data_type: TaxReportBox
+  identifier: ae_box_11
+  is_system: true
+  localization: l10n_ae
+  code: '11'
+  name: Totals
+  sequence: 110
+  formula: B9 + B10
+- data_type: TaxReportBox
+  identifier: ae_box_11v
+  is_system: true
+  localization: l10n_ae
+  code: '11V'
+  name: Total recoverable VAT
+  sequence: 111
+  formula: B9V + B10V
+- data_type: TaxReportBox
+  identifier: ae_box_12
+  is_system: true
+  localization: l10n_ae
+  code: '12'
+  name: Total value of due tax for the period
+  sequence: 120
+  formula: B8V
+- data_type: TaxReportBox
+  identifier: ae_box_13
+  is_system: true
+  localization: l10n_ae
+  code: '13'
+  name: Total value of recoverable tax for the period
+  sequence: 130
+  formula: B11V
 - data_type: TaxReportBox
   identifier: ae_box_14
+  is_system: true
   localization: l10n_ae
-  code: "14"
-  name: Net VAT payable to / recoverable from FTA
+  code: '14'
+  name: Payable tax for the period
   sequence: 140
-  formula: "B1V - B9V"
+  formula: B12 - B13

@@ -1,0 +1,218 @@
+# Demo expense reports and their lines for demo employees.
+# Covers Draft / Submitted / Approved states across several employees.
+# Each Expense line owns the FK back to its report via the `report` field
+# (ExpenseReport.expense_lines is the reverse OneToMany).
+# Calculated fields (manager, tax_amount, total, untaxed_total, tax_total) are
+# NOT set — only stored input fields (amount, payment_mode, tax, etc.).
+
+# ══════════════════════════════════════
+# Report 1 — James Wright (Sales) — Submitted — client visit travel
+# ══════════════════════════════════════
+
+- depends:
+  - demo_expense_categories
+  data_type: ExpenseReport
+  identifier: demo_hr_exp_report_james_q2_travel
+  name: Q2 Client Visit — Northwind
+  employee: demo_employee_james_wright
+  date: "@today-57d"
+  state: Submitted
+  apply_once: true
+
+- data_type: Expense
+  identifier: demo_hr_exp_line_james_flight
+  report: demo_hr_exp_report_james_q2_travel
+  description: Return flight — client site visit
+  category: demo_hr_exp_cat_travel
+  date: "@today-61d"
+  amount: 412.50
+  payment_mode: Employee (to reimburse)
+  tax: demo_tax_purchase_15
+  apply_once: true
+
+- data_type: Expense
+  identifier: demo_hr_exp_line_james_hotel
+  report: demo_hr_exp_report_james_q2_travel
+  description: Hotel — 2 nights
+  category: demo_hr_exp_cat_accommodation
+  date: "@today-60d"
+  amount: 268.00
+  payment_mode: Employee (to reimburse)
+  tax: demo_tax_purchase_15
+  apply_once: true
+
+- data_type: Expense
+  identifier: demo_hr_exp_line_james_dinner
+  report: demo_hr_exp_report_james_q2_travel
+  description: Client dinner
+  category: demo_hr_exp_cat_meals
+  date: "@today-60d"
+  amount: 96.40
+  payment_mode: Employee (to reimburse)
+  apply_once: true
+
+# ══════════════════════════════════════
+# Report 2 — Liam Nguyen (Engineering) — Approved — dev tooling subscriptions
+# ══════════════════════════════════════
+
+- depends:
+  - demo_expense_categories
+  data_type: ExpenseReport
+  identifier: demo_hr_exp_report_liam_tooling
+  name: May Dev Tooling
+  employee: demo_employee_liam_nguyen
+  date: "@today-38d"
+  state: Approved
+  apply_once: true
+
+- data_type: Expense
+  identifier: demo_hr_exp_line_liam_ide
+  report: demo_hr_exp_report_liam_tooling
+  description: IDE license — annual
+  category: demo_hr_exp_cat_software
+  date: "@today-49d"
+  amount: 199.00
+  payment_mode: Company
+  tax: demo_tax_purchase_15
+  apply_once: true
+
+- data_type: Expense
+  identifier: demo_hr_exp_line_liam_cloud
+  report: demo_hr_exp_report_liam_tooling
+  description: Cloud sandbox credits
+  category: demo_hr_exp_cat_software
+  date: "@today-44d"
+  amount: 75.00
+  payment_mode: Company
+  apply_once: true
+
+# ══════════════════════════════════════
+# Report 3 — Emma Rossi (Engineering) — Draft — conference (in progress)
+# ══════════════════════════════════════
+
+- depends:
+  - demo_expense_categories
+  data_type: ExpenseReport
+  identifier: demo_hr_exp_report_emma_conf
+  name: DevCon 2026 Expenses
+  employee: demo_employee_emma_rossi
+  date: "@today-16d"
+  state: Draft
+  apply_once: true
+
+- data_type: Expense
+  identifier: demo_hr_exp_line_emma_ticket
+  report: demo_hr_exp_report_emma_conf
+  description: Conference ticket
+  category: demo_hr_exp_cat_travel
+  date: "@today-20d"
+  amount: 540.00
+  payment_mode: Employee (to reimburse)
+  tax: demo_tax_purchase_15
+  apply_once: true
+
+- data_type: Expense
+  identifier: demo_hr_exp_line_emma_taxi
+  report: demo_hr_exp_report_emma_conf
+  description: Airport taxi
+  category: demo_hr_exp_cat_travel
+  date: "@today-19d"
+  amount: 38.75
+  payment_mode: Employee (to reimburse)
+  apply_once: true
+
+# ══════════════════════════════════════
+# Report 4 — Carlos Mendes (Support) — Submitted — mileage + supplies
+# ══════════════════════════════════════
+
+- depends:
+  - demo_expense_categories
+  data_type: ExpenseReport
+  identifier: demo_hr_exp_report_carlos_field
+  name: On-site Support — June
+  employee: demo_employee_carlos_mendes
+  date: "@today-23d"
+  state: Submitted
+  apply_once: true
+
+- data_type: Expense
+  identifier: demo_hr_exp_line_carlos_mileage
+  report: demo_hr_exp_report_carlos_field
+  description: Mileage — customer sites (320 km)
+  category: demo_hr_exp_cat_mileage
+  date: "@today-28d"
+  amount: 144.00
+  payment_mode: Employee (to reimburse)
+  apply_once: true
+
+- data_type: Expense
+  identifier: demo_hr_exp_line_carlos_supplies
+  report: demo_hr_exp_report_carlos_field
+  description: Replacement cables & adapters
+  category: demo_hr_exp_cat_office
+  date: "@today-27d"
+  amount: 62.30
+  payment_mode: Employee (to reimburse)
+  tax: demo_tax_purchase_15
+  apply_once: true
+
+# ══════════════════════════════════════
+# Report 5 — Sophie Laurent (Manager) — Approved — team offsite
+# ══════════════════════════════════════
+
+- depends:
+  - demo_expense_categories
+  data_type: ExpenseReport
+  identifier: demo_hr_exp_report_sophie_offsite
+  name: Team Offsite — Catering & Venue
+  employee: demo_employee_sophie_laurent
+  date: "@today-71d"
+  state: Approved
+  apply_once: true
+
+- data_type: Expense
+  identifier: demo_hr_exp_line_sophie_venue
+  report: demo_hr_exp_report_sophie_offsite
+  description: Meeting room hire
+  category: demo_hr_exp_cat_meals
+  date: "@today-75d"
+  amount: 350.00
+  payment_mode: Company
+  tax: demo_tax_purchase_15
+  apply_once: true
+
+- data_type: Expense
+  identifier: demo_hr_exp_line_sophie_catering
+  report: demo_hr_exp_report_sophie_offsite
+  description: Lunch catering — 12 people
+  category: demo_hr_exp_cat_meals
+  date: "@today-75d"
+  amount: 288.00
+  payment_mode: Company
+  tax: demo_tax_purchase_15
+  apply_once: true
+
+# ══════════════════════════════════════
+# Report 6 — Mia Johansson (HR) — Draft — single-line software
+# ══════════════════════════════════════
+
+- depends:
+  - demo_expense_categories
+  data_type: ExpenseReport
+  identifier: demo_hr_exp_report_mia_subscription
+  name: Recruiting Tool Subscription
+  employee: demo_employee_mia_johansson
+  date: "@today-11d"
+  state: Draft
+  apply_once: true
+
+- data_type: Expense
+  identifier: demo_hr_exp_line_mia_subscription
+  report: demo_hr_exp_report_mia_subscription
+  description: ATS monthly subscription
+  category: demo_hr_exp_cat_software
+  date: "@today-12d"
+  amount: 129.00
+  payment_mode: Company
+  tax: demo_tax_purchase_15
+  apply_once: true

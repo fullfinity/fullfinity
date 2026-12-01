@@ -1,65 +1,31 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 
 
 class ConfigurationEcommerce(Model):
     """
-    Extends Configuration with ecommerce-related settings.
-    Global and company-scoped defaults for the online store.
+    Extends Configuration with the genuinely global/company-level ecommerce settings.
+
+    Per-storefront settings (products per page, guest checkout, pricelist, currency,
+    review moderation, abandoned-cart recovery, …) live directly on each ``Website``
+    record and are edited on the Website form's "Shop" tab — see ``WebsiteEcommerce``.
+    Only settings that are NOT per-website belong here — currently just the global stock
+    policy.
+
+    A storefront's legal terms are deliberately NOT here. They are per-WEBSITE (two brands
+    on one install must be able to differ), and they already have a better home: a Terms
+    page built in the page builder, linked from the footer's ``terms_link`` setting. A
+    company-wide blob of text on this model could be neither.
     """
 
     __inherit__ = "Configuration"
 
-    # Product defaults
-    ecommerce_default_pricelist = ManyToOne(
-        "Pricelist",
-        related_name="config_ecommerce_pricelist",
-        description="Default Ecommerce Pricelist",
-        hint="Default pricelist for new ecommerce websites",
-        company_scoped=True,
-        on_delete="SET NULL",
-    )
-
-    # Checkout settings
-    ecommerce_guest_checkout = Boolean(
-        default=True,
-        description="Guest Checkout",
-        hint="Allow customers to checkout without creating an account (default for new websites)",
-    )
-    ecommerce_terms_conditions = Text(
-        description="Ecommerce Terms & Conditions",
-        hint="Shown during checkout and on order confirmation",
-        company_scoped=True,
-    )
-
-    # Cart recovery
-    ecommerce_abandoned_cart_recovery = Boolean(
-        default=False,
-        description="Abandoned Cart Recovery",
-        hint="Enable abandoned cart recovery emails (default for new websites)",
-    )
-    ecommerce_abandoned_cart_delay = Integer(
-        default=60,
-        description="Abandoned Cart Delay (minutes)",
-        hint="Minutes before an inactive cart is considered abandoned",
-    )
-
-    # Reviews
-    ecommerce_review_moderation = Boolean(
-        default=True,
-        description="Review Moderation",
-        hint="Require approval before reviews are published (default for new websites)",
-    )
-
-    # Stock management
+    # Stock management — a global policy applied to product-variant availability,
+    # read at runtime via Configuration.get_config (product variants aren't
+    # website-scoped, so this can't live on Website).
     ecommerce_stock_management = Boolean(
         default=False,
         description="Stock Management",
         hint="Prevent ordering when a variant has no available stock",
-    )
-
-    # Catalog
-    ecommerce_products_per_page = Integer(
-        default=12,
-        description="Products Per Page",
-        hint="Default number of products shown per page",
+        groups=["ecommerce_manager_group"],
     )

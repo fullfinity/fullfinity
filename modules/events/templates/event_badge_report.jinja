@@ -1,0 +1,68 @@
+<!-- Printable attendee badge (A6 lanyard insert, one badge per page).
+     `report.*` comes from Registration.report_badge_data; the QR encodes the
+     registration's public_token — the exact string the Scan Badges box matches on,
+     so a phone/handheld scanner checks the attendee in without any typing. -->
+<style data-anchor="event_badge_style">
+  /* The 6mm inset is the PAGE MARGIN (from paper_badge_a6) — WeasyPrint honours @page
+     margins exactly. The page content box is then 93 x 136mm and .badge fills it. */
+  @page { size: A6 portrait; }
+  html, body { margin: 0; }
+  body { font-family: "Helvetica Neue", Arial, sans-serif; color: #1a1a1a; }
+  .badge {
+    box-sizing: border-box;
+    height: 136mm;
+    border: 1px solid #d0d0d0;
+    border-radius: 3mm;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .badge .head { padding: 6mm 6mm 5mm; color: #fff; }
+  .badge .head .event { font-size: 12pt; font-weight: 700; line-height: 1.2; }
+  .badge .head .when { font-size: 8pt; opacity: .85; margin-top: 1.5mm; }
+  .badge .who { padding: 8mm 6mm 0; text-align: center; flex: 1; }
+  .badge .who .name { font-size: 20pt; font-weight: 800; line-height: 1.15; word-wrap: break-word; }
+  .badge .who .org { font-size: 10pt; color: #555; margin-top: 2mm; }
+  .badge .who .tier {
+    display: inline-block; margin-top: 4mm; padding: 1mm 4mm;
+    border: 1px solid #c8c8c8; border-radius: 6mm; font-size: 8pt;
+    font-weight: 600; letter-spacing: .5pt; text-transform: uppercase;
+  }
+  .badge .scan { padding: 0 6mm 6mm; text-align: center; }
+  .badge .scan img { width: 32mm; height: 32mm; object-fit: contain; }
+  .badge .scan .token { font-family: ui-monospace, "DejaVu Sans Mono", monospace; font-size: 6.5pt;
+    letter-spacing: .3pt; color: #666; word-break: break-all; margin-top: 1.5mm; }
+  .badge .scan .hint { font-size: 7pt; color: #999; margin-top: 1mm; }
+  .badge .foot { border-top: 1px solid #ececec; padding: 3mm 6mm; font-size: 7.5pt; color: #888;
+    display: flex; justify-content: space-between; }
+</style>
+
+<div class="badge" data-anchor="event_badge_root">
+  <div class="head" data-anchor="event_badge_head" style="background: {{ company.brand_color if company else '#1a1a1a' }};">
+    <div class="event" data-anchor="event_badge_event">{{ report.event_name }}</div>
+    <div class="when" data-anchor="event_badge_when">
+      {{ report.event_date }}{% if report.location %} · {{ report.location }}{% endif %}
+    </div>
+  </div>
+
+  <div class="who" data-anchor="event_badge_who">
+    <div class="name" data-anchor="event_badge_name">{{ attendee_name }}</div>
+    {% if report.attendee_org %}
+    <div class="org" data-anchor="event_badge_org">{{ report.attendee_org }}</div>
+    {% endif %}
+    {% if report.ticket %}
+    <div class="tier" data-anchor="event_badge_tier">{{ report.ticket }}</div>
+    {% endif %}
+  </div>
+
+  <div class="scan" data-anchor="event_badge_scan">
+    <img data-anchor="event_badge_qr" src="{{ qr(public_token) }}" />
+    <div class="token" data-anchor="event_badge_token">{{ public_token }}</div>
+    <div class="hint" data-anchor="event_badge_hint">{{ t('Scan at check-in') }}</div>
+  </div>
+
+  <div class="foot" data-anchor="event_badge_foot">
+    <span data-anchor="event_badge_issuer">{{ company.name if company else "" }}</span>
+    <span data-anchor="event_badge_ref">{{ report.reference }}</span>
+  </div>
+</div>

@@ -1,21 +1,24 @@
 - data_type: Group
   identifier: website_user
+  description: "Internal staff access to the website; grants read-only viewing of site, themes, menus, sections and redirects."
   name: Website User
   category: Website
   implied_groups:
-  - - L
+  - - link
     - core_internal
 - data_type: Group
   identifier: website_admin
+  description: "Everything a Website User can do, plus full create/edit/delete of pages, layouts, menus, themes, sections and redirects."
   name: Website Administrator
   category: Website
   implied_groups:
-  - - L
+  - - link
     - website_user
 - data_type: Group
   identifier: core_admin
+  description: "Full system administrator: configures all settings, reference data, mail, sequences, modules, views, security and multi-company."
   implied_groups:
-  - - L
+  - - link
     - website_admin
 - data_type: ModelAccess
   identifier: website_public_access
@@ -66,6 +69,31 @@
   identifier: website_redirect_admin_access
   name: Website Redirect Admin Access
   model: WebsiteRedirect
+  group: website_admin
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+# WebsiteDomain is deliberately NOT granted to core_public or core_portal, unlike Website
+# and WebsiteRedirect above. A grant is what /api/query/<model> checks, and public and portal
+# users authenticate like anyone else — so granting read would let any visitor enumerate
+# every hostname of every site on the install and see which site owns each one. On a
+# multi-tenant install that is the customer domain list. Nothing needs the grant: both paths
+# that read this model (Website.for_host and Website.alias_serves_in_place) run under
+# elevate(), because resolving a request is not the visitor reading a table.
+- data_type: ModelAccess
+  identifier: website_domain_user_access
+  name: Website Domain Read Access
+  model: WebsiteDomain
+  group: website_user
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+- data_type: ModelAccess
+  identifier: website_domain_admin_access
+  name: Website Domain Admin Access
+  model: WebsiteDomain
   group: website_admin
   read_perm: true
   write_perm: true
@@ -233,3 +261,135 @@
   write_perm: true
   create_perm: true
   delete_perm: true
+- data_type: ModelAccess
+  identifier: website_builder_content_type_internal_access
+  name: Builder Content Type Internal Read Access
+  model: WebsiteBuilderContentType
+  group: core_internal
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+- data_type: ModelAccess
+  identifier: website_template_page_read_access
+  name: Template Page Read Access
+  model: WebsiteTemplatePage
+  group: core_internal
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+# Public and portal read, like every other model a page's chrome is composed from (Website,
+# WebsiteTheme, WebsiteSectionTemplate, the menus, WebPage, WebPageLayout). This registry is
+# module-declared vocabulary — which page types exist, at what route — identical on every
+# install, and it is consulted on the way to rendering a PUBLIC page. Without the pair, every
+# app that serves a page from its own route (/book, /events, the shop, the blog) answered
+# visitors with "You are not allowed to perform read operations on model WebsiteTemplatePage".
+- data_type: ModelAccess
+  identifier: website_template_page_public_access
+  name: Template Page Public Read Access
+  model: WebsiteTemplatePage
+  group: core_public
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+- data_type: ModelAccess
+  identifier: website_template_page_portal_access
+  name: Template Page Portal Read Access
+  model: WebsiteTemplatePage
+  group: core_portal
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+- data_type: ModelAccess
+  identifier: website_template_page_admin_access
+  name: Template Page Admin Access
+  model: WebsiteTemplatePage
+  group: website_admin
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+- data_type: ModelAccess
+  identifier: website_builder_content_type_admin_access
+  name: Builder Content Type Admin Access
+  model: WebsiteBuilderContentType
+  group: website_admin
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+
+# === FkWebsiteLanguage ===
+# The join behind "which languages this site offers". Read by every public render (the
+# language selector and the language resolution both consult it), written only by an admin
+# editing the site.
+
+# === Traffic ===
+# Traffic is written only by the page counter (as the system), so nobody creates or edits a
+# day's figures by hand. Staff read them; an administrator may delete days (test traffic, say).
+- data_type: ModelAccess
+  identifier: website_traffic_day_user_access
+  name: Website Traffic Read Access (Website User)
+  model: WebsiteTrafficDay
+  group: website_user
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+- data_type: ModelAccess
+  identifier: website_traffic_day_admin_access
+  name: Website Traffic Access (Website Administrator)
+  model: WebsiteTrafficDay
+  group: website_admin
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: true
+- data_type: ModelAccess
+  identifier: website_traffic_page_user_access
+  name: Page Traffic Read Access (Website User)
+  model: WebsiteTrafficPage
+  group: website_user
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+- data_type: ModelAccess
+  identifier: website_traffic_page_admin_access
+  name: Page Traffic Access (Website Administrator)
+  model: WebsiteTrafficPage
+  group: website_admin
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: true
+- data_type: ModelAccess
+  identifier: website_traffic_visit_user_access
+  name: Traffic Source Read Access (Website User)
+  model: WebsiteTrafficVisit
+  group: website_user
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+- data_type: ModelAccess
+  identifier: website_traffic_visit_admin_access
+  name: Traffic Source Access (Website Administrator)
+  model: WebsiteTrafficVisit
+  group: website_admin
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: true
+- data_type: ModelAccess
+  identifier: website_traffic_overview_user_access
+  name: Website Traffic Overview Access (Website User)
+  model: WebsiteTrafficOverview
+  group: website_user
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false

@@ -1,0 +1,40 @@
+- data_type: UiView
+  name: sale_order_form_view_stripe_tax
+  identifier: sale_order_form_view_stripe_tax
+  type: Form
+  model: SaleOrder
+  inherited_view: sale_order_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: action_confirm
+      position: after
+      value:
+        type: actionButton
+        anchor: action_stripe_calculate_tax
+        properties:
+          label: Calculate Tax
+          icon: Calculator
+          method: action_stripe_calculate_tax
+          hint: Ask Stripe for this quotation's tax now. Confirming the order does this too.
+          visible: Q(state__in=['Quote', 'Sent']) & Q(stripe_tax_applies=True)
+    - action: add
+      target:
+        anchor: invoicing
+      position: inside
+      value:
+        type: field
+        name: stripe_tax_amount
+        properties:
+          readonly: true
+          visible: Q(stripe_tax_applies=True) & Q(stripe_tax_amount__isnull=False)
+    - action: add
+      target:
+        anchor: invoicing
+      position: inside
+      value:
+        type: field
+        name: stripe_tax_applies
+        properties:
+          visible: false

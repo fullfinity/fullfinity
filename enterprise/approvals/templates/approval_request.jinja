@@ -1,0 +1,128 @@
+{% set ref = 'APR-' ~ '%06d' | format(id) %}
+{% set subject = record_name if record_name else (model ~ ' #' ~ record_id) %}
+{% set state_colors = {
+  'Approved': '#198754',
+  'Rejected': '#dc3545',
+  'Cancelled': '#6c757d',
+  'Pending':  '#fd7e14'
+} %}
+{% set state_color = state_colors.get(state, '#6c757d') %}
+
+<!-- Document Header -->
+<div class="d-flex justify-content-between align-items-start mb-4" data-anchor="aprq_header">
+  <div data-anchor="approvals_div">
+    <h1 class="h1 mb-1">{{ t('Approval Request') }}</h1>
+    <p class="h5 mb-0"># {{ ref }}</p>
+  </div>
+  <div data-anchor="approvals_div_2" class="text-end">
+    <img data-anchor="approvals_img" src="{{ ref | barcode('code128') }}" style="height: 14mm; max-width: 60mm; object-fit: contain;" alt="{{ ref }}">
+    <div class="small text-muted" style="letter-spacing: 1px;">{{ ref }}</div>
+    <table style="margin-left: auto; margin-top: 6px;" data-anchor="aprq_meta">
+      {% if rule and rule.display_name %}
+      <tr data-anchor="approvals_tr">
+        <td class="text-muted pe-3">{{ t('Type') }}:</td>
+        <td class="fw-semibold text-end">{{ rule.display_name }}</td>
+      </tr>
+      {% endif %}
+      <tr data-anchor="approvals_tr_2">
+        <td class="text-muted pe-3">{{ t('Status') }}:</td>
+        <td data-anchor="approvals_td" class="text-end">
+          <span class="fw-semibold" style="display: inline-block; padding: 1px 10px; border-radius: 10px; color: #fff; background-color: {{ state_color }};">{{ t(state) }}</span>
+        </td>
+      </tr>
+      {% if created_date %}
+      <tr data-anchor="approvals_tr_3">
+        <td class="text-muted pe-3">{{ t('Requested') }}:</td>
+        <td class="fw-semibold text-end">{{ created_date | date }}</td>
+      </tr>
+      {% endif %}
+    </table>
+  </div>
+</div>
+
+<!-- Subject -->
+<div class="mb-4 pb-2 border-bottom" data-anchor="aprq_subject">
+  <p class="small text-muted mb-1 text-uppercase">{{ t('Record Under Approval') }}</p>
+  <p class="h4 mb-0">{{ subject }}</p>
+</div>
+
+<!-- Request Details -->
+<div class="d-flex gap-5 mb-4" data-anchor="aprq_details">
+  <div data-anchor="approvals_div_3" style="flex: 1;">
+    <h6 class="section-heading">{{ t('Request') }}</h6>
+    {% if requestor and requestor.display_name %}<dl data-anchor="approvals_field" class="field small mb-1"><dt>{{ t('Requested By') }}</dt><dd>{{ requestor.display_name }}</dd></dl>{% endif %}
+    <dl data-anchor="approvals_field_2" class="field small mb-1"><dt>{{ t('Category') }}</dt><dd>{% if rule and rule.display_name %}{{ rule.display_name }}{% else %}&mdash;{% endif %}</dd></dl>
+    <dl data-anchor="approvals_field_3" class="field small mb-0"><dt>{{ t('Related Record') }}</dt><dd>{{ model }} #{{ record_id }}</dd></dl>
+  </div>
+  <div data-anchor="approvals_div_4" style="flex: 1;">
+    <h6 class="section-heading">{{ t('Workflow') }}</h6>
+    {% if current_level and current_level.display_name %}<dl data-anchor="approvals_field_4" class="field small mb-1"><dt>{{ t('Current Level') }}</dt><dd>{{ current_level.display_name }}</dd></dl>{% endif %}
+    <dl data-anchor="approvals_field_5" class="field small mb-1"><dt>{{ t('Level Reached') }}</dt><dd>{{ current_level_sequence }}</dd></dl>
+    <dl data-anchor="approvals_field_6" class="field small mb-0"><dt>{{ t('Status') }}</dt><dd>{{ t(state) }}</dd></dl>
+  </div>
+</div>
+
+<!-- Approval Trail -->
+<h6 class="section-heading" data-anchor="aprq_trail_heading">{{ t('Approval Trail') }}</h6>
+<table class="table table-striped" data-anchor="aprq_trail_table">
+  <thead data-anchor="approvals_thead">
+    <tr data-anchor="aprq_trail_head">
+      <th style="width: 5%;" data-anchor="aprq_col_seq">#</th>
+      <th style="width: 26%;" data-anchor="aprq_col_approver">{{ t('Approver') }}</th>
+      <th style="width: 20%;" data-anchor="aprq_col_level">{{ t('Level') }}</th>
+      <th class="text-center" style="width: 14%;" data-anchor="aprq_col_decision">{{ t('Decision') }}</th>
+      <th style="width: 15%;" data-anchor="aprq_col_date">{{ t('Date') }}</th>
+      <th style="width: 20%;" data-anchor="aprq_col_comment">{{ t('Comment') }}</th>
+    </tr>
+  </thead>
+  <tbody data-anchor="aprq_trail_body">
+    {% if entries %}
+    {% for entry in entries %}
+    {% set decision_color = state_colors.get(entry.action, '#6c757d') %}
+    <tr data-anchor="approvals_tr_4">
+      <td class="text-center">{{ loop.index }}</td>
+      <td>{% if entry.approver and entry.approver.display_name %}{{ entry.approver.display_name }}{% else %}&mdash;{% endif %}</td>
+      <td>{% if entry.level_name %}{{ entry.level_name }}{% else %}{{ t('Level') }} {{ entry.level_sequence }}{% endif %}</td>
+      <td data-anchor="approvals_td_2" class="text-center"><span class="fw-semibold" style="color: {{ decision_color }};">{{ t(entry.action) }}</span></td>
+      <td>{% if entry.action_date %}{{ entry.action_date | datetime }}{% else %}&mdash;{% endif %}</td>
+      <td class="small">{% if entry.comments %}{{ entry.comments }}{% else %}&mdash;{% endif %}</td>
+    </tr>
+    {% endfor %}
+    {% else %}
+    <tr data-anchor="approvals_tr_5"><td colspan="6" class="text-center text-muted p-4">{{ t('No approval decisions recorded yet.') }}</td></tr>
+    {% endif %}
+    {% if state == 'Pending' and current_level and current_level.display_name %}
+    <tr data-anchor="approvals_tr_6">
+      <td data-anchor="approvals_td_3" class="text-center">&raquo;</td>
+      <td class="text-muted font-italic">{{ approvers_display if approvers_display else t('Awaiting approval') }}</td>
+      <td class="text-muted">{{ current_level.display_name }}</td>
+      <td data-anchor="approvals_td_4" class="text-center"><span class="fw-semibold" style="color: {{ state_colors['Pending'] }};">{{ t('Pending') }}</span></td>
+      <td data-anchor="approvals_td_5" class="text-muted">&mdash;</td>
+      <td data-anchor="approvals_td_6" class="text-muted">&mdash;</td>
+    </tr>
+    {% endif %}
+  </tbody>
+</table>
+
+<!-- Authorization -->
+<div class="mt-5 pt-3 border-top" data-anchor="aprq_authorization">
+  {% if state == 'Approved' %}
+  <p class="small mb-4">{{ t('This request has been fully approved and authorized. All required approval levels have been completed.') }}</p>
+  {% elif state == 'Rejected' %}
+  <p class="small mb-4">{{ t('This request has been rejected. It is not authorized to proceed.') }}</p>
+  {% elif state == 'Cancelled' %}
+  <p class="small mb-4">{{ t('This request has been cancelled.') }}</p>
+  {% else %}
+  <p class="small mb-4">{{ t('This request is pending approval and is not yet authorized.') }}</p>
+  {% endif %}
+  <div data-anchor="approvals_div_5" class="d-flex gap-5">
+    <div data-anchor="approvals_div_6" style="flex: 1;">
+      <p class="small text-muted mb-4">{{ t('Authorized by') }}</p>
+      <div data-anchor="approvals_div_7" class="border-top pt-1"><span class="small text-muted">{{ t('Name & Signature') }}</span></div>
+    </div>
+    <div data-anchor="approvals_div_8" style="flex: 1;">
+      <p class="small text-muted mb-4">{{ t('Date') }}</p>
+      <div data-anchor="approvals_div_9" class="border-top pt-1"><span data-anchor="approvals_span" class="small text-muted">&nbsp;</span></div>
+    </div>
+  </div>
+</div>

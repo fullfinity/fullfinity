@@ -2,72 +2,150 @@
 # Lignes 16 (TVA brute collectée), 20 (TVA déductible) and 28 (TVA nette due) are the
 # official CA3 lines; the per-rate base (A##) / collected-TVA (T##) rows are descriptive
 # detail of cadre B (CA3's exact per-rate ligne numbers vary by rate/period).
-# Exonérées (0%) and intracommunautaire operations are out of scope here.
+# Cross-border rows (LIC, PSI, EXP, HC, AAIC/TAIC, AAS/TAS) are descriptive too; the
+# autoliquidated TVA is due in line 16 and deductible in line 20, so it nets to zero.
 - data_type: TaxReportBox
   identifier: fr_box_a20
+  is_system: true
   localization: l10n_fr
   code: A20
   name: Base HT 20%
   sequence: 10
 - data_type: TaxReportBox
   identifier: fr_box_t20
+  is_system: true
   localization: l10n_fr
   code: T20
   name: TVA collectée 20%
   sequence: 12
 - data_type: TaxReportBox
   identifier: fr_box_a10
+  is_system: true
   localization: l10n_fr
   code: A10
   name: Base HT 10%
   sequence: 20
 - data_type: TaxReportBox
   identifier: fr_box_t10
+  is_system: true
   localization: l10n_fr
   code: T10
   name: TVA collectée 10%
   sequence: 22
 - data_type: TaxReportBox
   identifier: fr_box_a55
+  is_system: true
   localization: l10n_fr
   code: A55
   name: Base HT 5,5%
   sequence: 30
 - data_type: TaxReportBox
   identifier: fr_box_t55
+  is_system: true
   localization: l10n_fr
   code: T55
   name: TVA collectée 5,5%
   sequence: 32
 - data_type: TaxReportBox
   identifier: fr_box_a21
+  is_system: true
   localization: l10n_fr
   code: A21
   name: Base HT 2,1%
   sequence: 40
 - data_type: TaxReportBox
   identifier: fr_box_t21
+  is_system: true
   localization: l10n_fr
   code: T21
   name: TVA collectée 2,1%
   sequence: 42
 - data_type: TaxReportBox
   identifier: fr_box_16
+  is_system: true
   localization: l10n_fr
   code: "16"
   name: TVA brute (TVA collectée totale)
   sequence: 60
-  formula: "BT20 + BT10 + BT55 + BT21"
+  formula: "BT20 + BT10 + BT55 + BT21 + BTAIC + BTAS"
 - data_type: TaxReportBox
   identifier: fr_box_20
+  is_system: true
   localization: l10n_fr
   code: "20"
   name: TVA déductible
   sequence: 70
 - data_type: TaxReportBox
   identifier: fr_box_28
+  is_system: true
   localization: l10n_fr
   code: "28"
   name: TVA nette due
   sequence: 80
   formula: "B16 - B20"
+
+# Cross-border supplies and self-assessed purchases.
+- data_type: TaxReportBox
+  identifier: fr_box_lic
+  is_system: true
+  localization: l10n_fr
+  code: LIC
+  name: Livraisons intracommunautaires à destination d'un assujetti
+  sequence: 44
+- data_type: TaxReportBox
+  identifier: fr_box_psi
+  is_system: true
+  localization: l10n_fr
+  code: PSI
+  name: Prestations de services intracommunautaires
+  sequence: 45
+- data_type: TaxReportBox
+  identifier: fr_box_exp
+  is_system: true
+  localization: l10n_fr
+  code: EXP
+  name: Exportations hors UE
+  sequence: 46
+- data_type: TaxReportBox
+  identifier: fr_box_hc
+  is_system: true
+  localization: l10n_fr
+  code: HC
+  name: Autres opérations non imposables
+  sequence: 47
+- data_type: TaxReportBox
+  identifier: fr_box_aaic
+  is_system: true
+  localization: l10n_fr
+  code: AAIC
+  name: Acquisitions intracommunautaires (base HT)
+  sequence: 50
+- data_type: TaxReportBox
+  identifier: fr_box_taic
+  is_system: true
+  localization: l10n_fr
+  code: TAIC
+  name: TVA due sur acquisitions intracommunautaires
+  sequence: 52
+- data_type: TaxReportBox
+  identifier: fr_box_aas
+  is_system: true
+  localization: l10n_fr
+  code: AAS
+  name: Achats de services autoliquidés (base HT)
+  sequence: 54
+- data_type: TaxReportBox
+  identifier: fr_box_tas
+  is_system: true
+  localization: l10n_fr
+  code: TAS
+  name: TVA autoliquidée sur achats de services
+  sequence: 56
+- data_type: TaxReportBox
+  identifier: fr_box_17
+  is_system: true
+  localization: l10n_fr
+  code: '17'
+  name: Dont TVA sur acquisitions intracommunautaires
+  sequence: 62
+  formula: BTAIC

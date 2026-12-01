@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.testing import TestCase
 from fullfinity.engine.base import get_model
 
@@ -91,6 +92,82 @@ class TestReplenishmentRule(TestCase):
 
         self.assertEqual(rule.current_qty, 5)
         self.assertTrue(rule.needs_replenishment)
+
+    async def test_reorder_filter_finds_a_rule_nobody_opened(self):
+        """The stored flag must be right in the COLUMN, not just once someone looks.
+
+        The "Needs Replenishment" filter is a SQL `WHERE needs_replenishment = true`, so it
+        reads the column directly and no calculate method runs first. The flag used to be
+        written from inside `compute_current_qty`, which meant it only became true for rules
+        somebody had already opened — a rule that fell below its minimum was invisible to the
+        very filter that exists to surface it. Stock movement now maintains the column, so
+        this query finds it without anything having read the rule.
+        """
+        ReplenishmentRule = get_model("ReplenishmentRule")
+        StockLevel = get_model("StockLevel")
+
+        await StockLevel.create(
+            product_variant=self.product_variant,
+            location=self.stock_loc,
+            quantity=50,
+        )
+        rule = await ReplenishmentRule.create(
+            product_variant=self.product_variant,
+            location=self.stock_loc,
+            minimum_qty=10,
+            maximum_qty=100,
+            replenish_method="Buy",
+        )
+
+        # Well stocked: the filter must NOT surface it.
+        surfaced = await ReplenishmentRule.filter(needs_replenishment=True, id=rule.id).all()
+        self.assertEqual(len(surfaced), 0)
+
+        # Stock falls below the minimum. Nothing reads the rule — only the quant moves.
+        level = await StockLevel.filter(
+            product_variant=self.product_variant, location=self.stock_loc
+        ).first()
+        await level.update(quantity=2)
+
+        # The filter alone must find it, with no calculate having run.
+        surfaced = await ReplenishmentRule.filter(needs_replenishment=True, id=rule.id).all()
+        self.assertEqual(
+            len(surfaced),
+            1,
+            "the reorder filter did not surface a rule that fell below its minimum — the "
+            "stored column is stale, so the flag is only right for rules someone opened",
+        )
+
+    async def test_calculating_does_not_write(self):
+        """Reading the list must not write to the database.
+
+        `compute_current_qty` used to `update()` the record it had just calculated, so simply
+        rendering the replenishment list wrote a row per line. Calculating is a read.
+        """
+        ReplenishmentRule = get_model("ReplenishmentRule")
+        StockLevel = get_model("StockLevel")
+
+        await StockLevel.create(
+            product_variant=self.product_variant,
+            location=self.stock_loc,
+            quantity=5,
+        )
+        rule = await ReplenishmentRule.create(
+            product_variant=self.product_variant,
+            location=self.stock_loc,
+            minimum_qty=10,
+            maximum_qty=100,
+            replenish_method="Buy",
+        )
+        before = (await ReplenishmentRule.filter(id=rule.id).first()).updated_date
+
+        # Read the calculated fields the way a list render does.
+        fresh = await ReplenishmentRule.filter(id=rule.id).first()
+        self.assertEqual(fresh.current_qty, 5)
+        self.assertTrue(fresh.needs_replenishment)
+
+        after = (await ReplenishmentRule.filter(id=rule.id).first()).updated_date
+        self.assertEqual(before, after, "calculating the rule wrote to the database")
 
     async def test_no_replenishment_when_stocked(self):
         """Test needs_replenishment is false when stock is adequate."""
@@ -332,3 +409,81 @@ class TestReplenishmentTransfer(TestCase):
         # Count transfers after - should be same
         after_count = await Transfer.filter().count()
         self.assertEqual(before_count, after_count)
+
+    async def test_a_second_run_counts_the_transfer_the_first_raised(self):
+        """A rule orders against its FORECAST, not on hand.
+
+        Sizing from on hand alone ignored what the last run had already raised, so the
+        daily job raised the same shortfall again on every run until the goods arrived.
+        """
+        ReplenishmentRule = get_model("ReplenishmentRule")
+        Transfer = get_model("Transfer")
+        StockLevel = get_model("StockLevel")
+
+        await StockLevel.create(product_variant=self.product_variant, location=self.dest_stock, quantity=5)
+        rule = await ReplenishmentRule.create(
+            product_variant=self.product_variant,
+            location=self.dest_stock,
+            minimum_qty=10,
+            maximum_qty=50,
+            replenish_method="Transfer",
+            source_location=self.src_stock,
+        )
+
+        await rule.action_run_replenishment()
+        first = await Transfer.filter(source_location=self.src_stock, dest_location=self.dest_stock).count()
+        self.assertEqual(first, 1)
+
+        rule = await ReplenishmentRule.filter(id=rule.id).first()
+        await rule.compute_suggested_qty()
+        self.assertEqual(rule.forecasted_qty, 50, "the open transfer's 45 is on its way")
+        self.assertEqual(rule.suggested_qty, 0)
+
+        result = await rule.action_run_replenishment()
+        self.assertEqual(result["type"], "notify", "an already-covered shortfall is reported")
+        again = await Transfer.filter(source_location=self.src_stock, dest_location=self.dest_stock).count()
+        self.assertEqual(again, 1, "the second run ordered the same shortfall again")
+
+    async def test_scheduled_run_keeps_the_reason_a_rule_cannot_run(self):
+        """No silent skip: a rule the job cannot act on says why, on the rule."""
+        ReplenishmentRule = get_model("ReplenishmentRule")
+        StockLevel = get_model("StockLevel")
+
+        await StockLevel.create(product_variant=self.product_variant, location=self.dest_stock, quantity=5)
+        rule = await ReplenishmentRule.create(
+            product_variant=self.product_variant,
+            location=self.dest_stock,
+            minimum_qty=10,
+            maximum_qty=50,
+            replenish_method="Transfer",
+        )
+
+        await ReplenishmentRule.run_scheduled_replenishment()
+        rule = await ReplenishmentRule.filter(id=rule.id).first()
+        self.assertTrue(rule.replenishment_issue, "the job skipped the rule without saying why")
+        self.assertIn("Source Location", rule.replenishment_issue)
+
+        # Fixed: the next run gets through and the reason goes away.
+        await rule.update(source_location=self.src_stock)
+        await ReplenishmentRule.run_scheduled_replenishment()
+        rule = await ReplenishmentRule.filter(id=rule.id).first()
+        self.assertFalse(rule.replenishment_issue)
+
+
+class TestReplenishmentMethodChoice(TestCase):
+    """The method is derived from what the installed modules can carry out."""
+
+    async def test_available_methods_follow_the_supply_actions(self):
+        ReplenishmentRule = get_model("ReplenishmentRule")
+        RouteStep = get_model("RouteStep")
+        supply_actions = set(RouteStep.get_fields()["action"].choices)
+        available = ReplenishmentRule.available_replenish_methods()
+
+        self.assertIn("Transfer", available)
+        for method in ("Buy", "Manufacture"):
+            self.assertEqual(method in available, method in supply_actions)
+
+        rule = await ReplenishmentRule.new({})
+        await rule.compute_show_replenishment_method()
+        self.assertEqual(rule.show_replenishment_method, len(available) > 1)
+        self.assertEqual(rule.replenish_method, "Buy" if "Buy" in available else "Transfer")

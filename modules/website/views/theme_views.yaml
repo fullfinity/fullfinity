@@ -45,7 +45,13 @@
           size: xs
           c: dimmed
           ta: center
+          # Clamped AND reserved. The clamp alone caps a long description at two lines but
+          # lets a one-line one shrink its card, so a row of themes sat at mismatched
+          # heights with their buttons on different baselines. Reserving both lines keeps
+          # every card aligned whatever a theme — including a third-party one we do not
+          # control the wording of — puts here.
           lineClamp: 2
+          mih: 34
     - type: row
       content:
       - type: group
@@ -73,7 +79,6 @@
             variant: light
             size: xs
             color: blue
-            label: Current Theme
             visible: Q(is_current_theme='Current Theme')
     - type: row
       content:
@@ -97,7 +102,6 @@
         - type: button
           properties:
             widget: Button
-            label: Activate
             size: compact-sm
             variant: light
             fullWidth: true
@@ -105,6 +109,12 @@
               icon: Check
               size: '14'
             method: action_activate
+            # The theme already running: activating it again is a no-op, but hiding the
+            # button would leave the current theme's card the only one without an action
+            # and read as a fault. Greyed beside its "Current Theme" badge, the card says
+            # what it is and why there is nothing to press.
+            disabled: Q(is_current_theme='Current Theme')
+            hint: This theme is already active on your website.
             groups:
             - core_admin
 - data_type: UiView
@@ -116,67 +126,64 @@
   - type: statusbar
     name: state
     properties:
-      widget: Badge
-      variant: dot
       colors:
         Installed: green
         Not Installed: gray
   - type: actionButton
+    anchor: install_module
     properties:
       label: Install
       icon: Download
-      variant: primary
       method: install_module
       visible: Q(state='Not Installed')
+      primary: true
+      hint: Click on Install to add this theme to your site so you can apply its look.
       groups:
       - core_admin
   - type: actionButton
+    anchor: action_open_showcase
     properties:
       label: Preview
       icon: Eye
-      variant: default
       method: action_open_showcase
-  - type: row
+      hint: Click on Preview to see this theme's look and sample layouts before you commit to it.
+  # The theme's identity and the module that ships it sit in the Properties rail; the
+  # canvas is what the theme is made of — its assets and styling.
+  - type: propertiesPanel
     content:
+    - type: field
+      name: name
+      properties:
+        nolabel: true
+        size: lg
+        placeholder: Theme Name
+    - type: field
+      name: description
+      properties:
+        widget: Text
+        size: sm
+        nolabel: true
+        c: dimmed
+    # Carries the `settings` anchor of the former Settings tab, which held these fields.
     - type: column
-      span: 6
+      title: Module
+      anchor: settings
       content:
       - type: field
-        name: name
+        name: identifier
         properties:
-          widget: TextInput
-          nolabel: true
-          size: lg
-          placeholder: Theme Name
+          readonly: true
       - type: field
-        name: description
+        name: theme_module
         properties:
-          widget: Text
-          size: sm
-          nolabel: true
-          c: dimmed
+          readonly: true
   - type: tabs
     content:
     - type: tab
-      title: Settings
-      content:
-      - type: row
-        content:
-        - type: column
-          span: 6
-          content:
-          - type: field
-            name: identifier
-            properties:
-              widget: TextInput
-              readonly: true
-          - type: field
-            name: theme_module
-            properties:
-              widget: DataCombo
-              readonly: true
-    - type: tab
       title: Assets
+      anchor: assets
+      properties:
+        icon: Image
       content:
       - type: row
         content:
@@ -185,17 +192,16 @@
           content:
           - type: field
             name: css_files
-            properties:
-              widget: JSONInput
         - type: column
           span: 6
           content:
           - type: field
             name: js_files
-            properties:
-              widget: JSONInput
     - type: tab
       title: Styling
+      anchor: styling
+      properties:
+        icon: Palette
       content:
       - type: row
         content:
@@ -204,23 +210,15 @@
           content:
           - type: field
             name: css_variables
-            properties:
-              widget: JSONInput
         - type: column
           span: 6
           content:
           - type: field
             name: settings_schema
-            properties:
-              widget: JSONInput
           - type: field
             name: settings_data
-            properties:
-              widget: JSONInput
       - type: field
         name: presets
-        properties:
-          widget: JSONInput
 - data_type: UiView
   name: theme_search_view
   identifier: theme_search_view

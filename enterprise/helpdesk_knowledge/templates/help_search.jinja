@@ -1,0 +1,39 @@
+{% import "_help_shell.jinja" as hc %}
+{{ hc.head() }}
+
+<div class="hc">
+  <section class="hc-hero" style="padding:48px 20px 56px;">
+    <h1>{{ t('Search') }}</h1>
+    {{ hc.searchbar(query=query) }}
+  </section>
+
+  <div class="hc-body">
+    <div class="hc-container">
+      {{ hc.breadcrumb([{"name": t('Help Center'), "url": "/help"}, {"name": t('Search')}]) }}
+
+      {% if query %}
+        <p class="hc-eyebrow">
+          {{ t('{count} result for “{query}”', count=results|length, query=query) if results|length == 1
+             else t('{count} results for “{query}”', count=results|length, query=query) }}
+        </p>
+      {% endif %}
+
+      {% if results %}
+        <div class="hc-rows">
+          {% for a in results %}{{ hc.article_row(a) }}{% endfor %}
+        </div>
+      {% else %}
+        <div class="hc-empty">
+          <i class="bi bi-search"></i>
+          {% if query %}
+            {{ t('No articles matched “{query}”. Try different keywords.', query=query) }}
+          {% else %}
+            {{ t('Type a question above to search the help center.') }}
+          {% endif %}
+        </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+{{ hc.scripts() }}

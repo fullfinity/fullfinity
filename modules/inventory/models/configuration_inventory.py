@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 
 
@@ -16,55 +17,92 @@ class ConfigurationInventory(Model):
         default=False,
         description="Use Multi-Locations",
         hint="Enable source and destination locations on transfer lines",
+        groups=["inventory_manager_group"],
     )
     inventory_use_lots = Boolean(
-        default=False, description="Use Lots/Serial Numbers", hint="Enable lot and serial number tracking on products"
+        default=False, description="Use Lots/Serial Numbers", hint="Enable lot and serial number tracking on products",
+        groups=["inventory_manager_group"],
     )
     inventory_use_expiration_dates = Boolean(
         default=False,
         description="Track Expiry Dates",
         hint="Track expiration, manufacturing, alert and removal dates on lots",
+        groups=["inventory_manager_group"],
+    )
+    # Blank is a real answer here, not an unset landmine: the alert then goes to every
+    # Inventory Manager (`Lot.run_expiry_alerts`). A person, not a resolver — there is no
+    # one record a blank should mean.
+    inventory_expiry_alert_user = ManyToOne(
+        "User",
+        related_name="config_inventory_expiry_alerts",
+        description="Expiry Alerts To",
+        hint="Who gets a to-do when a lot with stock left reaches its alert date",
+        on_delete="SET NULL",
+        company_scoped=True,
+        groups=["inventory_manager_group"],
     )
     inventory_use_packages = Boolean(
-        default=False, description="Use Packages", hint="Enable package tracking for grouping products"
+        default=False, description="Use Packages", hint="Enable package tracking for grouping products",
+        groups=["inventory_manager_group"],
     )
     inventory_use_packaging = Boolean(
         default=False,
         description="Use Product Packaging",
         hint="Enable product packaging (e.g., boxes, pallets) for bulk handling",
+        groups=["inventory_manager_group"],
     )
     inventory_use_multi_warehouses = Boolean(
         default=False,
         description="Use Multi-Warehouses",
         hint="Enable multiple warehouses. When disabled, a single default warehouse is used.",
+        groups=["inventory_manager_group"],
     )
     inventory_use_routes = Boolean(
         default=False,
         description="Use Routes",
         hint="Enable advanced warehouse routing with push/pull triggers and storage rules",
+        groups=["inventory_manager_group"],
     )
     inventory_use_batch_picking = Boolean(
         default=False,
         description="Use Batch Picking",
         hint="Enable batch picking, wave scheduling, and pick line management",
-    )
-    inventory_allow_partial_reservation = Boolean(
-        default=True,
-        description="Allow Partial Reservation",
-        hint="When enabled, transfers can proceed with partial stock. When disabled, transfers require full stock before proceeding to Ready state.",
+        groups=["inventory_manager_group"],
     )
     inventory_auto_reserve_on_confirm = Boolean(
         default=True,
         description="Auto-Reserve on Order Confirmation",
         hint="When enabled, confirming a sale order immediately attempts stock reservation on the delivery. When disabled, the delivery is created in Waiting state — reserve manually or via the scheduled job.",
-    )
-    inventory_allow_backorders = Boolean(
-        default=True,
-        description="Allow Backorders",
-        hint="When enabled, partially validated transfers create a backorder for the remaining quantity. When disabled, undelivered quantities are dropped.",
+        groups=["inventory_manager_group"],
     )
     inventory_auto_reserve_cron = Boolean(
         default=True,
         description="Auto-Reserve Waiting Transfers (Scheduled)",
         hint="Daily scheduled job that attempts to reserve stock for Waiting and partially-reserved outbound transfers.",
+        groups=["inventory_manager_group"],
+    )
+
+    # Install-on-toggle switches: declaring installs_app is all that's needed — the base
+    # Configuration mirrors the switch from real install state on load and installs/
+    # uninstalls the app on save (enabling an enterprise app while unlicensed raises
+    # LicenseError -> UpgradeDialog from the install path). No override here.
+    enable_shipping_methods = Boolean(
+        installs_app="shipping",
+        description="Shipping Methods",
+        hint="Install shipping methods and delivery carriers, available on sales orders and the online store",
+    )
+    enable_barcode_picking = Boolean(
+        installs_app="barcode_picking",
+        description="Barcode Picking",
+        hint="Fullscreen barcode scanner app for receive, deliver, internal and putaway flows.",
+    )
+    enable_quality_control = Boolean(
+        installs_app="quality",
+        description="Quality Control",
+        hint="Generate quality checks when goods reach a control location and gate their release on inspection.",
+    )
+    enable_landed_costs = Boolean(
+        installs_app="landed_cost",
+        description="Landed Costs",
+        hint="Allocate freight, duty and handling onto received goods so product cost reflects true landed value.",
     )

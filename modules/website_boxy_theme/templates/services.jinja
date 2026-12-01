@@ -1,0 +1,75 @@
+{#- Boxy: Services — the ruled matrix again, carrying a full offer.
+
+    Same construction as the features matrix (ruled cells, no elevation), because these are
+    the same kind of block on the page and giving them two different grammars would read as
+    two different sites. What differs is what a cell holds: a picture bleeding to the cell
+    edge, a price set in the heading face, the inclusions list, and the one thing here you
+    actually click.
+
+    Three settings the base template declares and then ignores are honoured: `columns` drives
+    the grid (via a custom property, so the CSS keeps the responsive collapse), `hover_effect`
+    opts a cell into the theme's hover tint, and `features_text` — newline-separated in the
+    editor — becomes the inclusions list.
+    Vocabulary is the base module's: heading, subheading, columns, hover_effect, services ->
+    title/description/icon/image/price/features_text/button_text/button_link/featured. -#}
+{%- set cols = settings.columns or 3 -%}
+
+<section class="section-services">
+    <div class="container">
+        <div class="row g-0 bx-rail-row">
+            <div class="col-lg-4 bx-rail">
+                {% if settings.heading %}
+                <h2 class="bx-rail-heading">{{ t(settings.heading) }}</h2>
+                {% endif %}
+                {% if settings.subheading %}
+                <p class="bx-rail-sub">{{ t(settings.subheading) }}</p>
+                {% endif %}
+            </div>
+
+            <div class="col-lg-8">
+                <div class="bx-matrix bx-matrix-wide" style="--bx-cols: {{ cols }};">
+                    {% for service in settings.services or [] %}
+                    <div class="bx-matrix-cell bx-offer{% if service.featured %} bx-offer-featured{% endif %}{% if settings.hover_effect %} bx-offer-hover{% endif %}"
+                         data-animate data-animate-delay="{{ (loop.index0 % 3) * 60 }}">
+                        {% if service.image %}
+                        <img src="{{ service.image }}" alt="{{ t(service.title) }}" class="bx-offer-image">
+                        {% endif %}
+
+                        <div class="bx-matrix-head">
+                            <span class="bx-index">{{ '%02d' % loop.index }}</span>
+                            {% if service.icon %}
+                            <i class="bi bi-{{ service.icon }} bx-matrix-icon" aria-hidden="true"></i>
+                            {% endif %}
+                        </div>
+
+                        <h3 class="bx-matrix-title">{{ t(service.title) }}</h3>
+
+                        {% if service.price %}
+                        <div class="bx-offer-price">{{ t(service.price) }}</div>
+                        {% endif %}
+
+                        {% if service.description %}
+                        <p class="bx-matrix-text">{{ t(service.description) }}</p>
+                        {% endif %}
+
+                        {% if service.features_text %}
+                        <ul class="bx-offer-list">
+                            {% for line in service.features_text.split('\n') %}
+                            {% if line.strip() %}<li>{{ t(line.strip()) }}</li>{% endif %}
+                            {% endfor %}
+                        </ul>
+                        {% endif %}
+
+                        {% if service.button_text %}
+                        <a href="{{ service.button_link or '#' }}"
+                           class="btn {% if service.featured %}btn-primary{% else %}btn-secondary{% endif %} bx-offer-cta">
+                            {{ t(service.button_text) }}
+                        </a>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+</section>

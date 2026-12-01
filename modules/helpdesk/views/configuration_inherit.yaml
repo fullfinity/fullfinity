@@ -14,6 +14,7 @@
         type: tab
         name: helpdesk
         title: Helpdesk
+        anchor: helpdesk
         properties:
           icon: LifeBuoy
           groups: [helpdesk_manager_group]
@@ -24,25 +25,56 @@
           content:
           - type: settingsRow
             properties:
+              label: Default Team
+              description: >-
+                The team a ticket goes to when a customer raises it from the portal's New
+                Ticket form. Left blank, it goes to the first team of the customer's own
+                company.
+            content:
+            - type: field
+              name: helpdesk_default_team
+              properties:
+                # NOT a resolver, and it must not become one: `HelpdeskTeam.resolve_default`
+                # reads this setting FIRST, so a resolver here would answer "the first team"
+                # for every ticket and the customer's-own-company branch below it would never
+                # run. Blank is load-bearing.
+                #
+                # The picker has ~20 characters before it truncates, so the explanation lives
+                # in the description above, where there is room for it.
+                placeholder: Chosen automatically
+          # Read by every customer reply (`register_customer_reply`); it had no row, so the
+          # window was fixed at its default with nowhere to change it.
+          - type: settingsRow
+            properties:
+              label: Reopen Window (days)
+              description: >-
+                A customer reply within this many days of a ticket closing reopens it. After
+                that the ticket stays closed.
+            content:
+            - type: field
+              name: helpdesk_reopen_window_days
+        # One 'Features' panel for capability toggles; add-ons (CSAT, …) route toggles in here.
+        - type: settingsPanel
+          anchor: helpdesk_features
+          properties:
+            title: Features
+          content:
+          - type: settingsRow
+            properties:
               label: Auto-acknowledge Email Tickets
               description: Send an automatic acknowledgement when a ticket arrives by email
             content:
             - type: field
               name: helpdesk_auto_acknowledge
-              properties:
-                widget: Switch
-                nolabel: true
           - type: settingsRow
             properties:
-              label: Default Team
-              description: Team applied to a ticket created without one
+              label: Live Chat
+              description: Website live-chat widget that routes visitor conversations to Helpdesk agents
             content:
             - type: field
-              name: helpdesk_default_team
-              properties:
-                widget: DataCombo
-                nolabel: true
+              name: enable_live_chat
         - type: settingsPanel
+          anchor: helpdesk_setup
           properties:
             title: Setup
           content:
@@ -66,3 +98,10 @@
               label: Tags
               description: Manage ticket tags
               action: helpdesk_tag_action
+          # Canned responses are core, but Helpdesk scopes them by team — so the queue's own
+          # setup is where an admin looks for them, not only under General.
+          - type: settingsLink
+            properties:
+              label: Canned Responses
+              description: Reusable replies agents insert with a / shortcut
+              action: canned_response_action

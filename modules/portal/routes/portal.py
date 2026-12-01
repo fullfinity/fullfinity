@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """
 Portal Controller
 
@@ -20,28 +21,126 @@ PortalAction fields:
 - groups: Access groups
 """
 
+import hmac
+import json
+import os
 from datetime import datetime
 from typing import Dict, Any
 
 from fastapi import Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from jinja2 import Environment
+from markupsafe import Markup
 
-from fullfinity.engine.base import env_ctx, elevate, get_config, get_model, Q
-from fullfinity.engine.controller import Controller, route
-from fullfinity.engine.exceptions import AccessError, MissingError, UserError
-from fullfinity.engine.module_registry import get_installed_modules, get_module_frontend_js
-from fullfinity.engine.reports import generate_pdf_bytes
-from fullfinity.engine.jinja_filters import (
-    create_translate_function,
-    load_translations_for_language,
-    auto_translate,
+from fullfinity.engine.base import env_ctx, elevate, get_config, get_model, language_ctx, Q, t
+from fullfinity.engine.action_builder import resolve_inheritance
+from fullfinity.engine.q_expression_utils import eval_q
+from fullfinity.engine.controller import Controller, route, register_noninternal_home
+from fullfinity.engine.exceptions import AccessError, InternalError, MissingError, ORMError, UserError
+from fullfinity.engine.utils import bounded_int, image_url
+from fullfinity.engine.module_registry import (
+    get_installed_modules,
+    get_module_frontend_js,
+    stamped_asset_url,
 )
+from fullfinity.engine.reports import generate_pdf_bytes, content_disposition
+from fullfinity.engine.template_compiler import currency_display_dict, number_locale
+from fullfinity.engine.jinja_filters import (
+    untrusted_environment,
+    create_translate_function,
+    install_translation_global,
+    load_translations_for_language,
+    match_accept_language,
+)
+from fullfinity.modules.core.routes.web import compose_web_block, get_base_template
+from fullfinity.modules.core.timezones import TIMEZONE_CHOICES
+from fullfinity.engine.locale_format import TZ_COOKIE
+from fullfinity.engine.page_toast import redirect_with_toast
+from fullfinity.engine.utils import utc_now
 from fullfinity.modules.portal.utils.view_renderer import (
     render_portal_list_view,
     render_portal_detail_view,
     collect_relation_prefixes,
+    evaluate_node_visibility,
+    format_portal_datetime,
+    formatting_dependency_paths,
 )
+
+# There is a single sign-in page (/login). A signed-in customer has no place in the
+# backoffice, so the /app gate forwards non-internal users to the portal home instead of
+# looping them back to the login page. Declaring it here keeps the engine free of any
+# hardcoded portal path.
+register_noninternal_home("/portal")
+
+
+def _currency_dict(currency):
+    """Normalise whatever the template holds for a currency into the shape the engine's
+    formatter expects — a Currency record on one surface, its serialized dict on another,
+    and Jinja hides the difference where Python does not. The shared engine helper is the
+    one definition of that shape, so a field added to Currency reaches the portal too."""
+    return currency_display_dict(currency)
+
+
+def build_portal_jinja_env():
+    """Jinja Environment for rendering portal document content, with the portal display filters
+    registered. Shared by the live render path AND the render smoke test so the two can't
+    diverge — a macro using a filter one env lacks would otherwise pass in one and fail in the
+    other (which is exactly how the smoke test's bare env missed `rounding_digits`).
+    `rounding_digits` derives decimals from a currency's rounding step (same conversion reports
+    use); `portal_datetime` writes a date/datetime (or ISO string) in the reader's locale and zone;
+    `portal_money` renders an amount exactly as the report engine does.
+    """
+    from jinja2 import pass_context
+
+    from fullfinity.engine.utils import rounding_to_digits
+    from fullfinity.engine.template_compiler import format_monetary, format_number
+
+    @pass_context
+    def portal_money(context, amount, currency=None):
+        """Format money through the ENGINE's formatter, so the portal, a PDF of the same
+        document and the app all render one amount the same way. The portal used to build
+        the string itself with `'%.2f'`, which silently dropped thousands separators — the
+        same order read $1993.50 in the portal and $1,993.50 on its own invoice.
+
+        `pass_context` for the same reason the `money` filter takes it: separators come from
+        the currency, but the group SIZES come from the page's own language, which only the
+        render context knows. The env is built once and shared, so it cannot be closed over."""
+        return format_monetary(amount or 0, _currency_dict(currency), locale=context.get("_locale"))
+
+    @pass_context
+    def portal_number(context, value, precision=2):
+        """A plain number with thousands grouped. Jinja's own `|format` is printf-style and
+        cannot group, so this has to happen in Python — and Python's own `{:,}` can only ever
+        group in American threes, which is why it goes through the engine's formatter. No
+        currency speaks for a plain number, so all three properties are the page language's."""
+        decimals = 2 if precision is None else int(precision)
+        return format_number(value or 0, decimals, locale=context.get("_locale"))
+
+    # The `t` global so the macros' `{{ t('…') }}` always resolves — a macro is imported, so it
+    # never sees the caller's context and can ONLY read a global. The live render still puts a
+    # per-request translator in context["t"] (which shadows it) so the visitor's language wins;
+    # the global is what keeps a context-less render (the smoke test) from dying on undefined `t`.
+    # Autoescaped: the portal prints customers' and documents' own text — names, references,
+    # line descriptions — and a customer can edit some of it themselves.
+    env = install_translation_global(untrusted_environment(autoescape=True))
+    env.filters["rounding_digits"] = rounding_to_digits
+    env.filters["portal_datetime"] = format_portal_datetime
+    env.globals["portal_money"] = portal_money
+    # The same shape as a JSON global, for an island's data-props: the interactive half of a
+    # page must format an amount exactly like the server-rendered half beside it.
+    env.globals["currency_display"] = _currency_dict
+    env.globals["portal_number"] = portal_number
+    return env
+
+
+class PortalContactIds(list):
+    """The visitor's commercial entity — themselves, their company and its other contacts —
+    remembering which one is the visitor (`person`), so a page scoped to a Person can narrow
+    the same list to them (see `_audience_ids`). A plain list everywhere else."""
+
+    def __init__(self, ids, person):
+        super().__init__(ids)
+        self.person = person
 
 
 class PortalController(Controller):
@@ -74,40 +173,85 @@ class PortalController(Controller):
         env = env_ctx.get()
         PortalAction = get_model("PortalAction")
 
-        # Get all active portal actions
-        actions = (
-            await PortalAction.filter(active=True)
-            .prefetch_related("model", "list_view", "detail_view")
-            .order_by("sequence ASC")
-            .all()
-        )
+        # The portal navigation is built from framework config — PortalAction plus the
+        # ModelRegistry (action.model) and UiView (list/detail views + their inheritance
+        # chain) it points at. That metadata is identical for every user and is not the
+        # customer's data, so read it under elevate() rather than granting a portal
+        # (core_portal) user blanket read on the app's model/view catalog (which the
+        # generic API would then expose). The customer's own DOCUMENTS are still queried
+        # under their ACL + record rules further down, so isolation is unaffected.
+        with elevate():
+            # Get all active portal actions
+            actions = (
+                await PortalAction.filter(active=True)
+                .prefetch_related("model", "list_view", "detail_view")
+                .order_by("sequence ASC")
+                .all()
+            )
 
-        documents = {}
-        for action in actions:
-            # Use identifier as slug (remove 'portal_' prefix if present)
-            slug = action.identifier
-            if slug.startswith("portal_"):
-                slug = slug[7:]
+            documents = {}
+            for action in actions:
+                # Use identifier as slug (remove 'portal_' prefix if present)
+                slug = action.identifier
+                if slug.startswith("portal_"):
+                    slug = slug[7:]
 
-            model_name = action.model.name if action.model else None
-            if not model_name:
+                model_name = action.model.name if action.model else None
+                if not model_name:
+                    continue
+
+                # Compose view inheritance the same way the backend app does. Portal
+                # list/detail views are plain UiViews that other modules extend via
+                # `inherited_view` (e.g. online_payment adds the "Pay Now" button to
+                # invoice_portal_detail). Without this the base arch renders raw and
+                # every inheriting contribution is silently dropped.
+                list_view = await resolve_inheritance(action.list_view) if action.list_view else None
+                detail_view = await resolve_inheritance(action.detail_view) if action.detail_view else None
+
+                documents[slug] = {
+                    "action": action,
+                    "identifier": slug,
+                    "name": action.name,
+                    "model": model_name,
+                    "global_filter": action.global_filter,
+                    "icon": action.icon or "bi-file-text",
+                    "sequence": action.sequence or 100,
+                    "contact_field": action.contact_field or "contact",
+                    "audience": action.audience,
+                    "list_view": list_view,
+                    "detail_view": detail_view,
+                    "allowed_actions": action.allowed_actions or [],
+                    "always_visible": action.always_visible,
+                    "create_url": action.create_url or "",
+                    "create_label": action.create_label or "",
+                    "create_refusal": "",
+                }
+
+        # Whether THIS visitor may raise one is asked here, outside the elevated block and once
+        # per page, because every surface reads this map: the sidebar, the home cards, the list
+        # page's button and the module's own create route. A refused type then behaves exactly
+        # like a read-only one — no button, and in the navigation only while it has something
+        # in it — so a customer keeps their history without being offered a door that is shut.
+        for config in documents.values():
+            if not config["create_url"]:
                 continue
-
-            documents[slug] = {
-                "action": action,
-                "identifier": slug,
-                "name": action.name,
-                "model": model_name,
-                "global_filter": action.global_filter,
-                "icon": action.icon or "bi-file-text",
-                "sequence": action.sequence or 100,
-                "contact_field": action.contact_field or "contact",
-                "list_view": action.list_view,
-                "detail_view": action.detail_view,
-                "allowed_actions": action.allowed_actions or [],
-            }
+            refusal = await self._portal_raise_refusal(config)
+            if refusal:
+                config["create_url"] = ""
+                config["always_visible"] = False
+                config["create_refusal"] = refusal
 
         return documents
+
+    async def _portal_raise_refusal(self, doc_config: dict) -> str | None:
+        """Why the signed-in visitor may not raise a new document of this type, or None.
+
+        None here: a type that declares a `create_url` is open to every portal customer. A
+        module that owns the type answers it for its own model and passes the rest on to
+        `super()` — so a helpdesk that serves only customers with a support contract can say
+        so, and the reason it returns is shown where the button would have been.
+        """
+        return None
 
     async def _get_portal_block(self, identifier: str):
         """Get a specific WebBlock by identifier."""
@@ -121,11 +265,96 @@ class PortalController(Controller):
             return ""
         return block.content
 
+    async def _composed_block_content(self, identifier: str) -> str:
+        """A portal block's content with every installed module's extensions applied.
+
+        A block that extends a portal page (`inherited_block`) is validated when it is saved — so
+        reading the base's raw content here would accept an extension and then never draw it,
+        with nothing raised anywhere. One composer for the website and the portal alike."""
+        return await compose_web_block(identifier) or ""
+
     def _get_filter_q(self, filter_expr: str):
-        """Parse and return Q filter from expression."""
-        if not filter_expr:
+        """The document type's `global_filter` as a Q — read by the engine's Q-expression
+        parser, the same closed grammar every other stored filter goes through. The string is
+        stored data, so it is parsed, never executed."""
+        if not filter_expr or not filter_expr.strip():
             return None
-        return eval(filter_expr)
+        return eval_q(filter_expr)  # server-authored: stored document-type config, not client input
+
+    def _scoped_document_query(self, doc_config: dict, contact_ids: list | None):
+        """The query behind one portal document type for this visitor.
+
+        The document type's own filter plus the customer's commercial entity — the
+        same two constraints the list page applies, so a count, an existence check
+        and the list a customer eventually opens can never disagree. `contact_ids`
+        is None for an internal user (no contact scoping).
+        """
+        ModelCls = get_model(doc_config["model"])
+        filter_q = self._get_filter_q(doc_config["global_filter"])
+        query = ModelCls.filter(filter_q) if filter_q else ModelCls.filter()
+
+        if contact_ids:
+            contact_field_name = doc_config.get("contact_field", "contact")
+            query = query.filter(**{f"{contact_field_name}__in": self._audience_ids(doc_config, contact_ids)})
+
+        return query
+
+    @staticmethod
+    def _audience_ids(doc_config: dict, contact_ids: list) -> list:
+        """The contacts one document type is scoped to for this visitor: their whole company
+        (`contact_ids`), or — on a page whose `audience` is Person — the visitor alone. A
+        learner's My Learning lists their own enrollments, not every colleague's."""
+        if doc_config.get("audience") != "Person":
+            return contact_ids
+        if not isinstance(contact_ids, PortalContactIds):
+            # An override of _get_contact_ids_for_portal that returns a plain list has lost
+            # who the visitor is; guessing would show them every colleague's records.
+            raise InternalError(
+                "_get_contact_ids_for_portal must return PortalContactIds (it carries the "
+                "visitor) for a document type whose audience is Person."
+            )
+        return [contact_ids.person]
+
+    async def _nav_documents(
+        self,
+        portal_documents: dict,
+        contact_ids: list | None,
+        current_slug: str | None = None,
+        counts: dict | None = None,
+    ) -> dict:
+        """The document types the portal offers this customer — sidebar and home cards.
+
+        An entry earns its place by having something in it: a card reading
+        "Invoices — 0 documents" answers a question the customer didn't ask and
+        buries the types that do have something. A type they are meant to START
+        rather than receive declares `always_visible` and stays either way.
+
+        **A type the customer can RAISE (`create_url`) is always visible, whether or
+        not it says so.** Its "New" button lives on the list page, so hiding the entry
+        at zero records hides the only route to it — and zero records is exactly the
+        state a first-time customer is in. Deriving it here rather than asking each
+        module to also remember `always_visible` means the door cannot be walled off
+        by an omission in someone else's YAML.
+
+        The type being *viewed* is always kept, so a bookmarked or emailed link
+        into a list that has since emptied still renders with its own entry
+        highlighted rather than an orphaned page.
+
+        `counts` lets the home page hand over the exact counts it already needs for
+        its cards; every other page only asks whether anything exists at all, which
+        is one EXISTS per type instead of a full count.
+        """
+        visible = {}
+        for slug, config in portal_documents.items():
+            if config["always_visible"] or config["create_url"] or slug == current_slug:
+                visible[slug] = config
+            elif counts is not None:
+                if counts.get(slug):
+                    visible[slug] = config
+            elif await self._scoped_document_query(config, contact_ids).exists():
+                visible[slug] = config
+
+        return visible
 
     # =========================================================================
     # Portal Home
@@ -135,166 +364,19 @@ class PortalController(Controller):
     # Authentication pages (public: login / logout / password recovery)
     # =========================================================================
 
-    def _auth_page(self, title: str, inner_html: str) -> str:
-        """Render a minimal, self-contained themed auth page.
-
-        These pages are shown pre-login (no contact/session), so they don't use
-        the portal layout (which needs a contact). They post to the /auth/*
-        endpoints with a small inline script.
-        """
-        return f"""<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8"/>
-  <meta name="viewport" content="width=device-width, initial-scale=1"/>
-  <title>{title}</title>
-  <style>
-    :root {{ --bg:#f6f7f9; --card:#fff; --text:#1f2933; --muted:#6b7280;
-             --primary:#2563eb; --border:#e5e7eb; }}
-    * {{ box-sizing:border-box; }}
-    body {{ margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
-            background:var(--bg); color:var(--text);
-            display:flex; min-height:100vh; align-items:center; justify-content:center; }}
-    .auth-card {{ background:var(--card); width:100%; max-width:380px; padding:32px;
-                  border:1px solid var(--border); border-radius:12px;
-                  box-shadow:0 1px 3px rgba(0,0,0,.06); }}
-    h1 {{ font-size:20px; margin:0 0 4px; }}
-    p.sub {{ color:var(--muted); margin:0 0 20px; font-size:14px; }}
-    label {{ display:block; font-size:13px; margin:12px 0 4px; }}
-    input {{ width:100%; padding:10px 12px; border:1px solid var(--border);
-             border-radius:8px; font-size:14px; }}
-    button {{ width:100%; margin-top:18px; padding:10px 12px; border:0; border-radius:8px;
-              background:var(--primary); color:#fff; font-size:14px; cursor:pointer; }}
-    button:disabled {{ opacity:.6; cursor:default; }}
-    .links {{ margin-top:16px; font-size:13px; text-align:center; }}
-    .links a {{ color:var(--primary); text-decoration:none; }}
-    .msg {{ margin-top:14px; font-size:13px; padding:10px 12px; border-radius:8px; display:none; }}
-    .msg.error {{ background:#fef2f2; color:#b91c1c; display:block; }}
-    .msg.ok {{ background:#ecfdf5; color:#047857; display:block; }}
-  </style>
-</head>
-<body>
-  <div class="auth-card">{inner_html}</div>
-</body>
-</html>"""
-
     @route("/portal/logout", methods=["GET"], auth="public")
     async def portal_logout(self, request: Request):
-        """Log the portal user out and return to the login page."""
-        response = RedirectResponse(url="/portal/login", status_code=303)
-        response.delete_cookie("access_token", path="/")
-        response.delete_cookie("refresh_token", path="/")
+        """Log the portal user out — on the server, through the one sign-out — and return to
+        the single sign-in page."""
+        from fullfinity.engine.api.auth import end_session
+
+        response = RedirectResponse(url="/login", status_code=303)
+        end_session(request, response)
         return response
 
-    @route("/portal/login", methods=["GET"], auth="public", response_class=HTMLResponse)
-    async def portal_login_page(self, request: Request):
-        """Server-rendered portal login page."""
-        inner = """
-  <h1>Sign in</h1>
-  <p class="sub">Access your documents and orders.</p>
-  <form id="f">
-    <label for="email">Email</label>
-    <input id="email" type="email" autocomplete="username" required/>
-    <label for="password">Password</label>
-    <input id="password" type="password" autocomplete="current-password" required/>
-    <div id="msg" class="msg"></div>
-    <button type="submit">Sign in</button>
-  </form>
-  <div class="links"><a href="/forgot-password">Forgot your password?</a></div>
-  <script>
-    const f = document.getElementById('f'), msg = document.getElementById('msg');
-    f.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      msg.className = 'msg'; msg.textContent = '';
-      const btn = f.querySelector('button'); btn.disabled = true;
-      try {
-        const r = await fetch('/auth/authenticate', {
-          method: 'POST', headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({email: email.value, password: password.value}),
-        });
-        if (r.ok) { window.location.href = '/portal'; return; }
-        const d = await r.json().catch(() => ({}));
-        msg.className = 'msg error'; msg.textContent = d.detail || 'Invalid credentials.';
-      } catch (_) { msg.className = 'msg error'; msg.textContent = 'Something went wrong.'; }
-      btn.disabled = false;
-    });
-  </script>"""
-        return HTMLResponse(self._auth_page("Sign in", inner))
-
-    @route("/forgot-password", methods=["GET"], auth="public", response_class=HTMLResponse)
-    async def portal_forgot_password_page(self, request: Request):
-        """Request a password-reset link."""
-        inner = """
-  <h1>Reset your password</h1>
-  <p class="sub">Enter your email and we'll send you a reset link.</p>
-  <form id="f">
-    <label for="email">Email</label>
-    <input id="email" type="email" autocomplete="username" required/>
-    <div id="msg" class="msg"></div>
-    <button type="submit">Send reset link</button>
-  </form>
-  <div class="links"><a href="/portal/login">Back to sign in</a></div>
-  <script>
-    const f = document.getElementById('f'), msg = document.getElementById('msg');
-    f.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const btn = f.querySelector('button'); btn.disabled = true;
-      try {
-        await fetch('/auth/request-password-reset', {
-          method: 'POST', headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({email: email.value}),
-        });
-      } catch (_) {}
-      msg.className = 'msg ok';
-      msg.textContent = 'If that email is registered, a reset link has been sent.';
-    });
-  </script>"""
-        return HTMLResponse(self._auth_page("Reset your password", inner))
-
-    @route("/reset-password", methods=["GET"], auth="public", response_class=HTMLResponse)
-    async def reset_password_page(self, request: Request):
-        """Set a new password from an invite/reset email link (?token=...)."""
-        token = request.query_params.get("token", "")
-        inner = f"""
-  <h1>Set your password</h1>
-  <p class="sub">Choose a new password for your account.</p>
-  <form id="f">
-    <input id="token" type="hidden" value="{token}"/>
-    <label for="password">New password</label>
-    <input id="password" type="password" autocomplete="new-password" minlength="8" required/>
-    <label for="confirm">Confirm password</label>
-    <input id="confirm" type="password" autocomplete="new-password" minlength="8" required/>
-    <div id="msg" class="msg"></div>
-    <button type="submit">Set password</button>
-  </form>
-  <div class="links"><a href="/portal/login">Back to sign in</a></div>
-  <script>
-    const f = document.getElementById('f'), msg = document.getElementById('msg');
-    f.addEventListener('submit', async (e) => {{
-      e.preventDefault();
-      msg.className = 'msg'; msg.textContent = '';
-      if (password.value !== confirm.value) {{
-        msg.className = 'msg error'; msg.textContent = 'Passwords do not match.'; return;
-      }}
-      const btn = f.querySelector('button'); btn.disabled = true;
-      try {{
-        const r = await fetch('/auth/reset-password', {{
-          method: 'POST', headers: {{'Content-Type': 'application/json'}},
-          body: JSON.stringify({{token: token.value, password: password.value}}),
-        }});
-        const d = await r.json().catch(() => ({{}}));
-        if (r.ok) {{
-          msg.className = 'msg ok';
-          msg.textContent = (d.message || 'Password set.') + ' Redirecting to sign in...';
-          setTimeout(() => window.location.href = '/portal/login', 1500);
-          return;
-        }}
-        msg.className = 'msg error'; msg.textContent = d.detail || 'Could not set password.';
-      }} catch (_) {{ msg.className = 'msg error'; msg.textContent = 'Something went wrong.'; }}
-      btn.disabled = false;
-    }});
-  </script>"""
-        return HTMLResponse(self._auth_page("Set your password", inner))
+    # NOTE: /forgot-password and /reset-password moved to CORE (core system WebPages +
+    # PasswordReset/SetPassword islands in core components.js) so they work on any instance —
+    # core emails /reset-password?token= links regardless of whether portal is installed.
 
     @route("/portal", methods=["GET"], auth="user", response_class=HTMLResponse)
     async def portal_home(self, request: Request):
@@ -315,31 +397,25 @@ class PortalController(Controller):
         if is_portal_user and user.contact:
             contact_ids = await self._get_contact_ids_for_portal(user.contact)
 
-        # Build document list with counts
-        documents = []
-        for slug, doc_config in portal_documents.items():
-            ModelCls = get_model(doc_config["model"])
-            filter_q = self._get_filter_q(doc_config["global_filter"])
-            query = ModelCls.filter(filter_q) if filter_q else ModelCls.filter()
+        # Count every type once: the cards read the number, and the sidebar reuses the
+        # same figures to decide what it offers, so the two can never disagree.
+        counts = {
+            slug: await self._scoped_document_query(doc_config, contact_ids).count()
+            for slug, doc_config in portal_documents.items()
+        }
+        nav_documents = await self._nav_documents(portal_documents, contact_ids, counts=counts)
 
-            # Filter by contact for portal users
-            if contact_ids:
-                contact_field_name = doc_config.get("contact_field", "contact")
-                query = query.filter(**{f"{contact_field_name}__in": contact_ids})
-
-            count = await query.count()
-
-            documents.append(
-                {
-                    "slug": slug,
-                    "name": doc_config["name"],
-                    "icon": doc_config["icon"],
-                    "count": count,
-                    "url": f"/portal/{slug}",
-                    "sequence": doc_config["sequence"],
-                }
-            )
-
+        documents = [
+            {
+                "slug": slug,
+                "name": doc_config["name"],
+                "icon": doc_config["icon"],
+                "count": counts[slug],
+                "url": f"/portal/{slug}",
+                "sequence": doc_config["sequence"],
+            }
+            for slug, doc_config in nav_documents.items()
+        ]
         documents.sort(key=lambda x: x["sequence"])
 
         portal_context = {
@@ -347,7 +423,7 @@ class PortalController(Controller):
             "user": user,
             "contact": user.contact,
             "is_portal_user": is_portal_user,
-            "portal_documents": portal_documents,
+            "portal_documents": nav_documents,
             "current_template": None,
         }
 
@@ -366,15 +442,52 @@ class PortalController(Controller):
         if not user.contact:
             raise AccessError("No contact linked to your account.")
 
+        is_portal_user = await self._is_portal_user(user)
+        contact_ids = (
+            await self._get_contact_ids_for_portal(user.contact) if is_portal_user else None
+        )
+        # This page states which zone "automatic" resolved to, so adopt the device's zone
+        # BEFORE reading it — the shared page context would otherwise do it a step later and
+        # the page would name the previous zone on the very visit that changed it.
+        await user.adopt_device_timezone(request.cookies.get(TZ_COOKIE))
+
         portal_context = {
             "user": user,
             "contact": user.contact,
-            "portal_documents": await self._get_portal_documents(),
-            "is_portal_user": await self._is_portal_user(user),
-            "saved": request.query_params.get("saved") == "1",
+            "portal_documents": await self._nav_documents(
+                await self._get_portal_documents(), contact_ids
+            ),
+            "is_portal_user": is_portal_user,
             "current_template": None,
+            "language_options": await self._account_language_options(),
+            "current_language_id": user.language_id,
+            "timezone_options": TIMEZONE_CHOICES,
+            "timezone_auto": user.timezone_auto,
+            "current_timezone": user.timezone,
         }
         return await self._render_portal_page(request, "portal_account", portal_context)
+
+    async def _account_language_options(self):
+        """The languages a customer can choose for their own account: every active one.
+
+        Not narrowed to one website's offering: the account language also decides the
+        emails we send and the documents we print, which no single site owns. A site that
+        does not publish the chosen language simply falls back to the next answer it has.
+        The endonym leads, because the person choosing may not read the current one.
+        """
+        with elevate():
+            languages = await get_model("Language").filter(active=True).order_by("name ASC").all()
+        return [
+            {
+                "id": lang.id,
+                "label": (
+                    f"{lang.native_name} ({lang.name})"
+                    if lang.native_name and lang.native_name.strip() != lang.name
+                    else lang.name
+                ),
+            }
+            for lang in languages
+        ]
 
     @route("/portal/account", methods=["POST"], auth="user")
     async def portal_account_save(self, request: Request):
@@ -392,7 +505,31 @@ class PortalController(Controller):
         # caller's own contact, so elevate to perform the write.
         with elevate():
             await user.contact.update(**vals)
-        return RedirectResponse(url="/portal/account?saved=1", status_code=303)
+
+        # The account language lives on the USER (the contact may be a company's, shared
+        # with colleagues). Blank means "automatic": follow the browser.
+        if "language_id" in form:
+            chosen = str(form.get("language_id") or "")
+            allowed = {str(opt["id"]): opt["id"] for opt in await self._account_language_options()}
+            if chosen == "" or chosen in allowed:
+                language_id = allowed.get(chosen)
+                if user.language_id != language_id:
+                    with elevate():
+                        await user.update(language=language_id)
+
+        # The time zone lives on the USER too, and is always stored (emails and PDFs have no
+        # browser to ask). Blank means "automatic": the stored zone follows the device they
+        # sign in from (`User.reader_timezone`). A named zone is a choice and stops that.
+        if "timezone" in form:
+            chosen = str(form.get("timezone") or "")
+            if chosen == "":
+                if not user.timezone_auto:
+                    with elevate():
+                        await user.update(timezone_auto=True)
+            elif chosen in TIMEZONE_CHOICES and (chosen != user.timezone or user.timezone_auto):
+                with elevate():
+                    await user.update(timezone=chosen, timezone_auto=False)
+        return redirect_with_toast("/portal/account", t("Your details have been saved."))
 
     # =========================================================================
     # Document List
@@ -412,29 +549,23 @@ class PortalController(Controller):
         # Get all portal documents and find the requested one
         portal_documents = await self._get_portal_documents()
         if document_type not in portal_documents:
-            raise MissingError(f"Document type '{document_type}' not found.")
+            raise MissingError(t("Document type '{document_type}' not found.", document_type=document_type))
 
         doc_config = portal_documents[document_type]
         model_name = doc_config["model"]
 
         # Parse query parameters
         search = request.query_params.get("search", "").strip()
-        sort_by = request.query_params.get("sort", "created_date")
+        sort_by = self._resolve_sort_field(model_name, request.query_params.get("sort"))
         sort_dir = request.query_params.get("dir", "desc").lower()
-        page = int(request.query_params.get("page", 1))
+        page = self._resolve_page(request.query_params.get("page"))
         per_page = 20
 
-        # Fetch records
-        ModelCls = get_model(model_name)
-
-        filter_q = self._get_filter_q(doc_config["global_filter"])
-        query = ModelCls.filter(filter_q) if filter_q else ModelCls.filter()
-
-        # Filter by contact for portal users
+        # Fetch records — the type's own filter plus this customer's commercial entity
+        contact_ids = None
         if is_portal_user and user.contact:
             contact_ids = await self._get_contact_ids_for_portal(user.contact)
-            contact_field_name = doc_config.get("contact_field", "contact")
-            query = query.filter(**{f"{contact_field_name}__in": contact_ids})
+        query = self._scoped_document_query(doc_config, contact_ids)
 
         # Apply search filter
         if search:
@@ -453,13 +584,17 @@ class PortalController(Controller):
         offset = (page - 1) * per_page
         query = query.offset(offset).limit(per_page)
 
-        # Prefetch currency for monetary fields
-        query = query.prefetch_related("currency")
+        # Prefetch the relations the list view's columns reference (currency,
+        # stage, …), derived from the view itself — no per-model field list.
+        list_view = doc_config.get("list_view")
+        if list_view:
+            relations = self._view_relation_prefixes(model_name, list_view)
+            if relations:
+                query = query.prefetch_related(*relations)
 
         records = await query.all()
 
         # Render the list view if available
-        list_view = doc_config.get("list_view")
         view_data = None
         if list_view:
             view_data = await render_portal_list_view(list_view, records, model_name)
@@ -471,7 +606,9 @@ class PortalController(Controller):
             "user": user,
             "contact": user.contact,
             "is_portal_user": is_portal_user,
-            "portal_documents": portal_documents,
+            "portal_documents": await self._nav_documents(
+                portal_documents, contact_ids, current_slug=document_type
+            ),
             # Pagination & search context
             "search": search,
             "sort_by": sort_by,
@@ -502,7 +639,7 @@ class PortalController(Controller):
         # Get document config
         portal_documents = await self._get_portal_documents()
         if document_type not in portal_documents:
-            raise MissingError(f"Document type '{document_type}' not found.")
+            raise MissingError(t("Document type '{document_type}' not found.", document_type=document_type))
 
         doc_config = portal_documents[document_type]
         model_name = doc_config["model"]
@@ -511,10 +648,13 @@ class PortalController(Controller):
         ModelCls = get_model(model_name)
         query = ModelCls.filter(id=record_id)
 
+        contact_ids = None
         if is_portal_user and user.contact:
             contact_ids = await self._get_contact_ids_for_portal(user.contact)
             contact_field_name = doc_config.get("contact_field", "contact")
-            query = query.filter(**{f"{contact_field_name}__in": contact_ids})
+            query = query.filter(
+                **{f"{contact_field_name}__in": self._audience_ids(doc_config, contact_ids)}
+            )
 
         record, doc_data = await self._load_record_for_view(query, doc_config.get("detail_view"))
         if not record:
@@ -526,6 +666,12 @@ class PortalController(Controller):
         lines_data = None
         if detail_view:
             view_data = await render_portal_detail_view(detail_view, record, doc_data, model_name)
+            # Draw only the actions this caller may run — the routes refuse the rest anyway.
+            view_data["actions"] = [
+                action for action in view_data.get("actions") or []
+                if not action.get("method")
+                or await self._may_act_on_document(doc_config, record, action["method"])
+            ]
             # Find and render lines from the processed arch
             # List-field tables are rendered per-node within render_portal_detail_view
             # (generic: any number of O2M list fields), attached to each node.
@@ -542,7 +688,9 @@ class PortalController(Controller):
             "user": user,
             "contact": user.contact,
             "is_portal_user": is_portal_user,
-            "portal_documents": portal_documents,
+            "portal_documents": await self._nav_documents(
+                portal_documents, contact_ids, current_slug=document_type
+            ),
         }
 
         return await self._render_portal_page(request, "portal_detail", portal_context)
@@ -559,78 +707,233 @@ class PortalController(Controller):
         (``_``-prefixed) names are always rejected.
         """
         if not action_name or action_name.startswith("_"):
-            raise AccessError(f"Action '{action_name}' is not permitted from the portal.")
+            raise AccessError(t("Action '{action_name}' is not permitted from the portal.", action_name=action_name))
         allowed = doc_config.get("allowed_actions") or []
         if action_name not in allowed:
-            raise AccessError(f"Action '{action_name}' is not permitted from the portal.")
+            raise AccessError(t("Action '{action_name}' is not permitted from the portal.", action_name=action_name))
 
-    @route("/portal/{document_type}/{record_id:int}/action/{action_name}", methods=["POST"], auth="user")
-    async def portal_document_action(self, request: Request, document_type: str, record_id: int, action_name: str):
-        """Execute a document action (method call on the record)."""
+    async def _may_act_on_document(self, doc_config: dict, record, action_name: str) -> bool:
+        """May the signed-in caller run ``action_name`` on this document they can already see?
+
+        Seeing a document and acting on it are separate questions once a portal user can reach
+        documents that are not their own — a module that widens the portal's contact scope (to a
+        whole account, say) answers here what each of those people may DO. The page asks it to
+        decide which buttons to draw, and every signed-in action route asks it again before
+        running anything, so a button that is not drawn is also refused.
+
+        The base portal has no such widening: whoever sees a document may run its allow-listed
+        actions. Extend this with ``super()`` and refuse; never grant what ``super()`` refused.
+        """
+        return True
+
+    async def _refuse_unless_may_act(self, doc_config: dict, record, action_name: str) -> None:
+        if not await self._may_act_on_document(doc_config, record, action_name):
+            raise AccessError(t("You don't have permission to do that on this document."))
+
+    def _offers_button(self, doc_config: dict, record, matches) -> bool:
+        """Does the document type's detail view currently show this record a button for which
+        ``matches(properties)`` holds?
+
+        The detail view is the ONE declaration of what the portal offers on a document — the
+        page draws exactly these buttons — so a route that acts on a button (sign, download a
+        report) asks the same arch, re-evaluating each candidate's ``visible:`` against the
+        record. The page and the route can then never disagree about what is on offer.
+
+        ANY visible declaration offers it. A view may present one action twice on
+        complementary conditions — the quote's Accept & Sign is the hero where there is no
+        gateway and a secondary button beside Accept & Pay where there is one, because the
+        arch has no conditional ``variant``. Answering from whichever declaration the walk
+        reached first would then refuse an action the page was actively offering, on a
+        traversal order no author can see.
+
+        Fails closed: no detail view, or no such button, means it is not offered.
+        """
+        view = doc_config.get("detail_view")
+        arch = view.arch if view else None
+        if not arch:
+            return False
+
+        pending = list(arch) if isinstance(arch, list) else [arch]
+        while pending:
+            node = pending.pop()
+            if isinstance(node, list):
+                pending.extend(node)
+                continue
+            if not isinstance(node, dict):
+                continue
+            pending.extend(node.get("content") or [])
+            properties = node.get("properties") or {}
+            if node.get("type") == "actionButton" and matches(properties):
+                if evaluate_node_visibility(properties.get("visible"), record):
+                    return True
+        return False
+
+    def _signature_action_offered(self, doc_config: dict, record, confirm_method: str) -> bool:
+        """Does this document currently offer signing into ``confirm_method``?
+
+        Only a visible ``actionButton`` that IS a signature button (``modal: signature``) for
+        that method counts. The route writes ``signed_by``/``signature`` and runs the method
+        elevated, so a method that is merely allow-listed — a Pay or Reopen button, or none
+        at all — must never be reachable through it.
+        """
+        return self._offers_button(
+            doc_config,
+            record,
+            lambda props: props.get("method") == confirm_method and props.get("modal") == "signature",
+        )
+
+    async def _offered_report(self, doc_config: dict, record, report_identifier: str):
+        """The ReportAction the portal offers for this document under ``report_identifier``.
+
+        Two conditions, both required: the detail view shows this record a visible report
+        button naming it (the portal's one declaration of its printable reports), and the
+        report is bound to the document's own model — a report's data method runs against the
+        record it is handed, so another model's report must never receive this one.
+        """
+        if not report_identifier or not self._offers_button(
+            doc_config, record, lambda props: props.get("report") == report_identifier
+        ):
+            raise AccessError(t("This report is not available for this document."))
+
+        # ReportAction is framework config, read like the rest of the portal's metadata.
+        with elevate():
+            report_action = (
+                await get_model("ReportAction")
+                .filter(identifier=report_identifier)
+                .prefetch_related("model")
+                .first()
+            )
+        if not report_action or not report_action.model or report_action.model.name != doc_config["model"]:
+            raise AccessError(t("This report is not available for this document."))
+        return report_action
+
+    async def _resolve_user_document(self, document_type: str, record_id: int):
+        """The signed-in caller's document: ``(doc_config, record, user)``.
+
+        A portal user reaches only documents of their own organisation (the contact field
+        the document type declares); an internal user reads through their own ACL.
+        """
         env = env_ctx.get()
         user = env.user
 
         await user.fetch_related("contact")
         is_portal_user = await self._is_portal_user(user)
         if is_portal_user and not user.contact:
-            raise AccessError("No contact linked to your account.")
+            raise AccessError(t("No contact linked to your account."))
 
-        # Get document config
         portal_documents = await self._get_portal_documents()
         if document_type not in portal_documents:
-            raise MissingError(f"Document type '{document_type}' not found.")
-
+            raise MissingError(t("Document type '{document_type}' not found.", document_type=document_type))
         doc_config = portal_documents[document_type]
-        model_name = doc_config["model"]
 
-        # Verify record exists and belongs to portal user's organization
-        ModelCls = get_model(model_name)
-        query = ModelCls.filter(id=record_id)
-
+        query = get_model(doc_config["model"]).filter(id=record_id)
         if is_portal_user and user.contact:
             contact_ids = await self._get_contact_ids_for_portal(user.contact)
             contact_field_name = doc_config.get("contact_field", "contact")
-            query = query.filter(**{f"{contact_field_name}__in": contact_ids})
+            query = query.filter(
+                **{f"{contact_field_name}__in": self._audience_ids(doc_config, contact_ids)}
+            )
 
         record = await query.first()
         if not record:
-            raise AccessError("Document not found.")
+            raise AccessError(t("Document not found."))
+        return doc_config, record, user
 
+    async def _resolve_access_document(self, token: str):
+        """The ONE document an emailed access link names: ``(access, doc_config, record)``.
+
+        The token is the whole authorisation — the visitor is usually anonymous — so it is
+        validated (live, unexpired) and binds exactly its own model + record id. Nothing in
+        the request can name another record: every token route takes its record from here.
+        The record is read elevated because the token grants it and nothing else.
+        """
+        if not token:
+            raise AccessError(t("Invalid or expired access link."))
+
+        portal_documents = await self._get_portal_documents()
+        with elevate():
+            access = await get_model("PortalAccess").validate_token(token)
+            if not access or not access.model or not access.record_id:
+                raise AccessError(t("Invalid or expired access link."))
+
+            doc_config = next(
+                (config for config in portal_documents.values() if config["model"] == access.model), None
+            )
+            if not doc_config:
+                raise MissingError(t("Document type not available in portal."))
+
+            Document = get_model(doc_config["model"])
+            record = await Document.filter(id=access.record_id).first()
+            if not record:
+                raise MissingError(t("Document not found."))
+            await access.fetch_related("contact")
+            # The link was sent to a customer FOR their document. If the document has been
+            # reassigned since (another customer, another company), the old recipient's link
+            # — live for up to 90 days, extended on every resend — must stop opening it.
+            if access.contact is None:
+                raise AccessError(t("Invalid or expired access link."))
+            allowed = self._audience_ids(
+                doc_config, await self._get_contact_ids_for_portal(access.contact)
+            )
+            contact_field = doc_config.get("contact_field", "contact")
+            if not await Document.filter(
+                id=record.id, **{f"{contact_field}__in": allowed}
+            ).exists():
+                raise AccessError(t("Invalid or expired access link."))
+        return access, doc_config, record
+
+    def _action_offered(self, doc_config: dict, record, action_name: str) -> bool:
+        """Does the detail view currently show this record a plain (non-signature) button
+        for ``action_name``? Signing has its own route, which writes the signature first."""
+        return self._offers_button(
+            doc_config,
+            record,
+            lambda props: props.get("method") == action_name and props.get("modal") != "signature",
+        )
+
+    async def _dispatch_document_action(self, doc_config: dict, record, action_name: str, ctx: dict | None = None):
+        """Run an allow-listed portal action on an already-authorised record and shape its
+        result for the PortalAction / PaymentButton islands (always JSON)."""
         # Safe-by-default dispatch: only methods explicitly allow-listed on the
         # PortalAction may be invoked, and never private (_-prefixed) ones.
         # This prevents the generic /action/<method> endpoint from silently
         # exposing every (possibly elevate()-ing) model method.
         self._assert_portal_action_allowed(action_name, doc_config)
         if not hasattr(record, action_name):
-            raise MissingError(f"Action '{action_name}' not available.")
+            raise MissingError(t("Action '{action_name}' not available.", action_name=action_name))
 
         # dynamic: action_name is the user-provided method name, validated above
         # against the document's allowed_actions allowlist.
-        method = getattr(record, action_name)
+        method = getattr(record.with_ctx(**ctx) if ctx else record, action_name)
         result = await method()
+        return self._action_result_response(result)
 
-        # Action buttons submit via fetch (AJAX), so the response is JSON the
-        # client interprets. We detect AJAX to stay backward compatible with a
-        # plain (no-JS) form POST, which still falls through to a redirect.
-        is_ajax = request.headers.get("x-requested-with") == "XMLHttpRequest"
+    def _action_result_response(self, result):
+        """The JSON an action's return value becomes.
 
-        # Handle different return types
+        These action buttons are JS islands (PortalAction / PaymentButton) that submit via
+        fetch and consume a JSON response — so ALWAYS return JSON. (There is no no-JS
+        form-POST path to these buttons; a 303 redirect here would make fetch follow it into
+        the target HTML page and the client's response.json() would throw.)
+        """
         if isinstance(result, dict):
             result_type = result.get("type")
 
-            # URL redirect (e.g., payment page)
+            # URL to navigate to (e.g., a hosted payment page) — client does
+            # window.location = url.
             if result_type == "url":
                 url = result.get("url")
                 if url:
-                    if is_ajax:
-                        return JSONResponse({"type": "url", "url": url})
-                    return RedirectResponse(url=url, status_code=303)
+                    return JSONResponse({"type": "url", "url": url})
 
             # Payment selection - return JSON for frontend to handle
             if result_type == "payment_selection":
                 return JSONResponse(result)
 
-            # Payment initiated - return JSON for frontend to handle
+            # A gateway session handed back for the client to present. Nothing produces
+            # this any more — a payment action returns the checkout page's URL, which
+            # presents every gateway — but it stays reachable for a third-party module
+            # that still answers the old way.
             if result_type == "payment_initiated":
                 return JSONResponse(result)
 
@@ -639,105 +942,43 @@ class PortalController(Controller):
             # come back in the response so the client shows a toast. Synchronous
             # request/response, so no need to round-trip the WebSocket (that
             # channel is for async, server-initiated pushes).
-            if result_type in ("notification", "success", "error", "warning", "info"):
-                if is_ajax:
-                    level = (
-                        result_type
-                        if result_type in ("success", "error", "warning", "info")
-                        else (result.get("level") or "info")
+            # `notify` is the shape the main app dispatches on, and a model action is
+            # reached from BOTH surfaces — a form button and this portal route. Accepting
+            # it here is what lets one method answer both without a second shape: it names
+            # a colour (the action-result vocabulary) which maps onto the portal's level.
+            _LEVEL_FOR_COLOR = {"green": "success", "red": "error", "orange": "warning", "blue": "info"}
+            if result_type in ("notify", "notification", "success", "error", "warning", "info"):
+                level = (
+                    result_type
+                    if result_type in ("success", "error", "warning", "info")
+                    else (
+                        result.get("level")
+                        or _LEVEL_FOR_COLOR.get(result.get("color"))
+                        or "info"
                     )
-                    return JSONResponse(
-                        {
-                            "type": "notification",
-                            "level": level,
-                            "title": result.get("title"),
-                            "message": result.get("message"),
-                            # The toast IS the feedback, so don't reload by default
-                            # (it would dismiss the toast). A success implies a
-                            # completed mutation, so refresh after it's shown.
-                            "reload": result.get("reload", result_type == "success"),
-                        }
-                    )
+                )
+                return JSONResponse(
+                    {
+                        "type": "notify",
+                        "level": level,
+                        "title": result.get("title"),
+                        "message": result.get("message"),
+                        # The toast IS the feedback, so don't reload by default
+                        # (it would dismiss the toast). A success implies a
+                        # completed mutation, so refresh after it's shown.
+                        "reload": result.get("reload", level == "success"),
+                    }
+                )
 
         # Default: refresh the document to reflect any changes.
-        if is_ajax:
-            return JSONResponse({"type": "reload"})
-        return RedirectResponse(url=f"/portal/{document_type}/{record_id}", status_code=303)
+        return JSONResponse({"type": "reload"})
 
-    @route("/portal/{document_type}/{record_id:int}/report/{report_identifier}", methods=["GET"], auth="user")
-    async def portal_document_report(
-        self, request: Request, document_type: str, record_id: int, report_identifier: str
+    async def _sign_document(
+        self, doc_config: dict, record, request_body: Dict[str, Any], default_signer: str, done_url: str,
+        ctx: dict | None = None,
     ):
-        """Download a PDF report for a document."""
-        env = env_ctx.get()
-        user = env.user
-
-        await user.fetch_related("contact")
-        is_portal_user = await self._is_portal_user(user)
-        if is_portal_user and not user.contact:
-            raise AccessError("No contact linked to your account.")
-
-        # Get document config
-        portal_documents = await self._get_portal_documents()
-        if document_type not in portal_documents:
-            raise MissingError(f"Document type '{document_type}' not found.")
-
-        doc_config = portal_documents[document_type]
-        model_name = doc_config["model"]
-
-        # Verify record exists and belongs to portal user's organization
-        ModelCls = get_model(model_name)
-        query = ModelCls.filter(id=record_id)
-
-        if is_portal_user and user.contact:
-            contact_ids = await self._get_contact_ids_for_portal(user.contact)
-            contact_field_name = doc_config.get("contact_field", "contact")
-            query = query.filter(**{f"{contact_field_name}__in": contact_ids})
-
-        record = await query.first()
-        if not record:
-            raise AccessError("Document not found.")
-
-        return await self._action_download_pdf(report_identifier, model_name, record)
-
-    @route("/portal/{document_type}/{record_id:int}/sign/confirm", methods=["POST"], auth="user")
-    async def portal_sign_confirm(
-        self, request: Request, document_type: str, record_id: int, request_body: Dict[str, Any]
-    ):
-        """Confirm and sign the document."""
-        env = env_ctx.get()
-        user = env.user
-
-        await user.fetch_related("contact")
-        is_portal_user = await self._is_portal_user(user)
-        if is_portal_user and not user.contact:
-            raise AccessError("No contact linked to your account.")
-
-        # Get document config
-        portal_documents = await self._get_portal_documents()
-        if document_type not in portal_documents:
-            raise MissingError(f"Document type '{document_type}' not found.")
-
-        doc_config = portal_documents[document_type]
-        model_name = doc_config["model"]
-
-        ModelCls = get_model(model_name)
-        query = ModelCls.filter(id=record_id)
-
-        if is_portal_user and user.contact:
-            contact_ids = await self._get_contact_ids_for_portal(user.contact)
-            contact_field_name = doc_config.get("contact_field", "contact")
-            query = query.filter(**{f"{contact_field_name}__in": contact_ids})
-
-        record = await query.first()
-        if not record:
-            raise AccessError("Document not found.")
-
-        if record.state not in ("Draft", "Quote"):
-            raise UserError("This document cannot be signed in its current state.")
-
-        # Get signature data
-        signed_by = request_body.get("signed_by", user.contact.name if user.contact else "")
+        """Write the signature onto an already-authorised record and run its confirm method."""
+        signed_by = request_body.get("signed_by") or default_signer
         signature_data = request_body.get("signature")  # Base64 signature image
         confirm_method = request_body.get("method", "action_confirm")  # Method to call after signing
 
@@ -745,18 +986,26 @@ class PortalController(Controller):
         # so it must be on the document's allow-list (and never private).
         self._assert_portal_action_allowed(confirm_method, doc_config)
 
-        # Update record with signature info
+        # ...and the document must currently OFFER signing, judged by the very expression
+        # that decided whether to draw the button. Which states may be signed in belongs to
+        # the document's own view, not to this route — the portal serves every document
+        # type. It used to hardcode ("Draft", "Quote") here: "Draft" is not a state a sale
+        # order has at all, and "Sent" — where a quote lands the moment it is emailed — was
+        # missing, so the button appeared on a Sent quote and this check then refused it.
+        if not self._signature_action_offered(doc_config, record, confirm_method):
+            raise UserError(t("This document cannot be signed in its current state."))
+
         update_data = {
             "signed_by": signed_by,
-            "signed_on": datetime.now(),
+            "signed_on": utc_now(),
         }
         if signature_data:
             update_data["signature"] = signature_data
 
         # The portal RecordRule grants the contact read-only access (write_perm
-        # is false), but the record was already contact-scoped by the query
-        # above, so elevate the signing write + confirm action. Without this the
-        # signature write fails the portal ACL.
+        # is false), but the record was already authorised by the caller, so elevate the
+        # signing write + confirm action. Without this the signature write fails the
+        # portal ACL.
         result = None
         with elevate():
             await record.update(**update_data)
@@ -765,42 +1014,115 @@ class PortalController(Controller):
             # The method name comes from view config, so it's a genuine dynamic
             # dispatch — kept as getattr with this note per the no-getattr rule.
             if confirm_method and hasattr(record, confirm_method):
-                method = getattr(record, confirm_method)
+                method = getattr(record.with_ctx(**ctx) if ctx else record, confirm_method)
                 result = await method()
 
         # Handle method return value (may include payment redirect)
-        if result:
-            # If method returns a redirect URL, pass it to frontend
-            if isinstance(result, dict):
-                if result.get("type") == "url" and result.get("url"):
-                    return JSONResponse(content={"success": True, "redirect_url": result["url"]})
-                # Payment selection - frontend will show provider modal
-                if result.get("type") == "payment_selection":
-                    return JSONResponse(content={"success": True, "payment_selection": result})
+        if isinstance(result, dict):
+            if result.get("type") == "url" and result.get("url"):
+                return JSONResponse(content={"success": True, "redirect_url": result["url"]})
+            # Payment selection - frontend will show provider modal
+            if result.get("type") == "payment_selection":
+                return JSONResponse(content={"success": True, "payment_selection": result})
 
-        return JSONResponse(content={"success": True, "redirect": f"/portal/{document_type}/{record_id}"})
+        return JSONResponse(content={"success": True, "redirect": done_url})
 
-    async def _action_download_pdf(self, report_identifier: str, model_name: str, record):
-        """Generate and return PDF for the document."""
-        import io
+    @route("/portal/{document_type}/{record_id:int}/action/{action_name}", methods=["POST"], auth="user")
+    async def portal_document_action(self, request: Request, document_type: str, record_id: int, action_name: str):
+        """Execute a document action (method call on the record)."""
+        doc_config, record, _user = await self._resolve_user_document(document_type, record_id)
+        await self._refuse_unless_may_act(doc_config, record, action_name)
+        # The detail view must currently show this record a button for the action — the same
+        # test the emailed link applies. Without it the allow-list alone decided, so a
+        # customer could POST Accept & Pay on an expired quote whose button was hidden.
+        if not self._action_offered(doc_config, record, action_name):
+            raise AccessError(t("Action '{action_name}' is not permitted from the portal.", action_name=action_name))
+        return await self._dispatch_document_action(doc_config, record, action_name)
 
-        env = env_ctx.get()
-        ReportAction = get_model("ReportAction")
+    @route("/portal/{document_type}/{record_id:int}/report/{report_identifier}", methods=["GET"], auth="user")
+    async def portal_document_report(
+        self, request: Request, document_type: str, record_id: int, report_identifier: str
+    ):
+        """Download a PDF report for a document."""
+        doc_config, record, _user = await self._resolve_user_document(document_type, record_id)
+        report_action = await self._offered_report(doc_config, record, report_identifier)
+        return await self._action_download_pdf(report_action, doc_config["model"], record)
 
-        report_action = await ReportAction.filter(identifier=report_identifier).first()
-        if not report_action:
-            raise MissingError(f"Report '{report_identifier}' not found.")
+    @route("/portal/{document_type}/{record_id:int}/sign/confirm", methods=["POST"], auth="user")
+    async def portal_sign_confirm(
+        self, request: Request, document_type: str, record_id: int, request_body: Dict[str, Any]
+    ):
+        """Confirm and sign the document."""
+        doc_config, record, user = await self._resolve_user_document(document_type, record_id)
+        await self._refuse_unless_may_act(
+            doc_config, record, request_body.get("method", "action_confirm"))
+        return await self._sign_document(
+            doc_config,
+            record,
+            request_body,
+            default_signer=user.contact.name if user.contact else "",
+            done_url=f"/portal/{document_type}/{record_id}",
+        )
 
-        pdf_bytes, filename = await generate_pdf_bytes(
+    # -------------------------------------------------------------------------
+    # The emailed document link: the same three actions, authorised by its token
+    # -------------------------------------------------------------------------
+
+    @route("/portal/access/{token}/action/{action_name}", methods=["POST"], auth="public")
+    async def portal_access_action(self, request: Request, token: str, action_name: str):
+        """Run a document action from the emailed link (no login).
+
+        The token authorises its one document, so the action runs elevated — the visitor has
+        no ACL of their own. That is why it is held to MORE than the signed-in route: besides
+        the allow-list, the detail view must currently show this record a button for it.
+        """
+        _access, doc_config, record = await self._resolve_access_document(token)
+        self._assert_portal_action_allowed(action_name, doc_config)
+        if not self._action_offered(doc_config, record, action_name):
+            raise AccessError(t("Action '{action_name}' is not permitted from the portal.", action_name=action_name))
+        with elevate():
+            return await self._dispatch_document_action(
+                doc_config, record, action_name, ctx={"portal_return_path": f"/portal/access/{token}"}
+            )
+
+    @route("/portal/access/{token}/report/{report_identifier}", methods=["GET"], auth="public")
+    async def portal_access_report(self, request: Request, token: str, report_identifier: str):
+        """Download a report the emailed link's document offers (no login)."""
+        _access, doc_config, record = await self._resolve_access_document(token)
+        report_action = await self._offered_report(doc_config, record, report_identifier)
+        with elevate():
+            return await self._action_download_pdf(report_action, doc_config["model"], record)
+
+    @route("/portal/access/{token}/sign/confirm", methods=["POST"], auth="public")
+    async def portal_access_sign_confirm(self, request: Request, token: str, request_body: Dict[str, Any]):
+        """Sign (accept) the emailed link's document (no login)."""
+        access, doc_config, record = await self._resolve_access_document(token)
+        return await self._sign_document(
+            doc_config,
+            record,
+            request_body,
+            default_signer=access.contact.name if access.contact else "",
+            done_url=f"/portal/access/{token}",
+            ctx={"portal_return_path": f"/portal/access/{token}"},
+        )
+
+    async def _action_download_pdf(self, report_action, model_name: str, record):
+        """Generate and return the PDF of an already-authorised report (`_offered_report`)."""
+        from fastapi.responses import Response
+
+        content, filename, media_type = await generate_pdf_bytes(
             report_id=report_action.id,
             model=model_name,
             instance_ids=[record.id],
         )
 
-        return StreamingResponse(
-            io.BytesIO(pdf_bytes),
-            media_type="application/pdf",
-            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        # Buffered response — the PDF is fully in memory. A StreamingResponse's body iterator is
+        # consumed after the request transaction middleware's context exits, which cancels the
+        # stream and returns an empty file; a plain Response emits the whole body.
+        return Response(
+            content=content,
+            media_type=media_type,
+            headers={"Content-Disposition": content_disposition(filename, "attachment")},
         )
 
     # =========================================================================
@@ -846,7 +1168,9 @@ class PortalController(Controller):
         if is_portal_user and user.contact:
             contact_ids = await self._get_contact_ids_for_portal(user.contact)
             contact_field_name = doc_config.get("contact_field", "contact")
-            query = query.filter(**{f"{contact_field_name}__in": contact_ids})
+            query = query.filter(
+                **{f"{contact_field_name}__in": self._audience_ids(doc_config, contact_ids)}
+            )
 
         record = await query.first()
         if not record:
@@ -856,14 +1180,20 @@ class PortalController(Controller):
         Message = get_model("Message")
         author = user.contact
 
-        await Message.create(
+        # No `from_email` — the `author` FK carries who wrote it; the field is reserved for an
+        # explicit sender override on outbound mail (see EmailMessage.queue_email).
+        message = (await Message.create(
             content=message_content,
             author=author,
-            from_email=author.email if author else None,
             message_type="Message",
             model=model,
             document=document_id,
-        )
+        ))[0]
+
+        # Route the reply into the followers' badge / unread inbox / WS toast — otherwise a
+        # bare Message.create never enters anyone's notification inbox (the collaboration quick-reply
+        # path does this via create_message; the portal box has to do it explicitly).
+        await message.notify_record_followers()
 
         return JSONResponse(status_code=201, content={"message": "Message sent successfully"})
 
@@ -874,76 +1204,66 @@ class PortalController(Controller):
     @route("/portal/{document_type}/{record_id:int}/pay", methods=["GET"], auth="public", response_class=HTMLResponse)
     async def portal_payment_link_access(self, request: Request, document_type: str, record_id: int):
         """
-        Public access to portal document via payment_token.
+        Public, read-only view of ONE document, authorised by a payment link's access token.
 
-        When a payment_token query param is provided, validates it against PaymentLink
-        and grants read-only access to the document without login. This allows customers
-        to view and pay invoices directly from email links.
+        The visitor is usually anonymous, so nothing here can lean on their ACL. The token is
+        the whole authorisation, and it is bound strictly: the link's own document — its model
+        AND its id — must be the document this URL names, and a link with no document opens
+        nothing. Only then is that one record read, elevated, because the token grants exactly
+        it and nothing else.
         """
-        payment_token = request.query_params.get("payment_token")
-
+        payment_token = request.query_params.get("payment_token") or ""
         if not payment_token:
             raise AccessError("Payment token is required.")
 
-        env = env_ctx.get()
-
-        # Validate payment token against PaymentLink model
-        try:
-            PaymentLink = get_model("PaymentLink")
-        except Exception:
-            raise AccessError("Payment links not available.")
-
-        # Find the payment link by token
-        link = await PaymentLink.filter(access_token=payment_token).first()
-        if not link:
-            raise AccessError("Invalid or expired payment link.")
-
-        # Check if link is valid
-        is_valid, reason = await link.is_valid()
-        if not is_valid:
-            raise AccessError(reason)
-
-        # Verify the link matches the requested document
-        await link.fetch_related("financial_document", "contact")
-        if link.financial_document_id and link.financial_document_id != record_id:
-            raise AccessError("Payment link does not match this document.")
-
-        # Get document config
         portal_documents = await self._get_portal_documents()
         if document_type not in portal_documents:
-            raise MissingError(f"Document type '{document_type}' not found.")
-
+            raise MissingError(t("Document type '{document_type}' not found.", document_type=document_type))
         doc_config = portal_documents[document_type]
         model_name = doc_config["model"]
 
-        # Fetch record
-        ModelCls = get_model(model_name)
-        record, doc_data = await self._load_record_for_view(
-            ModelCls.filter(id=record_id), doc_config.get("detail_view")
-        )
-        if not record:
-            raise AccessError("Document not found.")
+        try:
+            PaymentLink = get_model("PaymentLink")
+        except ORMError:
+            raise AccessError("Payment links not available.")
 
-        # Mark the link as accessed
-        await link.mark_accessed()
+        with elevate():
+            link = await PaymentLink.filter(access_token=payment_token).prefetch_related("contact").first()
+            # Constant-time confirmation of the secret, on top of the lookup.
+            if not link or not hmac.compare_digest(link.access_token or "", payment_token):
+                raise AccessError("Invalid or expired payment link.")
 
-        # Render the detail view if available
-        detail_view = doc_config.get("detail_view")
-        view_data = None
-        lines_data = None
-        if detail_view:
-            view_data = await render_portal_detail_view(detail_view, record, doc_data, model_name)
-            # List-field tables are rendered per-node within render_portal_detail_view
-            # (generic: any number of O2M list fields), attached to each node.
+            is_valid, reason = await link.is_valid()
+            if not is_valid:
+                raise AccessError(reason)
 
-        # Don't show messages for payment link access (privacy)
-        messages = []
+            # The link's document, spelled the way the payment flow spells it: an invoice link
+            # carries `financial_document`, any other document its model + id.
+            if link.financial_document_id:
+                link_model, link_record_id = "FinancialDocument", link.financial_document_id
+            else:
+                link_model, link_record_id = link.document_model, link.document_id
+            if not link_model or not link_record_id or link_model != model_name or link_record_id != record_id:
+                raise AccessError("Payment link does not match this document.")
+
+            record, doc_data = await self._load_record_for_view(
+                get_model(model_name).filter(id=record_id), doc_config.get("detail_view")
+            )
+            if not record:
+                raise AccessError("Document not found.")
+
+            await link.mark_accessed()
+
+            detail_view = doc_config.get("detail_view")
+            view_data = None
+            if detail_view:
+                view_data = await render_portal_detail_view(detail_view, record, doc_data, model_name)
 
         portal_context = {
             "doc": record,
             "view_data": view_data,
-            "lines_data": lines_data,
-            "messages": messages,
+            "lines_data": None,
+            "messages": [],  # the conversation is not part of what a payment link grants
             "current_template": doc_config,
             "contact": link.contact,
             "is_payment_link": True,
@@ -962,62 +1282,50 @@ class PortalController(Controller):
 
     @route("/portal/access/{token}", methods=["GET"], auth="public", response_class=HTMLResponse)
     async def portal_magic_link(self, request: Request, token: str):
-        """Access a document via magic link token (no login required)."""
-        env = env_ctx.get()
-        PortalAccess = get_model("PortalAccess")
+        """Access ONE document via magic link token (no login required).
 
-        access = await PortalAccess.validate_token(token)
-        if not access:
-            raise AccessError("Invalid or expired access link.")
-
-        # Find document config for this model
+        The token names its document (model + id) and its contact; it is the only
+        authorisation an anonymous visitor has, so the token's own record, the document it
+        names and that contact's side of the conversation are read elevated — and nothing
+        else is reachable from here.
+        """
+        # The same resolution every token route uses — one answer to "what may this link
+        # open", including "is the document still this recipient's".
+        access, doc_config, _record = await self._resolve_access_document(token)
         portal_documents = await self._get_portal_documents()
-        doc_config = None
-        document_type = None
-        for slug, config in portal_documents.items():
-            if config["model"] == access.model:
-                doc_config = config
-                document_type = slug
-                break
 
-        if not doc_config:
-            raise MissingError("Document type not available in portal.")
+        with elevate():
+            model_name = doc_config["model"]
+            record, doc_data = await self._load_record_for_view(
+                get_model(model_name).filter(id=access.record_id), doc_config.get("detail_view")
+            )
+            if not record:
+                raise MissingError("Document not found.")
 
-        model_name = doc_config["model"]
-        ModelCls = get_model(model_name)
-        record, doc_data = await self._load_record_for_view(
-            ModelCls.filter(id=access.record_id), doc_config.get("detail_view")
-        )
-        if not record:
-            raise MissingError("Document not found.")
+            detail_view = doc_config.get("detail_view")
+            view_data = None
+            if detail_view:
+                view_data = await render_portal_detail_view(detail_view, record, doc_data, model_name)
 
-        await access.fetch_related("contact")
-
-        # Render the detail view if available
-        detail_view = doc_config.get("detail_view")
-        view_data = None
-        lines_data = None
-        if detail_view:
-            view_data = await render_portal_detail_view(detail_view, record, doc_data, model_name)
-            # Find and render lines from the processed arch
-            # List-field tables are rendered per-node within render_portal_detail_view
-            # (generic: any number of O2M list fields), attached to each node.
-
-        # Fetch messages (magic link users see same as portal users)
-        messages = await self._get_document_messages(
-            model_name, access.record_id, is_portal_user=True, contact=access.contact
-        )
+            # Scoped to the token's contact, exactly as for a signed-in customer.
+            messages = await self._get_document_messages(
+                model_name, access.record_id, is_portal_user=True, contact=access.contact
+            )
 
         portal_context = {
             "doc": record,
             "view_data": view_data,
-            "lines_data": lines_data,
+            "lines_data": None,
             "messages": messages,
             "current_template": doc_config,
             "contact": access.contact,
             "is_magic_link": True,
             "is_portal_user": True,
             "portal_documents": portal_documents,
+            # The token IS this visitor's authorisation: every action on the page posts
+            # under it (see `_resolve_access_document`).
+            "access_token": token,
+            "portal_base": f"/portal/access/{token}",
         }
 
         return await self._render_portal_page(request, "portal_detail", portal_context)
@@ -1047,22 +1355,22 @@ class PortalController(Controller):
         content_block = await self._get_portal_block(content_block_id)
 
         if not content_block:
-            raise MissingError(f"Portal block '{content_block_id}' not found.")
+            raise MissingError(t("Portal block '{content_block_id}' not found.", content_block_id=content_block_id))
 
-        # Build Jinja environment
-        jinja_env = Environment()
+        # Build Jinja environment (shared with the render smoke test — see build_portal_jinja_env)
+        jinja_env = build_portal_jinja_env()
 
         # Load block content (from files or inline)
-        styles_content = self._get_block_content(styles_block)
-        macros_content = self._get_block_content(macros_block)
-        layout_content = self._get_block_content(layout_block) or "{{ content }}"
-        content_content = self._get_block_content(content_block)
+        styles_content = await self._composed_block_content("portal_styles") if styles_block else ""
+        macros_content = await self._composed_block_content("portal_macros") if macros_block else ""
+        layout_content = (await self._composed_block_content("portal_layout") if layout_block else "") or "{{ content }}"
+        content_content = await self._composed_block_content(content_block_id)
 
         # Build render context with theme support
         request_context = await self._get_request_context(request, request.url.path.lstrip("/"))
         render_context = await self._build_portal_render_context(request_context)
         render_context.update(portal_context)
-        render_context["now"] = datetime.now()
+        render_context["now"] = utc_now()
 
         # Render content first (prepend macros for access)
         content_template_str = macros_content + "\n" + content_content
@@ -1070,7 +1378,8 @@ class PortalController(Controller):
         rendered_content = content_template.render(**render_context)
 
         # Render layout with content
-        render_context["content"] = rendered_content
+        # Already-rendered (and escaped) markup — printed as `{{ content }}` by the layout.
+        render_context["content"] = Markup(rendered_content)
         layout_template_str = macros_content + "\n" + layout_content
         layout_template = jinja_env.from_string(layout_template_str)
         portal_html = layout_template.render(**render_context)
@@ -1080,160 +1389,87 @@ class PortalController(Controller):
 
         # Wrap in web_base_template for theme/nav/footer
         current_template = render_context.get("current_template")
-        render_context["page_title"] = current_template.get("name", "Portal") if current_template else "Portal"
+        # This base template is rendered here rather than through `_render_page`, so the title
+        # is asked of the same composer here: "Invoices | Portal | Site".
+        # (`page` in this context is the list's page NUMBER, so the title asks of its own.)
+        titled = (
+            self._create_dynamic_page(current_template["name"], section=t("Portal"))
+            if current_template and current_template.get("name")
+            else self._create_dynamic_page(t("Portal"))
+        )
+        render_context["meta_title"] = self._page_title(titled, render_context)
         env = env_ctx.get()
-        WebBlock = get_model("WebBlock")
-        block = await WebBlock.filter(identifier="web_base_template").first()
-        if not block or not block.content:
-            raise MissingError("Base template 'web_base_template' not found. Run module update for core.")
-        base_template_content = block.content
+        # The COMPOSED base template, through core's own accessor — not the raw WebBlock row.
+        # Modules extend this block (`inherited_block`) to put their own markup in the shared
+        # shell, and composition is what applies those extensions; reading `block.content`
+        # returns core's copy with every contribution missing. That is what left the shop's
+        # cart and wishlist icons in the portal header unstyled: the icons come from the
+        # navbar actions, and the stylesheet that resets them is added to THIS block by
+        # ecommerce's extension. Behaviour arrived, styling did not.
+        base_template_content = await get_base_template()
+        # Module-contributed navbar buttons (the shop's cart), for the built-in bar a portal
+        # falls back to when the site has chosen no header style. Memoised on the context, so
+        # this is the same string the chrome header above already rendered.
+        await self.resolve_navbar_actions(render_context)
         base_template = jinja_env.from_string(base_template_content)
         html_content = base_template.render(rendered_blocks=[full_portal_html], **render_context)
 
-        # Auto-translate rendered content (same as website module)
-        translations = render_context.get("_translations", {})
-        if translations:
-            html_content = auto_translate(html_content, translations)
-
+        # Templates translate explicitly via the {{ t('…') }} global (context["t"]).
         return await self._build_response(request, html_content, request_context)
 
     async def _build_portal_render_context(self, request_context: dict) -> dict:
-        """Build render context with theme info and translation support."""
+        """The portal page's context: the SHARED one, plus what is genuinely portal-specific.
+
+        Built by calling the same `_build_render_context` every other public surface uses.
+        Through `self.`, not `super()`: every module's controller composes into one class per
+        database, and only the front of that chain runs the whole thing — the website's theme,
+        navigation, chosen header and footer and the site's languages, plus each module's own
+        contribution (ecommerce appends its stylesheet there). Reached by `super()` from here,
+        anything ordered before the portal in the chain would be skipped.
+
+        What this replaces was a private copy of that work: its own theme resolution, its own
+        nav build, its own language selection, its own header/footer render. Each divergence
+        showed up as the portal missing something the rest of the site had — most recently
+        the shop's cart and wishlist icons rendering unstyled in its header.
+
+        Nothing here requires the website module: with it absent the chain ends at core's
+        implementation, which returns the minimal chrome, exactly as it does for /login.
+        """
         env = env_ctx.get()
         user = env.user
+        request = request_context.get("request")
+        # The shared builder reads this for the redirect and publication checks it applies to
+        # every public address.
+        self._current_request = request
 
-        # Get module JS files for installed modules (Preact framework, components)
-        current_db = request_context.get("current_db") or request_context.get("request", object()).cookies.get("db")
-        installed_modules = get_installed_modules(current_db) if current_db else {"core"}
-        module_js = get_module_frontend_js(installed_modules)
+        page = self._create_dynamic_page(
+            name=t("Portal"),
+            # The portal is per-customer private data behind a login (and the public
+            # pay/access-token pages are one-off transactional views). None of it belongs in
+            # a search index, so every portal page renders noindex.
+            seo_noindex=True,
+        )
+        context = await self._build_render_context(page, [], request_context)
 
-        context = {
-            "page_title": "Portal",
-            "meta_description": "",
-            "nav_items": [],
-            "theme_css": [],
-            "theme_js": [],
-            "theme_variables": {},
-            "module_js": module_js,
-            "footer_html": "",
-            "website_logo": "",
-            "company_logo": "",
-            "request_context": request_context,
-            "now": datetime.now(),
-        }
+        # --- Portal-specific, and only what IS portal-specific -------------------------
+        # `_surface` is stamped onto <body> as ff-surface-<name> and is what lets a boxed
+        # theme treat this surface differently. It cannot come from the controller's `_name`:
+        # the composed class carries one name for every surface it serves.
+        context["_surface"] = "portal"
+        context["request_context"] = request_context
+        context["now"] = utc_now()
 
-        # Load translations: 1) Cookie (explicit selection), 2) User profile, 3) Default (en)
-        translations = {}
-        current_language_code = "en"
-        current_language_direction = "ltr"
-        selected_language = None
-        try:
-            Language = get_model("Language")
-            # Check cookie first (set by LanguageSelector component)
-            request = request_context.get("request")
-            if request:
-                lang_cookie = request.cookies.get("website_language")
-                if lang_cookie:
-                    with elevate():
-                        selected_language = await Language.filter(code=lang_cookie, active=True).first()
+        # Free-edition attribution, matching what outbound email already does on this
+        # licence. Opted in HERE, by the surface, for the same reason as `_surface`: the
+        # portal and the customer's own website are served by ONE composed class, so nothing
+        # read off `self` can distinguish them. The portal is OUR product UI shown to the
+        # customer's clients; their website is their brand and is never stamped.
+        context.update(await self.attribution_context())
 
-            # Fall back to user profile language
-            if not selected_language:
-                await user.fetch_related("language")
-                if user.language:
-                    selected_language = user.language
-
-            if selected_language:
-                translations = await load_translations_for_language(env, selected_language.id)
-                current_language_code = selected_language.code or "en"
-                current_language_direction = selected_language.direction or "ltr"
-        except Exception:
-            pass
-
-        context["t"] = create_translate_function(translations)
-        context["_translations"] = translations  # For auto_translate if needed
-        context["_language"] = current_language_code
-        context["_language_direction"] = current_language_direction
-
-        # Language selector - show if multiple languages are active
-        try:
-            Language = get_model("Language")
-            with elevate():
-                active_languages = await Language.filter(active=True).order_by("name ASC").all()
-            languages_list = [
-                {"code": lang.code, "name": lang.name, "direction": lang.direction or "ltr"}
-                for lang in active_languages
-            ]
-            context["_languages"] = languages_list if len(languages_list) > 1 else []
-        except Exception:
-            context["_languages"] = []
-
-        # Try to get company logo for fallback header
-        try:
-            if env.company and env.company.image:
-                context["company_logo"] = f"/filestore/{env.company.image}"
-        except Exception:
-            pass
-
-        # Add user authentication info for navbar
+        # A portal page is always behind a login, so the auth chrome is not conditional.
+        context["is_authenticated"] = True
         user_data = env.user_data
-        context["is_authenticated"] = True  # Portal users are always authenticated
         context["user_display_name"] = user_data.get("name", user.name if user else "")
-
-        # Try to get website theme/header/footer if available
-        try:
-            Website = get_model("Website")
-        except Exception:
-            return context  # Website module not installed
-
-        website = await Website.filter(is_default=True).first()
-        if website:
-            await website.fetch_related("theme", "default_menu", "footer_template")
-            context["website"] = website
-            context["website_name"] = website.name
-            context["_website_id"] = website.id
-            # Convert logo attachment ID to filestore URL
-            logo = website.logo
-            context["website_logo"] = f"/filestore/view/{logo}" if logo and isinstance(logo, int) else ""
-
-            # Theme CSS/JS - resolve relative paths to full static paths
-            if website.theme:
-                theme = website.theme
-                await theme.fetch_related("theme_module")
-                theme_base = (
-                    f"/{theme.theme_module.identifier}/static"
-                    if theme.theme_module
-                    else f"/website/static/themes/{theme.identifier}"
-                )
-
-                def resolve_asset_path(path):
-                    if (
-                        path.startswith("http://")
-                        or path.startswith("https://")
-                        or path.startswith("//")
-                        or path.startswith("/")
-                    ):
-                        return path
-                    return f"{theme_base}/{path}"
-
-                context["theme_css"] = [resolve_asset_path(f) for f in (theme.css_files or [])]
-                context["theme_js"] = [resolve_asset_path(f) for f in (theme.js_files or [])]
-                context["theme_variables"] = {
-                    **(theme.css_variables or {}),
-                    **(theme.settings_data or {}),
-                }
-                context["supports_dark_mode"] = theme.supports_dark_mode or False
-
-            # Navigation items (filter out "Sign in" since portal users are authenticated)
-            if website.default_menu:
-                await website.default_menu.fetch_related("items")
-                nav_items = await self._build_nav_items_full(website.default_menu.items, context)
-                context["nav_items"] = [item for item in nav_items if item.get("url") != "/app"]
-
-            # Footer
-            if website.footer_template:
-                footer_html = await self._render_footer_template(website.footer_template, context, website=website)
-                context["footer_html"] = footer_html
 
         return context
 
@@ -1243,7 +1479,7 @@ class PortalController(Controller):
             return []
 
         items = []
-        for item in sorted(menu_items, key=lambda x: x.sequence or 0):
+        for item in sorted(menu_items, key=lambda x: x.sequence):
             url = item.url
             if not url and item.page:
                 await item.fetch_related("page")
@@ -1284,12 +1520,12 @@ class PortalController(Controller):
             parent_id = contact.parent.id
             with elevate():
                 siblings = await get_model("Contact").filter(parent=parent_id).all()
-            return list({contact.id, parent_id} | {s.id for s in siblings})
+            return PortalContactIds({contact.id, parent_id} | {s.id for s in siblings}, contact.id)
         else:
             # This IS a company (or standalone) — get self + all children
             with elevate():
                 children = await get_model("Contact").filter(parent=contact.id).all()
-            return list({contact.id} | {c.id for c in children})
+            return PortalContactIds({contact.id} | {c.id for c in children}, contact.id)
 
     async def _load_record_for_view(self, query, detail_view):
         """Load AND serialize a record for a portal detail view.
@@ -1306,33 +1542,101 @@ class PortalController(Controller):
         """
         from fullfinity.engine.utils import serialize
 
-        env = env_ctx.get()
         fields = list(detail_view._collect_view_fields(detail_view.arch)) if detail_view and detail_view.arch else []
         # serialize() (like getattr) resolves a field's value only if its ROOT
         # relation is loaded as an object — computed fields then self-fetch their
         # own deeper deps (e.g. Contact.format_address fetches state/country). So
-        # prefetch the root relations the view's fields reference, derived from
-        # field metadata (relation fields + related_field / currency_field roots).
-        # Build the set of candidate paths the view's fields reference (the
-        # field itself plus its related_field / currency_field / prefix / suffix
-        # paths), then resolve them to relation prefixes to prefetch as objects.
-        model_fields = env.model_registry.get(query.model.__name__, {}).get("fields", {})
-        candidate_paths = set()
-        for name in fields:
-            candidate_paths.add(name)
-            info = model_fields.get(name) or {}
-            for attr in ("related_field", "currency_field", "prefix_field", "suffix_field"):
-                dep = info.get(attr)
-                if isinstance(dep, str) and dep:
-                    candidate_paths.add(dep)
-        relations = collect_relation_prefixes(query.model.__name__, candidate_paths)
+        # prefetch the root relations the view's fields reference (see
+        # _view_relation_prefixes) — derived from the view, no per-model list.
+        relations = self._view_relation_prefixes(query.model.__name__, detail_view)
         if relations:
             query = query.prefetch_related(*relations)
         record = await query.first()
         if not record:
             return None, {}
+        # The view names `quantity`; formatting it needs `uom` (its unit) and
+        # `uom__rounding` (its decimal places). Serializing only the view's fields left
+        # both out, so a detail page printed "1.00" with no unit while its own list
+        # printed "1 Unit" — the same value, formatted two ways.
+        fields += sorted(formatting_dependency_paths(query.model.__name__, fields) - set(fields))
         data = await serialize(record, fields=fields)
         return record, data
+
+    # Columns every table carries. Kept to what QuerySet.order_by accepts for a name it
+    # cannot find among the model's fields, so anything resolved here is certain to be
+    # accepted by it.
+    _IMPLICIT_SORT_COLUMNS = frozenset({"id", "created_at", "updated_at", "active"})
+    # A collection has no single value to order a row by.
+    _UNSORTABLE_FIELD_TYPES = frozenset({"ManyToMany", "OneToMany"})
+
+    def _is_sortable(self, model_name: str, field_name: str) -> bool:
+        """Whether this column can be ordered on — a real, stored, single value."""
+        env = env_ctx.get()
+        candidate = (field_name or "").strip()
+        # A space would be read as "field DIRECTION" and a comma as a second column;
+        # neither belongs in a name arriving as one query parameter.
+        if not candidate or " " in candidate or "," in candidate:
+            return False
+        if candidate in self._IMPLICIT_SORT_COLUMNS:
+            return True
+        info = env.model_registry.get(model_name, {}).get("fields", {}).get(candidate)
+        if not info:
+            return False
+        if info.get("type") in self._UNSORTABLE_FIELD_TYPES:
+            return False
+        # Computed/derived fields have no column to sort on.
+        return bool(info.get("store", True))
+
+    def _resolve_page(self, requested) -> int:
+        """A page number from the query string, or 1."""
+        return bounded_int(requested, default=1)
+
+    def _resolve_sort_field(self, model_name: str, requested: str, default: str = "created_date") -> str:
+        """A sort column the query can actually use.
+
+        `requested` arrives from the query string, so it is whatever the visitor typed.
+        Handing it to `order_by()` unchecked turns a mistyped link into an error whose text
+        names the model class and lists ten of its field names — a developer diagnostic,
+        shown to a customer. Resolving it here means an unusable sort quietly falls back
+        instead, and the RESOLVED value is what the page is told, so the sort controls
+        report the order actually applied rather than the one that was asked for.
+
+        Falls through requested -> default -> id, so the result is always orderable even if
+        a caller's default names something this model does not have.
+        """
+        for candidate in (requested, default, "id"):
+            if self._is_sortable(model_name, candidate):
+                return candidate
+        return "id"
+
+    def _view_relation_prefixes(self, model_name: str, view) -> set:
+        """Relations to prefetch as objects so a portal view renders correctly.
+
+        Derived from the view's own fields (not a per-model list): each field,
+        plus its related_field / currency_field / prefix_field / suffix_field
+        deps, resolved to the leading relation prefix. serialize()/getattr only
+        resolve a value once its ROOT relation is loaded, so prefetching these is
+        what makes the render work for ANY model — currency, stage, or otherwise.
+        """
+        env = env_ctx.get()
+        fields = list(view._collect_view_fields(view.arch)) if view and view.arch else []
+        model_fields = env.model_registry.get(model_name, {}).get("fields", {})
+        candidate_paths = set()
+        for name in fields:
+            candidate_paths.add(name)
+            related = (model_fields.get(name) or {}).get("related_field")
+            if isinstance(related, str) and related:
+                candidate_paths.add(related)
+        candidate_paths |= formatting_dependency_paths(model_name, fields)
+        # `currency` is CHROME, not a view field: the list template formats every monetary
+        # cell with `row.record.currency` and the pay button reads `doc.currency.name`,
+        # both unconditionally. Deriving it from the columns alone means a Monetary field
+        # that omits `currency_field` — or a currency read the view never mentions — raises
+        # RelationshipError mid-render and takes the whole page down. Cheap to always ask
+        # for (one join on a model that has one) and it is what the templates actually do.
+        if "currency" in model_fields:
+            candidate_paths.add("currency")
+        return collect_relation_prefixes(model_name, candidate_paths)
 
     def _find_lines_node(self, arch) -> dict | None:
         """
@@ -1357,30 +1661,28 @@ class PortalController(Controller):
 
     async def _get_document_messages(self, model: str, document_id: int, is_portal_user: bool, contact=None) -> list:
         """
-        Fetch messages for a document.
+        Fetch the conversation shown on a portal document.
 
-        For portal users, only show messages where:
-        - The contact is in the message's contacts (recipients), OR
-        - The contact is the author of the message
-        And only regular Message type (not Notes or Tracking).
+        The portal carries ONLY real messages. Field-change logs ("Payment Terms: None →
+        Immediate Payment", "Record Created") are an internal audit trail, and a Note is
+        internal by definition — neither is something the customer wrote or was written to,
+        and both read as noise in a thread whose whole purpose is the exchange with them.
+        That holds for an internal user too: signing in to the backend and opening a portal
+        page shows what the CUSTOMER sees, not a second chatter — which is how the audit
+        trail (and, worse, internal notes) ended up on this page.
 
-        For internal users, show all messages.
+        Portal and magic-link users are additionally scoped to the messages they sent or
+        were sent.
         """
-        env = env_ctx.get()
         Message = get_model("Message")
 
+        filter_q = Q(model=model, document=document_id, message_type="Message")
         if is_portal_user and contact:
             # Portal users only see messages they sent or were sent to them
-            query = Message.filter(
-                Q(model=model, document=document_id, message_type="Message")
-                & (Q(contacts__in=[contact]) | Q(author=contact))
-            )
-        else:
-            # Internal users see all messages
-            query = Message.filter(model=model, document=document_id)
+            filter_q &= Q(contacts__in=[contact]) | Q(author=contact)
 
         # Order by created date descending (newest first)
-        query = query.order_by("created_date DESC").limit(50)
+        query = Message.filter(filter_q).order_by("created_date DESC").limit(50)
 
         # Prefetch author
         messages = await query.prefetch_related("author").all()

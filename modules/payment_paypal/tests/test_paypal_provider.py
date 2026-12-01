@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """
 Tests for the PayPal payment provider (PayPalIntegration).
 
@@ -11,6 +12,8 @@ are out of scope here.
 Run with:
     ./fullfinity-server -c config.yaml -db testdb test --module payment_paypal
 """
+
+from unittest.mock import patch
 
 from fullfinity.engine.testing import TestCase
 from fullfinity.engine.base import get_model, UserError
@@ -36,7 +39,7 @@ class PayPalProviderTestBase(TestCase):
         cls.integration = await Integration.create(
             name="PayPal Test Gateway",
             integration_category="Online Payment",
-            company=cls.company.id,
+            provides=await get_model("Integration").provides_commands("payments"),
             module=cls.module.id,
         )
         await cls.integration.update(
@@ -58,7 +61,7 @@ class TestPayPalWebhookSignatureGuards(PayPalProviderTestBase):
         integration = await Integration.create(
             name="PayPal No Webhook",
             integration_category="Online Payment",
-            company=self.company.id,
+            provides=await get_model("Integration").provides_commands("payments"),
             module=self.module.id,
         )
         integration = await Integration.filter(id=integration.id).prefetch_related("module").first()
@@ -122,7 +125,7 @@ class TestPayPalMisc(PayPalProviderTestBase):
         integration = await Integration.create(
             name="PayPal Unconfigured",
             integration_category="Online Payment",
-            company=self.company.id,
+            provides=await get_model("Integration").provides_commands("payments"),
             module=self.module.id,
         )
         integration = await Integration.filter(id=integration.id).prefetch_related("module").first()
@@ -138,3 +141,57 @@ class TestPayPalMisc(PayPalProviderTestBase):
         integration = await self.get_integration()
         result = await integration.process_return({})
         self.assertEqual(result["status"], "pending")
+
+
+class TestPayPalReturnCapturesTheStoredOrder(PayPalProviderTestBase):
+    """The return captures the order THIS attempt created — never the `token` in the URL."""
+
+    async def test_a_replayed_order_token_is_not_captured(self):
+        PaymentTransaction = get_model("PaymentTransaction")
+        txn = (await PaymentTransaction.create(
+            integration=self.integration.id, amount=5000.0, currency=self.usd.id,
+            company=self.company.id, state="Pending", gateway_reference="ORDER-OURS",
+        ))[0]
+        integration = await self.get_integration()
+        captured = []
+
+        async def fake(self, method, path, **kwargs):
+            captured.append(path)
+            order_id = path.split("/")[-2]
+            return {
+                "id": order_id, "status": "COMPLETED",
+                "purchase_units": [{
+                    "reference_id": txn.reference,
+                    "payments": {"captures": [{
+                        "id": "CAP1", "status": "COMPLETED",
+                        "amount": {"currency_code": "USD", "value": "5000.00"},
+                    }]},
+                }],
+            }
+
+        with patch.object(get_model("Integration"), "_paypal_request", fake):
+            result = await integration.process_return({"token": "ORDER-ATTACKER"}, txn)
+
+        self.assertEqual(captured, ["/v2/checkout/orders/ORDER-OURS/capture"])
+        self.assertEqual(result["status"], "captured")
+        self.assertEqual(result["amount"], 5000.0)
+
+    async def test_a_captured_amount_short_of_the_attempt_is_refused(self):
+        PaymentTransaction = get_model("PaymentTransaction")
+        txn = (await PaymentTransaction.create(
+            integration=self.integration.id, amount=5000.0, currency=self.usd.id,
+            company=self.company.id, state="Pending", gateway_reference="ORDER-SHORT",
+        ))[0]
+        integration = await self.get_integration()
+
+        async def fake(self, method, path, **kwargs):
+            return {
+                "id": "ORDER-SHORT", "status": "COMPLETED",
+                "purchase_units": [{"reference_id": txn.reference, "payments": {"captures": [{
+                    "id": "CAP2", "status": "COMPLETED",
+                    "amount": {"currency_code": "USD", "value": "1.00"}}]}}],
+            }
+
+        with patch.object(get_model("Integration"), "_paypal_request", fake):
+            result = await integration.resolve_return({}, txn)
+        self.assertEqual(result["status"], "unverified")

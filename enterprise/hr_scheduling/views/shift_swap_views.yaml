@@ -1,0 +1,81 @@
+# =============================================================================
+# Shift Swap — embedded list (on the shift's Swaps tab) + standalone list + form
+# with claim / approve / decline
+# =============================================================================
+- data_type: UiView
+  name: shift_swap_list_view
+  identifier: shift_swap_list_view
+  type: List
+  model: ShiftSwap
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: shift
+    - type: field
+      name: offered_by
+    - type: field
+      name: claimed_by
+    - type: field
+      name: created_date
+      properties:
+        label: Offered On
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+
+- data_type: UiView
+  name: shift_swap_form_view
+  identifier: shift_swap_form_view
+  type: Form
+  model: ShiftSwap
+  arch:
+  - type: actionButton
+    anchor: claim
+    properties:
+      label: Claim this Shift
+      icon: Hand
+      method: action_claim
+      visible: Q(state='Offered')
+      primary: true
+      hint: Click on Claim this Shift to volunteer to take over this shift — the planner approves the hand-off.
+  - type: actionButton
+    anchor: approve
+    properties:
+      icon: Check
+      method: action_approve
+      visible: Q(state='Claimed')
+      primary: true
+      groups: [scheduling_manager_group]
+      hint: Click on Approve to hand the shift to the colleague who claimed it.
+  - type: actionButton
+    anchor: decline
+    properties:
+      icon: X
+      color: red
+      method: action_decline
+      visible: Q(state__in=['Offered', 'Claimed'])
+      hint: Click on Decline to withdraw or reject this swap.
+  - type: statusbar
+    name: state
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Swap
+      anchor: swap
+      content:
+      - type: field
+        name: shift
+      - type: field
+        name: offered_by
+      - type: field
+        name: claimed_by
+    - type: column
+      span: 6
+      title: Message
+      anchor: message
+      content:
+      - type: field
+        name: note

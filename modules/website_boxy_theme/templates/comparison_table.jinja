@@ -1,0 +1,89 @@
+{#- Boxy: Comparison table — a real ruled table, which this theme already styles.
+
+    The stylesheet gives `.table` a 2px outer rule, ruled cells and a band-tinted head with
+    small-caps headers, so the section's job here is mostly to stop fighting it: base fills the
+    featured column with the accent colour and prints white-on-primary headings, which on a
+    warm-ink palette is the loudest thing on the page. Here the featured column is the band
+    tint and a flag, matching how the pricing slab marks the same plan.
+
+    `values` vs `values_text`: the base schema declares `values_text` while the base template
+    reads `feature['values']`, so a table authored through the editor can render blank. Both
+    are accepted — the list if it is there, otherwise the newline-separated text — which costs
+    one line and makes the section work either way.
+    Vocabulary is the base module's: heading, subheading, show_cta_row, plans ->
+    name/price/featured/button_text/button_link, features -> name/tooltip/values_text. -#}
+<section class="section-comparison">
+  <div class="container">
+    {% if settings.heading or settings.subheading %}
+    <div class="bx-slab-head">
+      {% if settings.heading %}<h2 class="bx-rail-heading">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="bx-rail-sub">{{ t(settings.subheading) }}</p>{% endif %}
+    </div>
+    {% endif %}
+
+    <div class="table-responsive" data-animate>
+      <table class="table align-middle bx-compare">
+        <thead>
+          <tr>
+            <th class="bx-compare-corner"></th>
+            {% for plan in settings.plans or [] %}
+            <th class="text-center{% if plan.featured %} bx-compare-featured{% endif %}">
+              <div class="bx-compare-plan">{{ t(plan.name) }}</div>
+              {% if plan.price %}<div class="bx-compare-price">{{ t(plan.price) }}</div>{% endif %}
+              {% if plan.featured %}<div class="bx-plan-flag bx-compare-flag">{{ t('Most Popular') }}</div>{% endif %}
+            </th>
+            {% endfor %}
+          </tr>
+        </thead>
+
+        <tbody>
+          {% for feature in settings.features or [] %}
+          {# feature.get('values'), not feature['values']: Jinja's subscript falls back to
+             getattr when the key is absent, so a feature authored with `values_text` (which is
+             what the schema actually declares) yields the dict's own `.values` METHOD —
+             truthy, so the fallback never fires, and `| length` then raises. #}
+          {% set values = feature.get('values') or (feature.get('values_text').split('\n') if feature.get('values_text') else []) %}
+          <tr>
+            <td class="bx-compare-row-name">
+              {{ t(feature.name) }}
+              {% if feature.tooltip %}
+              <i class="bi bi-info-circle bx-compare-hint" data-bs-toggle="tooltip" title="{{ t(feature.tooltip) }}"></i>
+              {% endif %}
+            </td>
+            {% for plan in settings.plans or [] %}
+            {% set value = values[loop.index0] | trim if values and loop.index0 < values | length else '' %}
+            <td class="text-center{% if plan.featured %} bx-compare-featured{% endif %}">
+              {% if value == true or value == 'true' or value == 'yes' %}
+              <i class="bi bi-check-lg bx-compare-yes" aria-label="{{ t('Included') }}"></i>
+              {% elif value == false or value == 'false' or value == 'no' %}
+              <i class="bi bi-x-lg bx-compare-no" aria-label="{{ t('Not included') }}"></i>
+              {% elif value %}
+              <span>{{ t(value) }}</span>
+              {% else %}
+              <i class="bi bi-dash bx-compare-no" aria-hidden="true"></i>
+              {% endif %}
+            </td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+
+        {% if settings.show_cta_row %}
+        <tfoot>
+          <tr>
+            <td class="bx-compare-corner"></td>
+            {% for plan in settings.plans or [] %}
+            <td class="text-center{% if plan.featured %} bx-compare-featured{% endif %}">
+              <a href="{{ plan.button_link or '#' }}"
+                 class="btn {% if plan.featured %}btn-primary{% else %}btn-secondary{% endif %}">
+                {{ t(plan.button_text or 'Get Started') }}
+              </a>
+            </td>
+            {% endfor %}
+          </tr>
+        </tfoot>
+        {% endif %}
+      </table>
+    </div>
+  </div>
+</section>

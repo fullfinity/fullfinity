@@ -1,70 +1,22 @@
+# Singapore GST tax codes — IRAS's own set (InvoiceNow e-Tax Guide, Annex E) and the F5 box each
+# code's value and tax go to (ASR+ guide, Appendix 2). The code is in each name, as Singapore
+# bookkeepers and IRAS audit files read it. `sg_partial_exemption_class` is what partial
+# exemption reads (e-Tax Guide "Partial Exemption and Input Tax Recovery", 9th ed.).
 - data_type: Tax
   identifier: sg_gst_9
-  name: GST 9%
+  name: "SR 9% Standard-Rated"
   rate: 9.0
   computation_method: Exclusive
-  label: GST 9%
   sequence: 10
   applies_on: Sale
   affect_subsequent_taxes: false
   apply_once: true
   depends:
   - tax_report_boxes
+  - chart_of_accounts
+  sg_partial_exemption_class: "Taxable Supply"
   tax_box: sg_box_6
   base_box: sg_box_1
-- data_type: Tax
-  identifier: sg_gst_0
-  name: GST 0%
-  rate: 0.0
-  computation_method: Exclusive
-  label: Zero-rated
-  sequence: 20
-  applies_on: Sale
-  affect_subsequent_taxes: false
-  apply_once: true
-  depends:
-  - tax_report_boxes
-  base_box: sg_box_2
-- data_type: Tax
-  identifier: sg_gst_exempt
-  name: GST Exempt
-  rate: 0.0
-  computation_method: Exclusive
-  label: Exempt
-  sequence: 30
-  applies_on: Sale
-  affect_subsequent_taxes: false
-  apply_once: true
-  depends:
-  - tax_report_boxes
-  base_box: sg_box_3
-- data_type: Tax
-  identifier: sg_input_gst_9
-  name: GST 9%
-  rate: 9.0
-  computation_method: Exclusive
-  label: GST 9%
-  sequence: 110
-  applies_on: Purchase
-  affect_subsequent_taxes: false
-  apply_once: true
-  depends:
-  - tax_report_boxes
-  tax_box: sg_box_7
-  base_box: sg_box_5
-- data_type: Tax
-  identifier: sg_input_gst_0
-  name: GST 0%
-  rate: 0.0
-  computation_method: Exclusive
-  label: Zero-rated
-  sequence: 120
-  applies_on: Purchase
-  affect_subsequent_taxes: false
-  apply_once: true
-  depends:
-  - tax_report_boxes
-  base_box: sg_box_5
 - data_type: TaxDistribution
   identifier: sg_gst_9_distribution
   depends:
@@ -75,12 +27,737 @@
   percentage: 100
   refund_account: gst_payable
   apply_once: true
+- data_type: Tax
+  identifier: sg_gst_0
+  name: "ZR 0% Zero-Rated"
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 20
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: Zero Rated
+  exemption_reason: "Zero-rated supply"
+  sg_partial_exemption_class: "Taxable Supply"
+  base_box: sg_box_2
+- data_type: TaxDistribution
+  identifier: sg_gst_0_distribution
+  depends:
+  - chart_of_accounts
+  tax: sg_gst_0
+  sequence: 10
+  account: gst_payable
+  percentage: 100
+  refund_account: gst_payable
+  apply_once: true
+- data_type: Tax
+  identifier: sg_gst_exempt
+  name: "ES33 Exempt (Regulation 33)"
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 30
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: Exempt
+  exemption_reason: "Exempt supply"
+  sg_partial_exemption_class: "Regulation 33 Exempt Supply"
+  base_box: sg_box_3
+- data_type: TaxDistribution
+  identifier: sg_gst_exempt_distribution
+  depends:
+  - chart_of_accounts
+  tax: sg_gst_exempt
+  sequence: 10
+  account: gst_payable
+  percentage: 100
+  refund_account: gst_payable
+  apply_once: true
+- data_type: Tax
+  identifier: sg_gst_exempt_n33
+  name: "ESN33 Exempt (Non-Regulation 33)"
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 31
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: Exempt
+  exemption_reason: "Exempt supply"
+  sg_partial_exemption_class: "Non-Regulation 33 Exempt Supply"
+  base_box: sg_box_3
+- data_type: TaxDistribution
+  identifier: sg_gst_exempt_n33_distribution
+  depends:
+  - chart_of_accounts
+  tax: sg_gst_exempt_n33
+  sequence: 10
+  account: gst_payable
+  percentage: 100
+  refund_account: gst_payable
+  apply_once: true
+- data_type: Tax
+  identifier: sg_gst_os
+  name: "OS Out of Scope"
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 40
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: Outside Scope
+  exemption_reason: "Supply outside the scope of the GST Act"
+- data_type: TaxDistribution
+  identifier: sg_gst_os_distribution
+  depends:
+  - chart_of_accounts
+  tax: sg_gst_os
+  sequence: 10
+  account: gst_payable
+  percentage: 100
+  refund_account: gst_payable
+  apply_once: true
+- data_type: Tax
+  identifier: sg_gst_srca_s
+  name: "SRCA-S Customer Accounting (Supplier)"
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 50
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: Reverse Charge
+  exemption_reason: "Customer to account for GST"
+  sg_partial_exemption_class: "Taxable Supply"
+  base_box: sg_box_1
+- data_type: TaxDistribution
+  identifier: sg_gst_srca_s_distribution
+  depends:
+  - chart_of_accounts
+  tax: sg_gst_srca_s
+  sequence: 10
+  account: gst_payable
+  percentage: 100
+  refund_account: gst_payable
+  apply_once: true
+- data_type: Tax
+  identifier: sg_gst_srlvg
+  name: "SRLVG 9% Own Supply of Low-Value Goods"
+  rate: 9.0
+  computation_method: Exclusive
+  sequence: 60
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  sg_partial_exemption_class: "Taxable Supply"
+  tax_box: sg_box_6
+  base_box: sg_box_17
+- data_type: TaxDistribution
+  identifier: sg_gst_srlvg_distribution
+  depends:
+  - chart_of_accounts
+  tax: sg_gst_srlvg
+  sequence: 10
+  account: gst_payable
+  percentage: 100
+  refund_account: gst_payable
+  apply_once: true
+- data_type: Tax
+  identifier: sg_gst_srovr_rs
+  name: "SROVR-RS 9% Remote Services via Marketplace"
+  rate: 9.0
+  computation_method: Exclusive
+  sequence: 61
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  sg_partial_exemption_class: "Excluded Supply"
+  tax_box: sg_box_6
+  base_box: sg_box_15
+- data_type: TaxDistribution
+  identifier: sg_gst_srovr_rs_distribution
+  depends:
+  - chart_of_accounts
+  tax: sg_gst_srovr_rs
+  sequence: 10
+  account: gst_payable
+  percentage: 100
+  refund_account: gst_payable
+  apply_once: true
+- data_type: Tax
+  identifier: sg_gst_srovr_lvg
+  name: "SROVR-LVG 9% Low-Value Goods via Marketplace or Redeliverer"
+  rate: 9.0
+  computation_method: Exclusive
+  sequence: 62
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  sg_partial_exemption_class: "Excluded Supply"
+  tax_box: sg_box_6
+  base_box: sg_box_16
+- data_type: TaxDistribution
+  identifier: sg_gst_srovr_lvg_distribution
+  depends:
+  - chart_of_accounts
+  tax: sg_gst_srovr_lvg
+  sequence: 10
+  account: gst_payable
+  percentage: 100
+  refund_account: gst_payable
+  apply_once: true
+- data_type: Tax
+  identifier: sg_input_gst_9
+  name: "TX 9% Standard-Rated Purchase"
+  rate: 9.0
+  computation_method: Exclusive
+  sequence: 110
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  sg_partial_exemption_class: "Taxable Purchase"
+  tax_box: sg_box_7
+  base_box: sg_box_5
 - data_type: TaxDistribution
   identifier: sg_input_gst_9_distribution
   depends:
   - chart_of_accounts
   tax: sg_input_gst_9
-  sequence: 110
+  sequence: 10
+  account: gst_input
+  percentage: 100
+  refund_account: gst_input
+  apply_once: true
+- data_type: Tax
+  identifier: sg_input_gst_0
+  name: "ZP 0% Zero-Rated Purchase"
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 120
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: Zero Rated
+  exemption_reason: "Zero-rated purchase"
+  sg_partial_exemption_class: "Taxable Purchase"
+  base_box: sg_box_5
+- data_type: TaxDistribution
+  identifier: sg_input_gst_0_distribution
+  depends:
+  - chart_of_accounts
+  tax: sg_input_gst_0
+  sequence: 10
+  account: gst_input
+  percentage: 100
+  refund_account: gst_input
+  apply_once: true
+- data_type: Tax
+  identifier: sg_input_txca
+  name: "TXCA 9% Customer Accounting Purchase"
+  rate: 9.0
+  computation_method: Exclusive
+  sequence: 130
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  sg_partial_exemption_class: "Taxable Purchase"
+  tax_box: sg_box_7
+  base_box: sg_box_5
+  self_assessed: true
+  self_assessed_account: gst_payable
+  self_assessed_box: sg_box_6
+  self_assessed_base_box: sg_box_1
+- data_type: TaxDistribution
+  identifier: sg_input_txca_distribution
+  depends:
+  - chart_of_accounts
+  tax: sg_input_txca
+  sequence: 10
+  account: gst_input
+  percentage: 100
+  refund_account: gst_input
+  apply_once: true
+- data_type: Tax
+  identifier: sg_input_txrc_ts
+  name: "TXRC-TS 9% Imported Services or Low-Value Goods (Reverse Charge)"
+  rate: 9.0
+  computation_method: Exclusive
+  sequence: 140
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  sg_partial_exemption_class: "Taxable Purchase"
+  tax_box: sg_box_7
+  base_box: sg_box_5
+  self_assessed: true
+  self_assessed_account: gst_payable
+  self_assessed_box: sg_box_6
+  self_assessed_base_box: sg_box_14
+- data_type: TaxDistribution
+  identifier: sg_input_txrc_ts_distribution
+  depends:
+  - chart_of_accounts
+  tax: sg_input_txrc_ts
+  sequence: 10
+  account: gst_input
+  percentage: 100
+  refund_account: gst_input
+  apply_once: true
+- data_type: Tax
+  identifier: sg_input_im
+  name: "IM 9% Import Paid to Customs"
+  rate: 9.0
+  computation_method: Exclusive
+  sequence: 150
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  sg_partial_exemption_class: "Taxable Purchase"
+  tax_box: sg_box_7
+  base_box: sg_box_5
+  self_assessed: true
+  self_assessed_account: gst_import_clearing
+  levied_on_customs_value: true
+- data_type: TaxDistribution
+  identifier: sg_input_im_distribution
+  depends:
+  - chart_of_accounts
+  tax: sg_input_im
+  sequence: 10
+  account: gst_input
+  percentage: 100
+  refund_account: gst_input
+  apply_once: true
+- data_type: Tax
+  identifier: sg_input_me
+  name: "ME 0% Import under MES or A3PL"
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 160
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: Zero Rated
+  exemption_reason: "Import under an import GST suspension scheme"
+  sg_partial_exemption_class: "Taxable Purchase"
+  base_box: sg_box_9
+- data_type: TaxDistribution
+  identifier: sg_input_me_distribution
+  depends:
+  - chart_of_accounts
+  tax: sg_input_me
+  sequence: 10
+  account: gst_input
+  percentage: 100
+  refund_account: gst_input
+  apply_once: true
+- data_type: Tax
+  identifier: sg_input_igds
+  name: "IGDS 9% Import under the Import GST Deferment Scheme"
+  rate: 9.0
+  computation_method: Exclusive
+  sequence: 170
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  sg_partial_exemption_class: "Taxable Purchase"
+  tax_box: sg_box_7
+  base_box: sg_box_21
+  self_assessed: true
+  self_assessed_account: gst_payable
+  self_assessed_box: sg_box_19
+  levied_on_customs_value: true
+- data_type: TaxDistribution
+  identifier: sg_input_igds_distribution
+  depends:
+  - chart_of_accounts
+  tax: sg_input_igds
+  sequence: 10
+  account: gst_input
+  percentage: 100
+  refund_account: gst_input
+  apply_once: true
+- data_type: Tax
+  identifier: sg_input_tx_ess
+  name: "TX-ESS 9% Purchase for Regulation 33 Exempt Supplies"
+  rate: 9.0
+  computation_method: Exclusive
+  sequence: 200
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  sg_partial_exemption_class: "Regulation 33 Exempt Purchase"
+  tax_box: sg_box_7
+  base_box: sg_box_5
+- data_type: TaxDistribution
+  identifier: sg_input_tx_ess_distribution
+  depends:
+  - chart_of_accounts
+  tax: sg_input_tx_ess
+  sequence: 10
+  account: gst_input
+  percentage: 100
+  refund_account: gst_input
+  apply_once: true
+- data_type: Tax
+  identifier: sg_input_tx_n33
+  name: "TX-N33 9% Purchase for Non-Regulation 33 Exempt Supplies"
+  rate: 9.0
+  computation_method: Exclusive
+  sequence: 201
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  sg_partial_exemption_class: "Non-Regulation 33 Exempt Purchase"
+  tax_box: sg_box_7
+  base_box: sg_box_5
+- data_type: TaxDistribution
+  identifier: sg_input_tx_n33_distribution
+  depends:
+  - chart_of_accounts
+  tax: sg_input_tx_n33
+  sequence: 10
+  account: gst_input
+  percentage: 100
+  refund_account: gst_input
+  apply_once: true
+- data_type: Tax
+  identifier: sg_input_tx_re
+  name: "TX-RE 9% Residual Purchase"
+  rate: 9.0
+  computation_method: Exclusive
+  sequence: 202
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  sg_partial_exemption_class: "Residual Purchase"
+  tax_box: sg_box_7
+  base_box: sg_box_5
+- data_type: TaxDistribution
+  identifier: sg_input_tx_re_distribution
+  depends:
+  - chart_of_accounts
+  tax: sg_input_tx_re
+  sequence: 10
+  account: gst_input
+  percentage: 100
+  refund_account: gst_input
+  apply_once: true
+- data_type: Tax
+  identifier: sg_input_txrc_ess
+  name: "TXRC-ESS 9% Reverse Charge for Regulation 33 Exempt Supplies"
+  rate: 9.0
+  computation_method: Exclusive
+  sequence: 210
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  sg_partial_exemption_class: "Regulation 33 Exempt Purchase"
+  tax_box: sg_box_7
+  base_box: sg_box_5
+  self_assessed: true
+  self_assessed_account: gst_payable
+  self_assessed_box: sg_box_6
+  self_assessed_base_box: sg_box_14
+- data_type: TaxDistribution
+  identifier: sg_input_txrc_ess_distribution
+  depends:
+  - chart_of_accounts
+  tax: sg_input_txrc_ess
+  sequence: 10
+  account: gst_input
+  percentage: 100
+  refund_account: gst_input
+  apply_once: true
+- data_type: Tax
+  identifier: sg_input_txrc_n33
+  name: "TXRC-N33 9% Reverse Charge for Non-Regulation 33 Exempt Supplies"
+  rate: 9.0
+  computation_method: Exclusive
+  sequence: 211
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  sg_partial_exemption_class: "Non-Regulation 33 Exempt Purchase"
+  tax_box: sg_box_7
+  base_box: sg_box_5
+  self_assessed: true
+  self_assessed_account: gst_payable
+  self_assessed_box: sg_box_6
+  self_assessed_base_box: sg_box_14
+- data_type: TaxDistribution
+  identifier: sg_input_txrc_n33_distribution
+  depends:
+  - chart_of_accounts
+  tax: sg_input_txrc_n33
+  sequence: 10
+  account: gst_input
+  percentage: 100
+  refund_account: gst_input
+  apply_once: true
+- data_type: Tax
+  identifier: sg_input_txrc_re
+  name: "TXRC-RE 9% Residual Reverse Charge"
+  rate: 9.0
+  computation_method: Exclusive
+  sequence: 212
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  sg_partial_exemption_class: "Residual Purchase"
+  tax_box: sg_box_7
+  base_box: sg_box_5
+  self_assessed: true
+  self_assessed_account: gst_payable
+  self_assessed_box: sg_box_6
+  self_assessed_base_box: sg_box_14
+- data_type: TaxDistribution
+  identifier: sg_input_txrc_re_distribution
+  depends:
+  - chart_of_accounts
+  tax: sg_input_txrc_re
+  sequence: 10
+  account: gst_input
+  percentage: 100
+  refund_account: gst_input
+  apply_once: true
+- data_type: Tax
+  identifier: sg_input_im_ess
+  name: "IM-ESS 9% Import for Regulation 33 Exempt Supplies"
+  rate: 9.0
+  computation_method: Exclusive
+  sequence: 220
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  sg_partial_exemption_class: "Regulation 33 Exempt Purchase"
+  tax_box: sg_box_7
+  base_box: sg_box_5
+  self_assessed: true
+  self_assessed_account: gst_import_clearing
+  levied_on_customs_value: true
+- data_type: TaxDistribution
+  identifier: sg_input_im_ess_distribution
+  depends:
+  - chart_of_accounts
+  tax: sg_input_im_ess
+  sequence: 10
+  account: gst_input
+  percentage: 100
+  refund_account: gst_input
+  apply_once: true
+- data_type: Tax
+  identifier: sg_input_im_n33
+  name: "IM-N33 9% Import for Non-Regulation 33 Exempt Supplies"
+  rate: 9.0
+  computation_method: Exclusive
+  sequence: 221
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  sg_partial_exemption_class: "Non-Regulation 33 Exempt Purchase"
+  tax_box: sg_box_7
+  base_box: sg_box_5
+  self_assessed: true
+  self_assessed_account: gst_import_clearing
+  levied_on_customs_value: true
+- data_type: TaxDistribution
+  identifier: sg_input_im_n33_distribution
+  depends:
+  - chart_of_accounts
+  tax: sg_input_im_n33
+  sequence: 10
+  account: gst_input
+  percentage: 100
+  refund_account: gst_input
+  apply_once: true
+- data_type: Tax
+  identifier: sg_input_im_re
+  name: "IM-RE 9% Residual Import"
+  rate: 9.0
+  computation_method: Exclusive
+  sequence: 222
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  sg_partial_exemption_class: "Residual Purchase"
+  tax_box: sg_box_7
+  base_box: sg_box_5
+  self_assessed: true
+  self_assessed_account: gst_import_clearing
+  levied_on_customs_value: true
+- data_type: TaxDistribution
+  identifier: sg_input_im_re_distribution
+  depends:
+  - chart_of_accounts
+  tax: sg_input_im_re
+  sequence: 10
+  account: gst_input
+  percentage: 100
+  refund_account: gst_input
+  apply_once: true
+- data_type: Tax
+  identifier: sg_input_bl
+  name: "BL 9% Disallowed Expense"
+  rate: 9.0
+  computation_method: Exclusive
+  sequence: 300
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+- data_type: TaxDistribution
+  identifier: sg_input_bl_distribution
+  depends:
+  - chart_of_accounts
+  tax: sg_input_bl
+  sequence: 10
+  account: gst_not_claimable
+  percentage: 100
+  refund_account: gst_not_claimable
+  apply_once: true
+- data_type: Tax
+  identifier: sg_input_ep
+  name: "EP Exempt Purchase"
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 310
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: Exempt
+  exemption_reason: "Exempt purchase"
+- data_type: TaxDistribution
+  identifier: sg_input_ep_distribution
+  depends:
+  - chart_of_accounts
+  tax: sg_input_ep
+  sequence: 10
+  account: gst_input
+  percentage: 100
+  refund_account: gst_input
+  apply_once: true
+- data_type: Tax
+  identifier: sg_input_op
+  name: "OP Out-of-Scope Purchase"
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 320
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: Outside Scope
+  exemption_reason: "Purchase outside the scope of the GST Act"
+- data_type: TaxDistribution
+  identifier: sg_input_op_distribution
+  depends:
+  - chart_of_accounts
+  tax: sg_input_op
+  sequence: 10
+  account: gst_input
+  percentage: 100
+  refund_account: gst_input
+  apply_once: true
+- data_type: Tax
+  identifier: sg_input_nr
+  name: "NR Purchase from a Non-GST-Registered Supplier"
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 330
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: Outside Scope
+  exemption_reason: "Supplier not registered for GST"
+- data_type: TaxDistribution
+  identifier: sg_input_nr_distribution
+  depends:
+  - chart_of_accounts
+  tax: sg_input_nr
+  sequence: 10
   account: gst_input
   percentage: 100
   refund_account: gst_input

@@ -1,0 +1,57 @@
+# Surface the task on the shared Timesheet list once Projects is installed.
+- data_type: UiView
+  name: timesheet_list_view_projects
+  identifier: timesheet_list_view_projects
+  inherited_view: timesheet_list_view
+  type: List
+  model: Timesheet
+  arch:
+    operations:
+    - action: add
+      target:
+        type: field
+        name: user
+      position: after
+      value:
+        type: field
+        name: task
+
+# Offer "Project" as an Organize By grouping once Projects is installed — used by the
+# Weekly Grid to cluster its task rows by project, and by the List/other views to group.
+- data_type: UiView
+  name: timesheet_search_view_projects
+  identifier: timesheet_search_view_projects
+  inherited_view: timesheet_search_view
+  type: Search
+  model: Timesheet
+  arch:
+    operations:
+    - action: add
+      target:
+        type: group
+        name: date
+      position: after
+      value:
+        type: group
+        name: project
+        properties:
+          label: Project
+
+# The task the time was spent on, on the timesheet's own form. It was on the list only, so an
+# entry made from Timesheets → My Timesheets → New could not be put against any task: it
+# never reached the task's actual hours, the project's cost, or (with billing) the order.
+- data_type: UiView
+  name: timesheet_form_view_projects
+  identifier: timesheet_form_view_projects
+  inherited_view: timesheet_form_view
+  type: Form
+  model: Timesheet
+  arch:
+    operations:
+    - action: add
+      target:
+        field: date
+      position: after
+      value:
+        type: field
+        name: task

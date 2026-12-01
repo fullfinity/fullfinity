@@ -1,0 +1,48 @@
+# Getting Started onboarding for Field Service — from an empty schedule to a completed on-site job.
+# A default team ships seeded but empty, so the journey starts by crewing it with technicians.
+- data_type: OnboardingStep
+  identifier: onboarding_field_service_team_members
+  apply_once: true
+  title: Add technicians to your team
+  description: Crew a field team so there are people to dispatch jobs to.
+  icon: Users
+  app: field_service_root_menu
+  action: field_service_team_action
+  sequence: 10
+  check_model: FieldServiceTeam
+  check_filter: Q(members__isnull=False)
+
+- data_type: OnboardingStep
+  identifier: onboarding_field_service_first_order
+  apply_once: true
+  title: Create a job
+  description: Raise a field service order for a customer site so the work is on record.
+  icon: ClipboardList
+  app: field_service_root_menu
+  action: field_service_order_action
+  sequence: 20
+  check_model: FieldServiceOrder
+
+- data_type: OnboardingStep
+  identifier: onboarding_field_service_dispatch
+  apply_once: true
+  title: Schedule and dispatch to a technician
+  description: Assign a job to a technician and set its date so someone's on the way.
+  icon: MapPin
+  app: field_service_root_menu
+  action: field_service_order_action
+  sequence: 30
+  check_model: FieldServiceOrder
+  check_filter: Q(technician__isnull=False)
+
+- data_type: OnboardingStep
+  identifier: onboarding_field_service_complete
+  apply_once: true
+  title: Complete a job on-site
+  description: Mark a job done with its resolution so the customer and your records are closed out.
+  icon: CheckCircle
+  app: field_service_root_menu
+  action: field_service_order_action
+  sequence: 40
+  check_model: FieldServiceOrder
+  check_filter: Q(state="Done")

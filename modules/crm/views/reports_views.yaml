@@ -36,19 +36,21 @@
   - type: filter
     identifier: reports_lost_filter
     description: Lost
-    filter: (Q(stage__is_lost=True))
+    # Marking a deal lost archives it (it leaves the working pipeline), so this filter
+    # names both values of `active` — that is what opts it out of the archived filter.
+    filter: (Q(stage__is_lost=True) & Q(active__in=[True, False]))
   - type: filter
     identifier: reports_this_month
     description: This Month
-    filter: (Q(created_date__gte=D('start_of_month', 0)))
+    filter: (Q(created_date__gte=D('start_of_month', 0)) & Q(created_date__lt=D('start_of_month', 1)))
   - type: filter
     identifier: reports_this_quarter
     description: This Quarter
-    filter: (Q(created_date__gte=D('start_of_quarter', 0)))
+    filter: (Q(created_date__gte=D('start_of_quarter', 0)) & Q(created_date__lt=D('start_of_quarter', 1)))
   - type: filter
     identifier: reports_this_year
     description: This Year
-    filter: (Q(created_date__gte=D('start_of_year', 0)))
+    filter: (Q(created_date__gte=D('start_of_year', 0)) & Q(created_date__lt=D('start_of_year', 1)))
   - type: browsepanel
     name: type
     description: Type
@@ -87,15 +89,7 @@
     description: Campaign
     identifier: reports_campaign
     type: group
-  - name: created_date:month
-    description: Month
-    identifier: reports_month
-    type: group
-  - name: created_date:quarter
-    description: Quarter
-    identifier: reports_quarter
-    type: group
-  - name: created_date:year
-    description: Year
-    identifier: reports_year
+  - name: created_date
+    description: Created Date
+    identifier: reports_created_date
     type: group

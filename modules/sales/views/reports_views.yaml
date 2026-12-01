@@ -9,6 +9,7 @@
     - field: product_variant
     measures:
     - Sum_of_subtotal
+    - Sum_of_margin
     - Sum_of_quantity
     - Count
     heatmap: true
@@ -40,15 +41,15 @@
   - type: filter
     identifier: sales_reports_this_month
     description: This Month
-    filter: (Q(order_date__gte=D('start_of_month', 0)))
+    filter: (Q(order_date__gte=D('start_of_month', 0)) & Q(order_date__lt=D('start_of_month', 1)))
   - type: filter
     identifier: sales_reports_this_quarter
     description: This Quarter
-    filter: (Q(order_date__gte=D('start_of_quarter', 0)))
+    filter: (Q(order_date__gte=D('start_of_quarter', 0)) & Q(order_date__lt=D('start_of_quarter', 1)))
   - type: filter
     identifier: sales_reports_this_year
     description: This Year
-    filter: (Q(order_date__gte=D('start_of_year', 0)))
+    filter: (Q(order_date__gte=D('start_of_year', 0)) & Q(order_date__lt=D('start_of_year', 1)))
   # --- Browse Panels ---
   - type: browsepanel
     name: order_user
@@ -59,6 +60,8 @@
   - type: browsepanel
     name: product_category
     description: Product Category
+    properties:
+      tree: true
   # --- Group By ---
   - type: group
     name: product_variant
@@ -81,14 +84,6 @@
     description: Status
     identifier: sales_reports_state
   - type: group
-    name: order_date:month
-    description: Month
-    identifier: sales_reports_month
-  - type: group
-    name: order_date:quarter
-    description: Quarter
-    identifier: sales_reports_quarter
-  - type: group
-    name: order_date:year
-    description: Year
-    identifier: sales_reports_year
+    name: order_date
+    description: Order Date
+    identifier: sales_reports_order_date

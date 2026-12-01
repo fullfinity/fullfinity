@@ -1,5 +1,6 @@
-# Add a Billing section to the ticket form: service product + rate + contract, the logged
-# time, and the "Create Invoice" action.
+# Billable support adds two tabs to the ticket form: a Timesheets tab (where support time
+# is logged — this is a billing concern, so it's here, not in base helpdesk) and a Billing
+# tab (service product + rate + contract, rolled-up billable hours, "Create Invoice").
 - data_type: UiView
   name: helpdesk_ticket_form_billing
   identifier: helpdesk_ticket_form_billing
@@ -10,57 +11,79 @@
     operations:
     - action: add
       target:
-        type: field
-        name: description
-      position: after
+        type: tabs
+      position: inside
       value:
-        type: row
+        type: tab
+        name: timesheets_tab
+        title: Timesheets
+        anchor: timesheets_tab
+        properties:
+          icon: Clock
         content:
-        - type: column
-          span: 6
-          title: Billing
-          content:
-          - type: field
-            name: contract
-            properties:
-              widget: DataCombo
-          - type: field
-            name: service_product
-            properties:
-              widget: DataCombo
-          - type: field
-            name: rate_per_hour
-            properties:
-              widget: NumberInput
-        - type: column
-          span: 6
-          title: Logged Time
-          content:
-          - type: field
-            name: billable_hours
-            properties:
-              widget: NumberInput
-              readonly: true
-          - type: actionButton
-            properties:
-              label: Create Invoice
-              icon: bi-receipt
-              action: action_create_invoice
-              variant: primary
+        - type: field
+          name: timesheets
+          properties:
+            editable: true
+            create: true
+            view: timesheet_inline_list_view
     - action: add
       target:
-        type: field
-        name: description
-      position: after
+        type: tabs
+      position: inside
       value:
-        type: row
+        type: tab
+        name: billing
+        title: Billing
+        anchor: billing
+        properties:
+          icon: Receipt
         content:
-        - type: column
-          span: 12
-          title: Timesheets
+        - type: row
           content:
-          - type: field
-            name: timesheets
-            properties:
-              widget: List
-              view: helpdesk_timesheet_inline_list
+          - type: column
+            span: 6
+            title: Rate
+            anchor: rate
+            content:
+            - type: field
+              name: contract
+            - type: field
+              name: service_product
+            - type: field
+              name: rate_per_hour
+            # The Monetary widget renders its amount THROUGH this field — declared but never
+            # drawn, because a widget that is not bound in the view is not fetched, and an
+            # unfetched currency renders the amount bare again.
+            - type: field
+              name: currency
+              properties:
+                visible: false
+          - type: column
+            span: 6
+            title: Logged Time
+            anchor: logged_time
+            content:
+            - type: field
+              name: billable_hours
+              properties:
+                readonly: true
+            - type: field
+              name: hours_to_invoice
+              properties:
+                readonly: true
+    # The action bar is built from the arch root, so the Billing tab's own button has to be
+    # contributed there rather than inside the tab it belongs to.
+    - action: add
+      target:
+        root: true
+      position: first
+      value:
+        type: actionButton
+        anchor: action_create_invoice
+        properties:
+          icon: Receipt
+          method: action_create_invoice
+          primary: true
+          visible: Q(hours_to_invoice__gt=0)
+          hint: Click on Create Invoice to bill the time logged against this ticket.

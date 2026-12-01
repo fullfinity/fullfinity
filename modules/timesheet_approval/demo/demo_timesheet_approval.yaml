@@ -1,0 +1,55 @@
+# Timesheet approval demo — last week's time from two staff members, sent for sign-off, so
+# the manager's "To Approve" queue has something in it, plus one entry already sent back.
+#
+# The workflow state is written directly: submitting (`action_submit`) only sets
+# `approval_state`/`submitted_at` and clears `rejection_reason`, and sending back only sets
+# `approval_state` — there is no other side effect to replay. Loaded before this module's
+# `post_install`, which grandfathers DRAFT time only, so these keep their states.
+# Task-less on purpose: this module depends only on `timesheet`, not `projects`.
+
+- data_type: Timesheet
+  identifier: demo_ts_approval_sofia_1
+  user: demo_staff_sofia
+  date: "@today-6d"
+  hours: 7.5
+  description: Client workshop — requirements walkthrough
+  approval_state: Submitted
+  submitted_at: "@now-1d"
+  apply_once: true
+- data_type: Timesheet
+  identifier: demo_ts_approval_sofia_2
+  user: demo_staff_sofia
+  date: "@today-5d"
+  hours: 6.0
+  description: Workshop follow-up notes and estimates
+  approval_state: Submitted
+  submitted_at: "@now-1d"
+  apply_once: true
+- data_type: Timesheet
+  identifier: demo_ts_approval_ethan_1
+  user: demo_staff_ethan
+  date: "@today-4d"
+  hours: 8.0
+  description: Release preparation and regression testing
+  approval_state: Submitted
+  submitted_at: "@now-2h"
+  apply_once: true
+- data_type: Timesheet
+  identifier: demo_ts_approval_ethan_2
+  user: demo_staff_ethan
+  date: "@today-3d"
+  hours: 3.5
+  description: Code review for the payments update
+  approval_state: Submitted
+  submitted_at: "@now-2h"
+  apply_once: true
+- data_type: Timesheet
+  identifier: demo_ts_approval_dilan_rejected
+  user: demo_staff_dilan
+  date: "@today-4d"
+  hours: 12.0
+  description: On-site network survey
+  approval_state: Rejected
+  submitted_at: "@now-3d"
+  rejection_reason: 12 hours in one day — please split travel time into its own entry.
+  apply_once: true

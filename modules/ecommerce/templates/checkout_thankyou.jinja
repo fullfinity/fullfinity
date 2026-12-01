@@ -1,11 +1,4 @@
-{#
-  Thank You Page Template - Content Only
-
-  Context:
-    order           - SaleOrder record (with lines, contact prefetched)
-    website         - Website record
-    currency_symbol - currency symbol string (e.g. "$")
-#}
+{# Thank You Page Template - Content Only. Context: order (SaleOrder record, with lines, contact prefetched), website (Website record), currency_symbol (currency symbol string, e.g. "$"), line_images (dict {line id: image attachment id}) #}
 
 <div class="shop-section">
   <div class="container">
@@ -16,11 +9,9 @@
           <div class="thankyou-icon">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
           </div>
-          <h1 style="font-family: var(--theme-heading_font, inherit); font-weight: 700; color: var(--ec-heading); font-size: 1.75rem;">Thank You!</h1>
-          <p style="font-size: 1.1rem; color: var(--ec-text-muted); margin-top: 0.5rem;">Your order has been confirmed.</p>
-          <p style="color: var(--ec-text-muted);">
-            Order reference: <strong style="color: var(--ec-heading);">{{ order.name or order.id }}</strong>
-          </p>
+          <h1 style="font-family: var(--theme-heading_font, inherit); font-weight: 700; color: var(--ec-heading); font-size: 1.75rem;">{{ t('Thank You!') }}</h1>
+          <p style="font-size: 1.1rem; color: var(--ec-text-muted); margin-top: 0.5rem;">{{ t('Your order has been confirmed.') }}</p>
+          <p style="color: var(--ec-text-muted);">{{ t('Order reference:') }} <strong style="color: var(--ec-heading);">{{ order.name or order.id }}</strong></p>
         </div>
 
         <!-- Checkout Steps (all completed) -->
@@ -29,43 +20,62 @@
             <span class="checkout-step-number">
               <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6 9 17l-5-5"/></svg>
             </span>
-            <span class="checkout-step-label">Cart</span>
+            <span class="checkout-step-label">{{ t('Cart') }}</span>
           </li>
           <li class="checkout-step completed">
             <span class="checkout-step-number">
               <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6 9 17l-5-5"/></svg>
             </span>
-            <span class="checkout-step-label">Information</span>
+            <span class="checkout-step-label">{{ t('Information') }}</span>
           </li>
           <li class="checkout-step completed">
             <span class="checkout-step-number">
               <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M20 6 9 17l-5-5"/></svg>
             </span>
-            <span class="checkout-step-label">Confirmed</span>
+            <span class="checkout-step-label">{{ t('Confirmed') }}</span>
           </li>
         </ul>
 
         <!-- Order Details -->
         <div class="shop-card mb-4">
-          <div class="shop-card-header">Order Details</div>
+          <div class="shop-card-header">{{ t('Order Details') }}</div>
           <div class="shop-card-body p-0">
             <div class="table-responsive">
               <table class="table table-borderless mb-0">
                 <thead>
                   <tr style="background: var(--ec-surface);">
-                    <th class="ps-4" style="color: var(--ec-text-muted); font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;">Product</th>
-                    <th class="text-center" style="color: var(--ec-text-muted); font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;">Qty</th>
-                    <th class="text-end" style="color: var(--ec-text-muted); font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;">Price</th>
-                    <th class="text-end pe-4" style="color: var(--ec-text-muted); font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;">Subtotal</th>
+                    <th class="ps-4" style="color: var(--ec-text-muted); font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;">{{ t('Product') }}</th>
+                    <th class="text-center" style="color: var(--ec-text-muted); font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;">{{ t('Qty') }}</th>
+                    <th class="text-end" style="color: var(--ec-text-muted); font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;">{{ t('Price') }}</th>
+                    <th class="text-end pe-4" style="color: var(--ec-text-muted); font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;">{{ t('Subtotal') }}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {% for line in (order.lines or []) %}
                   <tr style="border-bottom: 1px solid var(--ec-card-border);">
-                    <td class="ps-4 py-3" style="font-weight: 500;">{{ line.description or '' }}</td>
-                    <td class="text-center align-middle">{{ line.quantity or 1 }}</td>
-                    <td class="text-end align-middle" style="color: var(--ec-text-muted);">{{ currency_symbol }}{{ "%.2f"|format(line.unit_price or 0) }}</td>
-                    <td class="text-end pe-4 align-middle" style="font-weight: 600;">{{ currency_symbol }}{{ "%.2f"|format(line.subtotal or 0) }}</td>
+                    <td class="ps-4 py-3" style="font-weight: 500;">
+                      {# A section/note line names a group of products; it has no picture of
+                         its own and gets no placeholder frame. #}
+                      {% if (line.display_type or 'Product') == 'Product' %}
+                      <div class="line-media">
+                        {% set image = (line_images or {}).get(line.id) %}
+                        <div class="line-thumb">
+                          {% if image %}
+                          <img src="{{ image|image(128) }}" alt="{{ line.description or '' }}"
+                     width="64" height="64" loading="lazy" decoding="async">
+                          {% else %}
+                          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+                          {% endif %}
+                        </div>
+                        <span>{{ line.description or '' }}</span>
+                      </div>
+                      {% else %}
+                      {{ line.description or '' }}
+                      {% endif %}
+                    </td>
+                    <td class="text-center align-middle">{{ line.quantity | number(rounding=(line.uom and line.uom.rounding)) }}{% if line.uom %} {{ line.uom.translated('name') }}{% endif %}</td>
+                    <td class="text-end align-middle" style="color: var(--ec-text-muted);">{{ (line.unit_price or 0)|money }}</td>
+                    <td class="text-end pe-4 align-middle" style="font-weight: 600;">{{ (line.subtotal or 0)|money }}</td>
                   </tr>
                   {% endfor %}
                 </tbody>
@@ -73,24 +83,31 @@
             </div>
             <div class="px-4 pb-4 pt-2">
               <div class="order-summary-row">
-                <span class="order-summary-label">Subtotal</span>
-                <span>{{ currency_symbol }}{{ "%.2f"|format(order.untaxed_total or 0) }}</span>
+                <span class="order-summary-label">{{ t('Subtotal') }}</span>
+                <span>{{ (order.subtotal or 0)|money }}</span>
               </div>
-              {% if order.tax_total %}
+              {% if tax_breakdown %}
+                {% for tax in tax_breakdown %}
+                <div class="order-summary-row">
+                  <span class="order-summary-label">{{ tax.name }}</span>
+                  <span>{{ (tax.amount or 0)|money }}</span>
+                </div>
+                {% endfor %}
+              {% elif order.total_tax %}
               <div class="order-summary-row">
-                <span class="order-summary-label">Tax</span>
-                <span>{{ currency_symbol }}{{ "%.2f"|format(order.tax_total) }}</span>
+                <span class="order-summary-label">{{ t('Tax') }}</span>
+                <span>{{ order.total_tax|money }}</span>
               </div>
               {% endif %}
               {% if order.shipping_total %}
               <div class="order-summary-row">
-                <span class="order-summary-label">Shipping</span>
-                <span>{{ currency_symbol }}{{ "%.2f"|format(order.shipping_total) }}</span>
+                <span class="order-summary-label">{{ t('Shipping') }}</span>
+                <span>{{ order.shipping_total|money }}</span>
               </div>
               {% endif %}
               <div class="order-summary-row order-summary-total">
-                <span>Total</span>
-                <span>{{ currency_symbol }}{{ "%.2f"|format(order.total or 0) }}</span>
+                <span>{{ t('Total') }}</span>
+                <span>{{ (order.total or 0)|money }}</span>
               </div>
             </div>
           </div>
@@ -102,7 +119,7 @@
           <div class="shop-card-body">
             <div class="row">
               <div class="col-md-6">
-                <div class="shop-sidebar-title">Customer</div>
+                <div class="shop-sidebar-title">{{ t('Customer') }}</div>
                 <p style="color: var(--ec-text); margin-bottom: 0.25rem;">{{ order.contact.name or '' }}</p>
                 {% if order.contact.email %}
                 <p style="color: var(--ec-text-muted); font-size: 0.9rem; margin-bottom: 0;">{{ order.contact.email }}</p>
@@ -110,7 +127,7 @@
               </div>
               {% if order.shipping_address %}
               <div class="col-md-6">
-                <div class="shop-sidebar-title">Shipping Address</div>
+                <div class="shop-sidebar-title">{{ t('Shipping Address') }}</div>
                 <p style="color: var(--ec-text); margin-bottom: 0.25rem;">{{ order.shipping_address.street or '' }}</p>
                 <p style="color: var(--ec-text-muted); font-size: 0.9rem; margin-bottom: 0;">
                   {{ order.shipping_address.city or '' }}{% if order.shipping_address.state %}, {{ order.shipping_address.state }}{% endif %} {{ order.shipping_address.zip or '' }}
@@ -125,11 +142,11 @@
         <!-- Actions -->
         <div class="text-center mt-4">
           <p style="color: var(--ec-text-muted); margin-bottom: 1rem; font-size: 0.9rem;">
-            A confirmation email has been sent to your email address.
+            {{ t('A confirmation email has been sent to your email address.') }}
           </p>
           <div class="d-flex justify-content-center gap-3">
-            <a href="/shop" class="btn btn-primary">Continue Shopping</a>
-            <a href="/portal" class="btn btn-outline-secondary">View My Orders</a>
+            <a href="/shop" class="btn btn-primary">{{ t('Continue Shopping') }}</a>
+            <a href="/portal" class="btn btn-outline-secondary">{{ t('View My Orders') }}</a>
           </div>
         </div>
       </div>

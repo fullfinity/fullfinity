@@ -2,22 +2,39 @@
   name: Sales Setup
   identifier: configuration_sales_setup_action
   model: Configuration
-  default_view: configuration_form_view
   modes: Form
   action_ctx:
     default_tab: sales
   views:
-  - - R
+  - - set
     - - configuration_form_view
+- depends: sales_overview_views
+  data_type: WindowAction
+  name: Overview
+  identifier: sales_overview_action
+  model: SalesOverview
+  help_icon: LayoutDashboard
+  help_message: >-
+    Your sales operation at a glance. Track the quotation pipeline, revenue and the
+    orders awaiting invoicing — and jump straight into a new quotation.
+  modes: Form
+  action_ctx:
+    editable: false
+    pagination: false
+  views:
+  - - set
+    - - sales_overview_form_view
 - depends: sale_order_views
   data_type: WindowAction
   name: Quotes
   identifier: sale_quote_action
   model: SaleOrder
-  default_view: quotation_list_view
+  help_icon: FileText
+  help_message: >-
+    Draft quotations for your customers. Add products, send the quote for approval, then
+    confirm it to turn it into a sales order.
   modes: List, Form, Kanban
   action_ctx:
-    form_identifier: sale_order_form_view
     stats:
     - type: stat
       name: total
@@ -50,7 +67,7 @@
         date_field: validity_date
         filter: Q(state__in=['Quote','Sent'])
   views:
-  - - R
+  - - set
     - - quotation_list_view
       - sale_order_form_view
       - sale_order_kanban_view
@@ -60,11 +77,13 @@
   name: Orders
   identifier: sale_order_action
   model: SaleOrder
-  default_view: sale_order_list_view
+  help_icon: ClipboardCheck
+  help_message: >-
+    Confirmed quotations become sales orders here. Track delivery and invoicing, and manage
+    changes and returns from each order.
   modes: List, Form, Kanban
   global_filter: Q(state__in=['Confirmed','Done'])
   action_ctx:
-    form_identifier: sale_order_form_view
     stats:
     - type: stat
       name: total
@@ -99,7 +118,7 @@
         date_field: date
         filter: Q(state__in=['Confirmed','Done'])
   views:
-  - - R
+  - - set
     - - sale_order_list_view
       - sale_order_form_view
       - sale_order_kanban_view
@@ -109,12 +128,9 @@
   name: Pricelists
   identifier: pricelist_action
   model: Pricelist
-  default_view: pricelist_list_view
   modes: List, Form
-  action_ctx:
-    form_identifier: pricelist_form_view
   views:
-  - - R
+  - - set
     - - pricelist_list_view
       - pricelist_form_view
 - depends: quote_template_views
@@ -122,104 +138,45 @@
   name: Quote Templates
   identifier: quote_template_action
   model: SaleQuoteTemplate
-  default_view: quote_template_list_view
   modes: List, Form
-  action_ctx:
-    form_identifier: quote_template_form_view
   views:
-  - - R
+  - - set
     - - quote_template_list_view
       - quote_template_form_view
-- depends: shipping_method_views
-  data_type: WindowAction
-  name: Shipping Methods
-  identifier: shipping_method_action
-  model: ShippingMethod
-  default_view: shipping_method_list_view
-  modes: List, Form
-  action_ctx:
-    form_identifier: shipping_method_form_view
-  views:
-  - - R
-    - - shipping_method_list_view
-      - shipping_method_form_view
-- depends:
-  - coupon_views
-  data_type: WindowAction
-  name: Coupons & Gift Cards
-  identifier: coupon_action
-  model: Coupon
-  default_view: coupon_list_view
-  modes: List, Form
-  action_ctx:
-    form_identifier: coupon_form_view
-  views:
-  - - R
-    - - coupon_list_view
-      - coupon_form_view
-  search_view: coupon_search_view
-- depends:
-  - coupon_views
-  data_type: WindowAction
-  name: Discount Coupons
-  identifier: discount_coupon_action
-  model: Coupon
-  default_view: coupon_list_view
-  modes: List, Form
-  global_filter: Q(coupon_type__eq='Discount')
-  action_ctx:
-    form_identifier: coupon_form_view
-    default_coupon_type: Discount
-  views:
-  - - R
-    - - coupon_list_view
-      - coupon_form_view
-  search_view: coupon_search_view
-- depends:
-  - coupon_views
-  data_type: WindowAction
-  name: Gift Cards
-  identifier: gift_card_action
-  model: Coupon
-  default_view: coupon_list_view
-  modes: List, Form
-  global_filter: Q(coupon_type__eq='Gift Card')
-  action_ctx:
-    form_identifier: coupon_form_view
-    default_coupon_type: Gift Card
-  views:
-  - - R
-    - - coupon_list_view
-      - coupon_form_view
-  search_view: coupon_search_view
 - depends: reports_views
   data_type: WindowAction
   name: Sales Analysis
   identifier: sales_reports_action
   model: SaleOrderLine
-  default_view: sales_reports_pivot_view
+  help_icon: BarChart3
+  help_message: >-
+    See how your sales are doing. Slice revenue by product, customer, salesperson or
+    period to spot your best sellers and trends.
   modes: Pivot, Chart
   action_ctx:
-    default_groups:
-    - sales_reports_product
-    default_filters:
-    - sales_reports_confirmed
+    view:
+      groups:
+      - sales_reports_product
+      filters:
+      - sales_reports_confirmed
   views:
-  - - R
+  - - set
     - - sales_reports_pivot_view
       - sales_reports_chart_view
   search_view: sales_reports_search_view
   global_filter: (Q(display_type__eq='Product'))
-- depends: sale_return_views
+- depends: [sale_return_views, search_views]
   data_type: WindowAction
   name: Returns
   identifier: sale_return_action
+  search_view: sale_return_search_view
   model: SaleReturn
-  default_view: sale_return_list_view
+  help_icon: Undo2
+  help_message: >-
+    Handle products your customers send back. Log a return against a sales order, confirm
+    it to restock the items, and issue a credit note.
   modes: List, Form
-  action_ctx:
-    form_identifier: sale_return_form_view
   views:
-  - - R
+  - - set
     - - sale_return_list_view
       - sale_return_form_view

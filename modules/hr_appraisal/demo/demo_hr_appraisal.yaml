@@ -1,0 +1,273 @@
+# HR Appraisal demo data — a mid-year review cycle.
+# Defines a reusable Evaluation Template (no template is seeded elsewhere), one
+# campaign, appraisals for demo employees spread across every state of the
+# appraisal workflow (To Start / Self-Assessment / Manager Review / Done), and
+# a set of goals. Appraisers/managers are computed from the employee's manager
+# (set in hr/demo/demo_hr.yaml); the `manager` field here documents the expected
+# value. References SkillType records seeded in hr/demo/demo_hr.yaml so Competency
+# items can feed the skills matrix.
+
+# ── Evaluation Template ──────────────────────────────────────────────
+
+- data_type: EvaluationTemplate
+  identifier: demo_hr_appr_template_standard
+  name: Standard Performance Review
+  active: true
+  apply_once: true
+
+# Performance section — plain 0–5 ratings
+- data_type: EvaluationTemplateItem
+  identifier: demo_hr_appr_item_quality
+  template: demo_hr_appr_template_standard
+  section: Performance
+  title: Quality of work delivered
+  item_type: Rating
+  sequence: 10
+  apply_once: true
+
+- data_type: EvaluationTemplateItem
+  identifier: demo_hr_appr_item_reliability
+  template: demo_hr_appr_template_standard
+  section: Performance
+  title: Reliability and ownership
+  item_type: Rating
+  sequence: 20
+  apply_once: true
+
+# Competency section — feeds the skills matrix on completion
+- data_type: EvaluationTemplateItem
+  identifier: demo_hr_appr_item_programming
+  template: demo_hr_appr_template_standard
+  section: Competencies
+  title: Technical / programming proficiency
+  item_type: Competency
+  skill_type: demo_hr_skilltype_programming
+  sequence: 30
+  apply_once: true
+
+- data_type: EvaluationTemplateItem
+  identifier: demo_hr_appr_item_languages
+  template: demo_hr_appr_template_standard
+  section: Competencies
+  title: Communication and language proficiency
+  item_type: Competency
+  skill_type: demo_hr_skilltype_languages
+  sequence: 40
+  apply_once: true
+
+# Development section — open questions
+- data_type: EvaluationTemplateItem
+  identifier: demo_hr_appr_item_strengths
+  template: demo_hr_appr_template_standard
+  section: Development
+  title: Key strengths demonstrated this period
+  item_type: Text
+  sequence: 50
+  apply_once: true
+
+- data_type: EvaluationTemplateItem
+  identifier: demo_hr_appr_item_growth
+  template: demo_hr_appr_template_standard
+  section: Development
+  title: Areas for growth and next steps
+  item_type: Text
+  sequence: 60
+  apply_once: true
+
+# ── Campaign ─────────────────────────────────────────────────────────
+
+- data_type: AppraisalCampaign
+  identifier: demo_hr_appr_campaign_midyear
+  name: Mid-Year Review 2026
+  date_from: "@today-37d"
+  date_to: "@today-8d"
+  template: demo_hr_appr_template_standard
+  state: Running
+  apply_once: true
+
+- data_type: AppraisalCampaign
+  identifier: demo_hr_appr_campaign_annual_2025
+  name: Annual Review 2025
+  date_from: "@today-219d"
+  date_to: "@today-189d"
+  template: demo_hr_appr_template_standard
+  state: Closed
+  apply_once: true
+
+# ── Appraisals ───────────────────────────────────────────────────────
+# Spread across all four states. `manager` is computed from the employee's
+# manager but set explicitly here to document the expected reviewer.
+
+# To Start — newly created, participants not yet generated
+- data_type: Appraisal
+  identifier: demo_hr_appr_appraisal_james
+  employee: demo_employee_james_wright
+  manager: demo_employee_marcus_chen
+  campaign: demo_hr_appr_campaign_midyear
+  template: demo_hr_appr_template_standard
+  appraisal_date: "@today-13d"
+  state: To Start
+  apply_once: true
+
+- data_type: Appraisal
+  identifier: demo_hr_appr_appraisal_hana
+  employee: demo_employee_hana_kim
+  manager: demo_employee_daniel_okafor
+  campaign: demo_hr_appr_campaign_midyear
+  template: demo_hr_appr_template_standard
+  appraisal_date: "@today-12d"
+  state: To Start
+  apply_once: true
+
+# Self-Assessment — employee filling in their self review
+- data_type: Appraisal
+  identifier: demo_hr_appr_appraisal_aisha
+  employee: demo_employee_aisha_khan
+  manager: demo_employee_marcus_chen
+  campaign: demo_hr_appr_campaign_midyear
+  template: demo_hr_appr_template_standard
+  appraisal_date: "@today-20d"
+  state: Self-Assessment
+  apply_once: true
+
+- data_type: Appraisal
+  identifier: demo_hr_appr_appraisal_liam
+  employee: demo_employee_liam_nguyen
+  manager: demo_employee_priya_sharma
+  campaign: demo_hr_appr_campaign_midyear
+  template: demo_hr_appr_template_standard
+  appraisal_date: "@today-21d"
+  state: Self-Assessment
+  apply_once: true
+
+# Manager Review — self review done, manager scoring
+- data_type: Appraisal
+  identifier: demo_hr_appr_appraisal_emma
+  employee: demo_employee_emma_rossi
+  manager: demo_employee_priya_sharma
+  campaign: demo_hr_appr_campaign_midyear
+  template: demo_hr_appr_template_standard
+  appraisal_date: "@today-26d"
+  state: Manager Review
+  apply_once: true
+
+- data_type: Appraisal
+  identifier: demo_hr_appr_appraisal_carlos
+  employee: demo_employee_carlos_mendes
+  manager: demo_employee_daniel_okafor
+  campaign: demo_hr_appr_campaign_midyear
+  template: demo_hr_appr_template_standard
+  appraisal_date: "@today-27d"
+  state: Manager Review
+  apply_once: true
+
+# Done — completed reviews with an overall score
+- data_type: Appraisal
+  identifier: demo_hr_appr_appraisal_noah
+  employee: demo_employee_noah_garcia
+  manager: demo_employee_priya_sharma
+  campaign: demo_hr_appr_campaign_annual_2025
+  template: demo_hr_appr_template_standard
+  appraisal_date: "@today-205d"
+  state: Done
+  overall_score: 4.25
+  apply_once: true
+
+- data_type: Appraisal
+  identifier: demo_hr_appr_appraisal_mia
+  employee: demo_employee_mia_johansson
+  manager: demo_employee_daniel_okafor
+  campaign: demo_hr_appr_campaign_annual_2025
+  template: demo_hr_appr_template_standard
+  appraisal_date: "@today-204d"
+  state: Done
+  overall_score: 3.75
+  apply_once: true
+
+- data_type: Appraisal
+  identifier: demo_hr_appr_appraisal_sophie
+  employee: demo_employee_sophie_laurent
+  manager: demo_employee_olivia_bennett
+  campaign: demo_hr_appr_campaign_annual_2025
+  template: demo_hr_appr_template_standard
+  appraisal_date: "@today-202d"
+  state: Done
+  overall_score: 4.5
+  apply_once: true
+
+# ── Goals ────────────────────────────────────────────────────────────
+# A mix tied to appraisals and standalone, across all goal states.
+
+- data_type: Goal
+  identifier: demo_hr_appr_goal_noah_certification
+  name: Complete advanced backend certification
+  employee: demo_employee_noah_garcia
+  appraisal: demo_hr_appr_appraisal_noah
+  description: Earn the advanced certification to deepen technical depth on the platform team.
+  target_date: "@today+84d"
+  progress: 40
+  state: In Progress
+  apply_once: true
+
+- data_type: Goal
+  identifier: demo_hr_appr_goal_mia_mentoring
+  name: Mentor two junior team members
+  employee: demo_employee_mia_johansson
+  appraisal: demo_hr_appr_appraisal_mia
+  description: Run regular pairing and review sessions with two new hires this half.
+  target_date: "@today+176d"
+  progress: 20
+  state: In Progress
+  apply_once: true
+
+- data_type: Goal
+  identifier: demo_hr_appr_goal_sophie_onboarding
+  name: Revamp the onboarding playbook
+  employee: demo_employee_sophie_laurent
+  appraisal: demo_hr_appr_appraisal_sophie
+  description: Rewrite and ship the updated onboarding guide for new joiners.
+  target_date: "@today-99d"
+  progress: 100
+  state: Done
+  apply_once: true
+
+- data_type: Goal
+  identifier: demo_hr_appr_goal_emma_testing
+  name: Raise automated test coverage to 80%
+  employee: demo_employee_emma_rossi
+  appraisal: demo_hr_appr_appraisal_emma
+  description: Add unit and integration coverage across the core service.
+  target_date: "@today+38d"
+  progress: 55
+  state: In Progress
+  apply_once: true
+
+- data_type: Goal
+  identifier: demo_hr_appr_goal_james_pipeline
+  name: Build out the enterprise sales pipeline
+  employee: demo_employee_james_wright
+  description: Identify and qualify ten new enterprise opportunities this quarter.
+  target_date: "@today+84d"
+  progress: 10
+  state: Draft
+  apply_once: true
+
+- data_type: Goal
+  identifier: demo_hr_appr_goal_liam_perf
+  name: Reduce page load latency by 30%
+  employee: demo_employee_liam_nguyen
+  description: Profile and optimise the slowest views in the application.
+  target_date: "@today+23d"
+  progress: 65
+  state: In Progress
+  apply_once: true
+
+- data_type: Goal
+  identifier: demo_hr_appr_goal_aisha_event
+  name: Run a regional partner roadshow
+  employee: demo_employee_aisha_khan
+  description: Plan and deliver a three-city roadshow with the partner team.
+  target_date: "@today-38d"
+  progress: 0
+  state: Cancelled
+  apply_once: true

@@ -1,8 +1,10 @@
 name: Stripe Payments
 identifier: payment_stripe
 version: '1.0'
+requires_engine: 1
 category: module_category_integrations
 integration_category: Online Payment
+provides: [payments]
 description: Accept payments via Stripe
 dependencies:
 - online_payment
@@ -10,3 +12,20 @@ icon: CreditCard
 image: /static/img/stripe_logo.png
 static_paths:
 - img
+- src
+publisher: 'Fullfinity, Inc.'
+integration_release:
+  status: Ready
+  verified_on: '2026-11-23'
+  api: Stripe REST API (Stripe-Version 2026-11-18.endive)
+  docs: https://docs.stripe.com/api
+  inbound: [Signed webhook]
+  tests:
+    happy_path: tests/test_stripe_against_mock.py::StripeAgainstMockTest::test_a_paid_session_resolves_to_a_completed_payment
+    inbound_verification:
+    - tests/test_stripe_provider.py::TestStripeWebhookSignature::test_wrong_secret_rejected
+    - tests/test_stripe_provider.py::TestStripeWebhookSignature::test_old_timestamp_rejected
+    - tests/test_stripe_provider.py::TestStripeWebhookSignature::test_missing_webhook_secret_rejected
+    failure_modes:
+    - tests/test_stripe_against_mock.py::StripeAgainstMockTest::test_a_declined_checkout_reads_as_failed
+    - tests/test_stripe_against_mock.py::StripeAgainstMockTest::test_a_refused_refund_is_reported_in_stripes_words

@@ -1,0 +1,35 @@
+# Blog's own contribution to the Website settings tab.
+#
+# These two links used to be hardcoded into the website module's Configuration tab, but
+# website depends on core alone — blog depends on website, not the other way round. So a
+# site installed without the blog carried two links to actions that did not exist. A module
+# contributes its own links to the host's Setup panel by anchor, which is also what keeps
+# them appearing and disappearing with the module that owns them.
+- data_type: UiView
+  name: configuration_form_view_blog
+  identifier: configuration_form_view_blog
+  inherited_view: configuration_form_view
+  type: Form
+  model: Configuration
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: website_setup
+      position: inside
+      value:
+        type: settingsLink
+        properties:
+          label: Blog Categories
+          description: Organize blog posts into categories
+          action: blog_category_action
+    - action: add
+      target:
+        anchor: website_setup
+      position: inside
+      value:
+        type: settingsLink
+        properties:
+          label: Blog Tags
+          description: Manage tags for blog posts
+          action: blog_tag_action

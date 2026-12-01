@@ -1,0 +1,633 @@
+# Automations — backend List/Form for the free-edition rule engine. The enterprise Builder
+# module layers a visual drag-and-drop editor on top of these same models.
+
+# ── Automation rule ───────────────────────────────────────────────────────────
+- data_type: UiView
+  name: automation_rule_list_view
+  identifier: automation_rule_list_view
+  type: List
+  model: AutomationRule
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+    - type: field
+      name: model
+    - type: field
+      name: trigger
+      properties:
+        widget: Badge
+    - type: field
+      name: company
+    - type: field
+      name: active
+
+# The rule form reads top-to-bottom as one sentence:
+#   WHEN this happens  →  ONLY IF (condition)  →  THEN do this (actions)
+# Secondary config (company scope, run-as) is demoted to a clearly-labelled Options
+# section; run history lives in its own tab. Every trigger reveals only the fields it
+# needs (time-condition row, inbound-webhook token) inline in the trigger section.
+- data_type: UiView
+  name: automation_rule_form_view
+  identifier: automation_rule_form_view
+  type: Form
+  model: AutomationRule
+  arch:
+  - type: statusbar
+    name: active
+    properties:
+      colors:
+        'true': green
+        'false': red
+  # History opens this automation's run log (link-button in the header rail), not a tab.
+  - type: linkButton
+    name: logs_count
+    properties:
+      label: History
+      icon: History
+      method: action_view_logs
+  # The rail holds the automation's identity + settings (trigger, model, timing, scope,
+  # run-as). The canvas keeps the two things you actually build: the condition and the steps.
+  - type: propertiesPanel
+    properties:
+      side: left
+      width: "clamp(320px, 34%, 440px)"
+    content:
+    - type: field
+      name: name
+      properties:
+        size: lg
+        nolabel: true
+        placeholder: "Automation name"
+        required: true
+    - type: column
+      title: Trigger
+      anchor: trigger
+      content:
+      - type: field
+        name: trigger
+        properties:
+          required: true
+      - type: field
+        name: model
+        properties:
+          label: On model
+          required: true
+      - type: field
+        name: trigger_fields
+        properties:
+          widget: ModelFieldSelect
+          modelField: model
+          multiple: true
+          label: Only when these fields change
+          hint: "Leave empty to react to any change."
+          visible: "Q(trigger='On Update')"
+    - type: column
+      title: Timing
+      anchor: timing
+      properties:
+        visible: "Q(trigger='On Time Condition')"
+      content:
+      - type: field
+        name: date_field
+        properties:
+          widget: ModelFieldSelect
+          modelField: model
+          fieldTypes: ["Date", "Datetime"]
+          label: Date field on the record
+      - type: field
+        name: delay_number
+      - type: field
+        name: delay_unit
+        properties:
+          label: Unit
+    - type: column
+      title: Webhook
+      anchor: inbound_webhook
+      properties:
+        visible: "Q(trigger='On Webhook')"
+      content:
+      - type: field
+        name: webhook_url
+        properties:
+          readonly: true
+      - type: field
+        name: webhook_secret
+    - type: column
+      content:
+      - type: field
+        name: company
+        properties:
+          hint: "Leave empty to apply on every company."
+      - type: field
+        name: run_as
+        properties:
+          widget: Radio
+          orientation: vertical
+          label: Run as
+          hint: "Who the actions' changes are recorded as made by."
+  - type: fieldset
+    title: Only if
+    anchor: automation_condition
+    content:
+    - type: field
+      name: condition
+      properties:
+        widget: FilterBuilder
+        modelField: model
+        nolabel: true
+        hint: "Leave empty to run for every record."
+  - type: fieldset
+    title: Then do this
+    anchor: automation_actions
+    content:
+    - type: field
+      name: actions
+      properties:
+        view: automation_action_list_view
+        editable: drawer
+        ctx:
+          form_identifier: automation_action_form_view
+
+# ── Automation action (embedded) ──────────────────────────────────────────────
+- data_type: UiView
+  name: automation_action_list_view
+  identifier: automation_action_list_view
+  type: List
+  model: AutomationAction
+  arch:
+  - editable: drawer
+    reorderable: sequence
+    content:
+    - type: field
+      name: sequence
+      properties:
+        widget: Text
+    - type: field
+      name: kind
+      properties:
+        widget: Badge
+    - type: field
+      name: name
+      properties:
+        widget: Text
+
+# The action drawer leads with the one decision that drives everything — "What should
+# happen?" — then reveals only that action kind's own fields. Branching (a per-step
+# condition, built with the visual FilterBuilder against the rule's model) and run order
+# are advanced, so they sit in an Advanced section at the bottom rather than up top.
+- data_type: UiView
+  name: automation_action_form_view
+  identifier: automation_action_form_view
+  type: Form
+  model: AutomationAction
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: kind
+        properties:
+          label: What should happen?
+          required: true
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: name
+        properties:
+          label: Label
+          placeholder: "Optional"
+  - type: fieldset
+    title: Record
+    anchor: action_record
+    properties:
+      visible: "Q(kind='Update Record') | Q(kind='Create Record')"
+    content:
+    - type: field
+      name: create_model
+      properties:
+        label: Create model
+        visible: "Q(kind='Create Record')"
+        hint: "Defaults to the automation's own model."
+    - type: field
+      name: field_values
+      properties:
+        widget: KeyValueEditor
+        modelField: model
+        label: Set these fields
+        hint: "Pick a field and give it a value. A value may embed {{ record.<field> }}."
+  - type: fieldset
+    title: Email
+    anchor: action_email
+    properties:
+      visible: "Q(kind='Send Email')"
+    content:
+    - type: row
+      content:
+      - type: column
+        span: 6
+        content:
+        - type: field
+          name: email_template
+          properties:
+            label: Email template
+      - type: column
+        span: 6
+        content:
+        - type: field
+          name: recipient_field
+          properties:
+            widget: ModelFieldSelect
+            modelField: model
+            fieldTypes: ["Char", "Text", "ManyToOne", "OneToOne"]
+            relatedModels: ["User", "Contact"]
+            followRelations: true
+  - type: fieldset
+    title: Webhook
+    anchor: action_webhook
+    properties:
+      visible: "Q(kind='Send Webhook')"
+    content:
+    - type: field
+      name: webhook
+  - type: fieldset
+    title: Activity
+    anchor: action_activity
+    properties:
+      visible: "Q(kind='Create Activity')"
+    content:
+    - type: row
+      content:
+      - type: column
+        span: 6
+        content:
+        - type: field
+          name: activity_type
+          properties:
+            label: Activity type
+        - type: field
+          name: activity_summary
+          properties:
+            label: Summary
+      - type: column
+        span: 6
+        content:
+        - type: field
+          name: activity_user
+          properties:
+            label: Assign to
+        - type: field
+          name: activity_deadline_days
+          properties:
+            label: Due in (days)
+  - type: fieldset
+    title: Followers
+    anchor: action_followers
+    properties:
+      visible: "Q(kind='Add Followers')"
+    content:
+    - type: row
+      content:
+      - type: column
+        span: 6
+        content:
+        - type: field
+          name: follower_field
+          properties:
+            widget: ModelFieldSelect
+            modelField: model
+            fieldTypes: ["ManyToOne", "OneToOne"]
+            relatedModels: ["User", "Contact"]
+            followRelations: true
+  - type: fieldset
+    title: Method
+    anchor: action_method
+    properties:
+      visible: "Q(kind='Call Method')"
+    content:
+    - type: field
+      name: method
+      properties:
+        widget: AutomationMethodSelect
+        modelField: model
+        hint: "An instance method the model exposes (no-argument, runs on the triggering record)."
+  - type: fieldset
+    title: Conditions
+    anchor: action_advanced
+    content:
+    # Hidden: it only carries the rule's model into this form so the FilterBuilder and the
+    # field pickers know which model to offer. Showing it would just repeat "Applies to: X"
+    # on every step (the whole automation is on one model).
+    - type: field
+      name: model
+      properties:
+        visible: false
+    - type: field
+      name: condition
+      properties:
+        widget: FilterBuilder
+        modelField: model
+        label: Run this step only when
+        hint: "Optional branch filter — this step and anything nested under it runs only when the record matches. Leave empty to always run."
+
+# ── Automation log (read-only history) ────────────────────────────────────────
+- data_type: UiView
+  name: automation_log_list_view
+  identifier: automation_log_list_view
+  type: List
+  model: AutomationLog
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: run_at
+      properties:
+        widget: Text
+    - type: field
+      name: automation
+    - type: field
+      name: record_model
+      properties:
+        widget: Text
+    - type: field
+      name: record_id
+      properties:
+        widget: Text
+    - type: field
+      name: result
+      properties:
+        widget: Badge
+    - type: field
+      name: error
+      properties:
+        widget: Text
+
+# ── Webhook (outbound target) ─────────────────────────────────────────────────
+- data_type: UiView
+  name: webhook_list_view
+  identifier: webhook_list_view
+  type: List
+  model: Webhook
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+    - type: field
+      name: url
+      properties:
+        widget: Text
+    - type: field
+      name: company
+    - type: field
+      name: active
+
+- data_type: UiView
+  name: webhook_form_view
+  identifier: webhook_form_view
+  type: Form
+  model: Webhook
+  arch:
+  - type: statusbar
+    name: active
+    properties:
+      colors:
+        'true': green
+        'false': red
+  # A webhook is a destination: an automation's Send Webhook step is what fires it. Add
+  # Trigger sets one up from here; Send Test checks the address and signature.
+  - type: actionButton
+    anchor: webhook_add_trigger
+    properties:
+      method: action_add_trigger
+      icon: Zap
+      primary: Q(has_active_trigger=False)
+  - type: actionButton
+    anchor: webhook_send_test
+    properties:
+      method: action_send_test
+      icon: Send
+  - type: alert
+    properties:
+      color: orange
+      variant: light
+      icon: TriangleAlert
+      text: "This webhook never fires: no active automation sends it. Use Add Trigger to choose the records and the event that send it."
+      visible: Q(has_active_trigger=False)
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: name
+        properties:
+          size: lg
+          placeholder: Webhook Name
+          required: true
+      # Hidden: drives the never-fires alert and which button leads.
+      - type: field
+        name: has_active_trigger
+        properties:
+          visible: false
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Delivery
+      anchor: delivery
+      content:
+      - type: field
+        name: url
+        properties:
+          required: true
+      - type: field
+        name: secret
+    - type: column
+      span: 6
+      title: Scope
+      anchor: scope
+      content:
+      - type: field
+        name: company
+      - type: field
+        name: description
+  - type: tabs
+    content:
+    - type: tab
+      title: Triggers
+      anchor: webhook_triggers
+      properties:
+        icon: Zap
+      content:
+      - type: field
+        name: triggers
+        properties:
+          view: webhook_trigger_list_view
+    - type: tab
+      title: Deliveries
+      anchor: webhook_deliveries
+      properties:
+        icon: Send
+      content:
+      - type: field
+        name: deliveries
+        properties:
+          view: webhook_delivery_list_view
+
+# The automations whose Send Webhook step targets a webhook (its Triggers tab). Read-only:
+# a trigger is changed on the automation itself, which a row opens.
+- data_type: UiView
+  name: webhook_trigger_list_view
+  identifier: webhook_trigger_list_view
+  type: List
+  model: AutomationRule
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+    - type: field
+      name: model
+    - type: field
+      name: trigger
+      properties:
+        widget: Badge
+    - type: field
+      name: active
+
+- data_type: UiView
+  name: webhook_trigger_wizard_view
+  identifier: webhook_trigger_wizard_view
+  type: Wizard
+  model: WebhookTriggerWizard
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: webhook
+        properties:
+          visible: false
+      - type: field
+        name: model
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: trigger
+      - type: field
+        name: date_field
+        properties:
+          widget: ModelFieldSelect
+          modelField: model
+          fieldTypes: ["Date", "Datetime"]
+          visible: Q(trigger='On Time Condition')
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: condition
+        properties:
+          widget: FilterBuilder
+          modelField: model
+  - type: footer
+    buttons:
+    - label: Add Trigger
+      method: action_create
+      variant: filled
+
+# ── Webhook delivery (read-only queue) ────────────────────────────────────────
+- data_type: UiView
+  name: webhook_delivery_list_view
+  identifier: webhook_delivery_list_view
+  type: List
+  model: WebhookDelivery
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: created_date
+      properties:
+        widget: Text
+    - type: field
+      name: event
+      properties:
+        widget: Text
+    - type: field
+      name: send_state
+      properties:
+        widget: Badge
+    - type: field
+      name: retry_count
+      properties:
+        widget: Text
+    - type: field
+      name: response_code
+      properties:
+        widget: Text
+    # A delivery that has used up its automatic retries stays Failed; this queues it again
+    # with a fresh set of retries.
+    - type: inlineButton
+      anchor: webhook_delivery_retry
+      properties:
+        icon: RefreshCw
+        method: action_retry
+        visible: Q(send_state__in=['Queued', 'Failed'])
+
+# A webhook delivery opened from its webhook: what was sent, where, and what came back. Every
+# field is written by the delivery job, so the form is read-only; the signing secret is never shown.
+- data_type: UiView
+  name: webhook_delivery_form_view
+  identifier: webhook_delivery_form_view
+  type: Form
+  model: WebhookDelivery
+  arch:
+  - type: statusbar
+    name: send_state
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Request
+      anchor: request
+      content:
+      - {type: field, name: event, properties: {readonly: true}}
+      - {type: field, name: url, properties: {readonly: true}}
+      - {type: field, name: sent_at, properties: {readonly: true}}
+    - type: column
+      span: 6
+      title: Response
+      anchor: response
+      content:
+      - {type: field, name: response_code, properties: {readonly: true}}
+      - {type: field, name: retry_count, properties: {readonly: true}}
+      - {type: field, name: max_retries, properties: {readonly: true}}
+      - type: field
+        name: next_retry_at
+        properties:
+          readonly: true
+          visible: Q(send_state__in=['Queued', 'Failed'])
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: error
+        properties:
+          readonly: true
+          visible: Q(error__isnull=False)
+      - {type: field, name: payload, properties: {readonly: true}}

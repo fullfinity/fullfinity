@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """
 Crisp Theme - A modern, minimal business theme
 """

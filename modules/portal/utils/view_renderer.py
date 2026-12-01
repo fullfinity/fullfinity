@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """
 Portal View Renderer
 
@@ -10,10 +11,55 @@ The renderer processes UiView arch and:
   evaluates visibility, resolves field values, and returns processed arch for rendering
 """
 
+import re
 from typing import Any
 
-from fullfinity.engine.base import env_ctx, get_model
-from fullfinity.engine.Q import Q
+# {field} / {rel__subfield} tokens in a link-button `url`, resolved off the record.
+_FIELD_TOKEN = re.compile(r"\{([\w.]+)\}")
+
+from fullfinity.engine.base import elevate, env_ctx, get_model
+from jinja2 import pass_context
+
+from fullfinity.engine.jinja_filters import reader_locale
+from fullfinity.engine.locale_format import format_date, format_datetime
+from fullfinity.engine.q_expression_utils import evaluate_parsed_q, parse_q_expression
+from fullfinity.engine.utils import precision_digits
+
+
+@pass_context
+def format_portal_datetime(context, value: Any, mode: str = "DateTime") -> str:
+    """A portal date or date-time, written the way THIS reader writes one.
+
+    Delegates to the engine's `locale_format` — the formatter every public page uses — with
+    the reader's formatting locale and time zone that the shared render context already
+    carries (`_format_locale`, `_timezone`). So a German reader sees "15.09.2026", an
+    Australian "15 Sept 2026", an American "Sep 15, 2026", and a stored (UTC) moment is
+    shown in the reader's own zone.
+
+    The portal used to format dates itself, three ways: a US pattern with translated month
+    names here (German words in American order), and hand-written English `strftime` in
+    the list cells and the message thread. None of them shifted a time out of UTC.
+
+    `mode` is the node's widget: "Date" shows the day only — of a Datetime too, in the
+    reader's zone — and anything else adds the time of day. `serialize()` hands Datetime
+    fields over as ISO strings and Date fields as `date` objects; both are accepted.
+    Registered as the ``portal_datetime`` Jinja filter.
+    """
+    if value is None or value == "":
+        return "-"
+    locale, tz = reader_locale(context), context.get("_timezone")
+    if mode == "Date":
+        return format_date(value, locale, tz)
+    return format_datetime(value, locale, tz)
+
+
+def _is_primary(primary: Any, record: Any) -> bool:
+    """Is a portal action the hero? `primary: true`, or a `primary: Q(...)` matching `record`."""
+    if primary is True:
+        return True
+    if isinstance(primary, str) and "Q(" in primary:
+        return _evaluate_visibility(primary, record)
+    return False
 
 
 def _evaluate_visibility(expr: str, record: Any) -> bool:
@@ -32,88 +78,63 @@ def _evaluate_visibility(expr: str, record: Any) -> bool:
     if "Q(" not in expr:
         return True
 
+    # The engine's ONE reader of a Q expression against a record — the vocabulary the SQL compiler
+    # and the browser share. This used to be a second, hand-written evaluator (twelve lookups, no
+    # relation paths, a misspelt field read as None so `__neq` quietly passed) fed by eval() of
+    # the expression text; the engine parses it without executing anything.
     try:
-        # Create a context with Q and the record
-        eval_ctx = {"Q": Q, "_record": record}
-
-        # Parse the Q expression
-        q_obj = eval(expr, {"__builtins__": {}}, eval_ctx)
-        if not q_obj:
-            return True
-
-        # Evaluate Q against record
-        return _match_q(q_obj, record)
+        parsed = parse_q_expression(expr)
+        return evaluate_parsed_q(parsed, lambda path: _condition_value(record, path))
     except Exception:
-        return True
+        # NOT visible. This answer is also the server-side guard for portal actions
+        # (`evaluate_node_visibility` in the action route), so "could not evaluate" must refuse:
+        # it used to return True, and a portal user could run an accept/pay/sign action its own
+        # `visible:` condition should have refused whenever that condition failed to evaluate.
+        # Hiding the button on the page is the same answer — one function, one answer, so the
+        # page never offers what the route will then refuse.
+        return False
 
 
-def _match_q(q_obj: Q, record: Any) -> bool:
-    """Match a Q object against a record."""
-    if not q_obj.conditions and not q_obj.children:
-        return True
+def evaluate_node_visibility(expr: str, record: Any) -> bool:
+    """Public alias of the arch `visible:` evaluator.
 
-    # Handle combined Q expressions
-    if q_obj.children:
-        results = [_match_q(child, record) for child in q_obj.children]
-        if q_obj.connector == "OR":
-            result = any(results)
-        else:
-            result = all(results)
-        return not result if q_obj.negated else result
-
-    # Handle single filter
-    for key, value in q_obj.conditions.items():
-        field_name, *lookup_parts = key.split("__")
-        lookup = lookup_parts[0] if lookup_parts else "eq"
-
-        # dynamic: field_name is parsed from a runtime Q() expression
-        record_value = getattr(record, field_name, None)
-
-        if not _match_lookup(record_value, lookup, value):
-            return False if not q_obj.negated else True
-
-    return True if not q_obj.negated else False
+    A server-side guard has to be able to answer "does this view currently offer that
+    action for this record?" using the SAME expression that decided whether to draw the
+    button — that is the only thing that stops the page and the route disagreeing.
+    """
+    return _evaluate_visibility(expr, record)
 
 
-def _match_lookup(record_value: Any, lookup: str, value: Any) -> bool:
-    """Match a single lookup operation."""
-    if lookup == "eq":
-        return record_value == value
-    elif lookup == "neq":
-        return record_value != value
-    elif lookup == "gt":
-        return record_value is not None and record_value > value
-    elif lookup == "gte":
-        return record_value is not None and record_value >= value
-    elif lookup == "lt":
-        return record_value is not None and record_value < value
-    elif lookup == "lte":
-        return record_value is not None and record_value <= value
-    elif lookup == "in":
-        return record_value in value
-    elif lookup == "nin":
-        return record_value not in value
-    elif lookup == "isnull":
-        return (record_value is None) == value
-    elif lookup == "contains":
-        return value in (record_value or "")
-    elif lookup == "icontains":
-        return value.lower() in (record_value or "").lower()
-    return True
+def _condition_value(record: Any, path: str) -> Any:
+    """A field's value for a CONDITION — strict, unlike `_get_field_value` (display). A name the
+    record does not have raises instead of reading as None: in a condition, None is an answer
+    (`state__neq='Paid'` would quietly pass), so a misspelt field must be an evaluation error,
+    which the caller treats as "not visible"."""
+    value = record
+    for part in path.split("__"):
+        if value is None:
+            return None
+        # dynamic: `part` is a segment of a field path written in the view's `visible:` condition;
+        # no default on purpose — an unknown name raises AttributeError.
+        value = getattr(value, part)
+    return value
 
 
 def _get_field_value(record: Any, field_name: str) -> Any:
-    """Get a field value from a record, handling nested paths with dot notation."""
+    """Resolve a field value off a record, walking dotted/dunder relation paths.
+
+    Returns the NATIVE value (a date stays a date, a number a number) so list
+    widgets that call e.g. ``.strftime`` get the object they expect. The field
+    path comes from the view arch, so the attribute names are runtime-dynamic.
+    """
     if not field_name:
         return None
-
-    # Support both dot notation (invoice_address.formatted_address) and dunder (field__subfield)
     parts = field_name.replace(".", "__").split("__")
     value = record
     for part in parts:
         if value is None:
             return None
-        # dynamic: part is a segment of a runtime-provided dotted field path
+        # dynamic: part is a segment of a view-declared field path
         value = getattr(value, part, None)
     return value
 
@@ -182,13 +203,38 @@ async def render_portal_list_view(view, records: list, model_name: str) -> dict:
             }
         )
 
-    # Build row data
+    # Build row data. Values are resolved natively (dates stay date objects for
+    # the template's .strftime, numbers stay numbers). A relation column resolves
+    # to a record object, so walk into the related model's name-field to render a
+    # scalar label (e.g. a ManyToOne `stage` -> its stage name). The route
+    # prefetches the relations these columns reference.
+    registry = env.model_registry
     for record in records:
-        row = {"id": record.id, "record": record, "cells": {}}
+        row = {"id": record.id, "record": record, "cells": {}, "precisions": {}, "suffixes": {}}
         for col in columns:
             field_name = col["name"]
-            value = _get_field_value(record, field_name)
-            row["cells"][field_name] = value
+            path = field_name
+            if col["field_type"] in _RELATIONAL_TYPES:
+                base = field_name.split(".")[0].split("__")[0]
+                related = model_fields.get(base, {}).get("related_model")
+                name_field = registry.get(related, {}).get("name_field", "name") if related else "name"
+                path = f"{field_name}__{name_field}"
+            row["cells"][field_name] = _get_field_value(record, path)
+
+            # Decimal places and unit, resolved per RECORD — two rows of the same list
+            # can carry different units, so neither can be decided per column. This path
+            # holds live records rather than serialized dicts, so both resolve through
+            # _get_field_value; the detail/lines paths resolve the same specs off
+            # serialized data.
+            info = model_fields.get(field_name.split(".")[0].split("__")[0], {})
+            if col["field_type"] == "Float":
+                row["precisions"][field_name] = precision_digits(
+                    info.get("precision"), lambda p: _get_field_value(record, p)
+                )
+            suffix_path = _suffix_spec(info, col["properties"])
+            if suffix_path:
+                label_path = _suffix_label_path(suffix_path, model_fields, registry)
+                row["suffixes"][field_name] = _unit_text(_get_field_value(record, label_path))
         row_data.append(row)
 
     return {
@@ -250,6 +296,104 @@ def _value_from_serialized(data: dict, field_name: str):
     return value
 
 
+def _resolve_precision(precision_spec, data: dict) -> int:
+    """Portal-boundary precision → decimal-place count.
+
+    Delegates to the engine's canonical `precision_digits`, resolving any field-path
+    spec (e.g. "uom__rounding") against this record's serialized `data`. Keeping the
+    disambiguation in the engine means the portal never sniffs `precision`'s type and
+    a rounding STEP is correctly converted to digits (0.01 → 2), not shown verbatim.
+    """
+    return precision_digits(precision_spec, lambda path: _value_from_serialized(data, path))
+
+
+def _resolve_suffix(suffix_spec, data: dict) -> str:
+    """Portal-boundary unit → the text printed after a value ("16 Units", "2.5 kg").
+
+    The unit is declared once on the model as `suffix_field`, a path to the record's own
+    unit ("uom", "uom__name"), and is resolved per-record because each line carries its
+    own. A relation serializes to a dict, so its label is `display_name` — the same
+    resolution the rest of the product applies to a suffix path.
+
+    Returned WITH its separating space ("16 Units"), because a suffix resolved from a
+    field is a word nobody got to type a space in front of. A suffix an author typed in a
+    view is rendered exactly as typed ("85%", "12 lessons"), so the templates concatenate
+    and never decide spacing themselves — the rule the whole product follows.
+    """
+    if not isinstance(suffix_spec, str) or not suffix_spec:
+        return ""
+    value = _value_from_serialized(data, suffix_spec)
+    if isinstance(value, dict):
+        value = value.get("display_name") or value.get("name")
+    elif isinstance(value, int) and not isinstance(value, bool):
+        # A relation the reader may not open serializes as its bare id. An id is never a
+        # unit — printing it told a customer "3.00 7" — so the number goes out unadorned.
+        return ""
+    return _unit_text(value)
+
+
+def _unit_text(value) -> str:
+    """A resolved unit label → the text printed after the number, space included.
+
+    The ONE place the separator is decided. The list path (live records) and the
+    detail/lines path (serialized data) resolve the unit differently, and when each
+    spelled the result itself the list dropped the space and printed "16Units".
+    """
+    return f" {value}" if value not in (None, "") else ""
+
+
+# The field properties whose value is a PATH the display needs alongside the field:
+# its decimal places ("uom__rounding"), its currency, its unit. A portal surface that
+# fetches only the fields a view names gets none of these, and nothing raises — the
+# number simply prints at a default precision with no unit.
+_FORMATTING_PATH_PROPS = ("precision", "currency_field", "prefix_field", "suffix_field")
+
+
+def formatting_dependency_paths(model_name: str, field_names) -> set:
+    """Every path the given fields need to FORMAT, beyond their own values."""
+    env = env_ctx.get()
+    model_fields = env.model_registry.get(model_name, {}).get("fields", {})
+    paths = set()
+    for name in field_names:
+        if not isinstance(name, str):
+            continue
+        info = model_fields.get(name.replace(".", "__").split("__")[0]) or {}
+        for prop in _FORMATTING_PATH_PROPS:
+            dep = info.get(prop)
+            # `precision` is also a plain int (a digit count) — only a str is a path.
+            if isinstance(dep, str) and dep:
+                paths.add(dep.replace(".", "__"))
+    return paths
+
+
+def _suffix_label_path(suffix_path: str, model_fields: dict, registry: dict) -> str:
+    """Extend a bare relation suffix path to the field that renders as text.
+
+    `suffix_field="uom"` names the relation, not a label — resolving it natively yields
+    a record. Walk to the related model's name field so the unit prints as "Units"
+    rather than a repr. A path that already names a leaf ("uom__name") is left alone.
+    """
+    parts = suffix_path.replace(".", "__").split("__")
+    info = model_fields.get(parts[0], {})
+    if len(parts) == 1 and info.get("type") in _RELATIONAL_TYPES:
+        related = info.get("related_model")
+        name_field = registry.get(related, {}).get("name_field", "name") if related else "name"
+        return f"{parts[0]}__{name_field}"
+    return suffix_path
+
+
+def _suffix_spec(field_info: dict, properties: dict):
+    """The model's `suffix_field`, unless this view opted the field out.
+
+    `suffix_field: false` in the view means "this surface already shows the unit in a
+    column of its own, so the number must not repeat it" — the same opt-out the rest of
+    the product honours.
+    """
+    if properties.get("suffix_field") is False:
+        return None
+    return field_info.get("suffix_field")
+
+
 async def render_portal_detail_view(view, record: Any, data: dict, model_name: str) -> dict:
     """
     Render a PortalDetail view into Jinja context.
@@ -298,13 +442,25 @@ async def render_portal_detail_view(view, record: Any, data: dict, model_name: s
                 return None
 
             if node_type == "actionButton":
+                # A link button navigates to a URL instead of invoking a method. The
+                # `url` may embed {field} tokens resolved off this record (e.g.
+                # "/courses/{course__slug}"), so a document can link into its own
+                # web experience.
+                link = properties.get("url")
+                if link and "{" in link:
+                    link = _FIELD_TOKEN.sub(
+                        lambda m: str(_value_from_serialized(data, m.group(1)) or ""), link
+                    )
                 # Collect action for sidebar
                 action = {
                     "label": properties.get("label"),
                     "icon": properties.get("icon"),
                     "method": properties.get("method"),
-                    "variant": properties.get("variant", "secondary"),
+                    # The hero is DECLARED, exactly as in the app's header: `primary: true`,
+                    # or a Q that matches this record. One spelling for both surfaces.
+                    "primary": _is_primary(properties.get("primary"), record),
                     "confirm": properties.get("confirm"),
+                    "link": link,
                     "properties": properties,
                 }
                 actions.append(action)
@@ -340,15 +496,15 @@ async def render_portal_detail_view(view, record: Any, data: dict, model_name: s
                     "field_type": field_info.get("type", "Char"),
                 }
 
-                # For Float fields, resolve precision
+                # For Float fields, resolve precision (static int, or a related field
+                # path like "uom__rounding") via the shared resolver.
                 if field_info.get("type") == "Float":
-                    precision_spec = field_info.get("precision")
-                    if precision_spec:
-                        # Precision can be a related field path like "uom__rounding"
-                        precision_value = _value_from_serialized(data, precision_spec)
-                        processed["precision"] = precision_value if precision_value is not None else 2
-                    else:
-                        processed["precision"] = 2
+                    processed["precision"] = _resolve_precision(field_info.get("precision"), data)
+
+                # The unit that belongs beside the number ("16 Units"). Declared on the
+                # model, so this covers every portal document — not only the ones whose
+                # view happened to spell a static suffix out.
+                processed["suffix"] = _resolve_suffix(_suffix_spec(field_info, properties), data)
 
                 # For List widget, also include view and title info
                 if widget == "List":
@@ -361,16 +517,36 @@ async def render_portal_detail_view(view, record: Any, data: dict, model_name: s
                         processed_totals = []
                         for total in totals_spec:
                             total_name = total.get("name")
-                            if total_name:
+                            if not total_name:
+                                continue
+                            value = _value_from_serialized(data, total_name)
+                            # A "breakdown" total expands a JSON list field (e.g.
+                            # tax_breakdown) into one row per entry — this is how
+                            # split taxes like CGST/SGST render individually.
+                            if total.get("breakdown"):
                                 processed_totals.append(
                                     {
                                         "name": total_name,
-                                        "label": total.get("label", total_name.replace("_", " ").title()),
-                                        "value": _value_from_serialized(data, total_name),
-                                        "widget": total.get("widget", "Text"),
+                                        "widget": total.get("widget", "Monetary"),
                                         "fw": total.get("fw"),
+                                        "breakdown": value if isinstance(value, list) else [],
                                     }
                                 )
+                                continue
+                            processed_totals.append(
+                                {
+                                    "name": total_name,
+                                    "label": total.get("label", total_name.replace("_", " ").title()),
+                                    "value": value,
+                                    "widget": total.get("widget", "Text"),
+                                    "fw": total.get("fw"),
+                                    # An optional line (a discount that wasn't given) is
+                                    # omitted rather than printed as zero; a deduction is
+                                    # shown negative so the column adds up.
+                                    "hide_if_zero": bool(total.get("hide_if_zero")),
+                                    "negate": bool(total.get("negate")),
+                                }
+                            )
                         processed["totals"] = processed_totals
 
                 # If marked for info_panel, collect it for sidebar
@@ -562,7 +738,15 @@ async def render_portal_lines(lines_node: dict, record: Any) -> dict:
     columns = []
     if view_identifier:
         UiView = get_model("UiView")
-        view = await UiView.filter(identifier=view_identifier).first()
+        # Framework metadata, read elevated — the same rule the navigation follows when it
+        # loads PortalAction/ModelRegistry/UiView: a view definition is identical for every
+        # user and is not the customer's data, so it is read under elevate() rather than
+        # granting a portal user blanket read on the app's view catalog (which the generic
+        # API would then expose). The LINE RECORDS below are the customer's and stay under
+        # their own ACL + record rules — only the column definitions come from here.
+        # Which view to use is chosen by the PortalAction, never by the visitor.
+        with elevate():
+            view = await UiView.filter(identifier=view_identifier).first()
         if view and view.arch:
             root = view.arch[0] if view.arch else {}
             content = root.get("content", [])
@@ -581,8 +765,10 @@ async def render_portal_lines(lines_node: dict, record: Any) -> dict:
                     "properties": properties,
                 }
                 # Add precision for Float fields
+                col["field_type"] = field_info.get("type")
                 if field_info.get("type") == "Float":
                     col["precision"] = field_info.get("precision")
+                col["suffix_field"] = _suffix_spec(field_info, properties)
                 columns.append(col)
     else:
         # Default columns for lines
@@ -596,18 +782,12 @@ async def render_portal_lines(lines_node: dict, record: Any) -> dict:
                     "widget": "Text",
                     "properties": {},
                 }
+                col["field_type"] = field_info.get("type")
                 if field_info.get("type") == "Float":
                     col["precision"] = field_info.get("precision")
+                col["suffix_field"] = _suffix_spec(field_info, {})
                 columns.append(col)
 
-    # Load exactly the fields this line view renders — every cell path and every
-    # precision path — via with_fields, so the synchronous _get_field_value walk
-    # below only ever touches loaded data. with_fields selects precise columns
-    # and resolves nested paths at any depth (e.g. "uom__rounding") in a single
-    # query: no over-fetch, no per-line N+1, and no hand-maintained prefetch
-    # list. This is safe to re-select because the line rendering reads only
-    # these column/precision paths off each line (the template uses cells and
-    # precisions, never other fields of the line record).
     # Resolve line values the same way the detail record is resolved: prefetch
     # the ROOT relations the columns / precision paths reference (deep-nesting
     # aware), then serialize() — so values and relation-based precision (e.g.
@@ -616,9 +796,17 @@ async def render_portal_lines(lines_node: dict, record: Any) -> dict:
 
     line_paths = set()
     for col in columns:
-        for spec in (col["name"], col.get("precision")):
+        for spec in (col["name"], col.get("precision"), col.get("suffix_field")):
             if isinstance(spec, str) and spec:
                 line_paths.add(spec.replace(".", "__"))
+
+    # Section/note lines carry no product, quantity or price — rendering them through
+    # the product columns prints a "1.00 / $0.00 / $0.00" row that reads as a free item.
+    # Fetch the line-type discriminator (when the lines model has one) so the template
+    # can render them as the headings and annotations they are, exactly as the PDF does.
+    has_display_type = "display_type" in model_fields
+    if has_display_type:
+        line_paths.add("display_type")
 
     serialized_by_id = {}
     if line_paths:
@@ -637,16 +825,21 @@ async def render_portal_lines(lines_node: dict, record: Any) -> dict:
     rows = []
     for line in lines:
         sdata = serialized_by_id.get(line.id, {})
-        row = {"record": line, "cells": {}, "precisions": {}}
+        row = {"record": line, "cells": {}, "precisions": {}, "suffixes": {}}
+        # "Product" (or a lines model with no line types at all) is an ordinary row;
+        # anything else is a layout line the template renders full-width.
+        row["display_type"] = (
+            _value_from_serialized(sdata, "display_type") if has_display_type else None
+        ) or "Product"
         for col in columns:
             col_name = col["name"]
             row["cells"][col_name] = _value_from_serialized(sdata, col_name)
-            # Resolve precision per-line (e.g., each line might have different UOM).
-            precision_spec = col.get("precision")
-            if precision_spec:
-                row["precisions"][col_name] = (
-                    _value_from_serialized(sdata, precision_spec) if isinstance(precision_spec, str) else precision_spec
-                )
+            # Resolve precision per-line (e.g., each line might have different UOM),
+            # via the same shared resolver the scalar-field path uses.
+            if col.get("precision") is not None:
+                row["precisions"][col_name] = _resolve_precision(col["precision"], sdata)
+            if col.get("suffix_field"):
+                row["suffixes"][col_name] = _resolve_suffix(col["suffix_field"], sdata)
         rows.append(row)
 
     return {"columns": columns, "rows": rows, "title": title, "icon": icon}

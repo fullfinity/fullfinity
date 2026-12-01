@@ -1,0 +1,60 @@
+# Add a UTM attribution section to the campaign form, and expose UTM Mediums + Tracked Links
+# as settings links on the Campaigns configuration tab.
+- data_type: UiView
+  name: campaign_form_view_crm
+  identifier: campaign_form_view_crm
+  inherited_view: campaign_form_view
+  type: Form
+  model: Campaign
+  arch:
+    operations:
+    - action: add
+      target:
+        type: tab
+        anchor: content
+      position: inside
+      value:
+        type: row
+        content:
+        - type: column
+          span: 6
+          title: Attribution (UTM)
+          anchor: attribution_utm
+          content:
+          - type: field
+            name: crm_campaign
+          - type: field
+            name: crm_source
+          - type: field
+            name: utm_medium_ref
+
+- data_type: UiView
+  name: configuration_form_view_campaign_crm
+  identifier: configuration_form_view_campaign_crm
+  inherited_view: configuration_form_view
+  type: Form
+  model: Configuration
+  arch:
+    operations:
+    - action: add
+      target:
+        type: settingsPanel
+        anchor: campaign_setup_panel
+      position: inside
+      value:
+        type: settingsLink
+        properties:
+          label: UTM Mediums
+          description: The mediums campaigns are attributed to
+          action: utm_medium_action
+    - action: add
+      target:
+        type: settingsPanel
+        anchor: campaign_setup_panel
+      position: inside
+      value:
+        type: settingsLink
+        properties:
+          label: Tracked Links
+          description: Short, UTM-tagged redirect links
+          action: link_tracker_action

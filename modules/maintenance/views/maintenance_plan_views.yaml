@@ -1,0 +1,207 @@
+# Maintenance Plan - List View
+- data_type: UiView
+  name: maintenance_plan_list_view
+  identifier: maintenance_plan_list_view
+  type: List
+  model: MaintenancePlan
+  arch:
+  - content:
+    - type: field
+      name: name
+    - type: field
+      name: trigger
+      properties:
+        widget: Badge
+        colors:
+          Calendar: blue
+          Meter: violet
+    - type: field
+      name: unit_count
+      properties:
+        widget: Text
+    - type: field
+      name: earliest_due_date
+    - type: field
+      name: team
+    - type: field
+      name: active
+      properties:
+        widget: Switch
+
+# Maintenance Plan - Form View
+- data_type: UiView
+  name: maintenance_plan_form_view
+  identifier: maintenance_plan_form_view
+  type: Form
+  model: MaintenancePlan
+  arch:
+  # Identity + what-gets-stamped live in the Properties rail; the units covered and the
+  # cadence (the point of the record) fill the canvas tabs.
+  - type: propertiesPanel
+    content:
+    - type: field
+      name: name
+      properties:
+        size: lg
+        nolabel: true
+        placeholder: e.g. Quarterly lubrication
+    - type: field
+      name: trigger
+      properties:
+        widget: Radio
+        visible_setting: Q(maintenance_meter_tracking=True)
+    - type: column
+      title: Work Order Defaults
+      anchor: work_order_defaults
+      content:
+      - type: field
+        name: team
+      - type: field
+        name: technician
+      - type: field
+        name: priority
+      - type: field
+        name: duration
+        properties:
+          suffix: ' h'
+    - type: field
+      name: company
+  - type: tabs
+    content:
+    # The units this routine covers, each on its own schedule. Add them one by one, or browse
+    # the equipment as cards from the grid's catalog.
+    - type: tab
+      name: equipment_tab
+      title: Equipment
+      anchor: equipment_tab
+      properties:
+        icon: Wrench
+      content:
+      - type: field
+        name: lines
+        properties:
+          editable: true
+          create: true
+          nolabel: true
+          view: maintenance_plan_line_list_view
+    - type: tab
+      name: frequency_tab
+      title: Frequency
+      anchor: frequency_tab
+      properties:
+        icon: CalendarClock
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          title: Time Interval
+          anchor: time_interval
+          content:
+          - type: group
+            content:
+            - type: field
+              name: interval_count
+              properties:
+                visible: Q(trigger='Calendar')
+            - type: field
+              name: interval_unit
+              properties:
+                visible: Q(trigger='Calendar')
+          - type: field
+            name: repeat_from
+            properties:
+              widget: Radio
+              orientation: vertical
+              visible: Q(trigger='Calendar')
+          - type: field
+            name: lead_time_days
+            properties:
+              suffix: ' days'
+              visible: Q(trigger='Calendar')
+        - type: column
+          span: 6
+          title: Usage Interval
+          anchor: usage_interval
+          properties:
+            visible_setting: Q(maintenance_meter_tracking=True)
+          content:
+          - type: field
+            name: meter_interval
+            properties:
+              visible: Q(trigger='Meter')
+              hint: Generate a service every N meter units (e.g. every 500 Hours)
+    - type: tab
+      name: instructions_tab
+      title: Instructions
+      anchor: instructions_tab
+      properties:
+        icon: ListChecks
+      content:
+      - type: field
+        name: instructions
+        properties:
+          nolabel: true
+          placeholder: Checklist or procedure for the technician…
+
+# Maintenance Plan - Search
+- data_type: UiView
+  name: maintenance_plan_search_view
+  identifier: maintenance_plan_search_view
+  type: Search
+  model: MaintenancePlan
+  arch:
+  - type: filter
+    identifier: plan_calendar_filter
+    description: Calendar
+    filter: (Q(trigger='Calendar'))
+  - type: filter
+    identifier: plan_meter_filter
+    description: Meter
+    filter: (Q(trigger='Meter'))
+  - name: trigger
+    description: Trigger
+    identifier: plan_group_trigger
+    type: group
+  - name: team
+    description: Team
+    identifier: plan_group_team
+    type: group
+
+# Embedded: the plan's units, each with its own schedule. Editable in place; the catalog
+# browses the equipment register as cards (Add / Added — a unit is on the plan once).
+- data_type: UiView
+  name: maintenance_plan_line_list_view
+  identifier: maintenance_plan_line_list_view
+  type: List
+  model: MaintenancePlanLine
+  arch:
+  - editable: true
+    catalog:
+      item: equipment
+      view: equipment_kanban_view
+      label: Add Equipment
+      icon: Wrench
+    content:
+    - type: field
+      name: equipment
+    - type: field
+      name: next_due_date
+    - type: field
+      name: last_meter_service
+      properties:
+        visible_setting: Q(maintenance_meter_tracking=True)
+    - type: field
+      name: meter_due_at
+      properties:
+        readonly: true
+        visible_setting: Q(maintenance_meter_tracking=True)
+    - type: field
+      name: current_meter
+      properties:
+        readonly: true
+        visible_setting: Q(maintenance_meter_tracking=True)
+    - type: field
+      name: last_request
+      properties:
+        readonly: true

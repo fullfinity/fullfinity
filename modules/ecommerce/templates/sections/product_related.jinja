@@ -1,0 +1,204 @@
+{# Related Products — merchandising on the product page.
+
+   The list is the product's own answer (Product.related_products): the cross-sell items a
+   merchant curated on it, and where they curated none, other published products from the same
+   shop category. So the section is worth placing on day one — it fills itself — and gets better
+   as the catalogue is curated, rather than staying empty until someone does the work.
+
+   Prices come from `product_price_display`, the route's pricelist-resolved dict, NOT from
+   `rp.sale_price`. Reading the record directly is what made this strip disagree with the
+   product header above it for any visitor on a discounting pricelist.
+
+   Route context: related_products, product_price_display, show_prices, sign_in_url, website.
+   Builder settings: title, limit, columns. #}
+{# --- Product card ---------------------------------------------------------------
+   Defined locally. A section template is a row in the database rendered on its own, so
+   it cannot import from another template; the markup lives wherever it is used.
+   Keep this block in step with the copy in the other product-grid sections. #}
+{% macro stars(value, size=14) %}
+<span class="shop-stars" style="--star-size: {{ size }}px" aria-hidden="true">
+  {%- for i in range(1, 6) %}
+  <svg viewBox="0 0 24 24" width="{{ size }}" height="{{ size }}"
+       class="{% if value >= i - 0.25 %}is-full{% elif value >= i - 0.75 %}is-half{% else %}is-empty{% endif %}"
+       fill="currentColor">
+    {%- if value >= i - 0.25 %}
+    <path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.9L12 17.8 5.8 21l1.2-6.9-5-4.9 6.9-1z"/>
+    {%- elif value >= i - 0.75 %}
+    <defs><linearGradient id="half{{ i }}-{{ size }}"><stop offset="50%" stop-color="currentColor"/><stop offset="50%" stop-color="transparent"/></linearGradient></defs>
+    <path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.9L12 17.8 5.8 21l1.2-6.9-5-4.9 6.9-1z"
+          fill="url(#half{{ i }}-{{ size }})" stroke="currentColor" stroke-width="1.5"/>
+    {%- else %}
+    <path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.9L12 17.8 5.8 21l1.2-6.9-5-4.9 6.9-1z"
+          fill="none" stroke="currentColor" stroke-width="1.5"/>
+    {%- endif %}
+  </svg>
+  {%- endfor %}
+</span>
+{% endmacro %}
+
+
+{# The price a card shows: the figure, plus what it was reduced FROM when it was reduced.
+
+   `price` is card_price_range's dict. `discounted` is decided server-side at the currency's
+   own precision, so this never strikes through a figure that renders identically to the one
+   beside it. #}
+{# `currency` is passed in and handed to `money` EXPLICITLY rather than left to the filter's
+   context lookup. `money` is a @pass_context filter that falls back to `context.get("currency")`,
+   and a macro does not resolve that the way a template body does — the symbol silently
+   disappeared and every card rendered a bare "450.00". An explicit argument cannot be lost. #}
+{% macro price_pair(price, show_prices=True, sign_in_url='', size='', currency=None) %}
+{%- if not show_prices %}
+<a class="price-locked{% if size == 'lg' %} price-locked-lg{% endif %}" href="{{ sign_in_url }}">
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+  {{ t('Sign in to see price') }}
+</a>
+{%- elif price %}
+<span class="product-price{% if size == 'lg' %} product-price-lg{% endif %}">
+  {%- if price.varies %}<span class="product-price-from">{{ t('From') }}</span> {% endif -%}
+  {{ price['from'] | money(currency) }}
+</span>
+{%- if price.discounted %}
+<span class="product-price-original">{{ price.list_from | money(currency) }}</span>
+{%- endif %}
+{%- endif %}
+{% endmacro %}
+
+
+{# The saving as a percentage, for the badge over the image. Only ever called behind
+   `price.discounted`, so it cannot render "-0%". #}
+{% macro discount_pct(price) -%}
+{{ (((price.list_from - price['from']) / price.list_from) * 100) | round | int }}
+{%- endmacro %}
+
+
+{# The card.
+
+   `price`         card_price_range dict, or None when prices are withheld
+   `quick_add`     render the add-to-cart affordance over the image
+   `show_rating`   storefront-level setting, not a per-card decision
+   `is_internal`   staff previewing unpublished products get the marker badge #}
+{# `alt_image` is passed IN rather than read off the product. `additional_images` is a relation,
+   and a template that touches an unfetched one either raises or silently reads as empty — the
+   grid query prefetches `variants` and nothing else. Making it a parameter means the hover
+   swap appears exactly where a caller has actually loaded the data, and a caller that hasn't
+   simply gets a card with one image. #}
+{# `image_sizes` is the CSS width the card occupies, handed to the browser so it can pick a
+   candidate from the srcset. It MUST be passed by any caller whose layout differs from the
+   shop grid (a carousel, a two-up block): with no `sizes` the browser assumes the image
+   fills the viewport and always takes the largest candidate, which is worse than shipping
+   no srcset at all. The default describes the grid — 2 up on phones, 3 on tablets, 4 on
+   desktop. #}
+{% macro product_card(product, price=None, show_prices=True, sign_in_url='',
+                      show_rating=False, quick_add=False, is_internal=False,
+                      currency_symbol='', alt_image=None, quick_add_variant=None, currency=None,
+                      image_sizes='(max-width: 767px) 50vw, (max-width: 1023px) 33vw, 25vw') %}
+{% set url = '/shop/product/' ~ (product.website_slug or product.id) %}
+{# An <article>, NOT an <a>. The card holds a wishlist button, a quick-add control and — when
+   prices are withheld — a sign-in link, and none of those may legally sit inside an anchor.
+   The parser does not merely warn: it closes the outer <a> at the first nested interactive
+   element, so one card became three sibling fragments and the grid dealt them into separate
+   cells. Twelve products rendered as thirty-six broken cards.
+   The whole image stays clickable via a stretched overlay link, and the name is a real link,
+   so nothing is lost — the controls simply sit above it. #}
+<article class="product-card">
+  <div class="product-card-image">
+    {% if product.image %}
+    {# A card renders at roughly 240 CSS px, so the `src` fallback asks for the 512 rendition
+       (2x density) rather than the source image — product photography is routinely 2000px
+       wide, i.e. two orders of magnitude more bytes than the slot displays. The srcset lets
+       a phone take 256 and a 3x screen take 1024. #}
+    <img src="{{ product.image|image(512) }}"
+         srcset="{{ product.image|image_srcset(256, 512, 1024) }}"
+         sizes="{{ image_sizes }}"
+         alt="{{ t(product.name) }}" loading="lazy" decoding="async">
+      {%- if alt_image %}
+      <img class="product-card-img-alt"
+           src="{{ alt_image|image(512) }}"
+           srcset="{{ alt_image|image_srcset(256, 512, 1024) }}"
+           sizes="{{ image_sizes }}"
+           alt="" loading="lazy" decoding="async" aria-hidden="true">
+      {%- endif %}
+    {% else %}
+    <div class="product-card-placeholder">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+    </div>
+    {% endif %}
+
+    {# Covers the image only. `tabindex="-1"` and `aria-hidden` keep it out of the tab order and
+       off a screen reader, which reach the product through the name link below instead of
+       hearing the same destination twice. #}
+    <a class="product-card-link" href="{{ url }}" tabindex="-1" aria-hidden="true"></a>
+
+    <div class="product-badges">
+      {% if is_internal and not product.website_published %}
+      <span class="product-badge product-badge-unpublished">{{ t('Not Published') }}</span>
+      {% else %}
+        {% if show_prices and price and price.discounted %}
+        <span class="product-badge product-badge-sale">{{ t('Save {percent}%', percent=discount_pct(price)) }}</span>
+        {% endif %}
+        {% if product.is_new %}
+        <span class="product-badge product-badge-new">{{ t('New') }}</span>
+        {% endif %}
+        {% if product.is_bestseller %}
+        <span class="product-badge product-badge-bestseller">{{ t('Best Seller') }}</span>
+        {% endif %}
+      {% endif %}
+    </div>
+
+    <div class="product-card-actions">
+      <div data-component="WishlistButton" data-props='{"productId": {{ product.id }}}'></div>
+    </div>
+
+    {% if quick_add and show_prices %}
+    {# Adds straight from the grid when the product offers no choice. `quick_add_variant` is
+       the route's judgement of that — a product with a size, a colour or a configurator sends
+       the shopper to the page instead, because silently adding one variant puts something
+       nobody picked into the basket. #}
+    <div class="product-card-quickadd">
+      <div data-component="QuickAdd"
+           data-props='{"variantId": {{ quick_add_variant or 'null' }}, "url": "{{ url }}"}'>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="product-card-body">
+    <h3 class="product-card-name"><a href="{{ url }}">{{ t(product.name) }}</a></h3>
+    {% if product.website_short_description %}
+    <p class="product-card-desc">{{ t(product.website_short_description) }}</p>
+    {% endif %}
+    {% if show_rating and product.avg_rating %}
+    <div class="product-card-rating">
+      {{ stars(product.avg_rating, 13) }}
+      {%- if product.review_count %}
+      <span class="shop-checkbox-count">({{ product.review_count }})</span>
+      {%- endif %}
+    </div>
+    {% endif %}
+    <div class="product-card-price-row">
+      {{ price_pair(price, show_prices=show_prices, sign_in_url=sign_in_url, currency=currency) }}
+    </div>
+  </div>
+</article>
+{% endmacro %}
+{% set limit = settings.get('limit') or 4 %}
+{% set items = (related_products or [])[:limit] %}
+{% set columns = settings.get('columns') or 4 %}
+{% if items %}
+<div class="shop-section">
+  <div class="container">
+    <h2 class="shop-section-title">{{ t(settings.get('title') or 'You May Also Like') }}</h2>
+    <div class="shop-grid" style="--shop-cols: {{ columns }}">
+      {% for rp in items %}
+        {{ product_card(
+             rp,
+             price=(product_price_display or {}).get(rp.id),
+             show_prices=(show_prices is not defined or show_prices),
+             sign_in_url=sign_in_url or '',
+             show_rating=(website.show_product_ratings if website else False),
+             currency=currency) }}
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endif %}

@@ -1,0 +1,50 @@
+# Getting Started onboarding for Website — the journey from the default site to a launched
+# one. A default Website + home page ship on install, so every step keys on a real USER
+# action (publishing a new page, choosing a theme, wiring nav, adding a domain), never the seed.
+- data_type: OnboardingStep
+  identifier: onboarding_website_publish_page
+  apply_once: true
+  title: Publish your first page
+  description: Create a page beyond the home page and publish it so visitors can see it.
+  icon: FileText
+  app: website_root_menu
+  action: website_pages_action
+  sequence: 10
+  check_model: WebPage
+  check_filter: Q(published=True) & Q(slug__neq="") & Q(page_type="")
+
+- data_type: OnboardingStep
+  identifier: onboarding_website_choose_theme
+  apply_once: true
+  title: Customize your theme
+  description: Pick a theme to set the look and feel of your whole site.
+  icon: Palette
+  app: website_root_menu
+  action: theme_action
+  sequence: 20
+  check_model: Website
+  check_filter: Q(theme__isnull=False)
+
+- data_type: OnboardingStep
+  identifier: onboarding_website_navigation
+  apply_once: true
+  title: Add your pages to the menu
+  description: Link a navigation item to one of your pages so visitors can find it.
+  icon: Menu
+  app: website_root_menu
+  action: website_menu_action
+  sequence: 30
+  check_model: WebsiteMenuItem
+  check_filter: Q(page__isnull=False)
+
+- data_type: OnboardingStep
+  identifier: onboarding_website_domain
+  apply_once: true
+  title: Connect your domain
+  description: Point your own web address at the site so it goes live for the world.
+  icon: Globe
+  app: website_root_menu
+  action: website_action
+  sequence: 40
+  check_model: Website
+  check_filter: Q(domain__isnull=False) & Q(domain__neq="")

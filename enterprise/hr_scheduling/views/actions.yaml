@@ -1,0 +1,134 @@
+- data_type: WindowAction
+  name: Scheduling Setup
+  identifier: configuration_hr_scheduling_setup_action
+  model: Configuration
+  modes: Form
+  action_ctx:
+    default_tab: hr_scheduling
+  views:
+  - - set
+    - - configuration_form_view
+
+# The Schedule board is a client (React) view — a roster grid (rows = the chosen
+# dimension, optionally sectioned; one day-column per day of the visible range; shift
+# chips that can span days; an Open Shifts row; per-row hours against capacity; day and
+# section totals; availability shading; drag to move/reassign; copy-week and publish).
+# The component (ShiftScheduler) loads its data via WorkShift.scheduler_board.
+- data_type: WindowAction
+  name: Schedule
+  identifier: work_shift_action
+  model: WorkShift
+  type: Client
+  client_action: ShiftScheduler
+  action_ctx:
+    title: Schedule
+    form_identifier: work_shift_form_view
+    record_action: work_shift_record_action
+    # The axes the board can pivot on — each is a relational field on the shift; the
+    # rows become every record of that field's related model. Declared here (not read
+    # from another view, not auto-scanned) so it's explicit and local: add a line, or
+    # inherit this action, to offer another "Group by" axis.
+    axes:
+    - {field: employee, label: Employee}
+    - {field: role, label: Role}
+    - {field: department, label: Department}
+    - {field: template, label: Shift}
+    # Path axes (one hop off the shift, via the employee, `__` traversal) — view-only.
+    - {field: employee__work_schedule, label: Schedule}
+    - {field: employee__job_position, label: Job Position}
+    - {field: employee__work_location, label: Location}
+
+# Normal record action backing the grid's edit modal (open a card → its form) and a
+# plain searchable list of all shifts.
+- depends: work_shift_views
+  data_type: WindowAction
+  name: Shifts
+  identifier: work_shift_record_action
+  model: WorkShift
+  modes: List, Form
+  search_view: work_shift_search_view
+  views:
+  - - set
+    - - work_shift_list_view
+      - work_shift_form_view
+
+- depends: open_shift_views
+  data_type: WindowAction
+  name: Open Shifts
+  identifier: open_shift_action
+  model: WorkShift
+  help_icon: Hand
+  help_message: >-
+    Shifts that still need someone. Browse the open shifts, and bid on the ones you can
+    work — your planner picks from the bids and fills the shift.
+  modes: Kanban, List, Form
+  global_filter: (Q(employee__isnull=True) & Q(state='Published'))
+  search_view: work_shift_search_view
+  views:
+  - - set
+    - - open_shift_kanban_view
+      - work_shift_list_view
+      - work_shift_form_view
+
+- depends: employee_availability_views
+  data_type: WindowAction
+  name: Availability
+  identifier: employee_availability_action
+  model: EmployeeAvailability
+  help_icon: CalendarX
+  help_message: >-
+    Tell your planner when you can't work — a recurring weekly window ("never Sundays")
+    or a one-off date range. Approved availability is respected when the roster is built.
+  modes: List, Form
+  search_view: employee_availability_search_view
+  views:
+  - - set
+    - - employee_availability_list_view
+      - employee_availability_form_view
+
+- depends: [shift_bid_views, search_views]
+  data_type: WindowAction
+  name: Shift Bid
+  identifier: shift_bid_action
+  search_view: shift_bid_search_view
+  model: ShiftBid
+  modes: List, Form
+  views:
+  - - set
+    - - shift_bid_list_view
+      - shift_bid_form_view
+
+- depends: [shift_swap_views, search_views]
+  data_type: WindowAction
+  name: Shift Swaps
+  identifier: shift_swap_action
+  search_view: shift_swap_search_view
+  model: ShiftSwap
+  modes: List, Form
+  views:
+  - - set
+    - - shift_swap_list_view
+      - shift_swap_form_view
+
+- depends: shift_template_views
+  data_type: WindowAction
+  name: Shift Templates
+  identifier: shift_template_action
+  model: ShiftTemplate
+  modes: List, Form
+  views:
+  - - set
+    - - shift_template_list_view
+      - shift_template_form_view
+  search_view: shift_template_search_view
+
+- depends: shift_role_views
+  data_type: WindowAction
+  name: Shift Roles
+  identifier: shift_role_action
+  model: ShiftRole
+  modes: List, Form
+  views:
+  - - set
+    - - shift_role_list_view
+      - shift_role_form_view

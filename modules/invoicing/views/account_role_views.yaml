@@ -1,0 +1,76 @@
+- data_type: UiView
+  name: account_role_mapping_list_view
+  identifier: account_role_mapping_list_view
+  type: List
+  model: AccountRoleMapping
+  arch:
+  - editable: true
+    create: true
+    content:
+    # The role's own plain-English description sits beside it: a key account nobody can
+    # explain is a key account nobody dares change.
+    - type: field
+      name: role
+      properties:
+        label: Key Account
+        create: false
+    - type: field
+      name: role_description
+      properties:
+        readonly: true
+    - type: field
+      name: account
+      properties:
+        label: Mapped Account
+    # Blank does NOT mean "nothing happens" — it means the type fallback picks the account.
+    # Saying so here is the difference between a deliberate choice and a surprise at
+    # reconciliation.
+    - type: field
+      name: resolution
+      properties:
+        readonly: true
+    - type: field
+      name: role_required
+      properties:
+        widget: Badge
+        size: xs
+        labels: {'true': Required}
+        colors: {'true': orange}
+        visible: Q(role_required=True)
+    - type: field
+      name: company
+- data_type: UiView
+  name: account_role_mapping_form_view
+  identifier: account_role_mapping_form_view
+  type: Form
+  model: AccountRoleMapping
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Key Account
+      anchor: key_account
+      content:
+      - type: field
+        name: role
+        properties:
+          create: false
+      - type: field
+        name: role_description
+        properties:
+          readonly: true
+      - type: field
+        name: company
+    - type: column
+      span: 6
+      title: Mapped Account
+      anchor: mapped_account
+      content:
+      - type: field
+        name: account
+      - type: field
+        name: resolution
+        properties:
+          widget: Text
+          readonly: true

@@ -1,0 +1,22 @@
+# A cost-of-goods-sold recognition entry names the sale order it was booked for, so it
+# can be traced back from the inventory journal.
+- data_type: UiView
+  name: Journal Entry Form View Sale Inventory Accounting
+  identifier: journal_entry_form_view_sale_inventory_accounting
+  type: Form
+  model: JournalEntry
+  inherited_view: journal_entry_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        field: reference
+      position: after
+      value:
+        type: field
+        name: cogs_sale_order
+        properties:
+          readonly: true
+          visible: Q(cogs_sale_order__isnull=False)
+          # Naming the order reads the Sales app's records.
+          groups: [sales_user_group]

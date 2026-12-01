@@ -1,0 +1,189 @@
+- data_type: UiView
+  name: fleet_overview_form_view
+  identifier: fleet_overview_form_view
+  type: Form
+  model: FleetOverview
+  arch:
+  - type: field
+    name: currency
+    properties:
+      visible: false
+  - type: row
+    content:
+    - type: column
+      span: 4
+      content:
+      - type: field
+        name: vehicle_model
+        properties:
+          label: Filter by Model
+          placeholder: All Models
+    - type: column
+      span: 4
+      content:
+      - type: field
+        name: period
+  - type: actionButton
+    anchor: fleet_action_new_vehicle
+    properties:
+      icon: Truck
+      method: action_new_vehicle
+      primary: true
+  - type: row
+    content:
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: total_vehicles
+        properties:
+          widget: Card
+          icon: Truck
+          color: violet
+          format: integer
+          method: action_view_vehicles
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: active_vehicles
+        properties:
+          widget: Card
+          icon: Navigation
+          color: green
+          format: integer
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: fuel_cost
+        properties:
+          widget: Card
+          compareField: fuel_cost_before
+          compareLabel: the period before
+          icon: Fuel
+          color: orange
+          format: currency
+          currencyField: currency
+          method: action_view_fuel
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: upcoming_renewals
+        properties:
+          widget: Card
+          icon: CalendarClock
+          color: red
+          format: integer
+          method: action_view_renewals
+  - type: row
+    content:
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: services_due
+        properties:
+          widget: Card
+          icon: Wrench
+          color: blue
+          format: integer
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: avg_cost_per_km
+        properties:
+          widget: Card
+          compareField: avg_cost_per_km_before
+          compareLabel: the period before
+          icon: TrendingUp
+          color: grape
+          format: number      # "float" is no format: the card printed the raw value
+          precision: 2
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: paper
+        title: Fuel Spend
+        anchor: fleet_fuel_trend
+        content:
+        - type: field
+          name: fuel_trend
+          properties:
+            widget: AreaChart
+            dataKey: day
+            h: 250
+            nolabel: true
+    - type: column
+      span: 4
+      content:
+      - type: paper
+        title: Vehicles by Fuel Type
+        anchor: fleet_by_fuel
+        content:
+        - type: field
+          name: vehicles_by_fuel
+          properties:
+            widget: BarChart
+            dataKey: fuel
+            h: 250
+            nolabel: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: paper
+        title: Upcoming Renewals
+        anchor: fleet_upcoming_renewals
+        content:
+        - type: field
+          name: renewals_list
+          properties:
+            widget: CompactList
+            method: action_open_contract
+            nolabel: true
+            columns:
+            - field: name
+              label: Contract
+              flex: 2
+              bold: true
+            - field: type
+              label: Type
+              flex: 1
+            - field: vehicle
+              label: Vehicle
+              flex: 1
+            - field: due
+              label: Due
+              align: right
+              color: red
+    - type: column
+      span: 6
+      content:
+      - type: paper
+        title: Vehicles Needing Attention
+        anchor: fleet_attention
+        content:
+        - type: field
+          name: attention_vehicles
+          properties:
+            widget: CompactList
+            method: action_open_vehicle
+            nolabel: true
+            columns:
+            - field: name
+              label: Vehicle
+              flex: 2
+              bold: true
+            - field: plate
+              label: Plate
+              flex: 1
+            - field: state
+              label: Status
+              align: right
+              color: orange

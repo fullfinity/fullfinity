@@ -11,8 +11,6 @@
         widget: Text
     - type: field
       name: manager
-      properties:
-        widget: Text
     - type: field
       name: state
       properties:
@@ -29,7 +27,6 @@
       name: task_count
       properties:
         widget: Text
-        label: Tasks
     - type: field
       name: progress
       properties:
@@ -40,94 +37,127 @@
   type: Form
   model: Project
   arch:
+  # The project's own board — its stages, its tasks. Stays inside Projects, so no groups.
+  # This is where tasks are worked: the board has the stages, the drag and the quick create
+  # that an inline grid on a tab can never have, so the form points AT it rather than
+  # carrying a second, worse copy of the same rows.
+  - type: linkButton
+    name: task_count
+    properties:
+      label: Tasks
+      icon: ListChecks
+      method: action_view_tasks
   - type: statusbar
     name: state
     properties:
-      widget: Badge
-      variant: dot
       colors:
         Planning: gray
         In Progress: orange
         On Hold: yellow
         Completed: green
         Cancelled: red
-  - type: row
+  # The ribbon only shows the status; these move it (and stamp the actual dates).
+  - type: actionButton
+    anchor: project_start
+    properties:
+      method: action_start
+      icon: Play
+      primary: true
+      visible: Q(state__in=['Planning', 'On Hold'])
+      hint: Click on Start when work begins — the project moves to In Progress and its Actual Start is recorded.
+  - type: actionButton
+    anchor: project_complete
+    properties:
+      method: action_complete
+      icon: CheckCheck
+      primary: Q(state='In Progress')
+      visible: Q(state__in=['In Progress', 'On Hold'])
+  - type: actionButton
+    anchor: project_put_on_hold
+    properties:
+      method: action_put_on_hold
+      icon: Pause
+      visible: Q(state__in=['Planning', 'In Progress'])
+  - type: actionButton
+    anchor: project_cancel
+    properties:
+      method: action_cancel
+      icon: X
+      visible: Q(state__in=['Planning', 'In Progress', 'On Hold'])
+  - type: actionButton
+    anchor: project_reopen
+    properties:
+      method: action_reopen
+      icon: RotateCcw
+      visible: Q(state__in=['Completed', 'Cancelled'])
+  # Identity/summary fields live in the Properties rail so the canvas stays on the
+  # description. Narrow rail — fields stack in ONE column, no span pairs, no gutters.
+  - type: propertiesPanel
     content:
-    - type: column
-      span: 8
-      content:
-      - type: field
-        name: name
-        properties:
-          widget: TextInput
-          size: lg
-          placeholder: Project Name
-          nolabel: true
-  - type: row
-    content:
-    - type: column
-      span: 6
-      title: Project Details
-      content:
-      - type: field
-        name: identifier
-        properties:
-          widget: TextInput
-          placeholder: REF-001
-      - type: field
-        name: manager
-        properties:
-          widget: DataCombo
-      - type: field
-        name: contact
-        properties:
-          widget: DataCombo
-          label: Customer
-      - type: field
-        name: company
-        properties:
-          widget: DataCombo
-          groups:
-          - core_multi_company
-    - type: column
-      span: 6
-      title: Schedule
-      content:
-      - type: field
-        name: planned_start
-        properties:
-          widget: DatePickerInput
-      - type: field
-        name: planned_end
-        properties:
-          widget: DatePickerInput
-      - type: field
-        name: color
-        properties:
-          widget: ColorInput
+    - type: field
+      name: name
+      properties:
+        size: lg
+        placeholder: Project Name
+        nolabel: true
+    - type: field
+      name: manager
+    - type: field
+      name: contact
+    - type: field
+      name: company
+    - type: field
+      name: email_alias
+      properties:
+        placeholder: e.g. website
+    - type: field
+      name: members
+      properties:
+        label: Team
   - type: tabs
     content:
     - type: tab
-      title: Tasks
+      title: Details
+      anchor: details
       properties:
-        icon: ListChecks
+        icon: Info
       content:
-      - type: field
-        name: tasks
-        properties:
-          widget: List
-          editable: drawer
-    - type: tab
-      title: Team
-      properties:
-        icon: Users
-      content:
-      - type: field
-        name: members
-        properties:
-          widget: MultiCombo
+      - type: row
+        content:
+        - type: column
+          span: 6
+          title: Schedule
+          anchor: schedule
+          content:
+          - type: field
+            name: planned_start
+          - type: field
+            name: planned_end
+        # Set as the work actually runs, and until now on no view at all — the demo data
+        # filled them and the form had nowhere to show or enter them.
+        - type: column
+          span: 6
+          title: Actual
+          anchor: actual_dates
+          content:
+          - type: field
+            name: actual_start
+          - type: field
+            name: actual_end
+      - type: row
+        content:
+        - type: column
+          span: 6
+          title: Display
+          anchor: display
+          content:
+          - type: field
+            name: color
+            properties:
+              widget: ColorInput
     - type: tab
       title: Description
+      anchor: description
       properties:
         icon: FileText
       content:
@@ -141,31 +171,99 @@
   identifier: project_kanban_view
   type: Kanban
   model: Project
+  # Ungrouped card grid (portfolio view) — no group_by, so no On Hold/Cancelled
+  # lanes. Each card carries name + status, manager, a progress bar, and a
+  # tasks/deadline footer so the grid reads as a project portfolio at a glance.
   arch:
-  - group_by: state
+  # The card's ⋮ menu. At the arch ROOT, as a sibling of the container — a button nested in
+  # the card's content is never found (the menu is built by filtering the arch's top-level
+  # nodes by type, exactly as the action bar is).
+  #
+  # A project card is a CONTAINER, not a record you read: clicking it opens the project's
+  # task board (see `open` below), so the project's own fields need a door of their own.
+  - type: inlineButton
+    anchor: open_project
+    properties:
+      icon: Settings
+      method: action_open_project
+  - open: action_view_tasks
+    # The colour the project carries, drawn as a BAND across the top of the tile rather than
+    # an edge accent: it is picked on purpose (the form's ColorInput), and a portfolio should
+    # be scannable by it before anything is read. Until this was declared the picker wrote a
+    # value nothing anywhere read — the demo projects each shipped a distinct colour and the
+    # grid was uniformly grey.
+    color_field: color
+    cover: band
+    # Pick it from the card's own menu. The form's ColorInput stays — it is the full picker —
+    # but colouring a wall of projects is a portfolio-level gesture, done on the portfolio.
+    color_editable: true
     type: row
     content:
     - type: column
       span: 12
       content:
+      # Declared so it is FETCHED. `color_field` NAMES the field but does not bind it, and a
+      # field no node binds never reaches the card — the band silently never draws.
+      - type: field
+        name: color
+        properties:
+          visible: false
+      # The title alone on the top line: the card's ⋮ menu is absolutely positioned in that
+      # corner, so anything sharing the row lands underneath it — which is exactly what the
+      # status badge did once this card grew a menu.
       - type: field
         name: name
         properties:
           widget: Text
           size: sm
           fw: '600'
-      - type: field
-        name: manager
+      # Manager and status share the second line instead. Nothing overlays this one, and the
+      # pair reads as one statement about the project: who runs it, where it stands.
+      - type: group
         properties:
-          widget: Text
-          size: xs
-          c: dimmed
+          justify: space-between
+          wrap: false
+        content:
+        - type: field
+          name: manager
+          properties:
+            widget: Text
+            size: xs
+            c: dimmed
+        - type: field
+          name: state
+          properties:
+            widget: Badge
+            size: xs
+            colors:
+              Planning: gray
+              In Progress: orange
+              On Hold: yellow
+              Completed: green
+              Cancelled: red
       - type: field
-        name: task_count
+        name: progress
         properties:
-          widget: Text
-          size: xs
-          label: tasks
+          widget: ProgressBar
+          size: lg
+          showValue: true
+      - type: group
+        properties:
+          justify: space-between
+          wrap: false
+        content:
+        - type: field
+          name: task_count
+          properties:
+            widget: Text
+            size: xs
+            c: dimmed
+            countLabel: {one: '{count} task', other: '{count} tasks'}
+        - type: field
+          name: planned_end
+          properties:
+            size: xs
+            c: dimmed
 - data_type: UiView
   name: project_search_view
   identifier: project_search_view

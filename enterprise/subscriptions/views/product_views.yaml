@@ -1,0 +1,68 @@
+# === Product form: "Subscription Product" flag + the plan it is sold on ===
+# Confirming a sales order that sells a subscription product starts a subscription on the
+# product's Default Plan (the Sales Subscriptions bridge). Both fields have to be answerable on
+# the product itself, or the flow they drive can't be set up from the screen. The flag is a
+# product-type flag, so it sits in the Properties rail beside "Can be Sold" / "Can be Purchased";
+# the plan appears under it once the flag is on.
+- data_type: UiView
+  name: Product Form (Subscriptions)
+  identifier: product_form_view_subscription_ext
+  type: Form
+  model: Product
+  inherited_view: product_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: type_flags
+        field: purchase_allowed
+      position: after
+      value:
+        type: field
+        name: is_subscription
+        properties:
+          widget: Checkbox
+    - action: add
+      target:
+        anchor: type_flags
+        field: is_subscription
+      position: after
+      value:
+        type: field
+        name: recurring_plan
+        properties:
+          visible: Q(is_subscription=True)
+          required: Q(is_subscription=True)
+
+# === Variant form: the same flag and plan, written through to the product ===
+# An order line points at a variant, so the settings that decide whether it starts a
+# subscription have to be answerable here too.
+- data_type: UiView
+  name: Product Variant Form (Subscriptions)
+  identifier: product_variant_form_view_subscription_ext
+  type: Form
+  model: ProductVariant
+  inherited_view: product_variant_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: type_flags
+        field: purchase_allowed
+      position: after
+      value:
+        type: field
+        name: is_subscription
+        properties:
+          widget: Checkbox
+    - action: add
+      target:
+        anchor: type_flags
+        field: is_subscription
+      position: after
+      value:
+        type: field
+        name: recurring_plan
+        properties:
+          visible: Q(is_subscription=True)
+          required: Q(is_subscription=True)

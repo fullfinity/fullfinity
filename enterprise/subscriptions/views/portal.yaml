@@ -1,0 +1,22 @@
+# Customer portal document type for subscriptions. The route scopes records to
+# the logged-in contact (contact_field) and only the allowlisted methods can be
+# invoked from the portal.
+- depends: subscription_portal_views
+  data_type: PortalAction
+  identifier: portal_subscriptions
+  name: Subscriptions
+  model: Subscription
+  module: subscriptions
+  icon: bi-arrow-repeat
+  sequence: 30
+  contact_field: contact
+  global_filter: "Q(state__in=['Trial','Active','Paused','Churned'])"
+  list_view: subscription_portal_list
+  detail_view: subscription_portal_detail
+  allowed_actions:
+  - action_portal_cancel
+  - action_portal_pause
+  - action_portal_resume
+  - action_portal_update_payment_method
+  - action_portal_change_plan
+  active: true

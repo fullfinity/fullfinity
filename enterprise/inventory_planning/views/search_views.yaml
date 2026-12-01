@@ -1,0 +1,76 @@
+# Search presets for this module's lists. Generated from each model's own fields
+# and restricted to fields this module can see (its own plus its dependencies), so a
+# view can never name a column another module contributes. Reference/lookup tables
+# with nothing to filter or group on are deliberately left without one.
+- data_type: UiView
+  name: forecast_profile_search_view
+  identifier: forecast_profile_search_view
+  type: Search
+  model: ForecastProfile
+  arch:
+  - type: filter
+    identifier: forecast_profile_week
+    description: Week
+    filter: (Q(bucket='Week'))
+  - type: filter
+    identifier: forecast_profile_month
+    description: Month
+    filter: (Q(bucket='Month'))
+  - type: filter
+    identifier: forecast_profile_is_default
+    description: Default
+    filter: (Q(is_default=True))
+  - type: group
+    identifier: group_forecast_profile_bucket
+    name: bucket
+    description: Bucket
+  - type: group
+    identifier: group_forecast_profile_product
+    name: product
+    description: Product
+  - type: group
+    identifier: group_forecast_profile_product_category
+    name: product_category
+    description: Product Category
+- data_type: UiView
+  name: planning_run_search_view
+  identifier: planning_run_search_view
+  type: Search
+  model: PlanningRun
+  arch:
+  - type: filter
+    identifier: planning_run_draft
+    description: Draft
+    filter: (Q(state='Draft'))
+  - type: filter
+    identifier: planning_run_computed
+    description: Computed
+    filter: (Q(state='Computed'))
+  - type: filter
+    identifier: planning_run_confirmed
+    description: Confirmed
+    filter: (Q(state='Confirmed'))
+  - type: filter
+    identifier: planning_run_this_month
+    description: This Month
+    filter: (Q(run_date__gte=D('start_of_month', 0)) & Q(run_date__lt=D('start_of_month', 1)))
+  - type: filter
+    identifier: planning_run_this_year
+    description: This Year
+    filter: (Q(run_date__gte=D('start_of_year', 0)) & Q(run_date__lt=D('start_of_year', 1)))
+  - type: group
+    identifier: group_planning_run_state
+    name: state
+    description: Status
+  - type: group
+    identifier: group_planning_run_bucket
+    name: bucket
+    description: Bucket
+  - type: group
+    identifier: group_planning_run_warehouse
+    name: warehouse
+    description: Warehouse
+  - type: group
+    identifier: group_planning_run_run_date
+    name: run_date
+    description: Run Date

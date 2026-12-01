@@ -1,0 +1,23 @@
+- data_type: UiView
+  name: Product Category Form View Sale Inventory Accounting
+  identifier: product_category_form_view_sale_inventory_accounting
+  type: Form
+  model: ProductCategory
+  inherited_view: product_category_form_view
+  arch:
+    operations:
+    # Deferred COGS joins GRNI in the Clearing Accounts column contributed by
+    # inventory_accounting (anchor category_stock_clearing) — both are interim balances
+    # that clear, unlike the on-hand valuation accounts beside them.
+    - action: add
+      target:
+        anchor: category_stock_clearing
+      position: inside
+      value:
+        type: field
+        name: deferred_cogs_account
+        properties:
+          placeholder: Resolves automatically — the company's Deferred COGS account
+          hint: Interim asset account holding the cost of delivered-but-not-yet-invoiced
+            goods, recognized to COGS when the customer invoice posts. Leave blank to use
+            the company's Deferred COGS account.

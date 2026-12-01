@@ -1,0 +1,109 @@
+# === Groups ===
+# Maintenance Technician — the LOWEST tier in the Maintenance chain (Technician → User →
+# Manager → admin) and the locked-down Workbench kiosk operator. Implies only core_internal
+# (bare app-shell), so a user assigned ONLY this group sees the Workbench kiosk and nothing
+# else — no back-office Maintenance app. Its data rights let it run every Workbench action
+# (update assigned requests, log meter readings, close through stages). Routing targets a
+# PURE technician (this group WITHOUT maintenance_user_group): a push for a request opens it
+# in the kiosk; a back-office user/manager keeps getting the Form.
+# NOTE: defined FIRST because the User-group patch below references it.
+- data_type: Group
+  name: Maintenance Technician
+  identifier: maintenance_technician_group
+  description: "Maintenance technician locked to the Workbench kiosk (work assigned requests, log meter readings and work performed, close through stages — no back-office app)."
+  category: Maintenance
+  implied_groups:
+  - - link
+    - core_internal
+
+# Additive patch: the back-office Maintenance User group inherits the technician group, so a
+# user is a superset of a technician. The importer MERGES M2M commands (doesn't wipe the
+# module's own implied_groups), so this only ADDS the link.
+- data_type: Group
+  identifier: maintenance_user_group
+  implied_groups:
+  - - link
+    - maintenance_technician_group
+
+# === Access — the Workbench worksheet's transaction surface ===
+- data_type: ModelAccess
+  name: Maintenance Request Access (Technician)
+  identifier: maintenance_request_access_technician
+  model: MaintenanceRequest
+  read_perm: true
+  write_perm: true
+  create_perm: false
+  delete_perm: false
+  group: maintenance_technician_group
+- data_type: ModelAccess
+  name: Equipment Access (Technician)
+  identifier: equipment_access_technician
+  model: Equipment
+  read_perm: true
+  write_perm: true
+  create_perm: false
+  delete_perm: false
+  group: maintenance_technician_group
+- data_type: ModelAccess
+  name: Equipment Meter Reading Access (Technician)
+  identifier: equipment_meter_reading_access_technician
+  model: EquipmentMeterReading
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: maintenance_technician_group
+- data_type: ModelAccess
+  name: Maintenance Stage Access (Technician)
+  identifier: maintenance_stage_access_technician
+  model: MaintenanceStage
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: maintenance_technician_group
+- data_type: ModelAccess
+  name: Maintenance Team Access (Technician)
+  identifier: maintenance_team_access_technician
+  model: MaintenanceTeam
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: maintenance_technician_group
+# Closing a plan-generated request re-anchors that equipment's schedule on the plan (its
+# line); the plan itself — the routine — is only read.
+- data_type: ModelAccess
+  name: Maintenance Plan Access (Technician)
+  identifier: maintenance_plan_access_technician
+  model: MaintenancePlan
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: maintenance_technician_group
+- data_type: ModelAccess
+  name: Maintenance Plan Line Access (Technician)
+  identifier: maintenance_plan_line_access_technician
+  model: MaintenancePlanLine
+  read_perm: true
+  write_perm: true
+  create_perm: false
+  delete_perm: false
+  group: maintenance_technician_group
+
+# === Record rules ===
+# A technician sees/works only the requests assigned to them or their team (company READ
+# isolation for the stored `company` field is automatic).
+- data_type: RecordRule
+  identifier: maintenance_request_technician_rule
+  name: 'Maintenance Request: Assigned to Technician'
+  model: MaintenanceRequest
+  groups:
+  - - set
+    - - maintenance_technician_group
+  rule: Q(technician__id__eq=uid) | Q(team__members__id__eq=uid)
+  read_perm: true
+  write_perm: true
+  create_perm: false
+  delete_perm: false

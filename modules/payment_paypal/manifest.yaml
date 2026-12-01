@@ -1,8 +1,10 @@
 name: PayPal Payments
 identifier: payment_paypal
 version: '1.0'
+requires_engine: 1
 category: module_category_integrations
 integration_category: Online Payment
+provides: [payments]
 description: Accept payments via PayPal
 dependencies:
 - online_payment
@@ -10,3 +12,19 @@ icon: CreditCard
 image: /static/img/paypal_logo.png
 static_paths:
 - img
+publisher: 'Fullfinity, Inc.'
+integration_release:
+  status: Ready
+  verified_on: '2026-11-23'
+  api: PayPal REST API (Orders v2, Payments v2, Webhooks v1 verify-webhook-signature)
+  docs: https://developer.paypal.com/docs/api/orders/v2/
+  inbound: [Signed webhook]
+  tests:
+    happy_path: tests/test_paypal_against_mock.py::PaypalAgainstMockTest::test_the_return_captures_and_reads_the_captured_amount
+    inbound_verification:
+    - tests/test_paypal_against_mock.py::PaypalAgainstMockTest::test_a_forged_webhook_is_rejected
+    - tests/test_paypal_against_mock.py::PaypalAgainstMockTest::test_a_webhook_without_transmission_headers_is_rejected_unasked
+    - tests/test_paypal_provider.py::TestPayPalWebhookSignatureGuards::test_missing_webhook_id_rejected
+    failure_modes:
+    - tests/test_paypal_against_mock.py::PaypalAgainstMockTest::test_a_declined_order_is_not_captured
+    - tests/test_paypal_against_mock.py::PaypalAgainstMockTest::test_a_refused_refund_names_paypals_reason

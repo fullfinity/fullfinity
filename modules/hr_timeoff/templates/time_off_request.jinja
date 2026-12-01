@@ -1,0 +1,102 @@
+{% set unit = time_off_type.unit if time_off_type else 'Day' %}
+{% set unit_label = t('Hours') if unit == 'Hour' else t('Days') %}
+
+<!-- Document Header -->
+<div class="d-flex justify-content-between align-items-start mb-4" data-anchor="leave_header">
+  <div data-anchor="hr_timeoff_div">
+    <h1 class="h1 mb-1">{{ t('Time Off Request') }}</h1>
+    <p class="h4 mb-0">{% if employee %}{{ employee.display_name }}{% else %}-{% endif %}</p>
+    {% if time_off_type and time_off_type.display_name %}<p class="text-muted mb-0">{{ time_off_type.display_name }}</p>{% endif %}
+  </div>
+  <div data-anchor="hr_timeoff_div_2" class="text-end">
+    <table style="margin-left: auto;" data-anchor="leave_meta">
+      {% if state %}
+      <tr data-anchor="hr_timeoff_tr">
+        <td class="text-muted pe-3">{{ t('Status') }}:</td>
+        <td class="fw-semibold text-end">{{ t(state) }}</td>
+      </tr>
+      {% endif %}
+      <tr data-anchor="hr_timeoff_tr_2">
+        <td class="text-muted pe-3">{{ t('Duration') }}:</td>
+        <td class="fw-semibold text-end">{{ duration }} {{ unit_label }}</td>
+      </tr>
+    </table>
+  </div>
+</div>
+
+<!-- Employee & Approver -->
+<div class="d-flex gap-5 mb-4" data-anchor="leave_parties">
+  <div data-anchor="hr_timeoff_div_3" style="flex: 1;">
+    <h6 class="section-heading">{{ t('Employee') }}</h6>
+    {% if employee %}
+    <p class="fw-semibold mb-1">{{ employee.display_name }}</p>
+    {% if employee.job_position and employee.job_position.display_name %}<p class="small mb-0">{{ employee.job_position.display_name }}</p>{% endif %}
+    {% if employee.department and employee.department.display_name %}<p class="small text-muted mb-0">{{ employee.department.display_name }}</p>{% endif %}
+    {% if employee.work_email %}<p class="small text-muted mb-0">{{ employee.work_email }}</p>{% endif %}
+    {% else %}
+    <p data-anchor="hr_timeoff_p" class="text-muted mb-0">-</p>
+    {% endif %}
+  </div>
+  <div data-anchor="hr_timeoff_div_4" style="flex: 1;">
+    <h6 class="section-heading">{{ t('Approver') }}</h6>
+    {% if manager and manager.display_name %}
+    <p class="fw-semibold mb-1">{{ manager.display_name }}</p>
+    {% if manager.job_position and manager.job_position.display_name %}<p class="small mb-0">{{ manager.job_position.display_name }}</p>{% endif %}
+    {% else %}
+    <p class="text-muted mb-0">{{ t('Pending assignment') }}</p>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Time off details -->
+<div class="mb-4" data-anchor="leave_details">
+  <h6 class="section-heading">{{ t('Time Off Details') }}</h6>
+  <table class="table" style="margin-bottom: 0;" data-anchor="leave_details_table">
+    <tbody data-anchor="hr_timeoff_tbody">
+      <tr data-anchor="hr_timeoff_tr_3">
+        <td class="text-muted" style="width: 30%;">{{ t('Time Off Type') }}</td>
+        <td class="fw-semibold">{% if time_off_type and time_off_type.display_name %}{{ time_off_type.display_name }}{% else %}-{% endif %}</td>
+      </tr>
+      <tr data-anchor="hr_timeoff_tr_4">
+        <td class="text-muted">{{ t('From') }}</td>
+        <td class="fw-semibold">{{ date_from | date }}</td>
+      </tr>
+      <tr data-anchor="hr_timeoff_tr_5">
+        <td class="text-muted">{{ t('To') }}</td>
+        <td class="fw-semibold">{{ date_to | date }}</td>
+      </tr>
+      <tr data-anchor="hr_timeoff_tr_6">
+        <td class="text-muted">{% if unit == 'Hour' %}{{ t('Number of Hours') }}{% else %}{{ t('Number of Days') }}{% endif %}</td>
+        <td class="fw-semibold">
+          {{ duration }} {{ unit_label }}{% if half_day %} <span class="small text-muted">({{ t('Half day') }})</span>{% endif %}
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+<!-- Reason -->
+<div class="mb-4" data-anchor="leave_reason">
+  <h6 class="section-heading">{{ t('Reason') }}</h6>
+  {% if reason %}
+  <div class="small" style="white-space: pre-wrap;">{{ reason }}</div>
+  {% else %}
+  <p class="text-muted small mb-0">{{ t('No reason provided.') }}</p>
+  {% endif %}
+</div>
+
+<!-- Approval Signatures -->
+<div class="mt-5 pt-3" data-anchor="leave_signatures">
+  <div data-anchor="hr_timeoff_div_5" class="d-flex gap-5">
+    <div data-anchor="hr_timeoff_div_6" style="flex: 1;">
+      <p class="small text-muted mb-1">{{ t('Employee') }}</p>
+      <p class="fw-semibold mb-4" style="min-height: 1.2em;">{% if employee %}{{ employee.display_name }}{% endif %}</p>
+      <div data-anchor="hr_timeoff_div_7" class="border-top pt-1"><span class="small text-muted">{{ t('Signature') }} &amp; {{ t('Date') }}</span></div>
+    </div>
+    <div data-anchor="hr_timeoff_div_8" style="flex: 1;">
+      <p class="small text-muted mb-1">{{ t('Approving Manager') }}</p>
+      <p class="fw-semibold mb-4" style="min-height: 1.2em;">{% if manager and manager.display_name %}{{ manager.display_name }}{% endif %}</p>
+      <div data-anchor="hr_timeoff_div_9" class="border-top pt-1"><span class="small text-muted">{{ t('Signature') }} &amp; {{ t('Date') }}</span></div>
+    </div>
+  </div>
+</div>

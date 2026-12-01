@@ -1,0 +1,42 @@
+- data_type: UiView
+  name: landed_cost_form_view_mrp
+  identifier: landed_cost_form_view_mrp
+  type: Form
+  model: LandedCost
+  inherited_view: landed_cost_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        type: tab
+        name: targets
+      position: inside
+      value:
+        type: row
+        content:
+        - type: column
+          span: 12
+          title: Manufacturing Orders
+          anchor: manufacturing_orders
+          content:
+          - type: field
+            name: manufacturing_orders
+            properties:
+              nolabel: true
+              readonly: Q(state__neq='Draft')
+
+- data_type: UiView
+  name: landed_cost_allocation_list_view_mrp
+  identifier: landed_cost_allocation_list_view_mrp
+  type: List
+  model: LandedCostAllocation
+  inherited_view: landed_cost_allocation_list_view
+  arch:
+    operations:
+    - action: add
+      target:
+        field: transfer
+      position: after
+      value:
+        type: field
+        name: manufacturing_order

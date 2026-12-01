@@ -1,0 +1,28 @@
+- data_type: UiView
+  name: sale_return_search_view
+  identifier: sale_return_search_view
+  type: Search
+  model: SaleReturn
+  # Returns are chased by what is still open and, for a returns/credit review, by
+  # customer and recency.
+  arch:
+  - type: filter
+    identifier: sale_return_draft
+    description: Draft
+    filter: (Q(state='Draft'))
+  - type: filter
+    identifier: sale_return_done
+    description: Done
+    filter: (Q(state='Done'))
+  - type: filter
+    identifier: sale_return_recent
+    description: Last 30 Days
+    filter: (Q(return_date__gte=D('today', days=-30)))
+  - type: group
+    identifier: group_sale_return_state
+    name: state
+    description: Status
+  - type: group
+    identifier: group_sale_return_contact
+    name: contact
+    description: Customer

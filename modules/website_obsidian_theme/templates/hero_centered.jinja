@@ -1,7 +1,30 @@
 {#- Obsidian Theme: Hero Centered - Light/Dark mode support -#}
 
-<section class="section-hero hero-centered" style="background: var(--theme-background); position: relative; overflow: hidden;">
+{#- `background_image` and `overlay_opacity` are in the shared vocabulary and were dropped from
+    this pack's schema, so both were offered by the editor and did nothing. With a photograph set
+    the section carries it under a black veil at the requested opacity (black rather than a
+    palette role: every role that is dark in light mode is light in dark mode, and this veil
+    exists to buy contrast for the text over an arbitrary image). With none set the subtle
+    gradient stays. -#}
+{%- set bg_video = settings.get('video_url')|video -%}
+{#- A video is media too: the pack's image classes, scrim and light type all key on
+    `has_bg`, so a hero with a video and no poster must not be styled as if bare. -#}
+{%- set has_bg = settings.background_image or bg_video -%}
+{%- set overlay = settings.overlay_opacity if settings.overlay_opacity is not none else 0.5 -%}
+{# `hero-with-bg` is this pack's OWN class for a hero carrying a photograph, and it is what
+   the taller padding keys on — `.section-hero.hero-with-bg` and, for the first section on a
+   page, `padding-top: calc(73px + 8rem)` rather than 6rem, because the content sits over an
+   image beneath a fixed header. `hero-centered--image` carries this variant's own colour and
+   veil rules; it does not replace that class, and omitting it left a photographic hero with
+   plain-hero spacing. #}
+<section class="position-relative overflow-hidden section-hero hero-centered{% if has_bg %} hero-with-bg hero-centered--image{% endif %}"
+         style="background: var(--theme-background); position: relative; overflow: hidden;{% if settings.background_image and not bg_video %} background-image: url('{{ settings.background_image }}'); background-size: cover; background-position: center;{% endif %}">
+    {{ background_video(settings, scrim=0) }}
+    {% if has_bg %}
+    <div style="position: absolute; inset: 0; background: #000; opacity: {{ overlay }}; z-index: 0;"></div>
+    {% else %}
     <div style="position: absolute; inset: 0; background: var(--theme-gradient-subtle); z-index: 0;"></div>
+    {% endif %}
 
     <div class="container position-relative" style="z-index: 2;">
         <div class="row justify-content-center">
@@ -9,19 +32,19 @@
                 <div class="text-center" data-animate>
                     {% if settings.eyebrow %}
                     <p class="mb-4" style="font-size: 0.8125rem; font-weight: 500; letter-spacing: 0.05em; text-transform: uppercase; color: var(--theme-text_muted);">
-                        {{ settings.eyebrow }}
+                        {{ t(settings.eyebrow) }}
                     </p>
                     {% endif %}
 
                     {% if settings.heading %}
                     <h1 style="font-size: clamp(2.5rem, 6vw, 4.5rem); font-weight: 500; letter-spacing: -0.04em; line-height: 1.05; color: var(--theme-heading_color); margin-bottom: 1.5rem;">
-                        {{ settings.heading }}
+                        {{ t(settings.heading) }}
                     </h1>
                     {% endif %}
 
                     {% if settings.subheading %}
                     <p style="font-size: 1.125rem; color: var(--theme-text_muted); max-width: 540px; margin: 0 auto 2.5rem; line-height: 1.6;">
-                        {{ settings.subheading }}
+                        {{ t(settings.subheading) }}
                     </p>
                     {% endif %}
 
@@ -29,12 +52,12 @@
                     <div class="d-flex gap-3 justify-content-center flex-wrap mb-5">
                         {% if settings.primary_button_text %}
                         <a href="{{ settings.primary_button_link or '#' }}" class="btn btn-primary btn-lg">
-                            {{ settings.primary_button_text }}
+                            {{ t(settings.primary_button_text) }}
                         </a>
                         {% endif %}
                         {% if settings.secondary_button_text %}
                         <a href="{{ settings.secondary_button_link or '#' }}" class="btn btn-outline-primary btn-lg">
-                            {{ settings.secondary_button_text }}
+                            {{ t(settings.secondary_button_text) }}
                         </a>
                         {% endif %}
                     </div>
@@ -47,7 +70,7 @@
         <div class="row justify-content-center">
             <div class="col-lg-11">
                 <div style="position: relative;" data-animate data-delay="100">
-                    <img src="{{ settings.hero_image }}" alt="{{ settings.hero_image_alt or 'Hero image' }}" style="width: 100%; height: auto; display: block; border-radius: 12px; box-shadow: var(--theme-shadow-lg); border: 1px solid var(--theme-border);">
+                    <img src="{{ settings.hero_image }}" alt="{{ t(settings.hero_image_alt or 'Hero image') }}" style="width: 100%; height: auto; display: block; border-radius: var(--theme-radius-xl); box-shadow: var(--theme-shadow-lg); border: 1px solid var(--theme-border);">
                 </div>
             </div>
         </div>

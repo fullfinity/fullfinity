@@ -1,0 +1,39 @@
+name: Zoom
+identifier: integration_zoom
+version: '1.0'
+requires_engine: 1
+category: module_category_integrations
+integration_category: Communication
+description: Give video calls Zoom links. Each person connects their own Zoom account; a meeting marked as a video call gets a Zoom meeting in its organizer's account, kept in step when the meeting moves and deleted with it.
+dependencies:
+- integrations
+- meetings
+icon: Video
+# A neutral placeholder, NOT Zoom's mark: Zoom's brand guidelines allow its logo only under a
+# written licence or permission (a published Marketplace app receives one). Replace with the
+# official asset once that is in hand.
+image: /static/img/video_call_placeholder.png
+static_paths:
+- img
+publisher: 'Fullfinity, Inc.'
+integration_release:
+  status: Ready
+  verified_on: '2026-11-25'
+  api: Zoom General app user-managed OAuth 2.0 (authorization code, Basic client auth, rotating refresh token) + Zoom Meetings API v2 (POST /users/me/meetings, PATCH and DELETE /meetings/{meetingId}) + app_deauthorized event notification (x-zm-signature HMAC-SHA256)
+  docs: https://developers.zoom.us/docs/api/meetings/
+  inbound: [OAuth callback, Signed webhook]
+  tests:
+    happy_path:
+    - tests/test_zoom.py::ZoomVideoLinkTest::test_a_video_call_gets_a_zoom_meeting_in_the_organizers_account
+    - tests/test_zoom.py::ZoomVideoLinkTest::test_a_new_time_is_sent_to_zoom
+    - tests/test_zoom.py::ZoomVideoLinkTest::test_deleting_the_meeting_deletes_the_zoom_meeting
+    - tests/test_zoom.py::ZoomConnectTest::test_callback_stores_tokens_and_zoom_user_on_this_user
+    inbound_verification:
+    - tests/test_zoom.py::ZoomConnectTest::test_state_started_by_another_user_is_rejected
+    - tests/test_zoom.py::ZoomDeauthorizeTest::test_forged_signature_is_refused
+    - tests/test_zoom.py::ZoomDeauthorizeTest::test_a_stale_timestamp_is_refused
+    failure_modes:
+    - tests/test_zoom.py::ZoomVideoLinkTest::test_a_refused_create_is_a_readable_error
+    - tests/test_zoom.py::ZoomVideoLinkTest::test_a_zoom_meeting_deleted_in_zoom_is_a_readable_error
+    - tests/test_zoom.py::ZoomVideoLinkTest::test_choosing_zoom_without_a_connection_is_refused
+    - tests/test_zoom.py::ZoomConnectTest::test_a_refused_refresh_forgets_the_connection

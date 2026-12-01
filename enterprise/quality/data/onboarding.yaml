@@ -1,0 +1,48 @@
+# Getting Started onboarding for Quality — the journey from no controls to a working quality
+# loop: define where checks happen, record a check result, then raise and resolve an alert when
+# something fails. Each step self-ticks off real records under the user's access rights.
+- data_type: OnboardingStep
+  identifier: onboarding_quality_first_control_point
+  apply_once: true
+  title: Add a quality control point
+  description: Decide where and when in your flow a check should run.
+  icon: ShieldCheck
+  app: quality_menu
+  action: quality_control_point_action
+  sequence: 10
+  check_model: QualityControlPoint
+
+- data_type: OnboardingStep
+  identifier: onboarding_quality_first_check
+  apply_once: true
+  title: Record a quality check
+  description: Run a check and log its pass or fail result to start tracking quality.
+  icon: CircleCheck
+  app: quality_menu
+  action: quality_check_action
+  sequence: 20
+  check_model: QualityCheck
+  check_filter: Q(state__in=["Pass", "Fail"])
+
+- data_type: OnboardingStep
+  identifier: onboarding_quality_first_alert
+  apply_once: true
+  title: Raise a quality alert
+  description: Flag a problem so its root cause and corrective action get tracked.
+  icon: TriangleAlert
+  app: quality_menu
+  action: quality_alert_action
+  sequence: 30
+  check_model: QualityAlert
+
+- data_type: OnboardingStep
+  identifier: onboarding_quality_resolve_alert
+  apply_once: true
+  title: Resolve a quality alert
+  description: Close out an alert once the fix is in place to complete the loop.
+  icon: CheckCheck
+  app: quality_menu
+  action: quality_alert_action
+  sequence: 40
+  check_model: QualityAlert
+  check_filter: Q(state="Solved")

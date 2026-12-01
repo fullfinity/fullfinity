@@ -1,84 +1,106 @@
 {% block content %}
-<div class="report-content">
-  <h2 class="text-center mb-4">Tax Return</h2>
-
-  <div class="row mb-4">
-    <div class="col-6">
-      <p><strong>Company:</strong> {{ report_data.company_name }}</p>
+<div class="report-content" data-anchor="tax_report">
+  <div class="d-flex justify-content-between align-items-start mb-4" data-anchor="invoicing_div">
+    <div data-anchor="invoicing_div_2">
+      <h1 class="h1 mb-1" data-anchor="tax_title">{{ t('Tax Return') }}</h1>
+      <dl data-anchor="invoicing_field" class="field"><dt>{{ t('Company') }}</dt><dd>{{ report_data.company_name }}</dd></dl>
     </div>
-    <div class="col-6 text-end">
-      <p><strong>Period:</strong> {{ report_data.date_from | date }} &ndash; {{ report_data.date_to | date }}</p>
+    <div data-anchor="invoicing_div_3" class="text-end">
+      <dl data-anchor="invoicing_field_2" class="field"><dt>{{ t('Period') }}</dt><dd>{{ report_data.date_from | date }} &ndash; {{ report_data.date_to | date }}</dd></dl>
+      <dl data-anchor="tax_basis_field" class="field"><dt>{{ t('Tax Basis') }}</dt><dd>{% if report_data.tax_basis == 'Cash Basis' %}{{ t('Cash Basis') }}{% else %}{{ t('Invoice Basis') }}{% endif %}</dd></dl>
     </div>
   </div>
 
   {% if report_data.period_locked %}
-  <p class="text-muted"><em>This period is locked for tax edits (tax lock date: {{ report_data.tax_lock_date | date }}).</em></p>
+  <p data-anchor="invoicing_p" class="text-muted"><em>{{ t('This period is locked for tax edits (tax lock date: {date}).', date=report_data.tax_lock_date | date) }}</em></p>
   {% endif %}
 
-  <table class="table table-sm">
-    <thead>
-      <tr>
-        <th>Tax</th>
-        <th class="text-end">Taxable Base</th>
-        <th class="text-end">Tax Amount</th>
+  <table class="table line-table" data-anchor="tax_return_table">
+    <thead data-anchor="invoicing_thead">
+      <tr data-anchor="tax_return_head">
+        <th data-anchor="tax_col_tax">{{ t('Tax') }}</th>
+        <th data-anchor="tax_col_base">{{ t('Taxable Base') }}</th>
+        <th data-anchor="tax_col_amount">{{ t('Tax Amount') }}</th>
       </tr>
     </thead>
-    <tbody>
-      <tr class="fw-bold"><td colspan="3">Output Tax (Sales)</td></tr>
+    <tbody data-anchor="tax_return_body">
+      <tr data-anchor="invoicing_tr" class="section"><td colspan="3">{{ t('Output Tax (Sales)') }}</td></tr>
       {% for line in report_data.output_lines %}
-      <tr>
-        <td class="ps-4">{{ line.tax_name }} ({{ "%g" | format(line.rate) }}%)</td>
-        <td class="text-end">{{ line.base | money(show_symbol=False) }}</td>
-        <td class="text-end">{{ line.tax_amount | money(show_symbol=False) }}</td>
+      <tr data-anchor="invoicing_tr_2">
+        <td class="level-1">{{ line.tax_name }} ({{ "%g" | format(line.rate) }}%)</td>
+        <td>{{ line.base | money(show_symbol=False) }}</td>
+        <td>{{ line.tax_amount | money(show_symbol=False) }}</td>
       </tr>
       {% else %}
-      <tr><td class="ps-4 text-muted" colspan="3">No output tax for this period.</td></tr>
+      <tr data-anchor="invoicing_tr_3"><td class="level-1 text-muted" colspan="3">{{ t('No output tax for this period.') }}</td></tr>
       {% endfor %}
-      <tr class="border-top fw-bold">
-        <td>Total Output Tax</td>
-        <td class="text-end">{{ report_data.total_output_base | money(show_symbol=False) }}</td>
-        <td class="text-end">{{ report_data.total_output_tax | money(show_symbol=False) }}</td>
+      <tr data-anchor="invoicing_tr_4" class="total">
+        <td class="level-1">{{ t('Total Output Tax') }}</td>
+        <td>{{ report_data.total_output_base | money(show_symbol=False) }}</td>
+        <td>{{ report_data.total_output_tax | money(show_symbol=False) }}</td>
       </tr>
 
-      <tr class="fw-bold"><td colspan="3">Input Tax (Purchases)</td></tr>
+      <tr data-anchor="invoicing_tr_5" class="section"><td colspan="3">{{ t('Input Tax (Purchases)') }}</td></tr>
       {% for line in report_data.input_lines %}
-      <tr>
-        <td class="ps-4">{{ line.tax_name }} ({{ "%g" | format(line.rate) }}%)</td>
-        <td class="text-end">{{ line.base | money(show_symbol=False) }}</td>
-        <td class="text-end">{{ line.tax_amount | money(show_symbol=False) }}</td>
+      <tr data-anchor="invoicing_tr_6">
+        <td class="level-1">{{ line.tax_name }} ({{ "%g" | format(line.rate) }}%)</td>
+        <td>{{ line.base | money(show_symbol=False) }}</td>
+        <td>{{ line.tax_amount | money(show_symbol=False) }}</td>
       </tr>
       {% else %}
-      <tr><td class="ps-4 text-muted" colspan="3">No input tax for this period.</td></tr>
+      <tr data-anchor="invoicing_tr_7"><td class="level-1 text-muted" colspan="3">{{ t('No input tax for this period.') }}</td></tr>
       {% endfor %}
-      <tr class="border-top fw-bold">
-        <td>Total Input Tax</td>
-        <td class="text-end">{{ report_data.total_input_base | money(show_symbol=False) }}</td>
-        <td class="text-end">{{ report_data.total_input_tax | money(show_symbol=False) }}</td>
+      <tr data-anchor="invoicing_tr_8" class="total">
+        <td class="level-1">{{ t('Total Input Tax') }}</td>
+        <td>{{ report_data.total_input_base | money(show_symbol=False) }}</td>
+        <td>{{ report_data.total_input_tax | money(show_symbol=False) }}</td>
       </tr>
 
       {% if report_data.other_lines %}
-      <tr class="fw-bold"><td colspan="3">Other Adjustments</td></tr>
+      <tr data-anchor="invoicing_tr_9" class="section"><td colspan="3">{{ t('Other Adjustments') }}</td></tr>
       {% for line in report_data.other_lines %}
-      <tr>
-        <td class="ps-4">{{ line.tax_name }} ({{ "%g" | format(line.rate) }}%) &mdash; {{ line.journal_type }}</td>
-        <td class="text-end">{{ line.base | money(show_symbol=False) }}</td>
-        <td class="text-end">{{ line.tax_amount | money(show_symbol=False) }}</td>
+      <tr data-anchor="invoicing_tr_10">
+        <td class="level-1">{{ line.tax_name }} ({{ "%g" | format(line.rate) }}%) &mdash; {{ line.journal_type }}</td>
+        <td>{{ line.base | money(show_symbol=False) }}</td>
+        <td>{{ line.tax_amount | money(show_symbol=False) }}</td>
       </tr>
       {% endfor %}
-      <tr class="border-top fw-bold">
-        <td>Total Other Adjustments</td>
-        <td class="text-end"></td>
-        <td class="text-end">{{ report_data.total_other_tax | money(show_symbol=False) }}</td>
+      <tr data-anchor="invoicing_tr_11" class="total">
+        <td class="level-1">{{ t('Total Other Adjustments') }}</td>
+        <td data-anchor="invoicing_td"></td>
+        <td>{{ report_data.total_other_tax | money(show_symbol=False) }}</td>
       </tr>
       {% endif %}
     </tbody>
-    <tfoot class="fw-bold">
-      <tr class="border-top">
-        <td><strong>Net Tax Payable</strong></td>
-        <td class="text-end"></td>
-        <td class="text-end"><strong>{{ report_data.net_tax_payable | money(show_symbol=False) }}</strong></td>
+    <tfoot data-anchor="invoicing_tfoot">
+      <tr data-anchor="invoicing_tr_12" class="grand closing">
+        <td data-anchor="invoicing_td_2">{{ t('Net Tax Payable') }}</td>
+        <td data-anchor="invoicing_td_3"></td>
+        <td data-anchor="invoicing_td_4">{{ report_data.net_tax_payable | money(show_symbol=False) }}</td>
       </tr>
     </tfoot>
   </table>
+
+  {% if report_data.statutory_boxes %}
+  <h2 class="h2 mt-4 mb-2" data-anchor="tax_statutory_title">{{ t('Return — {name}', name=report_data.statutory_label) }}</h2>
+  <table class="table line-table" data-anchor="tax_statutory_table">
+    <thead data-anchor="tax_statutory_head">
+      <tr data-anchor="tax_statutory_head_row">
+        <th data-anchor="tax_statutory_col_box">{{ t('Box') }}</th>
+        <th data-anchor="tax_statutory_col_name">{{ t('Description') }}</th>
+        <th data-anchor="tax_statutory_col_value">{{ t('Amount') }}</th>
+      </tr>
+    </thead>
+    <tbody data-anchor="tax_statutory_body">
+      {% for box in report_data.statutory_boxes %}
+      <tr data-anchor="tax_statutory_row">
+        <td>{{ box.code }}</td>
+        <td>{{ box.name }}</td>
+        <td>{% if box.answer %}{{ box.answer }} &middot; {% endif %}{{ box.value | money(show_symbol=False) }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
 </div>
 {% endblock %}

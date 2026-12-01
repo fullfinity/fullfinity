@@ -1,0 +1,176 @@
+# Capacity Planning demo — confirmed manufacturing orders with explicit work orders
+# scheduled across the demo work centers so the work-center load board shows real
+# load (and the Assembly Station is deliberately overbooked on 2026-07-08 to surface
+# the overload heat level). Kit variant↔kit BoM pairs and work centers come from the
+# mrp module demo (demo_variant_*_kit / demo_bom_*_kit / demo_wc_*). Confirmed MOs do
+# NOT auto-create work orders via the loader (action_confirm isn't called on plain
+# create), so every WorkOrder below is authored explicitly.
+
+# ── Confirmed MO #1: 8 workstation kits ──────────────────────────────────────
+- data_type: ManufacturingOrder
+  identifier: demo_cap_mo_workstation_a
+  product_variant: demo_variant_workstation_kit
+  bom: demo_bom_workstation_kit
+  quantity: 8.0
+  uom: uom_unit
+  warehouse: demo_warehouse_main
+  priority: 2
+  state: Confirmed
+  scheduled_start: "2026-07-08T08:00:00"
+  origin: "SO-DEMO-CAP-WS-A"
+  apply_once: true
+
+- data_type: WorkOrder
+  identifier: demo_cap_wo_ws_a_assemble
+  manufacturing_order: demo_cap_mo_workstation_a
+  name: Assemble workstation components
+  sequence: 10
+  work_center: demo_wc_assembly
+  bom_operation: demo_bomop_ws_assemble
+  quantity: 8.0
+  expected_duration: 375.0
+  state: Ready
+  scheduled_start: "2026-07-08T08:00:00"
+  scheduled_end: "2026-07-08T14:15:00"
+  apply_once: true
+
+- data_type: WorkOrder
+  identifier: demo_cap_wo_ws_a_quality
+  manufacturing_order: demo_cap_mo_workstation_a
+  name: Quality inspection
+  sequence: 20
+  work_center: demo_wc_quality
+  bom_operation: demo_bomop_ws_quality
+  quantity: 8.0
+  expected_duration: 125.0
+  state: Pending
+  scheduled_start: "2026-07-08T14:15:00"
+  scheduled_end: "2026-07-08T16:20:00"
+  apply_once: true
+
+- data_type: WorkOrder
+  identifier: demo_cap_wo_ws_a_package
+  manufacturing_order: demo_cap_mo_workstation_a
+  name: Package for delivery
+  sequence: 30
+  work_center: demo_wc_packaging
+  bom_operation: demo_bomop_ws_package
+  quantity: 8.0
+  expected_duration: 170.0
+  state: Pending
+  scheduled_start: "2026-07-09T08:00:00"
+  scheduled_end: "2026-07-09T10:50:00"
+  apply_once: true
+
+# ── Confirmed MO #2: 6 workstation kits — OVERBOOKS the Assembly Station on the
+#    SAME day (2026-07-08) as MO #1, so the load board's Assembly cell goes "over". ─
+- data_type: ManufacturingOrder
+  identifier: demo_cap_mo_workstation_b
+  product_variant: demo_variant_workstation_kit
+  bom: demo_bom_workstation_kit
+  quantity: 6.0
+  uom: uom_unit
+  warehouse: demo_warehouse_main
+  priority: 1
+  state: Confirmed
+  scheduled_start: "2026-07-08T08:00:00"
+  origin: "SO-DEMO-CAP-WS-B"
+  apply_once: true
+
+- data_type: WorkOrder
+  identifier: demo_cap_wo_ws_b_assemble
+  manufacturing_order: demo_cap_mo_workstation_b
+  name: Assemble workstation components
+  sequence: 10
+  work_center: demo_wc_assembly
+  bom_operation: demo_bomop_ws_assemble
+  quantity: 6.0
+  expected_duration: 285.0
+  state: Ready
+  scheduled_start: "2026-07-08T08:00:00"
+  scheduled_end: "2026-07-08T12:45:00"
+  apply_once: true
+
+- data_type: WorkOrder
+  identifier: demo_cap_wo_ws_b_quality
+  manufacturing_order: demo_cap_mo_workstation_b
+  name: Quality inspection
+  sequence: 20
+  work_center: demo_wc_quality
+  bom_operation: demo_bomop_ws_quality
+  quantity: 6.0
+  expected_duration: 95.0
+  state: Pending
+  scheduled_start: "2026-07-08T13:00:00"
+  scheduled_end: "2026-07-08T14:35:00"
+  apply_once: true
+
+- data_type: WorkOrder
+  identifier: demo_cap_wo_ws_b_package
+  manufacturing_order: demo_cap_mo_workstation_b
+  name: Package for delivery
+  sequence: 30
+  work_center: demo_wc_packaging
+  bom_operation: demo_bomop_ws_package
+  quantity: 6.0
+  expected_duration: 130.0
+  state: Pending
+  scheduled_start: "2026-07-09T11:00:00"
+  scheduled_end: "2026-07-09T13:10:00"
+  apply_once: true
+
+# ── Confirmed MO #3: 10 IT desk kits — spread across a later week so the board
+#    shows load on the electronics bench / quality / packaging without overload. ──
+- data_type: ManufacturingOrder
+  identifier: demo_cap_mo_it_desk
+  product_variant: demo_variant_it_desk_kit
+  bom: demo_bom_it_desk_kit
+  quantity: 10.0
+  uom: uom_unit
+  warehouse: demo_warehouse_main
+  priority: 0
+  state: Confirmed
+  scheduled_start: "2026-07-13T08:00:00"
+  origin: "SO-DEMO-CAP-IT"
+  apply_once: true
+
+# The IT desk kit BoM has no operations of its own, so its work orders are authored
+# explicitly here against the electronics bench → quality → packaging route.
+- data_type: WorkOrder
+  identifier: demo_cap_wo_it_build
+  manufacturing_order: demo_cap_mo_it_desk
+  name: Build & configure desk setup
+  sequence: 10
+  work_center: demo_wc_electronics_bench
+  quantity: 10.0
+  expected_duration: 360.0
+  state: Ready
+  scheduled_start: "2026-07-13T08:00:00"
+  scheduled_end: "2026-07-13T14:00:00"
+  apply_once: true
+
+- data_type: WorkOrder
+  identifier: demo_cap_wo_it_quality
+  manufacturing_order: demo_cap_mo_it_desk
+  name: Functional test
+  sequence: 20
+  work_center: demo_wc_quality
+  quantity: 10.0
+  expected_duration: 150.0
+  state: Pending
+  scheduled_start: "2026-07-14T08:00:00"
+  scheduled_end: "2026-07-14T10:30:00"
+  apply_once: true
+
+- data_type: WorkOrder
+  identifier: demo_cap_wo_it_package
+  manufacturing_order: demo_cap_mo_it_desk
+  name: Package for delivery
+  sequence: 30
+  work_center: demo_wc_packaging
+  quantity: 10.0
+  expected_duration: 200.0
+  state: Pending
+  scheduled_start: "2026-07-14T11:00:00"
+  scheduled_end: "2026-07-14T14:20:00"
+  apply_once: true

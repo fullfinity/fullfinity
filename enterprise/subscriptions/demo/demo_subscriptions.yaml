@@ -1,0 +1,274 @@
+# Demo data for the Subscriptions app — loaded only for a licensed + demo DB.
+# Import order matters: plans → products (each sold on its Default Plan) → plan lines →
+# subscriptions, so that when a subscription is created it can snapshot its plan's lines.
+
+# === Plans (the offerings) ===
+- data_type: RecurringPlan
+  identifier: demo_plan_monthly
+  name: CloudDesk Pro — Monthly
+  code: pro_monthly
+  interval_count: 1
+  interval_unit: Month
+  billing_timing: In Advance
+  trial_days: 0
+  renewal_policy: Auto-Renew
+  auto_post: true
+  auto_charge: false
+  description: Per-seat, billed at the start of every month.
+  apply_once: true
+- data_type: RecurringPlan
+  identifier: demo_plan_annual_trial
+  name: CloudDesk Enterprise — Annual
+  code: enterprise_annual
+  interval_count: 1
+  interval_unit: Year
+  billing_timing: In Advance
+  trial_days: 14
+  renewal_policy: Auto-Renew
+  auto_post: true
+  auto_charge: false
+  description: A two-week free trial, then billed annually.
+  apply_once: true
+# === Subscription products ===
+- data_type: Product
+  identifier: demo_product_saas_pro
+  name: CloudDesk Pro (per seat)
+  default_code: SUB-PRO
+  category: demo_category_software
+  sale_price: 30.00
+  cost_price: 6.00
+  sale_allowed: true
+  purchase_allowed: false
+  track_inventory: false
+  is_subscription: true
+  recurring_plan: demo_plan_monthly
+  uom: uom_unit
+  image: images/product_saas_pro.png
+  description: Per-seat monthly plan for the CloudDesk collaboration suite.
+  apply_once: true
+- data_type: ProductVariant
+  identifier: demo_variant_saas_pro
+  product: demo_product_saas_pro
+  apply_once: true
+
+- data_type: Product
+  identifier: demo_product_saas_enterprise
+  name: CloudDesk Enterprise (annual)
+  default_code: SUB-ENT
+  category: demo_category_software
+  sale_price: 4800.00
+  cost_price: 900.00
+  sale_allowed: true
+  purchase_allowed: false
+  track_inventory: false
+  is_subscription: true
+  recurring_plan: demo_plan_annual_trial
+  uom: uom_unit
+  image: images/product_saas_enterprise.png
+  description: Annual enterprise plan with unlimited seats and priority support.
+  apply_once: true
+- data_type: ProductVariant
+  identifier: demo_variant_saas_enterprise
+  product: demo_product_saas_enterprise
+  apply_once: true
+
+# === Plan lines (the products each plan bills) ===
+- data_type: PlanLine
+  identifier: demo_plan_monthly_line
+  plan: demo_plan_monthly
+  product: demo_variant_saas_pro
+  description: CloudDesk Pro (per seat)
+  charge_type: Recurring
+  quantity: 1
+  unit_price: 30.00
+  apply_once: true
+
+- data_type: PlanLine
+  identifier: demo_plan_annual_line
+  plan: demo_plan_annual_trial
+  product: demo_variant_saas_enterprise
+  description: CloudDesk Enterprise (annual)
+  charge_type: Recurring
+  quantity: 1
+  unit_price: 4800.00
+  apply_once: true
+
+# === Subscriptions (instantiated from their plan — lines snapshot on create) ===
+- data_type: Subscription
+  identifier: demo_subscription_pinnacle
+  name: CloudDesk Pro — Pinnacle Design
+  contact: demo_customer_pinnacle_design
+  recurring_plan: demo_plan_monthly
+  interval_count: 1
+  interval_unit: Month
+  state: Active
+  billing_status: Current
+  auto_post: true
+  auto_charge: false
+  start_date: "@today-40d"
+  current_period_start: "@today-10d"
+  current_period_end: "@today+20d"
+  next_invoice_date: "@today+20d"
+  last_invoice_date: "@today-10d"
+  apply_once: true
+
+- data_type: Subscription
+  identifier: demo_subscription_northwind
+  name: CloudDesk Enterprise — trial
+  contact: demo_customer_northwind_traders
+  recurring_plan: demo_plan_annual_trial
+  interval_count: 1
+  interval_unit: Year
+  state: Trial
+  billing_status: Current
+  auto_post: true
+  auto_charge: false
+  start_date: "@today-3d"
+  trial_end_date: "@today+11d"
+  current_period_start: "@today-3d"
+  current_period_end: "@today+11d"
+  next_invoice_date: "@today+11d"
+  apply_once: true
+
+- data_type: Subscription
+  identifier: demo_subscription_summit
+  name: CloudDesk Pro — Summit Works
+  contact: demo_customer_summit_works
+  recurring_plan: demo_plan_monthly
+  interval_count: 1
+  interval_unit: Month
+  state: Paused
+  billing_status: Current
+  auto_post: true
+  auto_charge: false
+  start_date: "@today-95d"
+  current_period_start: "@today-5d"
+  current_period_end: "@today+25d"
+  next_invoice_date: "@today+25d"
+  last_invoice_date: "@today-5d"
+  apply_once: true
+
+# A subscription being set up for a customer: lines in place, not yet confirmed.
+- data_type: Subscription
+  identifier: demo_subscription_clearview_draft
+  name: CloudDesk Pro — Clearview Studio
+  contact: demo_customer_clearview_studio
+  recurring_plan: demo_plan_monthly
+  interval_count: 1
+  interval_unit: Month
+  state: Draft
+  auto_post: true
+  auto_charge: false
+  apply_once: true
+
+# Two card customers whose saved card has expired. `post_install` runs the billing that
+# fell due — once for Oasis (the renewal fails: Past Due), and the three months Nova Tech
+# owes (every attempt fails: suspended after the last allowed one). The card on file is
+# what fails, so the customer is emailed a payment link each time.
+- data_type: PaymentToken
+  identifier: demo_paytoken_oasis_card_expired
+  display_name: Visa ••4242
+  token_reference: SANDBOX-CARD-DEMO-OASIS
+  integration: demo_payment_provider
+  contact: demo_customer_oasis_interiors
+  payment_method_type: card
+  payment_method_details:
+    brand: visa
+    last4: "4242"
+    exp_month: 1
+    exp_year: 2025
+  state: Expired
+  is_default: true
+  apply_once: true
+- data_type: PaymentToken
+  identifier: demo_paytoken_novatech_card_expired
+  display_name: Mastercard ••4444
+  token_reference: SANDBOX-CARD-DEMO-NOVATECH
+  integration: demo_payment_provider
+  contact: demo_customer_nova_tech
+  payment_method_type: card
+  payment_method_details:
+    brand: mastercard
+    last4: "4444"
+    exp_month: 3
+    exp_year: 2025
+  state: Expired
+  is_default: true
+  apply_once: true
+
+- data_type: Subscription
+  identifier: demo_subscription_oasis
+  name: CloudDesk Pro — Oasis Interiors
+  contact: demo_customer_oasis_interiors
+  recurring_plan: demo_plan_monthly
+  interval_count: 1
+  interval_unit: Month
+  state: Active
+  billing_status: Current
+  auto_post: true
+  auto_charge: true
+  payment_token: demo_paytoken_oasis_card_expired
+  start_date: "@today-60d"
+  current_period_start: "@today-30d"
+  current_period_end: "@today"
+  next_invoice_date: "@today"
+  last_invoice_date: "@today-30d"
+  apply_once: true
+
+- data_type: Subscription
+  identifier: demo_subscription_novatech
+  name: CloudDesk Pro — Nova Tech
+  contact: demo_customer_nova_tech
+  recurring_plan: demo_plan_monthly
+  interval_count: 1
+  interval_unit: Month
+  state: Active
+  billing_status: Current
+  auto_post: true
+  auto_charge: true
+  payment_token: demo_paytoken_novatech_card_expired
+  start_date: "@today-180d"
+  current_period_start: "@today-120d"
+  current_period_end: "@today-90d"
+  next_invoice_date: "@today-90d"
+  last_invoice_date: "@today-120d"
+  apply_once: true
+
+# MRR movements — historical, so the MRR Movement report + Overview waterfall
+# aren't empty on first run. (Historical values, independent of current MRR.)
+- data_type: SubscriptionMrrLog
+  identifier: demo_mrr_summit_new
+  subscription: demo_subscription_summit
+  contact: demo_customer_summit_works
+  event_type: New
+  mrr_delta: 30.00
+  mrr_after: 30.00
+  date: "@today-95d"
+  apply_once: true
+- data_type: SubscriptionMrrLog
+  identifier: demo_mrr_pinnacle_new
+  subscription: demo_subscription_pinnacle
+  contact: demo_customer_pinnacle_design
+  event_type: New
+  mrr_delta: 30.00
+  mrr_after: 30.00
+  date: "@today-40d"
+  apply_once: true
+- data_type: SubscriptionMrrLog
+  identifier: demo_mrr_pinnacle_expansion
+  subscription: demo_subscription_pinnacle
+  contact: demo_customer_pinnacle_design
+  event_type: Expansion
+  mrr_delta: 15.00
+  mrr_after: 45.00
+  date: "@today-12d"
+  apply_once: true
+- data_type: SubscriptionMrrLog
+  identifier: demo_mrr_summit_contraction
+  subscription: demo_subscription_summit
+  contact: demo_customer_summit_works
+  event_type: Contraction
+  mrr_delta: -30.00
+  mrr_after: 0.00
+  date: "@today-5d"
+  apply_once: true

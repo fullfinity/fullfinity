@@ -1,0 +1,25 @@
+# The Workbench technician can record spare parts on their assigned requests — granted
+# only here, where the parts models (maintenance_inventory_bridge) and the technician
+# group (maintenance_workbench) both exist. Bounded to the on-site worksheet surface.
+- data_type: ModelAccess
+  name: Maintenance Part Line Access (Technician)
+  identifier: maintenance_part_line_access_technician
+  model: MaintenancePartLine
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: maintenance_technician_group
+
+- data_type: RecordRule
+  identifier: maintenance_part_line_technician_rule
+  name: 'Maintenance Part: Technician Requests'
+  model: MaintenancePartLine
+  groups:
+  - - set
+    - - maintenance_technician_group
+  rule: Q(request__technician__id__eq=uid) | Q(request__team__members__id__eq=uid)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true

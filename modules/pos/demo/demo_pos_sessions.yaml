@@ -1,0 +1,73 @@
+# POS register sessions (shifts) + drawer cash moves.
+# Two closed/cashed-up shifts and one currently-open shift, so the Sessions list
+# shows a mix of states with opening floats, counted cash, and over/short.
+
+# ══════════════════════════════════════════════════════════════════════
+# FRONT COUNTER — closed shift (yesterday)
+# ══════════════════════════════════════════════════════════════════════
+
+- depends:
+  - demo_pos_config
+  data_type: RegisterSession
+  identifier: demo_pos_session_fc_closed
+  name: FC-0001
+  register: demo_pos_register_front
+  cashier: core_system_user
+  state: Closed
+  opening_float: 200.00
+  closing_cash_counted: 612.30
+  expected_cash: 614.30
+  cash_difference: -2.00
+  opened_at: "2026-06-29T08:00:00"
+  closed_at: "2026-06-29T17:30:00"
+  apply_once: true
+
+# A mid-shift cash pull (lift to the safe) on the closed Front Counter shift.
+- data_type: PosCashMove
+  identifier: demo_pos_cashmove_fc_drop
+  session: demo_pos_session_fc_closed
+  kind: Out
+  amount: 150.00
+  reason: Cash drop to safe
+  apply_once: true
+
+# ══════════════════════════════════════════════════════════════════════
+# EXPRESS KIOSK — closed shift (yesterday)
+# ══════════════════════════════════════════════════════════════════════
+
+- data_type: RegisterSession
+  identifier: demo_pos_session_ek_closed
+  name: EK-0001
+  register: demo_pos_register_kiosk
+  cashier: core_system_user
+  state: Closed
+  opening_float: 100.00
+  closing_cash_counted: 248.00
+  expected_cash: 248.00
+  cash_difference: 0.00
+  opened_at: "2026-06-29T09:00:00"
+  closed_at: "2026-06-29T16:00:00"
+  apply_once: true
+
+# ══════════════════════════════════════════════════════════════════════
+# FRONT COUNTER — currently open shift (today)
+# ══════════════════════════════════════════════════════════════════════
+
+- data_type: RegisterSession
+  identifier: demo_pos_session_fc_open
+  name: FC-0002
+  register: demo_pos_register_front
+  cashier: core_system_user
+  state: Open
+  opening_float: 200.00
+  opened_at: "2026-06-30T08:00:00"
+  apply_once: true
+
+# Petty-cash top-up on the open shift.
+- data_type: PosCashMove
+  identifier: demo_pos_cashmove_fc_in
+  session: demo_pos_session_fc_open
+  kind: In
+  amount: 50.00
+  reason: Change top-up from safe
+  apply_once: true

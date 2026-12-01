@@ -1,0 +1,102 @@
+# Search presets for this module's lists. Generated from each model's own fields
+# and restricted to fields this module can see (its own plus its dependencies), so a
+# view can never name a column another module contributes. Reference/lookup tables
+# with nothing to filter or group on are deliberately left without one.
+- data_type: UiView
+  name: engineering_change_order_search_view
+  identifier: engineering_change_order_search_view
+  type: Search
+  model: EngineeringChangeOrder
+  arch:
+  - type: filter
+    identifier: engineering_change_order_draft
+    description: Draft
+    filter: (Q(state='Draft'))
+  - type: filter
+    identifier: engineering_change_order_in_review
+    description: In Review
+    filter: (Q(state='In Review'))
+  - type: filter
+    identifier: engineering_change_order_approved
+    description: Approved
+    filter: (Q(state='Approved'))
+  - type: filter
+    identifier: engineering_change_order_applied
+    description: Applied
+    filter: (Q(state='Applied'))
+  - type: filter
+    identifier: engineering_change_order_this_month
+    description: This Month
+    filter: (Q(effective_date__gte=D('start_of_month', 0)) & Q(effective_date__lt=D('start_of_month', 1)))
+  - type: filter
+    identifier: engineering_change_order_this_year
+    description: This Year
+    filter: (Q(effective_date__gte=D('start_of_year', 0)) & Q(effective_date__lt=D('start_of_year', 1)))
+  - type: group
+    identifier: group_engineering_change_order_state
+    name: state
+    description: Status
+  - type: group
+    identifier: group_engineering_change_order_change_type
+    name: change_type
+    description: Change Type
+  # `product` is stored on this model precisely so it can be grouped on — "what have we
+  # changed on this product" is the question the list is opened with.
+  - type: group
+    identifier: group_engineering_change_order_product
+    name: product
+    description: Product
+  - type: group
+    identifier: group_engineering_change_order_bom
+    name: bom
+    description: Bill of Materials
+  - type: group
+    identifier: group_engineering_change_order_new_bom
+    name: new_bom
+    description: New Revision
+  - type: group
+    identifier: group_engineering_change_order_effective_date
+    name: effective_date
+    description: Effective Date
+- data_type: UiView
+  name: engineering_document_search_view
+  identifier: engineering_document_search_view
+  type: Search
+  model: EngineeringDocument
+  arch:
+  - type: filter
+    identifier: engineering_document_draft
+    description: Draft
+    filter: (Q(revision_state='Draft'))
+  - type: filter
+    identifier: engineering_document_active
+    description: Active
+    filter: (Q(revision_state='Active'))
+  - type: filter
+    identifier: engineering_document_superseded
+    description: Superseded
+    filter: (Q(revision_state='Superseded'))
+  - type: group
+    identifier: group_engineering_document_revision_state
+    name: revision_state
+    description: Revision
+  - type: group
+    identifier: group_engineering_document_document_type
+    name: document_type
+    description: Type
+  - type: group
+    identifier: group_engineering_document_bom
+    name: bom
+    description: Bill of Materials
+  - type: group
+    identifier: group_engineering_document_previous_version
+    name: previous_version
+    description: Previous Version
+  - type: group
+    identifier: group_engineering_document_eco
+    name: eco
+    description: Source ECO
+  - type: group
+    identifier: group_engineering_document_effective_from
+    name: effective_from
+    description: Effective From

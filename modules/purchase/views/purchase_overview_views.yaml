@@ -1,0 +1,215 @@
+- data_type: UiView
+  name: purchase_overview_form_view
+  identifier: purchase_overview_form_view
+  type: Form
+  model: PurchaseOverview
+  arch:
+  - type: field
+    name: currency
+    properties:
+      visible: false
+  - type: row
+    content:
+    - type: column
+      span: 4
+      content:
+      - type: field
+        name: user
+        properties:
+          label: Filter by Buyer
+          placeholder: All Buyers
+          hint: Select a buyer to filter all metrics
+    - type: column
+      span: 4
+      content:
+      - type: field
+        name: period
+  - type: actionButton
+    anchor: action_new_rfq
+    properties:
+      label: New RFQ
+      icon: FilePlus
+      hint: Click on New RFQ to request a quotation from a supplier.
+      method: action_new_rfq
+      primary: true
+  # --- Pipeline KPI row ---
+  - type: row
+    content:
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: rfq_count
+        properties:
+          widget: Card
+          icon: FileText
+          color: blue
+          format: integer
+          method: action_view_rfqs
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: awaiting_confirm
+        properties:
+          widget: Card
+          icon: Send
+          color: violet
+          format: integer
+          method: action_view_rfqs
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: open_po
+        properties:
+          widget: Card
+          label: Open Orders
+          icon: ClipboardCheck
+          color: teal
+          format: integer
+          method: action_view_open_po
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: to_bill_count
+        properties:
+          widget: Card
+          icon: Receipt
+          color: orange
+          format: integer
+          method: action_view_to_bill
+  # --- Spend KPI row ---
+  - type: row
+    content:
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: spend
+        properties:
+          widget: Card
+          compareField: spend_before
+          compareLabel: the period before
+          icon: TrendingUp
+          color: green
+          format: currency
+          currencyField: currency
+          method: action_view_orders
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: orders
+        properties:
+          widget: Card
+          compareField: orders_before
+          compareLabel: the period before
+          icon: ShoppingCart
+          color: gray
+          format: integer
+          method: action_view_orders
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: open_po_value
+        properties:
+          widget: Card
+          icon: Wallet
+          color: violet
+          format: currency
+          currencyField: currency
+          method: action_view_open_po
+  # --- Charts ---
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: paper
+        title: Spend Trend
+        anchor: spend_trend_30_days
+        content:
+        - type: field
+          name: spend_trend
+          properties:
+            widget: AreaChart
+            dataKey: day
+            h: 250
+            nolabel: true
+            currencyField: currency
+    - type: column
+      span: 4
+      content:
+      - type: paper
+        title: Orders by Status
+        anchor: orders_by_status
+        content:
+        - type: field
+          name: orders_by_state
+          properties:
+            widget: BarChart
+            dataKey: state
+            h: 250
+            nolabel: true
+  # --- Lists ---
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: paper
+        title: RFQs to Send
+        anchor: rfqs_to_send
+        content:
+        - type: field
+          name: rfqs_to_send
+          properties:
+            widget: CompactList
+            method: action_open_rfq
+            nolabel: true
+            currencyField: currency
+            columns:
+            - field: name
+              label: Reference
+              flex: 1
+              bold: true
+            - field: vendor
+              label: Vendor
+              flex: 2
+            - field: amount
+              label: Total
+              align: right
+              format: currency
+              color: blue
+              bold: true
+    - type: column
+      span: 6
+      content:
+      - type: paper
+        title: Orders to Bill
+        anchor: orders_to_bill
+        content:
+        - type: field
+          name: orders_to_bill
+          properties:
+            widget: CompactList
+            method: action_open_order
+            nolabel: true
+            currencyField: currency
+            columns:
+            - field: name
+              label: Reference
+              flex: 1
+              bold: true
+            - field: vendor
+              label: Vendor
+              flex: 2
+            - field: amount
+              label: Total
+              align: right
+              format: currency
+              color: orange
+              bold: true

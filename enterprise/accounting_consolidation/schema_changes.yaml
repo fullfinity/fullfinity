@@ -1,0 +1,18 @@
+# schema_changes.yaml — this module's append-only, ordered ledger of sanctioned
+# breaking schema changes. Appended by `fullfinity-server resolve`. DO NOT
+# reorder entries or reuse/edit ids — ids are the replay clock, monotonic within this
+# module. Replayed by `-u all` against each DB's per-module high-water mark.
+changes:
+- id: 1
+  module: accounting_consolidation
+  model: ConsolidationEntity
+  action: rename
+  from: partner
+  to: contact
+- id: 2
+  module: accounting_consolidation
+  model: ConsolidationEntity
+  action: complex
+  field: contact
+  hook: fullfinity.enterprise.accounting_consolidation.migrations:carry_entity_contact_to_company
+  fixture: fullfinity/enterprise/accounting_consolidation/tests/test_schema_replay.py

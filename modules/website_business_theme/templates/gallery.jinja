@@ -11,12 +11,12 @@
         <div class="text-center mb-5 pb-3" data-animate>
             {% if settings.heading %}
             <h2 class="display-5 fw-bold mb-3" style="letter-spacing: -0.02em; background: linear-gradient(135deg, {{ heading_color }} 0%, {{ primary }} 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;">
-                {{ settings.heading }}
+                {{ t(settings.heading) }}
             </h2>
             {% endif %}
             {% if settings.subheading %}
             <p class="lead mx-auto mb-0" style="max-width: 600px; color: {{ text_color }}; line-height: 1.7;">
-                {{ settings.subheading }}
+                {{ t(settings.subheading) }}
             </p>
             {% endif %}
         </div>
@@ -24,19 +24,19 @@
 
         <div class="row g-{{ settings.gap or '3' }}">
             {% for image in settings.images or [] %}
-            <div class="col-{{ settings.columns_mobile or '6' }} col-md-{{ settings.columns_tablet or '4' }} col-lg-{{ 12 // (settings.columns or 3) }}" data-animate data-animate-delay="{{ (loop.index0 % 3) * 100 }}">
+            <div class="col-{{ (settings.columns_mobile | int) or 6 }} col-md-{{ 12 // ((settings.columns_tablet | int) or 3) }} col-lg-{{ 12 // ((settings.columns | int) or 3) }}" data-animate data-animate-delay="{{ (loop.index0 % 3) * 100 }}">
                 <a href="{{ image.image }}"
                    class="d-block gallery-item position-relative overflow-hidden{% if settings.enable_lightbox %} gallery-lightbox{% endif %}"
-                   {% if settings.enable_lightbox %}data-bs-toggle="modal" data-bs-target="#galleryModal-{{ section_id }}" data-image="{{ image.image }}" data-caption="{{ image.caption }}"{% endif %}
-                   style="aspect-ratio: {{ settings.aspect_ratio or '1/1' }}; border-radius: 16px; box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08); transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);">
+                   {% if settings.enable_lightbox %}data-bs-toggle="modal" data-bs-target="#galleryModal-{{ section_id }}" data-image="{{ image.image }}" data-caption="{{ t(image.caption) }}"{% endif %}
+                   style="aspect-ratio: {{ settings.aspect_ratio or '1/1' }}; border-radius: var(--theme-radius-2xl); box-shadow: var(--theme-shadow-md); transition: all var(--theme-transition-smooth);">
                     <img src="{{ image.image }}"
-                         alt="{{ image.alt or image.caption or 'Gallery image' }}"
+                         alt="{{ t(image.alt or image.caption or 'Gallery image') }}"
                          class="w-100 h-100"
-                         style="object-fit: cover; transition: transform 0.5s cubic-bezier(0.4, 0, 0.2, 1);">
+                         style="object-fit: cover; transition: transform var(--theme-transition-smooth);">
 
                     {# Hover overlay - Business theme gradient #}
                     <div class="gallery-overlay position-absolute top-0 start-0 end-0 bottom-0 d-flex align-items-center justify-content-center"
-                         style="background: linear-gradient(135deg, color-mix(in srgb, {{ primary }} 70%, transparent), color-mix(in srgb, {{ secondary }} 70%, transparent)); opacity: 0; transition: opacity 0.3s ease;">
+                         style="background: linear-gradient(135deg, color-mix(in srgb, {{ primary }} 70%, transparent), color-mix(in srgb, {{ secondary }} 70%, transparent)); opacity: 0; transition: opacity var(--theme-transition-slow);">
                         {% if settings.enable_lightbox %}
                         <div class="text-white text-center">
                             <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" fill="currentColor" viewBox="0 0 16 16">
@@ -48,8 +48,8 @@
                     </div>
 
                     {% if image.caption and settings.show_captions %}
-                    <div class="position-absolute bottom-0 start-0 end-0 p-3 text-white" style="background: linear-gradient(transparent, rgba(0,0,0,0.7));">
-                        <p class="mb-0 small fw-medium">{{ image.caption }}</p>
+                    <div class="position-absolute bottom-0 start-0 end-0 p-3 text-white" style="background:linear-gradient(transparent, rgba(0,0,0,0.7));">
+                        <p class="mb-0 small fw-medium">{{ t(image.caption) }}</p>
                     </div>
                     {% endif %}
                 </a>
@@ -64,8 +64,8 @@
         <div class="modal-dialog modal-dialog-centered modal-xl">
             <div class="modal-content bg-transparent border-0">
                 <div class="modal-body p-0 text-center">
-                    <button type="button" class="btn-close position-absolute top-0 end-0 m-3 p-3" data-bs-dismiss="modal" aria-label="Close" style="background-color: white; border-radius: 12px; opacity: 1; box-shadow: 0 4px 15px rgba(0,0,0,0.2);"></button>
-                    <img src="" alt="" class="img-fluid gallery-modal-image" style="border-radius: 16px; box-shadow: 0 25px 50px rgba(0,0,0,0.3);">
+                    <button type="button" class="btn-close position-absolute top-0 end-0 m-3 p-3" data-bs-dismiss="modal" aria-label="Close" style="background-color:white; border-radius: var(--theme-radius-xl); opacity: 1; box-shadow: var(--theme-shadow);"></button>
+                    <img src="" alt="" class="img-fluid gallery-modal-image" style="border-radius: var(--theme-radius-2xl); box-shadow: var(--theme-shadow-lg);">
                     <p class="text-white mt-3 gallery-modal-caption" style="text-shadow: 0 2px 10px rgba(0,0,0,0.5);"></p>
                 </div>
             </div>
@@ -77,7 +77,7 @@
 <style>
 .section-gallery .gallery-item:hover {
     transform: translateY(-4px);
-    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.15);
+    box-shadow: var(--theme-shadow-lg);
 }
 .section-gallery .gallery-item:hover img {
     transform: scale(1.05);

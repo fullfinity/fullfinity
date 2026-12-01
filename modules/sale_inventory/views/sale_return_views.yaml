@@ -1,0 +1,195 @@
+# Bridge: give the customer-return form a link to the inbound receipt it raises on
+# confirm, and surface the lot/serial identity of the goods coming back — both only
+# exist once sale_inventory is installed, so they live here, not on the base sales views.
+
+# Return Items wizard: one grid row per delivered lot/serial, so the row says WHICH unit
+# is coming back. `lot_name` is the row's own denormalised text (the row is in-memory and
+# never saved), which is what makes the serial readable in the grid.
+- data_type: UiView
+  name: sale_return_wizard_line_list_lots_inherit
+  identifier: sale_return_wizard_line_list_lots_inherit
+  type: List
+  model: SaleReturnWizardLine
+  inherited_view: sale_return_wizard_line_list_view
+  arch:
+    operations:
+    - action: add
+      target:
+        field: description
+      position: after
+      value:
+        type: field
+        name: lot_name
+        properties:
+          widget: Text
+          readonly: true
+          # Untracked goods have no unit to name: an all-untracked return should not be
+          # read against an empty column. Gated on the grid, not the row — a column is
+          # shown or hidden for the whole list.
+          visible: Q(_parent.has_lot_rows=True)
+    # A serial is one physical unit, so it is returned with a toggle rather than by
+    # typing 1 into a quantity cell (returning twenty serials should be twenty clicks,
+    # not twenty numbers). Each row uses exactly one of the two cells: the toggle is
+    # inert on non-serial rows, and those rows keep the quantity field.
+    - action: add
+      target:
+        field: quantity
+      position: before
+      value:
+        type: field
+        name: returning
+        properties:
+          # Gone entirely when nothing in the grid is a serial; on a mixed grid it stays,
+          # and `not_applicable` is what SAYS it is moot on the rows returned by quantity
+          # — readonly alone leaves an unticked box that reads as "you forgot to tick
+          # this" rather than "this row is not a serial".
+          visible: Q(_parent.has_serial_rows=True)
+          readonly: Q(is_serial=False)
+          not_applicable: Q(is_serial=False)
+          na_reason: Returned by quantity, not per unit
+    - action: modify
+      target:
+        field: quantity
+      value:
+        properties:
+          readonly: Q(is_serial=True)
+    - action: add
+      target:
+        field: returning
+      position: before
+      value:
+        type: field
+        name: is_serial
+        properties: {visible: false}
+
+# The return record itself lists what came back, so the serials are on the document a
+# user (or an auditor) reads — not only on the receipt it raised.
+# Hidden on the wizard itself — loaded so the grid above can drop its Lot/Serial column
+# and its Return toggle entirely on a return that brings back nothing tracked. A column
+# is shown or hidden for the whole list, so the question is answered by the grid, not by
+# a row, and the answer has to be readable from the parent.
+- data_type: UiView
+  name: sale_return_wizard_form_lots_inherit
+  identifier: sale_return_wizard_form_lots_inherit
+  type: Wizard
+  model: SaleReturnWizard
+  inherited_view: sale_return_wizard_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        field: lines
+      position: before
+      value:
+        type: field
+        name: has_lot_rows
+        properties: {visible: false}
+    - action: add
+      target:
+        field: has_lot_rows
+      position: after
+      value:
+        type: field
+        name: has_serial_rows
+        properties: {visible: false}
+
+- data_type: UiView
+  name: sale_return_line_list_lots_inherit
+  identifier: sale_return_line_list_lots_inherit
+  type: List
+  model: SaleReturnLine
+  inherited_view: sale_return_line_list_view
+  arch:
+    operations:
+    - action: add
+      target:
+        field: quantity
+      position: after
+      value:
+        type: field
+        name: lot_summary
+        properties: {widget: Text, readonly: true}
+
+# A confirmed return is Done the moment its credit note is issued, so `state` says nothing
+# about whether the goods ever came back. This column answers that — the return-side twin of
+# the order list's Delivery column.
+- data_type: UiView
+  name: sale_return_list_receipt_inherit
+  identifier: sale_return_list_receipt_inherit
+  type: List
+  model: SaleReturn
+  inherited_view: sale_return_list_view
+  arch:
+    operations:
+    - action: add
+      target:
+        field: state
+      position: before
+      value:
+        type: field
+        name: receipt_status
+        properties:
+          widget: Badge
+          variant: outline
+          label: Receipt
+          colors:
+            Nothing to Receive: gray
+            To Receive: orange
+            Partially Received: yellow
+            Fully Received: green
+          # A draft return has raised no receipt; the column is only about confirmed ones.
+          visible: Q(state='Done')
+
+- data_type: UiView
+  name: sale_return_search_receipt_inherit
+  identifier: sale_return_search_receipt_inherit
+  type: Search
+  model: SaleReturn
+  inherited_view: sale_return_search_view
+  arch:
+    operations:
+    - action: add
+      target:
+        type: filter
+        identifier: sale_return_done
+      position: after
+      value:
+        type: filter
+        identifier: sale_return_awaiting_receipt
+        description: Awaiting Receipt
+        filter: Q(receipt_status__in=['To Receive', 'Partially Received'])
+    - action: add
+      target:
+        type: group
+        identifier: group_sale_return_state
+      position: after
+      value:
+        type: group
+        identifier: group_sale_return_receipt_status
+        name: receipt_status
+        description: Receipt Status
+
+- data_type: UiView
+  name: sale_return_form_receipt_inherit
+  identifier: sale_return_form_receipt_inherit
+  type: Form
+  model: SaleReturn
+  inherited_view: sale_return_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        type: statusbar
+        name: state
+      position: before
+      value:
+        type: linkButton
+        name: receipt
+        properties:
+          label: Receipt
+          icon: Truck
+          method: action_view_receipt
+          # Navigates to the inbound Transfer (inventory); hide it from a user who can't
+          # read one (a sales user with no inventory access) rather than let it error on click.
+          groups: [inventory_user_group]
+          visible: Q(receipt__isnull=False)

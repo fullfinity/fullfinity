@@ -1,0 +1,64 @@
+- depends: signature_request_views
+  data_type: WindowAction
+  name: Documents
+  identifier: signature_request_action
+  model: SignatureRequest
+  help_icon: PenLine
+  help_message: >-
+    Send a document for electronic signature. Upload a PDF, drop signature and
+    text fields onto it, add signers, and send — you'll get a stamped, sealed
+    signed document with a certificate of completion.
+  modes: List, Kanban, Form
+  global_filter: Q(is_template=False)
+  action_ctx:
+    stats:
+    - type: stat
+      properties:
+        widget: progress
+        label: Awaiting Signature
+        scope: Q(is_template=False)
+        filter: Q(state__in=['Sent','Partially Signed'])
+        color: orange
+    - type: stat
+      properties:
+        widget: progress
+        label: Completed
+        scope: Q(is_template=False)
+        filter: Q(state='Completed')
+        color: teal
+  views:
+  - - set
+    - - signature_request_list_view
+      - signature_request_kanban_view
+      - signature_request_form_view
+  search_view: signature_request_search_view
+
+- depends: [signature_request_views, search_views]
+  data_type: WindowAction
+  name: Templates
+  identifier: signature_template_action
+  search_view: signature_request_esignature_search_view
+  model: SignatureRequest
+  help_icon: Files
+  help_message: >-
+    Reusable document layouts. Prepare a document's fields and roles once, then
+    reuse it for every new signature request.
+  modes: List, Form
+  global_filter: Q(is_template=True)
+  action_ctx:
+    default_is_template: true
+  views:
+  - - set
+    - - signature_template_list_view
+      - signature_request_form_view
+
+- data_type: WindowAction
+  name: Sign Setup
+  identifier: configuration_esignature_setup_action
+  model: Configuration
+  modes: Form
+  action_ctx:
+    default_tab: esignature
+  views:
+  - - set
+    - - configuration_form_view

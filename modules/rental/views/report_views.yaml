@@ -1,0 +1,388 @@
+# ══ Rental → Reports ═══════════════════════════════════════════════════════════════════
+# Rental Analysis: what was rented, to whom and for how much — line level, so it slices by
+# product and category. Rental Orders: the order-level figures a line does not carry (the
+# rental window, late fees, damage) and which rentals came back late.
+
+- data_type: UiView
+  name: rental_reports_pivot_view
+  identifier: rental_reports_pivot_view
+  type: Pivot
+  model: RentalOrderLine
+  arch:
+  - row_fields:
+    - field: product_variant
+    measures:
+    - Sum_of_subtotal
+    - Sum_of_quantity
+    - Sum_of_damage_charge
+    - Sum_of_qty_lost
+    - Sum_of_qty_out
+    - Count
+    heatmap: true
+
+- data_type: UiView
+  name: rental_reports_chart_view
+  identifier: rental_reports_chart_view
+  type: Chart
+  model: RentalOrderLine
+  arch: []
+
+- data_type: UiView
+  name: rental_reports_search_view
+  identifier: rental_reports_search_view
+  type: Search
+  model: RentalOrderLine
+  arch:
+  - type: filter
+    identifier: rental_reports_my_rentals
+    description: My Rentals
+    filter: (Q(order_user__id=uid))
+  - type: filter
+    identifier: rental_reports_confirmed
+    description: Confirmed
+    filter: (Q(order_state__in=['Confirmed','Picked Up','Returned','Done']))
+  - type: filter
+    identifier: rental_reports_on_rent
+    description: On Rent Now
+    filter: (Q(qty_out__gt=0))
+  - type: filter
+    identifier: rental_reports_this_month
+    description: This Month
+    filter: (Q(order_date__gte=D('start_of_month', 0)) & Q(order_date__lt=D('start_of_month', 1)))
+  - type: filter
+    identifier: rental_reports_this_quarter
+    description: This Quarter
+    filter: (Q(order_date__gte=D('start_of_quarter', 0)) & Q(order_date__lt=D('start_of_quarter', 1)))
+  - type: filter
+    identifier: rental_reports_this_year
+    description: This Year
+    filter: (Q(order_date__gte=D('start_of_year', 0)) & Q(order_date__lt=D('start_of_year', 1)))
+  - type: browsepanel
+    name: order_user
+    description: Rental Agent
+  - type: browsepanel
+    name: product_category
+    description: Product Category
+    properties:
+      tree: true
+  - type: group
+    name: product_variant
+    description: Product
+    identifier: rental_reports_product
+  - type: group
+    name: order_contact
+    description: Customer
+    identifier: rental_reports_customer
+  - type: group
+    name: order_user
+    description: Rental Agent
+    identifier: rental_reports_agent
+  - type: group
+    name: product_category
+    description: Product Category
+    identifier: rental_reports_category
+  - type: group
+    name: order_state
+    description: Status
+    identifier: rental_reports_state
+  - type: group
+    name: order_date
+    description: Order Date
+    identifier: rental_reports_order_date
+
+- data_type: UiView
+  name: rental_order_reports_pivot_view
+  identifier: rental_order_reports_pivot_view
+  type: Pivot
+  model: RentalOrder
+  arch:
+  - row_fields:
+    - field: contact
+    measures:
+    - Sum_of_total
+    - Sum_of_late_fee_amount
+    - Sum_of_damage_total
+    - Sum_of_duration_hours
+    - Count
+    heatmap: true
+
+- data_type: UiView
+  name: rental_order_reports_chart_view
+  identifier: rental_order_reports_chart_view
+  type: Chart
+  model: RentalOrder
+  arch: []
+
+- data_type: UiView
+  name: rental_order_reports_search_view
+  identifier: rental_order_reports_search_view
+  type: Search
+  model: RentalOrder
+  arch:
+  - type: filter
+    identifier: rental_order_reports_overdue
+    description: Overdue
+    filter: (Q(is_overdue=True))
+  - type: filter
+    identifier: rental_order_reports_late_fees
+    description: Charged Late Fees
+    filter: (Q(late_fee_amount__gt=0))
+  - type: filter
+    identifier: rental_order_reports_damage
+    description: Charged for Damage
+    filter: (Q(damage_total__gt=0))
+  - type: filter
+    identifier: rental_order_reports_this_month
+    description: This Month
+    filter: (Q(date__gte=D('start_of_month', 0)) & Q(date__lt=D('start_of_month', 1)))
+  - type: filter
+    identifier: rental_order_reports_this_quarter
+    description: This Quarter
+    filter: (Q(date__gte=D('start_of_quarter', 0)) & Q(date__lt=D('start_of_quarter', 1)))
+  - type: filter
+    identifier: rental_order_reports_this_year
+    description: This Year
+    filter: (Q(date__gte=D('start_of_year', 0)) & Q(date__lt=D('start_of_year', 1)))
+  - type: browsepanel
+    name: user
+    description: Rental Agent
+  - type: group
+    name: contact
+    description: Customer
+    identifier: rental_order_reports_customer
+  - type: group
+    name: user
+    description: Rental Agent
+    identifier: rental_order_reports_agent
+  - type: group
+    name: state
+    description: Status
+    identifier: rental_order_reports_state
+  - type: group
+    name: is_overdue
+    description: Overdue
+    identifier: rental_order_reports_overdue_group
+  - type: group
+    name: date
+    description: Order Date
+    identifier: rental_order_reports_date
+
+# ══ Utilization ════════════════════════════════════════════════════════════════════════
+# The share of the period each rentable product was on rent. A computed screen, not a pivot:
+# time on rent has to be clipped to the period per reservation, and a product that was never
+# rented must still show (at 0%), which no grouping of records can produce.
+- data_type: UiView
+  name: rental_utilization_form_view
+  identifier: rental_utilization_form_view
+  type: Form
+  model: RentalUtilization
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 4
+      content:
+      - type: field
+        name: period
+    - type: column
+      span: 4
+      content:
+      - type: field
+        name: product_category
+        properties:
+          placeholder: All categories
+  - type: row
+    content:
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: utilization
+        properties:
+          widget: Card
+          compareField: utilization_before
+          compareLabel: the period before
+          icon: Gauge
+          color: violet
+          format: percent
+          precision: 1
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: units_for_rent
+        properties:
+          widget: Card
+          icon: Package
+          color: blue
+          format: number
+          precision: 0
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: unit_days_on_rent
+        properties:
+          widget: Card
+          icon: CalendarClock
+          color: teal
+          format: number
+          precision: 1
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: idle_products
+        properties:
+          widget: Card
+          icon: PackageX
+          color: orange
+          format: integer
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: paper
+        title: By Product
+        anchor: utilization_by_product
+        content:
+        - type: field
+          name: by_product
+          properties:
+            widget: CompactList
+            method: action_open_product
+            nolabel: true
+            emptyText: No rentable products
+            columns:
+            - field: product
+              label: Product
+              flex: 5
+              bold: true
+            - field: units
+              label: Units
+              format: number
+              precision: 0
+              width: 80px
+            - field: unit_days
+              label: Unit-Days
+              format: number
+              precision: 1
+              width: 110px
+            - field: utilization
+              label: Utilization
+              width: 110px
+              format: percent
+              precision: 1
+              bold: true
+              color: violet
+    - type: column
+      span: 4
+      content:
+      - type: paper
+        title: By Category
+        anchor: utilization_by_category
+        content:
+        - type: field
+          name: by_category
+          properties:
+            widget: CompactList
+            method: action_open_category
+            nolabel: true
+            emptyText: No rentable products
+            columns:
+            - field: category
+              label: Category
+              flex: 2
+              bold: true
+            - field: utilization
+              label: Utilization
+              format: percent
+              precision: 1
+              bold: true
+              color: violet
+
+- data_type: WindowAction
+  name: Rental Analysis
+  identifier: rental_reports_action
+  model: RentalOrderLine
+  help_icon: BarChart3
+  help_message: >-
+    See what your rentals earn. Slice rental revenue, quantities, damage charges and lost
+    units by product, customer, rental agent or period.
+  modes: Pivot, Chart
+  action_ctx:
+    view:
+      groups:
+      - rental_reports_product
+      filters:
+      - rental_reports_confirmed
+  views:
+  - - set
+    - - rental_reports_pivot_view
+      - rental_reports_chart_view
+  search_view: rental_reports_search_view
+  global_filter: (Q(display_type__eq='Product'))
+
+- data_type: WindowAction
+  name: Rental Orders Analysis
+  identifier: rental_order_reports_action
+  model: RentalOrder
+  help_icon: BarChart3
+  help_message: >-
+    Compare rentals by customer and period: revenue, late fees, damage charges and how long
+    goods were out. Filter to the rentals that came back late.
+  modes: Pivot, Chart
+  action_ctx:
+    view:
+      groups:
+      - rental_order_reports_customer
+  views:
+  - - set
+    - - rental_order_reports_pivot_view
+      - rental_order_reports_chart_view
+  search_view: rental_order_reports_search_view
+  global_filter: Q(state__in=['Confirmed','Picked Up','Returned','Done'])
+
+- data_type: WindowAction
+  name: Utilization
+  identifier: rental_utilization_action
+  model: RentalUtilization
+  help_icon: Gauge
+  help_message: >-
+    See how much of the time each rentable product spends on rent, so you know which items
+    earn their keep, which sit idle and where more units would pay off.
+  modes: Form
+  action_ctx:
+    editable: false
+    pagination: false
+  views:
+  - - set
+    - - rental_utilization_form_view
+
+- data_type: UiMenu
+  name: Reports
+  identifier: rental_reports_menu
+  parent: rental_menu
+  sequence: 90
+
+- data_type: UiMenu
+  name: Rental Analysis
+  identifier: rental_reports_analysis_menu
+  parent: rental_reports_menu
+  action: rental_reports_action
+  sequence: 10
+
+- data_type: UiMenu
+  name: Rental Orders
+  identifier: rental_reports_orders_menu
+  parent: rental_reports_menu
+  action: rental_order_reports_action
+  sequence: 20
+
+- data_type: UiMenu
+  name: Utilization
+  identifier: rental_reports_utilization_menu
+  parent: rental_reports_menu
+  action: rental_utilization_action
+  sequence: 30

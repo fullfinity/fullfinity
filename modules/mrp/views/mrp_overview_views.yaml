@@ -1,0 +1,149 @@
+- data_type: UiView
+  name: mrp_overview_form_view
+  identifier: mrp_overview_form_view
+  type: Form
+  model: MrpOverview
+  arch:
+  - type: actionButton
+    anchor: action_new_order
+    properties:
+      label: New Manufacturing Order
+      icon: Plus
+      hint: Click on New Manufacturing Order to schedule a new production order.
+      method: action_new_order
+      primary: true
+  # --- Production KPI row ---
+  - type: row
+    content:
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: to_produce
+        properties:
+          widget: Card
+          icon: ClipboardList
+          color: blue
+          format: integer
+          method: action_view_to_produce
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: in_progress
+        properties:
+          widget: Card
+          icon: Loader
+          color: violet
+          format: integer
+          method: action_view_in_progress
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: late_orders
+        properties:
+          widget: Card
+          icon: CalendarClock
+          color: red
+          format: integer
+          method: action_view_late
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: work_orders_open
+        properties:
+          widget: Card
+          icon: Wrench
+          color: orange
+          format: integer
+          method: action_view_work_orders
+  # --- Charts ---
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: paper
+        title: Orders Created (30 Days)
+        anchor: orders_created_30_days
+        content:
+        - type: field
+          name: orders_trend
+          properties:
+            widget: AreaChart
+            dataKey: day
+            h: 250
+            nolabel: true
+    - type: column
+      span: 4
+      content:
+      - type: paper
+        title: Orders by Status
+        anchor: orders_by_status
+        content:
+        - type: field
+          name: orders_by_state
+          properties:
+            widget: BarChart
+            dataKey: state
+            h: 250
+            nolabel: true
+  # --- Lists ---
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: paper
+        title: Late Orders
+        anchor: late_orders
+        content:
+        - type: field
+          name: late_list
+          properties:
+            widget: CompactList
+            nolabel: true
+            method: action_open_order
+            columns:
+            - field: name
+              label: Reference
+              flex: 1
+              bold: true
+            - field: product
+              label: Product
+              flex: 2
+            - field: qty
+              label: Qty
+              align: right
+              format: integer
+              color: red
+              bold: true
+    - type: column
+      span: 6
+      content:
+      - type: paper
+        title: Orders to Produce
+        anchor: orders_to_produce
+        content:
+        - type: field
+          name: to_produce_list
+          properties:
+            widget: CompactList
+            nolabel: true
+            method: action_open_order
+            columns:
+            - field: name
+              label: Reference
+              flex: 1
+              bold: true
+            - field: product
+              label: Product
+              flex: 2
+            - field: qty
+              label: Qty
+              align: right
+              format: integer
+              color: blue
+              bold: true

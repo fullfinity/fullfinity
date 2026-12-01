@@ -9,20 +9,16 @@
     - type: field
       name: account
       properties:
-        widget: DataCombo
         required: true
+        # With analytics installed the label moves UNDER this cell (cost_center's
+        # journal_item_list_dimensions), so an empty account leaves the whole cell blank.
+        placeholder: Select Account
     - type: field
       name: contact
-      properties:
-        widget: DataCombo
     - type: field
       name: label
-      properties:
-        widget: TextInput
     - type: field
       name: due_date
-      properties:
-        widget: DatePickerInput
     - type: field
       name: company_currency
       properties:
@@ -30,21 +26,22 @@
     - type: field
       name: debit
       properties:
-        widget: Monetary
         aggregate: sum
     - type: field
       name: credit
       properties:
-        widget: Monetary
         aggregate: sum
     - type: field
       name: currency
       properties:
         visible: false
+    # Only a line that moved money in a document currency has an amount in it; on the others
+    # the cell is not applicable — "—", not 0.00 — and the column leaves the grid when no
+    # line has one.
     - type: field
       name: amount_currency
       properties:
-        widget: Monetary
+        not_applicable: Q(amount_currency=0)
     - type: field
       name: entry_state
       properties:
@@ -66,13 +63,13 @@
     - type: field
       name: journal
     - type: field
+      name: contact
+    - type: field
       name: company_currency
       properties:
         visible: false
     - type: field
       name: total_amount
-      properties:
-        widget: Monetary
     - type: field
       name: state
       properties:
@@ -88,101 +85,94 @@
   model: JournalEntry
   arch:
   - type: actionButton
+    anchor: post
     properties:
-      label: Post
       icon: Check
-      variant: primary
       method: post
+      hint: Click on Post to make this entry official so it counts toward your books.
       visible: Q(state='Draft')
+      groups: [invoicing_bookkeeper]  # entries are read-only for invoicing users
+      primary: true
   - type: actionButton
+    anchor: cancel
     properties:
       label: Cancel Entry
       icon: X
-      variant: secondary
-      method: cancel
+      method: action_cancel
+      hint: Click on Cancel Entry to void this entry so it no longer affects your books.
       color: red
-      visible: Q(state__neq='Cancelled')
+      # An entry an invoice, bill or payment booked changes only through that document.
+      visible: Q(state__neq='Cancelled') & Q(owner_count=0)
+      groups: [invoicing_bookkeeper]  # entries are read-only for invoicing users
   - type: actionButton
+    anchor: reset_to_draft
     properties:
-      label: Reset to Draft
       icon: RefreshCw
-      variant: secondary
-      method: reset_to_draft
-      visible: Q(state='Cancelled')
+      method: action_reset_to_draft
+      hint: Click on Reset to Draft to reopen this cancelled entry for editing again.
+      visible: Q(state='Cancelled') & Q(owner_count=0)
+      groups: [invoicing_bookkeeper]  # entries are read-only for invoicing users
+      primary: true
   - type: statusbar
     name: state
     properties:
-      widget: Badge
-      variant: dot
       colors:
         Draft: blue
         Posted: green
         Cancelled: red
-  - type: row
+  # Read by the Cancel Entry / Reset to Draft `visible` rules; absent from the form, the
+  # reference has no value and the buttons would show on a document's own entry.
+  - type: field
+    name: owner_count
+    properties:
+      visible: false
+  # Identity/summary fields live in the right-hand Properties rail so the canvas
+  # stays focused on the debit/credit journal items. Narrow rail — fields stack.
+  - type: propertiesPanel
     content:
-    - type: column
-      span: 8
-      content:
-      - type: field
-        name: number
-        properties:
-          widget: Text
-          size: xl
-          nolabel: true
-          fw: 600
-          readonly: true
-  - type: row
-    content:
-    - type: column
-      span: 6
-      content:
-      - type: field
-        name: journal
-        properties:
-          widget: DataCombo
-          label: Journal
-          required: true
-      - type: field
-        name: reference
-        properties:
-          widget: TextInput
-          label: Reference
-    - type: column
-      span: 6
-      content:
-      - type: field
-        name: date
-        properties:
-          widget: DatePickerInput
-          required: true
-      - type: field
-        name: company
-        properties:
-          widget: DataCombo
-          groups:
-          - core_multi_company
-      - type: field
-        name: company_currency
-        properties:
-          visible: false
-      - type: field
-        name: total_debit
-        properties:
-          widget: NumberInput
-          label: Total Debit
-          visible: false
-          readonly: true
-      - type: field
-        name: total_credit
-        properties:
-          widget: NumberInput
-          label: Total Credit
-          visible: false
-          readonly: true
+    - type: field
+      name: journal
+      properties:
+        required: true
+    - type: field
+      name: reference
+    - type: field
+      name: date
+      properties:
+        required: true
+    - type: field
+      name: contact
+      properties:
+        readonly: true
+    - type: field
+      name: company
+    - type: field
+      name: cancelled_with
+      properties:
+        visible: Q(cancelled_with__isnull=False)
+    - type: field
+      name: company_currency
+      properties:
+        visible: false
+    - type: field
+      name: total_debit
+      properties:
+        widget: NumberInput
+        visible: false
+        readonly: true
+    - type: field
+      name: total_credit
+      properties:
+        widget: NumberInput
+        visible: false
+        readonly: true
   - type: tabs
     content:
     - type: tab
       title: Journal Items
+      anchor: journal_items
+      properties:
+        icon: BookOpen
       content:
       - type: row
         content:
@@ -192,7 +182,6 @@
           - type: field
             name: lines
             properties:
-              widget: List
               editable: true
               create: true
               view: journal_item_list_view

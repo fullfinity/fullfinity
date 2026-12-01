@@ -1,0 +1,20 @@
+<p style="margin: 0 0 16px 0;" data-anchor="lct_greeting">{{ t('Hi {name},', name=visitor_name) }}</p>
+
+<p style="margin: 0 0 22px 0;" data-anchor="lct_intro">{{ t('Here is a copy of the conversation you had with us on {date}, so you have it for your records.', date=conversation_date|date) }}</p>
+
+<div data-anchor="lct_transcript">
+{% for line in transcript %}
+{% set same_speaker = loop.previtem is defined and loop.previtem.author_name == line.author_name and loop.previtem.is_agent == line.is_agent %}
+<div style="margin: {% if same_speaker %}0 0 4px 0{% else %}0 0 4px 0; padding-top: 14px{% endif %};">
+{% if not same_speaker %}
+<div style="font-size: 12px; font-weight: 600; color: {% if line.is_agent %}#1a1a1a{% else %}#6c757d{% endif %}; margin: 0 0 4px 0;">{{ line.author_name }}</div>
+{% endif %}
+{% if line.body %}<div style="font-size: 14px; line-height: 1.55; color: #1f2937; white-space: pre-wrap;">{{ line.body }}</div>{% endif %}
+{% for attachment in line.attachments %}
+<div style="margin-top: 4px;"><a href="{{ base_url }}{{ attachment.url }}" style="font-size: 14px; color: #1a1a1a;">{{ attachment.name }}</a></div>
+{% endfor %}
+</div>
+{% endfor %}
+</div>
+
+<p style="margin: 26px 0 16px 0; color: #6c757d; font-size: 14px;" data-anchor="lct_reply">{{ t('Need anything else? Just reply to this email.') }}</p>

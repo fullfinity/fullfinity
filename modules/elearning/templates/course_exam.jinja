@@ -1,0 +1,23 @@
+{# The course's final exam — the attempt in progress, or its rules and Start. #}
+<section class="py-4">
+  <div class="container" style="max-width: 860px;">
+    <nav aria-label="breadcrumb">
+      <ol class="breadcrumb mb-3">
+        <li class="breadcrumb-item"><a href="/courses">{{ t('Courses') }}</a></li>
+        <li class="breadcrumb-item"><a href="/courses/{{ course.slug }}">{{ course.title }}</a></li>
+        <li class="breadcrumb-item active" aria-current="page">{{ t('Final exam') }}</li>
+      </ol>
+    </nav>
+    {% if enrollment.state == 'Certified' %}
+    <div class="alert alert-success">
+      <i class="bi bi-award me-1"></i>{% if enrollment.certificate_expires_on %}{{ t('You are certified until {date}.', date=enrollment.certificate_expires_on|date) }}{% else %}{{ t('You are certified.') }}{% endif %}
+    </div>
+    {% endif %}
+    {% if exam_config %}
+    <div data-component="SurveyTaker" data-props='{{ exam_config | tojson }}'></div>
+    {% elif exam_start %}
+    {% set start = exam_start %}
+    {% include "_attempt_start.jinja" %}
+    {% endif %}
+  </div>
+</section>

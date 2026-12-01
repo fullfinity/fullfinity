@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 
 
@@ -5,10 +6,16 @@ class Route(Model):
     _verbose_name = "Route"
     _track = True
     _order_by = ["sequence ASC", "name ASC"]
+    # A system route's code is built from its warehouse's code, and a warehouse code is unique
+    # only within its company — two companies' "Main" warehouses are both "M". Unique across
+    # the database, the second warehouse's set-up found the FIRST one's route by its code and
+    # rebuilt that route's steps onto its own locations, so each company's receipts and
+    # manufacturing walked the other's stock. Unique per warehouse, as transfer types are.
+    _unique_together = [("code", "warehouse")]
 
-    name = Char(max_length=255, required=True, description="Route Name")
+    name = Char(max_length=255, required=True, description="Route Name", translate=True)
     active = Boolean(default=True, description="Active")
-    code = Char(max_length=50, unique=True, description="Code")
+    code = Char(max_length=50, description="Code")
     sequence = Integer(
         default=10,
         description="Sequence",
@@ -21,60 +28,42 @@ class Route(Model):
         required=True,
         max_length=20,
         description="Route Type",
-        hint="Reception: Supplier to warehouse. Delivery: Warehouse to customer. Internal: Between locations. Supply: Replenishment (Buy/Transfer/Manufacture).",
+        hint=(
+            "Reception: Supplier to warehouse.\n"
+            "Delivery: Warehouse to customer.\n"
+            "Internal: Between locations.\n"
+            "Supply: Replenishment (Buy/Transfer/Manufacture)."
+        ),
     )
 
-    # Scope flags (multi-scope: a route can apply to several at once).
-    # The matching M2M field below is consulted only when the corresponding
-    # flag is True.
-    applies_to_warehouse = Boolean(
-        default=False,
-        description="On Warehouses",
-        hint="Route applies to the warehouses listed below.",
-    )
+    # NOT applicability — this marks a Supply route as one a user may pick on a product.
+    # It filters the product form's Supply Method picker and drives `has_supply_routes`.
+    # (The sibling applies_to_warehouse/category/contact flags were removed: they only fed
+    # a route-matching fallback that a provisioned warehouse never reached.)
     applies_to_product = Boolean(
         default=False,
-        description="On Products",
-        hint="Route applies to the products listed below.",
+        description="Selectable on Products",
+        hint="Offer this supply route in the Supply Method picker on the product form.",
     )
-    applies_to_category = Boolean(
+
+    applies_to_sale_order = Boolean(
         default=False,
-        description="On Categories",
-        hint="Route applies to products in the categories listed below.",
-    )
-    applies_to_contact = Boolean(
-        default=False,
-        description="On Contacts",
-        hint="Route applies when one of the contacts below is on the demand.",
+        description="Selectable on Sales Orders",
+        hint="Offer this route as a per-line Route Override on a sales order — for a line "
+        "that should be dropshipped or supplied differently from the rest of the order.",
     )
 
     # The steps that make up this route
-    steps = OneToMany(related_model="RouteStep", related_name="route")
+    steps = OneToMany(related_model="RouteStep", related_name="route", clone=True)
 
-    # Applicability links (consulted only when the matching applies_to_* flag is True)
-    warehouses = ManyToMany(
-        "Warehouse",
-        through="FkWarehouseRoute",
-        related_name="routes",
-        description="Warehouses",
-    )
+    # Declares the Product <-> Route relation. Procurement reads it from the PRODUCT side
+    # (`product.routes`, six call sites); base inventory does not declare that field, so it
+    # exists as this relation's auto-generated reverse. Managed from the product form.
     products = ManyToMany(
         "Product",
         through="FkProductRoute",
         related_name="routes",
         description="Products",
-    )
-    product_categories = ManyToMany(
-        "ProductCategory",
-        through="FkProductCategoryRoute",
-        related_name="routes",
-        description="Product Categories",
-    )
-    contacts = ManyToMany(
-        "Contact",
-        through="FkContactRoute",
-        related_name="routes",
-        description="Contacts",
     )
 
     # System flag - for auto-generated routes from warehouse presets.
@@ -146,7 +135,7 @@ class Route(Model):
                 await product.fetch_related("routes")
                 supply_routes = sorted(
                     [r for r in (product.routes or []) if r.route_type == "Supply"],
-                    key=lambda r: r.sequence or 0,
+                    key=lambda r: r.sequence,
                 )
                 if supply_routes:
                     return supply_routes[0]
@@ -169,66 +158,55 @@ class Route(Model):
                 return route
             # Fall through to general route search if no warehouse-specific route found
 
-        routes = await cls.filter(route_type=route_type, active=True).order_by("sequence ASC").all()
-        for route in routes:
-            if await route._matches_applicability(
-                warehouse=warehouse,
-                product=product,
-                contact=contact,
-            ):
-                return route
-
+        # No applicability fallback: the only caller (`Transfer._create_route_chain`) asks
+        # for Reception / Delivery / Internal and always passes a warehouse, and every
+        # warehouse is generated with an is_system route of each — which cannot be deleted.
+        # The old fallback scanned all routes and matched them against per-route scope
+        # flags; it was unreachable in a provisioned warehouse, and those flags have been
+        # removed with it.
         return None
 
-    async def _matches_applicability(self, warehouse=None, product=None, contact=None):
-        """Check route applicability across all enabled scopes.
-
-        OR semantics: matching ANY enabled scope makes the route applicable.
-        At least one applies_to_* flag must be True for a route to be usable
-        (validated separately).
-        """
-        if self.applies_to_warehouse and warehouse:
-            await self.fetch_related("warehouse", "warehouses")
-            if self.warehouse and self.warehouse.id == warehouse.id:
-                return True
-            if any(w.id == warehouse.id for w in (self.warehouses or [])):
-                return True
-
-        if self.applies_to_product and product:
-            await self.fetch_related("products")
-            if any(p.id == product.id for p in (self.products or [])):
-                return True
-
-        if self.applies_to_category and product:
-            await product.fetch_related("category")
-            if product.category:
-                await self.fetch_related("product_categories")
-                for category in self.product_categories or []:
-                    if await self._category_matches(product.category, category):
-                        return True
-
-        if self.applies_to_contact and contact:
-            await self.fetch_related("contacts")
-            if any(c.id == contact.id for c in (self.contacts or [])):
-                return True
-
-        return False
-
     async def action_test_route(self):
-        """Form-button entry point: simulate this route with no inputs and show
-        the resulting step structure as a notification. Useful for verifying
-        that locations and transfer types are wired up correctly."""
-        result = await self.action_simulate()
-        lines = [f"Route: {result['route']['name']} ({result['route']['type']})"]
-        for step in result["steps"]:
-            arrow = f"{step['source_location'] or '?'} -> {step['dest_location'] or '?'}"
-            tt = f" [{step['transfer_type']}]" if step["transfer_type"] else ""
-            lines.append(f"  {step['sequence']}. {step['action']}: {arrow}{tt}")
-        if not result["steps"]:
-            lines.append("  (no steps configured)")
+        """Form-button entry point: say in plain words what this route will do.
+
+        Each step describes itself (`RouteStep.describe_action`) — a stock move reads as a
+        location arrow, a supply action names the document it raises. The previous version
+        printed source and destination for every step, so a Manufacture step (which raises
+        an order and moves nothing) rendered as "? -> ?", and the raw sequence number stood
+        in for the step's name.
+        """
+        await self.fetch_related("steps")
+        steps = sorted(self.steps or [], key=lambda s: s.sequence)
+        if not steps:
+            return {
+                "type": "notify",
+                "color": "orange",
+                # Reads the route and reports; nothing was written, so don't make the
+                # view refetch and drop whatever the user is part-way through editing.
+                "reload": False,
+                "title": t("{route} has no steps", route=self.name),
+                "message": t(
+                    "Nothing will be procured or moved through this route until a step is "
+                    "added to it."
+                ),
+            }
+
+        parts = []
+        for step in steps:
+            await step.fetch_related("source_location", "dest_location", "transfer_type")
+            confirmed = t("confirmed automatically") if step.auto_confirm else t("left in draft")
+            parts.append(f"{step.name or step.action} — {step.describe_action()} ({confirmed})")
+
+        # One line: newlines do not survive a toast, so segments are separated instead.
+        # Real routes run to three or four steps, which `summarize_list` shows in full;
+        # the cap only bites on a pathological one, where an unreadable toast would be
+        # no more use than a count.
         return {
-            "type": "notification",
-            "message": "\n".join(lines),
+            "type": "notify",
+            # Describing the route changes nothing — see the no-steps branch above.
+            "reload": False,
+            "title": t("{route} · {kind} route", route=self.name, kind=self.route_type),
+            "message": summarize_list(parts, limit=4, separator=" · "),
         }
 
     async def action_simulate(self, product=None, contact=None, warehouse=None, quantity=None):
@@ -249,11 +227,10 @@ class Route(Model):
                 "warehouse": warehouse.name if warehouse else None,
                 "quantity": quantity,
             },
-            "applicable": await self._matches_applicability(warehouse=warehouse, product=product, contact=contact),
             "steps": [],
         }
 
-        for step in sorted(self.steps or [], key=lambda s: s.sequence or 0):
+        for step in sorted(self.steps or [], key=lambda s: s.sequence):
             matched = await step.matches_conditions(
                 product=product,
                 contact=contact,
@@ -276,51 +253,6 @@ class Route(Model):
 
         return result
 
-    async def _category_matches(self, category, target_category):
-        """Check if category matches target or is a child of target.
-
-        Uses cycle detection to prevent infinite loops if category
-        hierarchy has circular references.
-        """
-        if category.id == target_category.id:
-            return True
-
-        visited = {category.id}
-        current = category
-
-        while current.parent:
-            await current.fetch_related("parent")
-            current = current.parent
-
-            # Prevent infinite loop from circular hierarchy
-            if current.id in visited:
-                break
-            visited.add(current.id)
-
-            if current.id == target_category.id:
-                return True
-
-        return False
-
-
-# Junction tables for ManyToMany relationships
-class FkWarehouseRoute(Model):
-    _verbose_name = "Warehouse Route Link"
-
-    warehouse = ManyToOne(
-        "Warehouse",
-        related_name="warehouse_route_links",
-        on_delete="CASCADE",
-        required=True,
-    )
-    route = ManyToOne(
-        "Route",
-        related_name="route_warehouse_links",
-        on_delete="CASCADE",
-        required=True,
-    )
-
-
 class FkProductRoute(Model):
     _verbose_name = "Product Route Link"
 
@@ -338,35 +270,3 @@ class FkProductRoute(Model):
     )
 
 
-class FkProductCategoryRoute(Model):
-    _verbose_name = "Product Category Route Link"
-
-    product_category = ManyToOne(
-        "ProductCategory",
-        related_name="category_route_links",
-        on_delete="CASCADE",
-        required=True,
-    )
-    route = ManyToOne(
-        "Route",
-        related_name="route_category_links",
-        on_delete="CASCADE",
-        required=True,
-    )
-
-
-class FkContactRoute(Model):
-    _verbose_name = "Contact Route Link"
-
-    contact = ManyToOne(
-        "Contact",
-        related_name="contact_route_links",
-        on_delete="CASCADE",
-        required=True,
-    )
-    route = ManyToOne(
-        "Route",
-        related_name="route_contact_links",
-        on_delete="CASCADE",
-        required=True,
-    )

@@ -1,0 +1,9 @@
+{# The pack the goods are ordered in, printed under the line it qualifies. Without it the
+   vendor reads a unit count and ships loose pieces — the same failure the delivery slip
+   has on our own side. Lives here rather than in the base purchase report because
+   `packaging` is a field this bridge adds to PurchaseOrderLine: on a purchase-only
+   install there is nothing to print and no field to read. #}
+{% inherit "purchase_order_template" %}
+{% add inside="[data-anchor=purchase_td]" %}
+{% if config.inventory_use_packaging and line.packaging and line.packaging.display_name %}<br><small class="text-muted">{{ t('Packaging:') }} {{ line.packaging_qty | number }} &times; {{ line.packaging.display_name }}</small>{% endif %}
+{% endadd %}

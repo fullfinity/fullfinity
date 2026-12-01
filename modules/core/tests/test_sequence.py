@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """
 Sequence Tests
 
@@ -241,3 +242,83 @@ class TestSequenceZeroPadding(TestCase):
         )
         result = await seq.generate_sequence()
         self.assertIn("00000001", result)
+
+
+class TestConcurrentSequenceGeneration(TestCase):
+    """Two documents created at the same moment must not get the same number.
+
+    Handing out a number is a read-modify-write, so overlapping requests used to both read
+    N and both hand out N. This is not a theoretical window — a storefront checkout runs
+    alongside the cart refresh behind it every single time, which is how a confirmed shop
+    order and the empty cart replacing it both came out as SO-2026-00022. Purchase orders
+    and invoices draw from the same generator, so they had it too.
+
+    It only reproduces across REAL concurrent transactions: a sequential loop in one
+    transaction passes whether the row lock is there or not, which is why every other test
+    in this file stayed green throughout.
+
+    The fixture is created and dropped on its own connection rather than in the harness
+    transaction, because the racing connections can only see rows that are committed — and
+    committing from inside the harness transaction destroys the savepoint it rolls back to.
+
+    Run: ./fullfinity-server -c config.yaml test --module core -k ConcurrentSequence
+    """
+
+    async def _in_own_transaction(self, fn):
+        """Run `fn()` on a fresh connection + transaction, the way a request would."""
+        from fullfinity.engine.env import Env
+        from fullfinity.engine.context import env_ctx
+        from fullfinity.engine.base import elevate
+
+        db_manager = self.env.db_manager
+        pool = await db_manager.get_pool(self.env.db_name)
+        async with pool.acquire() as conn:
+            async with conn.transaction():
+                env = Env(db_manager=db_manager, db_name=self.env.db_name, conn=conn)
+                token = env_ctx.set(env)
+                try:
+                    with elevate():
+                        result = await fn()
+                        # Writes are lazy — update() marks the record dirty and the SQL is
+                        # deferred to a flush. The framework's own transaction wrapper does
+                        # that flush at commit; a raw asyncpg transaction does not, so
+                        # without this the counter is never actually written and every
+                        # racer reads 1 whether the row lock works or not.
+                        await get_model("Sequence").flush()
+                        return result
+                finally:
+                    env_ctx.reset(token)
+
+    async def test_concurrent_generators_never_repeat_a_number(self):
+        import asyncio
+
+        async def _create():
+            return (await get_model("Sequence").create(
+                name="Race Test", identifier="race_test_seq", prefix="RACE-", size=5
+            ))[0].id
+
+        async def _drop():
+            seq = await get_model("Sequence").filter(identifier="race_test_seq").first()
+            if seq:
+                await get_model("SequenceValue").filter(sequence=seq.id).delete()
+                await seq.delete()
+
+        sequence_id = await self._in_own_transaction(_create)
+
+        async def _generate():
+            seq = await get_model("Sequence").filter(id=sequence_id).first()
+            return await seq.generate_sequence()
+
+        try:
+            results = await asyncio.gather(
+                *[self._in_own_transaction(_generate) for _ in range(8)]
+            )
+        finally:
+            await self._in_own_transaction(_drop)
+
+        self.assertEqual(len(results), 8, "not every generator returned a number")
+        self.assertEqual(
+            len(set(results)),
+            len(results),
+            f"the same number was handed to two documents: {sorted(results)}",
+        )

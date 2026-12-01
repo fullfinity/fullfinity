@@ -1,0 +1,34 @@
+- data_type: UiView
+  name: configuration_form_view_l10n_nz
+  identifier: configuration_form_view_l10n_nz
+  inherited_view: configuration_form_view
+  model: Configuration
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: invoicing_features
+      position: before
+      value:
+        type: settingsPanel
+        anchor: nz_gst
+        properties:
+          title: New Zealand GST
+        content:
+        - type: settingsRow
+          properties:
+            label: Reverse Charge on Imported Services
+            description: Your taxable supplies are less than 95% of all your supplies, so GST is added to services from suppliers outside New Zealand and claimed back only to the extent of your taxable use
+          content:
+          - type: field
+            name: nz_reverse_charge_services
+        - type: settingsRow
+          properties:
+            visible: Q(nz_reverse_charge_services=True)
+            label: Taxable Use of Imported Services
+            description: The percentage of these services used for making taxable supplies — the part of their GST claimed in Box 11
+          content:
+          - type: field
+            name: nz_imported_services_taxable_use
+            properties:
+              rightSection: '%'

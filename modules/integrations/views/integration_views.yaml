@@ -13,6 +13,8 @@
         widget: Image
         h: 50
         fit: contain
+        # Vendor logos are drawn for a white page; on a dark card most of them disappear.
+        backdrop: light
     - type: column
       span: 9
       content:
@@ -74,74 +76,97 @@
     name: cron_sync_method
     properties:
       visible: false
-  # Hidden, but declared so module-gated visibility conditions in inheriting
-  # views (payment gateway extensions: Q(module__identifier=...)) validate.
+  # Backs the Enable/Disable gate. Computed on Integration and overridable per provider, so a
+  # module decides for itself whether a toggle means anything for it.
+  - type: field
+    name: supports_enable
+    properties:
+      visible: false
   - type: field
     name: module
+    properties:
+      visible: false
+  # Hidden, but declared so provider-gated visibility conditions in inheriting
+  # views can resolve client-side. Gateway extensions gate their credential
+  # fields on Q(identifier='payment_<provider>') — the record's OWN identifier
+  # Char, which serializes as a plain scalar. (A dotted Q(module__identifier=...)
+  # can NOT work here: an M2O serializes as {id, display_name}, so the related
+  # record's identifier is never sent to the client and the clause reads false.)
+  - type: field
+    name: identifier
     properties:
       visible: false
   - type: statusbar
     name: state
     properties:
-      widget: Badge
-      variant: dot
       colors:
         installed: teal
         enabled: green
         not installed: grey
   - type: actionButton
+    anchor: install_module
     properties:
       label: Install
       icon: Download
-      variant: primary
       method: install_module
       visible: Q(state='Not Installed')
       groups:
       - core_admin
+      primary: true
   - type: actionButton
+    anchor: enable_integration
     properties:
       label: Enable
       icon: Check
-      variant: primary
       method: enable_integration
-      visible: Q(state='Installed')
+      visible: Q(state='Installed') & Q(supports_enable=True)
       groups:
       - core_admin
+      primary: true
   - type: actionButton
+    anchor: sync_now
     properties:
-      label: Sync Now
       icon: RotateCw
-      variant: primary
       method: sync_now
       visible: Q(state='Enabled') & Q(cron_sync_method__neq='') & Q(cron_sync_method__isnull=False)
       groups:
       - core_admin
   - type: actionButton
+    anchor: disable_integration
     properties:
       label: Disable
       icon: X
-      variant: secondary
       color: red
       method: disable_integration
-      visible: Q(state='Enabled')
+      visible: Q(state='Enabled') & Q(supports_enable=True)
+      groups:
+      - core_admin
+  # The way back out. Without this the only route to removing an integration was the Apps
+  # screen, which asks the admin to know which module backs which provider.
+  - type: actionButton
+    anchor: uninstall_module
+    properties:
+      label: Uninstall
+      icon: Trash2
+      color: red
+      method: uninstall_module
+      visible: Q(state='Installed') | Q(state='Enabled')
       groups:
       - core_admin
   - type: row
     content:
     - type: column
       span: 10
+      anchor: integration_description_col
       properties:
+        # A cap only, never a percentage: a column's `style:` is merged onto BOTH the
+        # grid column and its inner flex div, so a percentage width compounds (75% of
+        # 75%) and the block renders far narrower than authored. `maxWidth` is idempotent
+        # under that double application, and is all this needs — a readable measure for
+        # the description and the credential fields providers inherit in beside it.
         style:
-          width: 75%
           maxWidth: 600px
       content:
-      - type: field
-        name: name
-        properties:
-          widget: TextInput
-          nolabel: true
-          size: lg
-          placeholder: Integration Name
       - type: field
         name: description
         properties:
@@ -149,12 +174,30 @@
           size: sm
           nolabel: true
           c: dimmed
+      # Backs the Mode / Sandbox URL gate below. Computed on Integration and opted into by
+      # each category interface, so a provider with no test environment shows neither
+      # control instead of a switch that changes no endpoint.
+      - type: field
+        name: supports_test_mode
+        properties:
+          visible: false
+      - type: field
+        name: integration_mode
+        properties:
+          widget: Radio
+          visible: Q(supports_test_mode=True) & Q(state__neq='Not Installed')
+      # Only offered in Test — a live integration cannot be redirected (the model refuses it).
+      - type: field
+        name: sandbox_url
+        properties:
+          placeholder: The provider's own sandbox
+          visible: Q(supports_test_mode=True) & Q(state__neq='Not Installed') & Q(integration_mode='Test')
     - type: column
       span: 2
       properties:
+        align: end
         style:
           marginLeft: auto
-          justifyItems: end
         mobileStyle:
           order: -1
       content:

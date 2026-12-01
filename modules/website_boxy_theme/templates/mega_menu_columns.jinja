@@ -1,0 +1,64 @@
+{#- Boxy: Mega menu columns — ruled cells inside the dropdown.
+
+    The dropdown already carries this theme's chrome (square, 2px rule, hard offset shadow),
+    so the panel inside it is built the same way as a section: columns divided by rules rather
+    than floated apart by whitespace, and the featured promo closing the row as its own cell on
+    the band tint.
+
+    Vocabulary is the base module's: heading, description, columns -> title/icon/links (each
+    link: label/url/icon/description), featured_show, featured_title, featured_description,
+    featured_image, featured_button_text, featured_button_url. -#}
+<div class="bx-mega">
+    {% if settings.heading or settings.description %}
+    <div class="bx-mega-head">
+        {% if settings.heading %}<div class="section-eyebrow bx-mega-kicker">{{ t(settings.heading) }}</div>{% endif %}
+        {% if settings.description %}<p class="bx-mega-desc">{{ t(settings.description) }}</p>{% endif %}
+    </div>
+    {% endif %}
+
+    <div class="bx-mega-grid">
+        {% for column in settings.columns or [] %}
+        <div class="bx-mega-column">
+            {% if column.title %}
+            <h3 class="bx-mega-title">
+                {% if column.icon %}<i class="bi bi-{{ column.icon }}" aria-hidden="true"></i>{% endif %}
+                {{ t(column.title) }}
+            </h3>
+            {% endif %}
+
+            <ul class="bx-mega-list">
+                {% for link in column.links or [] %}
+                <li>
+                    <a href="{{ link.url }}" class="bx-mega-link">
+                        {% if link.icon %}<i class="bi bi-{{ link.icon }} bx-mega-link-icon" aria-hidden="true"></i>{% endif %}
+                        <span>
+                            <span class="bx-mega-link-label">{{ t(link.label) }}</span>
+                            {% if link.description %}
+                            <span class="bx-mega-link-desc">{{ t(link.description) }}</span>
+                            {% endif %}
+                        </span>
+                    </a>
+                </li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% endfor %}
+
+        {% if settings.featured_show %}
+        <div class="bx-mega-column bx-mega-featured">
+            {% if settings.featured_image %}
+            <img src="{{ settings.featured_image }}" alt="{{ t(settings.featured_title or '') }}" class="bx-mega-featured-image">
+            {% endif %}
+            {% if settings.featured_title %}
+            <h3 class="bx-mega-title">{{ t(settings.featured_title) }}</h3>
+            {% endif %}
+            {% if settings.featured_description %}
+            <p class="bx-mega-link-desc">{{ t(settings.featured_description) }}</p>
+            {% endif %}
+            {% if settings.featured_button_text %}
+            <a href="{{ settings.featured_button_url or '#' }}" class="btn btn-primary bx-mega-featured-cta">{{ t(settings.featured_button_text) }}</a>
+            {% endif %}
+        </div>
+        {% endif %}
+    </div>
+</div>

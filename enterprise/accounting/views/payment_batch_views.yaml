@@ -1,0 +1,215 @@
+- data_type: UiView
+  name: payment_batch_payment_list_view
+  identifier: payment_batch_payment_list_view
+  type: List
+  model: Payment
+  arch:
+  - content:
+    - type: field
+      name: number
+      properties: {fw: 600, label: Payment}
+    - type: field
+      name: contact
+      properties: {label: Vendor}
+    - type: field
+      name: bank_account
+      properties: {label: Recipient Account}
+    - type: field
+      name: total_amount
+      properties: {label: Amount}
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        label: Status
+        colors:
+          Draft: gray
+          Posted: green
+          Cancelled: red
+
+- data_type: UiView
+  name: payment_batch_list_view
+  identifier: payment_batch_list_view
+  type: List
+  model: PaymentBatch
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties: {fw: 600}
+    - type: field
+      name: payment_method
+    - type: field
+      name: execution_date
+      properties: {label: Execution Date}
+    - type: field
+      name: journal
+    - type: field
+      name: payment_count
+    - type: field
+      name: total_amount
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        colors:
+          Draft: gray
+          Generated: green
+
+- data_type: UiView
+  name: payment_batch_form_view
+  identifier: payment_batch_form_view
+  type: Form
+  model: PaymentBatch
+  arch:
+  - type: actionButton
+    anchor: action_collect_payments
+    properties:
+      icon: Download
+      method: action_collect_payments
+      groups: [invoicing_bookkeeper]
+      visible: Q(state='Draft')
+      hint: Click on Collect Payments to pull every posted vendor payment that uses this batch's payment method into it.
+  - type: actionButton
+    anchor: action_generate
+    properties:
+      label: Generate Bank File
+      icon: FileCheck
+      method: action_generate
+      groups: [invoicing_bookkeeper]
+      visible: Q(state='Draft')
+      primary: true
+      hint: Click on Generate Bank File to build the file to upload to your bank.
+  - type: actionButton
+    anchor: action_reset_to_draft
+    properties:
+      icon: RotateCcw
+      method: action_reset_to_draft
+      visible: Q(state='Generated')
+      groups: [invoicing_admin]
+      confirm: Only reset a file your bank did NOT accept. Payments in a file the bank executed would be sent twice.
+  - type: statusbar
+    name: state
+    properties:
+      colors:
+        Draft: gray
+        Generated: teal
+  - type: propertiesPanel
+    content:
+    - type: field
+      name: name
+      properties: {size: lg, nolabel: true, placeholder: Reference, readonly: "Q(state__neq='Draft')"}
+    - type: column
+      title: Instruction
+      anchor: instruction
+      content:
+      - type: field
+        name: payment_method
+        properties: {readonly: "Q(state__neq='Draft')"}
+      - type: field
+        name: journal
+        properties: {readonly: "Q(state__neq='Draft')"}
+      - type: field
+        name: execution_date
+        properties: {readonly: "Q(state__neq='Draft')"}
+      - type: field
+        name: currency
+        properties: {readonly: "Q(state__neq='Draft')"}
+    - type: column
+      title: Totals
+      anchor: totals
+      content:
+      - type: field
+        name: payment_count
+        properties: {readonly: true}
+      - type: field
+        name: total_amount
+        properties: {readonly: true}
+    - type: field
+      name: file
+      properties: {readonly: true, visible: "Q(state__eq='Generated')"}
+    - type: field
+      name: generated_date
+      properties: {readonly: true, visible: "Q(state__eq='Generated')"}
+  - type: tabs
+    content:
+    - type: tab
+      title: Payments
+      anchor: payments
+      properties:
+        icon: Banknote
+      content:
+      - type: field
+        name: payments
+        properties:
+          view: payment_batch_payment_list_view
+          # Payments join a batch by Collect Payments, never typed in here; and deleting a row
+          # would delete the payment itself, not take it out of the batch.
+          create: false
+          delete: false
+          editable: false
+
+- data_type: UiView
+  name: payment_batch_search_view
+  identifier: payment_batch_search_view
+  type: Search
+  model: PaymentBatch
+  arch:
+  - type: filter
+    identifier: payment_batch_draft
+    description: Draft
+    filter: (Q(state='Draft'))
+  - type: filter
+    identifier: payment_batch_generated
+    description: Generated
+    filter: (Q(state='Generated'))
+  - type: filter
+    identifier: payment_batch_this_month
+    description: This Month
+    filter: (Q(execution_date__gte=D('start_of_month', 0)) & Q(execution_date__lt=D('start_of_month', 1)))
+  - type: filter
+    identifier: payment_batch_this_year
+    description: This Year
+    filter: (Q(execution_date__gte=D('start_of_year', 0)) & Q(execution_date__lt=D('start_of_year', 1)))
+  - type: group
+    identifier: group_payment_batch_method
+    name: payment_method
+    description: Payment Method
+  - type: group
+    identifier: group_payment_batch_state
+    name: state
+    description: Status
+  - type: group
+    identifier: group_payment_batch_journal
+    name: journal
+    description: Bank Journal
+  - type: group
+    identifier: group_payment_batch_execution_date
+    name: execution_date
+    description: Requested Execution Date
+
+- data_type: WindowAction
+  depends:
+  - payment_batch_views
+  name: Payment Batches
+  identifier: payment_batch_action
+  search_view: payment_batch_search_view
+  model: PaymentBatch
+  modes: List, Form
+  help_icon: Landmark
+  help_message: >-
+    Pay vendors with a bank file. Create a batch for a payment method (SEPA credit
+    transfer, ACH) on a bank journal, collect the posted vendor payments that use it, and
+    generate the file to upload to your bank. Turn the methods on under Accounting
+    Settings → Features.
+  views:
+  - - set
+    - - payment_batch_list_view
+      - payment_batch_form_view
+
+- data_type: UiMenu
+  name: Payment Batches
+  identifier: accounting_payment_batches_menu
+  parent: invoicing_banking_menu
+  action: payment_batch_action
+  sequence: 45

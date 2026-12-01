@@ -1,22 +1,28 @@
 - data_type: Group
   name: User
   identifier: meetings_user
+  description: "Create meetings, read ones they organize or attend, and edit or delete only meetings they organize."
   category: Meetings
   implied_groups:
-  - - L
+  - - link
     - core_internal
 - data_type: Group
   name: Manager
   identifier: meetings_manager
+  description: "Everything a meetings user can do, plus read, edit and delete all meetings regardless of organizer."
   category: Meetings
   implied_groups:
-  - - L
+  - - link
     - meetings_user
 - data_type: Group
   identifier: core_admin
+  description: "Full system administrator: configures all settings, reference data, mail, sequences, modules, views, security and multi-company."
   implied_groups:
-  - - L
+  - - link
     - meetings_manager
+# A user can create meetings and delete the ones they organize (row scoping below);
+# managers can delete anyone's. Create/read/write capability is opened here at the
+# ACL level, then narrowed to the right rows by the record rules that follow.
 - data_type: ModelAccess
   name: Meeting Access (User)
   identifier: meetings_user_access
@@ -24,7 +30,7 @@
   read_perm: true
   write_perm: true
   create_perm: true
-  delete_perm: false
+  delete_perm: true
   group: meetings_user
 - data_type: ModelAccess
   name: Meeting Access (Manager)
@@ -35,3 +41,36 @@
   create_perm: true
   delete_perm: true
   group: meetings_manager
+
+# --- Record rules ---
+# The ACLs above grant the capability; these rules scope WHICH meetings each
+# operation touches. Rules are OR'd per operation, so the manager rule re-grants
+# full access (a manager also holds meetings_user and would otherwise be scoped to
+# only their own meetings). A meeting is readable by its organizer or any attendee
+# (User linked to an attendee Contact via Contact.user), but editable/deletable
+# only by its organizer. Company read-isolation still applies on top (AND).
+- data_type: RecordRule
+  identifier: meetings_user_read_rule
+  name: 'Meeting: organizer and attendees can read'
+  model: Meeting
+  groups: [[set, [meetings_user]]]
+  rule: Q(organizer__id__eq=uid) | Q(attendees__user__id__eq=uid)
+  read_perm: true
+- data_type: RecordRule
+  identifier: meetings_user_edit_rule
+  name: 'Meeting: only the organizer can edit or delete'
+  model: Meeting
+  groups: [[set, [meetings_user]]]
+  rule: Q(organizer__id__eq=uid)
+  write_perm: true
+  delete_perm: true
+- data_type: RecordRule
+  identifier: meetings_manager_all_rule
+  name: 'Meeting: managers govern all meetings'
+  model: Meeting
+  groups: [[set, [meetings_manager]]]
+  rule: Q(id__gte=0)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true

@@ -1,0 +1,263 @@
+- data_type: UiView
+  name: automation_list_view
+  identifier: automation_list_view
+  type: List
+  model: Automation
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties: {widget: Text, fw: 600, label: Automation}
+    - type: field
+      name: participant_count
+      properties: {widget: Text}
+    - type: field
+      name: running_count
+      properties: {widget: Text}
+    - type: field
+      name: completed_count
+      properties: {widget: Text}
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        colors:
+          Draft: gray
+          Running: green
+          Stopped: red
+    - type: field
+      name: company
+
+- data_type: UiView
+  name: automation_step_list_view
+  identifier: automation_step_list_view
+  type: List
+  model: AutomationStep
+  arch:
+  - editable: true
+    create: true
+    content:
+    - type: field
+      name: name
+    - type: field
+      name: step_type
+      properties: {widget: SelectCombo}
+    - type: field
+      name: trigger_type
+      properties: {widget: SelectCombo}
+    - type: field
+      name: parent
+      properties: {label: After Step}
+    - type: field
+      name: interval_number
+    - type: field
+      name: interval_unit
+      properties: {widget: SelectCombo, label: Unit}
+    - type: field
+      name: campaign
+
+- data_type: UiView
+  name: automation_participant_list_view
+  identifier: automation_participant_list_view
+  type: List
+  model: AutomationParticipant
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: contact
+    - type: field
+      name: res_id
+      properties: {widget: Text, label: Record}
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        colors:
+          Running: blue
+          Completed: green
+          Unlinked: gray
+    - type: field
+      name: enrolled_at
+      properties: {label: Enrolled}
+
+- data_type: UiView
+  name: automation_form_view
+  identifier: automation_form_view
+  type: Form
+  model: Automation
+  arch:
+  # Status-driven, one hero per state (like the sale order form) so the primary never flickers:
+  # every button is gated on state, Design Flow leads while editing, Stop while running.
+  - type: actionButton
+    anchor: action_open_flow
+    properties:
+      label: Design Flow
+      icon: GitBranch
+      method: action_open_flow
+      hint: Click on Design Flow to open the visual canvas and lay out this automation's steps and branches.
+      visible: Q(state__in=['Draft', 'Stopped', 'Running'])
+      primary: Q(state__in=['Draft', 'Stopped'])
+  - type: actionButton
+    anchor: action_start
+    properties:
+      label: Run
+      icon: Play
+      method: action_start
+      hint: Click on Run to go live so contacts start enrolling and moving through the steps.
+      visible: Q(state__in=['Draft', 'Stopped'])
+  - type: actionButton
+    anchor: action_stop
+    properties:
+      icon: Square
+      color: red
+      method: action_stop
+      hint: Click on Stop to pause enrolment so no new contacts are added or advanced.
+      primary: Q(state='Running')
+      visible: Q(state='Running')
+  - type: actionButton
+    anchor: action_enrol_now
+    properties:
+      icon: UserPlus
+      method: action_enrol_now
+      hint: Click on Enrol Now to enrol every record that matches the audience right now.
+      visible: Q(state='Running') & Q(enrol_mode='Manual')
+  # Breakdowns as smart buttons (click through to the filtered participant list). The total
+  # is on the Participants tab's label, so it has no button of its own.
+  - type: linkButton
+    name: running_count
+    properties:
+      label: Running
+      icon: Play
+      method: action_view_running
+      visible: Q(running_count__gt=0)
+  - type: linkButton
+    name: completed_count
+    properties:
+      label: Completed
+      icon: CircleCheck
+      method: action_view_completed
+      visible: Q(completed_count__gt=0)
+  - type: statusbar
+    name: state
+    properties:
+      colors:
+        Draft: gray
+        Running: green
+        Stopped: red
+  # Identity/config in the Properties rail; the Steps builder + Participants grids
+  # are the canvas. Narrow rail — fields stack in one column.
+  - type: propertiesPanel
+    content:
+    - type: field
+      name: name
+      properties: {size: lg, nolabel: true, placeholder: Automation Name, required: true}
+    - type: column
+      title: Audience
+      anchor: audience
+      content:
+      - type: field
+        name: target_model
+      - type: field
+        name: unique_field
+        properties:
+          widget: ModelFieldSelect
+          modelField: target_model
+          fieldTypes: ["Char", "Text"]
+    - type: column
+      title: Settings
+      anchor: settings
+      content:
+      - type: field
+        name: enrol_mode
+      - type: field
+        name: started_at
+        properties: {readonly: true, visible: Q(started_at__isnull=False)}
+      - type: field
+        name: company
+  - type: tabs
+    content:
+    - type: tab
+      title: Steps
+      anchor: steps
+      properties:
+        icon: Workflow
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: steps
+            properties:
+              view: automation_step_list_view
+    - type: tab
+      title: Participants
+      anchor: participants
+      properties:
+        icon: Users
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: participants
+            properties:
+              view: automation_participant_list_view
+
+# One contact going through an automation, opened from the automation: where they are and every
+# step that has run for them, with its outcome. The automation engine writes all of it.
+- data_type: UiView
+  name: automation_participant_form_view
+  identifier: automation_participant_form_view
+  type: Form
+  model: AutomationParticipant
+  arch:
+  - type: statusbar
+    name: state
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - {type: field, name: contact, properties: {readonly: true}}
+    - type: column
+      span: 6
+      content:
+      - {type: field, name: enrolled_at, properties: {readonly: true}}
+  - type: row
+    content:
+    - type: column
+      span: 12
+      title: Steps
+      anchor: steps
+      content:
+      - type: field
+        name: runs
+        properties:
+          readonly: true
+          opensRecord: false
+          view: automation_run_list_view
+
+- data_type: UiView
+  name: automation_run_list_view
+  identifier: automation_run_list_view
+  type: List
+  model: AutomationRun
+  arch:
+  - content:
+    - type: field
+      name: step
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+    - type: field
+      name: schedule_date
+    - type: field
+      name: process_date
+    - type: field
+      name: error_message

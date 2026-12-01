@@ -1,3 +1,5 @@
+# Copyright (C) 2026 Fullfinity Inc. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 """
 Tests for the India statutory report definitions (Schedule III, Companies Act 2013
 Statement of Profit and Loss + Balance Sheet).
@@ -47,7 +49,8 @@ class TestInStatutoryReports(TestCase):
     async def test_in_profit_loss_runs(self):
         FinancialReport = get_model("FinancialReport")
         rep = await FinancialReport.filter(code="in_profit_loss").first()
-        tree = await rep.run(date_from=date(2024, 1, 1), date_to=date(2024, 12, 31))
+        company = await get_model("Company").filter().first()
+        tree = await rep.run(date_from=date(2024, 1, 1), date_to=date(2024, 12, 31), company_id=company.id)
         self.assertIsNotNone(tree, "India P&L should produce a report tree")
 
     async def test_in_balance_sheet_seeded_and_well_formed(self):
@@ -92,7 +95,8 @@ class TestInStatutoryReports(TestCase):
     async def test_in_balance_sheet_runs(self):
         FinancialReport = get_model("FinancialReport")
         rep = await FinancialReport.filter(code="in_balance_sheet").first()
-        tree = await rep.run(as_of_date=date(2024, 12, 31))
+        company = await get_model("Company").filter().first()
+        tree = await rep.run(as_of_date=date(2024, 12, 31), company_id=company.id)
         self.assertIsNotNone(tree, "India Balance Sheet should produce a report tree")
 
     async def test_in_balance_sheet_has_no_auto_menu(self):

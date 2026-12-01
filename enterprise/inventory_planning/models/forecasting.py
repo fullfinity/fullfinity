@@ -1,3 +1,5 @@
+# Copyright (C) 2026 Fullfinity Inc. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 """Classical, deterministic time-series forecasting for demand planning.
 
 Deliberately transparent, explainable methods that planners trust — no ML,
@@ -150,15 +152,24 @@ def generate_forecast(
 # --- Forecast accuracy (cheap, high-trust) --------------------------------
 
 
-def mape(actuals, forecasts):
-    """Mean Absolute Percentage Error (%) over points with a non-zero actual.
+def forecast_error(actuals, forecasts):
+    """Forecast error (%): the total miss over every period as a share of total actual demand.
 
-    Returns None when there is nothing to score (no non-zero actuals).
+    The weighted absolute percentage error — sum(|actual - forecast|) / sum(actual) — so each
+    period counts in proportion to its volume. Averaging each period's own percentage (MAPE)
+    had to skip a period that sold nothing (a forecast of 300 against 0 sold counted as no
+    error at all) and let one quiet period swamp the rest (7 sold against 42 is a 500% miss).
+    With nothing sold at all, any forecast is an entire miss: 100%. Returns None when there
+    is nothing to score.
     """
-    pairs = [(a, f) for a, f in zip(actuals, forecasts) if a]
+    pairs = list(zip(actuals, forecasts))
     if not pairs:
         return None
-    return sum(abs((a - f) / a) for a, f in pairs) / len(pairs) * 100.0
+    actual_total = sum(a for a, _f in pairs)
+    miss = sum(abs(a - f) for a, f in pairs)
+    if actual_total > 0:
+        return miss / actual_total * 100.0
+    return 100.0 if miss > 0 else 0.0
 
 
 def forecast_bias(actuals, forecasts):

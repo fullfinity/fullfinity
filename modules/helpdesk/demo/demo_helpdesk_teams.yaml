@@ -1,0 +1,103 @@
+# Helpdesk demo — support teams, tags and an extra ticket type.
+# Stages (helpdesk_stage_new/in_progress/solved/cancelled), the base ticket types
+# (helpdesk_type_question/issue) and the default team (helpdesk_team_support) are
+# already SEEDED in modules/helpdesk/data/helpdesk_data.yaml — referenced, not duplicated.
+# Members and leaders are the demo staff from modules/core/demo (demo_staff_*), so new
+# tickets are routed to a person by each team's assignment method the way they are in a
+# real install — the Manual onboarding queue is the one left for someone to triage.
+
+# ── Support teams ──
+
+- data_type: HelpdeskTeam
+  identifier: demo_helpdesk_team_technical
+  name: Technical Support
+  assignment_method: Balanced
+  email_alias: support
+  team_leader: demo_staff_dilan
+  members: [[set, [demo_staff_dilan, demo_staff_ethan]]]
+  apply_once: true
+
+- data_type: HelpdeskTeam
+  identifier: demo_helpdesk_team_billing
+  name: Billing & Accounts
+  assignment_method: Round-Robin
+  email_alias: billing
+  team_leader: demo_staff_sofia
+  members: [[set, [demo_staff_sofia, demo_staff_marcus]]]
+  apply_once: true
+
+- data_type: HelpdeskTeam
+  identifier: demo_helpdesk_team_onboarding
+  name: Customer Onboarding
+  assignment_method: Manual
+  email_alias: onboarding
+  team_leader: demo_staff_ava
+  members: [[set, [demo_staff_ava]]]
+  apply_once: true
+
+# ── Tags ──
+
+- data_type: HelpdeskTag
+  identifier: demo_helpdesk_tag_bug
+  name: Bug
+  color: '#FFCBD3'
+  apply_once: true
+
+- data_type: HelpdeskTag
+  identifier: demo_helpdesk_tag_feature_request
+  name: Feature Request
+  color: '#FAC898'
+  apply_once: true
+
+- data_type: HelpdeskTag
+  identifier: demo_helpdesk_tag_billing
+  name: Billing
+  color: '#FDE388'
+  apply_once: true
+
+- data_type: HelpdeskTag
+  identifier: demo_helpdesk_tag_how_to
+  name: How-To
+  color: '#C5E3ED'
+  apply_once: true
+
+- data_type: HelpdeskTag
+  identifier: demo_helpdesk_tag_outage
+  name: Outage
+  color: '#E3D2E3'
+  apply_once: true
+
+- data_type: HelpdeskTag
+  identifier: demo_helpdesk_tag_vip
+  name: VIP
+  color: '#FFCBE3'
+  apply_once: true
+
+# ── Extra ticket type (base seeds Question + Issue) ──
+
+- data_type: HelpdeskTicketType
+  identifier: demo_helpdesk_type_feature
+  name: Feature Request
+  apply_once: true
+
+# ── Canned responses — one shared, the rest scoped to the team whose wording it is ──
+
+- data_type: CannedResponse
+  identifier: demo_helpdesk_canned_on_it
+  shortcut: onit
+  body: "<p>Thanks for getting in touch about <em>{{ record.name }}</em>. I'm looking into it now and will update you on this ticket as soon as I know more.</p>"
+  apply_once: true
+
+- data_type: CannedResponse
+  identifier: demo_helpdesk_canned_clear_session
+  shortcut: clearsession
+  team: demo_helpdesk_team_technical
+  body: "<p>Could you try signing out, clearing your browser's cookies for our site, and signing in again in a private window? If the problem is still there, reply with the browser and version you use and we'll dig deeper.</p>"
+  apply_once: true
+
+- data_type: CannedResponse
+  identifier: demo_helpdesk_canned_refund
+  shortcut: refund
+  team: demo_helpdesk_team_billing
+  body: "<p>I've issued the refund to your original payment method. It usually reaches your account within 5–10 business days, and you'll receive a credit note by email.</p>"
+  apply_once: true

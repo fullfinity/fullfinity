@@ -1,11 +1,50 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
+from fullfinity.engine.utils import money_digits, round_money
 
 import httpx
 import logging
+import re
 
 logger = logging.getLogger(__name__)
 
 MOLLIE_API_URL = "https://api.mollie.com/v2"
+
+# A Mollie payment id. The webhook body is unsigned, so its `id` is checked against this
+# before it goes anywhere near a request path.
+_PAYMENT_ID = re.compile(r"^tr_[A-Za-z0-9]+$")
+
+# Mollie payment status → our transaction status. ONE table, read by the webhook, the
+# return and the reconciliation sweep alike.
+_STATUS_MAP = {
+    "paid": "captured",
+    "authorized": "authorized",
+    "failed": "failed",
+    "canceled": "cancelled",
+    "expired": "cancelled",
+    "pending": "pending",
+    "open": "pending",
+}
+
+
+def _mollie_value(amount, currency) -> str:
+    """A Mollie amount value: a decimal STRING in the major unit, with exactly the
+    currency's decimals ("20.00" EUR, "2000" JPY)."""
+    # Mollie rejects a value with the wrong number of decimals; the currency's own
+    # (money_digits: 2, 0 for JPY/ISK/KRW, 3 for a dinar) is what it expects.
+    places = money_digits(currency)
+    return f"{round_money(amount, currency):.{places}f}"
+
+
+def _mollie_error(error: httpx.HTTPStatusError) -> str:
+    """Mollie's own explanation from its error body — `detail` of the problem+json
+    envelope — never the raw body."""
+    try:
+        body = error.response.json()
+    except ValueError:
+        body = {}
+    detail = body.get("detail") if isinstance(body, dict) else None
+    return (detail or t("Mollie answered HTTP {status}.", status=error.response.status_code))[:200]
 
 
 class MollieIntegration(Model):
@@ -15,8 +54,7 @@ class MollieIntegration(Model):
 
     # Mollie-specific fields (stored on Integration, company_scoped)
     # The API key prefix (test_ or live_) determines the mode.
-    mollie_api_key = Char(
-        max_length=255,
+    mollie_api_key = Encrypted(
         description="API Key",
         hint="test_... or live_...",
         company_scoped=True,
@@ -27,21 +65,33 @@ class MollieIntegration(Model):
         await self.fetch_related("module")
         return self.module and self.module.identifier == "payment_mollie"
 
+    async def _mollie_base_url(self) -> str:
+        # One published host for both networks — the API key prefix (test_/live_) decides
+        # which. Routed through api_base_url anyway so a sandbox override still reaches it.
+        return await self.api_base_url(MOLLIE_API_URL, MOLLIE_API_URL)
+
     async def _mollie_request(self, method: str, path: str, **kwargs) -> dict:
-        """Make authenticated Mollie API request."""
+        """Make authenticated Mollie API request.
+
+        Raises `httpx.HTTPStatusError` for a non-2xx answer (the caller decides what a 404
+        means) and UserError when Mollie cannot be reached at all."""
         headers = kwargs.pop("headers", {})
         headers["Authorization"] = f"Bearer {self.mollie_api_key}"
         headers.setdefault("Content-Type", "application/json")
 
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            response = await client.request(
-                method,
-                f"{MOLLIE_API_URL}{path}",
-                headers=headers,
-                **kwargs,
-            )
-            response.raise_for_status()
-            return response.json() if response.content else {}
+        try:
+            async with httpx.AsyncClient(timeout=30.0) as client:
+                response = await client.request(
+                    method,
+                    f"{(await self._mollie_base_url())}{path}",
+                    headers=headers,
+                    **kwargs,
+                )
+        except httpx.HTTPError as e:
+            logger.error("Mollie could not be reached: %s", type(e).__name__)
+            raise UserError(t("Mollie could not be reached. Please try again."))
+        response.raise_for_status()
+        return response.json() if response.content else {}
 
     async def enable_integration(self):
         """Enable Mollie integration after validating credentials."""
@@ -54,6 +104,10 @@ class MollieIntegration(Model):
         """
         Mollie classic webhooks have no signature.
         Security is ensured by fetching payment status from the API in process_webhook.
+
+        Mollie's signed next-gen webhooks (X-Mollie-Signature, HMAC-SHA256) exist, but as of
+        2026-11 Mollie still directs payment updates to classic webhooks, so payments use the
+        classic ones: the body is only a hint and is never believed.
         """
         if not await self._is_mollie():
             return await super().verify_webhook_signature(payload, signature, headers)
@@ -62,7 +116,7 @@ class MollieIntegration(Model):
         # The real verification happens in process_webhook by fetching the status from Mollie.
         return True
 
-    async def create_payment_session(self, transaction, integration_type: str = "redirect") -> dict:
+    async def create_payment_session(self, transaction, integration_type: str = "Redirect") -> dict:
         """Create Mollie Payment and return redirect URL to hosted checkout."""
         if not await self._is_mollie():
             return await super().create_payment_session(transaction, integration_type)
@@ -70,24 +124,22 @@ class MollieIntegration(Model):
         if not self.mollie_api_key:
             raise UserError("Mollie API key is not configured.")
 
-        await transaction.fetch_related("currency", "contact")
+        await transaction.fetch_related("currency", "contact", "company")
         currency = transaction.currency.name.upper() if transaction.currency else "EUR"
-        # Mollie requires amount as string with exact decimals (e.g. "10.00")
-        amount = f"{transaction.amount:.2f}"
+        # Mollie requires the amount as a string with exactly the currency's decimals
+        # ("10.00" EUR, but "1000" JPY — "1000.00" is rejected).
+        amount = _mollie_value(transaction.amount, transaction.currency)
 
         return_url = self._mollie_build_return_url(transaction)
         cancel_url = self._build_cancel_url(transaction)
 
-        # Build webhook URL for this integration
-        webhook_base = transaction.return_url
-        if webhook_base:
-            # Derive base domain from return_url
-            from urllib.parse import urlparse
-
-            parsed = urlparse(webhook_base)
-            webhook_url = f"{parsed.scheme}://{parsed.netloc}/payment/webhook/{self.id}"
-        else:
-            webhook_url = None
+        # Classic payment webhook: Mollie POSTs only `id=tr_…` here; process_webhook reads
+        # the payment back from the API. Built from the configured base URL (the same one
+        # the integration form shows), not from wherever the payer was sent back to.
+        base_url = (await get_app_config(
+            "base_url", transaction.company.id if transaction.company else None
+        ) or "").rstrip("/")
+        webhook_url = f"{base_url}/payment/webhook/{self.id}" if base_url else None
 
         payment_data = {
             "amount": {
@@ -108,16 +160,17 @@ class MollieIntegration(Model):
             payment_data["cancelUrl"] = cancel_url
 
         # Add customer email if available
-        if transaction.contact:
-            await transaction.contact.fetch_related()
-            if transaction.contact.email:
-                payment_data["billingEmail"] = transaction.contact.email
+        if transaction.contact and transaction.contact.email:
+            payment_data["billingEmail"] = transaction.contact.email
 
-        result = await self._mollie_request(
-            "POST",
-            "/payments",
-            json=payment_data,
-        )
+        try:
+            result = await self._mollie_request(
+                "POST",
+                "/payments",
+                json=payment_data,
+            )
+        except httpx.HTTPStatusError as e:
+            raise UserError(t("Mollie: {detail}", detail=_mollie_error(e)))
 
         # Store Mollie payment ID as gateway reference
         transaction.gateway_reference = result["id"]
@@ -129,7 +182,7 @@ class MollieIntegration(Model):
             raise UserError("Mollie did not return a checkout URL.")
 
         return {
-            "integration_type": "redirect",
+            "integration_type": "Redirect",
             "redirect_url": redirect_url,
         }
 
@@ -151,40 +204,34 @@ class MollieIntegration(Model):
 
     async def process_webhook(self, event_type: str, payload: dict) -> dict:
         """
-        Process Mollie webhook.
+        Process a Mollie (classic) payment webhook.
 
-        Mollie sends only the payment ID (id=tr_xxx) as form data.
-        We fetch the actual payment status from the Mollie API.
+        The call is a HINT, never a statement: Mollie POSTs only the payment id (id=tr_xxx),
+        unsigned, so nothing in the body is believed. The payment is read back from the
+        Mollie API with OUR key, and only what Mollie answers is reported. A forged call can
+        therefore do no more than make us re-read a payment that is genuinely in our
+        account; an id Mollie does not know (404) is acknowledged and changes nothing.
         """
         if not await self._is_mollie():
             return await super().process_webhook(event_type, payload)
 
         payment_id = payload.get("id")
-        if not payment_id:
-            logger.warning("Mollie webhook received without payment ID")
-            return {"status": "pending", "transaction_reference": None}
+        if not isinstance(payment_id, str) or not _PAYMENT_ID.match(payment_id):
+            logger.warning("Mollie webhook without a usable payment id")
+            return {"status": "unhandled", "transaction_reference": None}
 
-        # Fetch the real payment status from Mollie
         try:
             payment = await self._mollie_request("GET", f"/payments/{payment_id}")
         except httpx.HTTPStatusError as e:
-            logger.error(f"Failed to fetch Mollie payment {payment_id}: {e.response.text}")
-            return {"status": "pending", "transaction_reference": payment_id}
+            if e.response.status_code == 404:
+                # Not a payment in this account — a forged or misrouted call.
+                logger.warning("Mollie webhook named a payment this account does not hold")
+                return {"status": "unhandled", "transaction_reference": None}
+            # Mollie itself is failing: raise, so the route answers 5xx and Mollie retries.
+            raise
 
-        mollie_status = payment.get("status")
-
-        # Map Mollie statuses to transaction status
-        status_map = {
-            "paid": "captured",
-            "authorized": "authorized",
-            "failed": "failed",
-            "canceled": "cancelled",
-            "expired": "cancelled",
-            "pending": "pending",
-            "open": "pending",
-        }
-
-        status = status_map.get(mollie_status, "pending")
+        mapped = self._mollie_map_payment(payment, payment_id)
+        status = mapped["status"]
 
         # Extract payment method details
         payment_method_details = None
@@ -194,7 +241,7 @@ class MollieIntegration(Model):
             payment_method_details = {
                 "method": payment_method_type,
             }
-            details = payment.get("details", {})
+            details = payment.get("details") or {}
             if details:
                 # Card details
                 if details.get("cardNumber"):
@@ -210,18 +257,21 @@ class MollieIntegration(Model):
         # Get error message if failed
         error_message = None
         if status == "failed":
-            error_message = payment.get("details", {}).get("failureReason")
+            error_message = (payment.get("details") or {}).get("failureMessage") or (
+                payment.get("details") or {}
+            ).get("failureReason")
 
         return {
             "status": status,
-            "transaction_reference": payment_id,
-            "gateway_status": mollie_status,
+            "transaction_reference": payment.get("id") or payment_id,
+            "gateway_status": payment.get("status"),
             "error_message": error_message,
             "payment_method_type": payment_method_type,
             "payment_method_details": payment_method_details,
+            "return_reason": mapped.get("return_reason"),
         }
 
-    async def process_return(self, request_data: dict) -> dict:
+    async def process_return(self, request_data: dict, transaction=None) -> dict:
         """
         Handle return from Mollie checkout.
 
@@ -229,57 +279,109 @@ class MollieIntegration(Model):
         We fetch the payment status from the API using the stored gateway reference.
         """
         if not await self._is_mollie():
-            return await super().process_return(request_data)
+            return await super().process_return(request_data, transaction)
 
-        # The txn reference is in the URL (we embedded it), but we need the
-        # Mollie payment ID to check status. The transaction's gateway_reference
-        # has it, but process_return doesn't receive the transaction directly.
-        # Return pending and let the webhook handle the final status update.
-        # The return page will show a processing state until webhook confirms.
-        return {"status": "pending"}
+        # Mollie appends nothing to the return URL, so the payment is read from the API by
+        # the id we stored. This used to return a bare "pending" and defer to the webhook —
+        # which meant that on an instance with no webhook reachable (a private network, a
+        # missing endpoint) the payment was never confirmed at all.
+        return await self.fetch_transaction_status(transaction)
+
+    async def fetch_transaction_status(self, transaction) -> dict:
+        """Read the payment's authoritative state from Mollie."""
+        if not await self._is_mollie():
+            return await super().fetch_transaction_status(transaction)
+
+        payment_id = transaction.gateway_reference if transaction else None
+        if not payment_id:
+            return {"status": "unknown"}
+
+        try:
+            payment = await self._mollie_request("GET", f"/payments/{payment_id}")
+        except (httpx.HTTPStatusError, UserError) as e:
+            logger.error("Failed to fetch Mollie payment %s: %s", payment_id, e)
+            return {"status": "unknown"}
+
+        return self._mollie_map_payment(payment, payment_id)
+
+    def _mollie_map_payment(self, payment: dict, payment_id: str = None) -> dict:
+        """Map a Mollie payment to our transaction status. Shared by the return and the
+        reconciliation sweep so both read a payment the same way."""
+        status = _STATUS_MAP.get(payment.get("status"), "pending")
+
+        # A settled direct debit the customer's bank later pulled back comes back as a
+        # chargeback, while the payment itself stays "paid". Without this the sweep would
+        # keep reporting captured for money that has gone back.
+        if status == "captured" and payment.get("amountChargedBack"):
+            return {
+                "status": "returned",
+                "gateway_reference": payment.get("id") or payment_id,
+                "return_reason": "The bank reversed this direct debit.",
+            }
+
+        # What Mollie holds for this payment, for the return's verification. Mollie amounts
+        # are decimal STRINGS in the major unit.
+        money = payment.get("amount") or {}
+        try:
+            amount = float(money.get("value"))
+        except (TypeError, ValueError):
+            amount = None
+        return {
+            "status": status,
+            "gateway_reference": payment.get("id") or payment_id,
+            "payment_method_type": payment.get("method"),
+            "gateway_object": payment.get("id"),
+            "merchant_reference": (payment.get("metadata") or {}).get("transaction_ref"),
+            "amount": amount,
+            "currency": money.get("currency"),
+        }
 
     async def refund_transaction(self, transaction, amount: float = None) -> dict:
-        """Process Mollie refund."""
+        """Process Mollie refund.
+
+        Sent with an Idempotency-Key bound to the transaction: a transaction is refunded at
+        most once (action_refund moves it to Refunded), so a retry after a timeout replays
+        Mollie's first answer instead of returning the money twice."""
         if not await self._is_mollie():
             return await super().refund_transaction(transaction, amount)
 
         if not self.mollie_api_key:
             raise UserError("Mollie API key is not configured.")
 
+        payment_id = transaction.gateway_reference
+        if not payment_id or not _PAYMENT_ID.match(payment_id):
+            return {"success": False,
+                    "error_message": t("No Mollie payment is recorded for this transaction.")}
+
+        await transaction.fetch_related("currency")
+        currency = transaction.currency.name.upper() if transaction.currency else "EUR"
+        refund_data = {
+            "amount": {
+                "currency": currency,
+                "value": _mollie_value(amount or transaction.amount, transaction.currency),
+            },
+            "description": f"Refund {transaction.reference}"[:140],
+        }
+
         try:
-            payment_id = transaction.gateway_reference
-
-            # Build refund body
-            refund_data = {}
-            if amount:
-                await transaction.fetch_related("currency")
-                currency = transaction.currency.name.upper() if transaction.currency else "EUR"
-                refund_data["amount"] = {
-                    "currency": currency,
-                    "value": f"{amount:.2f}",
-                }
-
             result = await self._mollie_request(
                 "POST",
                 f"/payments/{payment_id}/refunds",
                 json=refund_data,
+                headers={"Idempotency-Key": f"refund-{transaction.reference}"},
             )
-
-            return {
-                "success": True,
-                "refund_reference": result.get("id"),
-            }
-
         except httpx.HTTPStatusError as e:
-            return {
-                "success": False,
-                "error_message": f"Mollie refund failed: {e.response.text}",
-            }
-        except Exception as e:
-            return {
-                "success": False,
-                "error_message": str(e),
-            }
+            return {"success": False,
+                    "error_message": t("Mollie refund failed: {detail}", detail=_mollie_error(e))}
+        except UserError as e:
+            return {"success": False, "error_message": str(e)}
+
+        if result.get("status") == "failed":
+            return {"success": False, "error_message": t("Mollie could not process the refund.")}
+        return {
+            "success": True,
+            "refund_reference": result.get("id"),
+        }
 
     async def get_client_config(self) -> dict:
         """Get client-side configuration (not used - redirect only)."""

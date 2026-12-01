@@ -1,25 +1,19 @@
 <!-- Document Header -->
-<div class="d-flex justify-content-between align-items-start mb-4">
-  <div>
-    <h1 class="h1 mb-1">{% if type == 'Quote' %}Quote{% else %}Sales Order{% endif %}</h1>
-    <p class="h5 mb-0"># {{ name }}</p>
+<div class="d-flex justify-content-between align-items-start mb-4" data-anchor="so_header">
+  <div data-anchor="sales_div">
+    <h1 class="h1 mb-1" data-anchor="so_title">{% if state in ('Quote', 'Sent') %}{{ t('Quote') }}{% else %}{{ t('Sales Order') }}{% endif %}</h1>
+    <p class="h5 mb-0" data-anchor="so_number"># {{ name }}</p>
   </div>
-  <div class="text-end">
-    <table style="margin-left: auto;">
-      <tr>
-        <td class="text-muted pe-3">Date:</td>
+  <div data-anchor="sales_div_2" class="text-end">
+    <table style="margin-left: auto;" data-anchor="so_meta">
+      <tr data-anchor="sales_tr">
+        <td class="text-muted pe-3">{{ t('Date:') }}</td>
         <td class="fw-semibold text-end">{{ date | date }}</td>
       </tr>
       {% if validity_date %}
-      <tr>
-        <td class="text-muted pe-3">Valid Until:</td>
+      <tr data-anchor="sales_tr_2">
+        <td class="text-muted pe-3">{{ t('Valid Until:') }}</td>
         <td class="fw-semibold text-end">{{ validity_date | date }}</td>
-      </tr>
-      {% endif %}
-      {% if commitment_date %}
-      <tr>
-        <td class="text-muted pe-3">Delivery Date:</td>
-        <td class="fw-semibold text-end">{{ commitment_date | date }}</td>
       </tr>
       {% endif %}
     </table>
@@ -27,11 +21,11 @@
 </div>
 
 <!-- Addresses -->
-{% if different_address and (invoice_address.id != contact.id or delivery_address.id != contact.id) %}
+{% if config.separate_document_addresses and (invoice_address.id != contact.id or delivery_address.id != contact.id) %}
 {# Show separate invoice and delivery addresses side by side #}
-<div class="d-flex gap-5 mb-3">
-  <div style="flex: 1;">
-    <h6 class="text-uppercase border-bottom pb-1 mb-2">Invoice Address</h6>
+<div class="d-flex gap-5 mb-3" data-anchor="so_addresses">
+  <div style="flex: 1;" data-anchor="so_invoice_address">
+    <h6 class="section-heading">{{ t('Invoice Address') }}</h6>
     {% if invoice_address %}
     <p class="fw-semibold mb-1">{{ invoice_address.display_name }}</p>
     {% if invoice_address.street %}<p class="small mb-0">{{ invoice_address.street }}</p>{% endif %}
@@ -40,8 +34,8 @@
     {% if invoice_address.email %}<p class="small text-muted mb-0">{{ invoice_address.email }}</p>{% endif %}
     {% endif %}
   </div>
-  <div style="flex: 1;">
-    <h6 class="text-uppercase border-bottom pb-1 mb-2">Delivery Address</h6>
+  <div style="flex: 1;" data-anchor="so_delivery_address">
+    <h6 class="section-heading">{{ t('Delivery Address') }}</h6>
     {% if delivery_address %}
     <p class="fw-semibold mb-1">{{ delivery_address.display_name }}</p>
     {% if delivery_address.street %}<p class="small mb-0">{{ delivery_address.street }}</p>{% endif %}
@@ -52,125 +46,162 @@
 </div>
 {% else %}
 {# Show single customer address #}
-<div class="mb-3">
-  <h6 class="text-uppercase border-bottom pb-1 mb-2">Customer</h6>
+<div class="mb-3" data-anchor="so_customer">
+  <h6 class="section-heading">{{ t('Customer') }}</h6>
   {% if contact %}
   <p class="fw-semibold mb-1">{{ contact.display_name }}</p>
   {% if contact.street %}<p class="small mb-0">{{ contact.street }}</p>{% endif %}
   {% if contact.city or contact.zip %}<p class="small mb-0">{{ contact.city }}{% if contact.city and contact.zip %}, {% endif %}{{ contact.zip }}</p>{% endif %}
   {% if contact.country and contact.country.display_name %}<p class="small mb-0">{{ contact.country.display_name }}</p>{% endif %}
-  {% if contact.vat %}<p class="small mb-0 mt-2">VAT: {{ contact.vat }}</p>{% endif %}
+  {% if contact.tax_number %}<p class="small mb-0 mt-2">{{ t('VAT:') }} {{ contact.tax_number }}</p>{% endif %}
   {% if contact.email %}<p class="small text-muted mb-0">{{ contact.email }}</p>{% endif %}
   {% endif %}
 </div>
 {% endif %}
 
 <!-- Details -->
-<table class="small mb-4" style="width: 100%; border-collapse: collapse;">
-  <tr>
+<table class="small mb-4" style="width: 100%; border-collapse: collapse;" data-anchor="so_details">
+  <tr data-anchor="sales_tr_3">
     {% if payment_terms and payment_terms.display_name %}
-    <td class="pb-1 pe-4"><span class="fw-semibold">Payment Terms:</span> {{ payment_terms.display_name }}</td>
+    <td data-anchor="sales_td" class="pb-1 pe-4"><dl data-anchor="sales_field" class="field"><dt>{{ t('Payment Terms') }}</dt><dd>{{ payment_terms.display_name }}</dd></dl></td>
     {% endif %}
     {% if incoterm and incoterm.display_name %}
-    <td class="pb-1 pe-4"><span class="fw-semibold">Incoterm:</span> {{ incoterm.display_name }}</td>
+    <td data-anchor="sales_td_2" class="pb-1 pe-4"><dl data-anchor="sales_field_2" class="field"><dt>{{ t('Incoterm') }}</dt><dd>{{ incoterm.display_name }}</dd></dl></td>
     {% endif %}
     {% if user and user.display_name %}
-    <td class="pb-1 pe-4"><span class="fw-semibold">Salesperson:</span> {{ user.display_name }}</td>
+    <td data-anchor="sales_td_3" class="pb-1 pe-4"><dl data-anchor="sales_field_3" class="field"><dt>{{ t('Salesperson') }}</dt><dd>{{ user.display_name }}</dd></dl></td>
     {% endif %}
   </tr>
 </table>
 
 <!-- Line Items -->
-<table class="table">
-  <thead>
-    <tr>
-      <th style="width: 5%;">#</th>
-      <th style="width: 40%;">Description</th>
-      <th class="text-end" style="width: 12%;">Qty</th>
-      <th class="text-end" style="width: 15%;">Unit Price</th>
-      <th class="text-center" style="width: 8%;">Disc %</th>
-      <th class="text-center" style="width: 10%;">Tax</th>
-      <th class="text-end" style="width: 15%;">Amount</th>
+<table class="table table-striped" data-anchor="so_lines_table">
+  <thead data-anchor="sales_thead">
+    <tr data-anchor="so_lines_head">
+      <th style="width: 5%;" data-anchor="so_col_seq">#</th>
+      <th style="width: 40%;" data-anchor="so_col_desc">{{ t('Description') }}</th>
+      <th class="text-end" style="width: 12%;" data-anchor="so_col_qty">{{ t('Qty') }}</th>
+      <th class="text-end" style="width: 15%;" data-anchor="so_col_price">{{ t('Unit Price') }}</th>
+      <th class="text-center" style="width: 8%;" data-anchor="so_col_disc">{{ t('Disc %') }}</th>
+      <th class="text-center" style="width: 10%;" data-anchor="so_col_tax">{{ t('Tax') }}</th>
+      <th class="text-end" style="width: 15%;" data-anchor="so_col_amount">{{ t('Amount') }}</th>
     </tr>
   </thead>
-  <tbody>
+  <tbody data-anchor="so_lines_body">
     {% if lines %}
+    {% set ns = namespace(seq=0) %}
     {% for line in lines %}
     {% if line.display_type == 'Product' %}
-    <tr>
-      <td class="text-center">{{ loop.index }}</td>
-      <td>
-        <span class="fw-semibold">{% if line.product_variant and line.product_variant.display_name %}{{ line.product_variant.display_name }}{% elif line.description %}{{ line.description }}{% else %}-{% endif %}</span>
-        {% if line.product_variant and line.product_variant.display_name and line.description %}<br><small class="text-muted">{{ line.description }}</small>{% endif %}
+    {% set ns.seq = ns.seq + 1 %}
+    <tr data-anchor="sales_tr_4">
+      <td class="text-center" data-anchor="so_cell_seq">{{ ns.seq }}</td>
+      <td data-anchor="so_cell_desc">
+        {% set heading, detail = line.description | line_text(line.product_variant.display_name if line.product_variant else None) %}
+        <span class="fw-semibold">{{ heading }}</span>
+        {% if detail %}<br><small class="text-muted">{{ detail }}</small>{% endif %}
       </td>
-      <td class="text-end">{{ line.quantity }}{% if line.uom %} {{ line.uom.display_name }}{% endif %}</td>
-      <td class="text-end">{{ line.unit_price | money }}</td>
-      <td class="text-center">{% if line.discount %}{{ line.discount }}%{% else %}-{% endif %}</td>
-      <td class="text-center">{% if line.taxes %}{% for tax in line.taxes %}{{ tax.display_name or tax.name }}{% if not loop.last %}, {% endif %}{% endfor %}{% else %}-{% endif %}</td>
-      <td class="text-end">{{ line.subtotal | money }}</td>
+      <td class="text-end" data-anchor="so_cell_qty">{{ line.quantity | number(rounding=(line.uom and line.uom.rounding)) }}{% if line.uom %} {{ line.uom.display_name }}{% endif %}</td>
+      <td class="text-end" data-anchor="so_cell_price">{{ line.unit_price | money }}</td>
+      <td class="text-center" data-anchor="so_cell_disc">{% if line.discount %}{{ line.discount }}%{% else %}-{% endif %}</td>
+      <td class="text-center" data-anchor="so_cell_tax">{% if line.taxes %}{% for tax in line.taxes %}{{ tax.display_name or tax.name }}{% if not loop.last %}, {% endif %}{% endfor %}{% else %}-{% endif %}</td>
+      <td class="text-end" data-anchor="so_cell_amount">{{ line.subtotal | money }}</td>
     </tr>
     {% elif line.display_type == 'Section' %}
-    <tr>
-      <td colspan="7" class="fw-bold pt-3 pb-1" style="background-color: #e9ecef; border-bottom: 1px solid #dee2e6;">{{ line.description }}</td>
+    <tr data-anchor="sales_tr_5" class="section">
+      <td colspan="7">{{ line.description }}</td>
     </tr>
     {% elif line.display_type == 'Note' %}
-    <tr>
+    <tr data-anchor="sales_tr_6">
       <td colspan="7" class="text-muted font-italic py-1">{{ line.description }}</td>
     </tr>
     {% endif %}
     {% endfor %}
     {% else %}
-    <tr><td colspan="7" class="text-center text-muted p-4">No line items</td></tr>
+    <tr data-anchor="sales_tr_7"><td colspan="7" class="text-center text-muted p-4">{{ t('No line items') }}</td></tr>
     {% endif %}
   </tbody>
 </table>
 
 <!-- Totals -->
-<div class="d-flex justify-content-end mt-3">
-  <div style="width: 280px;">
-    <div class="d-flex justify-content-between py-1">
-      <span class="text-muted">Subtotal</span>
+<div class="d-flex justify-content-end mt-3" data-anchor="so_totals_row">
+  <div style="width: 280px;" data-anchor="so_totals">
+    <div class="d-flex justify-content-between py-1" data-anchor="so_total_subtotal">
+      <span class="text-muted">{{ t('Subtotal') }}</span>
       <span class="fw-semibold">{{ subtotal | money }}</span>
     </div>
-    {% if total_discount and total_discount > 0 %}
-    <div class="d-flex justify-content-between py-1">
-      <span class="text-muted">Discount</span>
-      <span class="fw-semibold text-danger">-{{ total_discount | money }}</span>
+    {#- Only what comes off AFTER the subtotal: the order's own discount and any coupons.
+        A line's discount is already inside its amount (and shown in its Disc % column), so
+        subtracting the order's total_discount here took it off twice. Derived from the
+        figures printed around it, so the column always adds up. -#}
+    {% set document_discount = (subtotal or 0) + (total_tax or 0) - (total or 0) %}
+    {% if document_discount > 0.005 %}
+    <div class="d-flex justify-content-between py-1" data-anchor="so_total_discount">
+      <span class="text-muted">{{ t('Discount') }}</span>
+      <span class="fw-semibold text-danger">-{{ document_discount | money }}</span>
     </div>
     {% endif %}
-    {% if total_tax %}
-    <div class="d-flex justify-content-between py-1">
-      <span class="text-muted">Tax</span>
+    {% if tax_breakdown %}
+    {% for tax in tax_breakdown %}
+    <div class="d-flex justify-content-between py-1" data-anchor="so_total_tax">
+      <span class="text-muted">{{ tax.name }}</span>
+      <span class="fw-semibold">{{ tax.amount | money }}</span>
+    </div>
+    {% endfor %}
+    {% elif total_tax %}
+    <div class="d-flex justify-content-between py-1" data-anchor="so_total_tax_single">
+      <span class="text-muted">{{ t('Tax') }}</span>
       <span class="fw-semibold">{{ total_tax | money }}</span>
     </div>
     {% endif %}
-    <div class="d-flex justify-content-between py-2 border-top border-2 mt-1" style="background: #f8f9fa; margin: 0 -8px; padding-left: 8px; padding-right: 8px;">
-      <span class="h5 mb-0">Total</span>
-      <span class="h5 mb-0">{{ total | money }}</span>
+    <div class="d-flex justify-content-between py-2 border-top border-2 mt-1" data-anchor="so_total_grand" style="background: #f8f9fa; margin: 0 -8px; padding-left: 8px; padding-right: 8px;">
+      <span class="h5 mb-0 fw-bold">{{ t('Total') }}</span>
+      <span class="h5 mb-0 fw-bold">{{ total | money }}</span>
     </div>
   </div>
 </div>
 
 <!-- Terms & Conditions -->
 {% if terms_conditions %}
-<div class="mt-4 pt-3 border-top">
-  <h6 class="text-uppercase mb-2">Terms & Conditions</h6>
-  <div class="small" style="white-space: pre-wrap;">{{ terms_conditions | safe }}</div>
+<div class="mt-4 pt-3 border-top" data-anchor="so_terms">
+  <h6 class="section-heading">{{ t('Terms & Conditions') }}</h6>
+  <div class="small rich-text">{{ terms_conditions | safe }}</div>
 </div>
 {% endif %}
 
 <!-- Signature -->
 {% if signature %}
-<div class="mt-4 pt-3 border-top">
-  <h6 class="text-uppercase mb-2">Customer Signature</h6>
-  <div class="d-flex gap-4">
-    <div>
-      <img src="{{ signature }}" style="max-width: 200px; max-height: 80px;" alt="Signature">
+<div class="mt-4 pt-3 border-top" data-anchor="so_signature">
+  <h6 class="section-heading">{{ t('Customer Signature') }}</h6>
+  <div data-anchor="sales_div_3" class="d-flex gap-4">
+    <div data-anchor="sales_div_4">
+      <img data-anchor="sales_img" src="{{ signature }}" style="max-width: 200px; max-height: 80px;" alt="{{ t('Signature') }}">
     </div>
-    <div>
-      {% if signed_by %}<p class="small mb-1"><span class="text-muted">Signed by:</span> {{ signed_by }}</p>{% endif %}
-      {% if signed_on %}<p class="small mb-0"><span class="text-muted">Date:</span> {{ signed_on | date }}</p>{% endif %}
+    <div data-anchor="sales_div_5">
+      {% if signed_by %}<p class="small mb-1"><span class="text-muted">{{ t('Signed by:') }}</span> {{ signed_by }}</p>{% endif %}
+      {% if signed_on %}<p class="small mb-0"><span class="text-muted">{{ t('Date:') }}</span> {{ signed_on | date }}</p>{% endif %}
     </div>
   </div>
 </div>
 {% endif %}
+
+<!-- Scan to open in the portal -->
+{# The SAME magic link the covering email's "View Online" button carries, deliberately: a
+   customer who filed the paper and one who kept the mail land on the same page, and one
+   revoke closes both. Silent when there is no portal URL — no configured base URL, or no
+   contact to bind the token to. #}
+{% if report and report.portal_url %}
+<div class="mt-4 pt-3 border-top d-flex align-items-center gap-3" data-anchor="so_portal_qr">
+  <img src="{{ qr(report.portal_url, scale=6) }}" style="width: 84px; height: 84px;" alt="{{ t('QR code') }}" data-anchor="so_portal_qr_image">
+  <div data-anchor="so_portal_qr_caption">
+    <p class="small fw-semibold mb-1">{% if state in ('Quote', 'Sent') %}{{ t('View and accept this quote online') }}{% else %}{{ t('View this order online') }}{% endif %}</p>
+    <p class="small text-muted mb-0">{{ t('Scan to open it in your customer portal — no account needed.') }}</p>
+  </div>
+</div>
+{% endif %}
+
+{# The end of the document, as a stable handle. Every other trailing element here is
+   inside a condition (signature, portal QR), so "after the order, whatever it contained"
+   is a position no adjacency can express — an extension anchored to a conditional block
+   inherits that condition and disappears with it. One deliberate handle, rather than a
+   wrapper retrofitted around every optional section. #}
+<div data-anchor="so_document_end"></div>

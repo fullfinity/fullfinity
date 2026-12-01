@@ -1,0 +1,108 @@
+- data_type: UiView
+  name: automation_overview_form_view
+  identifier: automation_overview_form_view
+  type: Form
+  model: AutomationOverview
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 4
+      content:
+      - type: field
+        name: period
+  - type: row
+    content:
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: automations
+        properties:
+          widget: Card
+          icon: Workflow
+          color: violet
+          format: integer
+          method: action_view_automations
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: enrolled
+        properties:
+          widget: Card
+          compareField: enrolled_before
+          compareLabel: the period before
+          icon: Users
+          color: blue
+          format: integer
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: running
+        properties:
+          widget: Card
+          icon: Play
+          color: teal
+          format: integer
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: completion_rate
+        properties:
+          widget: Card
+          icon: CircleCheck
+          color: green
+          format: number
+          precision: 1
+          suffix: '%'
+  - type: row
+    content:
+    - type: column
+      span: 5
+      content:
+      - type: paper
+        title: Participants by State
+        anchor: automation_participants_by_state
+        content:
+        - type: field
+          name: participants_by_state
+          properties:
+            widget: BarChart
+            dataKey: state
+            h: 260
+            nolabel: true
+    - type: column
+      span: 7
+      content:
+      - type: paper
+        title: By Automation
+        anchor: automation_by_automation
+        content:
+        - type: field
+          name: by_automation
+          properties:
+            widget: CompactList
+            method: action_open_automation
+            nolabel: true
+            columns:
+            - field: name
+              label: Automation
+              flex: 2
+              bold: true
+            - field: enrolled
+              label: Enrolled
+              align: right
+              format: number
+            - field: running
+              label: Running
+              align: right
+              format: number
+            - field: completion_rate
+              label: Completed %
+              align: right
+              format: number
+              precision: 1
+              color: green

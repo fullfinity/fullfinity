@@ -1,0 +1,33 @@
+# schema_changes.yaml — this module's append-only, ordered ledger of sanctioned
+# breaking schema changes. Appended by `fullfinity-server resolve`. DO NOT
+# reorder entries or reuse/edit ids — ids are the replay clock, monotonic within this
+# module. Replayed by `-u all` against each DB's per-module high-water mark.
+changes:
+- id: 1
+  module: integration_google
+  model: Integration
+  action: encrypt
+  field: google_client_secret
+- id: 2
+  module: integration_google
+  model: User
+  action: encrypt
+  field: google_access_token
+- id: 3
+  module: integration_google
+  model: User
+  action: encrypt
+  field: google_refresh_token
+- id: 4
+  module: integration_google
+  model: Meeting
+  action: complex
+  field: google_meet_link
+  hook: fullfinity.modules.integration_google.migrations:carry_meet_link_to_video_call
+  fixture: fullfinity/modules/integration_google/tests/test_schema_replay.py
+# Google Calendar was merged into this module: a database that has it installed is carried
+# onto Google (or handed to it, when Google is installed as well).
+- id: 5
+  module: integration_google
+  action: rename_module
+  from: integration_google_calendar

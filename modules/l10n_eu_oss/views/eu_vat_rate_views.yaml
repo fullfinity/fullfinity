@@ -1,0 +1,139 @@
+- data_type: UiView
+  name: EU VAT Rate List View
+  identifier: eu_vat_rate_list_view
+  type: List
+  model: EuVatRate
+  arch:
+  - editable: true
+    content:
+    - type: field
+      name: country
+    - type: field
+      name: tier
+    - type: field
+      name: rate
+    - type: field
+      name: date_from
+    - type: field
+      name: date_to
+    - type: field
+      name: source
+- data_type: UiView
+  name: EU VAT Rate Search View
+  identifier: eu_vat_rate_search_view
+  type: Search
+  model: EuVatRate
+  arch:
+  - type: group
+    name: country
+    label: Country
+  - type: group
+    name: tier
+    label: Rate Tier
+- data_type: UiView
+  name: EU VAT Category Rate List View
+  identifier: eu_vat_category_rate_list_view
+  type: List
+  model: EuVatCategoryRate
+  arch:
+  - editable: true
+    content:
+    - type: field
+      name: country
+    - type: field
+      name: category
+    - type: field
+      name: tier
+    - type: field
+      name: notes
+- data_type: UiView
+  name: EU VAT Category Rate Search View
+  identifier: eu_vat_category_rate_search_view
+  type: Search
+  model: EuVatCategoryRate
+  arch:
+  - type: group
+    name: country
+    label: Country
+  - type: group
+    name: category
+    label: Product Category
+- data_type: UiView
+  name: EU VAT Product Exception List View
+  identifier: eu_vat_product_rate_list_view
+  type: List
+  model: EuVatProductRate
+  arch:
+  - editable: true
+    content:
+    - type: field
+      name: product
+    - type: field
+      name: country
+    - type: field
+      name: tier
+
+- data_type: UiView
+  name: eu_vat_product_rate_search_view
+  identifier: eu_vat_product_rate_search_view
+  type: Search
+  model: EuVatProductRate
+  arch:
+  - type: group
+    identifier: l10n_eu_oss_product_rate_group_country
+    name: country
+    description: Country
+  - type: group
+    identifier: l10n_eu_oss_product_rate_group_product
+    name: product
+    description: Product
+  - type: group
+    identifier: l10n_eu_oss_product_rate_group_tier
+    name: tier
+    description: Rate Tier
+  - type: browsepanel
+    name: country
+    description: Country
+  - type: browsepanel
+    name: tier
+    description: Rate Tier
+
+- data_type: WindowAction
+  name: EU VAT Rates
+  identifier: eu_vat_rate_action
+  search_view: eu_vat_rate_search_view
+  model: EuVatRate
+  modes: List
+  help_icon: Percent
+  help_message: >-
+    Every rate each EU country charges, from the date it applies. A change in law is a new
+    row from its own date, so earlier invoices keep the rate they were charged.
+  views:
+  - - set
+    - - eu_vat_rate_list_view
+- data_type: WindowAction
+  name: EU VAT Categories
+  identifier: eu_vat_category_rate_action
+  search_view: eu_vat_category_rate_search_view
+  model: EuVatCategoryRate
+  modes: List
+  help_icon: Tags
+  help_message: >-
+    Which rate each EU country charges each product category — books, foodstuffs,
+    medicines and the rest.
+  views:
+  - - set
+    - - eu_vat_category_rate_list_view
+- data_type: WindowAction
+  name: EU VAT Product Exceptions
+  identifier: eu_vat_product_rate_action
+  search_view: eu_vat_product_rate_search_view
+  model: EuVatProductRate
+  modes: List
+  help_icon: SlidersHorizontal
+  help_message: >-
+    A product a country charges differently from its category — record the rate tier that
+    country applies to it.
+  views:
+  - - set
+    - - eu_vat_product_rate_list_view

@@ -1,52 +1,51 @@
 {% block content %}
-<div class="report-content">
-  <h2 class="text-center mb-4">Trial Balance</h2>
-
-  <div class="row mb-4">
-    <div class="col-6">
-      <p><strong>Company:</strong> {{ report_data.company_name }}</p>
+<div class="report-content" data-anchor="tb_report">
+  <div class="d-flex justify-content-between align-items-start mb-4" data-anchor="invoicing_div">
+    <div data-anchor="invoicing_div_2">
+      <h1 class="h1 mb-1" data-anchor="tb_title">{{ t('Trial Balance') }}</h1>
+      <dl data-anchor="invoicing_field" class="field"><dt>{{ t('Company') }}</dt><dd>{{ report_data.company_name }}</dd></dl>
     </div>
-    <div class="col-6 text-end">
-      <p><strong>As of Date:</strong> {{ report_data.as_of_date | date }}</p>
+    <div data-anchor="invoicing_div_3" class="text-end">
+      <dl data-anchor="invoicing_field_2" class="field"><dt>{{ t('As of Date') }}</dt><dd>{{ report_data.as_of_date | date }}</dd></dl>
     </div>
   </div>
 
-  <table class="table table-sm">
-    <thead>
-      <tr>
-        <th></th>
-        <th class="text-end">Debit</th>
-        <th class="text-end">Credit</th>
+  <table class="table table-sm" data-anchor="tb_trial_table">
+    <thead data-anchor="invoicing_thead">
+      <tr data-anchor="tb_trial_head">
+        <th data-anchor="tb_col_account"></th>
+        <th class="text-end" data-anchor="tb_col_debit">{{ t('Debit') }}</th>
+        <th class="text-end" data-anchor="tb_col_credit">{{ t('Credit') }}</th>
       </tr>
     </thead>
-    <tbody>
+    <tbody data-anchor="tb_trial_body">
       {% for account in report_data.accounts %}
-      <tr>
-        <td>{{ account.account_code }} - {{ account.account_name }}</td>
+      <tr data-anchor="invoicing_tr">
+        <td>{% if account.account_code %}{{ account.account_code }} - {% endif %}{{ account.account_name }}</td>
         <td class="text-end">{{ account.debit | money(show_symbol=False) if account.debit else "-" }}</td>
         <td class="text-end">{{ account.credit | money(show_symbol=False) if account.credit else "-" }}</td>
       </tr>
       {% endfor %}
     </tbody>
-    <tfoot class="fw-bold">
-      <tr class="border-top">
-        <td><strong>Total</strong></td>
-        <td class="text-end"><strong>{{ report_data.total_debit | money(show_symbol=False) }}</strong></td>
-        <td class="text-end"><strong>{{ report_data.total_credit | money(show_symbol=False) }}</strong></td>
+    <tfoot data-anchor="invoicing_fw_bold">
+      <tr data-anchor="invoicing_border_top" class="grand closing">
+        <td data-anchor="invoicing_td">{{ t('Total') }}</td>
+        <td data-anchor="invoicing_text_end" class="text-end">{{ report_data.total_debit | money(show_symbol=False) }}</td>
+        <td data-anchor="invoicing_text_end_2" class="text-end">{{ report_data.total_credit | money(show_symbol=False) }}</td>
       </tr>
     </tfoot>
   </table>
 
-  <div class="mt-4 text-center">
+  <div data-anchor="invoicing_mt_4" class="mt-4">
     {% if report_data.is_balanced %}
-    <p class="text-success"><strong>&#10003; Trial Balance is balanced</strong></p>
+    <p data-anchor="invoicing_text_success" class="text-success fw-semibold mb-0"><i class="bi bi-check-circle"></i> {{ t('Trial Balance is balanced') }}</p>
     {% else %}
-    <p class="text-danger"><strong>&#10007; Trial Balance is NOT balanced (Difference: {{ (report_data.total_debit - report_data.total_credit)|abs | money(show_symbol=False) }})</strong></p>
+    <p data-anchor="invoicing_text_danger" class="text-danger fw-semibold mb-0"><i class="bi bi-x-circle"></i> {{ t('Trial Balance is NOT balanced (Difference: {difference})', difference=(report_data.total_debit - report_data.total_credit)|abs | money(show_symbol=False)) }}</p>
     {% endif %}
   </div>
 
   {% if not report_data.accounts %}
-  <p class="text-center text-muted mt-4">No journal entries found for the selected period.</p>
+  <p class="text-center text-muted mt-4">{{ t('No journal entries found for the selected period.') }}</p>
   {% endif %}
 </div>
 {% endblock %}

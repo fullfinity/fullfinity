@@ -1,0 +1,19 @@
+# schema_changes.yaml — this module's append-only, ordered ledger of sanctioned
+# breaking schema changes. Appended by `fullfinity-server resolve`. DO NOT
+# reorder entries or reuse/edit ids — ids are the replay clock, monotonic within this
+# module. Replayed by `-u all` against each DB's per-module high-water mark.
+changes:
+- id: 1
+  module: field_service
+  model: FieldServiceTeam
+  action: complex
+  field: color
+  hook: fullfinity.enterprise.field_service.migrations:field_service_team_color_to_hex
+  fixture: fullfinity/enterprise/field_service/tests/test_schema_replay.py
+- id: 2
+  module: field_service
+  model: FieldServiceTag
+  action: complex
+  field: color
+  hook: fullfinity.enterprise.field_service.migrations:field_service_tag_color_to_hex
+  fixture: fullfinity/enterprise/field_service/tests/test_schema_replay.py

@@ -1,0 +1,121 @@
+<!-- Document Header -->
+<div class="d-flex justify-content-between align-items-start mb-4" data-anchor="sc_header">
+  <div data-anchor="hr_recruitment_div">
+    <h1 class="h1 mb-1">{{ t('Interview Scorecard') }}</h1>
+    <p class="h4 mb-1">{% if applicant and applicant.display_name %}{{ applicant.display_name }}{% else %}-{% endif %}</p>
+    {% if applicant and applicant.job_position and applicant.job_position.display_name %}
+    <p class="h6 text-muted mb-0">{{ applicant.job_position.display_name }}</p>
+    {% endif %}
+  </div>
+  <div data-anchor="hr_recruitment_div_2" class="text-end">
+    <table style="margin-left: auto;" data-anchor="sc_meta">
+      {% if interviewer and interviewer.display_name %}
+      <tr data-anchor="hr_recruitment_tr">
+        <td class="text-muted pe-3">{{ t('Interviewer') }}:</td>
+        <td class="fw-semibold text-end">{{ interviewer.display_name }}</td>
+      </tr>
+      {% endif %}
+      {% if template and template.display_name %}
+      <tr data-anchor="hr_recruitment_tr_2">
+        <td class="text-muted pe-3">{{ t('Template') }}:</td>
+        <td class="fw-semibold text-end">{{ template.display_name }}</td>
+      </tr>
+      {% endif %}
+      {% if created_date %}
+      <tr data-anchor="hr_recruitment_tr_3">
+        <td class="text-muted pe-3">{{ t('Date') }}:</td>
+        <td class="fw-semibold text-end">{{ created_date | date }}</td>
+      </tr>
+      {% endif %}
+      <tr data-anchor="hr_recruitment_tr_4">
+        <td class="text-muted pe-3">{{ t('Status') }}:</td>
+        <td class="fw-semibold text-end">{{ state or '-' }}</td>
+      </tr>
+    </table>
+  </div>
+</div>
+
+<!-- Criteria -->
+<table class="table" data-anchor="sc_criteria_table">
+  <thead data-anchor="hr_recruitment_thead">
+    <tr data-anchor="sc_criteria_head">
+      <th style="width: 55%;" data-anchor="sc_col_criterion">{{ t('Criterion') }}</th>
+      <th class="text-center" style="width: 20%;" data-anchor="sc_col_rating">{{ t('Rating') }}</th>
+      <th style="width: 25%;" data-anchor="sc_col_comment">{{ t('Comment') }}</th>
+    </tr>
+  </thead>
+  <tbody data-anchor="sc_criteria_body">
+    {% if answers %}
+    {% for a in answers %}
+    <tr data-anchor="hr_recruitment_tr_5">
+      <td data-anchor="hr_recruitment_td">
+        <span class="fw-semibold">{% if a.item and a.item.title %}{{ a.item.title }}{% else %}-{% endif %}</span>
+        {% if a.item and a.item.section %}<br><small class="text-muted">{{ a.item.section }}</small>{% endif %}
+      </td>
+      <td class="text-center" data-anchor="sc_rating_cell">
+        {% if a.item and a.item.item_type in ('Rating', 'Competency') %}
+        {% for i in range(5) %}{% if i < (a.rating or 0) %}<i class="bi bi-star-fill"></i>{% else %}<i class="bi bi-star"></i>{% endif %}{% endfor %}
+        <div class="small text-muted">{{ a.rating or 0 }}/5</div>
+        {% else %}
+        <span data-anchor="hr_recruitment_span" class="text-muted">—</span>
+        {% endif %}
+      </td>
+      <td class="small" style="white-space: pre-wrap;">{% if a.text_answer %}{{ a.text_answer }}{% else %}<span data-anchor="hr_recruitment_span_2" class="text-muted">-</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    {% else %}
+    <tr data-anchor="hr_recruitment_tr_6"><td colspan="3" class="text-center text-muted p-4">{{ t('No criteria scored') }}</td></tr>
+    {% endif %}
+  </tbody>
+</table>
+
+<!-- Overall -->
+<div class="d-flex justify-content-end mt-3 mb-4" data-anchor="sc_overall">
+  <div data-anchor="hr_recruitment_div_3" style="width: 320px;">
+    <div data-anchor="hr_recruitment_div_4" class="d-flex justify-content-between py-2 border-top border-2 mt-1" style="background: #f8f9fa; margin: 0 -8px; padding-left: 8px; padding-right: 8px;">
+      <span class="h5 mb-0 fw-bold">{{ t('Overall Score') }}</span>
+      <span class="h5 mb-0 fw-bold">{{ '%.2f' | format(overall_score or 0) }} / 5</span>
+    </div>
+    <div data-anchor="hr_recruitment_div_5" class="d-flex justify-content-between py-1 mt-1">
+      <span class="text-muted">{{ t('Recommendation') }}</span>
+      <span class="fw-semibold">
+        {% set s = overall_score or 0 %}
+        {% if state != 'Submitted' %}{{ t('Pending') }}
+        {% elif s >= 4 %}{{ t('Strong Hire') }}
+        {% elif s >= 3 %}{{ t('Hire') }}
+        {% elif s >= 2 %}{{ t('Maybe') }}
+        {% else %}{{ t('No Hire') }}{% endif %}
+      </span>
+    </div>
+  </div>
+</div>
+
+<!-- Interviewer Comments -->
+{% set text_comments = answers | selectattr('text_answer') | list if answers else [] %}
+{% if text_comments %}
+<div class="mt-2 pt-3 border-top" data-anchor="sc_comments">
+  <h6 class="section-heading">{{ t('Interviewer Comments') }}</h6>
+  {% for a in text_comments %}
+  <div data-anchor="hr_recruitment_div_6" class="mb-2">
+    {% if a.item and a.item.title %}<p class="small fw-semibold mb-1">{{ a.item.title }}</p>{% endif %}
+    <div class="small" style="white-space: pre-wrap;">{{ a.text_answer }}</div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<!-- Signature -->
+<div class="mt-5 pt-4" data-anchor="sc_signature">
+  <div data-anchor="hr_recruitment_div_7" class="d-flex gap-5">
+    <div data-anchor="hr_recruitment_div_8" style="flex: 1;">
+      <div data-anchor="hr_recruitment_div_9" class="border-top pt-1">
+        <p class="small text-muted mb-0">{{ t('Interviewer') }}{% if interviewer and interviewer.display_name %}: {{ interviewer.display_name }}{% endif %}</p>
+      </div>
+    </div>
+    <div data-anchor="hr_recruitment_div_10" style="flex: 1;">
+      <div data-anchor="hr_recruitment_div_11" class="border-top pt-1">
+        <p class="small text-muted mb-0">{{ t('Date') }}</p>
+      </div>
+    </div>
+  </div>
+</div>

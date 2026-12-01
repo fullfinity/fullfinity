@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 
 
@@ -10,6 +11,7 @@ class WebsiteRedirect(Model):
     """
 
     _verbose_name = "Website Redirect"
+    _name_field = "source_path"
     _order_by = ["source_path ASC"]
 
     active = Boolean(default=True, description="Active")

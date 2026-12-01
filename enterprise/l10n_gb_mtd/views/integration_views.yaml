@@ -1,0 +1,65 @@
+# The HMRC sign-in on the shared Integration form, gated on this module's identifier.
+- data_type: UiView
+  name: HMRC Integration Form Extension
+  identifier: hmrc_mtd_integration_form_extension
+  type: Form
+  model: Integration
+  inherited_view: integration_form_view
+  arch:
+    operations:
+    - action: add
+      target: {anchor: integration_description_col, field: sandbox_url}
+      position: after
+      value:
+        type: field
+        name: hmrc_connected_on
+        properties:
+          readonly: true
+          visible: "Q(identifier='l10n_gb_mtd') & Q(hmrc_connected=True)"
+    - action: add
+      target: {anchor: integration_description_col, field: hmrc_connected_on}
+      position: after
+      value:
+        type: field
+        name: hmrc_connected
+        properties:
+          visible: false
+    # HMRC asks that the sign-in says which credentials to use: the business's own VAT account,
+    # or its agent's Agent Services Account — a personal or other business login grants nothing.
+    - action: add
+      target: {anchor: integration_description_col, field: hmrc_connected}
+      position: after
+      value:
+        type: alert
+        properties:
+          color: blue
+          variant: light
+          icon: Info
+          title: Which HMRC sign-in to use
+          text: Sign in with the Government Gateway user ID that the business's VAT account is registered to. An accountant filing for the business signs in with their Agent Services Account instead. Each company in Fullfinity connects separately, with its own VAT registration number as its Tax ID.
+          visible: "Q(identifier='l10n_gb_mtd') & Q(state__neq='Not Installed') & Q(hmrc_connected=False)"
+    - action: add
+      target: {anchor: sync_now}
+      position: after
+      value:
+        type: actionButton
+        anchor: action_connect_hmrc
+        properties:
+          icon: Link
+          method: action_connect_hmrc
+          label: Connect to HMRC
+          primary: true
+          visible: "Q(identifier='l10n_gb_mtd') & Q(state__neq='Not Installed') & Q(hmrc_connected=False)"
+    - action: add
+      target: {anchor: action_connect_hmrc}
+      position: after
+      value:
+        type: actionButton
+        anchor: action_disconnect_hmrc
+        properties:
+          icon: X
+          color: red
+          method: action_disconnect_hmrc
+          label: Disconnect from HMRC
+          confirm: Disconnect this company from HMRC? VAT returns cannot be filed until it connects again.
+          visible: "Q(identifier='l10n_gb_mtd') & Q(hmrc_connected=True)"

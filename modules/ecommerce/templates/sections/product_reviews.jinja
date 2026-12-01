@@ -1,0 +1,95 @@
+{# Product Reviews — customer reviews and the review form, as a section of their own.
+
+   Removing this section from the Product Page is how a store turns reviews off; there is no
+   separate toggle, because a section's presence already IS one. The `#reviews` anchor is kept:
+   the product core's rating line links to it.
+
+   Route context: product, reviews, helpful_voted_ids, is_authenticated.
+   Builder settings: title, show_form. #}
+<div class="shop-section shop-section-alt">
+  <div class="container">
+    <div id="reviews">
+      <h4 class="shop-section-title">
+        {{ t(settings.get('title') or 'Customer Reviews') }}{% if reviews %} ({{ reviews|length }}){% endif %}
+      </h4>
+
+      {% if reviews %}
+      <div class="d-flex flex-column gap-3">
+        {% for review in reviews %}
+        <div class="review-card">
+          <div class="review-header">
+            <div>
+              <div class="d-flex align-items-center gap-2 mb-1">
+                <div data-component="StarRating"
+                     data-props='{"rating": {{ review.rating }}, "readonly": true, "size": "sm"}'>
+                </div>
+                {% if review.verified_purchase %}
+                <span class="review-verified">{{ t('Verified') }}</span>
+                {% endif %}
+              </div>
+              {% if review.title %}
+              <h6 class="review-title">{{ review.title }}</h6>
+              {% endif %}
+            </div>
+            <span class="review-date">
+              {{ review.created_date|date if review.created_date else '' }}
+            </span>
+          </div>
+          <p class="review-body">{{ review.body }}</p>
+          <div class="d-flex justify-content-between align-items-center">
+            <span class="review-author">
+              <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 4px; vertical-align: -2px;"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+              {{ review.author_name }}
+            </span>
+            {# A vote is held against the voter, so a review already voted comes back
+               spent on every reload rather than inviting a click that won't count. #}
+            {% set already_voted = review.id in (helpful_voted_ids | default([])) %}
+            <div data-component="ReviewHelpful"
+                 data-props='{"reviewId": {{ review.id }}, "count": {{ review.helpful_count or 0 }}, "voted": {{ already_voted | tojson }}}'>
+              {# SSR placeholder, drawn in the same state the island hydrates into so nothing
+                 changes visually when it mounts. The count is real and readable before (and
+                 without) JS; casting the vote is what needs the island. #}
+              <button type="button" class="btn btn-outline-secondary btn-sm"
+                      {% if already_voted %}disabled title="{{ t('You already found this helpful') }}"{% endif %}
+                      style="font-size: 0.8rem;">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 4px; vertical-align: -2px;"><path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2h0a3.13 3.13 0 0 1 3 3.88Z"/></svg>
+                {{ t('Helpful') }} (<span class="review-helpful-count">{{ review.helpful_count or 0 }}</span>)
+              </button>
+            </div>
+          </div>
+          {% if review.admin_reply %}
+          <div class="review-reply">
+            <div class="review-reply-label">
+              <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 4px; vertical-align: -1px;"><path d="m3 21 1.9-5.7a8.5 8.5 0 1 1 3.8 3.8z"/></svg>
+              {{ t('Store Response') }}
+            </div>
+            <p style="margin-bottom: 0;">{{ review.admin_reply }}</p>
+          </div>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p style="color: var(--ec-text-muted);">{{ t('No reviews yet. Be the first to review this product!') }}</p>
+      {% endif %}
+
+      {% if settings.get('show_form', True) %}
+      <!-- Review Form -->
+      {% if is_authenticated %}
+      <div class="mt-4">
+        <div data-component="ReviewForm"
+             data-props='{"productId": {{ product.id }}}'>
+        </div>
+      </div>
+      {% else %}
+      <div class="mt-4" style="padding: 1.5rem; background: var(--ec-surface); border-radius: var(--ec-card-radius); text-align: center;">
+        <p style="margin-bottom: 0.75rem; color: var(--ec-text-muted);">{{ t('Want to leave a review?') }}</p>
+        <a href="/login?next=/shop/product/{{ product.website_slug or product.id }}" class="btn btn-primary btn-sm">
+          {{ t('Sign in to write a review') }}
+        </a>
+      </div>
+      {% endif %}
+      {% endif %}
+    </div>
+  </div>
+</div>

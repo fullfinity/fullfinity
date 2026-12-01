@@ -1,0 +1,210 @@
+{% set is_z = (report.state == 'Closed') %}
+{% set report_kind = t('Z Report') if is_z else t('X Report') %}
+
+<!-- Document Header -->
+<div class="d-flex justify-content-between align-items-start mb-4" data-anchor="sess_header">
+  <div data-anchor="pos_div">
+    <h1 class="h1 mb-1">{{ t('Session Report') }}</h1>
+    <p class="h5 mb-0"># {{ name }}</p>
+    <span class="badge" style="display:inline-block; margin-top:4px; padding:2px 8px; border:1px solid #dee2e6; border-radius:3px; font-size:11px; letter-spacing:1px;">{{ report_kind }}</span>
+  </div>
+  <div data-anchor="pos_div_2" class="text-end">
+    {% if name %}
+    <img data-anchor="pos_img" src="{{ name | barcode('code128') }}" style="height: 14mm; max-width: 60mm; object-fit: contain;" alt="{{ name }}">
+    <div class="small text-muted" style="letter-spacing: 1px;">{{ name }}</div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Meta -->
+<div class="d-flex gap-5 mb-4" data-anchor="sess_meta">
+  <div data-anchor="pos_div_3" style="flex: 1;">
+    <h6 class="section-heading">{{ t('Register') }}</h6>
+    {% if register and register.display_name %}<p class="fw-semibold mb-1">{{ register.display_name }}</p>{% endif %}
+    {% if report.cashier %}<p class="small mb-0"><span class="text-muted">{{ t('Cashier:') }}</span> {{ report.cashier }}</p>{% endif %}
+    {% if currency and currency.display_name %}<p class="small mb-0"><span class="text-muted">{{ t('Currency:') }}</span> {{ currency.display_name }}</p>{% endif %}
+  </div>
+  <div data-anchor="pos_div_4" class="text-end" style="flex: 1;">
+    <table style="margin-left: auto;" data-anchor="sess_meta_table">
+      <tr data-anchor="pos_tr">
+        <td class="text-muted pe-3">{{ t('Status:') }}</td>
+        <td class="fw-semibold text-end">{{ report.state }}</td>
+      </tr>
+      {% if opened_at %}
+      <tr data-anchor="pos_tr_2">
+        <td class="text-muted pe-3">{{ t('Opened:') }}</td>
+        <td class="fw-semibold text-end">{{ opened_at | datetime }}</td>
+      </tr>
+      {% endif %}
+      {% if is_z and closed_at %}
+      <tr data-anchor="pos_tr_3">
+        <td class="text-muted pe-3">{{ t('Closed:') }}</td>
+        <td class="fw-semibold text-end">{{ closed_at | datetime }}</td>
+      </tr>
+      {% endif %}
+    </table>
+  </div>
+</div>
+
+{{ report.block_html.get('header', '') | safe }}
+<!-- Cash reconciliation + Sales summary -->
+<div class="d-flex gap-5 mb-4" data-anchor="sess_summary">
+  <!-- Cash reconciliation -->
+  <div data-anchor="pos_div_5" style="flex: 1;">
+    <h6 class="section-heading">{{ t('Cash Reconciliation') }}</h6>
+    <table class="table" data-anchor="sess_cash_recon_table">
+      <tr data-anchor="pos_tr_4">
+        <td class="text-muted py-1">{{ t('Opening Float') }}</td>
+        <td class="text-end py-1">{{ report.opening_float | money }}</td>
+      </tr>
+      <tr data-anchor="pos_tr_5">
+        <td class="text-muted py-1">{{ t('Cash Sales') }}</td>
+        <td class="text-end py-1">{{ report.cash_sales | money }}</td>
+      </tr>
+      {% if report.cash_in %}
+      <tr data-anchor="pos_tr_6">
+        <td class="text-muted py-1">{{ t('Cash Paid In') }}</td>
+        <td class="text-end py-1">{{ report.cash_in | money }}</td>
+      </tr>
+      {% endif %}
+      {% if report.cash_out %}
+      <tr data-anchor="pos_tr_7">
+        <td class="text-muted py-1">{{ t('Cash Paid Out') }}</td>
+        <td class="text-end py-1 text-danger">-{{ report.cash_out | money }}</td>
+      </tr>
+      {% endif %}
+      <tr data-anchor="pos_tr_8" style="border-top: 1px solid #dee2e6;">
+        <td class="fw-semibold py-1">{{ t('Expected in Drawer') }}</td>
+        <td class="text-end fw-semibold py-1">{{ report.expected_cash | money }}</td>
+      </tr>
+      {% if is_z %}
+      <tr data-anchor="pos_tr_9">
+        <td class="text-muted py-1">{{ t('Counted') }}</td>
+        <td class="text-end py-1">{{ report.counted_cash | money }}</td>
+      </tr>
+      <tr data-anchor="pos_tr_10" style="border-top: 2px solid #212529;">
+        <td class="fw-bold py-2">{% if report.cash_difference and report.cash_difference < 0 %}{{ t('Short') }}{% elif report.cash_difference and report.cash_difference > 0 %}{{ t('Over') }}{% else %}{{ t('Difference') }}{% endif %}</td>
+        <td class="text-end fw-bold py-2 {% if report.cash_difference and report.cash_difference < 0 %}text-danger{% elif report.cash_difference and report.cash_difference > 0 %}text-success{% endif %}">{{ report.cash_difference | money }}</td>
+      </tr>
+      {% endif %}
+    </table>
+  </div>
+  <!-- Sales summary -->
+  <div data-anchor="pos_div_6" style="flex: 1;">
+    <h6 class="section-heading">{{ t('Sales Summary') }}</h6>
+    <table class="table" data-anchor="sess_sales_summary_table">
+      <tr data-anchor="pos_tr_11">
+        <td class="text-muted py-1">{{ t('Orders') }}</td>
+        <td class="text-end py-1">{{ report.sale_count }}</td>
+      </tr>
+      {% if report.refund_count %}
+      <tr data-anchor="pos_tr_12">
+        <td class="text-muted py-1">{{ t('Refunds') }}</td>
+        <td class="text-end py-1">{{ report.refund_count }}</td>
+      </tr>
+      {% endif %}
+      <tr data-anchor="pos_tr_13" style="border-top: 1px solid #dee2e6;">
+        <td class="text-muted py-1">{{ t('Net Sales') }}</td>
+        <td class="text-end py-1">{{ report.net | money }}</td>
+      </tr>
+      <tr data-anchor="pos_tr_14">
+        <td class="text-muted py-1">{{ t('Tax') }}</td>
+        <td class="text-end py-1">{{ report.tax | money }}</td>
+      </tr>
+      <tr data-anchor="pos_tr_15" style="border-top: 2px solid #212529;">
+        <td class="fw-bold py-2">{{ t('Gross Sales') }}</td>
+        <td class="text-end fw-bold py-2">{{ report.gross | money }}</td>
+      </tr>
+    </table>
+  </div>
+</div>
+
+<!-- Payment method breakdown -->
+{{ report.block_html.get('post_counts', '') | safe }}
+{{ report.block_html.get('post_totals', '') | safe }}
+<h6 class="section-heading" data-anchor="sess_payments_heading">{{ t('Payments by Method') }}</h6>
+<table class="table" data-anchor="sess_payments_table">
+  <thead data-anchor="pos_thead">
+    <tr data-anchor="sess_payments_head">
+      <th data-anchor="sess_col_pay_method">{{ t('Method') }}</th>
+      <th class="text-center" style="width: 20%;" data-anchor="sess_col_pay_count">{{ t('Count') }}</th>
+      <th class="text-end" style="width: 25%;" data-anchor="sess_col_pay_amount">{{ t('Amount') }}</th>
+    </tr>
+  </thead>
+  <tbody data-anchor="sess_payments_body">
+    {% if report.tender_lines %}
+    {% for tl in report.tender_lines %}
+    <tr data-anchor="pos_tr_16">
+      <td class="fw-semibold">{{ tl.name }}</td>
+      <td class="text-center">{{ tl.count }}</td>
+      <td class="text-end">{{ tl.amount | money }}</td>
+    </tr>
+    {% endfor %}
+    {% else %}
+    <tr data-anchor="pos_tr_17"><td colspan="3" class="text-center text-muted p-4">{{ t('No payments recorded') }}</td></tr>
+    {% endif %}
+  </tbody>
+</table>
+
+<!-- Tax breakdown -->
+{% if report.tax_lines %}
+{{ report.block_html.get('post_tenders', '') | safe }}
+<h6 class="section-heading" data-anchor="sess_taxes_heading">{{ t('Taxes Collected') }}</h6>
+<table class="table" data-anchor="sess_taxes_table">
+  <thead data-anchor="pos_thead_2">
+    <tr data-anchor="sess_taxes_head">
+      <th data-anchor="sess_col_tax_name">{{ t('Tax') }}</th>
+      <th class="text-end" style="width: 25%;" data-anchor="sess_col_tax_amount">{{ t('Amount') }}</th>
+    </tr>
+  </thead>
+  <tbody data-anchor="sess_taxes_body">
+    {% for tx in report.tax_lines %}
+    <tr data-anchor="pos_tr_18">
+      <td>{{ tx.name }}</td>
+      <td class="text-end">{{ tx.amount | money }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+<!-- Cash movements -->
+{% if cash_moves %}
+<h6 class="section-heading" data-anchor="sess_cash_moves_heading">{{ t('Cash Movements') }}</h6>
+<table class="table table-striped" data-anchor="sess_cash_moves_table">
+  <thead data-anchor="pos_thead_3">
+    <tr data-anchor="sess_cash_moves_head">
+      <th style="width: 5%;" data-anchor="sess_col_move_seq">#</th>
+      <th style="width: 15%;" data-anchor="sess_col_move_direction">{{ t('Direction') }}</th>
+      <th data-anchor="sess_col_move_reason">{{ t('Reason') }}</th>
+      <th class="text-end" style="width: 20%;" data-anchor="sess_col_move_amount">{{ t('Amount') }}</th>
+    </tr>
+  </thead>
+  <tbody data-anchor="sess_cash_moves_body">
+    {% for move in cash_moves %}
+    <tr data-anchor="pos_tr_19">
+      <td class="text-center">{{ loop.index }}</td>
+      <td>{{ move.kind }}</td>
+      <td>{{ move.reason or '-' }}</td>
+      <td class="text-end {% if move.kind == 'Out' %}text-danger{% endif %}">{% if move.kind == 'Out' %}-{% endif %}{{ move.amount | money }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+<!-- Signatures -->
+<div class="mt-5 pt-3" data-anchor="sess_signatures">
+  <div data-anchor="pos_div_7" class="d-flex gap-5">
+    <div data-anchor="pos_div_8" style="flex: 1;">
+      <p class="small text-muted mb-4">{{ t('Counted by') }}</p>
+      <div data-anchor="pos_div_9" class="border-top pt-1"><span class="small text-muted">{{ t('Name & Signature') }}</span></div>
+    </div>
+    <div data-anchor="pos_div_10" style="flex: 1;">
+      <p class="small text-muted mb-4">{{ t('Verified by') }}</p>
+      <div data-anchor="pos_div_11" class="border-top pt-1"><span class="small text-muted">{{ t('Name & Signature') }}</span></div>
+    </div>
+  </div>
+</div>
+
+{{ report.block_html.get('footer', '') | safe }}

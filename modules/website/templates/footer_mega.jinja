@@ -1,0 +1,56 @@
+{# Footer — Mega: link columns plus a newsletter sign-up and social.
+   The widest variant: for sites with real depth, where the footer is a navigation surface. #}
+<footer class="pt-5 pb-4 border-top site-footer site-footer--mega" style="background: var(--theme-footer_bg, var(--theme-surface)); color: var(--theme-footer_text, var(--theme-text));">
+  <div class="container">
+    <div class="row g-4">
+      <div class="col-lg-4">
+        {% if settings.logo %}
+        <img src="{{ settings.logo }}" alt="{{ t(settings.company_name or 'Company') }}" class="mb-3" style="max-height: 40px;">
+        {% else %}
+        <h5 class="fw-bold mb-3">{{ t(settings.company_name or (website_name or site_name or 'Company')) }}</h5>
+        {% endif %}
+        {% if settings.description %}<p class="footer-muted">{{ t(settings.description) }}</p>{% endif %}
+        {{ chrome_social('d-flex gap-3 fs-5 mt-3') }}
+      </div>
+      {#- `link_columns`, the key every footer style stores its columns under (each a title and
+          `Label|URL` lines), so the columns survive a change of footer style. This read
+          `columns`, which no footer's settings declare, and so drew no columns at all. -#}
+      {% for column in settings.link_columns or [] %}
+      <div class="col-lg-2 col-md-4 col-6">
+        <h6 class="fw-semibold mb-3">{{ t(column.title) }}</h6>
+        <ul class="list-unstyled d-grid gap-2 small">
+          {%- for line in (column.links_text or '').split('\n') %}
+            {%- set parts = line.split('|') %}
+            {%- if parts | length > 1 and parts[0].strip() %}
+          <li><a class="text-decoration-none footer-link" href="{{ parts[1].strip() }}">{{ t(parts[0].strip()) }}</a></li>
+            {%- endif %}
+          {%- endfor %}
+        </ul>
+      </div>
+      {% endfor %}
+      {#- The newsletter app's own sign-up (spam check, double opt-in), offered to chrome as
+          `newsletter_signup` when that app is installed. This was a plain form posting to the
+          contact endpoint, which refused every submission. -#}
+      {% if settings.show_newsletter and newsletter_signup %}
+      <div class="col-lg-4">
+        <h6 class="fw-semibold mb-3">{{ t(settings.newsletter_title or 'Stay in the loop') }}</h6>
+        {% if settings.newsletter_text %}<p class="footer-muted small">{{ t(settings.newsletter_text) }}</p>{% endif %}
+        <div data-component="{{ newsletter_signup.component }}"
+             data-props='{{ {"sectionId": None, "buttonText": settings.newsletter_cta or "Subscribe"} | tojson }}'></div>
+      </div>
+      {% endif %}
+    </div>
+    <div class="d-flex flex-wrap justify-content-between gap-2 border-top mt-4 pt-3 footer-muted small">
+      <span>{{ t(settings.copyright) if settings.copyright else '© ' ~ (now.year if now else '') }}</span>
+    </div>
+  </div>
+</footer>
+<style>
+  /* Footer colours come from the footer's OWN tokens. Bootstrap's `text-reset` and
+     `.text-muted` resolve against the BODY palette, so on a dark footer they painted dark
+     text on a dark background — unreadable in every theme that gives the footer its own
+     background, which is all of them. */
+  .site-footer .footer-link { color: inherit; opacity: .85; }
+  .site-footer .footer-link:hover { opacity: 1; }
+  .site-footer .footer-muted { color: var(--theme-footer_text_muted, var(--theme-text_muted)); }
+</style>

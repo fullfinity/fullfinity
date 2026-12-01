@@ -1,0 +1,455 @@
+- data_type: UiView
+  name: Recurring Entry List View
+  identifier: recurring_entry_list_view
+  type: List
+  model: RecurringEntry
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+        fw: 600
+    - type: field
+      name: contact
+    - type: field
+      name: type
+      properties:
+        widget: Text
+        label: Type
+    - type: field
+      name: frequency
+    - type: field
+      name: frequency_unit
+      properties:
+        widget: Text
+    - type: field
+      name: next_date
+    - type: field
+      name: currency
+      properties:
+        visible: false
+    - type: field
+      name: total_amount
+      properties:
+        label: Amount
+        aggregate: sum
+    - type: field
+      name: entries_count
+      properties:
+        label: Generated
+    - type: field
+      name: state
+      properties:
+        colors:
+          Draft: gray
+          Active: green
+          Paused: orange
+          Done: blue
+        variant: outline
+        widget: Badge
+- data_type: UiView
+  name: Recurring Entry Form View
+  identifier: recurring_entry_form_view
+  type: Form
+  model: RecurringEntry
+  arch:
+  - type: actionButton
+    anchor: action_start
+    properties:
+      icon: Play
+      method: action_start
+      hint: Click on Start to activate this schedule so entries generate automatically.
+      visible: Q(state='Draft')
+      primary: true
+  - type: actionButton
+    anchor: action_pause
+    properties:
+      icon: Pause
+      method: action_pause
+      hint: Click on Pause to temporarily halt generation without ending the schedule.
+      visible: Q(state='Active')
+  - type: actionButton
+    anchor: action_resume
+    properties:
+      icon: Play
+      method: action_resume
+      hint: Click on Resume to restart generation on this schedule.
+      visible: Q(state='Paused')
+      primary: true
+  - type: actionButton
+    anchor: action_stop
+    properties:
+      icon: Square
+      color: red
+      method: action_stop
+      hint: Click on Stop to close this schedule permanently so no further entries are created.
+      visible: Q(state__in=['Active','Paused'])
+  - type: actionButton
+    anchor: action_generate_now
+    properties:
+      icon: FileText
+      method: action_generate_now
+      hint: Click on Generate Now to produce the next entry from this schedule immediately.
+      visible: Q(state__in=['Active','Paused'])
+  - type: actionButton
+    anchor: action_reset
+    properties:
+      label: Reset to Draft
+      icon: RefreshCw
+      method: action_reset
+      hint: Click on Reset to Draft to reopen this schedule for editing before it runs again.
+      visible: Q(state='Done')
+      primary: true
+  - type: statusbar
+    name: state
+    properties:
+      colors:
+        Draft: gray
+        Active: green
+        Paused: orange
+        Done: blue
+  - type: linkButton
+    name: entries_count
+    properties:
+      label: Entries Generated
+      icon: FileText
+      method: action_view_generated
+      visible: Q(entries_count__gt=0)
+  # Identity, config and schedule live in the right-hand Properties rail so the
+  # canvas stays focused on the line items. Narrow rail — stack.
+  - type: propertiesPanel
+    content:
+    - type: field
+      name: type
+      properties:
+        widget: Text
+        nolabel: true
+        size: xs
+        style:
+          marginBottom: 0rem
+        readonly: true
+    - type: field
+      name: name
+      properties:
+        nolabel: true
+        size: lg
+        fw: 600
+        placeholder: Recurring Entry Name
+    - type: field
+      name: type
+      properties:
+        widget: Radio
+        orientation: horizontal
+        required: true
+    - type: column
+      content:
+      - type: field
+        name: contact
+        properties:
+          visible: Q(type__in=['Customer Invoice','Vendor Bill','Credit Note','Debit Note'])
+      - type: field
+        name: company
+        properties:
+          required: true
+      - type: field
+        name: journal
+        properties:
+          hint: Auto-selected based on document type
+      - type: field
+        name: currency
+        properties:
+          visible_setting: Q(enable_multi_currency=True)
+      - type: field
+        name: payment_terms
+        properties:
+          visible: Q(type__in=['Customer Invoice','Vendor Bill','Credit Note','Debit Note'])
+      - type: field
+        name: tax_rule
+        properties:
+          visible: Q(type__in=['Customer Invoice','Vendor Bill','Credit Note','Debit Note'])
+      - type: field
+        name: reference
+      - type: field
+        name: narration
+        properties:
+          visible: Q(type='Journal Entry')
+  - type: tabs
+    content:
+    - type: tab
+      title: Line Items
+      anchor: line_items
+      properties:
+        icon: List
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: lines
+            properties:
+              create: true
+              view: recurring_entry_line_list_view
+              ctx:
+                form_identifier: recurring_entry_line_form_view
+      - type: row
+        content:
+        - type: column
+          span: 7
+          content: []
+        - type: column
+          variant: summary
+          span: 5
+          content:
+          # Invoice family: subtotal / taxes / total
+          - type: field
+            name: subtotal
+            properties:
+              visible: Q(type__in=['Customer Invoice','Vendor Bill','Credit Note','Debit Note'])
+          - type: field
+            name: total_tax
+            properties:
+              visible: Q(type__in=['Customer Invoice','Vendor Bill','Credit Note','Debit Note'])
+          # Journal entry: total debit / total credit
+          - type: field
+            name: total_debit
+            properties:
+              visible: Q(type__eq='Journal Entry')
+          - type: field
+            name: total_credit
+            properties:
+              visible: Q(type__eq='Journal Entry')
+          - type: divider
+            properties:
+              my: 4px
+          - type: field
+            name: total_amount
+            properties:
+              emphasis: true
+    - type: tab
+      title: Schedule
+      anchor: schedule
+      properties:
+        icon: CalendarClock
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          title: Frequency
+          anchor: frequency
+          content:
+          - type: row
+            properties:
+              align: flex-end
+            content:
+            - type: column
+              span: 4
+              content:
+              - type: field
+                name: frequency
+                properties:
+                  required: true
+            - type: column
+              span: 8
+              content:
+              - type: field
+                name: frequency_unit
+                properties:
+                  nolabel: true
+                  required: true
+          - type: field
+            name: start_date
+            properties:
+              required: true
+          - type: field
+            name: end_date
+            properties:
+              hint: Leave empty for no end date
+        - type: column
+          span: 6
+          title: Status
+          anchor: status
+          content:
+          - type: field
+            name: next_date
+            properties:
+              required: true
+          - type: field
+            name: last_date
+            properties:
+              readonly: true
+              visible: Q(last_date__isnull=False)
+          - type: field
+            name: auto_post
+            properties:
+              hint: Automatically post each generated document
+- data_type: UiView
+  name: Recurring Entry Line List View
+  identifier: recurring_entry_line_list_view
+  type: List
+  model: RecurringEntryLine
+  arch:
+  - editable: true
+    content:
+    - type: field
+      name: currency
+      properties:
+        visible: false
+    - type: field
+      name: product
+      properties:
+        visible: Q(_parent.type__in=['Customer Invoice','Vendor Bill','Credit Note','Debit Note'])
+    - type: field
+      name: description
+    - type: field
+      name: account
+      properties:
+        required: true
+    - type: field
+      name: contact
+      properties:
+        visible: Q(_parent.type__eq='Journal Entry')
+    - type: field
+      name: quantity
+      properties:
+        suffix_field: false
+        visible: Q(_parent.type__in=['Customer Invoice','Vendor Bill','Credit Note','Debit Note'])
+    - type: field
+      name: uom
+      properties:
+        label: UoM
+        visible: Q(_parent.type__in=['Customer Invoice','Vendor Bill','Credit Note','Debit Note'])
+    - type: field
+      name: unit_price
+      properties:
+        visible: Q(_parent.type__in=['Customer Invoice','Vendor Bill','Credit Note','Debit Note'])
+    - type: field
+      name: taxes
+      properties:
+        widget: MultiCombo
+        visible: Q(_parent.type__in=['Customer Invoice','Vendor Bill','Credit Note','Debit Note'])
+    - type: field
+      name: debit
+      properties:
+        aggregate: sum
+        visible: Q(_parent.type__eq='Journal Entry')
+    - type: field
+      name: credit
+      properties:
+        aggregate: sum
+        visible: Q(_parent.type__eq='Journal Entry')
+    - type: field
+      name: subtotal
+      properties:
+        readonly: true
+        aggregate: sum
+        visible: Q(_parent.type__in=['Customer Invoice','Vendor Bill','Credit Note','Debit Note'])
+- data_type: UiView
+  name: Recurring Entry Line Form View
+  identifier: recurring_entry_line_form_view
+  type: Form
+  model: RecurringEntryLine
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: product
+        properties:
+          visible: Q(_parent.type__in=['Customer Invoice','Vendor Bill','Credit Note','Debit Note'])
+      - type: field
+        name: description
+        properties:
+          widget: TextInput
+      - type: field
+        name: contact
+        properties:
+          visible: Q(_parent.type__eq='Journal Entry')
+      - type: field
+        name: quantity
+        properties:
+          suffix_field: false
+          visible: Q(_parent.type__in=['Customer Invoice','Vendor Bill','Credit Note','Debit Note'])
+      - type: field
+        name: uom
+        properties:
+          label: UoM
+          visible: Q(_parent.type__in=['Customer Invoice','Vendor Bill','Credit Note','Debit Note'])
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: account
+        properties:
+          required: true
+      - type: field
+        name: unit_price
+        properties:
+          visible: Q(_parent.type__in=['Customer Invoice','Vendor Bill','Credit Note','Debit Note'])
+      - type: field
+        name: taxes
+        properties:
+          visible: Q(_parent.type__in=['Customer Invoice','Vendor Bill','Credit Note','Debit Note'])
+      - type: field
+        name: debit
+        properties:
+          visible: Q(_parent.type__eq='Journal Entry')
+      - type: field
+        name: credit
+        properties:
+          visible: Q(_parent.type__eq='Journal Entry')
+      - type: field
+        name: currency
+        properties:
+          visible: false
+- data_type: UiView
+  name: Recurring Entry Search View
+  identifier: recurring_entry_search_view
+  type: Search
+  model: RecurringEntry
+  arch:
+  - type: filter
+    identifier: active_recurring
+    description: Active
+    filter: (Q(state='Active'))
+  - type: filter
+    identifier: paused_recurring
+    description: Paused
+    filter: (Q(state='Paused'))
+  - type: filter
+    identifier: draft_recurring
+    description: Draft
+    filter: (Q(state='Draft'))
+  - type: filter
+    identifier: customer_invoices
+    description: Customer Invoices
+    filter: (Q(type='Customer Invoice'))
+  - type: filter
+    identifier: vendor_bills
+    description: Vendor Bills
+    filter: (Q(type='Vendor Bill'))
+  - type: filter
+    identifier: credit_notes
+    description: Credit Notes
+    filter: (Q(type='Credit Note'))
+  - type: filter
+    identifier: debit_notes
+    description: Debit Notes
+    filter: (Q(type='Debit Note'))
+  - type: filter
+    identifier: journal_entries
+    description: Journal Entries
+    filter: (Q(type='Journal Entry'))
+  - type: group
+    identifier: group_state
+    name: state
+    description: Status
+  - type: group
+    identifier: group_type
+    name: type
+    description: Type

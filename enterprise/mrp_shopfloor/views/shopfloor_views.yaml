@@ -3,47 +3,37 @@
   name: Shop Floor
   identifier: mrp_shopfloor_client_action
   model: Shopfloor
-  type: Client
-  client_action: Shopfloor
+  # A ROUTE, not a Client action: the shop-floor tablet is its own surface, not a view of
+  # the app shell. Rendered inside the shell it was a fullscreen takeover painted over a
+  # live back office that kept fetching and polling underneath it.
+  type: Route
+  route: /app/shopfloor
+  client_action: ''
   action_ctx:
     title: Shop Floor
 
-# --- Menu entry under Manufacturing, gated by the feature toggle ---
+# --- Top-level app: the tile launches straight into the fullscreen operator kiosk (no
+#     submenu chrome — the client action is a z-320 fullscreen overlay). A parent-less root
+#     app like Barcode Picking, so its kiosk exit returns to the app root, not a parent app. ---
 - data_type: UiMenu
+  # Depend on this module's security file so the operator group referenced in `groups` below is
+  # loaded first (views/ imports before security/ within a module; base groups like mrp_user_group
+  # already exist from the mrp dependency, but the same-module operator group does not yet).
+  depends:
+  - ../security/security.yaml
   name: Shop Floor
   identifier: mrp_shopfloor_menu
   action: mrp_shopfloor_client_action
   icon: MonitorSmartphone
-  sequence: 25
-  parent: mrp_menu
-  visible_setting: Q(mrp_use_shopfloor=True)
-
-# --- Feature toggle under the existing Manufacturing settings tab ---
-- data_type: UiView
-  name: configuration_form_view_mrp_shopfloor
-  identifier: configuration_form_view_mrp_shopfloor
-  inherited_view: configuration_form_view
-  type: Form
-  model: Configuration
-  arch:
-    operations:
-    - action: add
-      target:
-        type: tab
-        name: manufacturing
-      position: inside
-      value:
-        type: settingsPanel
-        properties:
-          title: Shop Floor
-        content:
-        - type: settingsRow
-          properties:
-            label: Shop Floor
-            description: Show the fullscreen operator kiosk for driving work orders at a work center
-          content:
-          - type: field
-            name: mrp_use_shopfloor
-            properties:
-              widget: Switch
-              nolabel: true
+  sequence: 28
+  category: Operations
+  # Explicit root: clears the old `parent: mrp_menu` on already-installed DBs
+  # (the data reload only writes keys present here, so an omitted parent stays stale).
+  parent: null
+  # Both the lowest tier (Shop Floor Operator) and the Manufacturing User above it reach the tile.
+  # A pure operator holds ONLY mrp_shopfloor_operator_group, so list it explicitly.
+  groups:
+  - - link
+    - mrp_shopfloor_operator_group
+  - - link
+    - mrp_user_group

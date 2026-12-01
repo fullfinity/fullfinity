@@ -1,0 +1,110 @@
+{# Service Report / Ticket Summary — field-service style summary for a HelpdeskTicket. #}
+{% set ref = 'TICKET-' ~ '%06d'|format(id) %}
+{% set prio_color = {'Low': '#6c757d', 'Medium': '#0d6efd', 'High': '#fd7e14', 'Urgent': '#dc3545'}.get(priority, '#6c757d') %}
+{% set cust_email = email or (contact.email if contact else None) %}
+{% set cust_phone = phone or (contact.phone if contact else None) %}
+
+<!-- Document Header -->
+<div class="d-flex justify-content-between align-items-start mb-4" data-anchor="tkt_header">
+  <div data-anchor="helpdesk_div">
+    <h1 class="h1 mb-1">{{ t('Service Report') }}</h1>
+    <p class="h5 mb-0"># {{ ref }}</p>
+  </div>
+  <div data-anchor="helpdesk_div_2" class="text-end">
+    <img data-anchor="helpdesk_img" src="{{ ref | barcode('code128') }}" style="height: 14mm; max-width: 60mm; object-fit: contain;" alt="{{ ref }}">
+    <div class="small text-muted" style="letter-spacing: 1px;">{{ ref }}</div>
+  </div>
+</div>
+
+<!-- Status ribbon -->
+<table class="small mb-4" style="width: 100%; border-collapse: collapse;" data-anchor="tkt_status_table">
+  <tr data-anchor="helpdesk_tr">
+    {% if stage and stage.display_name %}
+    <td data-anchor="helpdesk_td" class="pb-1 pe-4"><dl data-anchor="helpdesk_field" class="field"><dt>{{ t('Stage') }}</dt><dd>{{ stage.display_name }}</dd></dl></td>
+    {% endif %}
+    <td data-anchor="helpdesk_td_2" class="pb-1 pe-4"><dl data-anchor="helpdesk_field_2" class="field"><dt>{{ t('Priority') }}</dt><dd data-anchor="helpdesk_dd"><span style="display: inline-block; padding: 1px 8px; border-radius: 3px; color: #fff; font-weight: 600; background: {{ prio_color }};">{{ t(priority) if priority else '-' }}</span></dd></dl></td>
+    {% if channel %}
+    <td data-anchor="helpdesk_td_3" class="pb-1 pe-4"><dl data-anchor="helpdesk_field_3" class="field"><dt>{{ t('Channel') }}</dt><dd>{{ t(channel) }}</dd></dl></td>
+    {% endif %}
+    {% if ticket_type and ticket_type.display_name %}
+    <td data-anchor="helpdesk_td_4" class="pb-1 pe-4"><dl data-anchor="helpdesk_field_4" class="field"><dt>{{ t('Type') }}</dt><dd>{{ ticket_type.display_name }}</dd></dl></td>
+    {% endif %}
+  </tr>
+</table>
+
+<!-- Customer & Handling -->
+<div class="d-flex gap-5 mb-4" data-anchor="tkt_parties">
+  <div data-anchor="helpdesk_div_3" style="flex: 1;">
+    <h6 class="section-heading">{{ t('Customer') }}</h6>
+    {% if contact and contact.display_name %}
+    <p class="fw-semibold mb-1">{{ contact.display_name }}</p>
+    {% if contact.street %}<p class="small mb-0">{{ contact.street }}</p>{% endif %}
+    {% if contact.city or contact.zip %}<p class="small mb-0">{{ contact.city }}{% if contact.city and contact.zip %}, {% endif %}{{ contact.zip }}</p>{% endif %}
+    {% if contact.country and contact.country.display_name %}<p class="small mb-0">{{ contact.country.display_name }}</p>{% endif %}
+    {% endif %}
+    {% if cust_email %}<p class="small text-muted mb-0">{{ cust_email }}</p>{% endif %}
+    {% if cust_phone %}<p class="small text-muted mb-0">{{ cust_phone }}</p>{% endif %}
+    {% if not contact and not cust_email and not cust_phone %}<p class="small text-muted mb-0">{{ t('No customer on file') }}</p>{% endif %}
+  </div>
+  <div data-anchor="helpdesk_div_4" style="flex: 1;">
+    <h6 class="section-heading">{{ t('Handling') }}</h6>
+    <table class="small" style="width: 100%; border-collapse: collapse;" data-anchor="tkt_handling_table">
+      {% if team and team.display_name %}
+      <tr data-anchor="helpdesk_tr_2"><td class="text-muted pe-3 pb-1">{{ t('Team') }}</td><td class="fw-semibold pb-1">{{ team.display_name }}</td></tr>
+      {% endif %}
+      <tr data-anchor="helpdesk_tr_3"><td class="text-muted pe-3 pb-1">{{ t('Assigned To') }}</td><td class="fw-semibold pb-1">{% if assigned_user and assigned_user.display_name %}{{ assigned_user.display_name }}{% else %}{{ t('Unassigned') }}{% endif %}</td></tr>
+      {% if created_date %}
+      <tr data-anchor="helpdesk_tr_4"><td class="text-muted pe-3 pb-1">{{ t('Reported') }}</td><td class="fw-semibold pb-1">{{ created_date | datetime }}</td></tr>
+      {% endif %}
+      <tr data-anchor="helpdesk_tr_5"><td class="text-muted pe-3 pb-1">{{ t('Closed') }}</td><td class="fw-semibold pb-1">{% if closed_at %}{{ closed_at | datetime }}{% else %}&mdash;{% endif %}</td></tr>
+    </table>
+  </div>
+</div>
+
+<!-- Subject & Description -->
+<div class="mb-4" data-anchor="tkt_subject">
+  <h6 class="section-heading">{{ t('Subject') }}</h6>
+  <p class="h5 mb-3">{{ name }}</p>
+  {% if description %}
+  <h6 class="section-heading">{{ t('Description') }}</h6>
+  <div class="small" style="white-space: pre-wrap;">{{ description }}</div>
+  {% endif %}
+</div>
+
+<!-- Tags -->
+{% if tags %}
+<div class="mb-4" data-anchor="tkt_tags">
+  <h6 class="section-heading">{{ t('Tags') }}</h6>
+  {% for tag in tags %}
+  <span class="small" style="display: inline-block; padding: 1px 8px; margin: 0 4px 4px 0; border: 1px solid #dee2e6; border-radius: 3px;">{{ tag.display_name or tag.name }}</span>
+  {% endfor %}
+</div>
+{% endif %}
+
+<!-- Resolution -->
+<div class="mb-4 pt-2 border-top" data-anchor="tkt_resolution">
+  <h6 class="section-heading">{{ t('Resolution') }}</h6>
+  {% if closed_at %}
+  <p class="small mb-0">{{ t('Resolved') }}{% if stage and stage.display_name %} &mdash; {{ stage.display_name }}{% endif %} {{ t('on') }} {{ closed_at | datetime }}.</p>
+  {% else %}
+  <p class="small text-muted mb-0">{{ t('This ticket is still open — resolution pending.') }}</p>
+  {% endif %}
+</div>
+
+<!-- Sign-off -->
+<div class="mt-5 pt-3" data-anchor="tkt_signoff">
+  <div data-anchor="helpdesk_div_5" class="d-flex gap-5">
+    <div data-anchor="helpdesk_div_6" style="flex: 1;">
+      <p class="small text-muted mb-4">{{ t('Work performed by') }}</p>
+      <div data-anchor="helpdesk_div_7" class="border-top pt-1"><span class="small text-muted">{{ t('Name & Signature') }}</span></div>
+    </div>
+    <div data-anchor="helpdesk_div_8" style="flex: 1;">
+      <p class="small text-muted mb-4">{{ t('Customer sign-off') }}</p>
+      <div data-anchor="helpdesk_div_9" class="border-top pt-1"><span class="small text-muted">{{ t('Name & Signature') }}</span></div>
+    </div>
+    <div data-anchor="helpdesk_div_10" style="flex: 1;">
+      <p class="small text-muted mb-4">{{ t('Date') }}</p>
+      <div data-anchor="helpdesk_div_11" class="border-top pt-1"><span data-anchor="helpdesk_span" class="small text-muted">&nbsp;</span></div>
+    </div>
+  </div>
+</div>

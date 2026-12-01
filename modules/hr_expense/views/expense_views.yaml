@@ -9,38 +9,43 @@
     - type: field
       name: description
       properties:
-        widget: TextInput
         required: true
     - type: field
       name: category
       properties:
-        widget: DataCombo
         required: true
     - type: field
       name: date
-      properties:
-        widget: DatePickerInput
     - type: field
       name: payment_mode
       properties:
         widget: SelectCombo
-        label: Paid By
+    - type: field
+      name: payment_journal
+      properties:
+        default_hidden: true
+        readonly: Q(payment_mode='Employee (to reimburse)')
+    - type: field
+      name: currency
+      properties:
+        default_hidden: true
     - type: field
       name: amount
-      properties:
-        widget: Monetary
     - type: field
       name: tax
-      properties:
-        widget: DataCombo
     - type: field
       name: tax_amount
-      properties:
-        widget: Monetary
     - type: field
       name: total
+    - type: field
+      name: total_company_currency
       properties:
-        widget: Monetary
+        default_hidden: true
+    # The receipt the expense is claimed against — attached on the line it proves.
+    - type: field
+      name: receipt
+      properties:
+        widget: FileInput
 
 - data_type: UiView
   name: expense_report_list_view
@@ -49,33 +54,32 @@
   model: ExpenseReport
   arch:
   - editable: false
+    group_aggregates:
+    - field: total
+      type: sum
     content:
-    - type: field
-      name: report_ref
-      properties:
-        label: Reference
     - type: field
       name: name
       properties:
-        label: Title
+        widget: Text
+        fw: 600
+    - type: field
+      name: report_ref
     - type: field
       name: employee
-      properties:
-        label: Employee
     - type: field
       name: date
-      properties:
-        label: Date
+    - type: activities
     - type: field
       name: total
       properties:
-        widget: Monetary
-        label: Total
+        fw: 600
     - type: field
       name: state
       properties:
         widget: Badge
-        label: Status
+        variant: dot
+        colors: {Draft: gray, Submitted: orange, Approved: blue, Posted: teal, Reimbursed: green, Cancelled: red}
 
 - data_type: UiView
   name: expense_report_search_view
@@ -90,13 +94,30 @@
   - description: To Reimburse
     type: filter
     identifier: expense_to_reimburse_filter
-    filter: (Q(state='Posted'))
-  - type: browsepanel
-    name: employee
-    description: Employee
+    filter: (Q(state='Posted') & Q(amount_to_reimburse__gt=0))
   - type: browsepanel
     name: state
     description: Status
+  - description: My Reports
+    type: filter
+    identifier: expense_my_reports_filter
+    filter: (Q(employee__user__id=uid))
+  - type: group
+    identifier: expense_report_group_state
+    name: state
+    description: Status
+  - type: group
+    identifier: expense_report_group_employee
+    name: employee
+    description: Employee
+  - type: group
+    identifier: expense_report_group_manager
+    name: manager
+    description: Approver
+  - type: group
+    identifier: expense_report_group_date
+    name: date
+    description: Date
 
 - data_type: UiView
   name: expense_report_form_view
@@ -105,113 +126,142 @@
   model: ExpenseReport
   arch:
   - type: actionButton
+    anchor: action_submit
     properties:
-      label: Submit
       icon: Send
-      variant: primary
       method: action_submit
       visible: Q(state='Draft')
+      primary: true
+      hint: Click on Submit to send this report to your approver for review.
   - type: actionButton
+    anchor: action_approve
     properties:
-      label: Approve
       icon: Check
-      variant: primary
       method: action_approve
       visible: Q(can_approve=True)
+      primary: true
+      hint: Click on Approve to clear this report for posting and reimbursement.
   - type: actionButton
+    anchor: action_post
     properties:
       label: Post to GL
       icon: BookText
-      variant: primary
       method: action_post
       visible: Q(state='Approved')
-      groups: [invoicing_admin]
+      groups: [invoicing_bookkeeper]
+      primary: true
+      hint: Click on Post to GL to book these expenses to the ledger so they count in accounting.
   - type: actionButton
+    anchor: action_reimburse
     properties:
-      label: Reimburse
       icon: Banknote
-      variant: primary
       method: action_reimburse
-      visible: Q(state='Posted')
-      groups: [invoicing_admin]
+      visible: Q(state='Posted') & Q(amount_to_reimburse__gt=0)
+      groups: [invoicing_bookkeeper]
+      primary: true
+      hint: Click on Reimburse to pay the employee back and record the bank payment.
   - type: actionButton
+    anchor: action_reset_to_draft
     properties:
-      label: Reset to Draft
       icon: RotateCcw
-      variant: subtle
       method: action_reset_to_draft
-      visible: Q(state__in=['Submitted', 'Approved'])
-      groups: [hr_manager]
+      visible: Q(state__in=['Submitted', 'Approved', 'Cancelled'])
+      # Not group-gated: the employee withdraws a report they submitted by mistake, and their
+      # manager hands one back for correction — the method itself decides WHO may (the owner,
+      # their manager, or HR). Gating it to HR managers hid it from both.
+      hint: Click on Reset to Draft to reopen this report for editing before it's resubmitted.
+  - type: actionButton
+    anchor: action_cancel
+    properties:
+      icon: Ban
+      method: action_cancel
+      visible: Q(state__in=['Posted', 'Reimbursed'])
+      groups: [invoicing_bookkeeper]
+      hint: Click on Cancel to take this report back off the books — its journal entry is cancelled, and any reimbursement already paid stays recorded against the employee.
+  - type: linkButton
+    name: journal_entry
+    properties:
+      label: Journal Entry
+      icon: BookText
+      method: action_view_journal_entry
+      groups:
+      - invoicing_user
+      visible: Q(journal_entry__isnull=False)
+  - type: linkButton
+    name: reimburse_entry
+    properties:
+      label: Reimbursement
+      icon: Banknote
+      method: action_view_reimburse_entry
+      groups:
+      - invoicing_user
+      visible: Q(reimburse_entry__isnull=False)
   - type: statusbar
     name: state
     properties:
-      widget: Badge
-      variant: dot
       colors:
         Draft: gray
         Submitted: orange
         Approved: blue
         Posted: teal
         Reimbursed: green
-  - type: row
+        Cancelled: red
+  # Report identity, owner/approver and metadata live in the Properties rail so the
+  # canvas stays on the expense lines. Narrow rail — one clean stack, no section
+  # titles (the five fields speak for themselves). Reference and Approver are only
+  # assigned on submit, so they stay hidden until they hold a value.
+  - type: propertiesPanel
     content:
+    - type: field
+      name: report_ref
+      properties:
+        widget: Text
+        size: xl
+        fw: 700
+        nolabel: true
+        visible: Q(report_ref__isnull=False)
+    - type: field
+      name: name
+      properties:
+        size: lg
+        nolabel: true
+        placeholder: Expense Report Title
     - type: column
-      span: 8
-      content:
-      - type: field
-        name: name
-        properties:
-          widget: TextInput
-          size: lg
-          placeholder: Expense Report Title
-  - type: row
-    content:
-    - type: column
-      span: 6
-      title: Report
       content:
       - type: field
         name: employee
         properties:
-          widget: DataCombo
-          label: Employee
           required: true
       - type: field
-        name: report_ref
+        name: date
+      - type: field
+        name: accounting_date
         properties:
-          widget: TextInput
-          label: Reference
-          readonly: true
+          placeholder: Latest expense date
+      - type: field
+        name: company
       - type: field
         name: manager
         properties:
-          widget: DataCombo
-          label: Approver
           readonly: true
-      - type: field
-        name: can_approve
-        properties:
-          visible: false
-    - type: column
-      span: 6
-      title: Details
-      content:
-      - type: field
-        name: date
-        properties:
-          widget: DatePickerInput
-          label: Date
-      - type: field
-        name: company
-        properties:
-          widget: DataCombo
-          label: Company
-          groups:
-          - core_multi_company
+          visible: Q(manager__isnull=False)
+    - type: field
+      name: can_approve
+      properties:
+        visible: false
+    # Hidden — carries the report currency into the form so the Monetary totals
+    # (untaxed/tax/total) resolve their currency symbol.
+    - type: field
+      name: currency
+      properties:
+        visible: false
   - type: tabs
     content:
     - type: tab
       title: Expenses
+      anchor: expenses
+      properties:
+        icon: Receipt
       content:
       - type: row
         content:
@@ -221,53 +271,29 @@
           - type: field
             name: expense_lines
             properties:
-              widget: List
               view: expense_line_list_view
               create: true
       - type: row
         content:
         - type: column
-          span: 6
+          span: 7
           content: []
         - type: column
-          span: 6
-          title: Totals
+          variant: summary
+          span: 5
           content:
           - type: field
             name: untaxed_total
-            properties:
-              widget: Monetary
-              label: Untaxed
-              readonly: true
           - type: field
             name: tax_total
+          - type: divider
             properties:
-              widget: Monetary
-              label: Tax
-              readonly: true
+              my: 4px
           - type: field
             name: total
             properties:
-              widget: Monetary
-              label: Total
-              readonly: true
-    - type: tab
-      title: Accounting
-      content:
-      - type: row
-        content:
-        - type: column
-          span: 6
-          content:
+              emphasis: true
           - type: field
-            name: journal_entry
+            name: amount_to_reimburse
             properties:
-              widget: DataCombo
-              label: Posted Entry
-              readonly: true
-          - type: field
-            name: reimburse_entry
-            properties:
-              widget: DataCombo
-              label: Reimbursement Entry
-              readonly: true
+              visible: Q(amount_to_reimburse__neq=0)

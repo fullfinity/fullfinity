@@ -3,18 +3,23 @@
   - ../security/security
   name: Point of Sale
   identifier: pos_menu
-  icon: ShoppingCart
+  icon: Monitor
   sequence: 28
   category: Operations
+  # Both the lowest tier (Cashier) and the User above it enter the POS app. A pure Cashier holds
+  # ONLY pos_cashier_group, so list it explicitly — inside, the back-office leaves (Sessions,
+  # Sales, Reports, Setup) are gated to pos_user_group+ so the Cashier sees only the register.
   groups:
-  - - L
+  - - link
+    - pos_cashier_group
+  - - link
     - pos_user_group
 - data_type: UiMenu
   depends:
   - actions
   name: Registers
   identifier: pos_register_menu
-  action: pos_register_client_action
+  action: pos_register_kanban_action
   sequence: 1
   parent: pos_menu
 - data_type: UiMenu
@@ -25,6 +30,20 @@
   action: pos_session_action
   sequence: 10
   parent: pos_menu
+  groups:              # back-office list — hidden from a pure Cashier (register-only)
+  - - link
+    - pos_user_group
+- data_type: UiMenu
+  depends:
+  - actions
+  name: Products
+  identifier: pos_products_menu
+  action: pos_product_action
+  sequence: 15
+  parent: pos_menu
+  groups:              # back-office list — hidden from a pure Cashier (register-only)
+  - - link
+    - pos_user_group
 - data_type: UiMenu
   depends:
   - actions
@@ -33,6 +52,9 @@
   action: pos_sale_action
   sequence: 20
   parent: pos_menu
+  groups:              # back-office list — hidden from a pure Cashier (register-only)
+  - - link
+    - pos_user_group
 - data_type: UiMenu
   depends:
   - actions
@@ -42,15 +64,15 @@
   sequence: 25
   parent: pos_menu
   groups:
-  - - L
+  - - link
     - pos_manager_group
 - data_type: UiMenu
-  name: Reporting
+  name: Reports
   identifier: pos_reporting_menu
   sequence: 80
   parent: pos_menu
   groups:
-  - - L
+  - - link
     - pos_manager_group
 - data_type: UiMenu
   depends:
@@ -63,11 +85,11 @@
 - data_type: UiMenu
   depends:
   - actions
-  name: Configuration
+  name: Setup
   identifier: pos_config_menu
   sequence: 90
   parent: pos_menu
   action: configuration_pos_setup_action
   groups:
-  - - L
+  - - link
     - pos_manager_group

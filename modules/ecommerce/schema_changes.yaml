@@ -1,0 +1,25 @@
+# schema_changes.yaml — this module's append-only, ordered ledger of sanctioned
+# breaking schema changes. Appended by `fullfinity-server --resolve-schema`. DO NOT
+# reorder entries or reuse/edit ids — ids are the replay clock, monotonic within this
+# module. Replayed by `-u all` against each DB's per-module high-water mark.
+changes:
+- id: 1
+  module: ecommerce
+  model: Website
+  action: delete
+  field: auto_review_publish
+- id: 2
+  module: ecommerce
+  action: data
+  hook: fullfinity.modules.ecommerce.migrations:recount_review_helpful_votes
+  fixture: fullfinity/modules/ecommerce/tests/test_helpful_vote_recount.py
+- id: 3
+  module: ecommerce
+  action: data
+  hook: fullfinity.modules.ecommerce.migrations:split_product_page_sections
+  fixture: fullfinity/modules/ecommerce/tests/test_product_page_split.py
+- id: 4
+  module: ecommerce
+  action: data
+  hook: fullfinity.modules.ecommerce.migrations:restale_catalog_prices_for_list_price
+  fixture: fullfinity/modules/ecommerce/tests/test_catalog_price_list_price.py

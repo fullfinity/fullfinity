@@ -1,0 +1,32 @@
+# An audit log nobody prunes is an audit log that eventually fills the disk. Nightly rather
+# than hourly: retention is measured in days, so anything more often is work for no
+# difference.
+- data_type: CronJob
+  identifier: cron_mcp_activity_prune
+  name: Prune Assistant Activity
+  model: McpActivity
+  method: cron_prune
+  frequency: 1
+  frequency_unit: Days
+  active: true
+
+# Spent authorization codes and tokens whose refresh window has closed. Both are unreachable
+# once expired, so this is housekeeping rather than security — but an audit register that only
+# ever grows is its own problem.
+- data_type: CronJob
+  identifier: cron_mcp_auth_code_purge
+  name: Purge Spent Authorization Codes
+  model: McpAuthCode
+  method: cron_purge
+  frequency: 1
+  frequency_unit: Hours
+  active: true
+
+- data_type: CronJob
+  identifier: cron_mcp_token_purge
+  name: Purge Expired MCP Tokens
+  model: McpAccessToken
+  method: cron_purge
+  frequency: 1
+  frequency_unit: Days
+  active: true

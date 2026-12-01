@@ -7,13 +7,13 @@
   - content:
     - type: field
       name: name
-      properties: {widget: Text, fw: 600, label: Name}
+      properties: {widget: Text, fw: 600}
     - type: field
       name: forecast_method
       properties: {widget: Badge, label: Method}
     - type: field
       name: bucket
-      properties: {widget: Badge, label: Bucket}
+      properties: {widget: Badge}
     - type: field
       name: history_periods
       properties: {widget: Text, label: History}
@@ -25,7 +25,7 @@
       properties: {widget: Switch, label: Default}
     - type: field
       name: active
-      properties: {widget: Switch, label: Active}
+      properties: {widget: Switch}
 
 - data_type: UiView
   name: forecast_profile_form_view
@@ -34,19 +34,21 @@
   model: ForecastProfile
   arch:
   - type: actionButton
+    anchor: action_generate
     properties:
       label: Generate Forecasts
       icon: TrendingUp
-      variant: primary
       method: action_generate
+      primary: true
+      hint: Click on Generate Forecasts to build fresh demand predictions from your sales history.
   - type: row
     content:
     - type: column
-      span: 8
+      span: 6
       content:
       - type: field
         name: name
-        properties: {widget: TextInput, size: lg, placeholder: Name}
+        properties: {size: lg, placeholder: Name}
   - type: row
     content:
     - type: column
@@ -54,22 +56,17 @@
       content:
       - type: field
         name: forecast_method
-        properties: {widget: SelectCombo, label: Forecast Method}
       - type: field
         name: bucket
-        properties: {widget: SelectCombo, label: Bucket}
     - type: column
       span: 6
       content:
       - type: field
         name: product
-        properties: {widget: DataCombo, label: Product}
       - type: field
         name: product_category
-        properties: {widget: DataCombo, label: Product Category}
       - type: field
         name: is_default
-        properties: {widget: Switch, label: Default Profile}
   - type: row
     content:
     - type: column
@@ -77,25 +74,21 @@
       content:
       - type: field
         name: history_periods
-        properties: {widget: NumberInput, label: History Periods}
     - type: column
       span: 3
       content:
       - type: field
         name: horizon_periods
-        properties: {widget: NumberInput, label: Horizon Periods}
     - type: column
       span: 3
       content:
       - type: field
         name: min_history
-        properties: {widget: NumberInput, label: Minimum History}
     - type: column
       span: 3
       content:
       - type: field
         name: season_length
-        properties: {widget: NumberInput, label: Season Length}
   - type: row
     content:
     - type: column
@@ -103,36 +96,39 @@
       content:
       - type: field
         name: ma_window
-        properties: {widget: NumberInput, label: MA Window}
+        properties: {label: MA Window}
     - type: column
       span: 3
       content:
       - type: field
         name: alpha
-        properties: {widget: NumberInput, label: Alpha (level)}
     - type: column
       span: 3
       content:
       - type: field
         name: beta
-        properties: {widget: NumberInput, label: Beta (trend), visible: "Q(forecast_method__eq='Holt-Winters')"}
+        properties: {visible: "Q(forecast_method__eq='Holt-Winters')"}
     - type: column
       span: 3
       content:
       - type: field
         name: gamma
-        properties: {widget: NumberInput, label: Gamma (seasonality), visible: "Q(forecast_method__eq='Holt-Winters')"}
+        properties: {visible: "Q(forecast_method__eq='Holt-Winters')"}
 
 - data_type: WindowAction
+  depends:
+  - search_views
+  - forecast_views
   name: Forecast Profiles
   identifier: forecast_profile_action
+  search_view: forecast_profile_search_view
   model: ForecastProfile
-  default_view: forecast_profile_list_view
+  help_icon: TrendingUp
+  help_message: >-
+    Forecast profiles set how demand is predicted for each product or category.
+    Choose a method and horizon here, then generate forecasts to feed your supply plans.
   modes: List, Form
-  depends: forecast_views
-  action_ctx:
-    form_identifier: forecast_profile_form_view
   views:
-  - - R
+  - - set
     - - forecast_profile_list_view
       - forecast_profile_form_view

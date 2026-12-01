@@ -1,76 +1,56 @@
-{#- Obsidian Theme: Contact Form - Light/Dark mode support -#}
+{#- Obsidian Theme: Contact — the shared ContactForm island.
 
-<section class="section-contact" style="background: var(--theme-background); padding: 5rem 0;">
-    <div class="container">
-        <div class="row g-5">
-            <div class="col-lg-5">
-                <div class="contact-info" data-animate>
-                    {% if settings.heading %}
-                    <h2 class="contact-info-title" style="font-size: 2rem; font-weight: 500; letter-spacing: -0.02em; color: var(--theme-heading_color); margin-bottom: 0.75rem;">
-                        {{ settings.heading }}
-                    </h2>
-                    {% endif %}
+    This section used to hand-roll a <form> posting straight to /website/contact/submit. Three
+    things were wrong with it: this pack had dropped `fields` from its schema, so the field loop
+    iterated nothing and the form rendered with no inputs at all; the inputs it would have
+    rendered were named from keys the base vocabulary does not define; and going around the
+    island meant the public endpoint was reached with no ALTCHA challenge.
 
-                    {% if settings.description %}
-                    <p class="contact-info-description" style="font-size: 1rem; color: var(--theme-text_muted); margin-bottom: 2rem; line-height: 1.6;">
-                        {{ settings.description }}
-                    </p>
-                    {% endif %}
+    The island owns the fields, the challenge and the submit, exactly as the base module does.
+    This template owns the frame around it.
+    Vocabulary is the base module's (inherited): heading, description, show_info,
+    contact_email, phone, address, button_text, fields. -#}
+{%- set show_info = settings.show_info if settings.show_info is defined else true -%}
 
-                    <div class="d-flex flex-column gap-3">
-                        {% if settings.contact_email %}
-                        <div class="contact-info-item d-flex align-items-center gap-3">
-                            <div class="contact-info-icon" style="width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; background: var(--theme-surface); border: 1px solid var(--theme-border); border-radius: 6px;">
-                                <i class="bi bi-envelope" style="font-size: 0.875rem; color: var(--theme-text_muted);"></i>
-                            </div>
-                            <span class="contact-info-text" style="font-size: 0.875rem; color: var(--theme-text);">{{ settings.contact_email }}</span>
-                        </div>
-                        {% endif %}
+{%- macro form_panel(settings, section_id) -%}
+<div class="obsidian-form-panel">
+    <div data-component="ContactForm"
+         data-props='{{ {"sectionId": section_id, "fields": settings.fields or [], "buttonText": settings.button_text or "Send Message"} | tojson }}'></div>
+</div>
+{%- endmacro -%}
 
-                        {% if settings.phone %}
-                        <div class="contact-info-item d-flex align-items-center gap-3">
-                            <div class="contact-info-icon" style="width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; background: var(--theme-surface); border: 1px solid var(--theme-border); border-radius: 6px;">
-                                <i class="bi bi-telephone" style="font-size: 0.875rem; color: var(--theme-text_muted);"></i>
-                            </div>
-                            <span class="contact-info-text" style="font-size: 0.875rem; color: var(--theme-text);">{{ settings.phone }}</span>
-                        </div>
-                        {% endif %}
-
-                        {% if settings.address %}
-                        <div class="contact-info-item d-flex align-items-start gap-3">
-                            <div class="contact-info-icon" style="flex-shrink: 0; width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; background: var(--theme-surface); border: 1px solid var(--theme-border); border-radius: 6px;">
-                                <i class="bi bi-geo-alt" style="font-size: 0.875rem; color: var(--theme-text_muted);"></i>
-                            </div>
-                            <span class="contact-info-text" style="font-size: 0.875rem; color: var(--theme-text); white-space: pre-line;">{{ settings.address }}</span>
-                        </div>
-                        {% endif %}
-                    </div>
-                </div>
-            </div>
-
-            <div class="col-lg-7">
-                <div class="contact-form" style="padding: 2rem; background: var(--theme-surface); border: 1px solid var(--theme-border); border-radius: 8px;" data-animate data-delay="100">
-                    <form action="/api/contact" method="POST" data-contact-form>
-                        <input type="hidden" name="send_to" value="{{ settings.send_to_email }}">
-                        <div class="row g-3">
-                            <div class="col-md-6">
-                                <input type="text" name="name" placeholder="Name" required class="form-control" style="background: var(--theme-background); border-color: var(--theme-border); color: var(--theme-heading_color);">
-                            </div>
-                            <div class="col-md-6">
-                                <input type="email" name="email" placeholder="Email" required class="form-control" style="background: var(--theme-background); border-color: var(--theme-border); color: var(--theme-heading_color);">
-                            </div>
-                            <div class="col-12">
-                                <textarea name="message" rows="5" placeholder="Message" required class="form-control" style="background: var(--theme-background); border-color: var(--theme-border); color: var(--theme-heading_color); resize: vertical;"></textarea>
-                            </div>
-                            <div class="col-12">
-                                <button type="submit" class="btn btn-primary">
-                                    {{ settings.button_text or 'Send message' }}
-                                </button>
-                            </div>
-                        </div>
-                    </form>
-                </div>
-            </div>
+<section class="section-contact py-5 py-lg-6" id="contact-section-{{ section_id }}" style="background: var(--theme-band);">
+  <div class="container py-4">
+    {% if show_info %}
+    <div class="row g-4 g-lg-5 align-items-start">
+      <div class="col-lg-5" data-animate>
+        {% if settings.heading %}<h2 class="fw-bold mb-3" style="color: var(--theme-heading_color); letter-spacing: -0.02em;">{{ t(settings.heading) }}</h2>{% endif %}
+        {% if settings.description %}<p class="mb-4" style="color: var(--theme-text_muted); line-height: 1.7;">{{ t(settings.description) }}</p>{% endif %}
+        <div class="contact-channels">
+          {% if settings.contact_email %}
+          <div class="contact-channel"><span class="contact-channel-label">{{ t('Email') }}</span>
+            <a href="mailto:{{ settings.contact_email }}">{{ settings.contact_email }}</a></div>
+          {% endif %}
+          {% if settings.phone %}
+          <div class="contact-channel"><span class="contact-channel-label">{{ t('Phone') }}</span>
+            <a href="tel:{{ settings.phone }}">{{ settings.phone }}</a></div>
+          {% endif %}
+          {% if settings.address %}
+          <div class="contact-channel"><span class="contact-channel-label">{{ t('Address') }}</span>
+            <span>{{ settings.address | nl2br }}</span></div>
+          {% endif %}
         </div>
+      </div>
+      <div class="col-lg-7" data-animate data-animate-delay="100">{{ form_panel(settings, section_id) }}</div>
     </div>
+    {% else %}
+    <div class="row justify-content-center">
+      <div class="col-lg-7 col-xl-6" data-animate>
+        {% if settings.heading %}<h2 class="fw-bold mb-3 text-center" style="color: var(--theme-heading_color); letter-spacing: -0.02em;">{{ t(settings.heading) }}</h2>{% endif %}
+        {% if settings.description %}<p class="mb-4 text-center" style="color: var(--theme-text_muted); line-height: 1.7;">{{ t(settings.description) }}</p>{% endif %}
+        {{ form_panel(settings, section_id) }}
+      </div>
+    </div>
+    {% endif %}
+  </div>
 </section>

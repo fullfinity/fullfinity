@@ -1,0 +1,55 @@
+# schema_changes.yaml — this module's append-only, ordered ledger of sanctioned
+# breaking schema changes. Appended by `fullfinity-server resolve`. DO NOT
+# reorder entries or reuse/edit ids — ids are the replay clock, monotonic within this
+# module. Replayed by `-u all` against each DB's per-module high-water mark.
+changes:
+- id: 1
+  module: projects
+  action: data
+  hook: fullfinity.modules.projects.migrations:migrate_project_timesheets
+  fixture: fullfinity/modules/projects/tests/test_schema_replay.py
+- id: 2
+  module: projects
+  model: ProjectTimesheet
+  action: delete_model
+  table: projecttimesheet
+- id: 3
+  module: projects
+  model: Project
+  action: remove_anchor
+  anchor: tasks
+  rehome_to: null
+- id: 4
+  module: projects
+  model: Project
+  action: remove_anchor
+  anchor: team
+  rehome_to: null
+- id: 5
+  module: projects
+  model: ProjectTask
+  action: remove_anchor
+  anchor: dependencies
+  rehome_to: null
+- id: 6
+  module: projects
+  model: ProjectTask
+  action: remove_anchor
+  anchor: estimated
+  rehome_to: effort
+- id: 7
+  module: projects
+  model: ProjectTask
+  action: remove_anchor
+  anchor: actual_from_timesheets
+  rehome_to: effort
+- id: 8
+  module: projects
+  model: ProjectTask
+  action: delete
+  field: depends_on
+- id: 9
+  module: projects
+  model: FkTaskDependency
+  action: delete_model
+  table: fktaskdependency

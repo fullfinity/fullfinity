@@ -1,0 +1,224 @@
+# Surface the warehouse the rented goods ship from / return to.
+- data_type: UiView
+  name: Rental Order Form (Inventory)
+  identifier: rental_order_form_view_inventory_ext
+  type: Form
+  model: RentalOrder
+  inherited_view: rental_order_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: details
+      position: inside
+      value:
+        type: row
+        content:
+        - type: column
+          span: 6
+          title: Warehouse
+          anchor: warehouse
+          content:
+          - type: field
+            name: warehouse
+            properties:
+              visible_setting: Q(inventory_use_multi_warehouses=True)
+
+# Where the warehouse's units out on rent are held — still its stock, still on its books.
+- data_type: UiView
+  name: Warehouse Form (Rental)
+  identifier: warehouse_form_view_rental_ext
+  type: Form
+  model: Warehouse
+  inherited_view: warehouse_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: locations
+        field: location_packing
+      position: after
+      value:
+        type: field
+        name: location_rental
+
+# The stock transfers that handed this rental's tracked units over — the pickup the
+# warehouse validates, and each return. Opens Inventory's transfers, so that app's group.
+- data_type: UiView
+  name: Rental Order Form (Transfers)
+  identifier: rental_order_form_view_transfers_ext
+  type: Form
+  model: RentalOrder
+  inherited_view: rental_order_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        linkButton: invoices_count
+      position: after
+      value:
+        type: linkButton
+        name: stock_transfer_count
+        properties:
+          icon: Truck
+          method: action_view_stock_transfers
+          groups:
+          - inventory_user_group
+          visible: Q(stock_transfer_count__gt=0)
+
+# Which serial or lot numbers the line still has out with the customer.
+- data_type: UiView
+  name: Rental Order Line Form (Units Out)
+  identifier: rental_order_line_form_view_units_ext
+  type: Form
+  model: RentalOrderLine
+  inherited_view: rental_order_line_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: return
+        field: qty_returned
+      position: before
+      value:
+        type: field
+        name: units_out_summary
+        properties:
+          widget: Text
+          readonly: true
+          visible: Q(units_out_summary__isnull=False)
+
+# A transfer that hands a rental over leads back to it. Opens the Rental app, so its group.
+- data_type: UiView
+  name: Transfer Form (Rental)
+  identifier: transfer_form_view_rental_ext
+  type: Form
+  model: Transfer
+  inherited_view: transfer_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        linkButton: return_transfer
+      position: after
+      value:
+        type: linkButton
+        name: rental_order
+        properties:
+          label: Rental
+          icon: CalendarClock
+          method: action_view_rental_order
+          groups:
+          - rental_user_group
+          visible: Q(rental_order__isnotnull=True)
+
+# The condition each unit came back in, on the return transfer that moved it — the
+# per-unit record the rental line's own Return Condition summarises (worst unit wins).
+- data_type: UiView
+  name: Transfer Lines (Rental Return Condition)
+  identifier: transfer_line_list_view_rental_condition
+  type: List
+  model: TransferLine
+  inherited_view: transfer_line_list_view
+  arch:
+    operations:
+    - action: add
+      target:
+        field: lot
+      position: after
+      value:
+        type: field
+        name: rental_condition
+        properties:
+          readonly: true
+          visible: Q(_parent.rental_order__isnotnull=True)
+
+# Return Items: one row per serial number (or lot) the rental has out, so the return
+# names what came back. The unit can be changed on the row; one that is not out on this
+# rental is flagged at once.
+- data_type: UiView
+  name: Rental Return Wizard Lines (Serial/Lot)
+  identifier: rental_return_wizard_line_list_view_lots_ext
+  type: List
+  model: RentalReturnWizardLine
+  inherited_view: rental_return_wizard_line_list_view
+  arch:
+    operations:
+    - action: add
+      target:
+        field: description
+      position: after
+      value:
+        type: field
+        name: lot
+        properties:
+          # A column shows for the whole grid — gone when nothing returned is tracked.
+          visible: Q(_parent.has_lot_rows=True)
+          readonly: Q(is_serial=False) & Q(lot__isnull=True)
+    - action: add
+      target:
+        field: product_variant
+      position: after
+      value:
+        type: field
+        name: is_serial
+        properties: {visible: false}
+
+- data_type: UiView
+  name: Rental Return Wizard (Serial/Lot)
+  identifier: rental_return_wizard_form_view_lots_ext
+  type: Wizard
+  model: RentalReturnWizard
+  inherited_view: rental_return_wizard_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        field: lines
+      position: before
+      value:
+        type: field
+        name: has_lot_rows
+        properties: {visible: false}
+
+# A swap of a unit with a serial or lot number names both units.
+- data_type: UiView
+  name: Swap Units (Serial/Lot)
+  identifier: rental_swap_wizard_form_view_inventory_ext
+  type: Wizard
+  model: RentalSwapWizard
+  inherited_view: rental_swap_wizard_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: swap_units
+        field: quantity
+      position: after
+      value:
+        type: field
+        name: lot_returned
+        properties:
+          visible: Q(is_tracked=True)
+          required: Q(is_tracked=True)
+    - action: add
+      target:
+        anchor: swap_condition
+        field: damage_charge
+      position: after
+      value:
+        type: field
+        name: lot_replacement
+        properties:
+          visible: Q(is_tracked=True)
+          required: Q(is_tracked=True)
+    - action: add
+      target:
+        anchor: swap_units
+        field: product_variant
+      position: before
+      value:
+        type: field
+        name: is_tracked
+        properties:
+          visible: false

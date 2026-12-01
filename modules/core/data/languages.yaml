@@ -1,151 +1,215 @@
+# Shipped languages.
+#
+# A row here is a locale PROFILE (date/time format, separators, digit grouping, direction);
+# the wording comes from a module's `i18n/<code>.json`, loaded by exact code match when the
+# language is activated. The two are deliberately separate axes, which is why one Arabic row
+# serves every Arabic market and why en-AU can share en-GB's words while keeping its own
+# dates — regional wording variants are earned one at a time (en-GB, es-419, fr-CA, pt-PT),
+# not generated per country.
+#
+# The codes here are exactly `fullfinity.engine.i18n.SHIPPED_LANGUAGES` — the source language,
+# every catalog language and every alias. Pinned by `core/tests/test_shipped_languages.py`:
+# a row with no catalog behind it is a language that switches on and stays English.
+#
+# `grouping` is group sizes from the right, last size repeating: "3" → 12,345,678;
+# "3;2" → the South Asian 1,23,45,678.
+#
+# Only `en` ships active. Every other row is activated by the customer, which is what loads
+# its catalog.
+
+# ── English ────────────────────────────────────────────────────────────────────────────
+# en-GB carries the non-US catalog (cheque, VAT, postcode, debtors, -ise spellings); the
+# regional rows below reuse it verbatim and differ only in the formats on this record.
 - data_type: Language
   identifier: en
   name: English (US)
   code: en
+  native_name: "English (US)"
   active: true
   direction: ltr
   date_format: MM/DD/YYYY
   time_format: hh:mm A
   decimal_separator: .
   thousands_separator: ','
+  grouping: '3'
   apply_once: true
 - data_type: Language
   identifier: en-GB
   name: English (UK)
   code: en-GB
+  native_name: "English (UK)"
   direction: ltr
   date_format: DD/MM/YYYY
   time_format: HH:mm
   decimal_separator: .
   thousands_separator: ','
+  grouping: '3'
   apply_once: true
 - data_type: Language
-  identifier: es
-  name: Spanish
-  code: es
+  identifier: en-AU
+  name: English (Australia)
+  code: en-AU
+  native_name: "English (Australia)"
+  direction: ltr
+  date_format: DD/MM/YYYY
+  time_format: hh:mm A
+  decimal_separator: .
+  thousands_separator: ','
+  grouping: '3'
+  apply_once: true
+- data_type: Language
+  identifier: en-CA
+  name: English (Canada)
+  code: en-CA
+  native_name: "English (Canada)"
+  direction: ltr
+  date_format: YYYY-MM-DD
+  time_format: hh:mm A
+  decimal_separator: .
+  thousands_separator: ','
+  grouping: '3'
+  apply_once: true
+# The reason `grouping` exists: one crore is 1,00,00,000, and rendering it 10,000,000
+# reads as a different magnitude to the person checking the figure.
+- data_type: Language
+  identifier: en-IN
+  name: English (India)
+  code: en-IN
+  native_name: "English (India)"
+  direction: ltr
+  date_format: DD/MM/YYYY
+  time_format: hh:mm A
+  decimal_separator: .
+  thousands_separator: ','
+  grouping: 3;2
+  apply_once: true
+- data_type: Language
+  identifier: en-IE
+  name: English (Ireland)
+  code: en-IE
+  native_name: "English (Ireland)"
   direction: ltr
   date_format: DD/MM/YYYY
   time_format: HH:mm
+  decimal_separator: .
+  thousands_separator: ','
+  grouping: '3'
+  apply_once: true
+- data_type: Language
+  identifier: en-NZ
+  name: English (New Zealand)
+  code: en-NZ
+  native_name: "English (New Zealand)"
+  direction: ltr
+  date_format: DD/MM/YYYY
+  time_format: hh:mm A
+  decimal_separator: .
+  thousands_separator: ','
+  grouping: '3'
+  apply_once: true
+- data_type: Language
+  identifier: en-SG
+  name: English (Singapore)
+  code: en-SG
+  native_name: "English (Singapore)"
+  direction: ltr
+  date_format: DD/MM/YYYY
+  time_format: hh:mm A
+  decimal_separator: .
+  thousands_separator: ','
+  grouping: '3'
+  apply_once: true
+
+# ── Right-to-left ──────────────────────────────────────────────────────────────────────
+# One Modern Standard Arabic row covers every Arabic market: the differences between them
+# are calendar and numeral conventions, not written business vocabulary.
+- data_type: Language
+  identifier: ar
+  name: Arabic
+  code: ar
+  native_name: "العربية"
+  direction: rtl
+  date_format: DD/MM/YYYY
+  time_format: hh:mm A
+  decimal_separator: .
+  thousands_separator: ','
+  grouping: '3'
+  apply_once: true
+
+# ── Europe ─────────────────────────────────────────────────────────────────────────────
+- data_type: Language
+  identifier: de
+  name: German
+  code: de
+  native_name: "Deutsch"
+  direction: ltr
+  date_format: DD.MM.YYYY
+  time_format: HH:mm
   decimal_separator: ','
   thousands_separator: .
+  grouping: '3'
   apply_once: true
 - data_type: Language
   identifier: fr
   name: French
   code: fr
+  native_name: "Français"
   direction: ltr
   date_format: DD/MM/YYYY
   time_format: HH:mm
   decimal_separator: ','
   thousands_separator: ' '
+  grouping: '3'
   apply_once: true
 - data_type: Language
   identifier: fr-CA
   name: French (Canada)
   code: fr-CA
+  native_name: "Français (Canada)"
   direction: ltr
   date_format: YYYY-MM-DD
   time_format: HH:mm
   decimal_separator: ','
   thousands_separator: ' '
-  apply_once: true
-- data_type: Language
-  identifier: de
-  name: German
-  code: de
-  direction: ltr
-  date_format: DD.MM.YYYY
-  time_format: HH:mm
-  decimal_separator: ','
-  thousands_separator: .
-  apply_once: true
-- data_type: Language
-  identifier: pt-BR
-  name: Portuguese (Brazil)
-  code: pt-BR
-  direction: ltr
-  date_format: DD/MM/YYYY
-  time_format: HH:mm
-  decimal_separator: ','
-  thousands_separator: .
+  grouping: '3'
   apply_once: true
 - data_type: Language
   identifier: pt-PT
   name: Portuguese (Portugal)
   code: pt-PT
+  native_name: "Português (Portugal)"
   direction: ltr
   date_format: DD/MM/YYYY
   time_format: HH:mm
   decimal_separator: ','
   thousands_separator: ' '
+  grouping: '3'
   apply_once: true
+
+# ── Americas ───────────────────────────────────────────────────────────────────────────
 - data_type: Language
-  identifier: zh-CN
-  name: Chinese (Simplified)
-  code: zh-CN
-  direction: ltr
-  date_format: YYYY-MM-DD
-  time_format: HH:mm
-  decimal_separator: .
-  thousands_separator: ','
-  apply_once: true
-- data_type: Language
-  identifier: zh-TW
-  name: Chinese (Traditional)
-  code: zh-TW
-  direction: ltr
-  date_format: YYYY/MM/DD
-  time_format: HH:mm
-  decimal_separator: .
-  thousands_separator: ','
-  apply_once: true
-- data_type: Language
-  identifier: ja
-  name: Japanese
-  code: ja
-  direction: ltr
-  date_format: YYYY/MM/DD
-  time_format: HH:mm
-  decimal_separator: .
-  thousands_separator: ','
-  apply_once: true
-- data_type: Language
-  identifier: ar
-  name: Arabic
-  code: ar
-  direction: rtl
-  date_format: DD/MM/YYYY
-  time_format: HH:mm
-  decimal_separator: ','
-  thousands_separator: .
-  apply_once: true
-- data_type: Language
-  identifier: it
-  name: Italian
-  code: it
+  identifier: pt-BR
+  name: Portuguese (Brazil)
+  code: pt-BR
+  native_name: "Português (Brasil)"
   direction: ltr
   date_format: DD/MM/YYYY
   time_format: HH:mm
   decimal_separator: ','
   thousands_separator: .
+  grouping: '3'
   apply_once: true
+# One Latin American catalog rather than a row per country — the vocabulary that diverges
+# from Spain (computadora, facturación usage, voseo avoidance) is shared across the region.
 - data_type: Language
-  identifier: nl
-  name: Dutch
-  code: nl
+  identifier: es-419
+  name: Spanish (Latin America)
+  code: es-419
+  native_name: "Español (Latinoamérica)"
   direction: ltr
-  date_format: DD-MM-YYYY
-  time_format: HH:mm
-  decimal_separator: ','
-  thousands_separator: .
-  apply_once: true
-- data_type: Language
-  identifier: ru
-  name: Russian
-  code: ru
-  direction: ltr
-  date_format: DD.MM.YYYY
-  time_format: HH:mm
-  decimal_separator: ','
-  thousands_separator: ' '
+  date_format: DD/MM/YYYY
+  time_format: hh:mm A
+  decimal_separator: .
+  thousands_separator: ','
+  grouping: '3'
   apply_once: true

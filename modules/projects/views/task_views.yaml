@@ -11,17 +11,16 @@
         widget: Text
     - type: field
       name: project
+    - type: field
+      name: parent_task
       properties:
-        widget: Text
+        visible_setting: Q(projects_use_subtasks=True)
     - type: field
       name: stage
       properties:
         widget: Badge
     - type: field
       name: assigned_user
-      properties:
-        widget: Text
-        label: Assigned To
     - type: field
       name: planned_start
       properties:
@@ -39,8 +38,6 @@
       properties:
         widget: Badge
 - data_type: UiView
-  depends:
-  - timesheet_views
   name: project_task_form_view
   identifier: project_task_form_view
   type: Form
@@ -49,86 +46,112 @@
   - type: statusbar
     name: stage
     properties:
-      widget: Badge
-      variant: dot
-  - type: action_buttons
+      editable: true
+  - type: actionButton
+    anchor: action_mark_done
+    properties:
+      color: green
+      method: action_mark_done
+      hint: Click on Mark Done to advance this task to the completed stage and set its progress to 100%.
+      visible: Q(stage__is_done__neq=True)
+  # What this task has been broken into. The parent is picked on the CHILD, so without this
+  # door a parent said nothing about its sub-tasks; the board it opens also adds new ones
+  # under this task. Shown at zero too — that is where the first sub-task is added.
+  - type: linkButton
+    name: subtask_count
+    properties:
+      label: Sub-tasks
+      icon: ListTree
+      method: action_view_subtasks
+      visible_setting: Q(projects_use_subtasks=True)
+  # What is waiting on this task. These are whole tasks — their own stage, assignee and
+  # dates — and the only useful thing to do with one is OPEN it, which a read-only chip list
+  # could not do. The edge is owned by the other task (it names this one in its own
+  # Dependencies), so there is nothing to edit here either. Stays inside Projects: no groups.
+  # The rail answers "what is this and whose is it" — the facts you read to know which task
+  # you are looking at. Everything you'd change while WORKING it (dates, effort, colour) is
+  # on the Details tab, so the rail stays short enough not to scroll. One column, no pairs.
+  - type: propertiesPanel
     content:
-    - type: button
-      name: action_mark_done
+    - type: field
+      name: name
       properties:
-        label: Mark Done
-        color: green
-        visible: (Q(stage__is_done__neq=True))
-  - type: row
-    content:
-    - type: column
-      span: 8
-      content:
-      - type: field
-        name: name
-        properties:
-          widget: TextInput
-          size: lg
-          placeholder: Task Name
-          nolabel: true
-  - type: row
-    content:
-    - type: column
-      span: 6
-      title: Task Details
-      content:
-      - type: field
-        name: priority
-        properties:
-          widget: SelectCombo
-      - type: field
-        name: project
-        properties:
-          widget: DataCombo
-      - type: field
-        name: assigned_user
-        properties:
-          widget: DataCombo
-          label: Assigned To
-      - type: field
-        name: progress
-        properties:
-          widget: NumberInput
-          suffix: '%'
-    - type: column
-      span: 6
-      title: Schedule
-      content:
-      - type: field
-        name: planned_start
-        properties:
-          widget: DatePickerInput
-      - type: field
-        name: planned_end
-        properties:
-          widget: DatePickerInput
-      - type: field
-        name: deadline
-        properties:
-          widget: DatePickerInput
-      - type: field
-        name: parent_task
-        properties:
-          widget: DataCombo
-          visible_setting: Q(projects_use_subtasks=True)
-      - type: field
-        name: milestone
-        properties:
-          widget: DataCombo
-          visible_setting: Q(projects_use_milestones=True)
-      - type: field
-        name: color
-        properties:
-          widget: ColorInput
+        size: lg
+        placeholder: Task Name
+        nolabel: true
+    - type: field
+      name: project
+    - type: field
+      name: assigned_user
+    - type: field
+      name: priority
+    # Both belong to THIS task's project — a parent or a milestone from another project would
+    # put the task on a board and a target date it has nothing to do with.
+    - type: field
+      name: parent_task
+      properties:
+        filter: Q(project=project)
+        visible_setting: Q(projects_use_subtasks=True)
+    - type: field
+      name: milestone
+      properties:
+        filter: Q(project=project)
+        visible_setting: Q(projects_use_milestones=True)
   - type: tabs
     content:
     - type: tab
+      title: Details
+      anchor: details
+      properties:
+        icon: Info
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          title: Schedule
+          anchor: schedule
+          content:
+          - type: field
+            name: planned_start
+          - type: field
+            name: planned_end
+          - type: field
+            name: deadline
+        # Planned against actual against how far along it is — the three numbers that answer
+        # "is this on track" belong together. They used to be a tab holding two columns of
+        # ONE field each above the timesheet grid, which is a page of whitespace to read two
+        # numbers; `actual_hours` is the roll-up of the grid on the next tab.
+        - type: column
+          span: 6
+          title: Effort
+          anchor: effort
+          content:
+          - type: field
+            name: estimated_hours
+          - type: field
+            name: actual_hours
+            properties:
+              readonly: true
+              label: Actual Hours (from timesheets)
+          - type: field
+            name: progress
+            properties:
+              suffix: '%'
+      - type: row
+        content:
+        - type: column
+          span: 6
+          title: Display
+          anchor: display
+          content:
+          - type: field
+            name: color
+            properties:
+              widget: ColorInput
+    - type: tab
       title: Description
+      anchor: description
       properties:
         icon: FileText
       content:
@@ -137,136 +160,106 @@
         properties:
           widget: RichTextEditor
           nolabel: true
+    # The grid IS this tab — a full-width embedded List is exactly what a span-12 canvas is
+    # for, and logging time is what someone opens a task to do.
     - type: tab
-      title: Dependencies
-      properties:
-        icon: GitBranch
-      content:
-      - type: field
-        name: depends_on
-        properties:
-          widget: MultiCombo
-          label: This task depends on
-          hint: Tasks that must be completed before this one can start
-      - type: field
-        name: dependents
-        properties:
-          widget: MultiCombo
-          label: Dependent tasks
-          hint: Tasks that depend on this task
-          readonly: true
-    - type: tab
-      title: Time
+      title: Timesheets
+      anchor: time
       properties:
         icon: Clock
       content:
-      - type: row
-        content:
-        - type: column
-          span: 6
-          title: Estimated
-          content:
-          - type: field
-            name: estimated_hours
-            properties:
-              widget: NumberInput
-        - type: column
-          span: 6
-          title: Actual (from timesheets)
-          content:
-          - type: field
-            name: actual_hours
-            properties:
-              widget: NumberInput
-              readonly: true
       - type: field
         name: timesheets
         properties:
-          widget: List
           editable: true
           create: true
-          view: project_timesheet_inline_list_view
-          label: Timesheets
+          view: timesheet_inline_list_view
+          nolabel: true
 - data_type: UiView
   name: project_task_kanban_view
   identifier: project_task_kanban_view
   type: Kanban
   model: ProjectTask
   arch:
-  - group_by: stage
-    drag_fields:
+  - drag_fields:
     - stage
+    # Opened from a project (which puts `default_project` in the context), the board shows
+    # that project's own stages plus the shared ones. Opened from the Tasks menu there is
+    # no project in the context, so every stage is a lane — which is what an all-projects
+    # board should show.
+    group_scope: project
+    group_editable: true
+    # The task's own colour, as the default EDGE accent rather than a band: the stage lanes
+    # already carry this board's structure, and a wall of full-width colour would fight them.
+    # (A board whose colour IS the point — the project portfolio — uses `cover: band`.)
+    # Until this was declared the form's picker wrote a value nothing read.
+    color_field: color
+    # Colouring cards is a board-level gesture: from the card, not by opening each task.
+    color_editable: true
     type: row
     content:
     - type: column
       span: 12
       content:
+      # Declared so it is FETCHED. `color_field` names the field but does not bind it, and an
+      # unbound field never reaches the card — the accent silently never draws.
+      - type: field
+        name: color
+        properties:
+          visible: false
       - type: field
         name: name
         properties:
           widget: Text
           size: sm
           fw: '600'
+      # A sub-task says whose piece it is — without it, it reads as a stray task on the board.
+      # Top-level cards draw nothing here.
+      - type: group
+        properties:
+          gap: 4
+          visible: Q(parent_task__isnull=False)
+          visible_setting: Q(projects_use_subtasks=True)
+        content:
+        - type: text
+          properties:
+            text: '↳'
+            size: xs
+            c: dimmed
+        - type: field
+          name: parent_task
+          properties:
+            widget: Text
+            size: xs
+            c: dimmed
       - type: field
         name: project
         properties:
           widget: Text
           size: xs
           c: dimmed
-      - type: row
+      - type: group
+        properties:
+          justify: space-between
+          style:
+            marginTop: 4px
         content:
-        - type: column
-          span: 6
-          content:
-          - type: field
-            name: assigned_user
-            properties:
-              widget: Avatar
-          - type: field
-            name: priority
-            properties:
-              widget: Badge
-        - type: column
-          span: 6
-          content:
-          - type: field
-            name: planned_end
-            properties:
-              widget: Text
-              size: xs
-              c: dimmed
-- data_type: UiView
-  name: project_task_gantt_view
-  identifier: project_task_gantt_view
-  type: Gantt
-  model: ProjectTask
-  arch:
-  - default_scale: week
-    # Dependency authoring: drag a bar's connector to another to link them
-    # (FS by default), click an arrow to change the type (FS/SS/FF/SF) or remove.
-    dependency_create_method: gantt_add_dependency
-    dependency_remove_method: gantt_remove_dependency
-    content:
-    - type: field
-      name: name
-      display_mode: title
-    - type: field
-      name: planned_start
-      display_mode: start
-    - type: field
-      name: planned_end
-      display_mode: end
-    - type: field
-      name: progress
-      display_mode: progress
-    # Typed dependency arrows (FS/SS/FF/SF) — sourced from the through records via
-    # the computed gantt_dependencies, since the M2M alone has no link type.
-    - type: field
-      name: gantt_dependencies
-      display_mode: dependency
-    - type: field
-      name: color
-      display_mode: color
+        - type: field
+          name: priority
+          properties:
+            widget: Badge
+            size: xs
+        - type: field
+          name: assigned_user
+          properties:
+            widget: Avatar
+            size: 1.5rem
+            radius: xl
+    # A task REQUIRES a project, and one a title alone can save still has nobody on it and
+    # no date — so "Add New" opens the short form rather than a text box.
+    - type: QuickCreate
+      ctx:
+        form_identifier: project_task_quick_create_form_view
 - data_type: UiView
   name: project_task_search_view
   identifier: project_task_search_view
@@ -289,6 +282,12 @@
     identifier: not_done
     description: Not Done
     filter: (Q(stage__is_done=False))
+  - type: filter
+    identifier: top_level_tasks
+    description: Top-level Tasks
+    filter: (Q(parent_task__isnull=True))
+    properties:
+      visible_setting: Q(projects_use_subtasks=True)
   - type: group
     identifier: group_project
     name: project
@@ -297,6 +296,8 @@
     identifier: group_parent
     name: parent_task
     description: Parent Task
+    properties:
+      visible_setting: Q(projects_use_subtasks=True)
   - type: group
     identifier: group_stage
     name: stage
@@ -309,3 +310,41 @@
     identifier: group_priority
     name: priority
     description: Priority
+
+# What "Add New" opens on the task board. The least that makes a task worth having in a
+# stage — which project, who is on it, when it is due.
+- data_type: UiView
+  name: project_task_quick_create_form_view
+  identifier: project_task_quick_create_form_view
+  # Not the model's default form — the short create form, not the task. Lowest priority wins.
+  priority: 10
+  type: Form
+  model: ProjectTask
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: name
+        properties:
+          size: lg
+          placeholder: What needs doing?
+          nolabel: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: project
+      - type: field
+        name: assigned_user
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: deadline
+      - type: field
+        name: priority

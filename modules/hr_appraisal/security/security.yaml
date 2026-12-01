@@ -90,14 +90,6 @@
   group: hr_manager
 
 # --- AppraisalWizard (transient; anyone filling an evaluation) ---
-- data_type: ModelAccess
-  name: Appraisal Wizard Access (Employee)
-  identifier: hr_appraisal_wizard_user_access
-  model: AppraisalWizard
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  group: hr_user
 
 # --- Goal ---
 - data_type: ModelAccess
@@ -123,49 +115,71 @@
   identifier: hr_appraisal_own_rule
   name: 'Appraisal: subject and manager'
   model: Appraisal
-  groups: [hr_user]
+  groups: [[set, [hr_user]]]
   rule: Q(employee__user__id__eq=uid) | Q(employee__manager__user__id__eq=uid)
   read_perm: true
 - data_type: RecordRule
   identifier: hr_appraisal_all_rule
   name: 'Appraisal: HR sees all'
   model: Appraisal
-  groups: [hr_assistant]
+  groups: [[set, [hr_assistant]]]
   rule: Q(id__gte=0)
   read_perm: true
   write_perm: true
   create_perm: true
+# Subject, manager and respondent may READ every participant row on the review, but only the
+# respondent may EDIT their own row — otherwise the subject/manager could reassign or alter
+# other people's (incl. anonymous) participation. HR (all_rule below) still edits everything.
+# Subject, manager and respondent may READ every participant row on the review. Anonymity is
+# NOT enforced by hiding rows here — it is structural: when an anonymous respondent submits,
+# their `respondent` link is severed (AppraisalWizard._mark_submitted), so a submitted anonymous
+# participant simply has no identity to read. See the model.
 - data_type: RecordRule
-  identifier: hr_appraisal_participant_own_rule
-  name: 'Participant: subject, manager, or the respondent'
+  identifier: hr_appraisal_participant_read_rule
+  name: 'Participant: subject, manager, or respondent can read'
   model: AppraisalParticipant
-  groups: [hr_user]
+  groups: [[set, [hr_user]]]
   rule: Q(respondent__user__id__eq=uid) | Q(appraisal__employee__user__id__eq=uid) | Q(appraisal__employee__manager__user__id__eq=uid)
   read_perm: true
+- data_type: RecordRule
+  identifier: hr_appraisal_participant_write_rule
+  name: 'Participant: only the respondent edits their own row'
+  model: AppraisalParticipant
+  groups: [[set, [hr_user]]]
+  rule: Q(respondent__user__id__eq=uid)
   write_perm: true
 - data_type: RecordRule
   identifier: hr_appraisal_participant_all_rule
   name: 'Participant: HR sees all'
   model: AppraisalParticipant
-  groups: [hr_assistant]
+  groups: [[set, [hr_assistant]]]
   rule: Q(id__gte=0)
   read_perm: true
   write_perm: true
   create_perm: true
+# Same split for answers: everyone on the review can read them, but a respondent may only
+# write/create the answers on THEIR OWN participant — the subject/manager must not be able to
+# overwrite the manager's or peers' ratings. HR (all_rule below) still writes everything.
 - data_type: RecordRule
-  identifier: hr_appraisal_answer_own_rule
-  name: 'Answer: subject, manager, or the respondent'
+  identifier: hr_appraisal_answer_read_rule
+  name: 'Answer: subject, manager, or respondent can read'
   model: AppraisalAnswer
-  groups: [hr_user]
+  groups: [[set, [hr_user]]]
   rule: Q(participant__respondent__user__id__eq=uid) | Q(participant__appraisal__employee__user__id__eq=uid) | Q(participant__appraisal__employee__manager__user__id__eq=uid)
   read_perm: true
+- data_type: RecordRule
+  identifier: hr_appraisal_answer_write_rule
+  name: 'Answer: only the respondent writes their own answers'
+  model: AppraisalAnswer
+  groups: [[set, [hr_user]]]
+  rule: Q(participant__respondent__user__id__eq=uid)
   write_perm: true
   create_perm: true
 - data_type: RecordRule
   identifier: hr_appraisal_answer_all_rule
   name: 'Answer: HR sees all'
   model: AppraisalAnswer
-  groups: [hr_assistant]
+  groups: [[set, [hr_assistant]]]
   rule: Q(id__gte=0)
   read_perm: true
   write_perm: true
@@ -174,7 +188,7 @@
   identifier: hr_goal_own_rule
   name: 'Goal: own and direct reports'
   model: Goal
-  groups: [hr_user]
+  groups: [[set, [hr_user]]]
   rule: Q(employee__user__id__eq=uid) | Q(employee__manager__user__id__eq=uid)
   read_perm: true
   write_perm: true
@@ -183,7 +197,7 @@
   identifier: hr_goal_all_rule
   name: 'Goal: HR sees all'
   model: Goal
-  groups: [hr_assistant]
+  groups: [[set, [hr_assistant]]]
   rule: Q(id__gte=0)
   read_perm: true
   write_perm: true

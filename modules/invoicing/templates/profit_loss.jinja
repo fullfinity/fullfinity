@@ -1,168 +1,166 @@
 {% set cmp = report_data.has_comparison %}
-{% macro empty_cmp() %}{% if cmp %}<td></td><td></td><td></td>{% endif %}{% endmacro %}
+{% macro empty_cmp() %}{% if cmp %}<td data-anchor="pl_empty_1"></td><td data-anchor="pl_empty_2"></td><td data-anchor="pl_empty_3"></td>{% endif %}{% endmacro %}
 {% macro amt_cols(curr, prev) %}
-<td class="text-end">{{ curr | money }}</td>
+<td data-anchor="pl_amt_current">{{ curr | money }}</td>
 {% if cmp %}
-<td class="text-end">{{ prev | money }}</td>
-<td class="text-end">{{ (curr - prev) | money }}</td>
-<td class="text-end" style="color: #868e96; font-size: 0.85em;">{% if prev != 0 %}{{ '%+.1f' | format(((curr - prev) / (prev if prev > 0 else -prev)) * 100) }}%{% else %}&mdash;{% endif %}</td>
+<td data-anchor="pl_amt_previous">{{ prev | money }}</td>
+<td data-anchor="pl_amt_change">{{ (curr - prev) | money }}</td>
+<td class="text-muted fs-7" data-anchor="pl_amt_pct">{% if prev != 0 %}{{ '%+.1f' | format(((curr - prev) / (prev if prev > 0 else -prev)) * 100) }}%{% else %}&mdash;{% endif %}</td>
 {% endif %}
 {% endmacro %}
 {% block content %}
-<div class="report-content">
-  <h2 class="text-center mb-4">Profit & Loss Statement</h2>
-
-  <div class="row mb-4">
-    <div class="col-6">
-      <p><strong>Company:</strong> {{ report_data.company_name }}</p>
+<div class="report-content" data-anchor="pl_report">
+  <div class="d-flex justify-content-between align-items-start mb-4" data-anchor="invoicing_div">
+    <div data-anchor="invoicing_div_2">
+      <h1 class="h1 mb-1" data-anchor="pl_title">{{ t('Profit & Loss Statement') }}</h1>
+      <dl data-anchor="invoicing_field" class="field"><dt>{{ t('Company') }}</dt><dd>{{ report_data.company_name }}</dd></dl>
     </div>
-    <div class="col-6 text-end">
-      <p><strong>Period:</strong> {{ report_data.date_from | date }} to {{ report_data.date_to | date }}
-      {% if cmp %}<br><small>vs {{ report_data.comparison_label }}</small>{% endif %}
-      </p>
+    <div data-anchor="invoicing_div_3" class="text-end">
+      <dl data-anchor="invoicing_field_2" class="field"><dt>{{ t('Period') }}</dt><dd>{{ report_data.date_from | date }} {{ t('to') }} {{ report_data.date_to | date }}</dd></dl>
+      {% if cmp %}<dl data-anchor="pl_comparison_field" class="field"><dt>{{ t('Compared with') }}</dt><dd>{{ report_data.comparison_label }}</dd></dl>{% endif %}
     </div>
   </div>
 
-  <table class="table table-sm">
+  <table class="table line-table" data-anchor="pl_statement_table">
     {% if cmp %}
-    <thead>
-      <tr>
-        <th></th>
-        <th class="text-end">Current</th>
-        <th class="text-end">Previous</th>
-        <th class="text-end">Change</th>
-        <th class="text-end">%</th>
+    <thead data-anchor="invoicing_thead">
+      <tr data-anchor="pl_statement_head">
+        <th data-anchor="pl_col_label"></th>
+        <th data-anchor="pl_col_current">{{ t('Current') }}</th>
+        <th data-anchor="pl_col_previous">{{ t('Previous') }}</th>
+        <th data-anchor="pl_col_change">{{ t('Change') }}</th>
+        <th data-anchor="pl_col_pct">%</th>
       </tr>
     </thead>
     {% endif %}
-    <tbody>
-      <!-- Revenue Section -->
-      <tr>
-        <td><strong>Revenue</strong></td>
-        <td></td>{{ empty_cmp() }}
+    <tbody data-anchor="pl_statement_body">
+      <!-- Revenue -->
+      <tr class="section">
+        <td data-anchor="invoicing_td">{{ t('Revenue') }}</td>
+        <td data-anchor="invoicing_td_2"></td>{{ empty_cmp() }}
       </tr>
       {% for account in report_data.revenue_accounts %}
       <tr>
-        <td class="ps-3">{{ account.account_code }} - {{ account.account_name }}</td>
+        <td class="level-1">{{ account.account_code }} - {{ account.account_name }}</td>
         {{ amt_cols(account.amount, account.prev_amount|default(0)) }}
       </tr>
       {% endfor %}
-      <tr>
-        <td class="ps-3"><strong>Total Revenue</strong></td>
+      <tr class="total">
+        <td data-anchor="invoicing_td_3" class="level-1">{{ t('Total Revenue') }}</td>
         {{ amt_cols(report_data.total_revenue, report_data.prev_total_revenue|default(0)) }}
       </tr>
 
-      <!-- Cost of Sales Section -->
+      <!-- Cost of Sales -->
       {% if report_data.cost_of_sales_accounts %}
-      <tr>
-        <td><strong>Cost of Sales</strong></td>
-        <td></td>{{ empty_cmp() }}
+      <tr class="section">
+        <td data-anchor="invoicing_td_4">{{ t('Cost of Sales') }}</td>
+        <td data-anchor="invoicing_td_5"></td>{{ empty_cmp() }}
       </tr>
       {% for account in report_data.cost_of_sales_accounts %}
       <tr>
-        <td class="ps-3">{{ account.account_code }} - {{ account.account_name }}</td>
+        <td class="level-1">{{ account.account_code }} - {{ account.account_name }}</td>
         {{ amt_cols(account.amount, account.prev_amount|default(0)) }}
       </tr>
       {% endfor %}
-      <tr>
-        <td class="ps-3"><strong>Total Cost of Sales</strong></td>
+      <tr class="total">
+        <td data-anchor="invoicing_td_6" class="level-1">{{ t('Total Cost of Sales') }}</td>
         {{ amt_cols(report_data.total_cost_of_sales, report_data.prev_total_cost_of_sales|default(0)) }}
       </tr>
       {% endif %}
 
       <!-- Gross Profit -->
-      <tr>
-        <td><strong>Gross Profit</strong></td>
+      <tr class="grand">
+        <td data-anchor="invoicing_td_7">{{ t('Gross Profit') }}</td>
         {{ amt_cols(report_data.gross_profit, report_data.prev_gross_profit|default(0)) }}
       </tr>
 
-      <!-- Operating Expenses Section -->
+      <!-- Operating Expenses -->
       {% if report_data.operating_expense_accounts %}
-      <tr>
-        <td><strong>Operating Expenses</strong></td>
-        <td></td>{{ empty_cmp() }}
+      <tr class="section">
+        <td data-anchor="invoicing_td_8">{{ t('Operating Expenses') }}</td>
+        <td data-anchor="invoicing_td_9"></td>{{ empty_cmp() }}
       </tr>
       {% for account in report_data.operating_expense_accounts %}
       <tr>
-        <td class="ps-3">{{ account.account_code }} - {{ account.account_name }}</td>
+        <td class="level-1">{{ account.account_code }} - {{ account.account_name }}</td>
         {{ amt_cols(account.amount, account.prev_amount|default(0)) }}
       </tr>
       {% endfor %}
-      <tr>
-        <td class="ps-3"><strong>Total Operating Expenses</strong></td>
+      <tr class="total">
+        <td data-anchor="invoicing_td_10" class="level-1">{{ t('Total Operating Expenses') }}</td>
         {{ amt_cols(report_data.total_operating_expenses, report_data.prev_total_operating_expenses|default(0)) }}
       </tr>
       {% endif %}
 
-      <!-- Depreciation Section -->
+      <!-- Depreciation & Amortization -->
       {% if report_data.depreciation_accounts %}
-      <tr>
-        <td><strong>Depreciation & Amortization</strong></td>
-        <td></td>{{ empty_cmp() }}
+      <tr class="section">
+        <td data-anchor="invoicing_td_11">{{ t('Depreciation & Amortization') }}</td>
+        <td data-anchor="invoicing_td_12"></td>{{ empty_cmp() }}
       </tr>
       {% for account in report_data.depreciation_accounts %}
       <tr>
-        <td class="ps-3">{{ account.account_code }} - {{ account.account_name }}</td>
+        <td class="level-1">{{ account.account_code }} - {{ account.account_name }}</td>
         {{ amt_cols(account.amount, account.prev_amount|default(0)) }}
       </tr>
       {% endfor %}
-      <tr>
-        <td class="ps-3"><strong>Total Depreciation</strong></td>
+      <tr class="total">
+        <td data-anchor="invoicing_td_13" class="level-1">{{ t('Total Depreciation') }}</td>
         {{ amt_cols(report_data.total_depreciation, report_data.prev_total_depreciation|default(0)) }}
       </tr>
       {% endif %}
 
       <!-- Operating Profit -->
-      <tr>
-        <td><strong>Operating Profit</strong></td>
+      <tr class="grand">
+        <td data-anchor="invoicing_td_14">{{ t('Operating Profit') }}</td>
         {{ amt_cols(report_data.operating_profit, report_data.prev_operating_profit|default(0)) }}
       </tr>
 
-      <!-- Other Income Section -->
+      <!-- Other Income -->
       {% if report_data.other_income_accounts %}
-      <tr>
-        <td><strong>Other Income</strong></td>
-        <td></td>{{ empty_cmp() }}
+      <tr class="section">
+        <td data-anchor="invoicing_td_15">{{ t('Other Income') }}</td>
+        <td data-anchor="invoicing_td_16"></td>{{ empty_cmp() }}
       </tr>
       {% for account in report_data.other_income_accounts %}
       <tr>
-        <td class="ps-3">{{ account.account_code }} - {{ account.account_name }}</td>
+        <td class="level-1">{{ account.account_code }} - {{ account.account_name }}</td>
         {{ amt_cols(account.amount, account.prev_amount|default(0)) }}
       </tr>
       {% endfor %}
-      <tr>
-        <td class="ps-3"><strong>Total Other Income</strong></td>
+      <tr class="total">
+        <td data-anchor="invoicing_td_17" class="level-1">{{ t('Total Other Income') }}</td>
         {{ amt_cols(report_data.total_other_income, report_data.prev_total_other_income|default(0)) }}
       </tr>
       {% endif %}
 
-      <!-- Finance Costs Section -->
+      <!-- Finance Costs -->
       {% if report_data.finance_cost_accounts %}
-      <tr>
-        <td><strong>Finance Costs</strong></td>
-        <td></td>{{ empty_cmp() }}
+      <tr class="section">
+        <td data-anchor="invoicing_td_18">{{ t('Finance Costs') }}</td>
+        <td data-anchor="invoicing_td_19"></td>{{ empty_cmp() }}
       </tr>
       {% for account in report_data.finance_cost_accounts %}
       <tr>
-        <td class="ps-3">{{ account.account_code }} - {{ account.account_name }}</td>
+        <td class="level-1">{{ account.account_code }} - {{ account.account_name }}</td>
         {{ amt_cols(account.amount, account.prev_amount|default(0)) }}
       </tr>
       {% endfor %}
-      <tr>
-        <td class="ps-3"><strong>Total Finance Costs</strong></td>
+      <tr class="total">
+        <td data-anchor="invoicing_td_20" class="level-1">{{ t('Total Finance Costs') }}</td>
         {{ amt_cols(report_data.total_finance_costs, report_data.prev_total_finance_costs|default(0)) }}
       </tr>
       {% endif %}
 
       <!-- Profit Before Tax -->
-      <tr>
-        <td><strong>Profit Before Tax</strong></td>
+      <tr class="grand">
+        <td data-anchor="invoicing_td_21">{{ t('Profit Before Tax') }}</td>
         {{ amt_cols(report_data.profit_before_tax, report_data.prev_profit_before_tax|default(0)) }}
       </tr>
 
-      <!-- Net Profit/Loss -->
-      <tr>
-        <td><strong>Net {{ "Profit" if report_data.net_profit >= 0 else "Loss" }}</strong></td>
+      <!-- Net Profit / Loss — closes the statement -->
+      <tr class="grand closing">
+        <td data-anchor="invoicing_td_22">{{ t('Net Profit') if report_data.net_profit >= 0 else t('Net Loss') }}</td>
         {{ amt_cols(report_data.net_profit, report_data.prev_net_profit|default(0)) }}
       </tr>
     </tbody>

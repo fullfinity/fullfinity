@@ -1,0 +1,122 @@
+- data_type: UiView
+  name: transfer_line_split_wizard_line_list_view
+  identifier: transfer_line_split_wizard_line_list_view
+  type: List
+  model: TransferLineSplitWizardLine
+  arch:
+  - editable: true
+    content:
+    # Which stock this part takes. The picker is scoped by `pick_line` — the line being
+    # split — so on a pick it offers the lots with stock in that line's own bin, and on a
+    # receipt (where the goods are not on any shelf yet) it offers the whole registry.
+    # See `Lot.name_search`.
+    - type: field
+      name: lot
+      properties:
+        ctx:
+          default_product: product
+          pick_line: "[pick_line]"
+        visible: Q(_parent.picks_stock=True) & Q(_parent.tracked=True)
+        visible_setting: Q(inventory_use_lots=True)
+    # The other half of the same question, on a transfer that allocates nothing: the lot
+    # does not exist yet, so the part carries the number read off the carton and the
+    # transfer's own validation resolves it to a record. Exactly one of the two cells is
+    # ever offered — which is why neither carries a per-row rule.
+    - type: field
+      name: lot_name
+      properties:
+        label: Lot/Serial
+        visible: Q(_parent.picks_stock=False) & Q(_parent.tracked=True)
+        visible_setting: Q(inventory_use_lots=True)
+    - type: field
+      name: quantity
+    # Where the part goes. This is the whole reason an UNTRACKED line is ever split —
+    # sixty received, forty to one bin and twenty to another — and it is worth having on a
+    # lot split too, since batches routinely land in different places.
+    - type: field
+      name: dest_location
+      properties:
+        visible_setting: Q(inventory_use_multi_locations=True)
+    # Carried on every row, never a column: they scope the lot picker and give the
+    # quantity its rounding and unit.
+    - type: field
+      name: product
+      properties: {visible: false}
+    - type: field
+      name: pick_line
+      properties: {visible: false}
+    - type: field
+      name: uom
+      properties: {visible: false}
+
+- data_type: UiView
+  name: Split Line
+  identifier: transfer_line_split_wizard_view
+  type: Wizard
+  model: TransferLineSplitWizard
+  arch:
+  # Carried, never shown: what the grid's cells key off, and the identity the split acts on.
+  - type: field
+    name: line
+    properties: {visible: false}
+  - type: field
+    name: product_variant
+    properties: {visible: false}
+  - type: field
+    name: product
+    properties: {visible: false}
+  - type: field
+    name: uom
+    properties: {visible: false}
+  - type: field
+    name: picks_stock
+    properties: {visible: false}
+  - type: field
+    name: reserves_stock
+    properties: {visible: false}
+  - type: field
+    name: tracked
+    properties: {visible: false}
+  # Computed, not fixed: what a split can divide this row by depends on the product's
+  # tracking and whether there is more than one location. See compute_intro.
+  - type: field
+    name: intro
+    properties:
+      widget: Text
+      nolabel: true
+      readonly: true
+      size: sm
+      c: dimmed
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: total_qty
+        properties:
+          readonly: true
+    - type: column
+      span: 6
+      content:
+      # The one number that says whether the grid is finished. Shown only while it isn't:
+      # a zero here is the normal state and says nothing worth a row of its own.
+      - type: field
+        name: unallocated_qty
+        properties:
+          readonly: true
+          visible: Q(unallocated_qty__neq=0)
+  - type: field
+    name: lines
+    properties:
+      editable: true
+      # Adding a part is the whole point — three batches, three rows.
+      create: true
+      delete: true
+      view: transfer_line_split_wizard_line_list_view
+  - type: footer
+    buttons:
+    - label: Split
+      method: action_split
+      variant: filled
+      icon: Split

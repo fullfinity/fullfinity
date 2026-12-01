@@ -8,16 +8,13 @@
     content:
     - type: field
       name: code
-      properties: {label: Code}
     - type: field
       name: name
-      properties: {label: Component}
     - type: field
       name: component_type
-      properties: {widget: Badge, label: Type}
+      properties: {widget: Badge}
     - type: field
       name: amount
-      properties: {widget: Monetary, label: Amount}
 
 - data_type: UiView
   name: payslip_overtime_list_view
@@ -29,19 +26,17 @@
     content:
     - type: field
       name: date
-      properties: {label: Date}
     - type: field
       name: category
       properties: {label: Tier}
     - type: field
       name: hours
-      properties: {widget: NumberInput, label: Hours}
     - type: field
       name: source
-      properties: {widget: Badge, label: Source}
+      properties: {widget: Badge}
     - type: field
       name: state
-      properties: {widget: Badge, label: Status}
+      properties: {widget: Badge}
 
 - data_type: UiView
   name: payslip_input_list_view
@@ -52,14 +47,12 @@
   - editable: true
     content:
     - type: field
-      name: name
-      properties: {widget: TextInput, label: Description}
+      name: input_type
+      properties: {required: true}
     - type: field
-      name: code
-      properties: {widget: TextInput, label: Code}
+      name: name
     - type: field
       name: amount
-      properties: {widget: NumberInput, label: Amount}
 
 - data_type: UiView
   name: payslip_list_view
@@ -71,25 +64,40 @@
     content:
     - type: field
       name: employee
-      properties: {label: Employee}
     - type: field
       name: settlement_type
-      properties: {widget: Badge, label: Type}
+      properties: {widget: Badge}
     - type: field
       name: date_from
-      properties: {label: From}
     - type: field
       name: date_to
-      properties: {label: To}
     - type: field
       name: gross
-      properties: {widget: Monetary, label: Gross}
     - type: field
       name: net
-      properties: {widget: Monetary, label: Net}
+      properties: {label: Net}
     - type: field
       name: state
-      properties: {widget: Badge, label: Status}
+      properties: {widget: Badge}
+    # Only a locked slip is payable, so the marker is noise before then — every draft
+    # would read a red "Unpaid" that means nothing yet.
+    - type: field
+      name: payment_status
+      properties:
+        widget: Badge
+        label: Payment
+        variant: outline
+        visible: Q(state='Locked')
+        colors: {Unpaid: red, Partially Paid: orange, Paid: green}
+  - type: actionButton
+    anchor: action_mark_paid
+    properties:
+      icon: Banknote
+      primary: true
+      method: action_mark_paid
+      hint: Click on Mark Paid to record that the selected payslips have actually been
+        paid out.
+      instance: true
 
 - data_type: UiView
   name: payslip_form_view
@@ -98,66 +106,106 @@
   model: Payslip
   arch:
   - type: actionButton
-    properties: {label: Compute, icon: Calculator, variant: primary, method: action_compute, visible: "Q(state__in=['Draft', 'Computed'])"}
+    anchor: action_compute
+    properties: {icon: Calculator, method: action_compute, visible: "Q(state__in=['Draft', 'Computed'])", primary: "Q(state__eq='Draft')", hint: "Click on Compute to turn this employee's salary structure into pay lines and totals for gross, deductions and net."}
   - type: actionButton
-    properties: {label: Lock, icon: Lock, variant: primary, method: action_lock, visible: Q(state__eq='Computed')}
+    anchor: action_lock
+    properties: {icon: Lock, method: action_lock, visible: Q(state__eq='Computed'), primary: true, hint: "Click on Lock to finalise the figures — a locked payslip can be paid, and can no longer be changed."}
+  - type: actionButton
+    anchor: action_mark_paid
+    properties: {icon: Banknote, method: action_mark_paid, visible: "Q(state__eq='Locked') & Q(payment_status__neq='Paid')", primary: true, hint: Click on Mark Paid to record that this payslip has actually been paid out.}
+  - type: actionButton
+    anchor: action_cancel
+    properties: {icon: Ban, method: action_cancel, visible: Q(state__eq='Locked'), groups: [payroll_manager], hint: "Click on Cancel to reverse a locked payslip so it can be corrected — anything already paid stays recorded and is settled against the corrected payslip."}
+  - type: actionButton
+    anchor: action_reset_to_draft
+    properties: {icon: RotateCcw, method: action_reset_to_draft, visible: "Q(state__in=['Computed', 'Cancelled'])", hint: "Click on Reset to Draft to reopen this payslip so you can change its inputs and compute it again."}
   - type: statusbar
     name: state
-    properties: {widget: Badge}
-  - type: row
+  - type: statusbar
+    name: payment_status
+    properties:
+      visible: Q(state='Locked')
+      colors: {Unpaid: red, Partially Paid: orange, Paid: green}
+  # Employee/contract identity, period, settlement details and totals live in the
+  # Properties rail so the canvas stays on the computed lines. Narrow rail — stack.
+  - type: propertiesPanel
     content:
     - type: column
-      span: 6
-      title: Payslip
       content:
       - type: field
         name: employee
-        properties: {widget: DataCombo, label: Employee, required: true}
+        properties: {required: true}
       - type: field
         name: contract
-        properties: {widget: DataCombo, label: Contract}
+    - type: column
+      title: Period
+      anchor: period
+      content:
+      # A leave salary advance takes its period from the time off it pays.
       - type: field
         name: date_from
-        properties: {widget: DatePickerInput, label: From, required: true}
+        properties: {required: "Q(settlement_type__neq='Leave Advance')", readonly: "Q(settlement_type='Leave Advance')"}
       - type: field
         name: date_to
-        properties: {widget: DatePickerInput, label: To, required: true}
-      - type: field
-        name: settlement_type
-        properties: {widget: SelectCombo, label: Type}
-      - type: field
-        name: salary_structure
-        properties: {widget: DataCombo, label: Structure, visible: "Q(settlement_type__in=['Termination', 'Leave Encashment', 'Leave Advance'])"}
-      - type: field
-        name: leave_type
-        properties: {widget: DataCombo, label: Leave Type, visible: "Q(settlement_type__in=['Leave Encashment', 'Leave Advance'])"}
-      - type: field
-        name: leave_request
-        properties: {widget: DataCombo, label: Leave, visible: "Q(settlement_type__eq='Leave Advance')"}
-      - type: field
-        name: leave_days
-        properties: {widget: NumberInput, label: Leave Days, visible: "Q(settlement_type__in=['Leave Encashment', 'Leave Advance'])"}
+        properties: {required: "Q(settlement_type__neq='Leave Advance')", readonly: "Q(settlement_type='Leave Advance')"}
     - type: column
-      span: 6
-      title: Totals
+      title: Settlement
+      anchor: settlement
       content:
       - type: field
-        name: gross
-        properties: {widget: Monetary, label: Gross, readonly: true}
+        name: settlement_type
       - type: field
-        name: total_deductions
-        properties: {widget: Monetary, label: Deductions, readonly: true}
+        name: salary_structure
+        properties: {visible: "Q(settlement_type__in=['Termination', 'Leave Encashment', 'Leave Advance'])"}
       - type: field
-        name: net
-        properties: {widget: Monetary, label: Net Pay, readonly: true}
+        name: time_off_request
+        properties:
+          visible: "Q(settlement_type__eq='Leave Advance')"
+          required: "Q(settlement_type__eq='Leave Advance')"
+          filter: Q(state='Approved')
       - type: field
-        name: employer_cost
-        properties: {widget: Monetary, label: Employer Contributions, readonly: true}
+        name: time_off_type
+        properties: {visible: "Q(settlement_type__in=['Leave Encashment', 'Leave Advance'])", readonly: "Q(settlement_type='Leave Advance')"}
+      - type: field
+        name: time_off_days
+        properties: {visible: "Q(settlement_type__in=['Leave Encashment', 'Leave Advance'])", readonly: "Q(settlement_type='Leave Advance')"}
+      - type: field
+        name: payment_due
+        properties: {visible: "Q(settlement_type__eq='Leave Advance')"}
+      - type: field
+        name: departure_reason
+        properties: {visible: "Q(settlement_type__eq='Termination')"}
+    # Only meaningful once the figures are final — a slip that can still be recomputed
+    # has nothing to settle against.
+    - type: column
+      title: Payment
+      anchor: payment
+      properties:
+        visible: Q(state='Locked')
+      content:
+      - type: field
+        name: payment_date
+      - type: field
+        name: payment_reference
+        properties: {label: Reference}
+      - type: field
+        name: amount_paid
+        properties: {currencyField: currency}
+      - type: field
+        name: amount_due
+        properties: {currencyField: currency, readonly: true}
+  # Currency isn't shown, but it must be loaded into the form so the Monetary totals
+  # below (and the line amounts) can resolve their currency symbol.
+  - type: field
+    name: currency
+    properties: {visible: false}
   - type: row
     content:
     - type: column
       span: 12
       title: Computed Basis
+      anchor: computed_basis
       content:
       - type: row
         content:
@@ -166,45 +214,78 @@
           content:
           - type: field
             name: working_days
-            properties: {widget: NumberInput, label: Working Days, readonly: true}
+            properties: {readonly: true}
         - type: column
           span: 3
           content:
           - type: field
             name: paid_days
-            properties: {widget: NumberInput, label: Paid Days, readonly: true}
+            properties: {readonly: true}
         - type: column
           span: 3
           content:
           - type: field
             name: worked_hours
-            properties: {widget: NumberInput, label: Worked Hours, readonly: true}
+            properties: {readonly: true}
         - type: column
           span: 3
           content:
           - type: field
             name: overtime_hours
-            properties: {widget: NumberInput, label: Overtime Hours, readonly: true}
+            properties: {readonly: true}
   - type: tabs
     content:
     - type: tab
       title: Lines
+      anchor: lines
+      properties:
+        icon: List
       content:
+      # A component that does not apply to this employee is 0 on their contract; its line
+      # says nothing, so it is left off here as it is on the printed payslip.
       - type: field
         name: lines
-        properties: {widget: List, view: payslip_line_list_view}
+        properties:
+          opensRecord: false
+          view: payslip_line_list_view
+          filter: Q(amount__neq=0)
+      - type: row
+        content:
+        - type: column
+          variant: summary
+          content:
+          - type: field
+            name: gross
+            properties: {currencyField: currency}
+          - type: field
+            name: total_deductions
+            properties: {currencyField: currency}
+          - type: divider
+            properties: {my: 4px}
+          - type: field
+            name: net
+            properties: {currencyField: currency, emphasis: true}
+          - type: field
+            name: employer_cost
+            properties: {currencyField: currency}
     - type: tab
       title: Other Inputs
+      anchor: other_inputs
+      properties:
+        icon: CirclePlus
       content:
       - type: field
         name: inputs
-        properties: {widget: List, view: payslip_input_list_view, create: true}
+        properties: {view: payslip_input_list_view, create: true}
     - type: tab
       title: Overtime
+      anchor: overtime
+      properties:
+        icon: Timer
       content:
       - type: field
         name: overtime_claims
-        properties: {widget: List, view: payslip_overtime_list_view}
+        properties: {view: payslip_overtime_list_view}
 
 - data_type: UiView
   name: payslip_run_list_view
@@ -216,16 +297,26 @@
     content:
     - type: field
       name: name
-      properties: {label: Batch}
     - type: field
       name: date_from
-      properties: {label: From}
     - type: field
       name: date_to
-      properties: {label: To}
     - type: field
       name: state
-      properties: {widget: Badge, label: Status}
+      properties: {widget: Badge}
+    # Which run still owes money, answered numerically — a single Paid/Unpaid badge on a
+    # batch would be wrong the moment one person is settled late.
+    - type: field
+      name: unpaid_count
+    - type: field
+      name: amount_outstanding
+      properties: {currencyField: currency}
+    # Carried, not shown: the client resolves `currencyField` against the view's own
+    # values, so the column above has nothing to format against unless the currency
+    # travels with it. The loader refuses the view outright without this.
+    - type: field
+      name: currency
+      properties: {visible: false}
 
 - depends:
   - payslip_views
@@ -236,39 +327,64 @@
   model: PayslipRun
   arch:
   - type: actionButton
-    properties: {label: Generate Payslips, icon: Users, variant: secondary, method: action_generate, visible: Q(state__eq='Draft')}
+    anchor: action_generate
+    properties: {label: Generate Payslips, icon: Users, method: action_generate, visible: Q(state__eq='Draft'), primary: true, hint: Click on Generate Payslips to create a draft payslip for every employee on a running contract this period.}
   - type: actionButton
-    properties: {label: Compute, icon: Calculator, variant: primary, method: action_compute, visible: "Q(state__in=['Draft', 'Computed'])"}
+    anchor: action_compute
+    properties: {icon: Calculator, method: action_compute, visible: "Q(state__in=['Draft', 'Computed'])", hint: "Click on Compute to work out gross, deductions and net for every payslip in this batch."}
   - type: actionButton
-    properties: {label: Lock, icon: Lock, variant: primary, method: action_lock, visible: Q(state__eq='Computed')}
+    anchor: action_lock
+    properties: {icon: Lock, method: action_lock, visible: Q(state__eq='Computed'), primary: true, hint: Click on Lock to finalise the whole run and its payslips so the pay figures can't change.}
+  - type: actionButton
+    anchor: action_mark_paid
+    properties: {icon: Banknote, method: action_mark_paid, visible: "Q(state__eq='Locked') & Q(unpaid_count__gt=0)", primary: true, hint: Click on Mark Paid to record that every payslip still outstanding in this batch has been paid out.}
+  - type: actionButton
+    anchor: action_reset_to_draft
+    properties: {icon: RotateCcw, method: action_reset_to_draft, visible: Q(state__eq='Computed'), hint: "Click on Reset to Draft to reopen the run, so Generate Payslips can add new contracts and the payslips can be changed before computing again."}
   - type: statusbar
     name: state
-    properties: {widget: Badge}
-  - type: row
+  # The run's name and pay period sit in the Properties rail; the canvas is the payslips.
+  - type: propertiesPanel
     content:
+    # Not shown, but loaded so the Monetary rollup below can resolve its currency symbol.
+    - type: field
+      name: currency
+      properties: {visible: false}
+    - type: field
+      name: name
+      properties: {size: lg, nolabel: true, placeholder: e.g. January 2026, required: true}
     - type: column
-      span: 8
-      content:
-      - type: field
-        name: name
-        properties: {widget: TextInput, size: lg, placeholder: e.g. January 2026, required: true}
-  - type: row
-    content:
-    - type: column
-      span: 6
       title: Period
+      anchor: period
       content:
       - type: field
         name: date_from
-        properties: {widget: DatePickerInput, label: From, required: true}
+        properties: {required: true}
       - type: field
         name: date_to
-        properties: {widget: DatePickerInput, label: To, required: true}
+        properties: {required: true}
   - type: tabs
     content:
     - type: tab
       title: Payslips
+      anchor: payslips
+      properties:
+        icon: Receipt
       content:
       - type: field
         name: payslips
-        properties: {widget: List, view: payslip_list_view}
+        properties: {view: payslip_list_view}
+      - type: row
+        content:
+        - type: column
+          variant: summary
+          content:
+          - type: field
+            name: paid_count
+          - type: field
+            name: unpaid_count
+          - type: divider
+            properties: {my: 4px}
+          - type: field
+            name: amount_outstanding
+            properties: {currencyField: currency, emphasis: true}

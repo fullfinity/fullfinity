@@ -1,0 +1,82 @@
+- data_type: UiView
+  name: time_off_type_list_view
+  identifier: time_off_type_list_view
+  type: List
+  model: TimeOffType
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: name
+    - type: field
+      name: unit
+      properties:
+        widget: Badge
+    - type: field
+      name: requires_approval
+      properties:
+        label: Approval
+    - type: field
+      name: is_paid
+    - type: field
+      name: accrual_plan
+
+- data_type: UiView
+  name: time_off_type_form_view
+  identifier: time_off_type_form_view
+  type: Form
+  model: TimeOffType
+  arch:
+  - type: statusbar
+    name: active
+    properties:
+      colors:
+        'true': green
+        'false': red
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: name
+        properties:
+          size: lg
+          placeholder: Time Off Type
+          required: true
+      - type: field
+        name: color
+        properties:
+          widget: ColorInput
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Policy
+      anchor: policy
+      content:
+      - type: field
+        name: unit
+        properties:
+          widget: Radio
+      - type: field
+        name: requires_approval
+      - type: field
+        name: requires_hr_approval
+        properties:
+          visible: Q(requires_approval=True)
+      - type: field
+        name: is_paid
+    - type: column
+      span: 6
+      title: Balance
+      anchor: balance
+      content:
+      - type: field
+        name: allow_negative
+      - type: field
+        name: accrual_plan
+      - type: field
+        name: accrue_liability
+        properties:
+          visible: Q(is_paid=True)

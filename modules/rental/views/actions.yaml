@@ -1,0 +1,110 @@
+- data_type: WindowAction
+  name: Rental Setup
+  identifier: configuration_rental_setup_action
+  model: Configuration
+  modes: Form
+  action_ctx:
+    default_tab: rental
+  views:
+  - - set
+    - - configuration_form_view
+- depends: rental_overview_views
+  data_type: WindowAction
+  name: Overview
+  identifier: rental_overview_action
+  model: RentalOverview
+  help_icon: LayoutDashboard
+  help_message: >-
+    Your rental operation at a glance. Track the quotation pipeline, what's out on rent,
+    returns due and revenue — and jump straight into a new rental quotation.
+  modes: Form
+  action_ctx:
+    editable: false
+    pagination: false
+  views:
+  - - set
+    - - rental_overview_form_view
+- depends: rental_order_views
+  data_type: WindowAction
+  name: Quotations
+  identifier: rental_quote_action
+  model: RentalOrder
+  help_icon: FileText
+  help_message: >-
+    Draft rental quotations. Add rentable products, set the rental window, then confirm to
+    reserve the goods.
+  modes: List, Form, Kanban
+  global_filter: Q(state__in=['Quote','Sent'])
+  views:
+  - - set
+    - - rental_order_list_view
+      - rental_order_form_view
+      - rental_order_kanban_view
+  search_view: rental_order_search_view
+- depends: rental_order_views
+  data_type: WindowAction
+  name: Rentals
+  identifier: rental_order_action
+  model: RentalOrder
+  help_icon: CalendarClock
+  help_message: >-
+    Confirmed rentals. Track pickups and returns, bill the rental, damages and late fees, and
+    manage security deposits.
+  modes: List, Calendar, Form, Kanban
+  global_filter: Q(state__in=['Confirmed','Picked Up','Returned','Done'])
+  action_ctx:
+    stats:
+    - type: stat
+      name: total
+      properties:
+        widget: trend
+        label: Rental Revenue
+        aggregate: sum
+        format: currency
+        date_field: rental_start
+        filter: Q(state__in=['Confirmed','Picked Up','Returned','Done'])
+    - type: stat
+      properties:
+        widget: progress
+        label: Out on Rent
+        scope: Q(state__in=['Confirmed','Picked Up','Returned'])
+        filter: Q(state='Picked Up')
+        color: indigo
+    - type: stat
+      properties:
+        widget: progress
+        label: Overdue
+        scope: Q(state='Picked Up')
+        filter: Q(is_overdue=True)
+        color: red
+    - type: stat
+      properties:
+        widget: progress
+        label: To Invoice
+        scope: Q(state__in=['Confirmed','Picked Up','Returned'])
+        filter: Q(invoice_status='To Invoice')
+        color: orange
+  views:
+  - - set
+    - - rental_order_list_view
+      - rental_order_form_view
+      - rental_order_kanban_view
+  search_view: rental_order_search_view
+- data_type: WindowAction
+  depends: search_views
+  name: Rentable Products
+  identifier: rentable_products_action
+  search_view: product_rental_search_view
+  model: Product
+  modes: List, Kanban, Form
+  global_filter: Q(is_rentable=True)
+  action_ctx:
+    # Seed the flag this action filters on. The model default stays False — renting is
+    # a real opt-in — but a product created from THIS list plainly means to be rentable,
+    # and without this it disappears the moment it's saved.
+    default_is_rentable: true
+  views:
+  - - set
+    - - product_list_view
+      - product_kanban_view
+      - product_form_view

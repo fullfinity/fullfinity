@@ -1,3 +1,5 @@
+# Copyright (C) 2026 Fullfinity Inc. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 """
 Tests for AccountGroup — the type-backed grouping used by configurable reports.
 
@@ -60,7 +62,7 @@ class TestAccountGroup(TestCase):
         Account = get_model("Account")
         sfx = str(uuid.uuid4())[:6]
         acc = await Account.create(name="Special", code=f"9-{sfx}", type="Other Income")
-        # M2M assignment uses command notation: ["L", id] links an existing record.
-        g = await AccountGroup.create(name="Custom", types=[], accounts=[["L", acc.id]])
+        # M2M assignment uses command notation: ["link", id] links an existing record.
+        g = await AccountGroup.create(name="Custom", types=[], accounts=[["link", acc.id]])
         g = await AccountGroup.filter(id=g.id).prefetch_related("accounts").first()
         self.assertTrue(any(a.id == acc.id for a in (g.accounts or [])))

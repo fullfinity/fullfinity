@@ -1,0 +1,11 @@
+# The shared integration cron fan-out (same idempotent record every integration module
+# seeds). `Integration.cron_sync_all` calls each enabled integration's `cron_sync_method`
+# — bank-feed providers set it to `sync_bank_feed`, so no separate scheduler is needed.
+- data_type: CronJob
+  identifier: cron_integration
+  name: Sync All Integrations
+  model: Integration
+  method: cron_sync_all
+  frequency: 10
+  frequency_unit: Minutes
+  apply_once: true

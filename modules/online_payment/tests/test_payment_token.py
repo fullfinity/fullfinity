@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 import uuid
 
 from fullfinity.engine.testing import TestCase
@@ -19,8 +20,8 @@ class TestPaymentToken(TestCase):
         cls.gateway = await Integration.create(
             name=f"Gateway {uuid.uuid4().hex[:5]}",
             integration_category="Online Payment",
+            provides=await get_model("Integration").provides_commands("payments"),
             enabled=True,
-            company=cls.company.id,
         )
         cls.customer = await Contact.create(name="Token Customer", is_customer=True)
 

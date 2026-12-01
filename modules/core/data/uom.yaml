@@ -15,62 +15,96 @@
   identifier: uom_category_units
   apply_once: true
 - data_type: UoM
-  name: Kilogram
+  name: kg
   identifier: uom_kg
   category: uom_category_weight
   factor: 1.0
   is_base_uom: true
+  rounding: 0.001
   apply_once: true
 - data_type: UoM
-  name: Gram
+  name: g
   identifier: uom_g
   category: uom_category_weight
-  factor: 1000.0
+  factor: 0.001
   is_base_uom: false
+  rounding: 0.01
   apply_once: true
 - data_type: UoM
-  name: Meter
+  name: m
   identifier: uom_m
   category: uom_category_length
   factor: 1.0
   is_base_uom: true
+  rounding: 0.001
   apply_once: true
 - data_type: UoM
-  name: Centimeter
+  name: cm
   identifier: uom_cm
   category: uom_category_length
-  factor: 100.0
+  factor: 0.01
   is_base_uom: false
+  rounding: 0.01
   apply_once: true
 - data_type: UoM
-  name: Liter
+  name: L
   identifier: uom_l
   category: uom_category_volume
   factor: 1.0
   is_base_uom: true
+  rounding: 0.001
   apply_once: true
 - data_type: UoM
-  name: Milliliter
+  name: mL
   identifier: uom_ml
   category: uom_category_volume
-  factor: 1000.0
+  factor: 0.001
   is_base_uom: false
+  rounding: 0.01
   apply_once: true
 - data_type: UoM
-  name: Unit
+  name: Units
   identifier: uom_unit
   category: uom_category_units
   factor: 1.0
   is_base_uom: true
+  # A Unit is discrete — there is no hundredth of one to count, hold or sell.
+  rounding: 1
+  apply_once: true
+- data_type: UoM
+  name: Dozens
+  identifier: uom_dozen
+  category: uom_category_units
+  factor: 12.0
+  is_base_uom: false
+  # Deliberately fine, even though a Unit is discrete. Rounding is applied by the TARGET
+  # unit, so a Dozen -> Unit conversion still lands on whole units; what this controls is
+  # the other direction, where 7 units must be expressible (0.58 dozen). A rounding of 1
+  # here would round those 7 units up to a full dozen and invent five of them.
+  rounding: 0.01
   apply_once: true
 - data_type: UoMCategory
   name: Time
   identifier: uom_category_time
   apply_once: true
 - data_type: UoM
-  name: Hour
+  name: Hours
   identifier: uom_hour
   category: uom_category_time
   factor: 1.0
   is_base_uom: true
+  rounding: 0.01
   apply_once: true
+- data_type: UoM
+  name: Minutes
+  identifier: uom_minute
+  category: uom_category_time
+  factor: 0.0166666667
+  is_base_uom: false
+  rounding: 0.01
+  apply_once: true
+# No "Day" unit is shipped. Unlike a minute, a day has no single answer here — 24 hours as
+# a calendar day, or the working day (8 in most places, and a configured figure in this
+# system). Seeding one would pick for the customer and be wrong for half of them, silently,
+# in whichever direction they did not expect. A business that wants one defines it against
+# its own working day.

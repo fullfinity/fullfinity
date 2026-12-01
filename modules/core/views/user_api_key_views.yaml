@@ -1,0 +1,236 @@
+# API keys — the credentials a service account acts through.
+#
+# The list is the credential register: what exists, what it may do (via its account), and
+# whether it is still live. Creating goes through ApiKeyNewWizard, which mints the account and
+# the key together — a two-step "make a login-less user, then find it, then add a key" is the
+# friction that pushes people to reuse an administrator's own credentials instead.
+
+- data_type: UiView
+  name: user_api_key_list_view
+  identifier: user_api_key_list_view
+  type: List
+  model: UserApiKey
+  arch:
+  - type: row
+    content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+        fw: '600'
+    - type: field
+      name: key_hint
+      properties:
+        widget: Text
+        c: dimmed
+    - type: field
+      name: user
+    - type: field
+      name: last_used
+      properties:
+        widget: Text
+    - type: field
+      name: expires_on
+      properties:
+        widget: Text
+    - type: field
+      name: active
+      properties:
+        widget: Badge
+  # The only way to create a key. The model carries no `create` grant, so the built-in New
+  # button is absent — a key's stored form is a hash of a value only `issue()` ever holds, so a
+  # hand-filled form could not produce a working row.
+  - type: actionButton
+    anchor: new_api_key
+    properties:
+      label: New API Key
+      icon: Plus
+      primary: true
+      method: action_new_key
+
+- data_type: UiView
+  name: user_api_key_form_view
+  identifier: user_api_key_form_view
+  type: Form
+  model: UserApiKey
+  arch:
+  - type: statusbar
+    name: active
+    properties:
+      labels:
+        'true': Active
+        'false': Revoked
+  - type: actionButton
+    anchor: revoke_key
+    properties:
+      icon: Ban
+      method: action_revoke
+      visible: Q(active=True)
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: name
+        properties:
+          size: lg
+      - type: field
+        name: key_hint
+        properties:
+          readonly: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Account
+      anchor: account
+      content:
+      - type: field
+        name: user
+        properties:
+          readonly: true
+    - type: column
+      span: 6
+      title: Validity
+      anchor: validity
+      content:
+      - type: field
+        name: expires_on
+      - type: field
+        name: last_used
+        properties:
+          widget: TextInput
+          readonly: true
+
+# Step 1 — name it, say what it may do, mint it.
+- data_type: UiView
+  name: api_key_new_wizard_view
+  identifier: api_key_new_wizard_view
+  type: Wizard
+  model: ApiKeyNewWizard
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: text
+        properties:
+          text: The key acts as its own account and carries exactly the access you grant below — nothing more, nothing less.
+          size: xs
+          c: dimmed
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: name
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: expires_on
+      - type: field
+        name: default_company
+  # Full width, on its own row: this is a panel of categories, not a scalar input, so it gets
+  # the same room the User form gives it rather than half a row beside a text box.
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      # Same widget the User form uses for this field — access is chosen per category
+      # ("Internal" under User Type, "Settings" under Administration), not assembled from
+      # loose pills. A key's access IS a user's access, so it should be picked the same way.
+      - type: field
+        name: groups
+        properties:
+          widget: GroupAccessManager
+          groupKey: category
+          itemName: name
+  # A Wizard's buttons are declared here, as a `buttons:` list — NOT as arch-root
+  # `actionButton` nodes. An actionButton in a Wizard renders nothing and the modal silently
+  # falls back to its default Confirm, which saves the transient instead of calling the method.
+  - type: footer
+    buttons:
+    - label: Create key
+      method: action_create
+      variant: filled
+
+# Step 2 — the only moment the key can be read.
+- data_type: UiView
+  name: api_key_secret_wizard_view
+  identifier: api_key_secret_wizard_view
+  type: Wizard
+  model: ApiKeySecretWizard
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: alert
+        properties:
+          color: orange
+          variant: light
+          icon: TriangleAlert
+          text: This is the only time the key is shown. It is stored hashed, so it cannot be retrieved again — by you, by an administrator, or by support. Lost it? Create a new key and revoke this one.
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: secret
+        properties:
+          readonly: true
+  - type: footer
+    buttons:
+    - label: Done
+      method: action_done
+      variant: filled
+
+- data_type: UiView
+  name: user_api_key_search_view
+  identifier: user_api_key_search_view
+  type: Search
+  model: UserApiKey
+  arch:
+  - type: filter
+    identifier: core_api_key_expired
+    description: Expired
+    filter: (Q(expires_on__lt=D('today')))
+  - type: filter
+    identifier: core_api_key_never_used
+    description: Never Used
+    filter: (Q(last_used__isnull=True))
+  - type: group
+    identifier: core_api_key_group_user
+    name: user
+    description: Account
+  - type: group
+    identifier: core_api_key_group_expires_on
+    name: expires_on
+    description: Expires On
+  - type: browsepanel
+    name: user
+    description: Account
+
+- data_type: WindowAction
+  name: API Keys
+  identifier: user_api_key_action
+  model: UserApiKey
+  search_view: user_api_key_search_view
+  help_icon: KeyRound
+  help_message: >-
+    Keys let a script, a scheduled job or another system call this workspace's API without a
+    person's password. Each key belongs to its own service account, so you grant it exactly the
+    access that integration needs, see what it did in the audit trail, and revoke it on its own
+    without disturbing anything else.
+  modes: List, Form
+  views:
+  - - set
+    - - user_api_key_list_view
+      - user_api_key_form_view

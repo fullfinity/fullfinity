@@ -14,17 +14,19 @@
    CSS Variables (defaults - can be overridden by theme settings)
    ============================================ */
 :root {
-  /* Typography */
-  --theme-heading_font: 'Inter', system-ui, sans-serif;
+  /* Typography. The heading face is this pack's own — Business, Crisp and Obsidian all
+     declared Inter for BOTH roles, which made three of the five shipped themes
+     typographically identical and (now that the header brand follows `heading_font`) gave
+     them the same masthead. Plus Jakarta Sans reads warmer and more corporate than Inter at
+     display sizes, which is what this pack is for; Inter stays for body copy. */
+  --theme-heading_font: 'Plus Jakarta Sans', system-ui, sans-serif;
   --theme-body_font: 'Inter', system-ui, sans-serif;
   /* Legacy aliases */
-  --theme-heading: var(--theme-heading_font);
-  --theme-body: var(--theme-body_font);
 
   /* Colors */
   --theme-primary: #4f46e5;
-  --theme-primary-dark: #4338ca;
-  --theme-primary-light: #6366f1;
+  --theme-primary-dark: color-mix(in srgb, var(--theme-primary) 78%, black);
+  --theme-primary-light: color-mix(in srgb, var(--theme-primary) 88%, white);
   --theme-secondary: #7c3aed;
   --theme-accent: #06b6d4;
   --theme-success: #10b981;
@@ -32,19 +34,24 @@
   --theme-danger: #dc2626;
   --theme-text: #1f2937;
   --theme-text_muted: #6b7280;
-  --theme-text-light: #9ca3af;
+  --theme-text-light: color-mix(in srgb, var(--theme-text) 88%, white);
   --theme-heading_color: #1f2937;
   --theme-subheading_color: #4b5563;
 
   /* Backgrounds */
   --theme-background: #ffffff;
-  --theme-surface: #f9fafb;
-  --theme-surface-hover: #f3f4f6;
+  /* surface = the RAISED card; band = the tinted section strip (see crisp for why). */
+  --theme-surface: #ffffff;
+  --theme-band: #f9fafb;
+  --theme-hover: color-mix(in srgb, var(--theme-surface) 85%, black);
   --theme-border: #e5e7eb;
-  --theme-border-hover: #d1d5db;
+  --theme-border-hover: color-mix(in srgb, var(--theme-border) 85%, black);
   /* Legacy aliases */
-  --theme-bg-light: var(--theme-surface);
-  --theme-bg-dark: #0f172a;
+  --theme-bg-light: var(--theme-band);
+  /* The dark band, taken from the role that already means that and IS editable.
+     Frozen, it was a second dark that drifted from the footer the moment a site
+     changed one — two nearly-identical slates on the same page. */
+  --theme-bg-dark: var(--theme-footer_bg);
 
   /* Gradients */
   --theme-gradient: linear-gradient(135deg, var(--theme-primary) 0%, var(--theme-secondary) 100%);
@@ -52,9 +59,24 @@
   --theme-primary-hover: color-mix(in srgb, var(--theme-primary) 85%, black);
   --theme-secondary-hover: color-mix(in srgb, var(--theme-secondary) 85%, black);
 
-  /* Navbar */
-  --theme-navbar_bg: #ffffff;
+  /* Navbar. The shell draws the header from these roles; this pack sets only what differs
+     from the defaults. Its character is the translucent bar, the larger wordmark and the
+     rounded nav pills that tint on hover.
+
+     The translucency is mixed into the role itself rather than applied on top of it in a
+     `.navbar` rule — a rule that re-mixed its own background role meant a site that set a
+     header colour never saw it used directly. */
+  --theme-navbar_bg: color-mix(in srgb, #ffffff 60%, transparent);
+  --theme-navbar_scrolled_bg: color-mix(in srgb, #ffffff 95%, transparent);
   --theme-navbar_text: #1f2937;
+  --theme-navbar_border: 1px solid color-mix(in srgb, var(--theme-navbar_text) 10%, transparent);
+  --theme-navbar_backdrop: blur(12px);
+  --theme-navbar_scrolled_shadow: var(--theme-shadow-md);
+  --theme-navbar_brand_size: var(--theme-text-2xl);
+  --theme-navbar_link_padding: 0.5rem 1rem;
+  --theme-navbar_link_gap: 0 0.25rem;
+  --theme-navbar_link_radius: var(--theme-radius-lg);
+  --theme-navbar_link_hover_bg: color-mix(in srgb, var(--theme-primary) 8%, transparent);
 
   /* Footer */
   --theme-footer_bg: #111827;
@@ -70,14 +92,20 @@
   --theme-shadow-colored: 0 4px 14px color-mix(in srgb, var(--theme-primary) 25%, transparent);
 
   /* Border Radius */
-  --theme-radius-sm: 4px;
-  --theme-radius: 6px;
-  --theme-radius-lg: 0.5rem;
-  --theme-radius-xl: 12px;
-  --theme-radius-2xl: 16px;
-  --theme-radius-full: 100px;
+  /* The scale derives from --theme-border_radius, which is what the Border Radius control
+     writes. It used to run the other way — a fixed ladder, with border_radius defined AS one
+     of its rungs — so the setting moved the handful of places reading border_radius directly
+     and left the whole ladder (and therefore every section that uses it) unchanged. The
+     multipliers below reproduce this theme's previous values exactly at the 8px default. */
+  --theme-border_radius: 0.5rem;
+  --theme-radius-sm: calc(var(--theme-border_radius) * 0.5);
+  --theme-radius: calc(var(--theme-border_radius) * 0.75);
+  --theme-radius-lg: var(--theme-border_radius);
+  --theme-radius-xl: calc(var(--theme-border_radius) * 1.5);
+  --theme-radius-2xl: calc(var(--theme-border_radius) * 2);
+  --theme-radius-3xl: calc(var(--theme-border_radius) * 3);
+  --theme-radius-full: calc(var(--theme-border_radius) * 12.5);
   /* Legacy alias */
-  --theme-border_radius: var(--theme-radius-lg);
 
   /* Transitions */
   --theme-transition-fast: 0.1s ease;
@@ -98,7 +126,6 @@
   /* Utility */
   --theme-primary-foreground: #ffffff;
   --theme-icon-filter: none;
-  --theme-login-logo-filter: none;
 
   /* Map to Bootstrap */
   --bs-primary: var(--theme-primary);
@@ -112,7 +139,7 @@
    Base & Typography
    ============================================ */
 body {
-  font-family: var(--theme-body);
+  font-family: var(--theme-body_font);
   line-height: 1.7;
   color: var(--theme-text);
   background-color: var(--theme-background);
@@ -121,7 +148,7 @@ body {
 }
 
 h1, h2, h3, h4, h5, h6 {
-  font-family: var(--theme-heading);
+  font-family: var(--theme-heading_font);
   font-weight: 700;
   letter-spacing: -0.025em;
   color: var(--theme-heading_color);
@@ -172,53 +199,13 @@ header {
   z-index: 1030;
 }
 
-/* ============================================
-   Navbar - Uses theme variables for customization
-   ============================================ */
-.navbar,
-.navbar.bg-white {
-  background-color: color-mix(in srgb, var(--theme-navbar_bg) 60%, transparent);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  padding: 1rem 0;
-  border-bottom: 1px solid color-mix(in srgb, var(--theme-navbar_text) 10%, transparent);
-}
+/* The header is drawn by the shell from the `--theme-navbar_*` roles set in `:root`; the
+   block of `.navbar` / `.navbar-brand` / `.nav-link` rules that used to sit here was a
+   private copy of chrome this pack does not own, and it silently governed every header
+   style — including any added after this theme shipped, which it would have left unstyled.
 
-.navbar.scrolled,
-.navbar.scrolled.bg-white {
-  background-color: color-mix(in srgb, var(--theme-navbar_bg) 95%, transparent);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.08);
-  padding: 0.5rem 0;
-  border-bottom-color: var(--theme-border);
-}
-
-.navbar-brand {
-  font-size: 1.5rem;
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  color: var(--theme-navbar_text);
-}
-
-.navbar-brand:hover {
-  color: var(--theme-primary);
-}
-
-.navbar-nav .nav-link {
-  font-weight: 500;
-  color: var(--theme-navbar_text);
-  padding: 0.5rem 1rem !important;
-  margin: 0 0.25rem;
-  border-radius: 0.5rem;
-  transition: all 0.2s ease;
-}
-
-.navbar-nav .nav-link:hover {
-  color: var(--theme-primary);
-  background-color: color-mix(in srgb, var(--theme-primary) 8%, transparent);
-}
+   Its `.bg-white` companion selectors are gone with it: they existed to beat a Bootstrap
+   utility that the shell's own `.navbar` rule now outranks by source order. */
 
 /* ============================================
    Buttons - Clean, refined sizing
@@ -228,7 +215,7 @@ header {
   border-radius: var(--theme-border_radius);
   padding: 0.5rem 1rem;
   font-size: 0.9375rem;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: all var(--theme-transition-smooth);
   border: 2px solid transparent;
   position: relative;
   overflow: hidden;
@@ -237,7 +224,7 @@ header {
 .btn:hover,
 .btn:focus {
   transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+  box-shadow: var(--theme-shadow);
 }
 
 .btn:active {
@@ -263,7 +250,7 @@ header {
   background: linear-gradient(135deg, var(--theme-primary-dark) 0%, var(--theme-secondary) 100%) !important;
   border-color: transparent !important;
   color: #fff !important;
-  box-shadow: 0 8px 25px color-mix(in srgb, var(--theme-primary) 40%, transparent);
+  box-shadow: var(--theme-shadow-colored);
 }
 
 .btn-primary:active,
@@ -302,7 +289,7 @@ header {
   background-color: #fff !important;
   border-color: #fff !important;
   color: var(--theme-primary-dark) !important;
-  box-shadow: 0 8px 25px rgba(255, 255, 255, 0.3);
+  box-shadow: var(--theme-shadow-md);
 }
 
 .btn-outline-light,
@@ -356,17 +343,17 @@ header {
   border: none;
   border-radius: calc(var(--theme-border_radius) * 2);
   background: #fff;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.04);
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: var(--theme-shadow-md);
+  transition: all var(--theme-transition-smooth);
 }
 
 .card.hover-lift:hover {
   transform: translateY(-8px);
-  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
+  box-shadow: var(--theme-shadow-lg);
 }
 
 .card:hover {
-  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
+  box-shadow: var(--theme-shadow-lg);
 }
 
 .card-body {
@@ -384,7 +371,7 @@ header {
   justify-content: center;
   background: var(--theme-gradient) !important;
   color: #fff !important;
-  border-radius: 1rem;
+  border-radius: var(--theme-radius-2xl);
   opacity: 1 !important;
 }
 
@@ -395,7 +382,7 @@ header {
   font-size: 1.75rem;
   background: var(--theme-gradient) !important;
   color: #fff !important;
-  border-radius: 1rem !important;
+  border-radius: var(--theme-radius-2xl) !important;
 }
 
 .feature-icon-sm {
@@ -495,10 +482,20 @@ section {
   padding: 6rem 0 5rem;
 }
 
-/* Hero as first section */
-main > .section-hero:first-child {
-  padding-top: 6rem;
-  padding-bottom: 4rem;
+/* A first hero HOSTS an overlay header: the nav floats over its background, so the hero
+   adds the header's height to its own top padding and its content clears the nav. The shell
+   marks the wrapper (`ff-overlay-host`) and publishes the measured height — which is why
+   there is no hardcoded navbar height here, and why the other header styles, which take up
+   space of their own, are untouched.
+
+   This replaced `main > .section-hero:first-child`, which matched nothing: a section is
+   rendered inside its own wrapper, so the hero is never <main>'s direct child. */
+body:has(> header .fixed-top) main > .ff-overlay-host:first-child > .section-hero {
+  padding-top: calc(var(--theme-header_height, 4.5rem) + 5rem);
+}
+
+body:has(> header .fixed-top) main > .ff-overlay-host:first-child > .section-hero.hero-with-bg {
+  padding-top: calc(var(--theme-header_height, 4.5rem) + 6rem);
 }
 
 /* Hero centered variant */
@@ -557,12 +554,12 @@ section.bg-dark .text-muted {
 
 .section-features .card {
   border: 1px solid var(--theme-border);
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.03);
+  box-shadow: var(--theme-shadow-md);
 }
 
 .section-features .card:hover {
   border-color: var(--theme-primary-light);
-  box-shadow: 0 20px 40px color-mix(in srgb, var(--theme-primary) 10%, transparent);
+  box-shadow: var(--theme-shadow-colored);
   transform: translateY(-8px);
 }
 
@@ -636,7 +633,7 @@ section.bg-dark .text-muted {
 
 .section-testimonials .card {
   border: none;
-  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.06);
+  box-shadow: var(--theme-shadow-md);
 }
 
 .section-testimonials .bi-quote {
@@ -655,13 +652,13 @@ section.bg-dark .text-muted {
 .pricing-featured {
   border: 2px solid var(--theme-primary) !important;
   transform: scale(1.03);
-  box-shadow: 0 25px 50px rgba(79, 70, 229, 0.2);
+  box-shadow: var(--theme-shadow-lg);
 }
 
 .pricing-badge {
   position: absolute;
   top: -1px;
-  right: -1px;
+  inset-inline-end: -1px;
   background: var(--theme-gradient);
   color: #fff;
   font-size: 0.75rem;
@@ -681,12 +678,12 @@ section.bg-dark .text-muted {
    ============================================ */
 .section-team .card {
   border: none;
-  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.06);
+  box-shadow: var(--theme-shadow-md);
 }
 
 .section-team .rounded-circle {
   border: 4px solid var(--theme-primary);
-  box-shadow: 0 8px 30px rgba(79, 70, 229, 0.25);
+  box-shadow: var(--theme-shadow-md);
 }
 
 /* ============================================
@@ -695,9 +692,9 @@ section.bg-dark .text-muted {
 .section-faq .accordion-item {
   border: none;
   margin-bottom: 1rem;
-  border-radius: 0.75rem !important;
+  border-radius: var(--theme-radius-xl) !important;
   overflow: hidden;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+  box-shadow: var(--theme-shadow);
 }
 
 .section-faq .accordion-button {
@@ -705,14 +702,14 @@ section.bg-dark .text-muted {
   padding: 1.25rem 1.5rem;
   background: #fff;
   color: var(--theme-text);
-  border-radius: 0.75rem !important;
+  border-radius: var(--theme-radius-xl) !important;
 }
 
 .section-faq .accordion-button:not(.collapsed) {
   background: var(--theme-primary);
   color: #fff;
   box-shadow: none;
-  border-radius: 0.75rem 0.75rem 0 0 !important;
+  border-radius: var(--theme-radius-xl) var(--theme-radius-xl) 0 0 !important;
 }
 
 .section-faq .accordion-button:focus {
@@ -742,7 +739,7 @@ section.bg-dark .text-muted {
 
 .section-contact .card {
   border: none;
-  box-shadow: 0 15px 50px rgba(0, 0, 0, 0.08);
+  box-shadow: var(--theme-shadow-lg);
 }
 
 /* ============================================
@@ -769,7 +766,7 @@ footer .text-muted,
 
 .footer-link {
   color: var(--theme-footer_text);
-  transition: all 0.2s ease;
+  transition: all var(--theme-transition);
   display: inline-block;
 }
 
@@ -787,7 +784,7 @@ footer .text-muted,
   border-radius: 50%;
   background: color-mix(in srgb, var(--theme-footer_text) 15%, transparent);
   color: var(--theme-footer_text) !important;
-  transition: all 0.2s ease;
+  transition: all var(--theme-transition);
 }
 
 .footer-social-link:hover {
@@ -804,19 +801,19 @@ footer .text-muted,
   border-radius: var(--theme-border_radius);
   border: 2px solid var(--theme-border);
   padding: 0.875rem 1.25rem;
-  transition: all 0.2s ease;
+  transition: all var(--theme-transition);
   font-size: 1rem;
   line-height: 1.5;
 }
 
 .form-select {
-  padding-right: 2.25rem;
+  padding-inline-end: 2.25rem;
 }
 
 .form-control:focus,
 .form-select:focus {
   border-color: var(--theme-primary);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--theme-primary) 15%, transparent);
+  box-shadow: var(--theme-shadow-colored);
   outline: none;
 }
 
@@ -873,15 +870,15 @@ textarea.form-control {
    Shadows
    ============================================ */
 .shadow-sm {
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05) !important;
+  box-shadow: var(--theme-shadow);
 }
 
 .shadow {
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.08) !important;
+  box-shadow: var(--theme-shadow-md);
 }
 
 .shadow-lg {
-  box-shadow: 0 25px 50px rgba(0, 0, 0, 0.12) !important;
+  box-shadow: var(--theme-shadow-lg);
 }
 
 /* ============================================
@@ -932,7 +929,7 @@ textarea.form-control {
   animation: none;
   opacity: 1;
   transform: translateY(0);
-  transition: opacity 0.7s cubic-bezier(0.4, 0, 0.2, 1), transform 0.7s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: opacity var(--theme-transition-smooth), transform var(--theme-transition-smooth);
 }
 
 /* Staggered animation delays */
@@ -1013,18 +1010,18 @@ html {
    ============================================ */
 .gallery-item {
   border-radius: calc(var(--theme-border_radius) * 2);
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.06);
+  transition: all var(--theme-transition-smooth);
+  box-shadow: var(--theme-shadow-md);
   overflow: hidden;
 }
 
 .gallery-item:hover {
   transform: translateY(-8px) scale(1.02);
-  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.15);
+  box-shadow: var(--theme-shadow-lg);
 }
 
 .gallery-item img {
-  transition: transform 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: transform var(--theme-transition-smooth);
 }
 
 .gallery-item:hover img {
@@ -1047,7 +1044,7 @@ html {
 .ratio {
   border-radius: calc(var(--theme-border_radius) * 2);
   overflow: hidden;
-  box-shadow: 0 25px 50px rgba(0, 0, 0, 0.15);
+  box-shadow: var(--theme-shadow-lg);
 }
 
 .ratio iframe,
@@ -1079,8 +1076,8 @@ html {
   background: var(--theme-gradient) !important;
   color: white !important;
   border: none !important;
-  box-shadow: 0 8px 25px color-mix(in srgb, var(--theme-primary) 40%, transparent);
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+  box-shadow: var(--theme-shadow-colored);
+  transition: all var(--theme-transition-smooth) !important;
 }
 
 .carousel-arrow i {
@@ -1089,12 +1086,12 @@ html {
 
 .carousel-arrow:hover {
   transform: translateY(-50%) scale(1.15) !important;
-  box-shadow: 0 12px 35px color-mix(in srgb, var(--theme-primary) 50%, transparent) !important;
+  box-shadow: var(--theme-shadow-colored);
 }
 
 .carousel-indicator {
   border: 2px solid rgba(255, 255, 255, 0.5) !important;
-  transition: all 0.3s ease !important;
+  transition: all var(--theme-transition-slow) !important;
 }
 
 .carousel-indicator.active {
@@ -1119,21 +1116,21 @@ section:has(.position-absolute.bg-primary[style*="width: 2px"]) {
 /* Timeline dots */
 .position-absolute.rounded-circle.bg-primary {
   background: var(--theme-gradient) !important;
-  box-shadow: 0 0 0 5px var(--theme-bg-light), 0 8px 25px color-mix(in srgb, var(--theme-primary) 40%, transparent);
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: var(--theme-shadow-colored);
+  transition: all var(--theme-transition-smooth);
 }
 
 /* Timeline cards */
 section:has(.position-absolute[style*="width: 2px"]) .card {
   border: none;
   border-radius: calc(var(--theme-border_radius) * 2);
-  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.06);
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: var(--theme-shadow-md);
+  transition: all var(--theme-transition-smooth);
 }
 
 section:has(.position-absolute[style*="width: 2px"]) .card:hover {
   transform: translateY(-8px);
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.12);
+  box-shadow: var(--theme-shadow-lg);
 }
 
 /* Timeline badges */
@@ -1148,19 +1145,19 @@ section:has(.position-absolute[style*="width: 2px"]) .badge {
 /* Horizontal process steps */
 .rounded-circle.bg-primary[style*="64px"] {
   background: var(--theme-gradient) !important;
-  box-shadow: 0 8px 30px color-mix(in srgb, var(--theme-primary) 40%, transparent);
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: var(--theme-shadow-colored);
+  transition: all var(--theme-transition-smooth);
 }
 
 .rounded-circle.bg-primary[style*="64px"]:hover {
   transform: scale(1.1);
-  box-shadow: 0 12px 40px color-mix(in srgb, var(--theme-primary) 50%, transparent);
+  box-shadow: var(--theme-shadow-colored);
 }
 
 /* Vertical process steps */
 .rounded-circle.bg-primary[style*="48px"] {
   background: var(--theme-gradient) !important;
-  box-shadow: 0 6px 20px color-mix(in srgb, var(--theme-primary) 35%, transparent);
+  box-shadow: var(--theme-shadow-colored);
 }
 
 /* Process connector lines */
@@ -1180,7 +1177,7 @@ section:has(.position-absolute[style*="width: 2px"]) .badge {
 .table-responsive {
   border-radius: calc(var(--theme-border_radius) * 2);
   overflow: hidden;
-  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.08);
+  box-shadow: var(--theme-shadow-lg);
 }
 
 .table {
@@ -1209,7 +1206,7 @@ section:has(.position-absolute[style*="width: 2px"]) .badge {
 }
 
 .table tbody tr {
-  transition: all 0.2s ease;
+  transition: all var(--theme-transition);
 }
 
 .table tbody tr:hover {
@@ -1234,20 +1231,20 @@ section:has(.position-absolute[style*="width: 2px"]) .badge {
 .service-card {
   border: none !important;
   border-radius: calc(var(--theme-border_radius) * 2) !important;
-  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.06);
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+  box-shadow: var(--theme-shadow-md);
+  transition: all var(--theme-transition-smooth) !important;
   overflow: hidden;
 }
 
 .service-card:hover {
   transform: translateY(-12px) !important;
-  box-shadow: 0 25px 60px rgba(0, 0, 0, 0.15) !important;
+  box-shadow: var(--theme-shadow-lg);
 }
 
 /* Service icon */
 .service-card .bg-primary-subtle {
   background: var(--theme-gradient) !important;
-  border-radius: 1rem !important;
+  border-radius: var(--theme-radius-2xl) !important;
 }
 
 .service-card .bg-primary-subtle i {
@@ -1259,7 +1256,7 @@ section:has(.position-absolute[style*="width: 2px"]) .badge {
 }
 
 .service-card .card-img-top {
-  transition: transform 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: transform var(--theme-transition-smooth);
 }
 
 .service-card:hover .card-img-top {
@@ -1278,7 +1275,7 @@ section:has(.position-absolute[style*="width: 2px"]) .badge {
 .trust-badge-grayscale {
   filter: grayscale(100%);
   opacity: 0.5;
-  transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: all var(--theme-transition-smooth);
 }
 
 .trust-badge-grayscale:hover {
@@ -1295,14 +1292,14 @@ section .card:has(.bi-award),
 section .card:has(.bi-patch-check) {
   border: none;
   border-radius: calc(var(--theme-border_radius) * 2);
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.06);
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: var(--theme-shadow-md);
+  transition: all var(--theme-transition-smooth);
 }
 
 section:has(.trust-badge-grayscale) .card:hover,
 section .card:has([alt*="badge"]):hover {
   transform: translateY(-6px);
-  box-shadow: 0 15px 40px rgba(0, 0, 0, 0.1);
+  box-shadow: var(--theme-shadow-lg);
 }
 
 /* Trust badge icons */
@@ -1335,14 +1332,14 @@ section .card:has([alt*="badge"]):hover {
   background: white;
   border: none !important;
   border-radius: calc(var(--theme-border_radius) * 2) !important;
-  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.06);
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: var(--theme-shadow-md);
+  transition: all var(--theme-transition-smooth);
   overflow: hidden;
 }
 
 .blog-card:hover {
   transform: translateY(-10px);
-  box-shadow: 0 25px 60px rgba(0, 0, 0, 0.12);
+  box-shadow: var(--theme-shadow-lg);
 }
 
 .blog-card-image-link {
@@ -1350,7 +1347,7 @@ section .card:has([alt*="badge"]):hover {
 }
 
 .blog-card-image {
-  transition: transform 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: transform var(--theme-transition-smooth);
 }
 
 .blog-card:hover .blog-card-image {
@@ -1370,7 +1367,7 @@ section .card:has([alt*="badge"]):hover {
 
 .blog-card-title a {
   color: var(--theme-text);
-  transition: color 0.2s ease;
+  transition: color var(--theme-transition);
 }
 
 .blog-card-title a:hover {
@@ -1388,7 +1385,7 @@ section .card:has([alt*="badge"]):hover {
 
 .blog-card-author-image {
   border: 3px solid var(--theme-primary);
-  box-shadow: 0 4px 15px color-mix(in srgb, var(--theme-primary) 25%, transparent);
+  box-shadow: var(--theme-shadow-colored);
 }
 
 /* ============================================
@@ -1402,4 +1399,271 @@ section .card:has([alt*="badge"]):hover {
   section {
     page-break-inside: avoid;
   }
+}
+
+
+/* ============================================
+   CONTACT — details beside the form panel
+   ============================================ */
+.business-form-panel {
+    background: var(--theme-surface);
+    border: 1px solid var(--theme-border);
+    border-radius: var(--theme-radius-xl);
+    box-shadow: var(--theme-shadow-md);
+    padding: 1.75rem;
+}
+.contact-channels { display: grid; gap: 0.875rem; }
+.contact-channel { display: grid; grid-template-columns: 5.5rem 1fr; gap: 1rem; align-items: start; color: var(--theme-text); }
+.contact-channel a { color: var(--theme-primary); text-decoration: none; }
+.contact-channel a:hover { text-decoration: underline; }
+.contact-channel-label {
+    font-size: 0.75rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
+    color: var(--theme-text_muted); padding-top: 0.125rem;
+}
+@media (max-width: 575.98px) { .contact-channel { grid-template-columns: 1fr; gap: 0.125rem; } }
+
+/* ============================================================================
+   SECTION LAYOUTS
+
+   This pack's own arrangements rather than a restyle of the base module's, and
+   distinct from the other packs on purpose: where Boxy separates with 2px rules
+   and Crisp with whitespace, this one separates with SCALE and ELEVATION.
+
+     BENTO    an asymmetric grid — the lead item takes a double cell, the rest fill
+              around it, so a feature set has a first among equals instead of N
+              identical tiles
+     BAND     a full-bleed tinted block with generous padding, alternating down the
+              page so sections read as distinct chapters
+     FIGURE   oversized gradient numerals, the loudest thing this pack does
+     STACK    wide alternating rows for sequences, media one side, copy the other
+   ============================================================================ */
+
+.biz-band { background: var(--theme-gradient-subtle); }
+.biz-head { max-width: 44rem; margin-bottom: 3rem; }
+.biz-head-center { margin-left: auto; margin-right: auto; text-align: center; }
+.biz-eyebrow {
+    display: inline-flex; align-items: center; gap: 0.5rem;
+    background: var(--theme-gradient-subtle);
+    border: 1px solid color-mix(in srgb, var(--theme-primary) 20%, transparent);
+    border-radius: var(--theme-radius-lg);
+    padding: 0.5rem 1.25rem; font-size: 0.875rem; font-weight: 600;
+    color: var(--theme-primary); margin-bottom: 1.25rem;
+}
+.biz-title { font-size: clamp(2rem, 4vw, 3rem); font-weight: 700; letter-spacing: -0.02em; color: var(--theme-heading_color); margin-bottom: 1rem; }
+.biz-sub { font-size: 1.0625rem; line-height: 1.75; color: var(--theme-text); margin-bottom: 0; }
+
+/* --- Bento ---------------------------------------------------------------- */
+.biz-bento { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem; }
+/* The lead tile takes a double cell. This is the whole device: a feature set with a
+   first among equals, rather than N identical boxes in a row. */
+.biz-bento > :first-child { grid-column: span 2; grid-row: span 2; }
+.biz-tile {
+    display: flex; flex-direction: column;
+    padding: 2rem;
+    background: linear-gradient(135deg, var(--theme-band) 0%, var(--theme-surface) 100%);
+    border: 1px solid var(--theme-border);
+    border-radius: var(--theme-radius-2xl);
+    box-shadow: var(--theme-shadow-md);
+    transition: box-shadow var(--theme-transition-smooth), transform var(--theme-transition-smooth);
+}
+.biz-tile:hover { box-shadow: var(--theme-shadow-lg); transform: translateY(-3px); }
+.biz-tile-icon {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 3.5rem; height: 3.5rem; margin-bottom: 1.25rem;
+    background: var(--theme-gradient); border-radius: var(--theme-radius-2xl);
+    color: #fff; font-size: 1.375rem;
+}
+.biz-bento > :first-child .biz-tile-icon { width: 4.5rem; height: 4.5rem; font-size: 1.75rem; }
+.biz-tile-title { font-size: 1.125rem; font-weight: 700; color: var(--theme-heading_color); margin-bottom: 0.5rem; }
+.biz-bento > :first-child .biz-tile-title { font-size: 1.75rem; }
+.biz-tile-text { color: var(--theme-text); line-height: 1.7; margin: 0; }
+.biz-tile-cta { margin-top: auto; padding-top: 1.25rem; }
+
+@media (max-width: 991.98px) {
+    .biz-bento { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .biz-bento > :first-child { grid-column: span 2; grid-row: auto; }
+}
+@media (max-width: 575.98px) {
+    .biz-bento { grid-template-columns: 1fr; }
+    .biz-bento > :first-child { grid-column: auto; }
+}
+
+/* --- Figures: oversized, gradient ---------------------------------------- */
+.biz-figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 3rem 2rem; text-align: center; }
+.biz-figure-value {
+    font-size: clamp(2.75rem, 6vw, 4rem); font-weight: 800; line-height: 1; letter-spacing: -0.04em;
+    background: var(--theme-gradient); -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent; font-variant-numeric: tabular-nums;
+}
+.biz-figure-label { margin-top: 0.75rem; color: var(--theme-text); font-weight: 500; }
+
+/* --- Stack: wide alternating rows ---------------------------------------- */
+.biz-stack { display: grid; gap: 1.25rem; }
+.biz-row {
+    display: grid; grid-template-columns: 5rem 1fr; gap: 1.75rem; align-items: start;
+    padding: 1.75rem 2rem;
+    background: var(--theme-surface); border: 1px solid var(--theme-border);
+    border-radius: var(--theme-radius-2xl); box-shadow: var(--theme-shadow-sm);
+}
+.biz-row-number {
+    font-size: 2.5rem; font-weight: 800; line-height: 1; letter-spacing: -0.04em;
+    background: var(--theme-gradient); -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent; font-variant-numeric: tabular-nums;
+}
+.biz-row-date { font-size: 0.9375rem; font-weight: 700; color: var(--theme-primary); padding-top: 0.5rem; }
+@media (max-width: 575.98px) { .biz-row { grid-template-columns: 1fr; gap: 0.75rem; padding: 1.5rem; } }
+
+/* --- Quotes: one large, the rest beneath --------------------------------- */
+.biz-story { padding: 2.5rem; background: var(--theme-gradient-subtle); border: 1px solid var(--theme-border); border-radius: var(--theme-radius-2xl); box-shadow: var(--theme-shadow-md); margin-bottom: 1.5rem; }
+.biz-story-quote { font-size: clamp(1.25rem, 2.5vw, 1.75rem); font-weight: 600; line-height: 1.45; color: var(--theme-heading_color); margin: 0 0 1.5rem; }
+.biz-quotes { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1.5rem; }
+.biz-quote { padding: 1.75rem; background: var(--theme-surface); border: 1px solid var(--theme-border); border-radius: var(--theme-radius-2xl); box-shadow: var(--theme-shadow-sm); }
+.biz-quote-text { color: var(--theme-text); line-height: 1.7; margin: 0 0 1.25rem; }
+.biz-attrib { display: flex; align-items: center; gap: 0.875rem; }
+.biz-attrib img { width: 48px; height: 48px; border-radius: 50%; object-fit: cover; }
+.biz-attrib-name { font-weight: 700; color: var(--theme-heading_color); }
+.biz-attrib-role { font-size: 0.875rem; color: var(--theme-text); opacity: 0.75; }
+
+/* --- Roster + plans ------------------------------------------------------- */
+.biz-roster { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 2rem; }
+.biz-roster-photo { width: 100%; aspect-ratio: 1/1; object-fit: cover; border-radius: var(--theme-radius-2xl); box-shadow: var(--theme-shadow-md); margin-bottom: 1.25rem; }
+.biz-roster-name { font-size: 1.125rem; font-weight: 700; color: var(--theme-heading_color); margin: 0; }
+.biz-roster-role { color: var(--theme-primary); font-weight: 600; font-size: 0.9375rem; margin-top: 0.125rem; }
+.biz-roster-bio { color: var(--theme-text); font-size: 0.9375rem; line-height: 1.65; margin: 0.625rem 0 0; }
+.biz-roster-links { display: flex; gap: 0.75rem; margin-top: 0.875rem; }
+.biz-roster-links a { color: var(--theme-primary); }
+
+.biz-plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1.5rem; align-items: center; }
+.biz-plan { display: flex; flex-direction: column; padding: 2rem; background: var(--theme-surface); border: 1px solid var(--theme-border); border-radius: var(--theme-radius-2xl); box-shadow: var(--theme-shadow-sm); }
+/* The recommended plan is physically LARGER, not just tinted — scale is this pack's
+   emphasis device and it survives at a glance on a wide screen. */
+.biz-plan-featured { padding: 2.75rem 2rem; box-shadow: var(--theme-shadow-lg); border-color: color-mix(in srgb, var(--theme-primary) 35%, transparent); }
+.biz-plan-flag { align-self: flex-start; background: var(--theme-gradient); color: #fff; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; padding: 0.375rem 0.875rem; border-radius: var(--theme-radius-lg); margin-bottom: 1rem; }
+.biz-plan-name { font-size: 1.125rem; font-weight: 700; color: var(--theme-heading_color); margin: 0 0 0.75rem; }
+.biz-plan-price { display: flex; align-items: baseline; gap: 0.25rem; }
+.biz-plan-amount { font-size: 2.75rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1; color: var(--theme-heading_color); }
+.biz-plan-period, .biz-plan-alt { color: var(--theme-text); opacity: 0.75; }
+.biz-plan-alt { font-size: 0.8125rem; margin-top: 0.375rem; }
+.biz-plan-desc { margin: 1rem 0 0; color: var(--theme-text); }
+.biz-plan-list { list-style: none; padding: 0; margin: 1.5rem 0; display: grid; gap: 0.75rem; }
+.biz-plan-list li { display: flex; gap: 0.625rem; color: var(--theme-text); }
+.biz-plan-list i { color: var(--theme-success); }
+.biz-plan-cta { margin-top: auto; width: 100%; }
+
+/* --- FAQ ------------------------------------------------------------------ */
+.biz-faq { display: grid; gap: 1rem; }
+.biz-faq-item { background: var(--theme-surface); border: 1px solid var(--theme-border); border-radius: var(--theme-radius-2xl); box-shadow: var(--theme-shadow-sm); overflow: hidden; }
+.biz-faq-q { display: flex; align-items: center; justify-content: space-between; gap: 1rem; width: 100%; padding: 1.375rem 1.75rem; background: none; border: 0; text-align: start; font-size: 1.0625rem; font-weight: 700; color: var(--theme-heading_color); }
+.biz-faq-chevron { flex: 0 0 auto; color: var(--theme-primary); transition: transform var(--theme-transition); }
+.biz-faq-q:not(.collapsed) .biz-faq-chevron { transform: rotate(180deg); }
+.biz-faq-a { padding: 0 1.75rem 1.5rem; color: var(--theme-text); line-height: 1.7; margin: 0; }
+
+/* The horizontal process variant reuses the bento tile but with equal cells — the lead-tile
+   span would make step one twice the size of the others, which a sequence must not do. */
+.biz-steps-across { grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
+.biz-steps-across > :first-child { grid-column: auto; grid-row: auto; }
+
+/* `.section-stats` is a DARK band in this pack, and it forces its headings and paragraphs
+   white with !important to suit that. So the figures cannot use the brand gradient fill
+   there — indigo on near-black is unreadable at any weight — and the label, which is a div
+   rather than a p, is not covered by that white rule and has to be set explicitly. */
+.section-stats .biz-figure-value {
+    background: none;
+    -webkit-text-fill-color: var(--theme-footer_text, #fff);
+    color: var(--theme-footer_text, #fff);
+}
+.section-stats .biz-figure-label { color: var(--theme-footer_text_muted, rgba(255, 255, 255, 0.7)); }
+
+/* --- Split: copy one side, raised media the other ------------------------ */
+.biz-split { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 3.5rem; align-items: center; }
+.biz-split-flip > :first-child { order: 2; }
+.biz-hero-title { font-size: clamp(2.25rem, 5vw, 3.5rem); font-weight: 800; letter-spacing: -0.03em; line-height: 1.1; color: var(--theme-heading_color); margin-bottom: 1.25rem; }
+.biz-hero-sub { font-size: 1.125rem; line-height: 1.75; color: var(--theme-text); max-width: 34rem; margin-bottom: 2rem; }
+.biz-actions { display: flex; flex-wrap: wrap; gap: 0.875rem; }
+.biz-actions-center { justify-content: center; }
+.biz-figure { overflow: hidden; border-radius: var(--theme-radius-2xl); box-shadow: var(--theme-shadow-lg); }
+.biz-figure img { width: 100%; height: auto; display: block; }
+.biz-prose { color: var(--theme-text); line-height: 1.75; }
+.biz-prose > :last-child { margin-bottom: 0; }
+@media (max-width: 991.98px) {
+    .biz-split { grid-template-columns: 1fr; gap: 2.5rem; }
+    .biz-split-flip > :first-child { order: 0; }
+}
+
+/* --- CTA on the pack's gradient band ------------------------------------- */
+/* .cta-gradient already carries the brand gradient AND white text, so these only add layout —
+   nothing here re-declares a colour that would fight it. */
+.biz-cta-panel { padding: 3.5rem 2rem; text-align: center; border-radius: var(--theme-radius-2xl); position: relative; overflow: hidden; }
+.biz-cta-title { font-size: clamp(1.75rem, 3.5vw, 2.75rem); font-weight: 800; letter-spacing: -0.02em; margin-bottom: 1rem; position: relative; }
+.biz-cta-sub { font-size: 1.0625rem; line-height: 1.7; max-width: 38rem; margin: 0 auto 2rem; position: relative; }
+.biz-cta-panel .biz-actions { position: relative; }
+.biz-cta-split { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 6fr); align-items: center; border-radius: var(--theme-radius-2xl); overflow: hidden; position: relative; }
+.biz-cta-copy { padding: 3rem 2.5rem; position: relative; }
+.biz-cta-copy .biz-cta-title, .biz-cta-copy .biz-cta-sub { text-align: start; margin-inline-start: 0; }
+.biz-cta-figure { align-self: stretch; min-height: 18rem; position: relative; }
+.biz-cta-figure img { width: 100%; height: 100%; object-fit: cover; display: block; }
+@media (max-width: 991.98px) {
+    .biz-cta-split { grid-template-columns: 1fr; }
+    .biz-cta-copy { padding: 2.5rem 1.5rem; }
+}
+
+/* --- Offers: the bento tile carrying a full service ---------------------- */
+.biz-offers { display: grid; grid-template-columns: repeat(var(--biz-cols, 3), minmax(0, 1fr)); gap: 1.5rem; }
+.biz-offer { padding: 0; overflow: hidden; }
+.biz-offer > :not(.biz-offer-image) { margin-left: 2rem; margin-right: 2rem; }
+.biz-offer > .biz-tile-icon { margin-top: 2rem; }
+.biz-offer > .biz-tile-cta { margin-bottom: 2rem; }
+.biz-offer-image { width: 100%; height: 11rem; object-fit: cover; display: block; margin-bottom: 1.5rem; }
+.biz-offer-price { font-size: 1.5rem; font-weight: 800; color: var(--theme-primary); margin-bottom: 0.5rem; }
+.biz-offer-featured { border-color: color-mix(in srgb, var(--theme-primary) 35%, transparent); box-shadow: var(--theme-shadow-lg); }
+.biz-no-lift:hover { transform: none; box-shadow: var(--theme-shadow-md); }
+@media (max-width: 991.98px) { .biz-offers { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 575.98px) { .biz-offers { grid-template-columns: 1fr; } }
+
+/* --- CTA panel text + the outline-white button --------------------------- */
+/* This pack's white-on-gradient rule is `.section-cta.cta-gradient h2` — BOTH classes on the
+   same element, because base puts `cta-gradient` on the <section> itself. These CTAs put the
+   gradient on an inner rounded panel instead, so that compound selector never matches and the
+   heading inherited the page's dark text straight onto the brand gradient. Declared here for
+   the panel, which is the element that actually carries the gradient. */
+.biz-cta-panel, .biz-cta-split { color: #fff; }
+.biz-cta-panel .biz-cta-title, .biz-cta-split .biz-cta-title { color: #fff; }
+.biz-cta-panel .biz-cta-sub, .biz-cta-split .biz-cta-sub { color: rgba(255, 255, 255, 0.92); }
+
+/* `.btn-outline-white` is used by the CTAs and was defined nowhere in this pack — it is not a
+   Bootstrap class either, so the button fell back to bare `.btn`: no background, no border,
+   and the page's dark text on the gradient. Worse, `.btn:hover` adds a box-shadow, so hovering
+   drew a floating shadow behind text with no button around it. The other packs all define it;
+   this one did not, and the class came in from Boxy's vocabulary. */
+.btn-outline-white,
+.btn-outline-white:focus,
+.btn-outline-white:focus-visible {
+    background: transparent;
+    color: #fff;
+    border: 1px solid rgba(255, 255, 255, 0.6);
+}
+.btn-outline-white:hover {
+    background: rgba(255, 255, 255, 0.15);
+    color: #fff;
+    border-color: #fff;
+}
+
+/* The gradient-clipped heading is this pack's signature — the sections still on the older
+   markup all use it inline, while the rewritten ones took a solid fill, so a page mixed the
+   two and the inconsistency showed wherever both met. Unified here, once, on the shared class.
+
+   The reset below is NOT optional. `-webkit-text-fill-color: transparent` beats a `color`
+   declaration, INCLUDING an !important one — so on the dark stats band, whose stylesheet
+   forces `color: #fff !important`, a gradient heading would render invisible rather than
+   white. Any section whose ground is dark or is itself the gradient has to opt out. */
+.biz-title {
+    background: linear-gradient(135deg, var(--theme-heading_color) 0%, var(--theme-primary) 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+.section-stats .biz-title {
+    background: none;
+    -webkit-text-fill-color: var(--theme-footer_text, #fff);
+    color: var(--theme-footer_text, #fff);
 }

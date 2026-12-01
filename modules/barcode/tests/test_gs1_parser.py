@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """GS1 mechanics unit tests (pure tokenizer — no typing, no database).
 
 AI -> type mapping is rule-driven and tested at the model level
@@ -5,7 +6,13 @@ AI -> type mapping is rule-driven and tested at the model level
 """
 
 from fullfinity.engine.testing import TestCase
-from fullfinity.modules.barcode.services.gs1 import tokenize_gs1, looks_gs1, FNC1
+from fullfinity.modules.barcode.services.gs1 import (
+    FNC1,
+    is_check_digit_valid,
+    looks_gs1,
+    mod10_check_digit,
+    tokenize_gs1,
+)
 
 
 class TestGs1Tokenizer(TestCase):
@@ -61,3 +68,28 @@ class TestGs1Tokenizer(TestCase):
         self.assertTrue(looks_gs1("]d20109501101020917"))
         self.assertFalse(looks_gs1("5011010209171"))
         self.assertFalse(looks_gs1(""))
+
+
+class TestCheckDigit(TestCase):
+    async def test_mod10_known_gtin13(self):
+        # 4006381333931: data 400638133393 -> check digit 1
+        self.assertEqual(mod10_check_digit("400638133393"), 1)
+
+    async def test_valid_and_invalid(self):
+        self.assertTrue(is_check_digit_valid("4006381333931"))
+        self.assertFalse(is_check_digit_valid("4006381333930"))
+        self.assertFalse(is_check_digit_valid("ABC"))
+        self.assertFalse(is_check_digit_valid(""))
+
+    async def test_gtin14_and_sscc_lengths(self):
+        # GTIN-14 (zero-padded GTIN-13) and 18-digit SSCC both use the same mod-10 rule.
+        self.assertTrue(is_check_digit_valid("04006381333931"))
+
+    async def test_tokenizer_flags_check_digit(self):
+        good = tokenize_gs1("01" + "04006381333931")
+        self.assertTrue(good[0]["check_digit_valid"])
+        bad = tokenize_gs1("01" + "04006381333930")
+        self.assertFalse(bad[0]["check_digit_valid"])
+        # Non-check-digit AIs carry no flag at all.
+        lot = tokenize_gs1("10ABC")
+        self.assertNotIn("check_digit_valid", lot[0])

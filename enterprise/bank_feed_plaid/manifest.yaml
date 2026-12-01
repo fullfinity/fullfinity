@@ -1,0 +1,31 @@
+name: Plaid
+identifier: bank_feed_plaid
+version: '1.0'
+requires_engine: 1
+category: module_category_integrations
+integration_category: Banking
+provides: [bank_feed]
+description: Pull bank transactions via Plaid — connect accounts in the US, Canada, UK
+  and much of the EU through Plaid Hosted Link, then sync booked transactions into bank
+  statements for reconciliation.
+dependencies:
+- bank_feed
+icon: Landmark
+image: /static/img/plaid_logo.png
+cron_sync_method: sync_bank_feed
+static_paths:
+- img
+publisher: 'Fullfinity, Inc.'
+integration_release:
+  status: Ready
+  verified_on: '2026-11-23'
+  api: Plaid API 2020-09-14 — Hosted Link (/link/token/create, /link/token/get), /item/public_token/exchange,
+    /accounts/get, /transactions/sync, /item/remove
+  docs: https://plaid.com/docs/api/
+  inbound: [OAuth callback, Polled]
+  tests:
+    happy_path:
+    - tests/test_plaid_against_mock.py::PlaidConnectFlowAgainstMockTest::test_the_right_state_finalizes_the_connection
+    - tests/test_plaid_against_mock.py::PlaidAgainstMockTest::test_a_deposit_is_positive_and_a_spend_is_negative
+    inbound_verification: tests/test_plaid_against_mock.py::PlaidConnectFlowAgainstMockTest::test_a_return_with_a_wrong_or_missing_state_is_rejected
+    failure_modes: tests/test_plaid_against_mock.py::PlaidFailureAgainstMockTest::test_a_lapsed_login_raises_and_asks_for_reauth

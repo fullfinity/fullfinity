@@ -1,0 +1,146 @@
+{# Lesson viewer — outline sidebar + content by type + discussion. #}
+<style>
+  /* Page-builder sections are authored as full-width page sections (own container +
+     centered column). Inside the lesson content column that double-contains and
+     center-indents them, so neutralize their self-layout to fill the column. */
+  .lesson-content > section { padding: 0 !important; }
+  .lesson-content .container { max-width: 100% !important; padding-left: 0 !important; padding-right: 0 !important; }
+  .lesson-content .row { margin-left: 0 !important; margin-right: 0 !important; justify-content: flex-start !important; }
+  .lesson-content .row > [class*="col-"] { max-width: 100%; flex: 0 0 100%; padding-left: 0 !important; padding-right: 0 !important; }
+</style>
+<section class="py-4">
+  <div class="container">
+    <nav aria-label="breadcrumb">
+      <ol class="breadcrumb mb-3">
+        <li class="breadcrumb-item"><a href="/courses">{{ t('Courses') }}</a></li>
+        <li class="breadcrumb-item"><a href="/courses/{{ course.slug }}">{{ course.title }}</a></li>
+        <li class="breadcrumb-item active" aria-current="page">{{ lesson.title }}</li>
+      </ol>
+    </nav>
+
+    <div class="row g-4">
+      <!-- Outline sidebar -->
+      <div class="col-lg-3 order-lg-1 order-2">
+        <div class="card border-0 shadow-sm">
+          <div class="card-body p-2">
+            {% if is_enrolled %}
+            <div class="px-2 py-2">
+              <div class="progress" style="height: 6px;"><div class="progress-bar bg-success" style="width: {{ enrollment.progress_pct | round(0) }}%;"></div></div>
+              <small class="text-muted">{{ t('{pct}% complete', pct=enrollment.progress_pct | round(0)) }}</small>
+            </div>
+            {% endif %}
+            {% for grp in outline %}
+            <div class="px-2 pt-2 text-uppercase text-muted small fw-bold">{{ grp.section.title }}</div>
+            <ul class="list-group list-group-flush mb-2">
+              {% for l in grp.lessons %}
+              {# Current lesson gets a tint that tracks the theme. `.bg-light` can't: a dark
+                 theme redefines it to a dark surface, while an untinted .list-group-item
+                 keeps Bootstrap's own lighter one — so the highlight came out DARKER than
+                 the rows it was meant to stand out from. Siblings are transparent so the
+                 sidebar reads as one surface with a single marked row. #}
+              <li class="list-group-item border-0 py-1 {{ 'bg-primary-subtle rounded' if l.id == lesson.id else 'bg-transparent' }}">
+                {% if l.id in completed_ids %}<i class="bi bi-check-circle-fill text-success me-1"></i>
+                {% else %}<i class="bi bi-circle text-muted me-1"></i>{% endif %}
+                {% if is_enrolled or course.access_mode == 'Public' or l.is_preview %}
+                <a href="/courses/{{ course.slug }}/{{ l.slug }}" class="text-decoration-none {{ 'fw-bold' if l.id == lesson.id else 'text-reset' }}">{{ l.title }}</a>
+                {% else %}<span class="text-muted">{{ l.title }} <i class="bi bi-lock-fill small"></i></span>{% endif %}
+              </li>
+              {% endfor %}
+            </ul>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+
+      <!-- Content -->
+      <div class="col-lg-9 order-lg-2 order-1">
+        <div class="d-flex align-items-center justify-content-between mb-3">
+          <h1 class="h3 fw-bold mb-0">{{ lesson.title }}</h1>
+          {% if is_completed %}<span class="badge bg-success-subtle text-success-emphasis"><i class="bi bi-check-circle me-1"></i>{{ t('Completed') }}</span>{% endif %}
+        </div>
+
+        {% if lesson.content_type == 'Video' %}
+          {% if video_props.embed_url %}
+          <div data-component="LessonVideoPlayer" data-props='{{ video_props | tojson }}'></div>
+          {% else %}
+          <div class="alert alert-warning">{{ t("This video hasn't been configured yet.") }}</div>
+          {% endif %}
+
+        {% elif lesson.content_type == 'Web Page' %}
+          <div class="lesson-content">{{ lesson_html | safe }}</div>
+
+        {% elif lesson.content_type in ['PDF', 'Slides'] %}
+          {% if lesson.document %}
+          <div class="ratio ratio-16x9 mb-3" style="min-height: 480px;">
+            <iframe src="{{ document_url }}" style="border:0;" title="{{ lesson.title }}"></iframe>
+          </div>
+          <a href="{{ document_url }}" class="btn btn-outline-secondary" target="_blank"><i class="bi bi-download me-1"></i>{{ t('Download') }}</a>
+          {% else %}<div class="alert alert-warning">{{ t('No document uploaded.') }}</div>{% endif %}
+
+        {% elif lesson.content_type == 'Resource' %}
+          {% if lesson.document %}
+          <div class="card"><div class="card-body d-flex align-items-center justify-content-between">
+            <span><i class="bi bi-download me-2"></i>{{ lesson.title }}</span>
+            <a href="{{ document_url }}" class="btn btn-primary btn-sm" target="_blank">{{ t('Download') }}</a>
+          </div></div>
+          {% else %}<div class="alert alert-warning">{{ t('No resource attached.') }}</div>{% endif %}
+
+        {% elif lesson.content_type == 'Quiz' %}
+          {% if quiz and logged_in and quiz_config %}
+          <div data-component="SurveyTaker" data-props='{{ quiz_config | tojson }}'></div>
+          {% elif quiz and logged_in and quiz_start %}
+          {% set start = quiz_start %}
+          {% include "_attempt_start.jinja" %}
+          {% elif quiz %}
+          <div class="card"><div class="card-body text-center py-5">
+            <i class="bi bi-question-circle fs-1 text-primary mb-3 d-block"></i>
+            <h4 class="fw-bold">{{ quiz.title }}</h4>
+            {% if quiz.description %}<p class="text-muted">{{ quiz.description }}</p>{% endif %}
+            <a href="/login?next=/courses/{{ course.slug }}/{{ lesson.slug }}" class="btn btn-primary btn-lg mt-2">{{ t('Log in to take the quiz') }}</a>
+          </div></div>
+          {% else %}<div class="alert alert-warning">{{ t('No quiz linked to this lesson.') }}</div>{% endif %}
+        {% endif %}
+
+        <!-- Complete + navigation -->
+        <div class="d-flex align-items-center justify-content-between mt-4 pt-3 border-top">
+          <div>{% if prev_lesson %}<a href="/courses/{{ course.slug }}/{{ prev_lesson.slug }}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i>{{ t('Previous') }}</a>{% endif %}</div>
+          <div class="text-center">
+            {% if is_enrolled and not is_completed and can_mark_complete %}
+            <form method="post" action="/courses/lesson/{{ lesson.id }}/complete" onsubmit="event.preventDefault(); fetch(this.action,{method:'POST'}).then(()=>location.reload());">
+              <button type="submit" class="btn btn-success"><i class="bi bi-check-lg me-1"></i>{{ t('Mark as Complete') }}</button>
+            </form>
+            {% endif %}
+          </div>
+          <div>{% if next_lesson %}<a href="/courses/{{ course.slug }}/{{ next_lesson.slug }}" class="btn btn-primary">{{ t('Next') }}<i class="bi bi-arrow-right ms-1"></i></a>{% endif %}</div>
+        </div>
+
+        <!-- Discussion -->
+        {% if discussion_enabled %}
+        <div id="discussion" class="mt-5">
+          <h4 class="fw-bold mb-3">{{ t('Discussion') }}</h4>
+          {% for c in comments %}
+          <div class="d-flex mb-3">
+            <div class="flex-shrink-0"><div class="rounded-circle bg-primary-subtle text-primary d-flex align-items-center justify-content-center" style="width:40px;height:40px;">{{ c.author_name[:1] | upper }}</div></div>
+            <div class="ms-3">
+              <div class="fw-bold small">{{ c.author_name }} <span class="text-muted fw-normal">· {{ c.created_date|date }}</span></div>
+              <div>{{ c.content }}</div>
+            </div>
+          </div>
+          {% else %}<p class="text-muted">{{ t('No comments yet. Start the conversation.') }}</p>{% endfor %}
+
+          {% if not comment_refusal %}
+          <form method="post" action="/courses/{{ course.slug }}/{{ lesson.slug }}/comment" class="mt-3">
+            <div class="mb-2"><textarea name="content" class="form-control" rows="3" placeholder="{{ t('Ask a question or share a note…') }}" required></textarea></div>
+            <button type="submit" class="btn btn-primary btn-sm">{{ t('Post Comment') }}</button>
+          </form>
+          {% elif not logged_in %}
+          <p class="text-muted small">{{ t('{login_link} to join the discussion.', login_link=('<a href="/login">' ~ t('Log in') ~ '</a>')) | safe }}</p>
+          {% else %}
+          <p class="text-muted small">{{ comment_refusal }}</p>
+          {% endif %}
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</section>

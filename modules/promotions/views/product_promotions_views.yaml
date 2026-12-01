@@ -1,0 +1,43 @@
+# Surface the gift-card flag on the product form (the field lives in promotions).
+- data_type: UiView
+  name: product_form_view_promotions_ext
+  identifier: product_form_view_promotions_ext
+  type: Form
+  model: Product
+  inherited_view: product_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: type_flags
+        field: sale_allowed
+      position: after
+      value:
+        type: field
+        name: is_gift_card
+        properties:
+          widget: Checkbox
+          label: Gift Card
+
+# The same flag on the variant form — a sales order line points at a variant, so that is
+# where the question "why did this generate a gift card?" gets asked. Writes through to
+# the product (every variant moves together).
+- data_type: UiView
+  name: product_variant_form_view_promotions_ext
+  identifier: product_variant_form_view_promotions_ext
+  type: Form
+  model: ProductVariant
+  inherited_view: product_variant_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: type_flags
+        field: sale_allowed
+      position: after
+      value:
+        type: field
+        name: is_gift_card
+        properties:
+          widget: Checkbox
+          label: Gift Card

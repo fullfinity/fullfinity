@@ -1,0 +1,81 @@
+- data_type: UiView
+  name: configuration_form_view_hr_scheduling
+  identifier: configuration_form_view_hr_scheduling
+  inherited_view: configuration_form_view
+  type: Form
+  model: Configuration
+  arch:
+    operations:
+    - action: add
+      target:
+        type: pageTabs
+      position: inside
+      value:
+        type: tab
+        name: hr_scheduling
+        title: Employee Scheduling
+        anchor: hr_scheduling
+        properties:
+          icon: CalendarClock
+          groups: [scheduling_manager_group]
+        content:
+        - type: settingsPanel
+          anchor: hr_scheduling_features
+          properties:
+            title: Features
+          content:
+          - type: settingsRow
+            properties:
+              label: Allow Open Shifts
+              description: Let a shift be created with no assignee yet — it waits in the board's Open Shifts row until a planner fills it
+            content:
+            - type: field
+              name: scheduling_open_shifts
+          - type: settingsRow
+            properties:
+              label: Shift Bidding
+              description: Let employees bid on published open shifts; you accept one bid to fill the shift
+            content:
+            - type: field
+              name: scheduling_bidding
+          - type: settingsRow
+            properties:
+              label: Shift Swaps
+              description: Let an employee offer a published shift for a colleague to take over; you approve the hand-off
+            content:
+            - type: field
+              name: scheduling_swaps
+          - type: settingsRow
+            properties:
+              label: Notify on Publish
+              description: When you publish the week, send each scheduled employee an in-app summary of their shifts
+            content:
+            - type: field
+              name: scheduling_notify_on_publish
+        - type: settingsPanel
+          anchor: hr_scheduling_recurrence
+          properties:
+            title: Recurring Shifts
+          content:
+          - type: settingsRow
+            properties:
+              label: Repeat Horizon
+              description: How many weeks ahead 'Repeat weekly' clones a shift, as drafts you can adjust or publish
+            content:
+            - type: field
+              name: scheduling_recurrence_weeks
+        - type: settingsPanel
+          anchor: hr_scheduling_setup
+          properties:
+            title: Setup
+          content:
+          - type: settingsLink
+            properties:
+              label: Roles
+              description: The roles you staff shifts against — Cashier, Barista, Nurse, Picker
+              action: shift_role_action
+          - type: settingsLink
+            properties:
+              label: Shift Templates
+              description: Reusable named start/end times — Morning, Evening, Night — to pick instead of keying hours
+              action: shift_template_action

@@ -10,18 +10,16 @@
       properties: {widget: Text, fw: 600, label: Author}
     - type: field
       name: blog_post
-      properties: {widget: DataCombo, label: Post}
     - type: field
       name: content
-      properties: {widget: Text, label: Comment}
+      properties: {widget: Text}
     - type: field
       name: created_date
-      properties: {widget: DateTimePicker, label: Submitted}
+      properties: {label: Submitted}
     - type: field
       name: status
       properties:
         widget: Badge
-        label: Status
         colors:
           Pending: orange
           Approved: green
@@ -34,20 +32,22 @@
   model: BlogComment
   arch:
   - type: actionButton
+    anchor: action_approve
     properties:
-      label: Approve
       icon: Check
-      variant: primary
       method: action_approve
       visible: Q(status__neq='Approved')
+      primary: true
+      hint: Click on Approve to publish this comment under the post for everyone to see.
   - type: actionButton
+    anchor: action_mark_spam
     properties:
       label: Mark as Spam
       icon: ShieldAlert
-      variant: secondary
       color: red
       method: action_mark_spam
       visible: Q(status__neq='Spam')
+      hint: Click on Mark as Spam to hide this comment and keep it off your published post.
   - type: statusbar
     name: status
   - type: row
@@ -57,19 +57,16 @@
       content:
       - type: field
         name: blog_post
-        properties: {widget: DataCombo, label: Post}
       - type: field
         name: author_name
-        properties: {widget: TextInput, label: Author}
+        properties: {label: Author}
       - type: field
         name: author_email
-        properties: {widget: TextInput, label: Email}
     - type: column
       span: 6
       content:
       - type: field
         name: content
-        properties: {widget: TextArea, label: Comment}
 
 - data_type: UiView
   name: blog_comment_search_view
@@ -85,3 +82,22 @@
     identifier: blog_comment_approved
     name: Approved
     filter: Q(status='Approved')
+  - type: browsepanel
+    name: blog_post
+    description: Post
+  - type: group
+    identifier: blog_comment_group_status
+    name: status
+    description: Status
+  - type: group
+    identifier: blog_comment_group_post
+    name: blog_post
+    description: Post
+  - type: group
+    identifier: blog_comment_group_website
+    name: website
+    description: Website
+  - type: group
+    identifier: blog_comment_group_created
+    name: created_date
+    description: Posted On

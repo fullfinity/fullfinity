@@ -1,0 +1,47 @@
+# Getting Started onboarding for Payroll — the journey from a blank company to a paid team:
+# set the tax table your salaries use, put someone on a running contract, cut their payslip,
+# then pay everyone in one batch. Each step self-ticks off real records.
+- data_type: OnboardingStep
+  identifier: onboarding_hr_payroll_tax_table
+  apply_once: true
+  title: Set up a tax bracket table
+  description: Define the tax bands your salary formulas apply so deductions come out right.
+  icon: Percent
+  app: hr_payroll_root_menu
+  action: hr_tax_bracket_table_action
+  sequence: 10
+  check_model: TaxBracketTable
+
+- data_type: OnboardingStep
+  identifier: onboarding_hr_payroll_contract
+  apply_once: true
+  title: Put an employee on a contract
+  description: Create a contract with a wage and structure, then run it to set their pay terms.
+  icon: FileSignature
+  app: hr_payroll_root_menu
+  action: hr_contract_action
+  sequence: 20
+  check_model: Contract
+  check_filter: Q(state="Running")
+
+- data_type: OnboardingStep
+  identifier: onboarding_hr_payroll_payslip
+  apply_once: true
+  title: Generate a payslip
+  description: Compute one employee's pay for a period and see gross, deductions and net.
+  icon: ReceiptText
+  app: hr_payroll_root_menu
+  action: hr_payslip_action
+  sequence: 30
+  check_model: Payslip
+
+- data_type: OnboardingStep
+  identifier: onboarding_hr_payroll_pay_run
+  apply_once: true
+  title: Run payroll for the whole team
+  description: Batch a pay run to generate and compute payslips for everyone at once.
+  icon: Wallet
+  app: hr_payroll_root_menu
+  action: hr_payslip_run_action
+  sequence: 40
+  check_model: PayslipRun

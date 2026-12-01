@@ -1,0 +1,125 @@
+# =============================================================================
+# Employee Availability — list, form (recurrence-conditional), search
+# =============================================================================
+- data_type: UiView
+  name: employee_availability_list_view
+  identifier: employee_availability_list_view
+  type: List
+  model: EmployeeAvailability
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: employee
+    - type: field
+      name: name
+    - type: field
+      name: recurrence
+      properties:
+        widget: Badge
+    - type: field
+      name: reason
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+
+- data_type: UiView
+  name: employee_availability_form_view
+  identifier: employee_availability_form_view
+  type: Form
+  model: EmployeeAvailability
+  arch:
+  - type: actionButton
+    anchor: approve
+    properties:
+      icon: Check
+      method: action_approve
+      visible: Q(state='Requested')
+      primary: true
+      groups: [scheduling_manager_group]
+      hint: Click on Approve to accept this availability — the board will respect it and it will block clashing bids.
+  - type: actionButton
+    anchor: decline
+    properties:
+      icon: X
+      color: red
+      method: action_decline
+      visible: Q(state__in=['Requested', 'Approved'])
+      groups: [scheduling_manager_group]
+      hint: Click on Decline to turn down this availability request.
+  - type: statusbar
+    name: state
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Availability
+      anchor: availability
+      content:
+      - type: field
+        name: employee
+      - type: field
+        name: recurrence
+        properties:
+          widget: Radio
+      - type: field
+        name: reason
+    - type: column
+      span: 6
+      title: When
+      anchor: when
+      content:
+      - type: field
+        name: weekday
+        properties:
+          visible: Q(recurrence='Weekly')
+      - type: field
+        name: date_from
+        properties:
+          visible: Q(recurrence='Date Range')
+      - type: field
+        name: date_to
+        properties:
+          visible: Q(recurrence='Date Range')
+      - type: field
+        name: all_day
+      - type: field
+        name: start_time
+        properties:
+          visible: Q(all_day=False)
+      - type: field
+        name: end_time
+        properties:
+          visible: Q(all_day=False)
+
+- data_type: UiView
+  name: employee_availability_search_view
+  identifier: employee_availability_search_view
+  type: Search
+  model: EmployeeAvailability
+  arch:
+  - type: filter
+    identifier: my_availability
+    description: My Availability
+    filter: (Q(employee__user__id=uid))
+  - type: filter
+    identifier: availability_requested
+    description: Pending
+    filter: (Q(state='Requested'))
+  - type: filter
+    identifier: availability_approved
+    description: Approved
+    filter: (Q(state='Approved'))
+  - type: group
+    identifier: group_availability_employee
+    name: employee
+    description: Employee
+  - type: group
+    identifier: group_availability_recurrence
+    name: recurrence
+    description: Recurrence
+  - type: group
+    identifier: group_availability_state
+    name: state
+    description: Status

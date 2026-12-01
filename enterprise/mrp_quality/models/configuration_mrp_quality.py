@@ -1,3 +1,5 @@
+# Copyright (C) 2026 Fullfinity Inc. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 from fullfinity.engine.base import *
 
 
@@ -11,4 +13,5 @@ class ConfigurationMrpQuality(Model):
         default=False,
         description="Manufacturing Quality",
         hint="Generate quality checks on work orders and gate completion on inspection.",
+        groups=["mrp_manager_group"],
     )

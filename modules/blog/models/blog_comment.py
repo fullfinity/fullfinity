@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 
 
@@ -11,6 +12,9 @@ class BlogComment(Model):
     _verbose_name = "Blog Comment"
     _order_by = ["created_date DESC"]
     _name_field = "author_name"
+    # Nothing locks: the status is a moderation flag — a moderator approves, marks spam, or
+    # changes their mind, and removing a comment is part of moderating it.
+    _controlled_edits = []
 
     blog_post = ManyToOne(
         "BlogPost",

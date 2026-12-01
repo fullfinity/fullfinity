@@ -1,0 +1,102 @@
+<style>
+  .evd { max-width: 920px; margin: 0 auto; padding: 36px 16px 72px; color: var(--theme-text, #1a1a1a); }
+  .evd-hero h1 { font-size: 32px; font-weight: 700; margin: 0 0 6px; line-height: 1.15; }
+  .evd-hero .sub { font-size: 17px; opacity: .7; margin: 0 0 16px; }
+  .evd-meta { display: flex; flex-wrap: wrap; gap: 10px 22px; margin: 0 0 22px; font-size: 14px; }
+  .evd-meta div { display: flex; align-items: center; gap: 7px; }
+  .evd-meta .lbl { opacity: .72; }
+  .evd-join { background: color-mix(in srgb, var(--theme-primary,#111) 8%, transparent);
+    border: 1px solid var(--theme-primary, #111); border-radius: 10px; padding: 14px 16px; margin: 0 0 24px; }
+  .evd-join a { color: var(--theme-primary, #111); font-weight: 600; word-break: break-all; }
+  .evd-section { margin: 30px 0 0; }
+  .evd-section h2 { font-size: 20px; font-weight: 700; margin: 0 0 14px; padding-bottom: 8px;
+    border-bottom: 1px solid var(--theme-border, #e5e7eb); }
+  .evd-desc { line-height: 1.65; font-size: 15px; white-space: pre-line; }
+  .evd-agenda { display: flex; flex-direction: column; gap: 2px; }
+  .evd-talk { display: grid; grid-template-columns: 96px 1fr; gap: 14px; padding: 12px 0;
+    border-bottom: 1px solid var(--theme-border, #eee); }
+  .evd-talk .when { font-size: 13px; font-weight: 600; opacity: .7; }
+  .evd-talk .ttl { font-weight: 600; }
+  .evd-talk .abs { font-size: 14px; opacity: .7; margin-top: 3px; line-height: 1.45; }
+  .evd-talk .rm { font-size: 12px; opacity: .72; margin-top: 3px; }
+  .evd-tk { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px;
+    border: 1px solid var(--theme-border,#ddd); margin-left: 6px; opacity: .8; }
+  .evd-speakers { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 18px; }
+  .evd-spk { display: flex; gap: 12px; }
+  .evd-spk .ph { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; flex: none;
+    background: var(--theme-border, #e5e7eb); }
+  .evd-spk .nm { font-weight: 600; }
+  .evd-spk .rl { font-size: 13px; opacity: .65; }
+  .evd-spk .bio { font-size: 13px; opacity: .7; margin-top: 4px; line-height: 1.4; }
+  .evd-spk .lnk { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; font-size: 13px; }
+  .evd-spk .lnk a { color: var(--theme-primary, #111); font-weight: 600; text-decoration: none; }
+  .evd-reg { margin: 34px 0 0; }
+</style>
+
+<div class="evd">
+  <div class="evd-hero">
+    <h1>{{ event.name }}</h1>
+    {% if event.subtitle %}<p class="sub">{{ event.subtitle }}</p>{% endif %}
+    <div class="evd-meta">
+      <div><span class="lbl">{{ t('When') }}</span> <span>{{ event.date_begin }}</span></div>
+      <div><span class="lbl">{{ t('Mode') }}</span> <span>{{ event.mode }}</span></div>
+      {% if event.location %}<div><span class="lbl">{{ t('Where') }}</span> <span>{{ event.location }}</span></div>{% endif %}
+    </div>
+
+    {% if event.join_url %}
+    <div class="evd-join">
+      <strong>{{ t("You're in.") }}</strong> {{ t('Join here when it starts:') }}
+      <a href="{{ event.join_url }}">{{ event.join_url }}</a>
+    </div>
+    {% endif %}
+  </div>
+
+  {% if event.description %}
+  <div class="evd-section">
+    <h2>{{ t('About') }}</h2>
+    <div class="evd-desc">{{ event.description }}</div>
+  </div>
+  {% endif %}
+
+  <div class="evd-reg">
+    <div data-component="EventRegistration" data-props='{{ register_config | tojson }}'></div>
+    <noscript><p>{{ t('Enable JavaScript to register for this event.') }}</p></noscript>
+  </div>
+
+  {% if agenda %}
+  <div class="evd-section">
+    <h2>{{ t('Agenda') }}</h2>
+    <div class="evd-agenda">
+      {% for talk in agenda %}
+      <div class="evd-talk">
+        <div class="when">{{ talk.time }}</div>
+        <div>
+          <div class="ttl">{{ talk.name }}<span class="evd-tk">{{ talk.session_type }}</span></div>
+          {% if talk.abstract %}<div class="abs">{{ talk.abstract }}</div>{% endif %}
+          {% if talk.room %}<div class="rm">{{ talk.room }}</div>{% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  {% if speakers %}
+  <div class="evd-section">
+    <h2>{{ t('Speakers') }}</h2>
+    <div class="evd-speakers">
+      {% for s in speakers %}
+      <div class="evd-spk">
+        {% if s.has_photo %}<img class="ph" src="{{ s.photo_url }}" alt="{{ s.name }}">{% else %}<div class="ph"></div>{% endif %}
+        <div>
+          <div class="nm">{{ s.name }}</div>
+          {% if s.job_title or s.company_name %}<div class="rl">{{ s.job_title }}{% if s.job_title and s.company_name %}, {% endif %}{{ s.company_name }}</div>{% endif %}
+          {% if s.bio %}<div class="bio">{{ s.bio }}</div>{% endif %}
+          {% if s.links %}<div class="lnk">{% for link in s.links %}<a href="{{ link.url }}" target="_blank" rel="noopener">{{ link.label }}</a>{% endfor %}</div>{% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+</div>

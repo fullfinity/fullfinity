@@ -1,0 +1,205 @@
+- data_type: UiView
+  name: financial_document_form_view_l10n_in
+  identifier: financial_document_form_view_l10n_in
+  inherited_view: financial_document_form_view
+  model: FinancialDocument
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: action_send_invoice
+      position: after
+      value:
+        type: actionButton
+        anchor: action_download_irn_json
+        properties:
+          label: Download e-Invoice File
+          icon: FileJson
+          method: action_download_irn_json
+          hint: Click on Download e-Invoice File to get this document as the JSON the e-invoice portal registers (Bulk Generation), then import the portal's reply to record its IRN.
+          refetch: false
+          visible: Q(in_gst_company=True) & Q(state='Posted') & Q(type__in=['Customer Invoice', 'Credit Note']) & Q(in_irn__isnull=True)
+    - action: add
+      target:
+        anchor: action_download_irn_json
+      position: after
+      value:
+        type: actionButton
+        anchor: action_in_eway_bill
+        properties:
+          label: E-Way Bill
+          icon: Truck
+          method: action_in_eway_bill
+          hint: Click on E-Way Bill to make the e-way bill file for the goods on this invoice and record the number the portal gives.
+          visible: Q(in_gst_company=True) & Q(state='Posted') & Q(type='Customer Invoice')
+    - action: add
+      target:
+        anchor: details
+      position: after
+      value:
+        type: tab
+        title: e-Invoice
+        anchor: in_einvoice
+        properties:
+          icon: QrCode
+          visible: Q(in_gst_company=True) & Q(state='Posted') & Q(type__in=['Customer Invoice', 'Credit Note'])
+        content:
+        - type: field
+          name: in_gst_company
+          properties:
+            visible: false
+        - type: row
+          content:
+          - type: column
+            span: 6
+            title: Invoice Registration
+            anchor: in_irn_details
+            content:
+            - type: field
+              name: in_irn
+              properties:
+                placeholder: Not registered yet
+            - type: field
+              name: in_irn_ack_no
+            - type: field
+              name: in_irn_ack_date
+          - type: column
+            span: 6
+            title: E-Way Bill
+            anchor: in_eway_bill_details
+            content:
+            - type: field
+              name: in_eway_bill_no
+              properties:
+                placeholder: None
+            - type: field
+              name: in_eway_bill_date
+- data_type: UiView
+  name: india_irn_import_wizard_form_view
+  identifier: india_irn_import_wizard_form_view
+  type: Form
+  model: IndiaIrnImportWizard
+  arch:
+  - type: actionButton
+    anchor: action_import_irn_reply
+    properties:
+      icon: Upload
+      method: action_import_irn_reply
+      label: Import Reply
+      hint: Click on Import Reply to record the IRN, acknowledgement and signed QR code of every invoice in the portal's reply.
+      primary: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: reply_file
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: company
+        properties:
+          required: true
+- data_type: WindowAction
+  name: Import IRN Reply
+  identifier: india_irn_import_wizard_action
+  model: IndiaIrnImportWizard
+  help_icon: QrCode
+  help_message: >-
+    Record what the e-invoice portal issued for the invoices you uploaded — the IRN, the
+    acknowledgement and the signed QR code each invoice then prints.
+  modes: Form
+  views:
+  - - set
+    - - india_irn_import_wizard_form_view
+- data_type: UiMenu
+  name: Import IRN Reply
+  identifier: india_irn_import_menu
+  parent: invoicing_reports_menu
+  action: india_irn_import_wizard_action
+  sequence: 65
+- data_type: UiView
+  name: india_eway_bill_wizard_form_view
+  identifier: india_eway_bill_wizard_form_view
+  type: Form
+  model: IndiaEwayBillWizard
+  arch:
+  - type: actionButton
+    anchor: action_download_eway_json
+    properties:
+      icon: Download
+      method: action_download_eway_json
+      label: Download E-Way Bill File
+      hint: Click on Download E-Way Bill File to get the JSON the e-way bill portal's bulk generation takes.
+      refetch: false
+      primary: true
+  - type: actionButton
+    anchor: action_record_eway_bill
+    properties:
+      icon: Check
+      method: action_record_eway_bill
+      label: Record E-Way Bill
+      hint: Click on Record E-Way Bill to keep the number the portal issued on the invoice.
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Movement
+      anchor: in_eway_movement
+      content:
+      - type: field
+        name: document
+        properties:
+          readonly: true
+      - type: field
+        name: distance_km
+        properties:
+          required: true
+      - type: field
+        name: transport_mode
+      - type: field
+        name: vehicle_number
+        properties:
+          visible: Q(transport_mode='Road')
+      - type: field
+        name: vehicle_type
+        properties:
+          visible: Q(transport_mode='Road')
+    - type: column
+      span: 6
+      title: Transporter
+      anchor: in_eway_transporter
+      content:
+      - type: field
+        name: transporter_id
+      - type: field
+        name: transporter_name
+      - type: field
+        name: transport_doc_no
+        properties:
+          visible: Q(transport_mode__neq='Road')
+      - type: field
+        name: transport_doc_date
+        properties:
+          visible: Q(transport_mode__neq='Road')
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Issued by the Portal
+      anchor: in_eway_issued
+      content:
+      - type: field
+        name: eway_bill_no
+      - type: field
+        name: eway_bill_date
+- data_type: WindowAction
+  name: E-Way Bill
+  identifier: india_eway_bill_wizard_action
+  model: IndiaEwayBillWizard
+  modes: Form
+  views:
+  - - set
+    - - india_eway_bill_wizard_form_view

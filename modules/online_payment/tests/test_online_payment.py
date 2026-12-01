@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """
 Comprehensive tests for the online_payment module.
 
@@ -17,7 +18,10 @@ from fullfinity.engine.testing import TestCase
 from fullfinity.engine.base import get_model, UserError
 from fullfinity.engine.context import env_ctx
 from datetime import date, datetime, timedelta
+from types import SimpleNamespace
+import json
 import uuid
+from fullfinity.engine.utils import utc_now
 
 
 class OnlinePaymentTestBase(TestCase):
@@ -42,13 +46,24 @@ class OnlinePaymentTestBase(TestCase):
         if not cls.usd:
             cls.usd = await Currency.create(name="USD", symbol="$", rounding=0.01, active=True)
 
-        cls.eur = await Currency.filter(name="EUR").first()
+        cls.eur = await Currency.filter(name="EUR").include_archived().first()
         if not cls.eur:
             cls.eur = await Currency.create(name="EUR", symbol="€", rounding=0.01, active=True)
 
         # ==================== Companies ====================
         cls.company = await Company.create(name="Online Payment Test Company", currency=cls.usd.id)
         cls.company_b = await Company.create(name="Online Payment Test Company B", currency=cls.eur.id)
+
+        # A EUR invoice raised by a USD-booking company has to be valued in the books, and
+        # valuing it needs a rate. Without one the company traded in a currency it had never
+        # priced — a misconfigured company rather than anything the tests below assert.
+        CurrencyRate = get_model("CurrencyRate")
+        await CurrencyRate.create(
+            currency=cls.eur.id, company=cls.company.id, rate=1.10, date=date(2000, 1, 1)
+        )
+        await CurrencyRate.create(
+            currency=cls.usd.id, company=cls.company_b.id, rate=0.91, date=date(2000, 1, 1)
+        )
 
         # ==================== Accounts ====================
         cls.receivable_account = await Account.create(
@@ -73,16 +88,19 @@ class OnlinePaymentTestBase(TestCase):
             code=f"1100-OP-{uuid.uuid4().hex[:6]}",
             type="Bank and Cash",
         )
+        # In-transit clearing accounts are reconcilable Current Assets (matching the
+        # product's chart of accounts) — NOT Receivable/Payable, so they don't pollute
+        # the receivable/payable reconciliation filter when a payment posts to them.
         cls.outstanding_receipts_account = await Account.create(
             name="Outstanding Receipts - OP Test",
             code=f"1201-OP-{uuid.uuid4().hex[:6]}",
-            type="Receivable",
+            type="Current Assets",
             reconcile=True,
         )
         cls.outstanding_payments_account = await Account.create(
             name="Outstanding Payments - OP Test",
             code=f"2101-OP-{uuid.uuid4().hex[:6]}",
-            type="Payable",
+            type="Current Assets",
             reconcile=True,
         )
 
@@ -90,13 +108,13 @@ class OnlinePaymentTestBase(TestCase):
         unique = uuid.uuid4().hex[:8]
         cls.sale_sequence = await Sequence.create(
             identifier=f"op_test_inv_{unique}",
-            prefix="INV/OP/",
+            prefix="INV-OP-",
             size=4,
             next_number=1,
         )
         cls.bank_sequence = await Sequence.create(
             identifier=f"op_test_bnk_{unique}",
-            prefix="BNK/OP/",
+            prefix="BNK-OP-",
             size=4,
             next_number=1,
         )
@@ -134,12 +152,12 @@ class OnlinePaymentTestBase(TestCase):
         cls.integration_enabled = await Integration.create(
             name="Test Payment Gateway",
             integration_category="Online Payment",
+            provides=await get_model("Integration").provides_commands("payments"),
             enabled=True,
-            company=cls.company.id,
         )
         # Set payment-specific fields that come from the PaymentIntegration __inherit__
         await cls.integration_enabled.update(
-            payment_state="Test",
+            integration_mode="Test",
             payment_integration_type="Redirect",
             payment_display_name="Test Gateway",
             payment_sequence=5,
@@ -148,19 +166,19 @@ class OnlinePaymentTestBase(TestCase):
         cls.integration_disabled = await Integration.create(
             name="Disabled Payment Gateway",
             integration_category="Online Payment",
+            provides=await get_model("Integration").provides_commands("payments"),
             enabled=False,
-            company=cls.company.id,
         )
         await cls.integration_disabled.update(
-            payment_state="Test",
+            integration_mode="Test",
             payment_sequence=20,
         )
 
         cls.integration_other = await Integration.create(
             name="Non-Payment Integration",
             integration_category="Shipping",
+            provides=await get_model("Integration").provides_commands("shipping"),
             enabled=True,
-            company=cls.company.id,
         )
 
     async def create_posted_invoice(self, amount=100.0, currency=None, company=None, contact=None):
@@ -219,11 +237,25 @@ class OnlinePaymentTestBase(TestCase):
 class TestPaymentIntegration(OnlinePaymentTestBase):
     """Tests for PaymentIntegration model methods."""
 
-    async def test_is_payment_integration_returns_true_for_payment_category(self):
-        """Test that is_payment_integration() returns True for online_payment category."""
+    async def test_a_payment_provider_is_found_by_kind_not_category(self):
+        """Payment flows look providers up by `provides`, so the catalogue shelf an
+        integration sits on decides nothing: a gateway filed under Other is still found, a
+        record filed under Online Payment that provides nothing is not."""
         Integration = get_model("Integration")
         integration = await Integration.filter(id=self.integration_enabled.id).first()
-        self.assertTrue(integration.is_payment_integration())
+        self.assertTrue(await integration.does_provide("payments"))
+        self.assertTrue((await Integration.filter(id=self.integration_enabled.id).first()).is_payment_provider)
+
+        shelved_elsewhere = await Integration.create(
+            name="Gateway Filed Elsewhere", integration_category="Other", enabled=True,
+            provides=await Integration.provides_commands("payments"),
+        )
+        category_only = await Integration.create(
+            name="Category Only", integration_category="Online Payment", enabled=True,
+        )
+        found = [i.id for i in await Integration.get_payment_integrations(enabled_only=True)]
+        self.assertIn(shelved_elsewhere.id, found)
+        self.assertNotIn(category_only.id, found)
 
     async def test_is_payment_enabled_checks_enabled_flag(self):
         """Test that is_payment_enabled() checks both category and enabled flag."""
@@ -266,8 +298,8 @@ class TestPaymentIntegration(OnlinePaymentTestBase):
         integration_second = await Integration.create(
             name="Second Test Payment Gateway",
             integration_category="Online Payment",
+            provides=await get_model("Integration").provides_commands("payments"),
             enabled=True,
-            company=self.company.id,
         )
         await integration_second.update(payment_sequence=50)
 
@@ -345,7 +377,7 @@ class TestPaymentLink(OnlinePaymentTestBase):
             currency=self.usd.id,
             company=self.company.id,
             state="Active",
-            expires_at=datetime.now() + timedelta(days=7),
+            expires_at=utc_now() + timedelta(days=7),
             max_uses=5,
             use_count=0,
         )
@@ -363,7 +395,7 @@ class TestPaymentLink(OnlinePaymentTestBase):
             currency=self.usd.id,
             company=self.company.id,
             state="Active",
-            expires_at=datetime.now() - timedelta(days=1),
+            expires_at=utc_now() - timedelta(days=1),
         )
 
         valid, reason = await link.is_valid()
@@ -396,7 +428,7 @@ class TestPaymentLink(OnlinePaymentTestBase):
             state="Active",
             max_uses=3,
             use_count=3,
-            expires_at=datetime.now() + timedelta(days=7),
+            expires_at=utc_now() + timedelta(days=7),
         )
 
         valid, reason = await link.is_valid()
@@ -522,7 +554,7 @@ class TestPaymentLink(OnlinePaymentTestBase):
         """Test that action_extend() adds days to the existing expires_at."""
         PaymentLink = get_model("PaymentLink")
 
-        original_expiry = datetime.now() + timedelta(days=3)
+        original_expiry = utc_now() + timedelta(days=3)
         link = await PaymentLink.create(
             amount=100.0,
             currency=self.usd.id,
@@ -549,7 +581,7 @@ class TestPaymentLink(OnlinePaymentTestBase):
             currency=self.usd.id,
             company=self.company.id,
             state="Expired",
-            expires_at=datetime.now() - timedelta(days=1),
+            expires_at=utc_now() - timedelta(days=1),
         )
 
         await link.action_extend(days=7)
@@ -557,7 +589,7 @@ class TestPaymentLink(OnlinePaymentTestBase):
         link = await PaymentLink.filter(id=link.id).first()
         self.assertEqual(link.state, "Active")
         # Expiry should now be in the future
-        self.assertGreater(link.expires_at, datetime.now())
+        self.assertGreater(link.expires_at, utc_now())
 
     async def test_action_regenerate_changes_access_token(self):
         """Test that action_regenerate() changes the access token."""
@@ -595,7 +627,7 @@ class TestPaymentLink(OnlinePaymentTestBase):
         self.assertEqual(fd.id, invoice.id)
         self.assertIsNotNone(link.expires_at)
         # Expiry should be approximately 14 days from now
-        expected_expiry = datetime.now() + timedelta(days=14)
+        expected_expiry = utc_now() + timedelta(days=14)
         diff = abs((link.expires_at - expected_expiry).total_seconds())
         self.assertLess(diff, 5.0)  # Allow 5 second tolerance
         self.assertEqual(link.state, "Active")
@@ -637,6 +669,11 @@ class TestPaymentLink(OnlinePaymentTestBase):
 
 class TestPaymentTransaction(OnlinePaymentTestBase):
     """Tests for PaymentTransaction model - references, state transitions, payment creation."""
+
+    # `test --module online_payment` installs online_payment alone, and paying for an ORDER is
+    # half of what this class covers. (Installing it from setUpClass happened inside the test
+    # transaction: rolled back with this class, it broke every class after it.)
+    requires_modules = ["sales"]
 
     async def test_transaction_reference_auto_generated(self):
         """Test that transaction reference is automatically generated."""
@@ -856,8 +893,9 @@ class TestPaymentTransaction(OnlinePaymentTestBase):
     async def test_action_refund_sets_refunded_state(self):
         """Test that action_refund() processes and sets state to Refunded.
 
-        Note: Since the base integration raises NotImplementedError on
-        refund_transaction, we test that the error is properly raised.
+        A provider that cannot refund from here (the base integration) says so to the person
+        who pressed Refund — a UserError naming the provider, not a NotImplementedError
+        traceback — and the transaction is left as it was.
         """
         PaymentTransaction = get_model("PaymentTransaction")
 
@@ -869,9 +907,10 @@ class TestPaymentTransaction(OnlinePaymentTestBase):
             state="Captured",
         )
 
-        # Base integration raises NotImplementedError for refund_transaction
-        with self.assertRaises(NotImplementedError):
+        with self.assertRaises(UserError) as caught:
             await txn.action_refund(amount=100.0)
+        self.assertIn("does not support refunds", str(caught.exception))
+        self.assertEqual(txn.state, "Captured")
 
     async def test_action_refund_amount_exceeds_transaction_raises(self):
         """Test that action_refund() raises UserError when amount exceeds transaction."""
@@ -891,28 +930,15 @@ class TestPaymentTransaction(OnlinePaymentTestBase):
     async def test_process_response_captured_confirms_sale_order(self):
         """Test that a captured payment on a SaleOrder-linked transaction confirms the order."""
         PaymentTransaction = get_model("PaymentTransaction")
+        SaleOrder = get_model("SaleOrder")
 
-        try:
-            SaleOrder = get_model("SaleOrder")
-        except Exception:
-            # SaleOrder model may not be available in test environment
-            self.skipTest("SaleOrder model not available")
-
-        # Create a simple sale order
-        try:
-            order = await SaleOrder.create(
-                contact=self.customer.id,
-                company=self.company.id,
-                date=date.today(),
-                currency=self.usd.id,
-            )
-        except Exception:
-            # If SaleOrder creation fails (missing required fields, etc.), skip
-            self.skipTest("SaleOrder creation failed")
-
-        # Only proceed if order is in Quote state
-        if order.state != "Quote":
-            self.skipTest("SaleOrder not in Quote state")
+        order = await SaleOrder.create(
+            contact=self.customer.id,
+            company=self.company.id,
+            date=date.today(),
+            currency=self.usd.id,
+        )
+        self.assertEqual(order.state, "Quote")
 
         txn = await PaymentTransaction.create(
             integration=self.integration_enabled.id,
@@ -935,6 +961,35 @@ class TestPaymentTransaction(OnlinePaymentTestBase):
         # After payment success, _confirm_sale_order should be called
         # Order might be confirmed or still Quote (if action_confirm has prerequisites)
         self.assertIn(order.state, ["Quote", "Sent", "Confirmed", "Done"])
+
+    async def test_a_paid_order_that_cannot_be_confirmed_says_so_on_the_order(self):
+        """The payment stands, but a confirmation that raised used to be a log line only: the
+        paid order stayed a Quote with nothing on it saying why."""
+        from unittest.mock import patch
+        SaleOrder = get_model("SaleOrder")
+        order = (await SaleOrder.create(
+            contact=self.customer.id, company=self.company.id, date=date.today(), currency=self.usd.id,
+        ))[0]
+        txn = (await get_model("PaymentTransaction").create(
+            integration=self.integration_enabled.id, amount=100.0, currency=self.usd.id,
+            company=self.company.id, document_model="SaleOrder", document_id=order.id, state="Pending",
+        ))[0]
+
+        async def refuses(self, *args, **kwargs):
+            raise UserError("No warehouse is set for this company.")
+
+        with patch.object(type(order), "action_confirm", refuses):
+            await txn.process_gateway_response(status="captured", gateway_reference="gw_so_refused")
+
+        order = await SaleOrder.filter(id=order.id).first()
+        self.assertEqual(order.state, "Quote")
+        notes = await get_model("Message").filter(
+            model="SaleOrder", document=order.id, message_type="Note").all()
+        self.assertTrue(
+            any("could not be confirmed" in (n.content or "") and "No warehouse" in (n.content or "")
+                for n in notes),
+            "a paid order that failed to confirm said nothing on the order",
+        )
 
 
 # =============================================================================
@@ -1104,41 +1159,43 @@ class TestInvoiceOnlinePayment(OnlinePaymentTestBase):
 class TestOnlinePaymentMultiCompany(OnlinePaymentTestBase):
     """Tests for multi-company isolation of online payment records."""
 
-    async def test_payment_integration_scoped_to_company(self):
-        """Test that payment integrations are scoped to their company."""
+    async def test_integration_is_shared_but_enablement_is_per_company(self):
+        """After the shared-record refactor an Integration is a single GLOBAL record
+        (no per-company isolation), but `enabled` is company_scoped: each company enables
+        it independently. Enabling for company A must NOT enable it for company B."""
         Integration = get_model("Integration")
 
         env = env_ctx.get()
         original_company_ids = env.active_company_ids
 
         try:
-            # Create integration for company B
-            integration_b = await Integration.create(
-                name="Company B Payment Gateway",
-                integration_category="Online Payment",
-                enabled=True,
-                company=self.company_b.id,
-            )
-
-            # Switch to company A only
+            # A shared integration, enabled only in company A's context.
             env.active_company_ids = [self.company.id]
-            integrations_a = await Integration.filter(integration_category="Online Payment").all()
-            integration_ids_a = [i.id for i in integrations_a]
+            shared = await Integration.create(
+                name="Shared Payment Gateway",
+                integration_category="Online Payment",
+                provides=await get_model("Integration").provides_commands("payments"),
+            )
+            shared = await Integration.filter(id=shared.id).bypass_cache().first()
+            await shared.update(enabled=True)  # writes `enabled` for company A only
 
-            # Company B's integration should not be visible
-            self.assertNotIn(integration_b.id, integration_ids_a)
-            # Company A's integration should be visible
-            self.assertIn(self.integration_enabled.id, integration_ids_a)
+            # Company A: the record is visible AND resolves enabled=True.
+            env.active_company_ids = [self.company.id]
+            enabled_a = await (
+                Integration.filter(provides__code="payments", enabled=True).bypass_cache().all()
+            )
+            self.assertIn(shared.id, [i.id for i in enabled_a])
 
-            # Switch to company B only
+            # Company B: the SAME record is still visible (shared, no isolation)...
             env.active_company_ids = [self.company_b.id]
-            integrations_b = await Integration.filter(integration_category="Online Payment").all()
-            integration_ids_b = [i.id for i in integrations_b]
+            all_b = await Integration.filter(provides__code="payments").bypass_cache().all()
+            self.assertIn(shared.id, [i.id for i in all_b], "shared integration must be globally visible")
 
-            # Company B's integration should be visible
-            self.assertIn(integration_b.id, integration_ids_b)
-            # Company A's integration should not be visible
-            self.assertNotIn(self.integration_enabled.id, integration_ids_b)
+            # ...but it is NOT enabled for B (enabled is company_scoped, set for A only).
+            enabled_b = await (
+                Integration.filter(provides__code="payments", enabled=True).bypass_cache().all()
+            )
+            self.assertNotIn(shared.id, [i.id for i in enabled_b], "enabling for A must not enable for B")
         finally:
             env.active_company_ids = original_company_ids
 
@@ -1163,8 +1220,8 @@ class TestOnlinePaymentMultiCompany(OnlinePaymentTestBase):
             integration_b = await Integration.create(
                 name="Company B Integration for TXN test",
                 integration_category="Online Payment",
+                provides=await get_model("Integration").provides_commands("payments"),
                 enabled=True,
-                company=self.company_b.id,
             )
 
             txn_b = await PaymentTransaction.create(
@@ -1373,6 +1430,122 @@ class TestPaymentJournalAndFees(OnlinePaymentTestBase):
         dr_to_fee = sum(float(l.debit or 0) for l in fee_entry.lines if l.account and l.account.id == fee_account.id)
         self.assertAlmostEqual(dr_to_fee, 10.0, places=2)
 
+    async def test_fee_reported_by_gateway_response_is_posted(self):
+        """A fee the GATEWAY reports at capture time (e.g. Stripe's, via
+        process_gateway_response) is recorded and expensed — not just a fee set at
+        create time. This is the path a live off-session charge takes."""
+        PaymentTransaction = get_model("PaymentTransaction")
+        Account = get_model("Account")
+        JournalEntry = get_model("JournalEntry")
+
+        fee_account = await Account.create(
+            name="Gateway Fees - OP GW", code=f"6200-GW-{uuid.uuid4().hex[:6]}", type="Expense",
+        )
+        await self.integration_enabled.update(
+            payment_journal=self.bank_journal.id, payment_fee_account=fee_account.id,
+        )
+        invoice = await self.create_posted_invoice(amount=100.0)
+        txn = await PaymentTransaction.create(
+            integration=self.integration_enabled.id, financial_document=invoice.id,
+            amount=100.0, currency=self.usd.id, company=self.company.id,
+            contact=self.customer.id, state="Pending",  # NO fee at create
+        )
+        # Fee arrives from the gateway response, as a live Stripe charge would deliver it.
+        await txn.process_gateway_response(status="captured", gateway_reference="gw_fee_2", fees=3.20)
+
+        txn = await PaymentTransaction.filter(id=txn.id).first()
+        self.assertAlmostEqual(float(txn.fees or 0), 3.20, places=2)
+        entries = await JournalEntry.filter(journal=self.bank_journal.id).prefetch_related(
+            "lines", "lines__account",
+        ).all()
+        fee_entry = next(
+            (e for e in entries if any((l.label or "").startswith("Payment fee") for l in (e.lines or []))), None,
+        )
+        self.assertIsNotNone(fee_entry, "the gateway-reported fee must post an expense entry")
+        dr = sum(float(l.debit or 0) for l in fee_entry.lines if l.account and l.account.id == fee_account.id)
+        self.assertAlmostEqual(dr, 3.20, places=2)
+
+class TestRefundAndChargeback(OnlinePaymentTestBase):
+    """A refund / chargeback reverses the SALE (cash + revenue + tax), not just cash."""
+
+    async def _captured_txn(self, amount=200.0, ref="gw_rc"):
+        PaymentTransaction = get_model("PaymentTransaction")
+        Account = get_model("Account")
+        fee_account = await Account.create(
+            name="Gateway Fees RC", code=f"6200-RC-{uuid.uuid4().hex[:6]}", type="Expense",
+        )
+        await self.integration_enabled.update(
+            payment_journal=self.bank_journal.id, payment_fee_account=fee_account.id,
+        )
+        invoice = await self.create_posted_invoice(amount=amount)
+        txn = await PaymentTransaction.create(
+            integration=self.integration_enabled.id, financial_document=invoice.id,
+            amount=amount, currency=self.usd.id, company=self.company.id,
+            contact=self.customer.id, state="Pending",
+        )
+        await txn.process_gateway_response(status="captured", gateway_reference=ref)
+        return await PaymentTransaction.filter(id=txn.id).first(), invoice, fee_account
+
+    async def test_refund_reverses_cash_and_revenue(self):
+        PaymentTransaction = get_model("PaymentTransaction")
+        FinancialDocument = get_model("FinancialDocument")
+        txn, invoice, _ = await self._captured_txn(200.0, ref="gw_ref")
+        await txn.fetch_related("payment")
+        self.assertIsNotNone(txn.payment, "capture created a payment")
+
+        # Refund arrives (webhook / dashboard) → status Refunded.
+        await txn.process_gateway_response(status="refunded", gateway_reference="gw_ref")
+
+        txn = await PaymentTransaction.filter(id=txn.id).prefetch_related("payment").first()
+        self.assertEqual(txn.payment.state, "Cancelled", "cash reversed")
+        credit_note = await FinancialDocument.filter(
+            type="Credit Note", source_document=invoice.number,
+        ).first()
+        self.assertIsNotNone(credit_note, "a credit note reverses revenue + tax")
+        self.assertEqual(credit_note.state, "Posted")
+        self.assertAlmostEqual(credit_note.subtotal, invoice.subtotal, places=2)
+
+    async def test_a_refund_credit_note_posts_where_credit_notes_must_cite_and_explain(self):
+        """Where the law requires a credit note to cite its invoice and say why, the credit note a
+        refund raises by itself still posts."""
+        from fullfinity.modules.invoicing.tests._citing_regime import require_credit_notes_to_cite_and_explain
+
+        FinancialDocument = get_model("FinancialDocument")
+        txn, invoice, _ = await self._captured_txn(200.0, ref="gw_cite")
+        await require_credit_notes_to_cite_and_explain(self.company.id)
+        await txn.process_gateway_response(status="refunded", gateway_reference="gw_cite")
+        credit_note = await FinancialDocument.filter(type="Credit Note", source_document=invoice.number).first()
+        self.assertEqual(credit_note.state, "Posted")
+        self.assertTrue(credit_note.credit_reason)
+
+    async def test_refund_is_idempotent(self):
+        PaymentTransaction = get_model("PaymentTransaction")
+        FinancialDocument = get_model("FinancialDocument")
+        txn, invoice, _ = await self._captured_txn(200.0, ref="gw_idem")
+        await txn.process_gateway_response(status="refunded", gateway_reference="gw_idem")
+        # A duplicate refund event must not raise a second credit note.
+        await txn._reverse_sale()
+        self.assertEqual(
+            await FinancialDocument.filter(type="Credit Note", source_document=invoice.number).count(), 1,
+        )
+
+    async def test_chargeback_books_dispute_fee(self):
+        PaymentTransaction = get_model("PaymentTransaction")
+        JournalEntry = get_model("JournalEntry")
+        txn, invoice, fee_account = await self._captured_txn(200.0, ref="gw_cb")
+        # Card chargeback: reversal + a $15 dispute fee.
+        await txn.process_gateway_response(status="refunded", gateway_reference="gw_cb", dispute_fee=15.0)
+        entries = await JournalEntry.filter(journal=self.bank_journal.id).prefetch_related(
+            "lines", "lines__account",
+        ).all()
+        fee_entry = next(
+            (e for e in entries if any((l.label or "").startswith("Chargeback dispute fee") for l in (e.lines or []))),
+            None,
+        )
+        self.assertIsNotNone(fee_entry, "the dispute fee must be expensed")
+        dr = sum(float(l.debit or 0) for l in fee_entry.lines if l.account and l.account.id == fee_account.id)
+        self.assertAlmostEqual(dr, 15.0, places=2)
+
     async def test_no_fee_entry_when_no_fee(self):
         PaymentTransaction = get_model("PaymentTransaction")
         JournalEntry = get_model("JournalEntry")
@@ -1408,3 +1581,585 @@ class TestPaymentJournalAndFees(OnlinePaymentTestBase):
         entries = await JournalEntry.filter(journal=self.bank_journal.id).prefetch_related("lines").all()
         fee_entries = [e for e in entries if any((l.label or "").startswith("Payment fee") for l in (e.lines or []))]
         self.assertEqual(len(fee_entries), 0)  # no fee → no fee entry
+
+
+# =============================================================================
+# TestCheckoutPage — the surface a payment is completed on
+# =============================================================================
+
+
+class _CheckoutRequest:
+    """Minimal stand-in for the parts of Request the checkout handlers read."""
+
+    def __init__(self, token=None):
+        self.query_params = {"token": token} if token is not None else {}
+        self.url = SimpleNamespace(path="/online_payment/checkout")
+        self.cookies = {}
+        self.json_body = {}
+
+    async def json(self):
+        return self.json_body
+
+
+class TestCheckoutPage(OnlinePaymentTestBase):
+    """The checkout page and the Collect Payment wizard that hands over to it.
+
+    Drives the REAL route handlers and the REAL page template, with only the
+    web/theme wrapper stubbed out — that shell needs a full web request context and
+    is not what this flow gets wrong. What it does get wrong is authorisation, the
+    state a reload leaves behind, and whether a gateway's answer is actually drawn.
+    """
+
+    def _make_controller(self):
+        from fullfinity.modules.core.routes.web import DynamicPage
+        from fullfinity.modules.online_payment.routes.payment import OnlinePaymentController
+
+        controller = OnlinePaymentController()
+
+        async def _shell(request, path, name):
+            return DynamicPage(name), {}, {}
+
+        async def _render_page(page, blocks, render_context):
+            return "\n".join(blocks)
+
+        async def _build_response(request, html_content, request_context):
+            return html_content
+
+        controller._checkout_shell = _shell
+        controller._render_page = _render_page
+        controller._build_response = _build_response
+        return controller
+
+    async def _make_attempt(self, integration=None, **overrides):
+        """A Draft attempt against a posted invoice, as the wizard would record it."""
+        PaymentTransaction = get_model("PaymentTransaction")
+        invoice = await self.create_posted_invoice(amount=250.0)
+        values = {
+            "integration": (integration or self.integration_enabled).id,
+            "financial_document": invoice.id,
+            "amount": 250.0,
+            "currency": self.usd.id,
+            "company": self.company.id,
+            "contact": self.customer.id,
+            "return_path": f"/app/invoicing_menu/invoice_action/{invoice.id}",
+        }
+        values.update(overrides)
+        txn = await PaymentTransaction.create(**values)
+        return txn[0], invoice
+
+    async def _sandbox_integration(self):
+        Integration = get_model("Integration")
+        integration = await Integration.create(
+            name=f"Sandbox Gateway {uuid.uuid4().hex[:6]}",
+            integration_category="Online Payment",
+            provides=await get_model("Integration").provides_commands("payments"),
+            enabled=True,
+        )
+        await integration.update(
+            integration_mode="Test",
+            payment_integration_type="Redirect",
+            payment_display_name="Sandbox Card",
+            is_sandbox=True,
+        )
+        return integration
+
+    # ---------------------------------------------------------------- authorisation
+
+    async def test_checkout_token_is_minted_per_attempt(self):
+        first, _ = await self._make_attempt()
+        second, _ = await self._make_attempt()
+
+        self.assertTrue(first.checkout_token)
+        self.assertGreaterEqual(len(first.checkout_token), 20)
+        self.assertNotEqual(first.checkout_token, second.checkout_token)
+        self.assertIn(f"/online_payment/checkout/{first.reference}", first.checkout_url())
+        self.assertIn(f"token={first.checkout_token}", first.checkout_url())
+        self.assertTrue(first.checkout_url("https://books.example.com").startswith("https://books.example.com/"))
+
+    async def test_checkout_refuses_a_wrong_token_without_starting_a_session(self):
+        txn, _ = await self._make_attempt()
+        controller = self._make_controller()
+
+        html_content = await controller.checkout(_CheckoutRequest(token="not-the-token"), txn.reference)
+
+        self.assertIn("not valid", html_content)
+        self.assertNotIn("PaymentCheckout", html_content)
+        txn = await get_model("PaymentTransaction").filter(id=txn.id).first()
+        self.assertEqual(txn.state, "Draft")  # no gateway session was created
+
+    async def test_checkout_answers_an_unknown_reference_the_same_way(self):
+        """An attacker holding a reference must not learn whether it exists."""
+        txn, _ = await self._make_attempt()
+        controller = self._make_controller()
+
+        unknown = await controller.checkout(_CheckoutRequest(token="whatever"), "TXN-DOESNOTEXIST")
+        wrong_token = await controller.checkout(_CheckoutRequest(token="whatever"), txn.reference)
+
+        self.assertEqual(unknown, wrong_token)
+
+    async def test_status_endpoint_requires_the_token(self):
+        txn, _ = await self._make_attempt()
+        controller = self._make_controller()
+
+        denied = await controller.checkout_status(_CheckoutRequest(token="wrong"), txn.reference)
+        self.assertEqual(denied.status_code, 404)
+
+        allowed = await controller.checkout_status(
+            _CheckoutRequest(token=txn.checkout_token), txn.reference
+        )
+        self.assertEqual(allowed.status_code, 200)
+        body = json.loads(allowed.body)
+        self.assertEqual(body["state"], "Draft")
+        self.assertFalse(body["settled"])
+        self.assertIsNone(body["redirect_url"])
+
+    async def test_status_endpoint_reports_the_return_trip_once_captured(self):
+        """What the QR flow polls for: the page has no other way to learn a scanned
+        payment succeeded, since the gateway confirms it by webhook."""
+        txn, invoice = await self._make_attempt(state="Pending")
+        await txn.process_gateway_response(status="captured", gateway_reference="gw_qr_1")
+        controller = self._make_controller()
+
+        response = await controller.checkout_status(
+            _CheckoutRequest(token=txn.checkout_token), txn.reference
+        )
+        body = json.loads(response.body)
+
+        self.assertEqual(body["state"], "Captured")
+        self.assertTrue(body["settled"])
+        self.assertIn(f"/app/invoicing_menu/invoice_action/{invoice.id}", body["redirect_url"])
+        self.assertIn("notify_title", body["redirect_url"])
+
+    # ---------------------------------------------------------------- presentation
+
+    async def test_hosted_checkout_hands_the_payer_to_the_gateway(self):
+        integration = await self._sandbox_integration()
+        txn, _ = await self._make_attempt(integration=integration)
+        controller = self._make_controller()
+
+        response = await controller.checkout(
+            _CheckoutRequest(token=txn.checkout_token), txn.reference
+        )
+
+        self.assertEqual(response.status_code, 307)
+        self.assertIn(f"/online_payment/sandbox/{txn.reference}", response.headers["location"])
+        txn = await get_model("PaymentTransaction").filter(id=txn.id).first()
+        self.assertEqual(txn.state, "Pending")
+
+    async def test_embedded_gateway_renders_the_provider_form(self):
+        """An Embedded JS gateway is drawn on the page, not declared complete by hand:
+        the island gets the gateway's client config and mounts the real form."""
+        PaymentTransaction = get_model("PaymentTransaction")
+        integration = await self._sandbox_integration()
+        await integration.update(payment_integration_type="Embedded JS")
+        txn, invoice = await self._make_attempt(integration=integration)
+        controller = self._make_controller()
+
+        original = PaymentTransaction.initiate_payment
+
+        async def fake_initiate(self, return_url=None, cancel_url=None, integration_type=None):
+            await self.update(state="Pending")
+            return {
+                "integration_type": "Embedded JS",
+                "client_config": {"publishable_key": "pk_test_123", "client_secret": "cs_test_456"},
+            }
+
+        PaymentTransaction.initiate_payment = fake_initiate
+        try:
+            html_content = await controller.checkout(
+                _CheckoutRequest(token=txn.checkout_token), txn.reference
+            )
+        finally:
+            PaymentTransaction.initiate_payment = original
+
+        self.assertIn('data-component="PaymentCheckout"', html_content)
+        props = json.loads(html_content.split("data-props='")[1].split("'>")[0])
+        self.assertEqual(props["mode"], "embedded")
+        self.assertEqual(props["config"]["client_secret"], "cs_test_456")
+        self.assertEqual(props["reference"], txn.reference)
+        self.assertEqual(props["amount"], 250.0)
+        self.assertIn(f"txn={txn.reference}", props["returnUrl"])
+        self.assertIn(txn.checkout_token, props["statusUrl"])
+        self.assertEqual(props["documentLabel"], invoice.number)
+
+    async def test_a_redirect_only_gateway_is_followed_whatever_the_config_says(self):
+        """Most gateways implement one presentation — a hosted page — and ignore the type
+        the integration is configured with. So the page follows the session the gateway
+        ACTUALLY created, never the configuration: PayPal, Mollie, Adyen, Square and
+        Authorize.Net all answer an "Embedded JS" request with a redirect, and Stripe does
+        too for ACH. Branching on the configured type strands every one of them on a page
+        with no form on it."""
+        PaymentTransaction = get_model("PaymentTransaction")
+        integration = await self._sandbox_integration()
+        await integration.update(payment_integration_type="Embedded JS")
+        txn, _ = await self._make_attempt(integration=integration)
+        controller = self._make_controller()
+
+        original = PaymentTransaction.initiate_payment
+
+        async def redirect_only(self, return_url=None, cancel_url=None, integration_type=None):
+            await self.update(state="Pending")
+            return {"integration_type": "Redirect", "redirect_url": "https://gateway.example/checkout/abc"}
+
+        PaymentTransaction.initiate_payment = redirect_only
+        try:
+            response = await controller.checkout(
+                _CheckoutRequest(token=txn.checkout_token), txn.reference
+            )
+        finally:
+            PaymentTransaction.initiate_payment = original
+
+        self.assertEqual(response.status_code, 307)
+        self.assertEqual(response.headers["location"], "https://gateway.example/checkout/abc")
+
+    async def test_a_gateway_returning_a_checkout_url_is_followed_too(self):
+        """`checkout_url` and `redirect_url` are both in use across the gateways."""
+        PaymentTransaction = get_model("PaymentTransaction")
+        txn, _ = await self._make_attempt(integration=await self._sandbox_integration())
+        controller = self._make_controller()
+
+        original = PaymentTransaction.initiate_payment
+
+        async def hosted(self, return_url=None, cancel_url=None, integration_type=None):
+            await self.update(state="Pending")
+            return {"checkout_url": "https://gateway.example/hosted/xyz"}
+
+        PaymentTransaction.initiate_payment = hosted
+        try:
+            response = await controller.checkout(
+                _CheckoutRequest(token=txn.checkout_token), txn.reference
+            )
+        finally:
+            PaymentTransaction.initiate_payment = original
+
+        self.assertEqual(response.headers["location"], "https://gateway.example/hosted/xyz")
+
+    async def test_every_gateway_names_its_presentation_the_readable_way(self):
+        """The session's `integration_type` is the same vocabulary as the field's choices.
+        Five gateways used to answer lowercase "redirect", which no comparison in the
+        codebase matches — harmless only for as long as nobody compares it."""
+        import pathlib
+        import re
+
+        modules_dir = pathlib.Path(__file__).resolve().parents[2]
+        offenders = []
+        for provider in sorted(modules_dir.glob("payment_*/models/*_provider.py")):
+            for value in re.findall(r'"integration_type":\s*"([^"]+)"', provider.read_text()):
+                if value not in ("Redirect", "Embedded JS", "QR Code"):
+                    offenders.append(f"{provider.name}: {value!r}")
+
+        self.assertEqual(offenders, [], f"gateways returning a non-canonical presentation: {offenders}")
+
+    async def test_a_gateway_that_offers_no_way_to_pay_fails_the_attempt(self):
+        """Rather than leaving the payer on an empty page over a transaction that
+        would sit Pending for ever."""
+        PaymentTransaction = get_model("PaymentTransaction")
+        integration = await self._sandbox_integration()
+        await integration.update(payment_integration_type="Embedded JS")
+        txn, _ = await self._make_attempt(integration=integration)
+        controller = self._make_controller()
+
+        original = PaymentTransaction.initiate_payment
+
+        async def empty_session(self, return_url=None, cancel_url=None, integration_type=None):
+            await self.update(state="Pending")
+            return {"integration_type": "Embedded JS"}
+
+        PaymentTransaction.initiate_payment = empty_session
+        try:
+            html_content = await controller.checkout(
+                _CheckoutRequest(token=txn.checkout_token), txn.reference
+            )
+        finally:
+            PaymentTransaction.initiate_payment = original
+
+        self.assertIn("could not be started", html_content)
+        txn = await get_model("PaymentTransaction").filter(id=txn.id).first()
+        self.assertEqual(txn.state, "Failed")
+
+    # ---------------------------------------------------------------- reload / lifecycle
+
+    async def test_reloading_starts_a_fresh_attempt_and_cancels_the_old_one(self):
+        integration = await self._sandbox_integration()
+        txn, _ = await self._make_attempt(integration=integration)
+        controller = self._make_controller()
+
+        await controller.checkout(_CheckoutRequest(token=txn.checkout_token), txn.reference)
+        reload_response = await controller.checkout(
+            _CheckoutRequest(token=txn.checkout_token), txn.reference
+        )
+
+        self.assertEqual(reload_response.status_code, 307)
+        location = reload_response.headers["location"]
+        self.assertIn("/online_payment/checkout/", location)
+        self.assertNotIn(txn.reference, location)  # a NEW attempt, not the spent one
+
+        txn = await get_model("PaymentTransaction").filter(id=txn.id).first()
+        self.assertEqual(txn.state, "Cancelled")
+
+    async def test_restart_attempt_carries_the_quote_and_the_return_trip(self):
+        """The replacement must charge what was quoted — the surcharge is already
+        folded into `amount`, so both halves have to travel together."""
+        txn, invoice = await self._make_attempt(
+            state="Pending",
+            amount=257.50,
+            payment_adjustment=7.50,
+            payment_method_type="card",
+        )
+
+        replacement = await txn.restart_attempt()
+
+        self.assertEqual(replacement.state, "Draft")
+        self.assertAlmostEqual(float(replacement.amount), 257.50, places=2)
+        self.assertAlmostEqual(float(replacement.payment_adjustment), 7.50, places=2)
+        self.assertEqual(replacement.payment_method_type, "card")
+        self.assertEqual(replacement.financial_document_id, invoice.id)
+        self.assertEqual(replacement.return_path, txn.return_path)
+        self.assertNotEqual(replacement.checkout_token, txn.checkout_token)
+
+        txn = await get_model("PaymentTransaction").filter(id=txn.id).first()
+        self.assertEqual(txn.state, "Cancelled")
+
+    async def test_a_settled_attempt_is_not_re_payable(self):
+        txn, invoice = await self._make_attempt(state="Pending")
+        await txn.process_gateway_response(status="captured", gateway_reference="gw_done_1")
+        controller = self._make_controller()
+
+        response = await controller.checkout(
+            _CheckoutRequest(token=txn.checkout_token), txn.reference
+        )
+
+        self.assertEqual(response.status_code, 307)
+        self.assertIn(f"/app/invoicing_menu/invoice_action/{invoice.id}", response.headers["location"])
+
+    async def test_a_disabled_gateway_cannot_be_paid_through(self):
+        txn, _ = await self._make_attempt(integration=self.integration_disabled)
+        controller = self._make_controller()
+
+        html_content = await controller.checkout(
+            _CheckoutRequest(token=txn.checkout_token), txn.reference
+        )
+
+        self.assertIn("no longer available", html_content)
+        txn = await get_model("PaymentTransaction").filter(id=txn.id).first()
+        self.assertEqual(txn.state, "Draft")
+
+    # ---------------------------------------------------------------- choosing a method
+
+    async def test_the_payer_is_offered_the_methods_when_nobody_chose_for_them(self):
+        """An ecommerce order or an unpinned payment link reaches the page undecided. The
+        quotes are shown WITH their own totals, so the surcharge a payer accepts is the
+        one they are charged."""
+        second = await self._sandbox_integration()
+        await second.update(payment_display_name="Second Gateway")
+        txn, _ = await self._make_attempt(payer_chooses_method=True)
+        controller = self._make_controller()
+
+        html_content = await controller.checkout(
+            _CheckoutRequest(token=txn.checkout_token), txn.reference
+        )
+
+        props = json.loads(html_content.split("data-props='")[1].split("'>")[0])
+        self.assertEqual(props["mode"], "select")
+        self.assertGreater(len(props["methods"]), 1)
+        for method in props["methods"]:
+            self.assertIn("total", method)
+            self.assertIn("method_type", method)
+        self.assertIn(txn.checkout_token, props["selectUrl"])
+
+        txn = await get_model("PaymentTransaction").filter(id=txn.id).first()
+        self.assertEqual(txn.state, "Draft")  # nothing started until they choose
+
+    async def test_a_single_method_is_not_a_choice(self):
+        """One quote → charge it. A picker with one row is a page the payer has to click
+        through for nothing."""
+        Integration = get_model("Integration")
+        # Exactly one quote: one enabled gateway (the demo data ships others), and a
+        # non-USD currency so its ACH rail — US-only — isn't offered beside the card.
+        for other in await Integration.get_payment_integrations(enabled_only=True):
+            await other.update(enabled=False)
+        integration = await self._sandbox_integration()
+        txn, _ = await self._make_attempt(
+            integration=integration, payer_chooses_method=True, currency=self.eur.id
+        )
+        controller = self._make_controller()
+
+        response = await controller.checkout(
+            _CheckoutRequest(token=txn.checkout_token), txn.reference
+        )
+
+        # Straight through to the gateway, no picker.
+        self.assertEqual(response.status_code, 307)
+        self.assertIn(f"/online_payment/sandbox/{txn.reference}", response.headers["location"])
+
+    async def test_choosing_repoints_the_attempt_and_charges_that_method(self):
+        chosen = await self._sandbox_integration()
+        await chosen.update(payment_display_name="Chosen Gateway")
+        txn, _ = await self._make_attempt(payer_chooses_method=True)
+        controller = self._make_controller()
+
+        request = _CheckoutRequest(token=txn.checkout_token)
+        request.json_body = {"integration_id": chosen.id, "method_type": "Card"}
+        response = await controller.checkout_select(request, txn.reference)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(txn.reference, json.loads(response.body)["url"])
+        txn = await get_model("PaymentTransaction").filter(id=txn.id).first()
+        self.assertEqual(txn.integration_id, chosen.id)
+        self.assertEqual(txn.payment_method_type, "Card")
+
+    async def test_a_choice_cannot_be_made_once_the_gateway_has_started(self):
+        txn, _ = await self._make_attempt(payer_chooses_method=True, state="Pending")
+        controller = self._make_controller()
+
+        request = _CheckoutRequest(token=txn.checkout_token)
+        request.json_body = {"integration_id": self.integration_enabled.id, "method_type": "Card"}
+        response = await controller.checkout_select(request, txn.reference)
+
+        self.assertEqual(response.status_code, 400)
+
+    async def test_a_partial_amount_is_bounded_by_the_link_that_allows_it(self):
+        """`allow_partial`/`minimum_amount` are the link's terms, so the server enforces
+        them — the form field is a convenience, not the authority."""
+        PaymentLink = get_model("PaymentLink")
+        invoice = await self.create_posted_invoice(amount=500.0)
+        link = await PaymentLink.create_for_document(
+            invoice, amount=500.0, allow_partial=True, minimum_amount=100.0
+        )
+        txn, _ = await self._make_attempt(
+            payer_chooses_method=True, amount=500.0, payment_link=link[0].id if hasattr(link, "__getitem__") else link.id
+        )
+        controller = self._make_controller()
+
+        for amount in (50.0, 600.0, 0.0):
+            request = _CheckoutRequest(token=txn.checkout_token)
+            request.json_body = {
+                "integration_id": self.integration_enabled.id,
+                "method_type": "Card",
+                "amount": amount,
+            }
+            response = await controller.checkout_select(request, txn.reference)
+            self.assertEqual(response.status_code, 400, f"{amount} should be refused")
+
+        request = _CheckoutRequest(token=txn.checkout_token)
+        request.json_body = {
+            "integration_id": self.integration_enabled.id,
+            "method_type": "Card",
+            "amount": 250.0,
+        }
+        response = await controller.checkout_select(request, txn.reference)
+        self.assertEqual(response.status_code, 200)
+        txn = await get_model("PaymentTransaction").filter(id=txn.id).first()
+        self.assertAlmostEqual(float(txn.amount), 250.0, places=2)
+
+    # ---------------------------------------------------------------- payment links
+
+    async def test_a_payment_link_opens_the_checkout_page(self):
+        """The link used to open the portal's document viewer, which pays the full amount
+        through whichever gateways it likes — consulting none of the link's own terms."""
+        PaymentLink = get_model("PaymentLink")
+        pinned = await self._sandbox_integration()
+        invoice = await self.create_posted_invoice(amount=400.0)
+        link = await PaymentLink.create_for_document(invoice, amount=400.0)
+        link = link[0] if hasattr(link, "__getitem__") else link
+        await link.update(integration=pinned.id)
+
+        self.assertIn(f"/online_payment/pay/{link.code}", link.get_payment_url())
+        self.assertIn(f"token={link.access_token}", link.get_payment_url())
+
+        controller = self._make_controller()
+        response = await controller.pay_by_link(_CheckoutRequest(token=link.access_token), link.code)
+
+        self.assertEqual(response.status_code, 307)
+        self.assertIn("/online_payment/checkout/", response.headers["location"])
+
+        txn = await get_model("PaymentTransaction").filter(payment_link=link.id).order_by("id DESC").first()
+        self.assertEqual(txn.integration_id, pinned.id)      # the link's own gateway
+        self.assertFalse(txn.payer_chooses_method)           # already decided
+        self.assertAlmostEqual(float(txn.amount), 400.0, places=2)
+        self.assertEqual(txn.financial_document_id, invoice.id)
+
+    async def test_an_unpinned_link_lets_the_payer_choose(self):
+        PaymentLink = get_model("PaymentLink")
+        invoice = await self.create_posted_invoice(amount=300.0)
+        link = await PaymentLink.create_for_document(invoice, amount=300.0)
+        link = link[0] if hasattr(link, "__getitem__") else link
+        controller = self._make_controller()
+
+        await controller.pay_by_link(_CheckoutRequest(token=link.access_token), link.code)
+
+        txn = await get_model("PaymentTransaction").filter(payment_link=link.id).order_by("id DESC").first()
+        self.assertTrue(txn.payer_chooses_method)
+
+    async def test_a_payment_link_refuses_a_wrong_token(self):
+        PaymentLink = get_model("PaymentLink")
+        invoice = await self.create_posted_invoice(amount=120.0)
+        link = await PaymentLink.create_for_document(invoice, amount=120.0)
+        link = link[0] if hasattr(link, "__getitem__") else link
+        controller = self._make_controller()
+
+        html_content = await controller.pay_by_link(_CheckoutRequest(token="nope"), link.code)
+
+        self.assertIn("not valid", html_content)
+        self.assertEqual(await get_model("PaymentTransaction").filter(payment_link=link.id).count(), 0)
+
+    async def test_an_expired_link_says_so_and_records_nothing(self):
+        PaymentLink = get_model("PaymentLink")
+        invoice = await self.create_posted_invoice(amount=120.0)
+        link = await PaymentLink.create_for_document(invoice, amount=120.0)
+        link = link[0] if hasattr(link, "__getitem__") else link
+        await link.update(state="Cancelled")
+        controller = self._make_controller()
+
+        html_content = await controller.pay_by_link(_CheckoutRequest(token=link.access_token), link.code)
+
+        self.assertIsInstance(html_content, str)
+        self.assertEqual(await get_model("PaymentTransaction").filter(payment_link=link.id).count(), 0)
+
+    # ---------------------------------------------------------------- the wizard
+
+    async def test_wizard_records_the_attempt_and_opens_the_checkout_page(self):
+        """Collect Payment used to open a form with no card field in it and two buttons
+        asking the staff member to declare the outcome. It hands over to the real
+        checkout page instead — and does not touch the gateway itself."""
+        CollectPaymentWizard = get_model("CollectPaymentWizard")
+        PaymentTransaction = get_model("PaymentTransaction")
+        integration = await self._sandbox_integration()
+        invoice = await self.create_posted_invoice(amount=310.0)
+
+        wizard = await CollectPaymentWizard.new(
+            {
+                "document_id": invoice.id,
+                "document_model": "FinancialDocument",
+                "amount": 310.0,
+                "currency": self.usd.id,
+                "integration": integration.id,
+            }
+        )
+        result = await wizard.action_confirm()
+
+        self.assertEqual(result["type"], "url")
+        txn = await PaymentTransaction.filter(financial_document=invoice.id).order_by("id DESC").first()
+        self.assertIsNotNone(txn)
+        self.assertEqual(txn.state, "Draft")  # the session belongs to the checkout page
+        self.assertIn(f"/online_payment/checkout/{txn.reference}", result["url"])
+        self.assertIn(f"token={txn.checkout_token}", result["url"])
+        self.assertAlmostEqual(float(txn.amount), 310.0, places=2)
+        self.assertEqual(txn.contact_id, self.customer.id)
+
+    async def test_wizard_refuses_a_disabled_gateway(self):
+        CollectPaymentWizard = get_model("CollectPaymentWizard")
+        invoice = await self.create_posted_invoice(amount=90.0)
+
+        wizard = await CollectPaymentWizard.new(
+            {
+                "document_id": invoice.id,
+                "document_model": "FinancialDocument",
+                "amount": 90.0,
+                "currency": self.usd.id,
+                "integration": self.integration_disabled.id,
+            }
+        )
+
+        with self.assertRaises(UserError):
+            await wizard.action_confirm()

@@ -1,4 +1,13 @@
-# Ticket form: add the Satisfaction section (only present when this enterprise module is installed)
+# Ticket form: satisfaction as a SMART BUTTON, not a tab.
+#
+# The ratings are a read-only log of a navigable collection, which is what a link button is
+# for — a tab spends a permanent slot on something most tickets never have, and the button
+# carries the answer on its face: the LATEST score. Clicking it opens the ratings themselves,
+# so the history is a click away rather than a tab away.
+#
+# Raised only once a rating exists: `rating_score` is 0 for "not yet rated", and a button
+# reading "Satisfaction 0" is a bad score, not a missing one. No `groups:` — the button opens
+# this app's own records, not another app's.
 - depends: helpdesk_csat_views
   data_type: UiView
   name: helpdesk_ticket_form_csat
@@ -10,21 +19,16 @@
     operations:
     - action: add
       target:
-        type: field
-        name: description
+        statusbar: stage
       position: after
       value:
-        type: row
-        content:
-        - type: column
-          span: 12
-          title: Satisfaction
-          content:
-          - type: field
-            name: ratings
-            properties:
-              widget: List
-              view: helpdesk_rating_inline_list
+        type: linkButton
+        name: rating_score
+        properties:
+          label: Satisfaction
+          icon: Smile
+          method: action_view_ratings
+          visible: Q(rating_score__gt=0)
 
 # Ticket list: add the CSAT score badge column
 - data_type: UiView

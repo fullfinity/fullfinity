@@ -1,0 +1,35 @@
+name: Google
+identifier: integration_google
+version: '1.0'
+requires_engine: 1
+category: module_category_integrations
+integration_category: Communication
+description: Connect Google Workspace or Gmail with one Google Cloud app — send and receive company email over OAuth (Google has disabled password auth for SMTP and IMAP), and let each person two-way sync their own Google Calendar with Meet links.
+dependencies:
+- integrations
+- meetings
+icon: Mail
+image: /static/img/google_logo.png
+static_paths:
+- img
+publisher: 'Fullfinity, Inc.'
+integration_release:
+  status: Ready
+  verified_on: '2026-11-23'
+  api: Google OAuth 2.0 (authorization code + PKCE) + Google Calendar API v3 (events, incremental syncToken, freeBusy) + Gmail SMTP/IMAP over XOAUTH2 (scope https://mail.google.com/)
+  docs: https://developers.google.com/identity/protocols/oauth2/web-server
+  inbound: [OAuth callback, Polled]
+  tests:
+    happy_path:
+    - tests/test_google_connect_flow.py::GoogleConnectFlowTest::test_mail_callback_exchanges_code_and_stores_tokens
+    - tests/test_google_connect_flow.py::GoogleConnectFlowTest::test_a_video_call_gets_its_meet_link_from_one_event
+    - tests/test_google_connect_flow.py::GoogleConnectFlowTest::test_pull_follows_pages_applies_cancellations_and_keeps_the_sync_token
+    inbound_verification:
+    - tests/test_google_connect_flow.py::GoogleConnectFlowTest::test_state_started_by_another_user_is_rejected
+    - tests/test_google_connect_flow.py::GoogleConnectFlowTest::test_forged_state_is_rejected
+    - tests/test_google_connect_flow.py::GoogleConnectFlowTest::test_state_is_single_use
+    failure_modes:
+    - tests/test_google_connect_flow.py::GoogleConnectFlowTest::test_refused_exchange_is_a_readable_error
+    - tests/test_google_connect_flow.py::GoogleConnectFlowTest::test_unreachable_google_is_a_readable_error
+    - tests/test_google_connect_flow.py::GoogleConnectFlowTest::test_rejected_push_is_a_readable_error
+    - tests/test_google_connect_flow.py::GoogleConnectFlowTest::test_expired_sync_token_falls_back_to_a_full_sync

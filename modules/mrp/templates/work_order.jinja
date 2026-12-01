@@ -1,0 +1,148 @@
+<!-- Document Header -->
+<div class="d-flex justify-content-between align-items-start mb-4" data-anchor="wo_header">
+  <div data-anchor="mrp_div">
+    <h1 class="h1 mb-1">{{ t('Work Order') }}</h1>
+    <p class="h5 mb-0"># {{ name }}</p>
+  </div>
+  <div data-anchor="mrp_div_2" class="text-end">
+    {% if name %}
+    <img data-anchor="mrp_img" src="{{ name | barcode('code128') }}" style="height: 14mm; max-width: 60mm; object-fit: contain;" alt="{{ name }}">
+    <div class="small text-muted" style="letter-spacing: 1px;">{{ name }}</div>
+    {% endif %}
+    <table style="margin-left: auto;" class="mt-2" data-anchor="wo_meta">
+      {% if state %}
+      <tr data-anchor="mrp_tr">
+        <td class="text-muted pe-3">{{ t('Status') }}:</td>
+        <td class="fw-semibold text-end">{{ state }}</td>
+      </tr>
+      {% endif %}
+      {% if work_center and work_center.display_name %}
+      <tr data-anchor="mrp_tr_2">
+        <td class="text-muted pe-3">{{ t('Work Center') }}:</td>
+        <td class="fw-semibold text-end">{{ work_center.display_name }}</td>
+      </tr>
+      {% endif %}
+      {% if scheduled_start %}
+      <tr data-anchor="mrp_tr_3">
+        <td class="text-muted pe-3">{{ t('Scheduled Start') }}:</td>
+        <td class="fw-semibold text-end">{{ scheduled_start | datetime }}</td>
+      </tr>
+      {% endif %}
+      {% if scheduled_end %}
+      <tr data-anchor="mrp_tr_4">
+        <td class="text-muted pe-3">{{ t('Scheduled End') }}:</td>
+        <td class="fw-semibold text-end">{{ scheduled_end | datetime }}</td>
+      </tr>
+      {% endif %}
+    </table>
+  </div>
+</div>
+
+<!-- Product / Manufacturing Order & Operation -->
+<div class="d-flex gap-5 mb-3" data-anchor="wo_product">
+  <div data-anchor="mrp_div_3" style="flex: 1;">
+    <h6 class="section-heading">{{ t('Product / Manufacturing Order') }}</h6>
+    {% if product and product.display_name %}<p class="fw-semibold mb-1">{{ product.display_name }}</p>{% endif %}
+    {% set mo_ref = mo_name or (manufacturing_order.display_name if manufacturing_order else None) %}
+    {% if mo_ref %}<dl data-anchor="mrp_field" class="field small mb-0"><dt>{{ t('Manufacturing Order') }}</dt><dd>{{ mo_ref }}</dd></dl>{% endif %}
+    <dl data-anchor="mrp_field_2" class="field small mb-0"><dt>{{ t('Quantity') }}</dt><dd>{{ quantity | number(rounding=(uom and uom.rounding)) }}{% if uom and uom.display_name %} {{ uom.display_name }}{% endif %}</dd></dl>
+    {% if qty_produced %}<dl data-anchor="mrp_field_3" class="field small mb-0"><dt>{{ t('Produced') }}</dt><dd>{{ qty_produced }}{% if uom and uom.display_name %} {{ uom.display_name }}{% endif %}</dd></dl>{% endif %}
+  </div>
+  <div data-anchor="mrp_div_4" style="flex: 1;">
+    <h6 class="section-heading">{{ t('Operation') }}</h6>
+    <p class="fw-semibold mb-1">{{ name }}</p>
+    {% if sequence %}<dl data-anchor="mrp_field_4" class="field small mb-0"><dt>{{ t('Sequence') }}</dt><dd>{{ sequence }}</dd></dl>{% endif %}
+    {% if bom_operation and bom_operation.display_name %}<dl data-anchor="mrp_field_5" class="field small mb-0"><dt>{{ t('BOM Operation') }}</dt><dd>{{ bom_operation.display_name }}</dd></dl>{% endif %}
+    {% if work_center and work_center.display_name %}<dl data-anchor="mrp_field_6" class="field small mb-0"><dt>{{ t('Work Center') }}</dt><dd>{{ work_center.display_name }}</dd></dl>{% endif %}
+    {% if cost %}<dl data-anchor="mrp_field_7" class="field small mb-0"><dt>{{ t('Cost') }}</dt><dd>{{ cost | money }}</dd></dl>{% endif %}
+  </div>
+</div>
+
+<!-- Timing -->
+<h6 class="section-heading" data-anchor="wo_timing">{{ t('Timing') }}</h6>
+<table class="table" data-anchor="wo_timing_table">
+  <thead data-anchor="mrp_thead">
+    <tr data-anchor="wo_timing_head">
+      <th data-anchor="wo_timing_col_label"></th>
+      <th class="text-end" style="width: 22%;" data-anchor="wo_timing_col_duration">{{ t('Duration (min)') }}</th>
+      <th class="text-end" style="width: 26%;" data-anchor="wo_timing_col_start">{{ t('Start') }}</th>
+      <th class="text-end" style="width: 26%;" data-anchor="wo_timing_col_end">{{ t('End') }}</th>
+    </tr>
+  </thead>
+  <tbody data-anchor="wo_timing_body">
+    <tr data-anchor="wo_timing_row_expected">
+      <td class="fw-semibold">{{ t('Expected / Scheduled') }}</td>
+      <td class="text-end">{% if expected_duration %}{{ expected_duration | round(1) }}{% else %}-{% endif %}</td>
+      <td class="text-end">{% if scheduled_start %}{{ scheduled_start | datetime }}{% else %}-{% endif %}</td>
+      <td class="text-end">{% if scheduled_end %}{{ scheduled_end | datetime }}{% else %}-{% endif %}</td>
+    </tr>
+    <tr data-anchor="wo_timing_row_actual">
+      <td class="fw-semibold">{{ t('Actual') }}</td>
+      <td class="text-end">{% if actual_duration %}{{ actual_duration | round(1) }}{% else %}-{% endif %}</td>
+      <td class="text-end">{% if actual_start %}{{ actual_start | datetime }}{% else %}-{% endif %}</td>
+      <td class="text-end">{% if actual_end %}{{ actual_end | datetime }}{% else %}-{% endif %}</td>
+    </tr>
+  </tbody>
+</table>
+
+<!-- Time Logs -->
+{% if time_logs %}
+<h6 class="section-heading" data-anchor="wo_timelogs">{{ t('Time Logs') }}</h6>
+<table class="table table-striped" data-anchor="wo_timelogs_table">
+  <thead data-anchor="mrp_thead_2">
+    <tr data-anchor="wo_timelogs_head">
+      <th style="width: 5%;" data-anchor="wo_timelogs_col_seq">#</th>
+      <th data-anchor="wo_timelogs_col_operator">{{ t('Operator') }}</th>
+      <th class="text-end" style="width: 26%;" data-anchor="wo_timelogs_col_start">{{ t('Start') }}</th>
+      <th class="text-end" style="width: 26%;" data-anchor="wo_timelogs_col_end">{{ t('End') }}</th>
+      <th class="text-end" style="width: 15%;" data-anchor="wo_timelogs_col_duration">{{ t('Duration (min)') }}</th>
+    </tr>
+  </thead>
+  <tbody data-anchor="wo_timelogs_body">
+    {% for log in time_logs %}
+    <tr data-anchor="mrp_tr_5">
+      <td class="text-center">{{ loop.index }}</td>
+      <td>{% if log.user and log.user.display_name %}{{ log.user.display_name }}{% else %}-{% endif %}</td>
+      <td class="text-end">{% if log.date_start %}{{ log.date_start | datetime }}{% else %}-{% endif %}</td>
+      <td class="text-end">{% if log.date_end %}{{ log.date_end | datetime }}{% else %}-{% endif %}</td>
+      <td class="text-end">{% if log.duration %}{{ log.duration | round(1) }}{% else %}-{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+<!-- Shop-floor Sign-off -->
+<div class="mt-5 pt-3 border-top" data-anchor="wo_signoff">
+  <h6 class="section-heading">{{ t('Sign-off') }}</h6>
+  <table style="width: 100%; border-collapse: collapse;" class="small" data-anchor="wo_signoff_table">
+    <tr data-anchor="mrp_tr_6">
+      <td data-anchor="mrp_td" class="pe-4 pb-4" style="width: 40%;">
+        <span class="text-muted">{{ t('Operator') }}</span>
+        <div data-anchor="mrp_div_5" class="border-top pt-1 mt-4">&nbsp;</div>
+      </td>
+      <td data-anchor="mrp_td_2" class="pe-4 pb-4" style="width: 30%;">
+        <span class="text-muted">{{ t('Start Time') }}</span>
+        <div data-anchor="mrp_div_6" class="border-top pt-1 mt-4">&nbsp;</div>
+      </td>
+      <td data-anchor="mrp_td_3" class="pb-4" style="width: 30%;">
+        <span class="text-muted">{{ t('Finish Time') }}</span>
+        <div data-anchor="mrp_div_7" class="border-top pt-1 mt-4">&nbsp;</div>
+      </td>
+    </tr>
+    <tr data-anchor="mrp_tr_7">
+      <td data-anchor="mrp_td_4" class="pe-4" style="width: 40%;">
+        <span class="text-muted">{{ t('Signature') }}</span>
+        <div data-anchor="mrp_div_8" class="border-top pt-1 mt-4">&nbsp;</div>
+      </td>
+      <td data-anchor="mrp_td_5" class="pe-4" style="width: 30%;">
+        <span class="text-muted">{{ t('Quantity Done') }}</span>
+        <div data-anchor="mrp_div_9" class="border-top pt-1 mt-4">&nbsp;</div>
+      </td>
+      <td data-anchor="mrp_td_6" style="width: 30%;">
+        <span class="text-muted">{{ t('Date') }}</span>
+        <div data-anchor="mrp_div_10" class="border-top pt-1 mt-4">&nbsp;</div>
+      </td>
+    </tr>
+  </table>
+</div>

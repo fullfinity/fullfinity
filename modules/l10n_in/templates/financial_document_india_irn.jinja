@@ -1,0 +1,19 @@
+{# Printed only once the e-invoice portal has registered the document (its signed QR code is
+   what rule 46(r) requires on the invoice) or an e-way bill was recorded for it. #}
+{% inherit "financial_document_template" %}
+{% add after="[data-anchor=inv_header]" %}
+{% if in_irn or in_eway_bill_no %}
+<div class="d-flex justify-content-between align-items-start mb-3 small" data-anchor="in_irn_block">
+  <table data-anchor="in_irn_table">
+    {% if in_irn %}
+    <tr data-anchor="in_irn_row"><td class="text-muted pe-3">{{ t('IRN:') }}</td><td class="fw-semibold text-break">{{ in_irn }}</td></tr>
+    <tr data-anchor="in_irn_ack_row"><td class="text-muted pe-3">{{ t('Ack. No.:') }}</td><td>{{ in_irn_ack_no }}{% if in_irn_ack_date %} &middot; {{ in_irn_ack_date }}{% endif %}</td></tr>
+    {% endif %}
+    {% if in_eway_bill_no %}
+    <tr data-anchor="in_eway_row"><td class="text-muted pe-3">{{ t('E-Way Bill No.:') }}</td><td>{{ in_eway_bill_no }}{% if in_eway_bill_date %} &middot; {{ in_eway_bill_date | date }}{% endif %}</td></tr>
+    {% endif %}
+  </table>
+  {% if in_irn_signed_qr %}<img src="{{ qr(in_irn_signed_qr, scale=3) }}" style="width: 110px; height: 110px;" alt="{{ t('e-Invoice QR code') }}" data-anchor="in_irn_qr">{% endif %}
+</div>
+{% endif %}
+{% endadd %}

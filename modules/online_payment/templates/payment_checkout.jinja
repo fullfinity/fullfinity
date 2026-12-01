@@ -1,0 +1,43 @@
+{# Checkout page body — the payment surface for every route to paying (payment link,
+   or the Collect Payment wizard). The server has already created the gateway session;
+   this renders the card and lets the PaymentCheckout island draw the gateway's own form
+   or QR code into it. A hosted-checkout gateway never reaches here — the route redirects
+   the payer straight to it.
+
+   Styling is Bootstrap components and utilities only — no CSS of its own. The public
+   shell ships Bootstrap plus the generated theme bridge, so `.card`/`.btn-primary` read
+   neutral on an install with no website, and pick up the site's palette, radii and fonts
+   the moment a theme is. Hand-written rules here would look right in exactly one of
+   those two situations. #}
+<div class="container py-5">
+  <div class="row justify-content-center">
+    <div class="col-12 col-sm-10 col-md-7 col-lg-5">
+      {% if error %}
+      <div class="card shadow-sm">
+        <div class="card-body p-4 text-center">
+          <h1 class="h5 mb-2">{{ t('This payment can’t be completed') }}</h1>
+          <p class="text-body-secondary mb-0">{{ error }}</p>
+        </div>
+      </div>
+      {% else %}
+      <div data-component="PaymentCheckout" data-props='{{ props | tojson }}'>
+        <div class="card shadow-sm">
+          <div class="card-body p-4 text-center text-body-secondary">
+            <noscript>{{ t('This payment page needs JavaScript enabled in your browser.') }}</noscript>
+            <div class="py-4">{{ t('Preparing secure payment…') }}</div>
+          </div>
+        </div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+{% if not error %}
+<script type="module" src="/online_payment/static/src/js/payment_form.js"></script>
+{# The gateway's own mount, resolved from the integration's module — only this one, and
+   only when it ships one, so the page never loads an SDK it has no use for. #}
+{% if mount_script %}
+<script type="module" src="{{ mount_script }}"></script>
+{% endif %}
+{% endif %}

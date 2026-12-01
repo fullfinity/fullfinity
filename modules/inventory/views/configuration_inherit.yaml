@@ -6,6 +6,17 @@
   model: Configuration
   arch:
     operations:
+    # An Inventory Manager configures categories, attributes and units of measure, so widen the
+    # Products tab's gate to include them. Contributed with a list command rather than assigned:
+    # the tab ships gated to core_admin, and restating the list here would drop that — and any
+    # group a later module adds. See views/inheritance (Contributing to a collection property).
+    - action: modify
+      target:
+        type: tab
+        name: product
+      value:
+        properties:
+          groups: [["add", [inventory_manager_group]]]
     - action: add
       target:
         type: pageTabs
@@ -14,14 +25,21 @@
         type: tab
         name: inventory
         title: Inventory
+        anchor: inventory
         properties:
           icon: Package
           groups: [inventory_manager_group]
         content:
+        # One 'Features' panel for all standalone capability toggles, sub-grouped by domain with
+        # settingsDivider (F1). Add-ons route toggles in via `target: {anchor: inventory_features}`.
         - type: settingsPanel
+          anchor: inventory_features
           properties:
-            title: Traceability
+            title: Features
           content:
+          - type: settingsDivider
+            properties:
+              title: Traceability
           - type: settingsRow
             properties:
               label: Lots & Serial Numbers
@@ -29,9 +47,6 @@
             content:
             - type: field
               name: inventory_use_lots
-              properties:
-                widget: Switch
-                nolabel: true
           - type: settingsRow
             properties:
               label: Expiry Dates
@@ -40,9 +55,6 @@
             content:
             - type: field
               name: inventory_use_expiration_dates
-              properties:
-                widget: Switch
-                nolabel: true
           - type: settingsRow
             properties:
               label: Packages
@@ -50,9 +62,6 @@
             content:
             - type: field
               name: inventory_use_packages
-              properties:
-                widget: Switch
-                nolabel: true
           - type: settingsRow
             properties:
               label: Packaging
@@ -60,13 +69,9 @@
             content:
             - type: field
               name: inventory_use_packaging
-              properties:
-                widget: Switch
-                nolabel: true
-        - type: settingsPanel
-          properties:
-            title: Warehouses & Locations
-          content:
+          - type: settingsDivider
+            properties:
+              title: Warehouses & Locations
           - type: settingsRow
             properties:
               label: Multi-Warehouses
@@ -74,9 +79,6 @@
             content:
             - type: field
               name: inventory_use_multi_warehouses
-              properties:
-                widget: Switch
-                nolabel: true
           - type: settingsRow
             properties:
               label: Storage Locations
@@ -84,13 +86,9 @@
             content:
             - type: field
               name: inventory_use_multi_locations
-              properties:
-                widget: Switch
-                nolabel: true
-        - type: settingsPanel
-          properties:
-            title: Fulfillment
-          content:
+          - type: settingsDivider
+            properties:
+              title: Fulfillment
           - type: settingsRow
             properties:
               label: Routes
@@ -98,9 +96,6 @@
             content:
             - type: field
               name: inventory_use_routes
-              properties:
-                widget: Switch
-                nolabel: true
           - type: settingsRow
             properties:
               label: Batch Picking
@@ -108,23 +103,16 @@
             content:
             - type: field
               name: inventory_use_batch_picking
-              properties:
-                widget: Switch
-                nolabel: true
-        - type: settingsPanel
-          properties:
-            title: Operations
-          content:
           - type: settingsRow
             properties:
-              label: Partial Reservation
-              description: Allow reserving partial quantities when stock is insufficient
+              label: Shipping Methods
+              description: Offer delivery methods and carriers on sales orders and the online store
             content:
             - type: field
-              name: inventory_allow_partial_reservation
-              properties:
-                widget: Switch
-                nolabel: true
+              name: enable_shipping_methods
+          - type: settingsDivider
+            properties:
+              title: Operations
           - type: settingsRow
             properties:
               label: Auto-Reserve on Confirmation
@@ -132,19 +120,6 @@
             content:
             - type: field
               name: inventory_auto_reserve_on_confirm
-              properties:
-                widget: Switch
-                nolabel: true
-          - type: settingsRow
-            properties:
-              label: Allow Backorders
-              description: Create a backorder for undelivered quantities when partially validating a transfer
-            content:
-            - type: field
-              name: inventory_allow_backorders
-              properties:
-                widget: Switch
-                nolabel: true
           - type: settingsRow
             properties:
               label: Auto-Reserve Waiting Transfers (Scheduled)
@@ -152,9 +127,55 @@
             content:
             - type: field
               name: inventory_auto_reserve_cron
+          - type: settingsDivider
+            properties:
+              title: Barcode Picking
+          # The barcode_picking add-on nests its Camera Scanning sub-toggle right after this row
+          # (target: {anchor: barcode_picking_panel}, position: after) when installed.
+          - type: settingsRow
+            anchor: barcode_picking_panel
+            properties:
+              label: Barcode Picking
+              description: Fullscreen barcode scanner app for receive, deliver, internal and putaway flows
+            content:
+            - type: field
+              name: enable_barcode_picking
+          - type: settingsDivider
+            properties:
+              title: Quality
+          - type: settingsRow
+            anchor: quality_control_panel
+            properties:
+              label: Quality Control
+              description: Generate quality checks when goods reach a control location and gate their release on inspection
+            content:
+            - type: field
+              name: enable_quality_control
+          - type: settingsDivider
+            properties:
+              title: Valuation
+          - type: settingsRow
+            properties:
+              label: Landed Costs
+              description: Allocate freight, duty and handling onto received goods so product cost reflects true landed value
+            content:
+            - type: field
+              name: enable_landed_costs
+        - type: settingsPanel
+          anchor: inventory_expiry_alerts
+          properties:
+            title: Expiry Alerts
+            visible: Q(inventory_use_expiration_dates=True)
+          content:
+          - type: settingsRow
+            properties:
+              label: Expiry Alerts To
+              description: Who gets a to-do when a lot with stock left reaches its alert date
+            content:
+            - type: field
+              name: inventory_expiry_alert_user
               properties:
-                widget: Switch
-                nolabel: true
+                placeholder: Leave blank to alert every Inventory Manager
         - type: settingsPanel
           anchor: inventory_setup
           properties:
@@ -167,6 +188,11 @@
               action: transfer_type_action
           - type: settingsLink
             properties:
+              label: Adjustment Reasons
+              description: Reasons offered when correcting stock quantities by hand
+              action: adjustment_reason_action
+          - type: settingsLink
+            properties:
               label: Routes
               description: Define custom fulfillment routes for products
               action: route_action
@@ -177,16 +203,6 @@
               description: Rules for automatic putaway of received goods
               action: storage_rule_action
               visible: Q(inventory_use_routes=True)
-          - type: settingsLink
-            properties:
-              label: Units of Measure
-              description: Manage units of measure for products
-              action: uom_action
-          - type: settingsLink
-            properties:
-              label: UoM Categories
-              description: Group related units of measure
-              action: uom_category_action
           - type: settingsLink
             properties:
               label: Warehouses
@@ -205,3 +221,9 @@
               description: Define standard package types for shipping
               action: package_type_action
               visible: Q(inventory_use_packages=True)
+          - type: settingsLink
+            properties:
+              label: Product Packaging
+              description: Review pack sizes and their barcodes across products
+              action: product_packaging_action
+              visible: Q(inventory_use_packaging=True)

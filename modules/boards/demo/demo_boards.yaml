@@ -1,0 +1,263 @@
+# Demo boards — two boards with genuinely different workflows, which is the point of the
+# app: columns belong to the board, so "Shortlisted" exists on one and nowhere else.
+#
+# Dates are RELATIVE tokens (`@today±Nd`, resolved at install) so a fresh demo DB always
+# has something due this week and something already late, rather than a board that has
+# drifted years into the past.
+#
+# References the core demo staff users (demo_staff_*).
+
+# ── Boards ──
+
+- data_type: Board
+  identifier: demo_board_office_move
+  name: Office Move
+  visibility: Team
+  owner: demo_staff_ava
+  color: "#4C6EF5"
+  description: "Everything that has to happen before the Bristol office opens — the lease, the fit-out, the movers and the first-day kit."
+  members:
+  - - link
+    - - demo_staff_marcus
+      - demo_staff_dilan
+  apply_once: true
+
+- data_type: Board
+  identifier: demo_board_hiring
+  name: Support Hiring
+  visibility: Private
+  owner: demo_staff_sofia
+  color: "#12B886"
+  description: "Two support roles for Q3. One card per candidate, moved along as they go through the process."
+  members:
+  - - link
+    - - demo_staff_ethan
+  apply_once: true
+
+# ── Columns — deliberately different per board ──
+
+- data_type: BoardColumn
+  identifier: demo_col_move_todo
+  name: To Do
+  board: demo_board_office_move
+  sequence: 10
+  apply_once: true
+- data_type: BoardColumn
+  identifier: demo_col_move_progress
+  name: In Progress
+  board: demo_board_office_move
+  sequence: 20
+  apply_once: true
+- data_type: BoardColumn
+  identifier: demo_col_move_blocked
+  name: Blocked
+  board: demo_board_office_move
+  sequence: 30
+  apply_once: true
+- data_type: BoardColumn
+  identifier: demo_col_move_done
+  name: Done
+  board: demo_board_office_move
+  sequence: 40
+  is_done: true
+  fold: true
+  apply_once: true
+
+- data_type: BoardColumn
+  identifier: demo_col_hire_applied
+  name: Applied
+  board: demo_board_hiring
+  sequence: 10
+  apply_once: true
+- data_type: BoardColumn
+  identifier: demo_col_hire_screening
+  name: Screening
+  board: demo_board_hiring
+  sequence: 20
+  apply_once: true
+- data_type: BoardColumn
+  identifier: demo_col_hire_interview
+  name: Interview
+  board: demo_board_hiring
+  sequence: 30
+  wip_limit: 3
+  apply_once: true
+- data_type: BoardColumn
+  identifier: demo_col_hire_offer
+  name: Offer Made
+  board: demo_board_hiring
+  sequence: 40
+  is_done: true
+  apply_once: true
+
+# ── Labels ──
+
+- data_type: BoardLabel
+  identifier: demo_label_move_urgent
+  name: Urgent
+  color: '#FAC898'
+  board: demo_board_office_move
+  sequence: 10
+  apply_once: true
+- data_type: BoardLabel
+  identifier: demo_label_move_cost
+  name: Needs Budget
+  color: '#FDE388'
+  board: demo_board_office_move
+  sequence: 20
+  apply_once: true
+- data_type: BoardLabel
+  identifier: demo_label_move_it
+  name: IT
+  color: '#FFCBD3'
+  board: demo_board_office_move
+  sequence: 30
+  apply_once: true
+- data_type: BoardLabel
+  identifier: demo_label_hire_senior
+  name: Senior
+  color: '#C5E3ED'
+  board: demo_board_hiring
+  sequence: 10
+  apply_once: true
+
+# ── Cards — Office Move ──
+
+- data_type: BoardCard
+  identifier: demo_card_move_lease
+  name: Sign the Bristol lease
+  board: demo_board_office_move
+  column: demo_col_move_done
+  sequence: 10
+  due_date: "@today-12d"
+  description: "Signed and countersigned. Copy filed with the finance team."
+  assignees:
+  - - link
+    - - demo_staff_ava
+  apply_once: true
+
+- data_type: BoardCard
+  identifier: demo_card_move_fitout
+  name: Fit-out quotes from three contractors
+  board: demo_board_office_move
+  column: demo_col_move_progress
+  sequence: 10
+  due_date: "@today+4d"
+  description: "Two quotes in, waiting on the third. Compare on cost and on how long the floor is unusable."
+  assignees:
+  - - link
+    - - demo_staff_marcus
+  labels:
+  - - link
+    - - demo_label_move_cost
+  # In flight
+  cover_color: "#fab005"
+  apply_once: true
+
+# Only some cards are coloured — see the note in the CRM demo: a band that every card
+# carries stops telling you anything. Here it marks what is holding the move up.
+- data_type: BoardCard
+  identifier: demo_card_move_broadband
+  name: Order the broadband line
+  board: demo_board_office_move
+  column: demo_col_move_blocked
+  sequence: 10
+  due_date: "@today-3d"
+  description: "Blocked: the provider will not survey until the lease start date has passed."
+  assignees:
+  - - link
+    - - demo_staff_dilan
+  labels:
+  - - link
+    - - demo_label_move_it
+      - demo_label_move_urgent
+  # Blocked, and everything else waits on it
+  cover_color: "#fa5252"
+  apply_once: true
+
+- data_type: BoardCard
+  identifier: demo_card_move_desks
+  name: Decide desk layout
+  board: demo_board_office_move
+  column: demo_col_move_todo
+  sequence: 10
+  due_date: "@today+11d"
+  description: "Sixteen desks, two meeting rooms, one quiet room. Sketch two options and put them to the team."
+  assignees:
+  - - link
+    - - demo_staff_ava
+  apply_once: true
+
+- data_type: BoardCard
+  identifier: demo_card_move_movers
+  name: Book the movers
+  board: demo_board_office_move
+  column: demo_col_move_todo
+  sequence: 20
+  due_date: "@today+18d"
+  description: "Weekend slot, so nothing is lost from a working day."
+  labels:
+  - - link
+    - - demo_label_move_cost
+  apply_once: true
+
+# ── Cards — Support Hiring ──
+
+- data_type: BoardCard
+  identifier: demo_card_hire_priya
+  name: Priya Raman — Support Engineer
+  board: demo_board_hiring
+  column: demo_col_hire_interview
+  sequence: 10
+  due_date: "@today+2d"
+  description: "Strong written test. Second interview booked; wants to talk through on-call before deciding."
+  assignees:
+  - - link
+    - - demo_staff_sofia
+  labels:
+  - - link
+    - - demo_label_hire_senior
+  apply_once: true
+
+- data_type: BoardCard
+  identifier: demo_card_hire_tom
+  name: Tom Alderton — Support Engineer
+  board: demo_board_hiring
+  column: demo_col_hire_screening
+  sequence: 10
+  due_date: "@today+5d"
+  description: "Screening call went well. Needs a written test before the panel sees him."
+  assignees:
+  - - link
+    - - demo_staff_ethan
+  apply_once: true
+
+- data_type: BoardCard
+  identifier: demo_card_hire_lena
+  name: Lena Vogt — Support Lead
+  board: demo_board_hiring
+  column: demo_col_hire_offer
+  sequence: 10
+  description: "Offer sent. Waiting on a signed contract; she has asked about the start date."
+  assignees:
+  - - link
+    - - demo_staff_sofia
+  labels:
+  - - link
+    - - demo_label_hire_senior
+  # Offer out
+  cover_color: "#40c057"
+  apply_once: true
+
+- data_type: BoardCard
+  identifier: demo_card_hire_new
+  name: Three applications from last week's advert
+  board: demo_board_hiring
+  column: demo_col_hire_applied
+  sequence: 10
+  due_date: "@today-1d"
+  description: "Sift and either move them to Screening or close them out."
+  assignees:
+  - - link
+    - - demo_staff_ethan
+  apply_once: true

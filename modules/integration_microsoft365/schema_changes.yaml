@@ -1,0 +1,18 @@
+# schema_changes.yaml — this module's append-only, ordered ledger of sanctioned
+# breaking schema changes. Appended by `fullfinity-server resolve`. DO NOT
+# reorder entries or reuse/edit ids — ids are the replay clock, monotonic within this
+# module. Replayed by `-u all` against each DB's per-module high-water mark.
+changes:
+- id: 1
+  module: integration_microsoft365
+  model: null
+  action: remove_anchor
+  anchor: sync_microsoft_calendar
+  rehome_to: null
+- id: 2
+  module: integration_microsoft365
+  model: Meeting
+  action: complex
+  field: teams_meeting_link
+  hook: fullfinity.modules.integration_microsoft365.migrations:carry_teams_link_to_video_call
+  fixture: fullfinity/modules/integration_microsoft365/tests/test_schema_replay.py

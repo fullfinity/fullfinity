@@ -1,0 +1,133 @@
+# Bridge: surface the physical side of a vendor return — the lot/serial each line sends
+# back, and a link to the outbound shipment the return raises on confirm. Both only exist
+# once purchase_inventory is installed, so they live here, not on the base purchase views.
+
+# Return Items wizard: one grid row per received lot/serial, so the row says WHICH unit is
+# going back. `lot_name` is the row's own denormalised text (the row is in-memory and never
+# saved), which is what makes the serial readable in the grid. A serial is one physical
+# unit, so it goes back on a toggle rather than by typing 1 into a quantity cell; each row
+# uses exactly one of the two cells.
+- data_type: UiView
+  name: purchase_return_wizard_line_list_lots_inherit
+  identifier: purchase_return_wizard_line_list_lots_inherit
+  type: List
+  model: PurchaseReturnWizardLine
+  inherited_view: purchase_return_wizard_line_list_view
+  arch:
+    operations:
+    - action: add
+      target:
+        field: description
+      position: after
+      value:
+        type: field
+        name: lot_name
+        properties:
+          widget: Text
+          readonly: true
+          # Untracked goods have no unit to name: an all-untracked return should not be
+          # read against an empty column. Gated on the grid, not the row — a column is
+          # shown or hidden for the whole list.
+          visible: Q(_parent.has_lot_rows=True)
+    - action: add
+      target:
+        field: quantity
+      position: before
+      value:
+        type: field
+        name: returning
+        properties:
+          # Gone entirely when nothing in the grid is a serial; on a mixed grid it stays,
+          # and `not_applicable` is what SAYS it is moot on the rows returned by quantity
+          # — readonly alone leaves an unticked box that reads as "you forgot to tick
+          # this" rather than "this row is not a serial".
+          visible: Q(_parent.has_serial_rows=True)
+          readonly: Q(is_serial=False)
+          not_applicable: Q(is_serial=False)
+          na_reason: Returned by quantity, not per unit
+    - action: modify
+      target:
+        field: quantity
+      value:
+        properties:
+          readonly: Q(is_serial=True)
+    - action: add
+      target:
+        field: returning
+      position: before
+      value:
+        type: field
+        name: is_serial
+        properties: {visible: false}
+# Hidden on the wizard itself — loaded so the grid above can drop its Lot/Serial column
+# and its Return toggle entirely on a return that sends back nothing tracked. A column is
+# shown or hidden for the whole list, so the question is answered by the grid, not by a
+# row, and the answer has to be readable from the parent.
+- data_type: UiView
+  name: purchase_return_wizard_form_lots_inherit
+  identifier: purchase_return_wizard_form_lots_inherit
+  type: Wizard
+  model: PurchaseReturnWizard
+  inherited_view: purchase_return_wizard_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        field: lines
+      position: before
+      value:
+        type: field
+        name: has_lot_rows
+        properties: {visible: false}
+    - action: add
+      target:
+        field: has_lot_rows
+      position: after
+      value:
+        type: field
+        name: has_serial_rows
+        properties: {visible: false}
+
+- data_type: UiView
+  name: purchase_return_line_list_lots_inherit
+  identifier: purchase_return_line_list_lots_inherit
+  type: List
+  model: PurchaseReturnLine
+  inherited_view: purchase_return_line_list_view
+  arch:
+    operations:
+    - action: add
+      target:
+        field: description
+      position: after
+      value:
+        type: field
+        name: lot
+        properties:
+          readonly: true
+
+- data_type: UiView
+  name: purchase_return_form_shipment_inherit
+  identifier: purchase_return_form_shipment_inherit
+  type: Form
+  model: PurchaseReturn
+  inherited_view: purchase_return_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        type: statusbar
+        name: state
+      position: before
+      value:
+        type: linkButton
+        name: shipment
+        properties:
+          label: Shipment
+          icon: Truck
+          method: action_view_shipment
+          # Navigates to the outbound Transfer (inventory); hide it from a user who can't
+          # read one (a purchase user with no inventory access) rather than let it error
+          # on click.
+          groups: [inventory_user_group]
+          visible: Q(shipment__isnull=False)

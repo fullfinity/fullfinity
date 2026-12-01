@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.testing import TestCase
 from fullfinity.engine.base import get_model
 
@@ -66,7 +67,7 @@ class TestStockReservation(TestCase):
             quantity=30,
             origin_model="Test",
             origin_id=1,
-            origin_reference="TEST/001",
+            origin_reference="TEST-001",
         )
 
         self.assertEqual(len(reservations), 1)
@@ -75,7 +76,7 @@ class TestStockReservation(TestCase):
         self.assertEqual(reservation.quantity, 30)
         self.assertEqual(reservation.state, "Reserved")
         self.assertEqual(reservation.quantity_consumed, 0)
-        self.assertEqual(reservation.origin_reference, "TEST/001")
+        self.assertEqual(reservation.origin_reference, "TEST-001")
 
         # Check stock level reserved_quantity (computed from reservations)
         stock_level = await get_model("StockLevel").filter(id=self.stock_level.id).first()
@@ -483,10 +484,11 @@ class TestTransferReservation(TestCase):
     async def test_transfer_insufficient_stock_fails(self):
         """Test that confirming with insufficient stock does a partial reservation.
 
-        The system allows partial reservations by default (allow_partial=True).
-        When 150 is requested but only 100 available, 100 gets reserved and
-        the transfer goes to Ready (any_reserved=True). For Waiting, 0 stock
-        would need to be available so no reservation is possible.
+        Confirmation never fails on short stock: the 100 that ARE available are always
+        reserved. What the shortfall decides is the state, via the transfer type's
+        reservation policy — at the default (Partial) any reservation is enough to go
+        Ready, so this lands on Ready with 100 of 150 held. A Strict type would stay
+        Waiting and refuse completion — see test_reservation_policy.py.
         """
         Transfer = get_model("Transfer")
         TransferPlan = get_model("TransferPlan")

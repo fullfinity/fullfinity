@@ -1,0 +1,142 @@
+<!-- Document Header -->
+<div class="d-flex justify-content-between align-items-start mb-4" data-anchor="sr_header">
+  <div data-anchor="sales_div">
+    <h1 class="h1 mb-1">{{ t('Return / RMA') }}</h1>
+    <p class="h5 mb-0"># {{ name }}</p>
+  </div>
+  <div data-anchor="sales_div_2" class="text-end">
+    {% if name %}
+    <img data-anchor="sales_img" src="{{ name | barcode('code128') }}" style="height: 14mm; max-width: 60mm; object-fit: contain;" alt="{{ name }}">
+    <div class="small text-muted" style="letter-spacing: 1px;">{{ name }}</div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Metadata -->
+<div class="d-flex justify-content-between align-items-start mb-3" data-anchor="sr_metadata">
+  <div data-anchor="sales_div_3"></div>
+  <div data-anchor="sales_div_4" class="text-end">
+    <table style="margin-left: auto;" data-anchor="sr_meta">
+      {% if return_date %}
+      <tr data-anchor="sales_tr">
+        <td class="text-muted pe-3">{{ t('Return Date') }}:</td>
+        <td class="fw-semibold text-end">{{ return_date | date }}</td>
+      </tr>
+      {% endif %}
+      {% if state %}
+      <tr data-anchor="sales_tr_2">
+        <td class="text-muted pe-3">{{ t('Status') }}:</td>
+        <td class="fw-semibold text-end">{{ t(state) }}</td>
+      </tr>
+      {% endif %}
+      {% if sale_order and sale_order.display_name %}
+      <tr data-anchor="sales_tr_3">
+        <td class="text-muted pe-3">{{ t('Original Order') }}:</td>
+        <td class="fw-semibold text-end">{{ sale_order.display_name }}</td>
+      </tr>
+      {% endif %}
+      {% if sale_order and sale_order.user and sale_order.user.display_name %}
+      <tr data-anchor="sales_tr_4">
+        <td class="text-muted pe-3">{{ t('Salesperson') }}:</td>
+        <td class="fw-semibold text-end">{{ sale_order.user.display_name }}</td>
+      </tr>
+      {% endif %}
+      {% if credit_note and credit_note.display_name %}
+      <tr data-anchor="sales_tr_5">
+        <td class="text-muted pe-3">{{ t('Credit Note') }}:</td>
+        <td class="fw-semibold text-end">{{ credit_note.display_name }}</td>
+      </tr>
+      {% endif %}
+    </table>
+  </div>
+</div>
+
+<!-- Customer -->
+<div class="mb-3" data-anchor="sr_customer">
+  <h6 class="section-heading">{{ t('Customer') }}</h6>
+  {% if contact %}
+  <p class="fw-semibold mb-1">{{ contact.display_name }}</p>
+  {% if contact.street %}<p class="small mb-0">{{ contact.street }}</p>{% endif %}
+  {% if contact.city or contact.zip %}<p class="small mb-0">{{ contact.city }}{% if contact.city and contact.zip %}, {% endif %}{{ contact.zip }}</p>{% endif %}
+  {% if contact.country and contact.country.display_name %}<p class="small mb-0">{{ contact.country.display_name }}</p>{% endif %}
+  {% if contact.tax_number %}<p class="small mb-0 mt-2">{{ t('VAT') }}: {{ contact.tax_number }}</p>{% endif %}
+  {% if contact.email %}<p class="small text-muted mb-0">{{ contact.email }}</p>{% endif %}
+  {% if contact.phone %}<p class="small text-muted mb-0">{{ contact.phone }}</p>{% endif %}
+  {% else %}
+  <p class="small text-muted mb-0">{{ t('No customer specified') }}</p>
+  {% endif %}
+</div>
+
+<!-- Return Reason -->
+{% if reason %}
+<div class="mb-3" data-anchor="sr_reason">
+  <h6 class="section-heading">{{ t('Reason for Return') }}</h6>
+  <div class="small" style="white-space: pre-wrap;">{{ reason }}</div>
+</div>
+{% endif %}
+
+<!-- Line Items -->
+{% set totals = namespace(credit=0.0) %}
+<table class="table table-striped" data-anchor="sr_lines_table">
+  <thead data-anchor="sales_thead">
+    <tr data-anchor="sr_lines_head">
+      <th style="width: 5%;" data-anchor="sr_col_seq">#</th>
+      <th data-anchor="sr_col_desc">{{ t('Product / Description') }}</th>
+      <th class="text-end" style="width: 12%;" data-anchor="sr_col_qty">{{ t('Qty Returned') }}</th>
+      <th class="text-end" style="width: 16%;" data-anchor="sr_col_price">{{ t('Unit Price') }}</th>
+      <th class="text-center" style="width: 8%;" data-anchor="sr_col_disc">{{ t('Disc %') }}</th>
+      <th class="text-end" style="width: 18%;" data-anchor="sr_col_amount">{{ t('Credit Amount') }}</th>
+    </tr>
+  </thead>
+  <tbody data-anchor="sr_lines_body">
+    {% if lines %}
+    {% for line in lines %}
+    {% set line_credit = (line.quantity or 0) * (line.unit_price or 0) * (1 - (line.discount or 0) / 100.0) %}
+    {% set totals.credit = totals.credit + line_credit %}
+    <tr data-anchor="sales_tr_6">
+      <td class="text-center" data-anchor="sr_cell_seq">{{ loop.index }}</td>
+      <td data-anchor="sales_td">
+        {% set heading, detail = line.description | line_text(line.product_variant.display_name if line.product_variant else None) %}
+        <span class="fw-semibold">{{ heading }}</span>
+        {% if detail %}<br><small class="text-muted">{{ detail }}</small>{% endif %}
+      </td>
+      <td class="text-end">{{ line.quantity | number }}</td>
+      <td class="text-end">{{ line.unit_price | money }}</td>
+      <td class="text-center">{% if line.discount %}{{ line.discount }}%{% else %}-{% endif %}</td>
+      <td class="text-end" data-anchor="sr_cell_amount">{{ line_credit | money }}</td>
+    </tr>
+    {% endfor %}
+    {% else %}
+    <tr data-anchor="sales_tr_7"><td colspan="6" class="text-center text-muted p-4">{{ t('No lines to return') }}</td></tr>
+    {% endif %}
+  </tbody>
+</table>
+
+<!-- Totals -->
+<div class="d-flex justify-content-end mt-3" data-anchor="sr_totals">
+  <div data-anchor="sales_div_5" style="width: 280px;">
+    <div data-anchor="sales_div_6" class="d-flex justify-content-between py-2 border-top border-2 mt-1" style="background: #f8f9fa; margin: 0 -8px; padding-left: 8px; padding-right: 8px;">
+      <span class="h5 mb-0 fw-bold">{{ t('Total Credit') }}</span>
+      <span class="h5 mb-0 fw-bold">{{ totals.credit | money }}</span>
+    </div>
+    <p class="small text-muted mt-1 mb-0">{{ t('Credit shown is pre-tax; the issued credit note reflects taxes and invoiced quantities.') }}</p>
+  </div>
+</div>
+
+<!-- Received / Authorised by -->
+<div class="mt-5 pt-3" data-anchor="sr_signatures">
+  <div data-anchor="sales_div_7" class="d-flex gap-5">
+    <div data-anchor="sales_div_8" style="flex: 1;">
+      <p class="small text-muted mb-4">{{ t('Returned goods received by') }}</p>
+      <div data-anchor="sales_div_9" class="border-top pt-1"><span class="small text-muted">{{ t('Name & Signature') }}</span></div>
+    </div>
+    <div data-anchor="sales_div_10" style="flex: 1;">
+      <p class="small text-muted mb-4">{{ t('Authorised by') }}</p>
+      <div data-anchor="sales_div_11" class="border-top pt-1"><span class="small text-muted">{{ t('Name & Signature') }}</span></div>
+    </div>
+    <div data-anchor="sales_div_12" style="flex: 1;">
+      <p class="small text-muted mb-4">{{ t('Date') }}</p>
+      <div data-anchor="sales_div_13" class="border-top pt-1"><span data-anchor="sales_span" class="small text-muted">&nbsp;</span></div>
+    </div>
+  </div>
+</div>

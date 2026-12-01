@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from urllib.parse import urlparse
 
 from fullfinity.engine.base import *
@@ -5,8 +6,10 @@ from fullfinity.engine.base import *
 
 class CollectPaymentWizard(Model):
     """
-    Transient wizard for collecting online payments.
-    Allows staff to select a payment integration and initiate payment collection.
+    Collect an online payment against a document on the customer's behalf.
+
+    Staff confirm the amount and the method; the wizard records the attempt and hands
+    over to the checkout page, which is where any payment is actually completed.
     """
 
     _transient = True
@@ -62,12 +65,6 @@ class CollectPaymentWizard(Model):
         on_delete="SET NULL",
     )
 
-    # Return URLs (optional, for embedded forms)
-    return_url = Char(
-        max_length=500,
-        description="Return URL",
-    )
-
     async def _default_get(cls, context: dict = None) -> dict:
         """Populate defaults from the active document."""
         defaults = await super()._default_get(context)
@@ -97,16 +94,16 @@ class CollectPaymentWizard(Model):
             await document.fetch_related("contact", "currency", "company")
             defaults["document_number"] = document.number or ""
             defaults["contact_name"] = document.contact.display_name if document.contact else ""
-            defaults["total_due"] = document.total_due or 0
+            defaults["total_due"] = document.total_due
             defaults["amount"] = context.get("default_amount") or document.total_due or 0
-            defaults["currency"] = document.currency.id if document.currency else None
+            defaults["currency"] = document.currency
         elif document_model == "SaleOrder":
             await document.fetch_related("contact", "currency", "company")
             defaults["document_number"] = document.name or ""
             defaults["contact_name"] = document.contact.display_name if document.contact else ""
-            defaults["total_due"] = document.total_amount or 0
+            defaults["total_due"] = document.total_amount
             defaults["amount"] = context.get("default_amount") or document.total_amount or 0
-            defaults["currency"] = document.currency.id if document.currency else None
+            defaults["currency"] = document.currency
         else:
             # Generic fallback
             defaults["document_number"] = str(document_id)
@@ -116,8 +113,12 @@ class CollectPaymentWizard(Model):
 
     async def action_confirm(self):
         """
-        Initiate payment with the selected integration.
-        Returns appropriate action based on integration's type.
+        Open the checkout page for this payment attempt.
+
+        The gateway session is created by the checkout page itself, not here: an
+        abandoned wizard then never leaves a live session behind, and every
+        presentation a gateway can ask for — hosted redirect, embedded card form,
+        QR — is served by that one page instead of being re-drawn per caller.
         """
         if not self.integration:
             raise UserError("Please select a payment method.")
@@ -132,277 +133,54 @@ class CollectPaymentWizard(Model):
         if not await self.integration.is_payment_enabled():
             raise UserError("Selected payment method is not enabled.")
 
-        # Get company from env context
-        company_id = env.default_company_id
-
         # Create transaction
         PaymentTransaction = get_model("PaymentTransaction")
         transaction_data = {
             "integration": self.integration.id,
             "amount": self.amount,
             "currency": self.currency.id if self.currency else None,
-            "company": company_id,
             "document_model": self.document_model,
             "document_id": self.document_id,
         }
+
+        # The money belongs to the company that raised the document, not to whichever
+        # company the collecting user happens to default to — those differ the moment
+        # somebody works across two companies, and the payment would be booked in the
+        # wrong set of books.
+        company_id = env.default_company_id
 
         # Link to financial document if applicable
         if self.document_model == "FinancialDocument":
             transaction_data["financial_document"] = self.document_id
 
-            # Get contact from document
+            # Get contact and company from document
             FinancialDocument = get_model("FinancialDocument")
             doc = await FinancialDocument.filter(id=self.document_id).first()
             if doc:
-                await doc.fetch_related("contact")
+                await doc.fetch_related("contact", "company")
                 if doc.contact:
                     transaction_data["contact"] = doc.contact.id
+                if doc.company:
+                    company_id = doc.company.id
+
+        transaction_data["company"] = company_id
 
         # Save the user's current page path on the transaction for post-payment redirect
         current_url = get_request_ctx("current_url")
         if current_url:
             parsed = urlparse(current_url)
-            transaction_data["return_path"] = parsed.path + ("?" + parsed.query if parsed.query else "")
+            # Same-site only; a page the payer cannot safely be sent back to is dropped
+            # rather than refusing the payment.
+            return_path = PaymentTransaction.safe_return_path(
+                parsed.path + ("?" + parsed.query if parsed.query else "")
+            )
+            if return_path:
+                transaction_data["return_path"] = return_path
 
         transaction = await PaymentTransaction.create(**transaction_data)
 
-        # Build gateway return/cancel URLs (simple, no encoded state)
+        # Hand over to the checkout page — the surface a payment is actually completed on,
+        # whatever the gateway wants to draw. When it resolves, `return_path` above brings
+        # this browser back to the document it started from, with the outcome as a toast.
         base_url = await get_app_config("base_url", company_id) or ""
-        return_url = f"{base_url}/api/online_payment/return"
-        cancel_url = f"{base_url}/api/online_payment/cancel"
-
-        # Initiate payment with integration
-        result = await transaction.initiate_payment(
-            return_url=return_url,
-            cancel_url=cancel_url,
-        )
-
-        integration_type = self.integration.payment_integration_type or "Redirect"
-
-        # Return based on integration type
-        if integration_type == "Redirect":
-            redirect_url = result.get("redirect_url") or result.get("checkout_url")
-            if redirect_url:
-                return {"type": "url", "url": redirect_url}
-            raise UserError("Integration did not return a redirect URL.")
-
-        if integration_type == "Embedded JS":
-            # Open embedded payment form wizard
-            return {
-                "type": "wizard",
-                "model": "EmbeddedPaymentWizard",
-                "title": f"Pay with {self.integration.get_payment_display_name()}",
-                "ctx": {
-                    "default_transaction_id": transaction.id,
-                    "client_config": result.get("client_config", {}),
-                },
-            }
-
-        if integration_type == "QR Code":
-            # Open QR code display wizard
-            return {
-                "type": "wizard",
-                "model": "QRPaymentWizard",
-                "title": "Scan to Pay",
-                "ctx": {
-                    "default_transaction_id": transaction.id,
-                    "qr_data": result.get("qr_data"),
-                    "qr_image_url": result.get("qr_image_url"),
-                },
-            }
-
-        raise UserError(f"Unsupported integration type: {integration_type}")
-
-
-class EmbeddedPaymentWizard(Model):
-    """
-    Wizard for displaying embedded payment forms (Stripe Elements, Razorpay, etc.).
-    The actual payment form is rendered by integration-specific JavaScript.
-    """
-
-    _transient = True
-    _verbose_name = "Payment Form"
-
-    transaction_id = Integer(
-        required=True,
-        description="Transaction ID",
-    )
-    transaction_reference = Char(
-        max_length=50,
-        description="Transaction Reference",
-        readonly=True,
-    )
-    amount = Monetary(
-        description="Amount",
-        readonly=True,
-        currency_field="currency",
-    )
-    currency = ManyToOne(
-        "Currency",
-        related_name="embedded_payment_wizards",
-        on_delete="SET NULL",
-    )
-    integration_name = Char(
-        max_length=100,
-        description="Payment Method",
-        readonly=True,
-    )
-    client_config = JSON(
-        description="Client Configuration",
-    )
-
-    async def _default_get(cls, context: dict = None) -> dict:
-        """Load transaction details."""
-        defaults = await super()._default_get(context)
-
-        if not context:
-            return defaults
-
-        transaction_id = context.get("default_transaction_id")
-        if not transaction_id:
-            return defaults
-
-        env = env_ctx.get()
-        PaymentTransaction = get_model("PaymentTransaction")
-        transaction = await PaymentTransaction.filter(id=transaction_id).first()
-
-        if transaction:
-            await transaction.fetch_related("integration", "currency")
-            defaults["transaction_id"] = transaction_id
-            defaults["transaction_reference"] = transaction.reference
-            defaults["amount"] = transaction.amount
-            defaults["currency"] = transaction.currency.id if transaction.currency else None
-            defaults["integration_name"] = (
-                transaction.integration.get_payment_display_name() if transaction.integration else ""
-            )
-            defaults["client_config"] = context.get("client_config", {})
-
-        return defaults
-
-    async def action_payment_completed(self):
-        """Called when embedded payment form reports success."""
-        env = env_ctx.get()
-        PaymentTransaction = get_model("PaymentTransaction")
-        transaction = await PaymentTransaction.filter(id=self.transaction_id).first()
-
-        if transaction and transaction.state == "Captured":
-            return {
-                "type": "close",
-                "reload": True,
-                "notification": {
-                    "title": "Payment Successful",
-                    "message": f"Payment {transaction.reference} has been processed.",
-                    "type": "success",
-                },
-            }
-
-        return {
-            "type": "close",
-            "reload": True,
-        }
-
-    async def action_payment_failed(self):
-        """Called when embedded payment form reports failure."""
-        return {
-            "type": "close",
-            "reload": True,
-            "notification": {
-                "title": "Payment Failed",
-                "message": "The payment could not be processed. Please try again.",
-                "type": "error",
-            },
-        }
-
-
-class QRPaymentWizard(Model):
-    """
-    Wizard for displaying QR code payments.
-    Polls for payment completion.
-    """
-
-    _transient = True
-    _verbose_name = "QR Payment"
-
-    transaction_id = Integer(
-        required=True,
-        description="Transaction ID",
-    )
-    transaction_reference = Char(
-        max_length=50,
-        description="Transaction Reference",
-        readonly=True,
-    )
-    amount = Monetary(
-        description="Amount",
-        readonly=True,
-        currency_field="currency",
-    )
-    currency = ManyToOne(
-        "Currency",
-        related_name="qr_payment_wizards",
-        on_delete="SET NULL",
-    )
-    qr_data = Char(
-        max_length=1000,
-        description="QR Code Data",
-    )
-    qr_image_url = Char(
-        max_length=500,
-        description="QR Code Image URL",
-    )
-    status = Selection(
-        choices=["Waiting", "Processing", "Completed", "Failed"],
-        default="Waiting",
-        description="Status",
-    )
-
-    async def _default_get(cls, context: dict = None) -> dict:
-        """Load transaction details."""
-        defaults = await super()._default_get(context)
-
-        if not context:
-            return defaults
-
-        transaction_id = context.get("default_transaction_id")
-        if not transaction_id:
-            return defaults
-
-        env = env_ctx.get()
-        PaymentTransaction = get_model("PaymentTransaction")
-        transaction = await PaymentTransaction.filter(id=transaction_id).first()
-
-        if transaction:
-            await transaction.fetch_related("currency")
-            defaults["transaction_id"] = transaction_id
-            defaults["transaction_reference"] = transaction.reference
-            defaults["amount"] = transaction.amount
-            defaults["currency"] = transaction.currency.id if transaction.currency else None
-            defaults["qr_data"] = context.get("qr_data", "")
-            defaults["qr_image_url"] = context.get("qr_image_url", "")
-
-        return defaults
-
-    async def action_check_status(self):
-        """Check payment status (for polling)."""
-        env = env_ctx.get()
-        PaymentTransaction = get_model("PaymentTransaction")
-        transaction = await PaymentTransaction.filter(id=self.transaction_id).first()
-
-        if not transaction:
-            return {"status": "Failed", "message": "Transaction not found"}
-
-        if transaction.state == "Captured":
-            return {
-                "status": "Completed",
-                "message": "Payment received!",
-                "close": True,
-            }
-        elif transaction.state == "Failed":
-            return {
-                "status": "Failed",
-                "message": transaction.error_message or "Payment failed",
-            }
-        elif transaction.state in ("Pending", "Authorized"):
-            return {"status": "Processing"}
-        else:
-            return {"status": "Waiting"}
+        return {"type": "url", "url": transaction[0].checkout_url(base_url)}

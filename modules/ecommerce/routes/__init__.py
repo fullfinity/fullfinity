@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from .shop import EcommerceShopController
 from .cart_api import EcommerceCartController
 from .checkout import EcommerceCheckoutController

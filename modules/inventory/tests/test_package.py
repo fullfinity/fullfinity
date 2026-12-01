@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """
 Tests for Package, PackageType, and ProductPackaging models.
 
@@ -193,7 +194,7 @@ class TestProductPackaging(TestCase):
         Product = get_model("Product")
         ProductPackaging = get_model("ProductPackaging")
 
-        product = await Product.create(name="Packaged Product", product_type="Storable")
+        product = await Product.create(name="Packaged Product", track_inventory=True)
         packaging = await ProductPackaging.create(
             name="Box of 12",
             product=product.id,
@@ -207,7 +208,7 @@ class TestProductPackaging(TestCase):
         Product = get_model("Product")
         ProductPackaging = get_model("ProductPackaging")
 
-        product = await Product.create(name="Bulk Product", product_type="Storable")
+        product = await Product.create(name="Bulk Product", track_inventory=True)
         packaging = await ProductPackaging.create(
             name="Case of 24",
             product=product.id,
@@ -221,7 +222,7 @@ class TestProductPackaging(TestCase):
         Product = get_model("Product")
         ProductPackaging = get_model("ProductPackaging")
 
-        product = await Product.create(name="Barcode Product", product_type="Storable")
+        product = await Product.create(name="Barcode Product", track_inventory=True)
         packaging = await ProductPackaging.create(
             name="Unit Pack",
             product=product.id,
@@ -244,19 +245,197 @@ class TestProductPackaging(TestCase):
         result = await ProductPackaging.find_by_barcode("")
         self.assertIsNone(result)
 
-    async def test_packaging_sales_purchase_flags(self):
-        """Test sales and purchase flags default to True."""
+    async def test_resolve_variant_single_variant_product(self):
+        """A template-level pack on a single-variant product resolves to that variant."""
         Product = get_model("Product")
+        ProductVariant = get_model("ProductVariant")
         ProductPackaging = get_model("ProductPackaging")
 
-        product = await Product.create(name="Flag Product", product_type="Storable")
+        product = await Product.create(name="Single Variant Packed", track_inventory=True)
+        variant = await ProductVariant.filter(product=product).first()
+        packaging = await ProductPackaging.create(name="Box of 12", product=product.id, qty=12.0)
+
+        resolved = await packaging.resolve_variant()
+        self.assertIsNotNone(resolved)
+        self.assertEqual(resolved.id, variant.id)
+
+    async def test_resolve_variant_explicit(self):
+        """An explicit variant wins over the product's variant list."""
+        Product = get_model("Product")
+        ProductVariant = get_model("ProductVariant")
+        ProductPackaging = get_model("ProductPackaging")
+
+        product = await Product.create(name="Explicit Variant Packed", track_inventory=True)
+        variant = await ProductVariant.filter(product=product).first()
         packaging = await ProductPackaging.create(
-            name="Default Flags",
-            product=product.id,
-            qty=6.0,
+            name="Case of 6", product=product.id, product_variant=variant.id, qty=6.0
         )
-        self.assertTrue(packaging.sales)
-        self.assertTrue(packaging.purchase)
+
+        resolved = await packaging.resolve_variant()
+        self.assertEqual(resolved.id, variant.id)
+
+    async def test_resolve_variant_ambiguous(self):
+        """A template-level pack on a multi-variant product cannot name one variant.
+
+        The barcode-scan flows depend on this returning None rather than guessing —
+        a case of Red and a case of Blue are different sellable units.
+        """
+        Product = get_model("Product")
+        ProductAttribute = get_model("ProductAttribute")
+        ProductAttributeValue = get_model("ProductAttributeValue")
+        ProductTemplateAttributeLine = get_model("ProductTemplateAttributeLine")
+        ProductVariant = get_model("ProductVariant")
+        ProductPackaging = get_model("ProductPackaging")
+
+        color = await ProductAttribute.create(name="Pack Colour", default_create_variant="Always")
+        red = await ProductAttributeValue.create(attribute=color, name="Pack Red")
+        blue = await ProductAttributeValue.create(attribute=color, name="Pack Blue")
+        product = await Product.create(
+            name="Multi Variant Packed", track_inventory=True, has_variants=True
+        )
+        await ProductTemplateAttributeLine.create(
+            product=product, attribute=color, value_ids=[["link", red.id], ["link", blue.id]]
+        )
+        product = await Product.filter(id=product.id).first()
+        variants = await ProductVariant.filter(product=product, active=True).all()
+        self.assertGreater(len(variants), 1)
+
+        packaging = await ProductPackaging.create(name="Box of 12", product=product.id, qty=12.0)
+        self.assertIsNone(await packaging.resolve_variant())
+
+    async def test_variant_must_belong_to_product(self):
+        """A pack level cannot name a variant of a different product."""
+        Product = get_model("Product")
+        ProductVariant = get_model("ProductVariant")
+        ProductPackaging = get_model("ProductPackaging")
+
+        product = await Product.create(name="Packed A", track_inventory=True)
+        other = await Product.create(name="Packed B", track_inventory=True)
+        other_variant = await ProductVariant.filter(product=other).first()
+
+        with self.assertRaises(Exception):
+            await ProductPackaging.create(
+                name="Wrong Variant Pack",
+                product=product.id,
+                product_variant=other_variant.id,
+                qty=4.0,
+            )
+
+
+class TestPutInPack(TestCase):
+    """"Put in Pack" moves picked-but-unpacked lines into one package."""
+
+    async def _transfer_with_picked_line(self, packaging=None, product_name="Pack Me", product=None):
+        Company = get_model("Company")
+        Location = get_model("Location")
+        Product = get_model("Product")
+        ProductVariant = get_model("ProductVariant")
+        Transfer = get_model("Transfer")
+        TransferLine = get_model("TransferLine")
+        TransferType = get_model("TransferType")
+        Warehouse = get_model("Warehouse")
+
+        company = await Company.create(name=f"Pack Co {product_name}")
+        src = await Location.create(name=f"Pack Src {product_name}", location_type="Storage")
+        dst = await Location.create(name=f"Pack Dst {product_name}", location_type="Storage")
+        warehouse = await Warehouse.create(
+            name=f"Pack WH {product_name}", code=f"PK-{abs(hash(product_name)) % 10000}", company=company
+        )
+        tt = await TransferType.create(
+            name=f"Pack Deliveries {product_name}",
+            code=f"PKOUT-{abs(hash(product_name)) % 10000}",
+            direction="Outbound",
+            move_type="Delivery",
+            warehouse=warehouse,
+            default_source_location=src,
+            default_dest_location=dst,
+        )
+        if product is None:
+            product = await Product.create(name=product_name, track_inventory=True)
+        variant = await ProductVariant.filter(product=product).first()
+
+        transfer = await Transfer.create(
+            transfer_type=tt.id,
+            warehouse=warehouse.id,
+            source_location=src.id,
+            dest_location=dst.id,
+        )
+        line = await TransferLine.create(
+            transfer=transfer.id,
+            product_variant=variant.id,
+            planned_qty=10,
+            done_qty=10,
+            source_location=src.id,
+            dest_location=dst.id,
+            packaging=packaging.id if packaging else None,
+        )
+        await transfer.update(state="In Progress")
+        return transfer, line, product
+
+    async def test_unpacked_lines_excludes_already_packed(self):
+        Package = get_model("Package")
+        transfer, line, _ = await self._transfer_with_picked_line(product_name="Pack Excl")
+
+        unpacked = await transfer.unpacked_lines()
+        self.assertEqual([l.id for l in unpacked], [line.id])
+
+        pkg = await Package.create(name="PKG-ALREADY-001")
+        await line.update(result_package=pkg.id)
+        transfer = await get_model("Transfer").filter(id=transfer.id).first()
+        self.assertEqual(await transfer.unpacked_lines(), [])
+
+    async def test_put_in_pack_assigns_result_package(self):
+        TransferPutInPackWizard = get_model("TransferPutInPackWizard")
+        transfer, line, _ = await self._transfer_with_picked_line(product_name="Pack Assign")
+
+        wizard = await TransferPutInPackWizard.new(
+            {"transfer": transfer.id}, ctx={"active_id": transfer.id}
+        )
+        result = await wizard.action_put_in_pack()
+        self.assertEqual(result["type"], "close")
+
+        line = await get_model("TransferLine").filter(id=line.id).first()
+        self.assertIsNotNone(line.result_package_id)
+
+    async def test_put_in_pack_suggests_type_from_packaging(self):
+        """The box the goods were ordered in is the box they're packed into."""
+        PackageType = get_model("PackageType")
+        Product = get_model("Product")
+        ProductPackaging = get_model("ProductPackaging")
+        TransferPutInPackWizard = get_model("TransferPutInPackWizard")
+
+        ptype = await PackageType.create(name="Suggested Carton", length=40, width=30, height=25)
+        product = await Product.create(name="Ordered In Cartons", track_inventory=True)
+        packaging = await ProductPackaging.create(
+            name="Carton of 10", product=product.id, qty=10.0, package_type=ptype.id
+        )
+        transfer, line, _ = await self._transfer_with_picked_line(
+            packaging=packaging, product_name="Pack Suggest", product=product
+        )
+
+        suggested = await transfer.suggested_package_type()
+        self.assertIsNotNone(suggested)
+        self.assertEqual(suggested.id, ptype.id)
+
+        wizard = await TransferPutInPackWizard.new(
+            {"transfer": transfer.id, "package_type": suggested.id}, ctx={"active_id": transfer.id}
+        )
+        await wizard.action_put_in_pack()
+
+        line = await get_model("TransferLine").filter(id=line.id).first()
+        await line.fetch_related("result_package", "result_package__package_type")
+        self.assertEqual(line.result_package.package_type.id, ptype.id)
+
+    async def test_put_in_pack_refuses_when_nothing_picked(self):
+        TransferPutInPackWizard = get_model("TransferPutInPackWizard")
+        transfer, line, _ = await self._transfer_with_picked_line(product_name="Pack Empty")
+        await line.update(done_qty=0)
+
+        wizard = await TransferPutInPackWizard.new(
+            {"transfer": transfer.id}, ctx={"active_id": transfer.id}
+        )
+        with self.assertRaises(UserError):
+            await wizard.action_put_in_pack()
 
 
 class TestPackageAwareTransfers(TestCase):
@@ -268,7 +447,7 @@ class TestPackageAwareTransfers(TestCase):
         ProductVariant = get_model("ProductVariant")
         src = await Location.create(name="PKG Move Src", location_type="Storage")
         dst = await Location.create(name="PKG Move Dst", location_type="Storage")
-        product = await Product.create(name="Packaged Widget", product_type="Storable", track_inventory=True)
+        product = await Product.create(name="Packaged Widget", track_inventory=True)
         variant = await ProductVariant.filter(product=product).first()
         return src, dst, variant
 
@@ -332,3 +511,72 @@ class TestPackageAwareTransfers(TestCase):
         packaged = await StockLevel.filter(product_variant=variant, location=src, package=pkg).first()
         self.assertIsNotNone(packaged)
         self.assertEqual(packaged.quantity, 6)  # 10 - 4
+
+
+class TestPackagingCarriesToLines(TestCase):
+    """The pack a demand row was written in reaches the operations grid."""
+
+    async def test_receipt_explode_carries_packaging(self):
+        Company = get_model("Company")
+        Location = get_model("Location")
+        Product = get_model("Product")
+        ProductPackaging = get_model("ProductPackaging")
+        ProductVariant = get_model("ProductVariant")
+        Transfer = get_model("Transfer")
+        TransferLine = get_model("TransferLine")
+        TransferPlan = get_model("TransferPlan")
+        TransferType = get_model("TransferType")
+        Warehouse = get_model("Warehouse")
+
+        company = await Company.create(name="Carry Co")
+        src = await Location.create(name="Carry Vendor", location_type="Supplier")
+        dst = await Location.create(name="Carry Stock", location_type="Storage")
+        warehouse = await Warehouse.create(name="Carry WH", code="CARRY-WH", company=company)
+        tt = await TransferType.create(
+            name="Carry Receipts",
+            code="CARRY-IN",
+            direction="Inbound",
+            move_type="Receipt",
+            warehouse=warehouse,
+            default_source_location=src,
+            default_dest_location=dst,
+        )
+        product = await Product.create(name="Carried Cased Goods", track_inventory=True)
+        variant = await ProductVariant.filter(product=product).first()
+        packaging = await ProductPackaging.create(name="Case of 12", product=product.id, qty=12.0)
+
+        transfer = await Transfer.create(
+            transfer_type=tt.id, warehouse=warehouse.id, source_location=src.id, dest_location=dst.id
+        )
+        await TransferPlan.create(
+            transfer=transfer.id,
+            product_variant=variant.id,
+            quantity=24.0,
+            packaging=packaging.id,
+            packaging_qty=2.0,
+        )
+        await transfer.action_confirm()
+
+        lines = await TransferLine.filter(transfer=transfer.id).all()
+        self.assertEqual(len(lines), 1)
+        self.assertEqual(lines[0].packaging_id, packaging.id)
+        # 24 units at 12 per case = 2 cases on the line, matching the demand.
+        self.assertAlmostEqual(lines[0].packaging_qty, 2.0, places=3)
+
+
+class TestPackagingQuantityRounding(TestCase):
+    """A pack level counts the product's own unit, and rounds the way that unit rounds."""
+
+    async def test_uom_follows_the_product(self):
+        Product = get_model("Product")
+        ProductPackaging = get_model("ProductPackaging")
+        UoM = get_model("UoM")
+
+        unit = await UoM.filter().first()
+        product = await Product.create(name="Rounded Widget", track_inventory=True, uom=unit.id)
+        packaging = await ProductPackaging.create(name="Case of 12", product=product.id, qty=12.0)
+
+        packaging = await ProductPackaging.filter(id=packaging.id).first()
+        await packaging.fetch_related("uom")
+        self.assertIsNotNone(packaging.uom)
+        self.assertEqual(packaging.uom.id, unit.id)

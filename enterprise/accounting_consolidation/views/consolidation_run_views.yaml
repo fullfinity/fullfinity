@@ -1,0 +1,279 @@
+# Editable list of the translation rates a run used (overridable before locking).
+- data_type: UiView
+  name: consolidation_rate_list_view
+  identifier: consolidation_rate_list_view
+  type: List
+  model: ConsolidationRate
+  arch:
+  - editable: true
+    content:
+    - type: field
+      name: currency
+      properties:
+        readonly: true
+    - type: field
+      name: closing_rate
+    - type: field
+      name: average_rate
+    - type: field
+      name: historical_rate
+    - type: field
+      name: source
+      properties:
+        widget: Badge
+        colors:
+          Auto: gray
+          Manual: blue
+
+# Editable list of top-side consolidation adjustments.
+- data_type: UiView
+  name: consolidation_adjustment_list_view
+  identifier: consolidation_adjustment_list_view
+  type: List
+  model: ConsolidationAdjustment
+  arch:
+  - editable: true
+    reorderable: sequence
+    content:
+    - type: field
+      name: label
+    - type: field
+      name: debit_account
+    - type: field
+      name: credit_account
+    - type: field
+      name: amount
+
+- data_type: UiView
+  name: consolidation_run_list_view
+  identifier: consolidation_run_list_view
+  type: List
+  model: ConsolidationRun
+  arch:
+  - content:
+    - type: field
+      name: name
+    - type: field
+      name: group
+    - type: field
+      name: date_to
+    - type: field
+      name: total_assets
+    - type: field
+      name: net_income
+    - type: field
+      name: is_balanced
+      properties:
+        widget: Badge
+        variant: dot
+        labels:
+          "true": Balanced
+          "false": Out of Balance
+        colors:
+          "true": green
+          "false": red
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        colors:
+          Draft: gray
+          Computed: blue
+          Locked: green
+
+- data_type: UiView
+  name: consolidation_run_form_view
+  identifier: consolidation_run_form_view
+  type: Form
+  model: ConsolidationRun
+  arch:
+  - type: statusbar
+    name: state
+    properties:
+      colors:
+        Draft: gray
+        Computed: blue
+        Locked: green
+  - type: statusbar
+    name: is_balanced
+    properties:
+      labels:
+        "true": Balanced
+        "false": Out of Balance
+      colors:
+        "true": green
+        "false": red
+  - type: actionButton
+    anchor: action_compute
+    properties:
+      icon: Calculator
+      method: action_compute
+      visible: "Q(state__in=['Draft','Computed'])"
+      groups: [consolidation_manager]  # computing rewrites the rates, which only managers may change
+      primary: true
+      hint: Click on Compute to build the consolidation worksheet for this period.
+  - type: actionButton
+    anchor: action_balance_sheet
+    properties:
+      label: Balance Sheet
+      icon: Scale
+      method: action_view_balance_sheet
+      visible: "Q(state__in=['Computed','Locked'])"
+  - type: actionButton
+    anchor: action_income_statement
+    properties:
+      label: Income Statement
+      icon: TrendingUp
+      method: action_view_income_statement
+      visible: "Q(state__in=['Computed','Locked'])"
+  - type: actionButton
+    anchor: action_lock
+    properties:
+      icon: Lock
+      method: action_lock
+      visible: "Q(state='Computed')"
+  - type: actionButton
+    anchor: action_reset
+    properties:
+      icon: RotateCcw
+      method: action_reset
+      visible: "Q(state__in=['Computed','Locked'])"
+  - type: linkButton
+    name: line_count
+    properties:
+      label: Worksheet
+      icon: Table
+      method: action_view_worksheet
+      visible: "Q(state__in=['Computed','Locked'])"
+  - type: propertiesPanel
+    content:
+    - type: field
+      name: name
+      properties:
+        size: lg
+        nolabel: true
+        placeholder: e.g. FY2026 Group Consolidation
+    - type: field
+      name: group
+      properties:
+        readonly: "Q(state__nin=['Draft'])"
+    - type: column
+      title: Period
+      anchor: period
+      content:
+      - type: field
+        name: date_from
+      - type: field
+        name: date_to
+        properties:
+          label: Period End
+    - type: field
+      name: currency
+      properties:
+        readonly: true
+    - type: column
+      variant: summary
+      title: Consolidated Result
+      anchor: consolidated_result
+      content:
+      - type: field
+        name: total_assets
+      - type: field
+        name: total_liabilities
+      - type: divider
+        properties:
+          my: 4px
+      - type: field
+        name: total_equity
+      - type: field
+        name: net_income
+        properties:
+          emphasis: true
+    - type: column
+      variant: summary
+      title: Adjustments Recognised
+      anchor: adjustments_recognised
+      content:
+      - type: field
+        name: cta_amount
+        properties:
+          label: Translation (CTA)
+      - type: field
+        name: nci_amount
+      - type: field
+        name: nci_net_income
+      - type: field
+        name: elimination_difference
+        properties:
+          label: Elimination Difference
+  - type: tabs
+    content:
+    - type: tab
+      name: rates
+      title: Translation Rates
+      anchor: rates
+      properties:
+        icon: Coins
+      content:
+      - type: field
+        name: rates
+        properties:
+          view: consolidation_rate_list_view
+          nolabel: true
+          # One row per source currency, seeded at compute; the rate is overridable, the
+          # set of rows is not.
+          create: false
+          delete: false
+    - type: tab
+      name: adjustments
+      title: Adjustments
+      anchor: adjustments
+      properties:
+        icon: SlidersHorizontal
+      content:
+      - type: field
+        name: adjustments
+        properties:
+          view: consolidation_adjustment_list_view
+          nolabel: true
+    - type: tab
+      name: notes
+      title: Notes
+      anchor: notes
+      properties:
+        icon: StickyNote
+      content:
+      - type: field
+        name: notes
+        properties:
+          nolabel: true
+
+- data_type: UiView
+  name: consolidation_run_search_view
+  identifier: consolidation_run_search_view
+  type: Search
+  model: ConsolidationRun
+  arch:
+  - type: filter
+    identifier: consolidation_run_unbalanced
+    description: Not Balanced
+    filter: (Q(state__in=['Computed', 'Locked']) & Q(is_balanced=False))
+  - type: browsepanel
+    name: state
+    description: Status
+  - type: browsepanel
+    name: group
+    description: Group
+  - type: group
+    identifier: consolidation_run_group_state
+    name: state
+    description: Status
+  - type: group
+    identifier: consolidation_run_group_group
+    name: group
+    description: Group
+  - type: group
+    identifier: consolidation_run_group_date_to
+    name: date_to
+    description: Closing Date
+    interval: year

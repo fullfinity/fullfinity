@@ -1,0 +1,65 @@
+{# Header — Centered: brand on its own centred row, navigation beneath it.
+   Structurally different from Classic rather than a restyle: two stacked rows, so the
+   brand reads as a masthead. Common for editorial and boutique sites.
+
+   The account control sits INSIDE the navigation row, at the end of the same list as the
+   menu entries — it travels with the menu, collapses with it, and centres with it. An
+   earlier draft put it in the brand row instead, which made the account link read as a
+   second, unrelated "Sign in" floating opposite the menu's own.
+
+   The two rows are full-width children of the nav, each wrapping its own `.container`, so
+   the rule between them spans the viewport. Putting the border on an element INSIDE the
+   container drew a line that stopped short of both edges and floated in the middle of the
+   header, which is what it looked like: an accident rather than a divider. #}
+{# Ground comes from `--theme-navbar_bg` via the shell's `.navbar` rule — see header_classic. #}
+<nav class="navbar navbar-expand-lg flex-column site-header site-header--centered{% if settings.sticky %} sticky-top{% endif %}">
+
+  <div class="w-100">
+    <div class="container d-flex align-items-center justify-content-between py-2">
+      {{ chrome_collapse_toggle('chromeNavCentered') }}
+      {# No `fw-bold`: the weight is `--theme-navbar_brand_weight`'s to set, and the class
+         is !important so it would win over every theme. #}
+      <div class="mx-auto text-center">{{ chrome_brand('navbar-brand m-0 d-inline-flex align-items-center') }}</div>
+      {# The masthead's right-hand slot, opposite the burger. It used to hold an invisible
+         copy of the toggler purely to balance the row and keep the brand optically centred;
+         the pinned actions do that job with real content. The empty spacer stays as the
+         fallback for a site with nothing to pin (no shop installed), because without
+         something of the toggler's width here the brand sits off-centre. #}
+      <ul class="navbar-nav flex-row align-items-center site-header__bar-actions m-0">
+        {{ chrome_bar_actions() }}
+      </ul>
+      <span class="navbar-toggler border-0 invisible site-header__spacer" aria-hidden="true"><span class="navbar-toggler-icon"></span></span>
+    </div>
+  </div>
+
+  <div class="collapse navbar-collapse w-100 site-header__nav-row" id="chromeNavCentered">
+    {# The container must be a flex parent: `mx-auto` centres the list only when the list is
+       a flex ITEM. Wrapping it in a plain block made the list fill the width instead, which
+       silently left-aligned the navigation under a centred masthead. #}
+    <div class="container d-flex justify-content-center">
+      <ul class="navbar-nav align-items-center py-2">
+        {{ chrome_nav_items() }}
+        {# Settings only — the cart and its neighbours are pinned in the masthead above. #}
+        {{ chrome_menu_actions() }}
+      </ul>
+    </div>
+  </div>
+</nav>
+<style>
+  /* Hairline between masthead and navigation, drawn from the theme's own border colour so
+     it belongs to whatever theme is active. Only on the wide layout: once the nav collapses
+     into the toggle menu the two rows are no longer side by side and the rule reads as a
+     stray line above the open menu. */
+  @media (min-width: 992px) {
+    .site-header--centered .site-header__nav-row {
+      border-top: 1px solid var(--theme-border, #e1e1e1);
+    }
+  }
+  /* The spacer exists only to balance the burger when there is nothing pinned opposite it.
+     Once a module contributes an action, that action does the balancing and the spacer would
+     double the slot's width — pushing the brand off centre in the other direction.
+     `:has(> *)` rather than `:empty`, which the macro's own whitespace defeats. */
+  .site-header--centered .site-header__bar-actions:has(> *) + .site-header__spacer {
+    display: none;
+  }
+</style>

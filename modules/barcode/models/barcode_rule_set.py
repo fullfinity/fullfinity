@@ -1,3 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+import calendar
+from datetime import date
+
 from fullfinity.engine.base import *
 
 from fullfinity.modules.barcode.services.gs1 import tokenize_gs1, looks_gs1
@@ -27,22 +31,26 @@ class BarcodeRuleSet(Model):
     _name_field = "name"
     _track = True
 
-    name = Char(max_length=255, required=True, description="Name")
+    name = Char(max_length=255, required=True, description="Name", translate=True)
     active = Boolean(default=True, description="Active")
     is_gs1 = Boolean(
         default=True,
         description="Is GS1 Rule Set",
         hint="Enable GS1 Application-Identifier parsing (FNC1 separators, variable-length AIs).",
     )
-    rules = OneToMany("BarcodeRule", related_name="rule_set", description="Rules")
+    rules = OneToMany("BarcodeRule", related_name="rule_set", description="Rules", clone=True)
 
     # ------------------------------------------------------------------ #
     # Entry points (overridable via __inherit__)
     # ------------------------------------------------------------------ #
 
-    async def resolve_scan(cls, raw, rule_set=None):
-        """Convenience class entry point: resolve `raw` against `rule_set` (or the default)."""
-        rs = rule_set or await cls._default_rule_set()
+    async def resolve_scan(cls, raw, rule_set=None, company_id=None):
+        """Convenience class entry point: resolve `raw` against `rule_set` (or the default).
+
+        `company_id` selects whose configured default applies; omit it to use the company
+        being acted for. Pass the document's own company when resolving on its behalf.
+        """
+        rs = rule_set or await cls._default_rule_set(company_id)
         if rs is None:
             return cls._empty_result((raw or "").strip(), None)
         return await rs.resolve(raw)
@@ -80,7 +88,10 @@ class BarcodeRuleSet(Model):
             rule_type = self._ai_type(seg["ai"])
             if rule_type is None:
                 continue
-            typed.append({"ai": seg["ai"], "type": rule_type, "value": seg["value"], "raw_value": seg["raw_value"]})
+            token = {"ai": seg["ai"], "type": rule_type, "value": seg["value"], "raw_value": seg["raw_value"]}
+            if "check_digit_valid" in seg:
+                token["check_digit_valid"] = seg["check_digit_valid"]
+            typed.append(token)
         return typed
 
     def _ai_type(self, ai):
@@ -101,14 +112,33 @@ class BarcodeRuleSet(Model):
     # Resolution helpers
     # ------------------------------------------------------------------ #
 
-    async def _default_rule_set(cls):
+    async def _default_rule_set(cls, company_id=None):
         """The rule set used when a caller doesn't pass one.
 
-        Falls back to the first active rule set (the seeded GS1 default). The
-        per-company `Configuration.barcode_rule_set` selector is the admin-facing
-        override surface; resolution defaults here when none is passed.
+        The per-company `Configuration.barcode_rule_set` selector is the admin-facing
+        override: honor it when set, and otherwise resolve the seeded GS1 default
+        (`_shipped_rule_set`). A blank setting is the normal state, not a misconfiguration
+        — a fresh install has never opened the settings form, so scanning must work before
+        anyone chooses anything. A configured rule set that has since been archived or
+        deleted falls through to the same default rather than breaking every scan.
         """
-        return await cls.filter(active=True).order_by("id ASC").first()
+        configured = await get_model("Configuration").get_config("barcode_rule_set", company_id)
+        if configured:
+            rule_set = await cls.filter(id=configured, active=True).first()
+            if rule_set:
+                return rule_set
+        return await cls._shipped_rule_set()
+
+    async def _shipped_rule_set(cls):
+        """The GS1 rule set this module seeds, by its stable identifier — the one answer to
+        "which rule set applies when none is chosen", shared with the setting's resolver.
+
+        Never "the first active rule set": that is whichever row sorted first, so a set
+        created by hand before the seeded one was archived (or an import) would silently
+        become every company's default. If the seeded set itself is archived, nothing is
+        resolved and scans return an empty result until a rule set is chosen.
+        """
+        return await cls.filter(identifier="barcode_rule_set_gs1", active=True).first()
 
     @staticmethod
     def _empty_result(raw, fmt):
@@ -126,8 +156,42 @@ class BarcodeRuleSet(Model):
             "lot_id": None,
             "quantity": None,
             "weight": None,
+            "expiration_date": None,
+            "manufacturing_date": None,
             "primary": None,
+            "errors": [],
         }
+
+    @staticmethod
+    def _gs1_date(value):
+        """Decode a GS1 YYMMDD date value into an ISO date string.
+
+        GS1 dates carry no century: the standard reads YY against a ±50-year window
+        around the current year, which is what keeps a 2-digit expiry unambiguous either
+        side of a century boundary. A DD of "00" means "end of month" in GS1 — it is
+        returned as the month's last day rather than rejected.
+        """
+        if not value or len(value) != 6 or not value.isdigit():
+            return None
+
+        yy, mm, dd = int(value[0:2]), int(value[2:4]), int(value[4:6])
+        if not 1 <= mm <= 12:
+            return None
+
+        current = date.today().year
+        century = current - (current % 100)
+        year = century + yy
+        if year - current > 50:
+            year -= 100
+        elif current - year > 50:
+            year += 100
+
+        last_day = calendar.monthrange(year, mm)[1]
+        if dd == 0:
+            dd = last_day
+        elif dd > last_day:
+            return None
+        return date(year, mm, dd).isoformat()
 
     async def _resolve_gs1(self, raw, tokens):
         """Map typed GS1 tokens to records. GTIN -> variant; lot/serial -> Lot (scoped
@@ -143,6 +207,10 @@ class BarcodeRuleSet(Model):
         product_id = None
         for tok in tokens:
             type_, value = tok["type"], tok["value"]
+            # A GTIN/SSCC with a broken mod-10 check digit is a misread — don't resolve it.
+            if tok.get("check_digit_valid") is False:
+                result["errors"].append({"ai": tok["ai"], "type": type_, "reason": "Invalid check digit"})
+                continue
             if type_ == "Product":
                 variant = await ProductVariant.filter(barcode=value).first()
                 if variant:
@@ -169,6 +237,22 @@ class BarcodeRuleSet(Model):
                     result["quantity"] = None
             elif type_ == "Weight":
                 result["weight"] = value if isinstance(value, (int, float)) else None
+            elif type_ == "Expiry":
+                parsed = self._gs1_date(value)
+                if parsed:
+                    result["expiration_date"] = parsed
+                else:
+                    result["errors"].append({"ai": tok["ai"], "type": type_, "reason": "Invalid date"})
+            elif type_ == "Date":
+                # AI 11 is the production date. Other date AIs (13 packaging, 15
+                # best-before) can be mapped to this type too, so it only fills the
+                # manufacturing date when the rule really is the production one.
+                if tok["ai"] == "11":
+                    parsed = self._gs1_date(value)
+                    if parsed:
+                        result["manufacturing_date"] = parsed
+                    else:
+                        result["errors"].append({"ai": tok["ai"], "type": type_, "reason": "Invalid date"})
             elif type_ == "Package":
                 pkg = await Package.filter(name=value).first()
                 if pkg:

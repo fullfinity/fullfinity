@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Barcode setup (seed data + __inherit__) and scan-resolution tests."""
 
 from fullfinity.engine.testing import TestCase
@@ -131,6 +132,54 @@ class TestResolveScan(TestCase):
         self.assertEqual(result["product_variant"], variant.id)
         self.assertEqual(result["lot_id"], lot.id)
 
+    # ---- GS1 dates (AI 17 expiry / AI 11 production) ----
+
+    async def test_resolve_gs1_expiry_date(self):
+        """AI 17 was parsed and then dropped — it now reaches the caller as a date."""
+        RuleSet = get_model("BarcodeRuleSet")
+        rs = await self._gs1_rule_set()
+        gtin = "09501101020955"
+        await self._make_variant(gtin)
+
+        result = await RuleSet.resolve_scan("01" + gtin + "17301231" + "10LOTEXP", rule_set=rs)
+
+        self.assertEqual(result["expiration_date"], "2030-12-31")
+        self.assertEqual(result["lot"], "LOTEXP")
+
+    async def test_resolve_gs1_production_date(self):
+        RuleSet = get_model("BarcodeRuleSet")
+        rs = await self._gs1_rule_set()
+        gtin = "09501101020962"
+        await self._make_variant(gtin)
+
+        result = await RuleSet.resolve_scan("01" + gtin + "11260115", rule_set=rs)
+
+        self.assertEqual(result["manufacturing_date"], "2026-01-15")
+
+    async def test_gs1_day_zero_means_end_of_month(self):
+        """GS1 encodes "no specific day" as DD=00 — that is the month's last day."""
+        RuleSet = get_model("BarcodeRuleSet")
+        self.assertEqual(RuleSet._gs1_date("270200"), "2027-02-28")
+        self.assertEqual(RuleSet._gs1_date("280200"), "2028-02-29")
+
+    async def test_gs1_two_digit_year_window(self):
+        """A 2-digit year reads against a ±50-year window, not a fixed century."""
+        RuleSet = get_model("BarcodeRuleSet")
+        # Today is in the 2020s: 99 is 1999 (past), not 2099.
+        self.assertEqual(RuleSet._gs1_date("991231")[:4], "1999")
+        self.assertEqual(RuleSet._gs1_date("300101")[:4], "2030")
+
+    async def test_gs1_invalid_date_reports_an_error(self):
+        RuleSet = get_model("BarcodeRuleSet")
+        rs = await self._gs1_rule_set()
+        gtin = "09501101020979"
+        await self._make_variant(gtin)
+
+        result = await RuleSet.resolve_scan("01" + gtin + "17301345", rule_set=rs)
+
+        self.assertIsNone(result["expiration_date"])
+        self.assertTrue(any(e["type"] == "Expiry" for e in result["errors"]))
+
     async def test_unmapped_ai_dropped(self):
         """Data-driven: an AI with no active rule is not typed (so it's dropped).
 
@@ -149,3 +198,91 @@ class TestResolveScan(TestCase):
         self.assertEqual(result["product_variant"], variant.id)
         self.assertIn("Product", types)
         self.assertNotIn("Lot", types)
+
+
+class TestConfiguredRuleSet(TestCase):
+    """The `barcode_rule_set` setting is an override that resolution actually honors.
+
+    Blank is the normal state — a fresh install has never opened the settings form — so
+    resolution must land on the seeded GS1 default without any configuration. When a rule
+    set IS chosen, scans must use it.
+    """
+
+    async def _company_id(self):
+        return get_model("Configuration")._config_company_id()
+
+    async def test_blank_setting_resolves_to_seeded_default(self):
+        CompanyConfig = get_model("CompanyConfig")
+        RuleSet = get_model("BarcodeRuleSet")
+        company_id = await self._company_id()
+
+        await CompanyConfig.delete_value("barcode_rule_set", company_id)
+
+        resolved = await RuleSet._default_rule_set(company_id)
+        seeded = await RuleSet.filter(identifier="barcode_rule_set_gs1").first()
+        self.assertIsNotNone(resolved, "scanning must work with no setting configured")
+        self.assertEqual(resolved.id, seeded.id)
+
+    async def test_configured_setting_wins(self):
+        CompanyConfig = get_model("CompanyConfig")
+        RuleSet = get_model("BarcodeRuleSet")
+        company_id = await self._company_id()
+
+        chosen = await RuleSet.create(name="Vendor Legacy", is_gs1=False, active=True)
+        await CompanyConfig.set_value("barcode_rule_set", chosen[0].id, company_id)
+
+        resolved = await RuleSet._default_rule_set(company_id)
+        self.assertEqual(
+            resolved.id, chosen[0].id, "the configured rule set was ignored by resolution"
+        )
+
+    async def test_archived_configured_set_falls_back(self):
+        """A configured rule set that's been archived must not break every scan."""
+        CompanyConfig = get_model("CompanyConfig")
+        RuleSet = get_model("BarcodeRuleSet")
+        company_id = await self._company_id()
+
+        stale = await RuleSet.create(name="Retired Scheme", is_gs1=False, active=False)
+        await CompanyConfig.set_value("barcode_rule_set", stale[0].id, company_id)
+
+        resolved = await RuleSet._default_rule_set(company_id)
+        seeded = await RuleSet.filter(identifier="barcode_rule_set_gs1").first()
+        self.assertEqual(resolved.id, seeded.id)
+
+    async def test_clearing_the_setting_through_the_form_sticks(self):
+        """Choose a rule set, then blank it: the override must really be gone.
+
+        The picker stays empty afterwards — resolution falls back to the seeded GS1 set,
+        but nothing is stored, so reopening the form shows a blank box rather than the
+        value being silently reinstated.
+        """
+        Config = get_model("Configuration")
+        CompanyConfig = get_model("CompanyConfig")
+        RuleSet = get_model("BarcodeRuleSet")
+        company_id = await self._company_id()
+
+        chosen = await RuleSet.create(name="Legacy Scheme", is_gs1=False, active=True)
+        config = await Config.new({"barcode_rule_set": chosen[0].id})
+        await config.action_save()
+        self.assertEqual(await CompanyConfig.get_value("barcode_rule_set", company_id), chosen[0].id)
+
+        # Now blank it, exactly as clearing the picker and saving does.
+        config = await Config.new({"barcode_rule_set": None})
+        await config.action_save()
+
+        self.assertIsNone(
+            await CompanyConfig.get_value("barcode_rule_set", company_id),
+            "clearing the picker did not remove the stored override",
+        )
+        self.assertIsNone(
+            (await Config._default_get()).get("barcode_rule_set"),
+            "the cleared picker must reopen blank, not reinstate the old value",
+        )
+        seeded = await RuleSet.filter(identifier="barcode_rule_set_gs1").first()
+        self.assertEqual(
+            (await RuleSet._default_rule_set(company_id)).id,
+            seeded.id,
+            "scanning must still resolve once the override is cleared",
+        )
+
+

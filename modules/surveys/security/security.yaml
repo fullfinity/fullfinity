@@ -1,0 +1,137 @@
+# Surveys security — two tiers (User builds & reads; Manager has full control).
+# Public/anonymous submission does NOT rely on these ACLs: the public controller
+# re-loads config and persists responses under elevate(). Multi-company READ
+# isolation on Survey is automatic (stored `company` field); child records inherit
+# scope through their CASCADE parent.
+
+# ------------------------------------------------------------------ Groups
+- data_type: Group
+  name: User
+  identifier: survey_user_group
+  description: "Builds surveys, questions, choices, matrix rows and invites and reads responses; cannot delete surveys or edit submitted answers."
+  category: Surveys
+  implied_groups:
+  - - link
+    - core_internal
+
+- data_type: Group
+  name: Manager
+  identifier: survey_manager_group
+  description: "Everything a Survey User can do, plus deleting surveys and full control over recorded responses and answers."
+  category: Surveys
+  implied_groups:
+  - - link
+    - survey_user_group
+
+- data_type: Group
+  identifier: core_admin
+  description: "Full system administrator: configures all settings, reference data, mail, sequences, modules, views, security and multi-company."
+  implied_groups:
+  - - link
+    - survey_manager_group
+
+# ------------------------------------------------------------------ Survey
+- data_type: ModelAccess
+  name: Survey Access (User)
+  identifier: survey_access_user
+  model: Survey
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: survey_user_group
+- data_type: ModelAccess
+  name: Survey Access (Manager)
+  identifier: survey_access_manager
+  model: Survey
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: survey_manager_group
+
+# ------------------------------------------------------------------ SurveyQuestion
+- data_type: ModelAccess
+  name: Survey Question Access (User)
+  identifier: survey_question_access_user
+  model: SurveyQuestion
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: survey_user_group
+
+# ------------------------------------------------------------------ SurveyChoice
+- data_type: ModelAccess
+  name: Survey Choice Access (User)
+  identifier: survey_choice_access_user
+  model: SurveyChoice
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: survey_user_group
+
+# ------------------------------------------------------------------ SurveyMatrixRow
+- data_type: ModelAccess
+  name: Survey Matrix Row Access (User)
+  identifier: survey_matrix_row_access_user
+  model: SurveyMatrixRow
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: survey_user_group
+
+# ------------------------------------------------------------------ SurveyResponse
+- data_type: ModelAccess
+  name: Survey Response Access (User)
+  identifier: survey_response_access_user
+  model: SurveyResponse
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: survey_user_group
+- data_type: ModelAccess
+  name: Survey Response Access (Manager)
+  identifier: survey_response_access_manager
+  model: SurveyResponse
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: survey_manager_group
+
+# ------------------------------------------------------------------ SurveyAnswer
+- data_type: ModelAccess
+  name: Survey Answer Access (User)
+  identifier: survey_answer_access_user
+  model: SurveyAnswer
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: survey_user_group
+- data_type: ModelAccess
+  name: Survey Answer Access (Manager)
+  identifier: survey_answer_access_manager
+  model: SurveyAnswer
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: survey_manager_group
+
+# ------------------------------------------------------------------ FkSurveyAnswerChoice (through)
+
+# ------------------------------------------------------------------ SurveyInvite
+- data_type: ModelAccess
+  name: Survey Invite Access (User)
+  identifier: survey_invite_access_user
+  model: SurveyInvite
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: survey_user_group

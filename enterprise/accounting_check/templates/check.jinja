@@ -1,0 +1,70 @@
+{#- A vendor check on pre-printed letter-size voucher stock: one check and two stubs, each a
+    third of the page. The stock already carries the bank, the MICR line, the check number and
+    the captions ("Pay to the order of", "Dollars", "Memo"); this prints only the values.
+    Positions are in millimetres from the top-left of the check's third, plus the journal's
+    nudge, so one setting lines a printer up with its stock. -#}
+{% set r = report %}
+{% set third = 93.13 %}
+{% set check_slot = {'Check on Top': 0, 'Check in Middle': 1, 'Check on Bottom': 2}[r.layout] %}
+{% set stub_slots = [0, 1, 2] | reject('equalto', check_slot) | list %}
+<style data-anchor="check_style">
+  @page { size: letter; margin: 0; }
+  .ck-page { position: relative; width: 215.9mm; height: 279.4mm; overflow: hidden;
+             font-family: Helvetica, Arial, sans-serif; font-size: 10pt; color: #000; }
+  .ck-at { position: absolute; white-space: nowrap; }
+  .ck-stub table { border-collapse: collapse; width: 100%; font-size: 8.5pt; }
+  .ck-stub th { text-align: left; border-bottom: 0.3mm solid #000; padding: 1mm 1.5mm 1mm 0; }
+  .ck-stub td { padding: 0.8mm 1.5mm 0.8mm 0; }
+  .ck-num { text-align: right; }
+</style>
+<div class="ck-page" data-anchor="check_page">
+  {% set top = check_slot * third + r.offset_top %}
+  {% set left = r.offset_left %}
+  <div data-anchor="check_face">
+    <div class="ck-at" style="top: {{ top + 15 }}mm; left: {{ left + 165 }}mm;">{{ date | date }}</div>
+    <div class="ck-at" style="top: {{ top + 31 }}mm; left: {{ left + 25 }}mm; font-weight: 600;">{{ r.payee }}</div>
+    <div class="ck-at" style="top: {{ top + 31 }}mm; left: {{ left + 168 }}mm; font-weight: 600;">{{ r.figures }}</div>
+    <div class="ck-at" style="top: {{ top + 41 }}mm; left: {{ left + 10 }}mm;">{{ r.words }}{{ '*' * 12 }}</div>
+    {% if r.address %}
+    <div class="ck-at" data-anchor="check_address" style="top: {{ top + 52 }}mm; left: {{ left + 25 }}mm; white-space: normal; line-height: 1.25;">
+      <div>{{ r.payee }}</div>
+      {% for line in r.address %}<div>{{ line }}</div>{% endfor %}
+    </div>
+    {% endif %}
+    {% if memo %}
+    <div class="ck-at" style="top: {{ top + 78 }}mm; left: {{ left + 18 }}mm;">{{ memo }}</div>
+    {% endif %}
+  </div>
+
+  {% for slot in stub_slots %}
+  {% set stub_top = slot * third + r.offset_top %}
+  <div class="ck-at ck-stub" data-anchor="check_stub" style="top: {{ stub_top + 8 }}mm; left: {{ left + 10 }}mm; width: 195mm; white-space: normal;">
+    <div data-anchor="check_stub_head" style="display: flex; justify-content: space-between; font-weight: 600; margin-bottom: 3mm;">
+      <span>{{ r.payee }}</span>
+      <span>{{ t('Check') }} {{ check_number }} · {{ date | date }}</span>
+    </div>
+    <table data-anchor="check_stub_table">
+      <thead data-anchor="check_stub_thead"><tr data-anchor="check_stub_head_row">
+        <th>{{ t('Bill') }}</th><th>{{ t('Date') }}</th>
+        <th class="ck-num">{{ t('Bill Total') }}</th><th class="ck-num">{{ t('Paid') }}</th>
+      </tr></thead>
+      <tbody data-anchor="check_stub_rows">
+        {% for a in r.allocations[:12] %}
+        <tr data-anchor="check_stub_row">
+          <td>{{ a.number }}</td><td>{{ a.date | date }}</td>
+          <td class="ck-num">{{ a.doc_total | money }}</td><td class="ck-num">{{ a.allocated | money }}</td>
+        </tr>
+        {% endfor %}
+        {% if r.allocations | length > 12 %}
+        <tr data-anchor="check_stub_more"><td colspan="4">{{ t('and {count} more', count=(r.allocations | length) - 12) }}</td></tr>
+        {% endif %}
+        {% if r.unallocated %}
+        <tr data-anchor="check_stub_on_account"><td colspan="3">{{ t('On account') }}</td><td class="ck-num">{{ r.unallocated | money }}</td></tr>
+        {% endif %}
+      </tbody>
+    </table>
+    <div style="text-align: right; font-weight: 600; margin-top: 2mm;">{{ t('Total') }} {{ total_amount | money }}</div>
+    {% if memo %}<div style="margin-top: 1mm;">{{ memo }}</div>{% endif %}
+  </div>
+  {% endfor %}
+</div>

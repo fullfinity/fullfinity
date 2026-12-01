@@ -1,0 +1,104 @@
+- data_type: UiView
+  name: Import Bank Statement Form View
+  identifier: bank_statement_import_form_view
+  type: Form
+  model: BankStatementImportWizard
+  arch:
+  - type: actionButton
+    anchor: action_import
+    properties:
+      label: Import Statement
+      icon: Upload
+      method: action_import
+      hint: Click on Import Statement to pull this file's transactions in and open them for reconciling.
+      primary: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Source
+      anchor: source
+      content:
+      - type: field
+        name: journal
+        properties:
+          required: true
+      - type: field
+        name: statement_name
+        properties:
+          placeholder: Auto-generated from account & period
+      - type: field
+        name: file_format
+      - type: field
+        name: upload_file
+        properties:
+          accept: .csv,.txt,.tsv,.ofx,.qfx,.xml,text/csv,application/x-ofx,application/xml
+    - type: column
+      span: 6
+      title: Preview
+      anchor: preview
+      content:
+      - type: field
+        name: parse_error
+        properties:
+          readonly: true
+          c: red
+          visible: "Q(parse_error__neq='')"
+      - type: field
+        name: detected_format
+        properties:
+          readonly: true
+      - type: field
+        name: preview_count
+        properties:
+          label: Transactions Found
+          readonly: true
+      - type: field
+        name: period_from
+        properties:
+          readonly: true
+      - type: field
+        name: period_to
+        properties:
+          readonly: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: CSV Columns
+      anchor: csv_columns
+      content:
+      - type: field
+        name: csv_date_col
+        properties:
+          visible: "Q(file_format='CSV')"
+      - type: field
+        name: csv_amount_col
+        properties:
+          visible: "Q(file_format='CSV')"
+      - type: field
+        name: csv_debit_col
+        properties:
+          visible: "Q(file_format='CSV')"
+      - type: field
+        name: csv_credit_col
+        properties:
+          visible: "Q(file_format='CSV')"
+    - type: column
+      span: 6
+      title: CSV Options
+      anchor: csv_options
+      content:
+      - type: field
+        name: csv_description_col
+        properties:
+          visible: "Q(file_format='CSV')"
+      - type: field
+        name: csv_reference_col
+        properties:
+          visible: "Q(file_format='CSV')"
+      - type: field
+        name: csv_date_format
+        properties:
+          placeholder: "e.g. %d/%m/%Y"
+          visible: "Q(file_format='CSV')"

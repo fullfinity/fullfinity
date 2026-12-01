@@ -1,0 +1,60 @@
+# The regime setting and the registers of evidence, on the INVOICING settings tab.
+#
+# Not the Point of Sale tab, which is where this began: signing documents is a property of
+# the company, not of its tills. A Portuguese accounting-only company signs its invoices and
+# may never install a register, so the setting has to be somewhere it would look.
+- data_type: UiView
+  name: configuration_form_view_fiscal
+  identifier: configuration_form_view_fiscal
+  inherited_view: configuration_form_view
+  model: Configuration
+  depends: actions
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: invoicing_features
+      position: before
+      value:
+        type: settingsPanel
+        anchor: fiscalization
+        properties:
+          title: Fiscalization
+        content:
+        - type: settingsRow
+          properties:
+            label: Fiscal Regime
+            description: The fiscalization rules this company's documents follow. Install the country module for your jurisdiction to add its regime here.
+          content:
+          - type: field
+            name: fiscal_regime
+    - action: add
+      target:
+        anchor: invoicing_setup_links
+      position: inside
+      value:
+        type: settingsLink
+        properties:
+          label: Fiscal Series
+          description: Gapless document numbering
+          action: pos_fiscal_series_action
+    - action: add
+      target:
+        anchor: invoicing_setup_links
+      position: inside
+      value:
+        type: settingsLink
+        properties:
+          label: Fiscal Records
+          description: The chain of completed documents
+          action: pos_fiscal_record_action
+    - action: add
+      target:
+        anchor: invoicing_setup_links
+      position: inside
+      value:
+        type: settingsLink
+        properties:
+          label: Fiscal Events
+          description: Sessions, sales and cash movements, chained
+          action: pos_fiscal_event_action

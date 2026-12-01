@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 from datetime import datetime, timedelta
 
@@ -12,11 +13,11 @@ async def post_install():
     # Note: Warehouse.create() automatically creates locations and operation templates
     companies = await Company.filter().all()
     for company in companies:
-        existing = await Warehouse.filter(company__id__eq=company.id).first()
-        if not existing:
+        if not await Warehouse.filter(company=company.id).exists():
+            # Code defaults from the name (e.g. "Acme Corp Warehouse" -> "ACW"),
+            # keeping each company's short code distinct.
             await Warehouse.create(
                 name=f"{company.name} Warehouse",
-                code="WH",
                 company=company,
             )
 
@@ -69,6 +70,15 @@ async def _create_demo_inventory():
     toner_product = await Product.filter(identifier="demo_product_toner_cartridge").first()
     if toner_product and toner_product.tracking != "Lot":
         await toner_product.update(tracking="Lot")
+    if toner_product and not toner_product.use_expiration_dates:
+        # The demo's expiry-tracked product: an 18-month shelf life with a month's
+        # warning, so a lot received in the demo comes out with real dates rather than
+        # only the batches seeded below.
+        await toner_product.update(
+            use_expiration_dates=True,
+            shelf_life_days=548,
+            alert_lead_days=30,
+        )
 
     # Skip if demo data already exists
     existing = await TransferMove.filter(origin="DEMO-OPENING").first()
@@ -90,7 +100,7 @@ async def _create_demo_inventory():
         return contact_cache[identifier]
 
     # ── Create lot/serial records for tracked products ──
-    today = datetime.now().date()
+    today = await company_today(warehouse.company_id)  # the demo warehouse company's day
 
     # Lot batches for UltraPrint Toner Cartridge (3 batches across receipts)
     toner_lot_a = await Lot.create(
@@ -211,7 +221,7 @@ async def _create_demo_inventory():
             source_location=src,
             dest_location=dest,
             contact=contact,
-            scheduled_date=datetime.now() + timedelta(days=days_offset),
+            scheduled_date=utc_now() + timedelta(days=days_offset),
             origin=origin,
         )
         for item in lines:
@@ -229,9 +239,9 @@ async def _create_demo_inventory():
         await transfer.fetch_related("lines")
         for line in transfer.lines or []:
             updates = {}
-            if (line.done_qty or 0) < (line.planned_qty or 0):
+            if (line.done_qty) < line.planned_qty:
                 updates["done_qty"] = line.planned_qty
-            if not line._data.get("lot_id"):
+            if not line.lot_id:
                 await line.fetch_related("transfer_plan")
                 if line.transfer_plan:
                     await line.transfer_plan.fetch_related("lot")
@@ -555,6 +565,20 @@ async def _create_demo_inventory():
         )
         await d9.action_confirm()
 
+        # Aurora's delivery is being picked: the desks are counted out, the rest not yet.
+        # Recording a picked quantity is what starts a transfer — there is no Start button.
+        d7 = await Transfer.filter(id=d7.id).prefetch_related("lines").first()
+        if d7.state == "Ready":
+            first = next((line for line in d7.lines or [] if line.planned_qty > 0), None)
+            if first:
+                await first.update(done_qty=first.planned_qty)
+
+        # Solaris pushed its office move back, so the stock held for it was handed back
+        # (Unreserve) for other orders to use until a new date is agreed.
+        d8 = await Transfer.filter(id=d8.id).first()
+        if d8.state == "Ready":
+            await d8.action_unreserve_stock()
+
     # ══════════════════════════════════════════════════════════════════
     # INTERNAL TRANSFERS
     # ══════════════════════════════════════════════════════════════════
@@ -611,3 +635,101 @@ async def _create_demo_inventory():
             "INT-DEMO-003",
         )
         await i3.action_confirm()
+
+    # ──────────────────────────────────────────────────────────────────
+    # SCRAP: a write-off already made, and one waiting to be made
+    # ──────────────────────────────────────────────────────────────────
+    # Scrap Orders opened empty on the demo, so the screen showed nothing to do and its
+    # Scrap button was never in front of anyone. One is scrapped through the real action
+    # (it leaves stock, with its move and cost); one is left as a Draft to press.
+    ScrapOrder = get_model("ScrapOrder")
+    paper = await get_variant("demo_variant_copy_paper")
+    if paper:
+        done = await ScrapOrder.create(
+            product_variant=paper, quantity=4, source_location=stock_loc, reason="Damaged",
+        )
+        await done[0].action_validate()
+    glass_board = await get_variant("demo_variant_glass_board")
+    if glass_board:
+        await ScrapOrder.create(
+            product_variant=glass_board, quantity=1, source_location=stock_loc, reason="Defective",
+        )
+
+    # ──────────────────────────────────────────────────────────────────
+    # TWO-STEP RECEIPT at the East Coast Depot → a Transfer Group
+    # ──────────────────────────────────────────────────────────────────
+    # The depot receives in two steps (demo YAML). Confirming a receipt into its Input
+    # area chains the put-away to Stock, and the route groups the two legs — the only way
+    # a Transfer Group comes to exist. Received today; the put-away is still to do.
+    if east_warehouse and supplier_loc:
+        await east_warehouse.fetch_related("location_input")
+        east_receipt_type = await TransferType.filter(
+            code=f"{east_warehouse.code}-IN", warehouse__id__eq=east_warehouse.id
+        ).first()
+        if east_receipt_type and east_warehouse.location_input:
+            east_receipt = await make_transfer(
+                east_receipt_type,
+                supplier_loc,
+                east_warehouse.location_input,
+                "demo_vendor_craftline_textiles",
+                [
+                    ("demo_variant_safety_glasses", 20),
+                    ("demo_variant_first_aid_kit", 6),
+                ],
+                0,
+                "PO-DEMO-009",
+                wh=east_warehouse,
+            )
+            await east_receipt.action_confirm()
+            await validate_transfer(east_receipt)
+
+    # ──────────────────────────────────────────────────────────────────
+    # INVENTORY COUNTS: one finished, one under way
+    # ──────────────────────────────────────────────────────────────────
+    # Both driven through the count's own buttons: Start builds the count sheet from the
+    # stock on the shelf, Validate books the difference as an adjustment.
+    InventoryCount = get_model("InventoryCount")
+    User = get_model("User")
+    ProductCategory = get_model("ProductCategory")
+    counter = await User.filter(identifier="demo_staff_ava").first()
+    assignee = {"assigned_to": counter} if counter else {}
+
+    furniture_count = await InventoryCount.create(
+        name="Furniture Spot Check",
+        count_type="Partial",
+        location=stock_loc,
+        product_filter="Specific Products",
+        products=[["link", [p.id for p in await Product.filter(
+            identifier__in=["demo_product_glass_board", "demo_product_standing_desk"]
+        ).all()]]],
+        scheduled_date=today - timedelta(days=2),
+        **assignee,
+    )
+    furniture_count = furniture_count[0]
+    await furniture_count.action_start()
+    # The shelf held one glass board fewer than the books said; the desks were all there.
+    counted = await InventoryCount.filter(id=furniture_count.id).prefetch_related(
+        "lines", "lines__product_variant"
+    ).first()
+    for line in counted.lines or []:
+        shortfall = 1 if glass_board and line.product_variant_id == glass_board.id else 0
+        await line.update(counted_qty=max(0.0, line.expected_qty - shortfall))
+    counted = await InventoryCount.filter(id=furniture_count.id).first()
+    await counted.action_validate()
+
+    consumables = await ProductCategory.filter(identifier="demo_category_consumables").first()
+    if consumables:
+        # Counted per lot: the toner is lot-tracked, and a sheet without its lots could
+        # not book a difference against the batch it belongs to.
+        consumables_count = await InventoryCount.create(
+            name="Consumables Cycle Count",
+            count_type="Cycle",
+            location=stock_loc,
+            product_filter="Specific Categories",
+            categories=[["link", [consumables.id]]],
+            count_by_lot=True,
+            default_current_stock=True,
+            scheduled_date=today,
+            **assignee,
+        )
+        await consumables_count[0].action_start()

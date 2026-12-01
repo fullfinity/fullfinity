@@ -10,19 +10,17 @@
       properties: {widget: Text, fw: 600}
     - type: field
       name: project
-      properties: {widget: DataCombo}
     - type: field
       name: deadline
-      properties: {widget: DatePickerInput, label: Target Date}
     - type: field
       name: done_task_count
       properties: {widget: Text, label: Done}
     - type: field
       name: task_count
-      properties: {widget: Text, label: Tasks}
+      properties: {widget: Text}
     - type: field
       name: is_reached
-      properties: {widget: Switch, label: Reached}
+      properties: {widget: Switch}
 
 - data_type: UiView
   name: project_milestone_form_view
@@ -31,20 +29,29 @@
   model: ProjectMilestone
   arch:
   - type: actionButton
+    anchor: action_mark_reached
     properties:
-      label: Mark Reached
+      hint: Click on Mark Reached to record its goal as met and stamp today as the completion date.
       icon: Flag
-      variant: primary
       method: action_mark_reached
       visible: Q(is_reached=False)
+      primary: true
+  # The tasks this milestone is made of. They name the milestone on their own form, so
+  # without this the milestone could not show what stands between it and being reached.
+  - type: linkButton
+    name: task_count
+    properties:
+      label: Tasks
+      icon: ListChecks
+      method: action_view_tasks
   - type: row
     content:
     - type: column
-      span: 8
+      span: 6
       content:
       - type: field
         name: name
-        properties: {widget: TextInput, size: lg, placeholder: Milestone Name, required: true}
+        properties: {size: lg, placeholder: Milestone Name, required: true}
   - type: row
     content:
     - type: column
@@ -52,16 +59,14 @@
       content:
       - type: field
         name: project
-        properties: {widget: DataCombo, required: true}
+        properties: {required: true}
     - type: column
       span: 6
       content:
       - type: field
         name: deadline
-        properties: {widget: DatePickerInput, label: Target Date}
       - type: field
         name: is_reached
-        properties: {widget: Switch, label: Reached}
       - type: field
         name: reached_date
-        properties: {widget: DatePickerInput, label: Reached On, readonly: true}
+        properties: {readonly: true}

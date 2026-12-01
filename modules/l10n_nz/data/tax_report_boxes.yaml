@@ -1,0 +1,223 @@
+# New Zealand's GST return, GST101A (Inland Revenue, form dated April 2023; the GST103 series
+# filed by provisional taxpayers carries the same Boxes 5-15 before its provisional tax part,
+# IR375 p.11: "You file a simple GST 101A if you're not liable for provisional tax. You file a
+# form in the GST 103 series if you're liable for provisional tax."). Owned by the l10n_nz
+# fiscal localization. Labels are the form's own words:
+#
+#   5  Total sales and income for the period (including GST and any zero-rated supplies)
+#   6  Zero-rated supplies included in Box 5
+#   7  Subtract Box 6 from Box 5 and enter the difference here
+#   8  Multiply the amount in Box 7 by three (3) and then divide by twenty-three (23)
+#   9  Adjustments from your calculation sheet
+#  10  Add Box 8 and Box 9. This is your total GST collected on sales and income
+#  11  Total purchases and expenses (including GST) – excluding any imported goods.
+#  12  Multiply the amount in Box 11 by three (3) and then divide by twenty-three (23)
+#  13  Credit adjustments from your calculation sheet
+#  14  Add Box 12 and Box 13. This is your total GST credit for purchases and expenses
+#  15  Print the difference between Box 10 and Box 14 here
+#      (Box 10 larger: GST to pay; Box 14 larger: a refund)
+#
+# What goes where, from the GST guide IR375 (March 2026):
+# - Exempt supplies (financial services, residential rent) "are not included in your GST
+#   return" (p.7) — they are kept on a worksheet line only, for the apportionment adjustments.
+# - Zero-rated supplies go in Box 5 AND Box 6 ("include all zero-rated supplies with your total
+#   sales and income and just the zero-rated supplies amount in the next field. These are Box 5
+#   and Box 6 for paper returns", p.8), so Box 7 is the GST-inclusive taxable sales.
+# - Box 11 is the purchases whose 3/23 is claimed, so a purchase with no GST in its price
+#   (zero-rated land, an unregistered supplier, an exempt supply) or one whose GST cannot be
+#   claimed (used to make exempt supplies — "You cannot claim expenses relating to exempt
+#   supplies", p.7) stays out of it; they are worksheet lines only.
+# - Imported goods: "Do not include imported goods under purchases on your GST return" and
+#   "claim the GST content shown on the Customs document as a credit adjustment or in Box 13"
+#   (p.32); the calculation sheet IR372 lists "GST content shown on Customs' invoices" among its
+#   credit adjustments.
+# - A price reduction after the supply (supply correction information) is in the return for the
+#   period it is made in (p.18). It reduces the side it was first reported on here (a credit
+#   note to a customer lowers Box 5); IR375's example puts the seller's reduction in purchases
+#   instead, which changes Boxes 5 and 11 but not the GST to pay in Box 15.
+#
+# - Imported services under the reverse charge (Goods and Services Tax Act 1985 s 8(4B)): a
+#   registered person whose taxable supplies are less than 95% of its total supplies is
+#   "treated as the supplier for registration, output tax and record-keeping purposes"
+#   (ird.govt.nz, Special supplies — Reverse charge) and must "add GST to the price of the
+#   services and include the tax in the normal GST return" (Inland Revenue, GST guidelines
+#   for recipients of imported services, para 2). The deemed supply is a standard-rated supply
+#   made by the business, so its value AND the GST added go in Box 5 (worksheet lines RS and
+#   RG) and the GST reaches Box 8 through Box 7. The input tax on the services is claimed like
+#   any purchase's, to the extent of taxable use ("claim the business percentage of goods and
+#   services", IR375 p.25; s 20(3C)): the claimed share with its GST in Box 11, the share not
+#   claimed on the exempt-use worksheet lines XP and XG.
+#
+# The return is in dollars AND cents: no whole_units here. IRD's own worked adjustments carry
+# cents ("$346.57 ($2,657 × 3 ÷ 23)", p.33), and Box 8 and Box 12 are a computation of the
+# boxes above them, rounded to the cent.
+- data_type: TaxReportBox
+  identifier: nz_box_ts
+  is_system: true
+  localization: l10n_nz
+  code: "TS"
+  name: "Worksheet: standard-rated sales and income, excluding GST"
+  sequence: 1
+- data_type: TaxReportBox
+  identifier: nz_box_sg
+  is_system: true
+  localization: l10n_nz
+  code: "SG"
+  name: "Worksheet: GST charged on sales and income"
+  sequence: 2
+- data_type: TaxReportBox
+  identifier: nz_box_rs
+  is_system: true
+  localization: l10n_nz
+  code: "RS"
+  name: "Worksheet: imported services under the reverse charge, excluding GST (included in Box 5)"
+  sequence: 3
+- data_type: TaxReportBox
+  identifier: nz_box_rg
+  is_system: true
+  localization: l10n_nz
+  code: "RG"
+  name: "Worksheet: GST added to imported services under the reverse charge (included in Box 5)"
+  sequence: 4
+- data_type: TaxReportBox
+  identifier: nz_box_5
+  is_system: true
+  localization: l10n_nz
+  code: "5"
+  name: "Total sales and income for the period (including GST and any zero-rated supplies)"
+  sequence: 10
+  formula: "BTS + BSG + B6 + BRS + BRG"
+- data_type: TaxReportBox
+  identifier: nz_box_6
+  is_system: true
+  localization: l10n_nz
+  code: "6"
+  name: "Zero-rated supplies included in Box 5"
+  sequence: 11
+- data_type: TaxReportBox
+  identifier: nz_box_7
+  is_system: true
+  localization: l10n_nz
+  code: "7"
+  name: "Box 5 minus Box 6"
+  sequence: 12
+  formula: "B5 - B6"
+- data_type: TaxReportBox
+  identifier: nz_box_8
+  is_system: true
+  localization: l10n_nz
+  code: "8"
+  name: "Box 7 multiplied by three and divided by twenty-three"
+  sequence: 13
+  formula: "B7 * 3 / 23"
+- data_type: TaxReportBox
+  identifier: nz_box_9
+  is_system: true
+  localization: l10n_nz
+  code: "9"
+  name: "Adjustments from your calculation sheet"
+  sequence: 14
+- data_type: TaxReportBox
+  identifier: nz_box_10
+  is_system: true
+  localization: l10n_nz
+  code: "10"
+  name: "Total GST collected on sales and income (Box 8 plus Box 9)"
+  sequence: 15
+  formula: "B8 + B9"
+- data_type: TaxReportBox
+  identifier: nz_box_ex
+  is_system: true
+  localization: l10n_nz
+  code: "EX"
+  name: "Worksheet: exempt supplies (not included in the return)"
+  sequence: 19
+- data_type: TaxReportBox
+  identifier: nz_box_pt
+  is_system: true
+  localization: l10n_nz
+  code: "PT"
+  name: "Worksheet: purchases and expenses with GST, excluding GST"
+  sequence: 20
+- data_type: TaxReportBox
+  identifier: nz_box_pg
+  is_system: true
+  localization: l10n_nz
+  code: "PG"
+  name: "Worksheet: GST charged on purchases and expenses"
+  sequence: 21
+- data_type: TaxReportBox
+  identifier: nz_box_ng
+  is_system: true
+  localization: l10n_nz
+  code: "NG"
+  name: "Worksheet: purchases without GST in the price (not included in Box 11)"
+  sequence: 22
+- data_type: TaxReportBox
+  identifier: nz_box_xp
+  is_system: true
+  localization: l10n_nz
+  code: "XP"
+  name: "Worksheet: purchases for making exempt supplies, excluding GST (not included in Box 11)"
+  sequence: 23
+- data_type: TaxReportBox
+  identifier: nz_box_xg
+  is_system: true
+  localization: l10n_nz
+  code: "XG"
+  name: "Worksheet: GST on purchases for making exempt supplies (not claimable)"
+  sequence: 24
+- data_type: TaxReportBox
+  identifier: nz_box_imv
+  is_system: true
+  localization: l10n_nz
+  code: "IMV"
+  name: "Worksheet: imported goods, value for GST on the Customs documents (not included in Box 11)"
+  sequence: 25
+- data_type: TaxReportBox
+  identifier: nz_box_11
+  is_system: true
+  localization: l10n_nz
+  code: "11"
+  name: "Total purchases and expenses (including GST), excluding any imported goods"
+  sequence: 30
+  formula: "BPT + BPG"
+- data_type: TaxReportBox
+  identifier: nz_box_12
+  is_system: true
+  localization: l10n_nz
+  code: "12"
+  name: "Box 11 multiplied by three and divided by twenty-three"
+  sequence: 31
+  formula: "B11 * 3 / 23"
+- data_type: TaxReportBox
+  identifier: nz_box_13
+  is_system: true
+  localization: l10n_nz
+  code: "13"
+  name: "Credit adjustments from your calculation sheet"
+  sequence: 32
+- data_type: TaxReportBox
+  identifier: nz_box_13c
+  is_system: true
+  localization: l10n_nz
+  code: "13C"
+  name: "Worksheet: GST content shown on Customs documents (included in Box 13)"
+  sequence: 33
+  parent: nz_box_13
+- data_type: TaxReportBox
+  identifier: nz_box_14
+  is_system: true
+  localization: l10n_nz
+  code: "14"
+  name: "Total GST credit for purchases and expenses (Box 12 plus Box 13)"
+  sequence: 34
+  formula: "B12 + B13"
+- data_type: TaxReportBox
+  identifier: nz_box_15
+  is_system: true
+  localization: l10n_nz
+  code: "15"
+  name: "Difference between Box 10 and Box 14: GST to pay, or a refund if negative"
+  sequence: 40
+  formula: "B10 - B14"

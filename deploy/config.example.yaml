@@ -1,0 +1,62 @@
+# Fullfinity configuration for module development.
+# This file is mounted into the container (see docker-compose.yml), so edits here persist
+# and take effect on the next `docker compose up`.
+
+WORKERS: 2
+SERVER_PORT: 8000
+
+# Database — matches the 'db' service in docker-compose.yml
+DB_USERNAME: "fullfinity"
+DB_PASSWORD: "fullfinity"
+DB_PORT: "5432"
+DB_HOST: "db"
+# Connection pool. asyncpg opens ONE pool per database, per worker process, so peak
+# backends = (active DBs) x DB_POOL_MAX_CONNECTIONS x WORKERS x server instances.
+DB_POOL_MIN_CONNECTIONS: 5     # kept-open connections per DB per worker
+DB_POOL_MAX_CONNECTIONS: 10    # peak concurrency per DB per worker
+# DB_MAX_INACTIVE_LIFETIME: 300  # seconds an idle connection lingers before it's closed
+#
+# Multi-tenant SaaS behind PgBouncer:
+#   * SESSION mode (recommended, the compatible default): leave DB_STATEMENT_CACHE_SIZE
+#     unset. Session mode pins one Postgres backend to each pooled connection for its whole
+#     life, so set DB_POOL_MIN_CONNECTIONS: 0 (and e.g. DB_MAX_INACTIVE_LIFETIME: 120) so an
+#     idle tenant's pool drains its connections and hands those backends back to PgBouncer —
+#     otherwise every tenant pins min_size backends forever.
+#   * TRANSACTION mode: additionally set DB_STATEMENT_CACHE_SIZE: 0 (below) so reused backends
+#     don't collide on named prepared statements.
+# DB_STATEMENT_CACHE_SIZE: 100   # per-connection prepared-statement cache; 0 for txn-mode pooling
+
+# Show database selector on login
+SHOW_DBS: true
+
+# Valkey/Redis cache — matches the 'cache' service in docker-compose.yml
+VALKEY_HOST: "cache"
+VALKEY_PORT: 6379
+
+# File storage
+FILESTORE_PATH: "/app/filestore"
+
+# Session tokens
+ACCESS_TOKEN_EXPIRE_HOURS: 6
+REFRESH_TOKEN_EXPIRE_DAYS: 14
+
+# Signing secrets — SECRET_KEY and REFRESH_SECRET_KEY. Deliberately not set here: the server
+# refuses to start without them, and refuses a placeholder, because anything it signs (sessions,
+# file links, unsubscribe links) could otherwise be forged by anyone who has read this file.
+# The Start step in README.md appends two freshly generated ones to your config.yaml.
+
+# Logging
+LOG_LEVEL: "INFO"
+
+# Background job workers (0 to disable)
+CRON_WORKERS: 1
+
+# Module paths — every folder scanned for installable modules.
+# The first two are the framework's own (built into the image). The last line is YOUR
+# workspace: `./modules` on the host is mounted to `/app/modules` in docker-compose.yml, so any
+# module folder you drop into ./modules is picked up. To add MORE module folders from other host
+# locations, mount each at a distinct /app/modules/<name> and add one line per folder here.
+MODULE_PATHS:
+  - "fullfinity/modules"
+  - "fullfinity/enterprise"
+  - "/app/modules"

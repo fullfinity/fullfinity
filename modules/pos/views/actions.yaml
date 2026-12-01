@@ -1,99 +1,119 @@
-- data_type: WindowAction
-  name: Register
-  identifier: pos_register_client_action
+# The Registers menu opens this Kanban chooser; each card launches the selling screen for
+# its own register via PosRegister.open_register_action, which returns the till's own URL
+# (/app/pos/<id>) — it is a route in its own right, not a view inside the app shell.
+- depends: [pos_views, search_views]
+  data_type: WindowAction
+  name: Registers
+  identifier: pos_register_kanban_action
+  search_view: pos_register_search_view
   model: PosRegister
-  type: Client
-  client_action: PosRegister
-  action_ctx:
-    title: Point of Sale
+  help_icon: Store
+  help_message: >-
+    Open a register to start selling. Pick a register to launch the point-of-sale
+    screen and ring up your customers.
+  modes: Kanban
+  global_filter: Q(active=True)
+  views:
+  - - set
+    - - pos_register_kanban_view
 - data_type: WindowAction
   name: Point of Sale Setup
   identifier: configuration_pos_setup_action
   model: Configuration
-  default_view: configuration_form_view
   modes: Form
   action_ctx:
     default_tab: pos
   views:
-  - - R
+  - - set
     - - configuration_form_view
-- depends: pos_views
+- depends: [pos_views, search_views]
   data_type: WindowAction
   name: Registers
   identifier: pos_register_action
+  search_view: pos_register_search_view
   model: PosRegister
-  default_view: pos_register_list_view
   modes: List, Form
-  action_ctx:
-    form_identifier: pos_register_form_view
   views:
-  - - R
+  - - set
     - - pos_register_list_view
       - pos_register_form_view
-- depends: pos_views
+- depends: product_pos_views
+  data_type: WindowAction
+  name: POS Categories
+  identifier: pos_category_action
+  model: PosCategory
+  modes: List, Form
+  views:
+  - - set
+    - - pos_category_list_view
+      - pos_category_form_view
+- depends: [pos_views, search_views]
   data_type: WindowAction
   name: Tender Types
   identifier: pos_tender_type_action
+  search_view: pos_tender_type_search_view
   model: PosTenderType
-  default_view: pos_tender_type_list_view
   modes: List, Form
-  action_ctx:
-    form_identifier: pos_tender_type_form_view
   views:
-  - - R
+  - - set
     - - pos_tender_type_list_view
       - pos_tender_type_form_view
-- depends: pos_views
+- depends: [pos_views, search_views]
   data_type: WindowAction
   name: Cash Rounding
   identifier: pos_cash_rounding_action
+  search_view: pos_cash_rounding_search_view
   model: PosCashRounding
-  default_view: pos_cash_rounding_list_view
   modes: List, Form
-  action_ctx:
-    form_identifier: pos_cash_rounding_form_view
   views:
-  - - R
+  - - set
     - - pos_cash_rounding_list_view
       - pos_cash_rounding_form_view
-- depends: pos_views
+- depends: [pos_views, search_views]
   data_type: WindowAction
   name: Sessions
   identifier: pos_session_action
+  search_view: register_session_search_view
   model: RegisterSession
-  default_view: pos_session_list_view
+  help_icon: Clock
+  help_message: >-
+    Track every time a register is opened and closed. Review the sales, cash
+    counted and any difference for each till session.
   modes: List, Form
   action_ctx:
-    form_identifier: pos_session_form_view
+    # A session is opened at the register, with its float counted, and closed there with
+    # its drawer counted. One typed in here would be a shift that never happened — no
+    # float, no count, and a closing entry nobody balanced. No New, no Duplicate, no Import.
+    create: false
   views:
-  - - R
+  - - set
     - - pos_session_list_view
       - pos_session_form_view
-- depends: pos_views
+- depends: [pos_views, search_views]
   data_type: WindowAction
   name: Sales
   identifier: pos_sale_action
+  search_view: pos_sale_search_view
   model: PosSale
-  default_view: pos_sale_list_view
+  help_icon: Receipt
+  help_message: >-
+    See every sale rung up at your registers. Open one to review its lines,
+    payments and refunds. Returns are made at the register, from History.
   modes: List, Form
-  action_ctx:
-    form_identifier: pos_sale_form_view
   views:
-  - - R
+  - - set
     - - pos_sale_list_view
       - pos_sale_form_view
-- depends: pos_views
+- depends: [pos_views, search_views]
   data_type: WindowAction
   name: Payment Providers
   identifier: pos_payment_providers_action
+  search_view: integration_pos_search_view
   model: Integration
-  default_view: integration_kanban_view
   modes: Kanban, Form, List
-  global_filter: Q(integration_category='Online Payment')
-  action_ctx:
-    form_identifier: integration_form_view
+  global_filter: Q(provides__code='payments')
   views:
-  - - R
+  - - set
     - - integration_kanban_view
       - integration_form_view
 - depends: pos_views
@@ -101,16 +121,23 @@
   name: Offline Card Payments
   identifier: pos_offline_tender_action
   model: PosTender
-  default_view: pos_offline_tender_list_view
+  help_icon: CreditCard
+  help_message: >-
+    Card payments captured offline that still need matching to your provider's
+    settlement. Reconcile each one once it has cleared.
   modes: List, Form
   global_filter: Q(offline_captured=True)
   search_view: pos_offline_tender_search_view
   action_ctx:
-    form_identifier: pos_offline_tender_form_view
-    default_filters:
-    - unreconciled_offline
+    # Each row is a card payment the register took with no connection. One added by hand
+    # would be a payment no sale received, waiting to be matched to a settlement that
+    # will never contain it.
+    create: false
+    view:
+      filters:
+      - unreconciled_offline
   views:
-  - - R
+  - - set
     - - pos_offline_tender_list_view
       - pos_offline_tender_form_view
 - depends: reports_views
@@ -118,15 +145,47 @@
   name: Sales Analysis
   identifier: pos_reports_action
   model: PosSaleLine
-  default_view: pos_reports_pivot_view
+  help_icon: BarChart3
+  help_message: >-
+    Analyse your point-of-sale performance. Slice sales by product, register or
+    period to spot your best sellers and busiest times.
   modes: Pivot, Chart
   search_view: pos_reports_search_view
   action_ctx:
-    default_groups:
-    - pos_reports_product
-    default_filters:
-    - pos_reports_sales_only
+    view:
+      groups:
+      - pos_reports_product
+      filters:
+      - pos_reports_sales_only
   views:
-  - - R
+  - - set
     - - pos_reports_pivot_view
       - pos_reports_chart_view
+# The catalogue as the register sees it. Point of Sale had no way into the product list at
+# all — a manager marking something sellable at the till, giving it a POS category or
+# checking why it is missing from the grid had to leave the app for Sales or Inventory,
+# with no indication that is where to go.
+#
+# Scoped to what the till actually loads (`available_in_pos`), because that is the question
+# being asked here: not "what do we sell" — Sales answers that — but "what is on the
+# counter". A product missing from the grid is missing from this list too, which is the
+# fastest way to see why.
+# No `depends:` — the views it names are the product module's, and POS depends on that
+# module, so they are loaded before this file is read. `depends:` orders files WITHIN a
+# module, not across them.
+- data_type: WindowAction
+  name: Products
+  identifier: pos_product_action
+  model: Product
+  help_icon: Package
+  help_message: >-
+    The products your registers can sell. Tick "Available in POS" on a product to put it on
+    the register grid, and give it a POS category to decide where it sits.
+  modes: Kanban, List, Form
+  search_view: product_search_view
+  global_filter: Q(available_in_pos=True)
+  views:
+  - - set
+    - - product_kanban_view
+      - product_list_view
+      - product_form_view

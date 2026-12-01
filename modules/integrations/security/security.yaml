@@ -16,3 +16,24 @@
   create_perm: true
   delete_perm: true
   group: core_admin
+- data_type: ModelAccess
+  name: Integration Kind Admin Access
+  identifier: integration_kind_admin_access
+  model: IntegrationKind
+  read_perm: true
+  write_perm: true
+  group: core_admin
+# Never created or deleted by hand, admins included: the kinds are a vocabulary CODE owns
+# (seeded from data, linked from manifests), so a hand-made one would match nothing that asks.
+# The administrator may WRITE one only because enabling or reloading a language copies the
+# shipped translation of its name onto it, as the administrator; its `code` — the handle code
+# asks for — is refused by `IntegrationKind.update`, so a write can never re-key a kind.
+# Every internal user may READ the kinds: pickers and actions filter integrations by
+# `Q(provides__code=...)`, and a client-supplied path into a model the user cannot read is
+# refused (a POS cashier choosing a card terminal walks into this model).
+- data_type: ModelAccess
+  name: Integration Kind Read Access
+  identifier: integration_kind_internal_read_access
+  model: IntegrationKind
+  read_perm: true
+  group: core_internal

@@ -1,0 +1,165 @@
+- data_type: UiView
+  name: Bank Connection List View
+  identifier: bank_feed_connection_list_view
+  type: List
+  model: BankFeedConnection
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: name
+      properties:
+        fw: 600
+    - type: field
+      name: integration
+    - type: field
+      name: last_synced
+    - type: field
+      name: status
+      properties:
+        widget: Badge
+        colors:
+          New: grey
+          Connecting: blue
+          Connected: green
+          Reauth Required: orange
+          Expired: red
+          Error: red
+        variant: outline
+
+- depends: bank_feed_account_views
+  data_type: UiView
+  name: Bank Connection Form View
+  identifier: bank_feed_connection_form_view
+  type: Form
+  model: BankFeedConnection
+  arch:
+  - type: actionButton
+    anchor: action_find_banks
+    properties:
+      icon: Search
+      method: action_find_banks
+      visible: "Q(requires_institution=True) & Q(status__in=['New','Connecting','Error'])"
+      hint: Click on Find Banks to load the list of banks for the chosen country.
+  - type: actionButton
+    anchor: action_connect
+    properties:
+      label: Connect Bank
+      icon: Link
+      method: action_connect
+      primary: true
+      visible: "Q(status__in=['New','Connecting','Error'])"
+      hint: Click on Connect Bank to open your bank's secure sign-in and authorise access.
+  - type: actionButton
+    anchor: action_reconnect
+    properties:
+      icon: RefreshCw
+      method: action_reconnect
+      primary: true
+      visible: "Q(status__in=['Reauth Required','Expired'])"
+      hint: Click on Reconnect to re-authorise a connection whose consent has lapsed.
+  - type: actionButton
+    anchor: action_disconnect
+    properties:
+      icon: X
+      color: red
+      method: action_disconnect
+      visible: "Q(status='Connected')"
+      hint: Click on Disconnect to stop syncing and revoke access at your bank.
+  - type: statusbar
+    name: status
+    properties:
+      colors:
+        New: grey
+        Connecting: blue
+        Connected: green
+        Reauth Required: orange
+        Expired: red
+        Error: red
+  - type: propertiesPanel
+    content:
+    - type: field
+      name: name
+      properties:
+        nolabel: true
+        size: lg
+        placeholder: e.g. Barclays — Main Account
+    - type: column
+      title: Provider
+      anchor: provider
+      content:
+      - type: field
+        name: integration
+        properties:
+          label: Bank Feed Provider
+          required: true
+          readonly: "Q(status__neq='New')"
+      - type: field
+        name: requires_institution
+        properties:
+          visible: false
+      - type: field
+        name: country
+        properties:
+          label: Country (ISO code)
+          placeholder: GB
+          hint: Two-letter country code of the bank.
+          readonly: "Q(status__neq='New')"
+      - type: field
+        name: institution
+        properties:
+          visible: "Q(requires_institution=True)"
+          readonly: "Q(status__neq='New')"
+    - type: column
+      title: Status
+      anchor: status
+      content:
+      - type: field
+        name: last_synced
+        properties:
+          readonly: true
+      - type: field
+        name: consent_expires_at
+        properties:
+          label: Consent Expires
+          readonly: true
+      - type: field
+        name: error_message
+        properties:
+          readonly: true
+          visible: "Q(status='Error')"
+  - type: tabs
+    content:
+    - type: tab
+      title: Accounts
+      anchor: accounts
+      properties:
+        icon: Landmark
+      content:
+      - type: field
+        name: accounts
+        properties:
+          editable: true
+          # Rows come from the provider; the mapping cells are what a user edits.
+          create: false
+          delete: false
+          view: bank_feed_account_embedded_list_view
+
+- data_type: UiView
+  name: Bank Connection Search View
+  identifier: bank_feed_connection_search_view
+  type: Search
+  model: BankFeedConnection
+  arch:
+  - type: filter
+    identifier: bank_feed_connected
+    description: Connected
+    filter: Q(status='Connected')
+  - type: filter
+    identifier: bank_feed_needs_attention
+    description: Needs Attention
+    filter: Q(status__in=['Reauth Required','Expired','Error'])
+  - type: group
+    identifier: bank_feed_group_provider
+    name: integration
+    description: Provider

@@ -1,0 +1,77 @@
+- data_type: UiView
+  name: configuration_form_view_forum
+  identifier: configuration_form_view_forum
+  inherited_view: configuration_form_view
+  type: Form
+  model: Configuration
+  arch:
+    operations:
+    - action: add
+      target:
+        type: pageTabs
+      position: inside
+      value:
+        type: tab
+        name: forum
+        title: Forum
+        anchor: forum
+        properties:
+          icon: MessagesSquare
+          groups: [forum_manager_group]
+        content:
+        - type: settingsPanel
+          anchor: forum_moderation
+          properties:
+            title: Moderation
+          content:
+          - type: settingsRow
+            properties:
+              label: Reports to Hide a Post
+              description: Once this many members report the same post, it is taken down until a moderator reviews it. 0 leaves reported posts up.
+            content:
+            - type: field
+              name: forum_report_threshold
+              properties: {min: 0}
+          - type: settingsRow
+            properties:
+              label: Posts per Member per Hour
+              description: How many topics and replies one member can post in an hour. Moderators are not limited. 0 turns the limit off.
+            content:
+            - type: field
+              name: forum_hourly_post_limit
+              properties: {min: 0}
+        - type: settingsPanel
+          anchor: forum_features
+          properties:
+            title: Features
+          content:
+          - type: settingsRow
+            properties:
+              label: Email Followers
+              description: Email members when a topic they follow gets a reply, or a forum they follow gets a new topic
+            content:
+            - type: field
+              name: forum_notify_by_email
+        - type: settingsPanel
+          anchor: forum_setup
+          properties:
+            title: Setup
+          content:
+          - type: settingsLink
+            properties:
+              label: Forum Tags
+              description: Labels members put on topics, and browse a forum by
+              icon: Tag
+              action: forum_tag_action
+          - type: settingsLink
+            properties:
+              label: Barred Members
+              description: Members who can't post in the forums
+              icon: UserX
+              action: forum_ban_action
+          - type: settingsLink
+            properties:
+              label: Notification Email
+              description: The email followers get about new topics and replies
+              icon: Mail
+              action: forum_email_template_action

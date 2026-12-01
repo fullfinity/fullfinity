@@ -1,116 +1,384 @@
 - data_type: UiView
-  name: cost_center_list_view
-  identifier: cost_center_list_view
+  name: dimension_value_list_view
+  identifier: dimension_value_list_view
   type: List
-  model: CostCenter
+  model: DimensionValue
   arch:
   - content:
+    - type: field
+      name: name
+      properties: {widget: Text, fw: 600, label: Value}
     - type: field
       name: code
-      properties: {widget: Text, label: Reference}
+      properties: {widget: Text}
     - type: field
-      name: name
-      properties: {widget: Text, fw: 600, label: Name}
+      name: dimension
     - type: field
       name: balance
-      properties: {widget: Monetary, label: Balance}
-    - type: field
-      name: active
-      properties: {widget: Switch, label: Active}
 
 - data_type: UiView
-  name: cost_entry_list_view
-  identifier: cost_entry_list_view
-  type: List
-  model: CostEntry
+  name: dimension_value_search_view
+  identifier: dimension_value_search_view
+  type: Search
+  model: DimensionValue
   arch:
-  - content:
-    - type: field
-      name: date
-      properties: {widget: DatePickerInput, label: Date}
-    - type: field
-      name: name
-      properties: {widget: Text, label: Description}
-    - type: field
-      name: ref
-      properties: {widget: Text, label: Source}
-    - type: field
-      name: amount
-      properties: {widget: Monetary, label: Amount}
+  - type: group
+    identifier: cost_center_dimension_value_group_dimension
+    name: dimension
+    description: Dimension
+  - type: browsepanel
+    name: dimension
+    description: Dimension
 
 - data_type: UiView
-  name: cost_center_form_view
-  identifier: cost_center_form_view
+  name: dimension_value_form_view
+  identifier: dimension_value_form_view
   type: Form
-  model: CostCenter
+  model: DimensionValue
   arch:
   - type: row
     content:
     - type: column
-      span: 8
+      span: 6
       content:
       - type: field
         name: name
-        properties: {widget: TextInput, size: lg, placeholder: Cost Center Name}
+        properties: {size: lg, nolabel: true, placeholder: Value Name}
+      - type: field
+        name: code
+    - type: column
+      span: 4
+      content:
+      - type: field
+        name: balance
+        properties: {readonly: true}
   - type: row
     content:
     - type: column
       span: 6
       content:
       - type: field
-        name: code
-        properties: {widget: TextInput, label: Reference}
-      - type: field
-        name: company
-        properties: {widget: DataCombo, label: Company}
+        name: dimension
     - type: column
       span: 6
       content:
       - type: field
-        name: balance
-        properties: {widget: Monetary, label: Balance, readonly: true}
-  - type: field
-    name: entries
-    properties:
-      widget: List
-      view: cost_entry_list_view
-      editable: false
+        name: currency
+        properties: {visible_setting: Q(enable_multi_currency=True)}
+
+- data_type: UiView
+  name: dimension_values_inline_list_view
+  identifier: dimension_values_inline_list_view
+  type: List
+  model: DimensionValue
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties: {widget: Text, fw: 600, label: Value}
+    - type: field
+      name: code
+      properties: {widget: Text}
+    - type: field
+      name: balance
+
+- data_type: UiView
+  name: dimension_list_view
+  identifier: dimension_list_view
+  type: List
+  model: Dimension
+  arch:
+  - reorderable: sequence
+    content:
+    - type: field
+      name: name
+      properties: {widget: Text, fw: 600, label: Dimension}
+    - type: field
+      name: sequence
+      properties: {widget: Text}
+    - type: field
+      name: active
+
+- data_type: UiView
+  name: dimension_form_view
+  identifier: dimension_form_view
+  type: Form
+  model: Dimension
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: name
+        properties: {size: lg, nolabel: true, placeholder: 'Dimension, e.g. Departments'}
+  - type: tabs
+    content:
+    - type: tab
+      title: Values
+      anchor: dimension_values
+      properties:
+        icon: Tags
+      content:
+      - type: field
+        name: dimension_values
+        properties:
+          view: dimension_values_inline_list_view
 
 - data_type: WindowAction
-  name: Cost Centers
-  identifier: cost_center_action
-  model: CostCenter
-  default_view: cost_center_list_view
+  name: Dimension Values
+  identifier: dimension_value_action
+  search_view: dimension_value_search_view
+  model: DimensionValue
   modes: List, Form
   depends: cost_center_views
-  action_ctx:
-    form_identifier: cost_center_form_view
   views:
-  - - R
-    - - cost_center_list_view
-      - cost_center_form_view
+  - - set
+    - - dimension_value_list_view
+      - dimension_value_form_view
 
 - data_type: WindowAction
-  name: Cost Entries
-  identifier: cost_entry_action
-  model: CostEntry
-  default_view: cost_entry_list_view
-  modes: List
+  name: Dimensions
+  identifier: dimension_action
+  model: Dimension
+  modes: List, Form
   depends: cost_center_views
   views:
-  - - R
-    - - cost_entry_list_view
+  - - set
+    - - dimension_list_view
+      - dimension_form_view
+
+# Dimensions and their values are configuration: reached from the Setup links on the
+# Accounting settings tab (cost_center_configuration_view), not from menus.
+- data_type: UiView
+  name: cost_center_configuration_view
+  identifier: cost_center_configuration_view
+  inherited_view: configuration_form_view
+  model: Configuration
+  depends: cost_center_views
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: invoicing_setup_links
+      position: inside
+      value:
+        type: settingsLink
+        properties:
+          label: Dimensions
+          description: The ways you split income and expenses, such as Department or Project
+          action: dimension_action
+    - action: add
+      target:
+        anchor: invoicing_setup_links
+      position: inside
+      value:
+        type: settingsLink
+        properties:
+          label: Dimension Values
+          description: The values of each dimension that journal items and invoice lines are split across
+          action: dimension_value_action
+
+# The inline split editor embedded on a booking line's form: pick a value, set a %.
+- data_type: UiView
+  name: dimension_split_list_view
+  identifier: dimension_split_list_view
+  type: List
+  model: DimensionSplit
+  arch:
+  - content:
+    - type: field
+      name: dimension_value
+    - type: field
+      name: percent
+      properties: {label: '%'}
+
+# Add the distribution editor to the invoice/bill line form (the primary booking surface).
+- data_type: UiView
+  name: financial_document_line_form_dimensions
+  identifier: financial_document_line_form_dimensions
+  inherited_view: financial_document_line_form_view
+  type: Form
+  model: FinancialDocumentLine
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: pricing
+        field: taxes
+      position: after
+      value:
+        type: field
+        name: dimension_splits
+        properties:
+          view: dimension_split_list_view
+          editable: true
+
+# The invoice/bill line grid edits rows inline, so the line form above never opens from it:
+# the split goes in the row's PANEL (`detail: true`), as on the journal-item grid below.
+- data_type: UiView
+  name: financial_document_line_list_dimensions
+  identifier: financial_document_line_list_dimensions
+  inherited_view: financial_document_line_list_view
+  type: List
+  model: FinancialDocumentLine
+  arch:
+    operations:
+    - action: add
+      target:
+        field: subtotal
+      position: after
+      value:
+        type: field
+        name: dimension_splits
+        properties:
+          detail: true
+          widget: List
+          view: dimension_split_list_view
+          editable: true
+
+# Dimensions on the journal-item grid, in two parts.
+#
+# The distribution itself goes in the row's PANEL (`detail: true`): it is a child COLLECTION
+# (value + percent, many rows per line), so it needs a surface rather than a cell. The panel is
+# an extension of this grid, not a form over the line — the field is declared here, fetched
+# with the row, saved by the journal entry, and locked by the same rules as the columns.
+#
+# What dimensions DO to this grid is add pressure to it, so `label` moves under the
+# account it describes — a free-text override needs real width to be worth editing, and as a
+# sub-line it gets the whole cell and is drawn only on the lines that carry one, instead of
+# ruling a mostly-empty column down the grid. The columns are left saying what a journal line
+# is for: account, who, and the two amounts.
+- data_type: UiView
+  name: journal_item_list_dimensions
+  identifier: journal_item_list_dimensions
+  inherited_view: journal_item_list_view
+  type: List
+  model: JournalEntryLine
+  arch:
+    operations:
+    - action: modify
+      target:
+        field: label
+      value:
+        properties:
+          under: account
+    - action: add
+      target:
+        field: credit
+      position: after
+      value:
+        type: field
+        name: dimension_splits
+        properties:
+          detail: true
+          widget: List
+          view: dimension_split_list_view
+          editable: true
+
+# ══ Dimension report ════════════════════════════════════════════════════════════════════
+# The read side of dimensions: where the money actually went, sliced by dimension.
+# Aggregates the distribution lines themselves (the flat line model), scoped to posted
+# parents so the report agrees with every value's balance.
+- data_type: UiView
+  name: dimension_report_pivot_view
+  identifier: dimension_report_pivot_view
+  type: Pivot
+  model: DimensionSplit
+  arch:
+  - row_fields:
+    - field: dimension
+    - field: dimension_value
+    column_fields:
+    - field: date
+      interval: month
+    measures:
+    - Sum_of_amount
+    heatmap: true
+
+- data_type: UiView
+  name: dimension_report_chart_view
+  identifier: dimension_report_chart_view
+  type: Chart
+  model: DimensionSplit
+  arch: []
+
+# Drill-down: the individual slices behind a pivot cell.
+- data_type: UiView
+  name: dimension_report_list_view
+  identifier: dimension_report_list_view
+  type: List
+  model: DimensionSplit
+  arch:
+  - content:
+    - type: field
+      name: dimension_value
+    - type: field
+      name: dimension
+    - type: field
+      name: date
+    - type: field
+      name: percent
+      properties: {widget: Text, label: '%'}
+    - type: field
+      name: amount
+    - type: field
+      name: currency
+      properties: {visible: false}
+
+- data_type: UiView
+  name: dimension_report_search_view
+  identifier: dimension_report_search_view
+  type: Search
+  model: DimensionSplit
+  arch:
+  - type: filter
+    identifier: dimension_report_costs
+    description: Costs
+    filter: (Q(amount__lt=0))
+  - type: filter
+    identifier: dimension_report_revenue
+    description: Revenue
+    filter: (Q(amount__gt=0))
+  - type: browsepanel
+    name: dimension
+    description: Dimension
+  - type: browsepanel
+    name: dimension_value
+    description: Value
+  - type: group
+    identifier: cost_center_report_group_dimension
+    name: dimension
+    description: Dimension
+  - type: group
+    identifier: cost_center_report_group_dimension_value
+    name: dimension_value
+    description: Value
+  - type: group
+    identifier: cost_center_report_group_date
+    name: date
+    description: Date
+
+- data_type: WindowAction
+  name: Dimension Report
+  identifier: dimension_report_action
+  model: DimensionSplit
+  modes: Pivot, Chart, List
+  depends: cost_center_views
+  search_view: dimension_report_search_view
+  # Unposted drafts don't count toward a value's balance, so they mustn't skew the report.
+  global_filter: (Q(posted=True))
+  views:
+  - - set
+    - - dimension_report_pivot_view
+      - dimension_report_chart_view
+      - dimension_report_list_view
 
 - data_type: UiMenu
-  name: Cost Centers
-  identifier: cost_centers_menu
-  parent: invoicing_accounting_menu
-  action: cost_center_action
-  sequence: 70
-
-- data_type: UiMenu
-  name: Cost Entries
-  identifier: cost_entries_menu
-  parent: invoicing_accounting_menu
-  action: cost_entry_action
-  sequence: 71
+  name: Dimension Report
+  identifier: dimension_report_menu
+  parent: invoicing_reports_menu
+  action: dimension_report_action
+  # After the core statements (Profit & Loss … Cash Flow Statement).
+  sequence: 61

@@ -1,0 +1,68 @@
+# =============================================================================
+# Shift Bid — embedded list (on the shift's Bids tab) + form with accept/decline
+# =============================================================================
+- data_type: UiView
+  name: shift_bid_list_view
+  identifier: shift_bid_list_view
+  type: List
+  model: ShiftBid
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: employee
+    - type: field
+      name: note
+    - type: field
+      name: created_date
+      properties:
+        label: Bid On
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+
+- data_type: UiView
+  name: shift_bid_form_view
+  identifier: shift_bid_form_view
+  type: Form
+  model: ShiftBid
+  arch:
+  - type: actionButton
+    anchor: accept
+    properties:
+      icon: Check
+      method: action_accept
+      visible: Q(state='Applied')
+      primary: true
+      groups: [scheduling_manager_group]
+      hint: Click on Accept to give this shift to this employee and decline the other bids.
+  - type: actionButton
+    anchor: decline
+    properties:
+      icon: X
+      color: red
+      method: action_decline
+      visible: Q(state='Applied')
+      groups: [scheduling_manager_group]
+      hint: Click on Decline to turn down this bid.
+  - type: statusbar
+    name: state
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Bid
+      anchor: bid
+      content:
+      - type: field
+        name: employee
+      - type: field
+        name: shift
+    - type: column
+      span: 6
+      title: Message
+      anchor: message
+      content:
+      - type: field
+        name: note

@@ -1,0 +1,83 @@
+# === Add "Sales" tab to the Product (template) form ===
+# This is the form the Products menu opens, so it's where a product's sales
+# description and shared cross-sell products are configured — visible whether or
+# not the product uses variants.
+- data_type: UiView
+  name: Product Form (Sales)
+  identifier: product_form_view_sales_ext
+  type: Form
+  model: Product
+  inherited_view: product_form_view
+  arch:
+    operations:
+    # The template's sales, across every variant — the same pair the variant form shows for
+    # its own. Anchored before `currency`, beside the inventory stat buttons.
+    - action: add
+      target:
+        field: currency
+      position: before
+      value:
+        type: linkButton
+        name: sales_count
+        properties:
+          label: Sales Orders
+          icon: ShoppingCart
+          method: action_view_sales
+          groups:
+          - sales_user_group
+          visible: Q(sales_count__gt=0)
+    - action: add
+      target:
+        field: currency
+      position: before
+      value:
+        type: linkButton
+        name: total_qty_sold
+        properties:
+          label: Qty Sold
+          icon: Package
+          method: action_view_sales
+          groups:
+          - sales_user_group
+          visible: Q(sales_count__gt=0)
+    - action: add
+      target:
+        anchor: details
+      position: after
+      value:
+        type: tab
+        title: Sales
+        anchor: sales
+        properties:
+          icon: ShoppingCart
+        content:
+        - type: row
+          content:
+          - type: column
+            span: 6
+            title: Invoicing
+            anchor: invoicing
+            content:
+            - type: field
+              name: invoice_policy
+              properties:
+                widget: Radio
+                orientation: vertical
+          - type: column
+            span: 6
+            title: Optional Products (Cross-Sell)
+            anchor: optional_products_cross_sell
+            content:
+            - type: field
+              name: optional_products
+        - type: row
+          content:
+          - type: column
+            span: 12
+            title: Sales Description
+            anchor: sales_description
+            content:
+            - type: field
+              name: sale_description
+              properties:
+                minRows: 4

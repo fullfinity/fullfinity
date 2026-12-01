@@ -13,14 +13,9 @@
     - type: field
       name: validity_days
       properties:
-        widget: NumberInput
         label: Validity (Days)
     - type: field
       name: company
-      properties:
-        widget: DataCombo
-        groups:
-        - core_multi_company
 - data_type: UiView
   name: quote_template_form_view
   identifier: quote_template_form_view
@@ -28,20 +23,20 @@
   model: SaleQuoteTemplate
   arch:
   - type: actionButton
+    anchor: action_create_quote
     properties:
-      label: Create Quote
       icon: Plus
-      variant: primary
       method: action_create_quote
+      hint: Click on Create Quote to open a fresh quotation prefilled from this template.
+      primary: true
   - type: row
     content:
     - type: column
-      span: 8
+      span: 6
       content:
       - type: field
         name: name
         properties:
-          widget: TextInput
           size: lg
           placeholder: Template Name
           required: true
@@ -52,27 +47,22 @@
       content:
       - type: field
         name: validity_days
-        properties:
-          widget: NumberInput
-          label: Quote Validity (Days)
     - type: column
       span: 6
       content:
       - type: field
         name: company
-        properties:
-          widget: DataCombo
-          groups:
-          - core_multi_company
   - type: tabs
     content:
     - type: tab
       title: Products
+      anchor: products
+      properties:
+        icon: Package
       content:
       - type: field
         name: lines
         properties:
-          widget: List
           editable: true
           create: true
           view: quote_template_line_list_view
@@ -80,26 +70,24 @@
             form_identifier: quote_template_line_form_view
     - type: tab
       title: Optional Products
+      anchor: optional_products
+      properties:
+        icon: PackagePlus
       content:
       - type: field
         name: optional_products
         properties:
-          widget: MultiCombo
-          label: Optional Products
           hint: Products to suggest as add-ons when using this template
     - type: tab
-      title: Terms & Notes
+      title: Terms & Conditions
+      anchor: terms_notes
+      properties:
+        icon: FileText
       content:
       - type: field
         name: terms_conditions
         properties:
-          widget: TextArea
-          label: Terms & Conditions
-      - type: field
-        name: note
-        properties:
-          widget: TextArea
-          label: Internal Notes
+          widget: RichTextEditor
 - data_type: UiView
   name: quote_template_line_list_view
   identifier: quote_template_line_list_view
@@ -110,42 +98,37 @@
     content:
     - type: field
       name: product_variant
-      properties:
-        widget: DataCombo
-        label: Product
-        filter: Q(sale_allowed=True)
+    # Under the product, as prose — not a column of its own. As a column it was clipped
+    # to an ellipsis; as the product's sub-line it wraps under the name it describes, and
+    # is left out at rest when it only restates that name (hide_if_same_as).
     - type: field
       name: description
       properties:
-        widget: TextInput
-        label: Description
+        widget: TextArea
+        under: product_variant
         required: true
+        autosize: true
+        minRows: 1
+        hide_if_same_as: product_variant
     - type: field
       name: quantity
       properties:
-        widget: NumberInput
+        suffix_field: false
         label: Qty
     - type: field
       name: uom
       properties:
-        widget: DataCombo
         label: UoM
     - type: field
       name: unit_price
-      properties:
-        widget: Monetary
-        label: Unit Price
     - type: field
       name: discount
       properties:
-        widget: NumberInput
         label: Disc %
     - type: field
       name: taxes
       properties:
         widget: MultiCombo
-        label: Taxes
-        filter: Q(applies_on='Sale') | Q(applies_on='Both')
 - data_type: UiView
   name: quote_template_line_form_view
   identifier: quote_template_line_form_view
@@ -157,57 +140,48 @@
     - type: column
       span: 6
       title: Product Information
+      anchor: product_information
       content:
       - type: field
         name: display_type
         properties:
           widget: Radio
-          label: Line Type
       - type: field
         name: product_variant
         properties:
-          widget: DataCombo
-          label: Product
-          filter: Q(sale_allowed=True)
           visible: Q(display_type='Product')
       - type: field
         name: description
         properties:
           widget: TextInput
-          label: Description
           required: true
       - type: field
         name: quantity
         properties:
-          widget: NumberInput
-          label: Quantity
+          suffix_field: false
           visible: Q(display_type='Product')
       - type: field
         name: uom
         properties:
-          widget: DataCombo
-          label: Unit of Measure
           visible: Q(display_type='Product')
     - type: column
       span: 6
       title: Pricing
+      anchor: pricing
       content:
       - type: field
         name: unit_price
         properties:
-          widget: Monetary
-          label: Unit Price
           visible: Q(display_type='Product')
       - type: field
         name: discount
         properties:
-          widget: NumberInput
-          label: Discount %
           visible: Q(display_type='Product')
       - type: field
         name: taxes
         properties:
-          widget: MultiCombo
-          label: Taxes
-          filter: Q(applies_on='Sale') | Q(applies_on='Both')
           visible: Q(display_type='Product')
+  - type: field
+    name: currency
+    properties:
+      visible: false

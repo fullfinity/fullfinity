@@ -1,0 +1,33 @@
+name: Microsoft 365
+identifier: integration_microsoft365
+version: '1.0'
+requires_engine: 1
+category: module_category_integrations
+integration_category: Communication
+description: Connect Microsoft 365 / Outlook — send and receive company email over OAuth (Microsoft has disabled Basic Auth for SMTP/IMAP, so this is the only way M365 mailboxes can send or receive) and two-way sync each user's Outlook calendar with Teams meeting links.
+dependencies:
+- integrations
+- meetings
+icon: Mail
+image: /static/img/microsoft365_logo.png
+static_paths:
+- img
+publisher: 'Fullfinity, Inc.'
+integration_release:
+  status: Ready
+  verified_on: '2026-11-23'
+  api: Microsoft identity platform v2.0 (authorization code + PKCE) + Microsoft Graph v1.0 (calendar events, calendarView delta, getSchedule) + Exchange Online SMTP AUTH / IMAP over XOAUTH2
+  docs: https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow
+  inbound: [OAuth callback, Polled]
+  tests:
+    happy_path:
+    - tests/test_microsoft_connect_flow.py::MicrosoftConnectFlowTest::test_mail_callback_exchanges_code_and_stores_tokens
+    - tests/test_microsoft_connect_flow.py::MicrosoftConnectFlowTest::test_calendar_callback_stores_tokens_on_the_user_who_started_it
+    inbound_verification:
+    - tests/test_microsoft_connect_flow.py::MicrosoftConnectFlowTest::test_state_started_by_another_user_is_rejected
+    - tests/test_microsoft_connect_flow.py::MicrosoftConnectFlowTest::test_unknown_state_is_rejected
+    - tests/test_microsoft_connect_flow.py::MicrosoftConnectFlowTest::test_state_is_single_use
+    failure_modes:
+    - tests/test_microsoft_connect_flow.py::MicrosoftConnectFlowTest::test_refused_exchange_is_a_readable_error
+    - tests/test_microsoft_connect_flow.py::MicrosoftConnectFlowTest::test_unreachable_token_endpoint_is_a_readable_error
+    - tests/test_microsoft_connect_flow.py::MicrosoftConnectFlowTest::test_graph_throttling_is_retried

@@ -1,0 +1,12 @@
+# schema_changes.yaml — this module's append-only, ordered ledger of sanctioned
+# breaking schema changes. Appended by `fullfinity-server resolve`. DO NOT
+# reorder entries or reuse/edit ids — ids are the replay clock, monotonic within this
+# module. Replayed by `-u all` against each DB's per-module high-water mark.
+changes:
+- id: 1
+  module: appointments
+  model: AppointmentType
+  action: complex
+  field: timezone
+  hook: fullfinity.modules.appointments.migrations:appointment_type_timezone_to_selection
+  fixture: fullfinity/modules/appointments/tests/test_schema_replay.py

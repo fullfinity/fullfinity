@@ -35,6 +35,24 @@
   identifier: accounts_payable
   apply_once: true
 
+# ── Outstanding (undeposited) funds ──
+# In-transit clearing accounts. A payment lands here first; bank reconciliation
+# then moves it to the Bank account. Must be reconcilable.
+- data_type: Account
+  code: '1101'
+  name: Outstanding Receipts
+  type: Current Assets
+  reconcile: true
+  identifier: outstanding_receipts
+  apply_once: true
+- data_type: Account
+  code: '1102'
+  name: Outstanding Payments
+  type: Current Assets
+  reconcile: true
+  identifier: outstanding_payments
+  apply_once: true
+
 # ── Liability ──
 - data_type: Account
   code: '2300'
@@ -42,6 +60,13 @@
   type: Current Liability
   reconcile: true
   identifier: tax_payable
+  apply_once: true
+- data_type: Account
+  code: '2350'
+  name: Customer Down Payments
+  type: Current Liability
+  reconcile: false
+  identifier: customer_down_payments
   apply_once: true
 - data_type: Account
   code: '2400'
@@ -78,6 +103,15 @@
   identifier: cost_of_goods_sold
   apply_once: true
 
+# ── Bank Charges ──
+- data_type: Account
+  code: '6200'
+  name: Bank Charges
+  type: Expense
+  reconcile: false
+  identifier: bank_charges
+  apply_once: true
+
 # ── Currency Exchange ──
 - data_type: Account
   code: '7001'
@@ -92,4 +126,160 @@
   type: Expense
   reconcile: false
   identifier: currency_exchange_loss
+  apply_once: true
+
+# ── Role accounts (see data/account_roles.yaml) ──
+# Sales / income
+- data_type: Account
+  code: '4090'
+  name: Sales Discounts
+  type: Income
+  reconcile: false
+  identifier: sales_discount
+  apply_once: true
+# Expenses
+- data_type: Account
+  code: '6000'
+  name: General Expenses
+  type: Expense
+  reconcile: false
+  identifier: default_expense
+  apply_once: true
+- data_type: Account
+  code: '6900'
+  name: Bad Debt & Write-Offs
+  type: Expense
+  reconcile: false
+  identifier: write_off
+  apply_once: true
+# Taxes
+- data_type: Account
+  code: '1150'
+  name: Tax Receivable
+  type: Current Assets
+  reconcile: true
+  identifier: tax_refund
+  apply_once: true
+# Inventory (perpetual accounting)
+- data_type: Account
+  code: '1200'
+  name: Goods Received Not Invoiced (GRNI)
+  type: Current Assets
+  reconcile: true
+  identifier: grni
+  apply_once: true
+- data_type: Account
+  code: '1210'
+  name: Inventory
+  type: Current Assets
+  reconcile: false
+  identifier: stock_valuation
+  apply_once: true
+- data_type: Account
+  code: '1220'
+  name: Deferred COGS
+  type: Current Assets
+  reconcile: true
+  identifier: deferred_cogs
+  apply_once: true
+- data_type: Account
+  code: '5900'
+  name: Inventory Adjustments
+  type: Expense
+  reconcile: false
+  identifier: stock_adjustment
+  apply_once: true
+- data_type: Account
+  code: '5200'
+  name: Production Variance
+  type: Cost of Revenue
+  reconcile: false
+  identifier: production_variance
+  apply_once: true
+- data_type: Account
+  code: '5210'
+  name: Purchase Price Variance
+  type: Cost of Revenue
+  reconcile: false
+  identifier: purchase_price_variance
+  apply_once: true
+# Payroll & employee expenses
+- data_type: Account
+  code: '2100'
+  name: Employee Payables
+  type: Payable
+  reconcile: true
+  identifier: employee_payable
+  apply_once: true
+- data_type: Account
+  code: '6100'
+  name: Salaries & Wages
+  type: Expense
+  reconcile: false
+  identifier: salaries_wages
+  apply_once: true
+- data_type: Account
+  code: '2110'
+  name: Net Pay Payable
+  type: Payable
+  reconcile: true
+  identifier: net_pay_payable
+  apply_once: true
+- data_type: Account
+  code: '2310'
+  name: Payroll Deductions Payable
+  type: Current Liability
+  reconcile: true
+  identifier: deduction_payable
+  apply_once: true
+- data_type: Account
+  code: '2320'
+  name: Employer Contributions Payable
+  type: Current Liability
+  reconcile: true
+  identifier: contribution_payable
+  apply_once: true
+# Fixed assets
+- data_type: Account
+  code: '1500'
+  name: Property, Plant & Equipment
+  type: Fixed Assets
+  reconcile: false
+  identifier: property_plant_equipment
+  apply_once: true
+- data_type: Account
+  code: '1590'
+  name: Accumulated Depreciation
+  type: Fixed Assets
+  reconcile: false
+  identifier: accumulated_depreciation
+  apply_once: true
+- data_type: Account
+  code: '6300'
+  name: Depreciation Expense
+  type: Depreciation
+  reconcile: false
+  identifier: depreciation_expense
+  apply_once: true
+# Point of sale
+- data_type: Account
+  code: '6400'
+  name: Cash Over/Short
+  type: Expense
+  reconcile: false
+  identifier: cash_difference
+  apply_once: true
+- data_type: Account
+  code: '2500'
+  name: Gift Card Liability
+  type: Current Liability
+  reconcile: true
+  identifier: gift_card_liability
+  apply_once: true
+- data_type: Account
+  code: '2510'
+  name: Tips Payable
+  type: Current Liability
+  reconcile: true
+  identifier: tip_liability
   apply_once: true

@@ -1,0 +1,45 @@
+# The time off types every install starts with — loaded on every database, demo or not.
+#
+# Annual leave is accumulating paid leave: what an employee has earned and not yet taken
+# is salary the company owes (IAS 19), so it ships with `accrue_liability` on and payroll
+# carries its untaken balance as a provision from day one. Without a shipped type, a
+# company with no country leave pack had nothing flagged, and no liability was ever
+# recognised. No accrual plan is attached: entitlement is a policy decision, so balances
+# come from allocations until the company builds a plan (or a country pack supplies one).
+#
+# A country pack (or the demo) that ships its own policy for one of these declares
+# `replaces: <identifier>` on its type; while the generic one is still unused it is
+# archived, so there is one Annual leave, not two (see TimeOffType._retire_replaced).
+- data_type: TimeOffType
+  identifier: hr_timeoff_type_annual
+  apply_once: true   # user-editable configuration: seed it, never overwrite it
+  name: Annual
+  color: "#0EA5E9"
+  unit: Day
+  requires_approval: true
+  is_paid: true
+  accrue_liability: true
+  allow_negative: false
+
+# Sick leave lapses when unused, so its balance is not owed: no liability.
+- data_type: TimeOffType
+  identifier: hr_timeoff_type_sick
+  apply_once: true
+  name: Sick
+  color: "#EF4444"
+  unit: Day
+  requires_approval: true
+  is_paid: true
+  accrue_liability: false
+  allow_negative: true
+
+- data_type: TimeOffType
+  identifier: hr_timeoff_type_unpaid
+  apply_once: true
+  name: Unpaid
+  color: "#6B7280"
+  unit: Day
+  requires_approval: true
+  is_paid: false
+  accrue_liability: false
+  allow_negative: true

@@ -1,0 +1,40 @@
+{#- Prime: features grid — what a service business calls "why us".
+
+    Not a card grid. On a trades site these are reassurances ("same-day call-outs", "no
+    call-out fee", "12-month guarantee"), and a reassurance reads better as a line with a
+    tick than as a box: a row of boxes says "product features", a checked list says "this is
+    what you get". Two columns of lines, the icon in the accent, and the whole block on the
+    tinted band so it separates from the services above it.
+
+    Vocabulary is the base module's (features[].title/description/icon, heading, subheading,
+    show_cta, cta_text, cta_link). -#}
+<section class="section-band">
+  <div class="container">
+    {% if settings.heading or settings.subheading %}
+    <div class="prime-section-head">
+      {% if settings.heading %}<h2>{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="lead">{{ t(settings.subheading) }}</p>{% endif %}
+    </div>
+    {% endif %}
+
+    <div class="row g-4 g-lg-5">
+      {% for feature in settings.features or [] %}
+      <div class="col-md-6">
+        <div class="prime-reason">
+          <span class="prime-reason-mark"><i class="bi bi-{{ feature.icon or 'check2' }}"></i></span>
+          <div>
+            {% if feature.title %}<h3 class="prime-card-title">{{ t(feature.title) }}</h3>{% endif %}
+            {% if feature.description %}<p>{{ t(feature.description) }}</p>{% endif %}
+          </div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+
+    {% if settings.show_cta and settings.cta_text %}
+    <div class="text-center mt-5">
+      <a href="{{ settings.cta_link or '#' }}" class="btn btn-primary btn-lg">{{ t(settings.cta_text) }}</a>
+    </div>
+    {% endif %}
+  </div>
+</section>

@@ -1,0 +1,33 @@
+<div style="max-width: 520px; margin: 64px auto; padding: 40px; font-family: system-ui, sans-serif;">
+  <h1 style="font-size: 24px; margin: 0 0 8px; text-align: center;">{{ t('Connect {client} to your account?', client=client_name) }}</h1>
+  <p style="color: #6b7280; line-height: 1.5; text-align: center; margin-bottom: 28px;">
+    {% if workspace %}{{ t('{client} is asking to work in {workspace} as you.', client=client_name, workspace=workspace) }}{% else %}{{ t('{client} is asking to work in this workspace as you.', client=client_name) }}{% endif %}
+  </p>
+
+  <div style="padding: 14px 0; border-top: 1px solid #e5e7eb; border-bottom: 1px solid #e5e7eb;">
+    <strong style="display: block;">{{ account_name }}</strong>
+    {% if account_email %}<span style="color: #6b7280; font-size: 14px;">{{ account_email }}</span>{% endif %}
+  </div>
+
+  <p style="margin: 20px 0 8px;"><strong>{{ t('If you allow it, {client} will be able to:', client=client_name) }}</strong></p>
+  <ul style="color: #374151; line-height: 1.6; padding-inline-start: 20px; margin: 0;">
+    <li>{{ t('Read any record your account can read.') }}</li>
+    <li>{{ t('Create and change records, and run actions, exactly as your account can.') }}</li>
+    <li>{{ t('Stay connected until the connection is revoked, or goes unused for 30 days.') }}</li>
+  </ul>
+  <p style="color: #6b7280; font-size: 14px; line-height: 1.5; margin-top: 16px;">
+    {{ t('After you answer you will be sent to {host}.', host=redirect_host) }}
+    {{ t('Only allow this if you started connecting this assistant yourself.') }}
+  </p>
+
+  <form method="post" action="/oauth/mcp/authorize" style="display: flex; gap: 12px; margin-top: 24px;">
+    {% for name, value in params.items() %}{% if value %}<input type="hidden" name="{{ name }}" value="{{ value }}"/>{% endif %}{% endfor %}
+    <input type="hidden" name="consent_token" value="{{ consent_token }}"/>
+    <button type="submit" name="decision" value="deny" style="flex: 1; padding: 12px; background: transparent; color: #111; border: 1px solid #d1d5db; border-radius: 6px; font-size: 15px; cursor: pointer;">
+      {{ t('Deny') }}
+    </button>
+    <button type="submit" name="decision" value="allow" style="flex: 1; padding: 12px; background: #111; color: #fff; border: none; border-radius: 6px; font-size: 15px; cursor: pointer;">
+      {{ t('Allow') }}
+    </button>
+  </form>
+</div>

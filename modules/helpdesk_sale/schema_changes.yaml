@@ -1,0 +1,22 @@
+# schema_changes.yaml — this module's append-only, ordered ledger of sanctioned
+# breaking schema changes. Appended by `fullfinity-server resolve`. DO NOT
+# reorder entries or reuse/edit ids — ids are the replay clock, monotonic within this
+# module. Replayed by `-u all` against each DB's per-module high-water mark.
+changes:
+- id: 1
+  module: helpdesk_sale
+  action: data
+  hook: fullfinity.modules.helpdesk_sale.migrations:migrate_helpdesk_timesheets
+  fixture: fullfinity/modules/helpdesk_sale/tests/test_schema_replay.py
+- id: 2
+  module: helpdesk_sale
+  model: HelpdeskTimesheet
+  action: delete_model
+  table: helpdesktimesheet
+- id: 3
+  module: helpdesk_sale
+  model: HelpdeskTicket
+  action: complex
+  field: rate_per_hour
+  hook: fullfinity.modules.helpdesk_sale.migrations:retype_rate_per_hour_to_monetary
+  fixture: fullfinity/modules/helpdesk_sale/tests/test_schema_replay.py

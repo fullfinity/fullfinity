@@ -1,0 +1,40 @@
+# Surface DHL credentials on the shared Integration form (gated to this provider).
+- data_type: UiView
+  name: DHL Integration Form Extension
+  identifier: dhl_integration_form_extension
+  type: Form
+  model: Integration
+  inherited_view: integration_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: integration_description_col
+        field: sandbox_url
+      position: after
+      value:
+        type: field
+        name: dhl_api_key
+        properties:
+          visible: Q(identifier='shipping_dhl') & Q(state__neq='Not Installed')
+    - action: add
+      target:
+        anchor: integration_description_col
+        field: dhl_api_key
+      position: after
+      value:
+        type: field
+        name: dhl_api_secret
+        properties:
+          widget: PasswordInput
+          visible: Q(identifier='shipping_dhl') & Q(state__neq='Not Installed')
+    - action: add
+      target:
+        anchor: integration_description_col
+        field: dhl_api_secret
+      position: after
+      value:
+        type: field
+        name: dhl_account_number
+        properties:
+          visible: Q(identifier='shipping_dhl') & Q(state__neq='Not Installed')

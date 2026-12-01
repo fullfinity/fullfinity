@@ -1,0 +1,93 @@
+# Demo annual budget with one line per department (a dimension value).
+#
+# Each BudgetLine carries a planned_amount; the practical_amount / achievement % are
+# COMPUTED from the value's posted split amounts that fall inside the budget period
+# (date_from..date_to). Those values and their entries are seeded by the
+# cost_center module (modules/cost_center/demo/demo_cost_centers.yaml) — this module
+# depends on cost_center, so they exist before this loads — giving realistic
+# planned-vs-actual variance out of the box.
+#
+# The 2026 budget is left Confirmed (active tracking); a second Draft budget adds list
+# variety. Anchors: cost centers demo_cc_* (cost_center module), USD (core currency).
+
+- data_type: Budget
+  identifier: demo_budget_2026
+  name: "Operating Budget 2026"
+  date_from: "2026-01-01"
+  date_to: "2026-12-31"
+  state: Confirmed
+  apply_once: true
+
+# Cost lines (the default `kind`): planned amounts are the positive spend you authorize,
+# compared with what each department actually spent.
+- data_type: BudgetLine
+  identifier: demo_budgetline_engineering
+  budget: demo_budget_2026
+  dimension_value: demo_cc_engineering
+  planned_amount: 180000.00
+  apply_once: true
+
+- data_type: BudgetLine
+  identifier: demo_budgetline_sales_marketing
+  budget: demo_budget_2026
+  dimension_value: demo_cc_sales_marketing
+  planned_amount: 60000.00
+  apply_once: true
+
+- data_type: BudgetLine
+  identifier: demo_budgetline_operations
+  budget: demo_budget_2026
+  dimension_value: demo_cc_operations
+  planned_amount: 80000.00
+  apply_once: true
+
+- data_type: BudgetLine
+  identifier: demo_budgetline_admin
+  budget: demo_budget_2026
+  dimension_value: demo_cc_admin
+  planned_amount: 45000.00
+  apply_once: true
+
+- data_type: BudgetLine
+  identifier: demo_budgetline_project_apex
+  budget: demo_budget_2026
+  dimension_value: demo_cc_project_apex
+  planned_amount: 30000.00
+  apply_once: true
+
+- data_type: BudgetLine
+  identifier: demo_budgetline_project_aurora
+  budget: demo_budget_2026
+  dimension_value: demo_cc_project_aurora
+  planned_amount: 25000.00
+  apply_once: true
+
+# ── A second, draft budget (next year planning) so the list view has variety ──────
+- data_type: Budget
+  identifier: demo_budget_2027_draft
+  name: "Operating Budget 2027 (Draft)"
+  date_from: "2027-01-01"
+  date_to: "2027-12-31"
+  state: Draft
+  apply_once: true
+
+- data_type: BudgetLine
+  identifier: demo_budgetline_2027_engineering
+  budget: demo_budget_2027_draft
+  dimension_value: demo_cc_engineering
+  planned_amount: 195000.00
+  apply_once: true
+
+- data_type: BudgetLine
+  identifier: demo_budgetline_2027_sales_marketing
+  budget: demo_budget_2027_draft
+  dimension_value: demo_cc_sales_marketing
+  planned_amount: 68000.00
+  apply_once: true
+
+- data_type: BudgetLine
+  identifier: demo_budgetline_2027_operations
+  budget: demo_budget_2027_draft
+  dimension_value: demo_cc_operations
+  planned_amount: 85000.00
+  apply_once: true

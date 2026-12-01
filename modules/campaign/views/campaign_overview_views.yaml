@@ -1,0 +1,118 @@
+- data_type: UiView
+  name: campaign_overview_form_view
+  identifier: campaign_overview_form_view
+  type: Form
+  model: CampaignOverview
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 4
+      content:
+      - type: field
+        name: period
+  - type: row
+    content:
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: campaigns_sent
+        properties:
+          widget: Card
+          compareField: campaigns_sent_before
+          compareLabel: the period before
+          icon: Send
+          color: blue
+          format: integer
+          method: action_view_campaigns
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: emails_delivered
+        properties:
+          widget: Card
+          compareField: emails_delivered_before
+          compareLabel: the period before
+          icon: MailCheck
+          color: teal
+          format: integer
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: open_rate
+        properties:
+          widget: Card
+          compareField: open_rate_before
+          compareLabel: the period before
+          icon: Eye
+          color: green
+          format: number
+          precision: 1
+          suffix: '%'
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: click_rate
+        properties:
+          widget: Card
+          compareField: click_rate_before
+          compareLabel: the period before
+          icon: MousePointerClick
+          color: violet
+          format: number
+          precision: 1
+          suffix: '%'
+  - type: row
+    content:
+    - type: column
+      span: 5
+      content:
+      - type: paper
+        title: Overall Funnel
+        anchor: campaign_funnel
+        content:
+        - type: field
+          name: funnel
+          properties:
+            widget: BarChart
+            dataKey: stage
+            h: 260
+            nolabel: true
+    - type: column
+      span: 7
+      content:
+      - type: paper
+        title: By Campaign
+        anchor: campaign_by_campaign
+        content:
+        - type: field
+          name: by_campaign
+          properties:
+            widget: CompactList
+            method: action_open_campaign
+            nolabel: true
+            columns:
+            - field: name
+              label: Campaign
+              flex: 2
+              bold: true
+            - field: sent
+              label: Sent
+              align: right
+              format: number
+            - field: open_rate
+              label: Open %
+              align: right
+              format: number
+              precision: 1
+              color: green
+            - field: click_rate
+              label: Click %
+              align: right
+              format: number
+              precision: 1
+              color: violet

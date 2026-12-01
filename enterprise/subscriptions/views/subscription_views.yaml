@@ -1,0 +1,489 @@
+# Embedded line list (editable) used inside the subscription Form
+- data_type: UiView
+  name: subscription_line_list_view
+  identifier: subscription_line_list_view
+  type: List
+  model: SubscriptionLine
+  arch:
+  - editable: true
+    reorderable: sequence
+    content:
+    - type: field
+      name: product
+    # Under the product, as prose — not a column of its own. As a column it was clipped
+    # to an ellipsis; as the product's sub-line it wraps under the name it describes, and
+    # is left out at rest when it only restates that name (hide_if_same_as).
+    - type: field
+      name: description
+      properties:
+        widget: TextArea
+        under: product
+        autosize: true
+        minRows: 1
+        hide_if_same_as: product
+    # Editable here: a new line gets its charge type in this grid, not the line form.
+    # A Badge is a display widget and left every line stuck on the default "Recurring".
+    - type: field
+      name: charge_type
+    - type: field
+      name: quantity
+    - type: field
+      name: unit_price
+    - type: field
+      name: discount
+    - type: field
+      name: taxes
+      properties:
+        widget: MultiCombo
+    - type: field
+      name: subtotal
+    - type: field
+      name: mrr
+    # Appears only while some line is scheduled to end, and then names the day it goes.
+    - type: field
+      name: cancel_effective_date
+      properties:
+        readonly: true
+        visible: Q(cancel_at_period_end=True)
+    # Scheduling a line to end is set per line, in the row's panel: it is rare, and a column
+    # of switches that are almost always off would be scanned past on every line.
+    - type: field
+      name: cancel_at_period_end
+      properties:
+        detail: true
+        visible: Q(charge_type='Recurring')
+        readonly: Q(_parent.state__nin=['Trial', 'Active', 'Paused'])
+
+- data_type: UiView
+  name: subscription_line_form_view
+  identifier: subscription_line_form_view
+  type: Form
+  model: SubscriptionLine
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: product
+      - type: field
+        name: description
+      - type: field
+        name: charge_type
+        properties:
+          widget: Radio
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: quantity
+      - type: field
+        name: unit_price
+      - type: field
+        name: discount
+      - type: field
+        name: account
+      - type: field
+        name: taxes
+      - type: field
+        name: currency
+        properties:
+          visible: false
+
+- data_type: UiView
+  name: subscription_list_view
+  identifier: subscription_list_view
+  type: List
+  model: Subscription
+  arch:
+  - editable: false
+    group_aggregates:
+    - field: mrr
+      type: sum
+    - field: next_invoice_amount
+      type: sum
+    content:
+    - type: field
+      name: code
+      properties:
+        widget: Text
+        fw: '600'
+    - type: field
+      name: contact
+    - type: field
+      name: recurring_plan
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        colors:
+          Draft: gray
+          Trial: blue
+          Active: green
+          Paused: orange
+          Churned: red
+          Closed: gray
+    - type: field
+      name: billing_status
+      properties:
+        widget: Badge
+        colors:
+          Current: green
+          Past Due: orange
+          Suspended: red
+    - type: field
+      name: mrr
+    - type: field
+      name: next_invoice_date
+    - type: field
+      name: next_invoice_amount
+
+- data_type: UiView
+  name: subscription_kanban_view
+  identifier: subscription_kanban_view
+  type: Kanban
+  model: Subscription
+  arch:
+  - header_aggregate:
+      field: mrr
+      type: sum
+    type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: code
+        properties:
+          widget: Text
+          size: sm
+          fw: '600'
+      - type: field
+        name: contact
+        properties:
+          widget: Text
+          size: xs
+          c: dimmed
+      - type: field
+        name: mrr
+        properties:
+          widget: Monetary
+          size: xs
+      - type: field
+        name: next_invoice_date
+        properties:
+          widget: Text
+          size: xs
+          c: dimmed
+
+- data_type: UiView
+  name: subscription_search_view
+  identifier: subscription_search_view
+  type: Search
+  model: Subscription
+  arch:
+  - description: My Subscriptions
+    type: filter
+    identifier: subscription_mine
+    filter: "(Q(user__id=uid))"
+  - description: Active
+    type: filter
+    identifier: subscription_active
+    filter: "(Q(state='Active'))"
+  - description: On Trial
+    type: filter
+    identifier: subscription_trial
+    filter: "(Q(state='Trial'))"
+  - description: Past Due
+    type: filter
+    identifier: subscription_past_due
+    filter: "(Q(state='Active') & Q(billing_status__in=['Past Due','Suspended']))"
+  - description: Churned
+    type: filter
+    identifier: subscription_churned
+    filter: "(Q(state='Churned'))"
+  - name: state
+    description: Status
+    identifier: subscription_group_state
+    type: group
+  - name: recurring_plan
+    description: Plan
+    identifier: subscription_group_plan
+    type: group
+  - name: billing_status
+    description: Billing Status
+    identifier: subscription_group_billing
+    type: group
+  - name: state
+    description: Status
+    identifier: subscription_browse_state
+    type: browsepanel
+
+- data_type: UiView
+  name: subscription_form_view
+  identifier: subscription_form_view
+  type: Form
+  model: Subscription
+  arch:
+  - type: actionButton
+    anchor: action_confirm
+    properties:
+      groups: [subscriptions_manager]  # only managers may change a subscription
+      icon: Check
+      method: action_confirm
+      visible: "Q(state='Draft')"
+      primary: true
+      hint: Click on Confirm to start the subscription and bill its first period.
+  - type: actionButton
+    anchor: action_generate_now
+    properties:
+      groups: [subscriptions_manager]  # only managers may change a subscription
+      label: Generate Invoice
+      icon: FileText
+      method: action_generate_now
+      visible: "Q(state='Active')"
+      hint: Click on Generate Invoice to raise this period's invoice immediately.
+  - type: actionButton
+    anchor: action_change_plan
+    properties:
+      groups: [subscriptions_manager]  # only managers may change a subscription
+      label: Change Plan
+      icon: ArrowLeftRight
+      method: action_open_change_plan_wizard
+      visible: "Q(state__in=['Trial','Active','Paused'])"
+      hint: Click on Change Plan to switch this subscription to another plan (tier) — proration is handled for you.
+  - type: actionButton
+    anchor: action_apply_changes
+    properties:
+      groups: [subscriptions_manager]  # only managers may change a subscription
+      icon: RefreshCw
+      method: action_apply_changes
+      visible: "Q(state='Active')"
+      hint: Click on Apply Changes to bill or credit the prorated difference after editing lines mid-period.
+  - type: actionButton
+    anchor: action_pause
+    properties:
+      groups: [subscriptions_manager]  # only managers may change a subscription
+      icon: Pause
+      method: action_pause
+      visible: "Q(state='Active')"
+      hint: Click on Pause to temporarily stop billing without cancelling.
+  - type: actionButton
+    anchor: action_resume
+    properties:
+      groups: [subscriptions_manager]  # only managers may change a subscription
+      icon: Play
+      method: action_resume
+      visible: "Q(state='Paused')"
+      primary: true
+      hint: Click on Resume to restart billing from today.
+  - type: actionButton
+    anchor: action_churn
+    properties:
+      groups: [subscriptions_manager]  # only managers may change a subscription
+      label: Cancel
+      icon: Ban
+      method: action_open_cancel_wizard
+      visible: "Q(state__in=['Trial','Active','Paused'])"
+      hint: Click on Cancel to end the subscription — you'll pick a cancellation reason for reporting.
+  - type: actionButton
+    anchor: action_close
+    properties:
+      groups: [subscriptions_manager]  # only managers may change a subscription
+      icon: CircleCheck
+      method: action_close
+      visible: "Q(state='Active')"
+      hint: Click on Close to end the subscription now, without recording a cancellation reason.
+  - type: linkButton
+    name: invoices_count
+    properties:
+      label: Invoices
+      icon: FileText
+      method: action_view_invoices
+      groups:
+      - invoicing_user
+      visible: "Q(invoices_count__gt=0)"
+  - type: statusbar
+    name: state
+    properties:
+      colors:
+        Draft: gray
+        Trial: blue
+        Active: green
+        Paused: orange
+        Churned: red
+        Closed: gray
+  - type: statusbar
+    name: billing_status
+    properties:
+      colors:
+        Current: green
+        Past Due: orange
+        Suspended: red
+  # Key identity/summary fields live in the right-hand Properties panel so the
+  # canvas stays focused on the lines. The panel is narrow — fields stack in a
+  # single column (no row/column grid).
+  - type: propertiesPanel
+    content:
+    - type: field
+      name: contact
+      properties:
+        description_field: formatted_address
+        filter: Q(is_customer=True)
+        required: true
+    - type: field
+      name: name
+      properties:
+        placeholder: Optional label
+    - type: field
+      name: recurring_plan
+      properties:
+        readonly: "Q(state__nin=['Draft'])"
+    - type: field
+      name: user
+    - type: field
+      name: start_date
+    - type: field
+      name: trial_end_date
+      properties:
+        label: Trial Ends
+        readonly: true
+        visible: "Q(state='Trial')"
+    - type: field
+      name: next_invoice_date
+      properties:
+        readonly: true
+    - type: field
+      name: end_date
+    - type: field
+      name: company
+      properties:
+        required: true
+    - type: field
+      name: currency
+      properties:
+        visible_setting: Q(enable_multi_currency=True)
+  - type: tabs
+    content:
+    - type: tab
+      title: Lines
+      anchor: lines
+      properties:
+        icon: List
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: lines
+            properties:
+              editable: true
+              create: true
+              view: subscription_line_list_view
+              ctx:
+                form_identifier: subscription_line_form_view
+      # Recurring metrics as a right-aligned totals block below the lines, mirroring
+      # the invoice-totals summary. The `variant: summary` column docks right on its
+      # own, formats each Monetary line label-left/value-right, and emphasizes the
+      # last line (Next Invoice Amount) with a divider above it.
+      - type: row
+        content:
+        - type: column
+          variant: summary
+          span: 5
+          content:
+          - type: field
+            name: mrr
+          - type: field
+            name: arr
+          - type: field
+            name: next_invoice_amount
+    - type: tab
+      title: Billing & Payment
+      anchor: billing
+      properties:
+        icon: CreditCard
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          title: Invoicing
+          anchor: invoicing
+          content:
+          - type: field
+            name: journal
+          - type: field
+            name: payment_terms
+          - type: field
+            name: tax_rule
+          - type: field
+            name: auto_post
+        - type: column
+          span: 6
+          title: Automatic Payment
+          anchor: automatic_payment
+          content:
+          - type: field
+            name: payment_token
+          - type: field
+            name: auto_charge
+          - type: field
+            name: interval_count
+          - type: field
+            name: interval_unit
+    - type: tab
+      title: Dunning
+      anchor: dunning
+      properties:
+        icon: BellRing
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          title: Billing Status
+          anchor: billing_status
+          content:
+          # The status itself is on the ribbon at the top of the record; this section is
+          # the dunning trail behind it.
+          - type: field
+            name: dunning_attempts
+            properties:
+              readonly: true
+          - type: field
+            name: last_dunning_date
+            properties:
+              widget: Text
+              readonly: true
+        - type: column
+          span: 6
+          title: Billed Base
+          anchor: billed_base
+          content:
+          - type: field
+            name: billed_recurring_net
+            properties:
+              readonly: true
+              hint: Recurring net currently paid-for — the baseline mid-cycle changes are prorated against.
+      # Only meaningful once the subscription has ended — hidden while it's live.
+      - type: fieldset
+        title: Cancellation
+        anchor: cancellation
+        properties:
+          visible: "Q(state__in=['Churned','Closed'])"
+        content:
+        - type: row
+          content:
+          - type: column
+            span: 6
+            content:
+            - type: field
+              name: close_reason
+            - type: field
+              name: churn_date
+              properties:
+                readonly: true

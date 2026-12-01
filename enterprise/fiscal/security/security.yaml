@@ -1,0 +1,49 @@
+# Fiscal records are written by the register's own lifecycle hooks (FiscalRecord.mint and
+# FiscalEvent.record elevate themselves), never by
+# a cashier typing — so nobody gets create/write on the chain. Managers READ it, because
+# answering an inspector means being able to look.
+- data_type: ModelAccess
+  name: Fiscal Series (POS Manager)
+  identifier: pos_fiscal_series_manager_access
+  model: FiscalSeries
+  read_perm: true
+  create_perm: true
+  write_perm: true
+  group: invoicing_admin
+
+- data_type: ModelAccess
+  name: Fiscal Series (POS User)
+  identifier: pos_fiscal_series_user_access
+  model: FiscalSeries
+  read_perm: true
+  group: invoicing_user
+
+# Read-only for everyone, including managers: the chain is evidence, and evidence a manager
+# can edit is not evidence. FiscalRecord.mint elevates itself.
+- data_type: ModelAccess
+  name: Fiscal Record (POS Manager)
+  identifier: pos_fiscal_record_manager_access
+  model: FiscalRecord
+  read_perm: true
+  group: invoicing_admin
+
+- data_type: ModelAccess
+  name: Fiscal Record (POS User)
+  identifier: pos_fiscal_record_user_access
+  model: FiscalRecord
+  read_perm: true
+  group: invoicing_user
+
+- data_type: ModelAccess
+  name: Fiscal Event (POS Manager)
+  identifier: pos_fiscal_event_manager_access
+  model: FiscalEvent
+  read_perm: true
+  group: invoicing_admin
+
+- data_type: ModelAccess
+  name: Fiscal Event (POS User)
+  identifier: pos_fiscal_event_user_access
+  model: FiscalEvent
+  read_perm: true
+  group: invoicing_user

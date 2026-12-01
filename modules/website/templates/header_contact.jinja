@@ -1,0 +1,192 @@
+{# Header — Contact: a utility strip over brand, navigation and a booking button.
+
+   The layout a SERVICE business needs, and the one the other four cannot express. Classic,
+   Centered, Transparent and Drawer all assume the same three things — brand, navigation,
+   account — and a plumber, a clinic, a law firm or a garage lives or dies on two elements
+   none of them has a slot for: the phone number, and one unmissable "Book / Get a quote"
+   button. Burying either in the navigation is what a template does when nobody thought about
+   this kind of business.
+
+   The phone falls back to the COMPANY's own number, so the header is useful on a site nobody
+   has configured yet rather than showing a placeholder — the setting is an override, not a
+   requirement. Same for the strip's opening hours: with nothing to say, the strip is simply
+   not drawn.
+
+   On a phone the call and booking buttons sit OUTSIDE the collapse, next to the burger: they
+   are the two things a visitor came for, and hiding them behind a menu tap is how a mobile
+   header loses the call it was built to win. #}
+{% set phone = settings.phone or company_phone %}
+{% set phone_href = phone | replace(' ', '') | replace('(', '') | replace(')', '') | replace('-', '') %}
+{% set cta_label = t(settings.cta_label or 'Book Now') %}
+{% set show_strip = settings.show_utility and (settings.utility_text or phone) %}
+
+{# Ground comes from `--theme-navbar_bg` via the shell's `.navbar` rule — see header_classic.
+   `p-0` stays: this variant's rows and strip carry their own padding, so the bar itself has
+   none to give. #}
+<nav class="navbar navbar-expand-lg flex-column p-0 site-header site-header--contact{% if settings.sticky %} sticky-top{% endif %}">
+
+  {% if show_strip %}
+  {# Full-width child so the strip's tint and its bottom rule span the viewport, not the
+     container — the same reason the centred header wraps its rows this way. #}
+  <div class="w-100 site-header__strip">
+    <div class="container d-flex flex-wrap align-items-center justify-content-between gap-2 py-1">
+      <span class="site-header__strip-text">{{ t(settings.utility_text or '') }}</span>
+      {% if phone %}
+      {# At every width. The strip is where a visitor looks for the hours and the number, and
+         it is a tel: link on a phone just as it is on a laptop — an icon-only call button in
+         the menu row instead was a large piece of chrome saying nothing, next to a number the
+         strip was already carrying. #}
+      <a class="site-header__strip-phone d-inline-flex align-items-center" href="tel:{{ phone_href }}">
+        <i class="bi bi-telephone-fill me-1" aria-hidden="true"></i>{{ phone }}
+      </a>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
+
+  <div class="w-100">
+    {# `flex-wrap` is load-bearing: the collapsing menu is a flex ITEM of this row, so with
+       nowrap it opened as a 100%-wide item INSIDE the row and made the row — and therefore
+       the page — wider than the viewport. The site then scrolled sideways with the content
+       pushed off-screen. On a wide layout everything fits on one line and nothing wraps. #}
+    <div class="container d-flex flex-wrap align-items-center gap-2 py-2">
+      {{ chrome_brand() }}
+
+      {# Two lists, not one. The links are a COLUMN once the menu opens on a phone; the
+         action items (cart, wishlist, account, language) are icons and must stay a ROW —
+         in a single list they inherited the column and came out stacked down the right-hand
+         edge, one icon per line. On a wide layout both are rows and read as one bar. #}
+      <div class="collapse navbar-collapse" id="chromeNavContact">
+        <ul class="navbar-nav ms-lg-auto align-items-lg-center site-header__links">
+          {{ chrome_nav_items() }}
+          {# On a phone the account entries are rows in this list; from lg up the macro's
+             own dropdown takes over and this contributes nothing. #}
+          <li class="nav-item d-lg-none w-100"><hr class="my-2 opacity-25"></li>
+          {{ chrome_auth() }}
+        </ul>
+        {# Account, language and theme live in the menu: they are settings, and a visitor
+           opens the menu to change one. The CART does not — see the row below. #}
+        {# The booking button leads the menu on a phone. It is the page's main action, but
+           it is an action a visitor takes after reading — unlike the cart, which they are
+           already mid-task with, so that one stays outside. #}
+        <a class="btn btn-primary site-header__cta-menu d-lg-none"
+           href="{{ settings.cta_link or '#' }}">{{ cta_label }}</a>
+
+        {# `chrome_auth()` is called ONCE, in the links list above — the macro renders its own
+           dropdown from lg up and flat rows below it, so calling it here as well put two
+           account menus side by side on every desktop header. #}
+        <ul class="navbar-nav flex-row align-items-center site-header__actions">
+          {{ chrome_language() }}
+          {{ chrome_theme_toggle() }}
+        </ul>
+      </div>
+
+      {# Always on screen, at every width. `order-lg-last` keeps it to the right of the
+         navigation on wide layouts; on a phone it sits beside the burger. #}
+      <div class="d-flex align-items-center gap-2 ms-auto ms-lg-0 order-lg-last">
+        {# The cart sits OUTSIDE the collapse at every width. Folding it into the burger puts
+           a shopper's basket — the thing they are mid-task with — behind a menu tap, next to
+           settings they are not looking for. It is the same reasoning that keeps the booking
+           button out here. #}
+        <ul class="navbar-nav flex-row align-items-center site-header__cart">
+          {{ chrome_action_anchor() }}
+        </ul>
+        {% if phone and not show_strip %}
+        {# Only when there is no strip to carry the number — then this is the sole way to
+           call and it spells the number out rather than being a bare icon. #}
+        <a class="btn btn-outline-secondary site-header__call" href="tel:{{ phone_href }}"
+           aria-label="{{ t('Call us') }}">
+          <i class="bi bi-telephone-fill" aria-hidden="true"></i>
+          <span class="ms-2">{{ phone }}</span>
+        </a>
+        {% endif %}
+        <a class="btn btn-primary site-header__cta d-none d-lg-inline-flex"
+           href="{{ settings.cta_link or '#' }}">{{ cta_label }}</a>
+        {{ chrome_collapse_toggle('chromeNavContact') }}
+      </div>
+    </div>
+  </div>
+</nav>
+<style>
+  /* The strip is a tinted band, not a second navbar: it reads as supporting information
+     above the header rather than as another row of navigation. Colours come from the theme's
+     own roles, so it belongs to whichever theme is active. */
+  .site-header--contact .site-header__strip {
+    background: var(--theme-band, var(--theme-surface));
+    border-bottom: 1px solid var(--theme-border, rgba(0, 0, 0, .08));
+    /* Off the type dial, so a theme that sets a larger base size carries the strip with it.
+       13px rather than a scale step: the strip sits between a nav link and the fine print. */
+    font-size: calc(var(--theme-font_size) * 0.8125);
+  }
+  .site-header--contact .site-header__strip-text { color: var(--theme-text_muted, inherit); }
+  @media (max-width: 575.98px) {
+    /* Hours and number share the strip on the narrowest phones; the number is the one that
+       must stay whole, so the hours give way first. */
+    .site-header--contact .site-header__strip { font-size: var(--theme-text-xs); }
+    .site-header--contact .site-header__strip-text {
+      min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .site-header--contact .site-header__strip-phone { flex: 0 0 auto; }
+  }
+  .site-header--contact .site-header__strip-phone {
+    color: var(--theme-text, inherit);
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .site-header--contact .site-header__strip-phone:hover { color: var(--theme-primary, inherit); }
+
+  /* The burger sits AFTER the cart on a phone, so the thumb reaches the basket first.
+     Sized to match the cart icon beside it: Bootstrap's default toggler is a 44px bordered
+     slab, which next to a bare icon reads as the loudest control in the header — and it is
+     the least important thing in it. */
+  .site-header--contact .navbar-toggler {
+    order: 3;
+    padding: .3rem .45rem;
+    border-color: var(--theme-border, rgba(0, 0, 0, .12));
+    line-height: 1;
+  }
+  .site-header--contact .navbar-toggler:focus { box-shadow: none; }
+  .site-header--contact .navbar-toggler-icon { width: 1.15rem; height: 1.15rem; }
+  .site-header--contact .site-header__call { line-height: 1; padding: .5rem .75rem; }
+  /* The cart list is chrome, not a menu: no bullet spacing, no list indent. */
+  .site-header--contact .site-header__cart { gap: .25rem; margin: 0; padding: 0; }
+  .site-header--contact .site-header__cta-menu {
+    display: block;
+    width: 100%;
+    margin-block: .75rem .5rem;
+    text-align: center;
+  }
+
+  @media (max-width: 991.98px) {
+    /* Everything on this row has to give way before the burger does — a long "Request a
+       free quote" pushed it against the edge of the page and clipped it. The brand and the
+       button shrink; the burger and the call button keep their size. */
+    .site-header--contact .site-header__cta {
+      max-width: 38vw;
+      min-width: 0;
+      flex-shrink: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .site-header--contact .navbar-brand { min-width: 0; flex-shrink: 1; overflow: hidden; }
+    .site-header--contact .navbar-brand img { max-width: 100%; }
+    .site-header--contact .navbar-toggler,
+    .site-header--contact .site-header__call { flex: 0 0 auto; }
+    /* The collapse is a sibling of the brand row's flex items, so it needs the full width
+       for itself once it opens — and its contents need to read as a menu rather than as a
+       column hugging the right edge. */
+    .site-header--contact .navbar-collapse { flex-basis: 100%; order: 4; }
+    .site-header--contact .site-header__links { width: 100%; }
+    .site-header--contact .site-header__links .nav-link { padding-block: 0.625rem; }
+    /* A rule between the links and the action icons, so the menu has a visible end. */
+    .site-header--contact .site-header__actions {
+      width: 100%;
+      gap: 0.5rem;
+      padding-top: 0.75rem;
+      margin-top: 0.5rem;
+      border-top: 1px solid var(--theme-border, rgba(0, 0, 0, .08));
+    }
+    .site-header--contact .site-header__actions .nav-item { margin-left: 0 !important; }
+  }
+</style>

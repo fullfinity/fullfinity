@@ -8,25 +8,24 @@
   - content:
     - type: field
       name: name
-      properties: {widget: Text, fw: 600, label: Title}
+      properties: {widget: Text, fw: 600}
     - type: field
-      name: product
-      properties: {widget: Text, label: Product}
+      name: products
+      properties: {widget: MultiCombo}
     - type: field
-      name: control_location
-      properties: {widget: Text, label: Control Location}
+      name: applies_at
+      properties: {widget: Text}
     - type: field
       name: check_type
-      properties: {widget: Badge, label: Type}
+      properties: {widget: Badge}
     - type: field
       name: frequency
-      properties: {widget: Text, label: Frequency}
+      properties: {widget: Text}
     - type: field
       name: gate_policy
       properties: {widget: Badge, label: Policy}
     - type: field
       name: active
-      properties: {widget: Checkbox, label: Active}
 
 - data_type: UiView
   name: quality_control_point_form_view
@@ -37,94 +36,125 @@
   - type: statusbar
     name: active
     properties:
-      widget: Badge
-      variant: dot
       colors: {true: green, false: red}
-  - type: row
+  # The control point's title, what kind of check it is and who owns it sit in the
+  # Properties rail; the canvas is the instruction and the rules that scope and gate it.
+  - type: propertiesPanel
     content:
+    - type: field
+      name: name
+      properties: {size: lg, nolabel: true, placeholder: Control Point Title}
     - type: column
-      span: 8
-      content:
-      - type: field
-        name: name
-        properties: {widget: TextInput, size: lg, placeholder: Control Point Title}
-  - type: row
-    content:
-    - type: column
-      span: 6
-      title: What to Check
-      content:
-      - type: field
-        name: product
-        properties: {widget: DataCombo, label: Product}
-      - type: field
-        name: product_category
-        properties: {widget: DataCombo, label: Product Category}
-      - type: field
-        name: control_location
-        properties: {widget: DataCombo, label: Control Location}
-    - type: column
-      span: 6
       title: How & How Often
+      anchor: how_how_often
       content:
       - type: field
         name: check_type
-        properties: {widget: SelectCombo, label: Type}
       - type: field
         name: frequency
-        properties: {widget: SelectCombo, label: Frequency}
       - type: field
         name: frequency_value
         properties:
-          widget: NumberInput
-          label: Frequency Value
           visible: Q(frequency__in=['Periodic','Random'])
+    - type: column
+      title: Assignment
+      anchor: assignment
+      content:
+      - type: field
+        name: team
+      - type: field
+        name: responsible
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: instruction
+        properties:
+          required: true
+          minRows: 3
+          placeholder: e.g. Open one carton, confirm the seal is intact and the batch code on the label matches the delivery note. Fail on any tear, damp patch or mismatched code.
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Applies To
+      anchor: applies_to
+      content:
+      - type: field
+        name: applies_to
+        properties:
+          widget: SegmentedControl
+      - type: text
+        properties:
+          text: Leave a filter blank and it does not restrict anything. Products and Product Categories add together — a line matching either is checked.
+          size: xs
+          c: dimmed
+      - type: field
+        name: products
+        properties:
+          placeholder: All products
+      - type: field
+        name: product_categories
+        properties:
+          placeholder: All categories
+      - type: field
+        name: transfer_types
+        properties:
+          placeholder: All transfer types
+          visible: Q(applies_to__eq='Inventory')
+      - type: field
+        name: control_location
+        properties:
+          placeholder: Every warehouse's Quality Control location
+          visible: Q(applies_to__eq='Inventory')
+          visible_setting: Q(inventory_use_multi_locations=True)
+      - type: field
+        name: applies_at
+        properties:
+          widget: Text
+          readonly: true
+          visible: Q(applies_to__eq='Inventory') & Q(control_location__isnull=True)
+      - type: field
+        name: transfer_types_unreachable
+        properties: {visible: false}
+      - type: alert
+        properties:
+          color: yellow
+          variant: light
+          icon: AlertTriangle
+          visible: Q(applies_to__eq='Inventory') & Q(transfer_types_unreachable=True)
+          text: >-
+            None of these transfer types delivers to the control location, so this point
+            only fires on a transfer someone sends there by hand. Checks are raised on the
+            transfer that brings goods to the control location — in a Three-Step reception,
+            the internal step into Quality Control, not the receipt.
+    - type: column
+      span: 6
+      title: Gating
+      anchor: gating
+      content:
+      - type: field
+        name: is_mandatory
+      - type: field
+        name: gate_policy
   - type: row
     content:
     - type: column
       span: 6
       title: Tolerance
-      properties: {visible: Q(check_type__eq=Measure)}
+      anchor: tolerance
+      properties: {visible: Q(check_type__eq='Measure')}
       content:
       - type: field
         name: tolerance_min
-        properties: {widget: NumberInput, label: Min}
+        properties: {label: Min}
       - type: field
         name: tolerance_max
-        properties: {widget: NumberInput, label: Max}
+        properties: {label: Max}
       - type: field
         name: uom
-        properties: {widget: DataCombo, label: Unit of Measure}
-    - type: column
-      span: 6
-      title: Instructions
-      properties: {visible: Q(check_type__eq=Instruction)}
-      content:
-      - type: field
-        name: instruction
-        properties: {widget: TextArea, label: Instructions}
-  - type: row
-    content:
-    - type: column
-      span: 6
-      title: Gating
-      content:
-      - type: field
-        name: is_mandatory
-        properties: {widget: Switch, label: Mandatory}
-      - type: field
-        name: gate_policy
-        properties: {widget: SelectCombo, label: On Open / Fail}
-    - type: column
-      span: 6
-      title: Assignment
-      content:
-      - type: field
-        name: team
-        properties: {widget: DataCombo, label: Team}
-      - type: field
-        name: responsible
-        properties: {widget: DataCombo, label: Responsible}
 
 # ============================ Quality Check ============================
 - data_type: UiView
@@ -136,16 +166,15 @@
   - content:
     - type: field
       name: name
-      properties: {widget: Text, fw: 600, label: Reference}
+      properties: {widget: Text, fw: 600}
     - type: field
       name: product
-      properties: {widget: Text, label: Product}
     - type: field
       name: lot
-      properties: {widget: Text, label: Lot/Serial}
+      properties: {visible_setting: Q(inventory_use_lots=True)}
     - type: field
       name: check_type
-      properties: {widget: Badge, label: Type}
+      properties: {widget: Badge}
     - type: field
       name: measured_value
       properties: {widget: Text, label: Measured}
@@ -153,7 +182,6 @@
       name: state
       properties:
         widget: Badge
-        label: Status
         colors: {To Do: gray, Pass: green, Fail: red}
 
 - data_type: UiView
@@ -163,78 +191,128 @@
   model: QualityCheck
   arch:
   - type: actionButton
-    properties: {label: Pass, icon: Check, variant: filled, color: green}
-    method: action_pass
-    visible: Q(state__ne='Pass')
+    anchor: action_pass
+    properties:
+      icon: Check
+      color: green
+      method: action_pass
+      visible: Q(state__neq='Pass')
+      primary: true
+      hint: Click on Pass to record this inspection as good and release the goods.
   - type: actionButton
-    properties: {label: Fail, icon: X, variant: default, color: red}
-    method: action_fail
-    visible: Q(state__ne='Fail')
+    anchor: action_fail
+    properties:
+      icon: X
+      color: red
+      method: action_fail
+      visible: Q(state__neq='Fail')
+      hint: Click on Fail to flag the goods as out of spec and raise an alert.
   - type: actionButton
-    properties: {label: Override, icon: ShieldAlert, variant: default}
-    method: action_override
-    visible: Q(state='Fail') & Q(overridden=False)
+    anchor: action_apply_disposition
+    properties:
+      icon: PackageCheck
+      primary: true
+      method: action_apply_disposition
+      visible: Q(state='Fail') & Q(overridden=False) & Q(disposition__isnull=False)
+      hint: Click on Apply Disposition to carry out the decision recorded below.
+  - type: actionButton
+    anchor: action_raise_alert
+    properties:
+      icon: TriangleAlert
+      method: action_raise_alert
+      visible: Q(state='Fail')
+      hint: Click on Raise Alert to open a non-conformance record for investigation.
+  - type: actionButton
+    anchor: action_override
+    properties:
+      icon: ShieldAlert
+      method: action_override
+      visible: Q(state='Fail') & Q(overridden=False)
+      groups: [quality_manager_group]
+      hint: Click on Override to accept the failed result anyway and let the goods move on.
   - type: statusbar
     name: state
     properties:
-      widget: Badge
-      variant: dot
       colors: {To Do: gray, Pass: green, Fail: red}
-  - type: row
+  # A manager accepting a failed check is part of the check's standing, so it sits beside
+  # the result rather than as a lone badge at the bottom of the Override section. Only
+  # shown once it has actually happened.
+  - type: statusbar
+    name: overridden
+    properties:
+      visible: Q(overridden=True)
+      labels: {'true': Overridden}
+      colors: {'true': orange}
+  - type: alert
+    properties:
+      title: What to check
+      color: blue
+      variant: light
+      icon: ClipboardCheck
+      visible: Q(instruction__isnull=False) & Q(instruction__neq='')
     content:
-    - type: column
-      span: 8
-      content:
-      - type: field
-        name: name
-        properties: {widget: TextInput, size: lg, readonly: true}
+    - type: field
+      name: instruction
+      properties: {widget: Text, nolabel: true, size: sm}
   - type: row
     content:
     - type: column
       span: 6
       title: Check
+      anchor: check
       content:
       - type: field
         name: control_point
-        properties: {widget: DataCombo, label: Control Point, readonly: true}
+        properties: {readonly: true}
       - type: field
         name: check_type
-        properties: {widget: Badge, label: Type}
+        properties: {widget: Text, readonly: true}
       - type: field
         name: product
-        properties: {widget: DataCombo, label: Product, readonly: true}
+        properties: {readonly: true}
       - type: field
         name: lot
-        properties: {widget: DataCombo, label: Lot/Serial, readonly: true}
+        properties: {readonly: true, visible_setting: Q(inventory_use_lots=True)}
     - type: column
       span: 6
       title: Result
+      anchor: result
       content:
       - type: field
         name: measured_value
-        properties: {widget: NumberInput, label: Measured Value, visible: Q(check_type__eq=Measure)}
+        properties: {visible: Q(check_type__eq='Measure')}
       - type: field
         name: tolerance_min
-        properties: {widget: NumberInput, label: Min, readonly: true, visible: Q(check_type__eq=Measure)}
+        properties: {label: Min, readonly: true, visible: Q(check_type__eq='Measure')}
       - type: field
         name: tolerance_max
-        properties: {widget: NumberInput, label: Max, readonly: true, visible: Q(check_type__eq=Measure)}
+        properties: {label: Max, readonly: true, visible: Q(check_type__eq='Measure')}
       - type: field
         name: note
-        properties: {widget: TextArea, label: Note}
+      - type: field
+        name: checked_date
+        properties: {visible: Q(checked_date__isnull=False)}
   - type: row
     content:
     - type: column
       span: 12
       title: Override
-      properties: {visible: Q(overridden__eq=True) | Q(state__eq=Fail)}
+      anchor: override
+      properties: {visible: Q(overridden__eq=True) | Q(state__eq='Fail')}
       content:
       - type: field
-        name: override_reason
-        properties: {widget: TextArea, label: Override Reason}
+        name: disposition
+        properties:
+          visible: Q(state__eq='Fail')
+          placeholder: Undecided
       - type: field
-        name: overridden
-        properties: {widget: Badge, label: Overridden}
+        name: rework_count
+        properties:
+          widget: Text
+          visible: Q(rework_count__gt=0)
+      - type: field
+        name: override_reason
+        properties: {groups: [quality_manager_group]}
 
 # ============================ Quality Alert ============================
 - data_type: UiView
@@ -246,24 +324,21 @@
   - content:
     - type: field
       name: name
-      properties: {widget: Text, fw: 600, label: Reference}
+      properties: {widget: Text, fw: 600}
     - type: field
       name: title
-      properties: {widget: Text, label: Title}
+      properties: {widget: Text}
     - type: field
       name: severity
       properties:
         widget: Badge
-        label: Severity
         colors: {Low: gray, Medium: blue, High: orange, Critical: red}
     - type: field
       name: product
-      properties: {widget: Text, label: Product}
     - type: field
       name: state
       properties:
         widget: Badge
-        label: Status
         colors: {New: blue, In Progress: orange, Solved: green, Cancelled: red}
 
 - data_type: UiView
@@ -273,75 +348,79 @@
   model: QualityAlert
   arch:
   - type: actionButton
-    properties: {label: Start, variant: filled}
-    method: action_in_progress
-    visible: Q(state='New')
+    anchor: action_in_progress
+    properties:
+      label: Start
+      method: action_in_progress
+      visible: Q(state='New')
+      primary: true
+      hint: Click on Start to pick this up and begin working the root cause.
   - type: actionButton
-    properties: {label: Solve, variant: filled, color: green}
-    method: action_solve
-    visible: Q(state__in=['New','In Progress'])
+    anchor: action_solve
+    properties:
+      color: green
+      method: action_solve
+      visible: Q(state__in=['New','In Progress'])
+      primary: Q(state='In Progress')
+      hint: Click on Solve to close this out once the corrective action is in place.
   - type: actionButton
-    properties: {label: Scrap Goods, icon: Trash2, variant: default, color: red}
-    method: action_scrap
-    visible: Q(check__ne=False) & Q(state__nin=['Solved','Cancelled'])
+    anchor: action_scrap
+    properties:
+      label: Scrap Goods
+      icon: Trash2
+      color: red
+      method: action_scrap
+      visible: Q(check__neq=False) & Q(state__nin=['Solved','Cancelled'])
+      hint: Click on Scrap Goods to write off the affected goods and pull them from stock.
   - type: actionButton
-    properties: {label: Cancel, variant: default}
-    method: action_cancel
-    visible: Q(state__nin=['Solved','Cancelled'])
+    anchor: action_cancel
+    properties:
+      method: action_cancel
+      visible: Q(state__nin=['Solved','Cancelled'])
+      hint: Click on Cancel to drop this alert without a resolution.
   - type: statusbar
     name: state
     properties:
-      widget: Badge
-      variant: dot
       colors: {New: blue, In Progress: orange, Solved: green, Cancelled: red}
-  - type: row
+  # Identity + metadata live in the Properties rail so the canvas stays on the
+  # root-cause analysis. Narrow rail — fields stack in one column.
+  - type: propertiesPanel
     content:
+    - type: field
+      name: title
+      properties: {size: lg, nolabel: true, placeholder: Non-Conformance Title}
     - type: column
-      span: 8
-      content:
-      - type: field
-        name: title
-        properties: {widget: TextInput, size: lg, placeholder: Non-Conformance Title}
-      - type: field
-        name: name
-        properties: {widget: TextInput, readonly: true}
-  - type: row
-    content:
-    - type: column
-      span: 6
       title: Details
+      anchor: details
       content:
       - type: field
         name: severity
-        properties: {widget: SelectCombo, label: Severity}
       - type: field
         name: product
-        properties: {widget: DataCombo, label: Product}
+      - type: field
+        name: solved_date
+        properties: {visible: Q(solved_date__isnull=False)}
     - type: column
-      span: 6
       title: Assignment & Source
+      anchor: assignment_source
       content:
       - type: field
         name: team
-        properties: {widget: DataCombo, label: Team}
       - type: field
         name: responsible
-        properties: {widget: DataCombo, label: Responsible}
       - type: field
         name: check
-        properties: {widget: DataCombo, label: Source Check}
   - type: row
     content:
     - type: column
       span: 12
       title: Analysis
+      anchor: analysis
       content:
       - type: field
         name: root_cause
-        properties: {widget: TextArea, label: Root Cause}
       - type: field
         name: corrective_action
-        properties: {widget: TextArea, label: Corrective Action}
 
 # ============================ Quality Team ============================
 - data_type: UiView
@@ -353,13 +432,11 @@
   - content:
     - type: field
       name: name
-      properties: {widget: Text, fw: 600, label: Team Name}
+      properties: {widget: Text, fw: 600}
     - type: field
       name: responsible
-      properties: {widget: Text, label: Responsible}
     - type: field
       name: active
-      properties: {widget: Checkbox, label: Active}
 
 - data_type: UiView
   name: quality_team_form_view
@@ -370,61 +447,91 @@
   - type: row
     content:
     - type: column
-      span: 8
+      span: 6
       content:
       - type: field
         name: name
-        properties: {widget: TextInput, size: lg, placeholder: Team Name}
+        properties: {size: lg, placeholder: Team Name}
   - type: row
     content:
     - type: column
       span: 6
       title: Lead
+      anchor: lead
       content:
       - type: field
         name: responsible
-        properties: {widget: DataCombo, label: Responsible}
 
 # ============================ Actions ============================
+- depends: quality_overview_views
+  data_type: WindowAction
+  name: Overview
+  identifier: quality_overview_action
+  model: QualityOverview
+  help_icon: LayoutDashboard
+  help_message: >-
+    Your quality control at a glance. See open checks, what's blocking release,
+    non-conformances by severity and your top failing products — and raise a new
+    alert or control point straight from here.
+  modes: Form
+  action_ctx:
+    editable: false
+    pagination: false
+  views:
+  - - set
+    - - quality_overview_form_view
+
 - data_type: WindowAction
+  depends:
+  - search_views
+  - quality_views
   name: Quality Checks
   identifier: quality_check_action
+  search_view: quality_check_search_view
   model: QualityCheck
-  default_view: quality_check_list_view
   modes: List, Form
-  depends: quality_views
-  action_ctx:
-    form_identifier: quality_check_form_view
+  help_icon: ClipboardCheck
+  help_message: >-
+    Every inspection raised by your control points lands here. Open a check to
+    record what you measured and mark it pass or fail.
   views:
-  - - R
+  - - set
     - - quality_check_list_view
       - quality_check_form_view
 
 - data_type: WindowAction
+  depends:
+  - search_views
+  - quality_views
   name: Quality Alerts
   identifier: quality_alert_action
+  search_view: quality_alert_search_view
   model: QualityAlert
-  default_view: quality_alert_list_view
   modes: List, Form
-  depends: quality_views
-  action_ctx:
-    form_identifier: quality_alert_form_view
+  help_icon: ShieldAlert
+  help_message: >-
+    Track non-conformances from the moment they're raised to the moment they're
+    resolved. Open one to capture the root cause and the corrective action.
   views:
-  - - R
+  - - set
     - - quality_alert_list_view
       - quality_alert_form_view
 
 - data_type: WindowAction
+  depends:
+  - search_views
+  - quality_views
   name: Control Points
   identifier: quality_control_point_action
+  search_view: quality_control_point_search_view
   model: QualityControlPoint
-  default_view: quality_control_point_list_view
   modes: List, Form
-  depends: quality_views
-  action_ctx:
-    form_identifier: quality_control_point_form_view
+  help_icon: ShieldCheck
+  help_message: >-
+    Control points decide when a quality check gets raised. Set one up to say
+    which product or location to inspect, how, and how often.
   views:
-  - - R
+  - - set
     - - quality_control_point_list_view
       - quality_control_point_form_view
 
@@ -432,48 +539,58 @@
   name: Quality Teams
   identifier: quality_team_action
   model: QualityTeam
-  default_view: quality_team_list_view
   modes: List, Form
+  help_icon: Users
+  help_message: >-
+    Group the people who handle inspections and alerts into teams. Create a team
+    so checks and non-conformances land with the right folks.
   depends: quality_views
-  action_ctx:
-    form_identifier: quality_team_form_view
   views:
-  - - R
+  - - set
     - - quality_team_list_view
       - quality_team_form_view
 
 # ============================ Menus ============================
 - data_type: UiMenu
+  depends: ../security/security
   name: Quality
   identifier: quality_menu
-  parent: inventory_menu
-  sequence: 55
-  visible_setting: Q(quality_use_control=True)
+  parent:                 # top-level app; explicit null detaches it from Inventory on upgrade
+  icon: BadgeCheck
+  sequence: 26
+  menu_color: '#16a34a'
+  category: Operations
+  groups:
+  - - link
+    - inventory_user_group
+- data_type: UiMenu
+  depends: quality_overview_views
+  name: Overview
+  identifier: quality_overview_menu
+  parent: quality_menu
+  action: quality_overview_action
+  sequence: 1
 - data_type: UiMenu
   name: Quality Checks
   identifier: quality_checks_menu
   parent: quality_menu
   action: quality_check_action
   sequence: 10
-  visible_setting: Q(quality_use_control=True)
 - data_type: UiMenu
   name: Quality Alerts
   identifier: quality_alerts_menu
   parent: quality_menu
   action: quality_alert_action
   sequence: 20
-  visible_setting: Q(quality_use_control=True)
 - data_type: UiMenu
   name: Control Points
   identifier: quality_control_points_menu
   parent: quality_menu
   action: quality_control_point_action
   sequence: 30
-  visible_setting: Q(quality_use_control=True)
 - data_type: UiMenu
   name: Quality Teams
   identifier: quality_teams_menu
   parent: quality_menu
   action: quality_team_action
   sequence: 40
-  visible_setting: Q(quality_use_control=True)

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """
 Scrap Order Tests
 
@@ -42,6 +43,26 @@ class TestScrapOrder(TestCase):
             source_location=location,
         )
         self.assertIsNotNone(scrap.id)
+
+    async def test_scrap_created_without_the_form_gets_the_product_unit(self):
+        """A scrap made through the API used to be saved with no unit, so its quantity
+        read as a bare number. It takes the product's unit, as the form does; a unit
+        given is kept."""
+        ScrapOrder = get_model("ScrapOrder")
+        product = await get_model("Product").create(name="Scrap Unit Default", track_inventory=True)
+        variant = await get_model("ProductVariant").filter(product=product.id).first()
+        if not self.location:
+            self.skipTest("no stock location fixture")
+
+        scrap = await ScrapOrder.create(product_variant=variant.id, quantity=1.0,
+                                        source_location=self.location.id)
+        self.assertEqual(scrap.uom_id, product.uom_id)
+
+        dozen = await get_model("UoM").filter(name="Dozens").first()
+        if dozen:
+            kept = await ScrapOrder.create(product_variant=variant.id, quantity=1.0, uom=dozen.id,
+                                           source_location=self.location.id)
+            self.assertEqual(kept.uom_id, dozen.id)
 
     async def test_scrap_validate(self):
         """Test validating a scrap order creates a stock move."""

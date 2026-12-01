@@ -1,5 +1,7 @@
+# Copyright (C) 2026 Fullfinity Inc. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 from fullfinity.engine.base import *
-from datetime import date, timedelta
+from datetime import timedelta
 
 
 # ---------------------------------------------------------------------------
@@ -7,9 +9,13 @@ from datetime import date, timedelta
 # ---------------------------------------------------------------------------
 
 
-def _drill_down_filter(account_code, date_filter, company_id):
-    """Build Q filter string for drill-down to journal entry lines."""
-    parts = [f"Q(account__code='{account_code}')", "Q(entry__state='Posted')"]
+def _drill_down_filter(account_id, date_filter, company_id):
+    """Build Q filter string for drill-down to journal entry lines. Keyed on the account's
+    id: the code a report shows is the company's own, which the account's stored code need
+    not be. A row with no account (retained earnings) has nothing to drill into."""
+    if not account_id:
+        return None
+    parts = [f"Q(account__id={int(account_id)})", "Q(entry__state='Posted')"]
     if date_filter:
         parts.append(date_filter)
     if company_id:
@@ -21,9 +27,9 @@ def _account_node(account, date_filter, company_id, amount_key="balance"):
     """Build an account leaf node."""
     return {
         "type": "account",
-        "label": f"{account['account_code']} {account['account_name']}",
+        "label": " ".join(filter(None, [account["account_code"], account["account_name"]])),
         "amount": account.get(amount_key, 0),
-        "drill_down": _drill_down_filter(account["account_code"], date_filter, company_id),
+        "drill_down": _drill_down_filter(account.get("account_id"), date_filter, company_id),
     }
 
 
@@ -190,9 +196,9 @@ def _build_trial_balance(data, company_id):
         ],
         "rows": [
             {
-                "label": f"{a['account_code']} {a['account_name']}",
+                "label": " ".join(filter(None, [a["account_code"], a["account_name"]])),
                 "values": {"debit": a["debit"], "credit": a["credit"]},
-                "drill_down": _drill_down_filter(a["account_code"], df, company_id),
+                "drill_down": _drill_down_filter(a.get("account_id"), df, company_id),
             }
             for a in (data.get("accounts") or [])
         ],
@@ -221,7 +227,7 @@ def _build_general_ledger(data, company_id):
         ],
         "accounts": [
             {
-                "label": f"{acct['account_code']} {acct['account_name']}",
+                "label": " ".join(filter(None, [acct["account_code"], acct["account_name"]])),
                 "opening_balance": acct.get("opening_balance", 0),
                 "closing_balance": acct.get("closing_balance", 0),
                 "lines": acct.get("entries") or [],
@@ -287,7 +293,7 @@ def _build_ledger_report(data, company_id):
         ],
         "accounts": [
             {
-                "label": f"{acct['account_code']} {acct['account_name']}",
+                "label": " ".join(filter(None, [acct["account_code"], acct["account_name"]])),
                 "opening_balance": acct.get("opening_balance", 0),
                 "closing_balance": acct.get("closing_balance", 0),
                 "lines": acct.get("entries") or [],
@@ -307,6 +313,11 @@ def _build_cash_flow(data, company_id):
         depreciation_children = [
             {"type": "account", "label": "Depreciation & Amortization", "amount": data["total_depreciation"]}
         ]
+    # A disposal's gain or loss is backed out of profit; its proceeds are in investing.
+    if data.get("disposal_gain_loss", 0):
+        depreciation_children.append(
+            {"type": "account", "label": "(Gain)/Loss on Disposal of Assets", "amount": data["disposal_gain_loss"]}
+        )
 
     working_capital_children = [
         {"type": "account", "label": item["label"], "amount": item["amount"]}
@@ -321,7 +332,7 @@ def _build_cash_flow(data, company_id):
             {
                 "type": "section",
                 "label": "Adjustments for Non-Cash Items",
-                "amount": data.get("total_depreciation", 0),
+                "amount": data.get("total_non_cash_adjustments", 0),
                 "children": depreciation_children,
             }
         )
@@ -434,14 +445,14 @@ def _build_tax_return(data, company_id):
     if statutory_boxes:
         rows.append(
             {
-                "label": f"Statutory Return — {data.get('statutory_label')}",
+                "label": t("Statutory Return — {name}", name=data.get("statutory_label")),
                 "values": {},
             }
         )
         for box in statutory_boxes:
             rows.append(
                 {
-                    "label": f"   Box {box['code']} — {box['name']}",
+                    "label": "   " + t("Box {code} — {name}", code=box["code"], name=box["name"]),
                     "values": {"tax": box["value"]},
                 }
             )
@@ -463,6 +474,50 @@ def _build_tax_return(data, company_id):
     }
 
 
+def _build_ec_sales_list(data, company_id):
+    """EC Sales List — one row per customer VAT number, goods and services side by side
+    (what the recapitulative statement asks for per customer), totals at the foot."""
+    columns = [
+        {"key": "label", "label": "Customer"},
+        {"key": "goods", "label": "Goods", "numeric": True},
+        {"key": "services", "label": "Services", "numeric": True},
+    ]
+    by_number = {}
+    for line in data.get("lines") or []:
+        key = line["vat_number"] or line["customer"]
+        row = by_number.setdefault(key, {
+            "label": t("{vat_number} — {customer}", vat_number=line["vat_number"] or t("No VAT number"),
+                       customer=line["customer"]),
+            "values": {"goods": 0.0, "services": 0.0},
+        })
+        row["values"]["goods" if line["kind"] == "Goods" else "services"] += line["amount"]
+    rows = list(by_number.values())
+    missing = data.get("missing_vat_numbers") or []
+    if missing:
+        rows.append({
+            "label": t_plural(
+                "{count} customer has no VAT number — add it before filing: {customers}",
+                "{count} customers have no VAT number — add them before filing: {customers}",
+                count=len(missing), customers=summarize_list(missing),
+            ),
+            "values": {},
+        })
+    return {
+        "title": "EC Sales List",
+        "company_name": data.get("company_name"),
+        "date_mode": "Date Range",
+        "date_from": data["date_from"],
+        "date_to": data["date_to"],
+        "format": "Table",
+        "columns": columns,
+        "rows": rows,
+        "totals": {
+            "label": "Total",
+            "values": {"goods": data.get("total_goods", 0), "services": data.get("total_services", 0)},
+        },
+    }
+
+
 _report_builders = {
     "Balance Sheet": lambda data, cid: _build_balance_sheet(data, cid),
     "Profit & Loss": lambda data, cid: _build_profit_loss(data, cid),
@@ -473,6 +528,7 @@ _report_builders = {
     "Ledger": lambda data, cid: _build_ledger_report(data, cid),
     "Cash Flow": lambda data, cid: _build_cash_flow(data, cid),
     "Tax Return": lambda data, cid: _build_tax_return(data, cid),
+    "EC Sales List": lambda data, cid: _build_ec_sales_list(data, cid),
 }
 
 
@@ -489,10 +545,22 @@ def _safe_replace_year(d, year):
         return d.replace(year=year, day=28)
 
 
-def _compute_comparison_dates(report_type, comparison, **kwargs):
+async def _fiscal_year_start_today():
+    """First day of the current fiscal year for the company acted for — a report's natural
+    "year to date" start (`Configuration.fiscal_year`), never a 1 January of its own."""
+    start, _end = await get_model("Configuration").fiscal_year(await company_today())
+    return start
+
+
+def _compute_comparison_dates(report_type, comparison, fiscal_start=None, **kwargs):
     """
     Compute comparison period dates.
     Returns dict with shifted date keys, or None if comparison is 'none'.
+
+    A Balance Sheet's "Previous Period" is the close of the previous FISCAL year, so the
+    caller passes `fiscal_start` — the first day of the fiscal year containing the as-of
+    date (`Configuration.fiscal_year`). It used to be the previous 31 December for every
+    company, which compared a March-year-end company against a date in the middle of its year.
     """
     if not comparison or comparison == "None":
         return None
@@ -513,9 +581,9 @@ def _compute_comparison_dates(report_type, comparison, **kwargs):
     elif report_type == "Balance Sheet":
         aod = kwargs["as_of_date"]
         if comparison == "Previous Period":
-            year_start = aod.replace(month=1, day=1)
-            days_from_start = (aod - year_start).days
-            return {"as_of_date": aod - timedelta(days=days_from_start + 1)}
+            if fiscal_start is None:
+                raise InternalError("A Balance Sheet's previous-period comparison needs the fiscal year start.")
+            return {"as_of_date": fiscal_start - timedelta(days=1)}
         else:  # previous_year
             return {"as_of_date": _safe_replace_year(aod, aod.year - 1)}
 
@@ -590,6 +658,7 @@ class FinancialReportData(Model):
             "Ledger",
             "Cash Flow",
             "Tax Return",
+            "EC Sales List",
         ],
         description="Report Type",
         hint="Legacy hardcoded report. Leave blank when a configurable 'financial_report' is set.",
@@ -603,20 +672,21 @@ class FinancialReportData(Model):
     )
     date_from = Date(
         description="From Date",
-        default=lambda self: date.today().replace(month=1, day=1),
+        default=lambda self: _fiscal_year_start_today(),
     )
     date_to = Date(
         description="To Date",
-        default=lambda self: date.today(),
+        default=lambda self: company_today(),
     )
     as_of_date = Date(
         description="As of Date",
-        default=lambda self: date.today(),
+        default=lambda self: company_today(),
     )
     company = ManyToOne(
         "Company",
         related_name="financial_report_data_records",
         description="Company",
+        required=True,
         default=lambda self: get_user_company(self),
         on_delete="SET NULL",
     )
@@ -643,6 +713,7 @@ class FinancialReportData(Model):
         description="Comparison",
     )
 
+    @Model.client_callable
     async def action_get_data(self):
         """
         Dispatch to the appropriate invoicing wizard's _get_report_data(),
@@ -784,10 +855,18 @@ class FinancialReportData(Model):
                     "company": company_id,
                 },
             ),
+            "EC Sales List": (
+                "EcSalesListWizard",
+                {
+                    "date_from": self.date_from,
+                    "date_to": self.date_to,
+                    "company": company_id,
+                },
+            ),
         }
 
         if self.report_type not in wizard_map:
-            raise UserError(f"Unknown report type: {self.report_type}")
+            raise UserError(t("Unknown report type: {report_type}", report_type=self.report_type))
 
         wizard_name, params = wizard_map[self.report_type]
         WizardClass = get_model(wizard_name)
@@ -820,9 +899,13 @@ class FinancialReportData(Model):
             and self.comparison != "None"
             and self.report_type in ("Profit & Loss", "Balance Sheet", "Cash Flow")
         ):
+            fiscal_start = None
+            if self.report_type == "Balance Sheet":
+                fiscal_start, _end = await get_model("Configuration").fiscal_year(self.as_of_date, self.company_id)
             comp_dates = _compute_comparison_dates(
                 self.report_type,
                 self.comparison,
+                fiscal_start=fiscal_start,
                 date_from=self.date_from,
                 date_to=self.date_to,
                 as_of_date=self.as_of_date,
@@ -835,8 +918,48 @@ class FinancialReportData(Model):
                 _merge_comparison(result, comp_result)
                 # Label for the comparison column header
                 if self.report_type == "Balance Sheet":
-                    result["comparison_label"] = str(comp_dates["as_of_date"])
+                    result["comparison_label"] = readable_date(comp_dates["as_of_date"])
                 else:
-                    result["comparison_label"] = f"{comp_dates['date_from']} to {comp_dates['date_to']}"
+                    result["comparison_label"] = readable_date_range(
+                    comp_dates["date_from"], comp_dates["date_to"]
+                )
 
+        return await self.extend_report(result)
+
+    async def extend_report(self, result):
+        """Where a module adds to a report it does not own — returns `result`, extended.
+
+        Three optional keys reach the screen:
+        - `periods`: [{label, date_from, date_to, status, color}] — named periods offered
+          beside the date range (a tax authority's own return periods);
+        - `actions`: [{label, model, method, record_id, icon, primary}] — toolbar buttons that
+          run `method` (on the record when `record_id` is given), their result handled like
+          any button's (a wizard opens, a toast shows), then the report refreshes;
+        - `notice`: {title, color, text, rows: [{label, value}]} — a panel under the heading;
+        - `default_period`: {date_from, date_to} — where the screen opens when the user has
+          not picked dates (the next return to file, rather than the year to date).
+
+        Override with `__inherit__ = "FinancialReportData"`, act only on the reports you
+        mean (`self.report_type`), and always pass the result through `super()` — several
+        modules extend one report.
+
+        The Tax Return itself offers the company's return periods (Monthly / Quarterly /
+        Yearly, from Invoicing settings) and opens on the latest one that has ended — the
+        return due next. A module that knows the authority's own periods replaces them.
+        """
+        if self.report_type == "Tax Return" and self.company_id:
+            today = await company_today(self.company_id)  # the return periods of the report's company
+            periods = await get_model("Configuration").tax_return_periods(today, 8, self.company_id)
+            result["periods"] = [
+                {
+                    "label": readable_date_range(start, end) + (" · " + t("In progress") if end >= today else ""),
+                    "date_from": start.isoformat(),
+                    "date_to": end.isoformat(),
+                    "status": "In progress" if end >= today else "Ended",
+                }
+                for start, end in periods
+            ]
+            ended = next(((start, end) for start, end in periods if end < today), None)
+            if ended:
+                result["default_period"] = {"date_from": ended[0].isoformat(), "date_to": ended[1].isoformat()}
         return result

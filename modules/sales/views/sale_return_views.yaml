@@ -7,21 +7,17 @@
   - content:
     - type: field
       name: name
-      properties: {widget: Text, fw: 600, label: Reference}
-    - type: field
-      name: sale_order
-      properties: {widget: DataCombo, label: Sales Order}
+      properties: {widget: Text, fw: 600}
     - type: field
       name: contact
-      properties: {widget: DataCombo, label: Customer}
+    - type: field
+      name: sale_order
     - type: field
       name: return_date
-      properties: {widget: DatePickerInput, label: Return Date}
     - type: field
       name: state
       properties:
         widget: Badge
-        label: Status
         colors:
           Draft: gray
           Done: green
@@ -36,21 +32,25 @@
   - content:
     - type: field
       name: product_variant
-      properties: {widget: DataCombo, label: Product}
+    # Under the product, as prose — not a column of its own. As a column it was clipped
+    # to an ellipsis; as the product's sub-line it wraps under the name it describes, and
+    # is left out at rest when it only restates that name (hide_if_same_as).
     - type: field
       name: description
-      properties: {widget: TextInput, label: Description}
+      properties:
+        widget: TextArea
+        under: product_variant
+        autosize: true
+        minRows: 1
+        hide_if_same_as: product_variant
     - type: field
       name: quantity
-      properties: {widget: NumberInput, label: Quantity}
     - type: field
       name: unit_price
-      properties: {widget: Monetary, label: Unit Price}
     - type: field
       name: taxes
       properties:
         widget: MultiCombo
-        label: Taxes
         filter: Q(applies_on='Sale') | Q(applies_on='Both')
 
 - data_type: UiView
@@ -60,66 +60,74 @@
   model: SaleReturn
   arch:
   - type: actionButton
+    anchor: action_confirm
     properties:
       label: Confirm Return
       icon: Check
-      variant: primary
       method: action_confirm
+      hint: Click on Confirm Return to restock the returned items and issue any credit due.
       visible: Q(state='Draft')
+      primary: true
   - type: actionButton
+    anchor: action_cancel
     properties:
-      label: Cancel
       icon: X
-      variant: secondary
       color: red
       method: action_cancel
+      hint: Click on Cancel to void this return before it is processed and leave stock untouched.
       visible: Q(state='Draft')
   - type: linkButton
     properties:
       label: Credit Note
       icon: FileText
       method: action_view_credit_note
+      # Navigates to the FinancialDocument (invoicing); hide it from a user who can't
+      # read one (a sales user with no invoicing access) rather than let it error on click.
+      groups: [invoicing_user, invoicing_admin]
       visible: Q(credit_note__isnull=False)
-  - type: stepflow
+  - type: statusbar
     name: state
     properties:
-      hideInactive:
-      - Cancelled
-  - type: row
+      colors:
+        Draft: gray
+        Done: teal
+        Cancelled: red
+  # Identity/summary metadata lives in the right-hand Properties rail so the
+  # canvas stays focused on the return lines. Narrow rail — fields stack.
+  - type: propertiesPanel
     content:
     - type: column
-      span: 6
       content:
       - type: field
-        name: sale_order
+        name: contact
         properties:
-          widget: DataCombo
-          label: Sales Order
           required: true
           readonly: Q(state__neq='Draft')
       - type: field
-        name: contact
-        properties: {widget: DataCombo, label: Customer}
-    - type: column
-      span: 6
+        name: sale_order
+        properties:
+          required: true
+          readonly: Q(state__neq='Draft')
+    - type: field
+      name: return_date
+    - type: field
+      name: reason
+    - type: field
+      name: credit_note
+      properties:
+        readonly: true
+        visible: Q(credit_note__isnull=False)
+  - type: tabs
+    content:
+    - type: tab
+      title: Return Lines
+      anchor: return_lines
+      properties:
+        icon: List
       content:
       - type: field
-        name: return_date
-        properties: {widget: DatePickerInput, label: Return Date}
-      - type: field
-        name: reason
-        properties: {widget: TextArea, label: Reason}
-      - type: field
-        name: credit_note
+        name: lines
         properties:
-          widget: DataCombo
-          label: Credit Note
-          readonly: true
-          visible: Q(credit_note__isnull=False)
-  - type: field
-    name: lines
-    properties:
-      widget: List
-      editable: true
-      create: true
-      view: sale_return_line_list_view
+          editable: true
+          create: true
+          view: sale_return_line_list_view

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Guardrail: payment-provider capability predicates must be cooperative.
 
 Each provider (adyen/stripe/square) extends the shared `Integration` model via
@@ -52,7 +53,7 @@ class TestProviderCapabilityIsolation(TestCase):
             integration = await Integration.create(
                 name=f"{ident} capability probe",
                 integration_category="Online Payment",
-                company=company.id,
+                provides=await get_model("Integration").provides_commands("payments"),
                 module=module.id,
             )
             integration = await Integration.filter(id=integration.id).prefetch_related("module").first()

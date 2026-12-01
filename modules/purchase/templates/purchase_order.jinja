@@ -1,18 +1,18 @@
 <!-- Document Header -->
-<div class="d-flex justify-content-between align-items-start mb-4">
-  <div>
-    <h1 class="h1 mb-1">{% if type == 'RFQ' %}Request for Quotation{% else %}Purchase Order{% endif %}</h1>
+<div class="d-flex justify-content-between align-items-start mb-4" data-anchor="po_header">
+  <div data-anchor="purchase_div">
+    <h1 class="h1 mb-1">{% if state in ('RFQ', 'Sent') %}{{ t('Request for Quotation') }}{% else %}{{ t('Purchase Order') }}{% endif %}</h1>
     <p class="h5 mb-0"># {{ name }}</p>
   </div>
-  <div class="text-end">
-    <table style="margin-left: auto;">
-      <tr>
-        <td class="text-muted pe-3">Date:</td>
+  <div data-anchor="purchase_div_2" class="text-end">
+    <table style="margin-left: auto;" data-anchor="po_meta">
+      <tr data-anchor="purchase_tr">
+        <td class="text-muted pe-3">{{ t('Date:') }}</td>
         <td class="fw-semibold text-end">{{ date | date }}</td>
       </tr>
       {% if expected_date %}
-      <tr>
-        <td class="text-muted pe-3">Expected Date:</td>
+      <tr data-anchor="purchase_tr_2">
+        <td class="text-muted pe-3">{{ t('Expected Date:') }}</td>
         <td class="fw-semibold text-end">{{ expected_date | date }}</td>
       </tr>
       {% endif %}
@@ -21,110 +21,120 @@
 </div>
 
 <!-- Vendor & Details -->
-<div class="d-flex gap-5 mb-4">
+<div class="d-flex gap-5 mb-4" data-anchor="po_parties">
   <!-- Vendor -->
-  <div style="flex: 1;">
-    <h6 class="text-uppercase border-bottom pb-1 mb-2">Vendor</h6>
+  <div style="flex: 1;" data-anchor="po_vendor">
+    <h6 class="section-heading">{{ t('Vendor') }}</h6>
     {% if vendor %}
     <p class="fw-semibold mb-1">{{ vendor.display_name }}</p>
     {% if vendor.street %}<p class="small mb-0">{{ vendor.street }}</p>{% endif %}
     {% if vendor.city or vendor.zip %}<p class="small mb-0">{{ vendor.city }}{% if vendor.city and vendor.zip %}, {% endif %}{{ vendor.zip }}</p>{% endif %}
     {% if vendor.country and vendor.country.display_name %}<p class="small mb-0">{{ vendor.country.display_name }}</p>{% endif %}
-    {% if vendor.tax_number %}<p class="small mb-0 mt-2">Tax ID: {{ vendor.tax_number }}</p>{% endif %}
+    {% if vendor.tax_number %}<p class="small mb-0 mt-2">{{ t('Tax ID:') }} {{ vendor.tax_number }}</p>{% endif %}
     {% if vendor.email %}<p class="small text-muted mb-0">{{ vendor.email }}</p>{% endif %}
     {% endif %}
   </div>
 
   <!-- Details -->
-  <div style="flex: 1;">
-    <h6 class="text-uppercase border-bottom pb-1 mb-2">Details</h6>
+  <div style="flex: 1;" data-anchor="po_details">
+    <h6 class="section-heading">{{ t('Details') }}</h6>
     {% if vendor_reference %}
-    <p class="small mb-1"><span class="text-muted">Vendor Reference:</span> <span class="fw-semibold">{{ vendor_reference }}</span></p>
+    <p data-anchor="purchase_p" class="small mb-1"><span class="text-muted">{{ t('Vendor Reference:') }}</span> <span class="fw-semibold">{{ vendor_reference }}</span></p>
     {% endif %}
     {% if payment_terms and payment_terms.display_name %}
-    <p class="small mb-1"><span class="text-muted">Payment Terms:</span> <span class="fw-semibold">{{ payment_terms.display_name }}</span></p>
+    <p data-anchor="purchase_p_2" class="small mb-1"><span class="text-muted">{{ t('Payment Terms:') }}</span> <span class="fw-semibold">{{ payment_terms.display_name }}</span></p>
     {% endif %}
     {% if incoterm and incoterm.display_name %}
-    <p class="small mb-1"><span class="text-muted">Incoterm:</span> <span class="fw-semibold">{{ incoterm.display_name }}</span></p>
+    <p data-anchor="purchase_p_3" class="small mb-1"><span class="text-muted">{{ t('Incoterm:') }}</span> <span class="fw-semibold">{{ incoterm.display_name }}</span></p>
     {% endif %}
     {% if currency and currency.display_name %}
-    <p class="small mb-1"><span class="text-muted">Currency:</span> <span class="fw-semibold">{{ currency.display_name }}</span></p>
+    <p data-anchor="purchase_p_4" class="small mb-1"><span class="text-muted">{{ t('Currency:') }}</span> <span class="fw-semibold">{{ currency.display_name }}</span></p>
     {% endif %}
     {% if user and user.display_name %}
-    <p class="small mb-1"><span class="text-muted">Buyer:</span> <span class="fw-semibold">{{ user.display_name }}</span></p>
+    <p data-anchor="purchase_p_5" class="small mb-1"><span class="text-muted">{{ t('Buyer:') }}</span> <span class="fw-semibold">{{ user.display_name }}</span></p>
     {% endif %}
   </div>
 </div>
 
 <!-- Line Items -->
-<table class="table">
-  <thead>
-    <tr>
-      <th style="width: 5%;">#</th>
-      <th style="width: 40%;">Description</th>
-      <th class="text-end" style="width: 12%;">Qty</th>
-      <th class="text-end" style="width: 15%;">Unit Price</th>
-      <th class="text-center" style="width: 8%;">Disc %</th>
-      <th class="text-center" style="width: 10%;">Tax</th>
-      <th class="text-end" style="width: 15%;">Amount</th>
+<table class="table table-striped" data-anchor="po_lines_table">
+  <thead data-anchor="purchase_thead">
+    <tr data-anchor="po_lines_head">
+      <th style="width: 5%;" data-anchor="po_col_seq">#</th>
+      <th style="width: 40%;" data-anchor="po_col_desc">{{ t('Description') }}</th>
+      <th class="text-end" style="width: 12%;" data-anchor="po_col_qty">{{ t('Qty') }}</th>
+      <th class="text-end" style="width: 15%;" data-anchor="po_col_price">{{ t('Unit Price') }}</th>
+      <th class="text-center" style="width: 8%;" data-anchor="po_col_disc">{{ t('Disc %') }}</th>
+      <th class="text-center" style="width: 10%;" data-anchor="po_col_tax">{{ t('Tax') }}</th>
+      <th class="text-end" style="width: 15%;" data-anchor="po_col_amount">{{ t('Amount') }}</th>
     </tr>
   </thead>
-  <tbody>
+  <tbody data-anchor="po_lines_body">
     {% if lines %}
+    {% set ns = namespace(seq=0) %}
     {% for line in lines %}
     {% if line.display_type == 'Product' %}
-    <tr>
-      <td class="text-center">{{ loop.index }}</td>
-      <td>
-        <span class="fw-semibold">{% if line.product_variant and line.product_variant.display_name %}{{ line.product_variant.display_name }}{% elif line.description %}{{ line.description }}{% else %}-{% endif %}</span>
-        {% if line.product_variant and line.product_variant.display_name and line.description %}<br><small class="text-muted">{{ line.description }}</small>{% endif %}
+    {% set ns.seq = ns.seq + 1 %}
+    <tr data-anchor="purchase_tr_3">
+      <td class="text-center" data-anchor="po_cell_seq">{{ ns.seq }}</td>
+      <td data-anchor="purchase_td">
+        {% set heading, detail = line.description | line_text(line.product_variant.display_name if line.product_variant else None) %}
+        <span class="fw-semibold">{{ heading }}</span>
+        {% if detail %}<br><small class="text-muted">{{ detail }}</small>{% endif %}
       </td>
-      <td class="text-end">{{ line.quantity }}{% if line.uom %} {{ line.uom.display_name }}{% endif %}</td>
+      <td class="text-end">{{ line.quantity | number(rounding=(line.uom and line.uom.rounding)) }}{% if line.uom %} {{ line.uom.display_name }}{% endif %}</td>
       <td class="text-end">{{ line.unit_price | money }}</td>
       <td class="text-center">{% if line.discount %}{{ line.discount }}%{% else %}-{% endif %}</td>
-      <td class="text-center">{% if line.taxes %}{% for tax in line.taxes %}{{ tax.display_name or tax.name }}{% if not loop.last %}, {% endif %}{% endfor %}{% else %}-{% endif %}</td>
+      <td class="text-center" data-anchor="po_cell_tax">{% if line.taxes %}{% for tax in line.taxes %}{{ tax.display_name or tax.name }}{% if not loop.last %}, {% endif %}{% endfor %}{% else %}-{% endif %}</td>
       <td class="text-end">{{ line.subtotal | money }}</td>
     </tr>
     {% elif line.display_type == 'Section' %}
-    <tr>
-      <td colspan="7" class="fw-bold pt-3 pb-1" style="background-color: #e9ecef; border-bottom: 1px solid #dee2e6;">{{ line.description }}</td>
+    <tr data-anchor="purchase_tr_4" class="section">
+      <td colspan="7">{{ line.description }}</td>
     </tr>
     {% elif line.display_type == 'Note' %}
-    <tr>
+    <tr data-anchor="purchase_tr_5">
       <td colspan="7" class="text-muted font-italic py-1">{{ line.description }}</td>
     </tr>
     {% endif %}
     {% endfor %}
     {% else %}
-    <tr><td colspan="7" class="text-center text-muted p-4">No line items</td></tr>
+    <tr data-anchor="purchase_tr_6"><td colspan="7" class="text-center text-muted p-4">{{ t('No line items') }}</td></tr>
     {% endif %}
   </tbody>
 </table>
 
 <!-- Totals -->
-<div class="d-flex justify-content-end mt-3">
-  <div style="width: 280px;">
-    <div class="d-flex justify-content-between py-1">
-      <span class="text-muted">Subtotal</span>
+<div class="d-flex justify-content-end mt-3" data-anchor="po_totals">
+  <div style="width: 280px;" data-anchor="po_totals_box">
+    <div data-anchor="purchase_div_3" class="d-flex justify-content-between py-1">
+      <span class="text-muted">{{ t('Subtotal') }}</span>
       <span class="fw-semibold">{{ subtotal | money }}</span>
     </div>
-    {% if total_tax %}
-    <div class="d-flex justify-content-between py-1">
-      <span class="text-muted">Tax</span>
+    {% if tax_breakdown %}
+    {% for tax in tax_breakdown %}
+    <div class="d-flex justify-content-between py-1" data-anchor="po_total_tax">
+      <span class="text-muted">{{ tax.name }}</span>
+      <span class="fw-semibold">{{ tax.amount | money }}</span>
+    </div>
+    {% endfor %}
+    {% elif total_tax %}
+    <div data-anchor="purchase_div_4" class="d-flex justify-content-between py-1">
+      <span class="text-muted">{{ t('Tax') }}</span>
       <span class="fw-semibold">{{ total_tax | money }}</span>
     </div>
     {% endif %}
-    <div class="d-flex justify-content-between py-2 border-top border-2 mt-1" style="background: #f8f9fa; margin: 0 -8px; padding-left: 8px; padding-right: 8px;">
-      <span class="h5 mb-0">Total</span>
-      <span class="h5 mb-0">{{ total | money }}</span>
+    <div data-anchor="purchase_div_5" class="d-flex justify-content-between py-2 border-top border-2 mt-1" style="background: #f8f9fa; margin: 0 -8px; padding-left: 8px; padding-right: 8px;">
+      <span class="h5 mb-0 fw-bold">{{ t('Total') }}</span>
+      <span class="h5 mb-0 fw-bold">{{ total | money }}</span>
     </div>
   </div>
 </div>
 
 <!-- Terms & Conditions -->
 {% if terms_conditions %}
-<div class="mt-4 pt-3 border-top">
-  <h6 class="text-uppercase mb-2">Terms & Conditions</h6>
-  <div class="small" style="white-space: pre-wrap;">{{ terms_conditions | safe }}</div>
+<div class="mt-4 pt-3 border-top" data-anchor="po_terms">
+  <h6 class="section-heading">{{ t('Terms & Conditions') }}</h6>
+  <div class="small rich-text">{{ terms_conditions | safe }}</div>
 </div>
 {% endif %}

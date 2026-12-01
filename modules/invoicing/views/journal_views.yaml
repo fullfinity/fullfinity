@@ -8,8 +8,6 @@
     content:
     - type: field
       name: name
-      properties:
-        label: Journal Name
     - type: field
       name: type
       properties:
@@ -17,22 +15,15 @@
         label: Type
     - type: field
       name: numbering_sequence
-      properties:
-        label: Numbering Sequence
     - type: field
       name: currency
       properties:
         label: Currency
+        visible_setting: Q(enable_multi_currency=True)
     - type: field
       name: default_account
-      properties:
-        label: Default Account
     - type: field
       name: company
-      properties:
-        label: Company
-        groups:
-        - core_multi_company
 - data_type: UiView
   name: journal_form_view
   identifier: journal_form_view
@@ -42,12 +33,11 @@
   - type: row
     content:
     - type: column
-      span: 8
+      span: 6
       content:
       - type: field
         name: name
         properties:
-          widget: TextInput
           size: lg
           placeholder: Journal Name
           required: true
@@ -56,62 +46,52 @@
     - type: column
       span: 6
       title: Journal Details
+      anchor: journal_details
       content:
       - type: field
         name: type
         properties:
-          widget: SelectCombo
-          label: Journal Type
           required: true
       - type: field
         name: numbering_sequence
         properties:
-          widget: DataCombo
-          label: Numbering Sequence
           required: true
       - type: field
         name: reversal_numbering_sequence
-        properties:
-          widget: DataCombo
-          label: Reversal Numbering Sequence
     - type: column
       span: 6
       title: Settings
+      anchor: settings
       content:
       - type: field
         name: company
         properties:
-          widget: DataCombo
-          label: Company
           required: true
-          groups:
-          - core_multi_company
       - type: field
         name: currency
         properties:
-          widget: DataCombo
           label: Currency
+          visible_setting: Q(enable_multi_currency=True)
       - type: field
         name: default_account
+      - type: field
+        name: establishment_state
         properties:
-          widget: DataCombo
-          label: Default Account
+          visible: Q(type='Sale')
+          placeholder: The company's state
   - type: tabs
     content:
     - type: tab
       title: Accounts
+      anchor: accounts
+      properties:
+        icon: BookOpen
       content:
       - type: field
         name: payment_debit_account
         properties:
-          widget: DataCombo
-          label: Outstanding Receipts Account
-          filter: Q(type='Receivable')
           visible: Q(type__in=['Bank', 'Cash'])
       - type: field
         name: payment_credit_account
         properties:
-          widget: DataCombo
-          label: Outstanding Payments Account
-          filter: Q(type='Payable')
           visible: Q(type__in=['Bank', 'Cash'])

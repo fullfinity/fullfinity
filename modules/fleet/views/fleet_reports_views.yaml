@@ -1,0 +1,66 @@
+# Fuel cost analysis — Pivot over fuel logs.
+- data_type: UiView
+  name: fleet_fuel_pivot_view
+  identifier: fleet_fuel_pivot_view
+  type: Pivot
+  model: FuelLog
+  arch:
+  - row_fields:
+    - field: vehicle
+    column_fields:
+    - field: fuel_type
+    measures:
+    - Sum_of_total
+    heatmap: true
+
+- data_type: UiView
+  name: fleet_fuel_chart_view
+  identifier: fleet_fuel_chart_view
+  type: Chart
+  model: FuelLog
+  arch: []
+
+- data_type: UiView
+  name: fleet_fuel_reports_search_view
+  identifier: fleet_fuel_reports_search_view
+  type: Search
+  model: FuelLog
+  arch:
+  - type: filter
+    identifier: fleet_fuel_diesel
+    description: Diesel
+    filter: (Q(fuel_type='Diesel'))
+  - type: filter
+    identifier: fleet_fuel_electric
+    description: Electric
+    filter: (Q(fuel_type='Electric'))
+  - type: filter
+    identifier: fleet_fuel_report_this_year
+    description: This Year
+    filter: (Q(date__gte=D('start_of_year', 0)) & Q(date__lt=D('start_of_year', 1)))
+  - type: filter
+    identifier: fleet_fuel_report_last_year
+    description: Last Year
+    filter: (Q(date__gte=D('start_of_year', -1)) & Q(date__lte=D('end_of_year', -1)))
+  - type: browsepanel
+    name: fuel_type
+  - type: group
+    identifier: fleet_fuel_report_group_vehicle
+    name: vehicle
+    description: Vehicle
+  - type: group
+    identifier: fleet_fuel_report_group_fuel_type
+    name: fuel_type
+    description: Fuel Type
+  - type: group
+    identifier: fleet_fuel_report_group_driver
+    name: driver
+    description: Driver
+  - type: group
+    identifier: fleet_fuel_report_group_vendor
+    name: vendor
+    description: Station / Vendor
+  - type: group
+    identifier: fleet_fuel_report_group_date
+    name: date
+    description: Date

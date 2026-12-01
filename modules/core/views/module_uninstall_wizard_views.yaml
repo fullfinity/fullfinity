@@ -1,0 +1,67 @@
+# The removal preview every Uninstall button on the Apps screen goes through. Rows are
+# computed by the wizard, never entered — `create: false` on the grid and every column
+# read-only. See ModuleUninstallWizard for why this step exists.
+- data_type: UiView
+  name: module_uninstall_line_list_view
+  identifier: module_uninstall_line_list_view
+  type: List
+  model: ModuleUninstallLine
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: app_name
+      properties:
+        widget: Text
+        fw: '600'
+        readonly: true
+    - type: field
+      name: technical_name
+      properties:
+        widget: Text
+        c: dimmed
+        readonly: true
+    - type: field
+      name: reason
+      properties:
+        widget: Text
+        readonly: true
+# Declared after the line list view it embeds — same file, so it resolves in order.
+- data_type: UiView
+  name: module_uninstall_wizard_view
+  identifier: module_uninstall_wizard_view
+  type: Wizard
+  model: ModuleUninstallWizard
+  arch:
+  - type: alert
+    properties:
+      color: red
+      variant: light
+      icon: TriangleAlert
+      text: Removing an app drops its tables. Its records go with it.
+  - type: field
+    name: summary
+    properties:
+      nolabel: true
+      readonly: true
+      autosize: true
+      minRows: 2
+  # `create: false` alone only removes "add a row" — the per-row delete control is a
+  # separate affordance and stays on without `delete: false`. Both are wrong here: the
+  # chain is computed, and letting someone tick an app out of the preview would show a
+  # removal that differs from the one `uninstall_modules` then performs.
+  - type: field
+    name: lines
+    properties:
+      opensRecord: false
+      nolabel: true
+      create: false
+      delete: false
+      editable: false
+      view: module_uninstall_line_list_view
+  - type: footer
+    buttons:
+    - label: Remove Apps
+      method: action_confirm
+      variant: danger
+      icon: Trash2

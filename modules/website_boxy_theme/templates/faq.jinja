@@ -1,0 +1,53 @@
+{#- Boxy: FAQ — a numbered ruled ledger under a left rail.
+
+    Base centres a narrow column of accordion boxes, each with its own border and its own
+    shadow. Here the questions are one ruled ledger: numbered entries separated by 2px rules,
+    the question set in the heading face, the answer opening inline beneath it. No box per
+    question, so a long list reads as one continuous index rather than a stack of tiles.
+
+    Bootstrap's collapse behaviour is kept (it is what makes this usable at twenty questions)
+    but its `.accordion-*` chrome classes are not, since that chrome is the box we're removing.
+    Ids are scoped by `section_id` — base hardcodes `#faqAccordion`, so two FAQ sections on one
+    page drive each other's rows. `section_id` is absent in the section-picker thumbnail, hence
+    the fallback.
+    Vocabulary is the base module's: heading, subheading, questions -> question/answer. -#}
+{%- set sid = section_id or 'faq' -%}
+
+<section class="section-faq">
+    <div class="container">
+        <div class="row g-0 bx-rail-row">
+            <div class="col-lg-4 bx-rail">
+                {% if settings.heading %}
+                <h2 class="bx-rail-heading">{{ t(settings.heading) }}</h2>
+                {% endif %}
+                {% if settings.subheading %}
+                <p class="bx-rail-sub">{{ t(settings.subheading) }}</p>
+                {% endif %}
+            </div>
+
+            <div class="col-lg-8">
+                <div class="bx-ledger" id="faq-{{ sid }}">
+                    {% for item in settings.questions or [] %}
+                    <div class="bx-ledger-row">
+                        <button class="bx-ledger-q{% if not loop.first %} collapsed{% endif %}"
+                                type="button"
+                                data-bs-toggle="collapse"
+                                data-bs-target="#faq-{{ sid }}-{{ loop.index }}"
+                                aria-expanded="{{ 'true' if loop.first else 'false' }}"
+                                aria-controls="faq-{{ sid }}-{{ loop.index }}">
+                            <span class="bx-index">{{ '%02d' % loop.index }}</span>
+                            <span class="bx-ledger-text">{{ t(item.question) }}</span>
+                            <span class="bx-ledger-mark" aria-hidden="true"></span>
+                        </button>
+                        <div id="faq-{{ sid }}-{{ loop.index }}"
+                             class="collapse{% if loop.first %} show{% endif %}"
+                             data-bs-parent="#faq-{{ sid }}">
+                            <div class="bx-ledger-a">{{ t(item.answer) }}</div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+</section>

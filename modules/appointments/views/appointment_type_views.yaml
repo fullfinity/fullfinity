@@ -1,0 +1,204 @@
+- data_type: UiView
+  name: appointment_type_list_view
+  identifier: appointment_type_list_view
+  type: List
+  model: AppointmentType
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+    - type: field
+      name: duration
+      properties:
+        widget: Text
+    - type: field
+      name: assignment
+      properties:
+        widget: Badge
+    - type: field
+      name: location_type
+      properties:
+        widget: Badge
+    - type: field
+      name: appointment_count
+      properties:
+        widget: Text
+    - type: field
+      name: published
+
+- data_type: UiView
+  name: appointment_type_form_view
+  identifier: appointment_type_form_view
+  type: Form
+  model: AppointmentType
+  arch:
+  - type: statusbar
+    name: active
+    properties:
+      colors:
+        'true': green
+        'false': red
+  - type: linkButton
+    name: appointment_count
+    properties:
+      label: Appointments
+      icon: CalendarClock
+  # Identity + the at-a-glance commercial/visibility facts live in the Properties
+  # rail so the canvas stays on the booking rules, staff and messaging tabs.
+  - type: propertiesPanel
+    content:
+    - type: field
+      name: image
+      properties:
+        widget: ImageInput
+        nolabel: true
+    - type: field
+      name: name
+      properties:
+        size: lg
+        nolabel: true
+        placeholder: e.g. Initial Consultation
+    - type: field
+      name: slug
+      properties:
+        nolabel: true
+        placeholder: url-slug
+    - type: column
+      title: Location
+      anchor: location
+      content:
+      - type: field
+        name: location_type
+      - type: field
+        name: location
+        properties:
+          placeholder: Address, dial-in details, or leave blank for video
+    - type: column
+      title: Pricing & Visibility
+      anchor: pricing_visibility
+      content:
+      # Carried hidden so the Monetary below renders with a symbol — the widget reads the
+      # amount's currency off the record, and a Monetary whose currency field is absent
+      # from the view formats as a bare number.
+      - type: field
+        name: currency
+        properties:
+          visible: false
+      - type: field
+        name: price
+      - type: field
+        name: published
+      - type: field
+        name: requires_confirmation
+    - type: field
+      name: public_url
+  - type: tabs
+    content:
+    - type: tab
+      name: booking_rules_tab
+      title: Booking Rules
+      anchor: booking_rules
+      properties:
+        icon: Clock
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          title: Timing
+          anchor: timing
+          content:
+          - type: field
+            name: duration
+          - type: field
+            name: slot_interval
+          - type: field
+            name: buffer_before
+          - type: field
+            name: buffer_after
+        - type: column
+          span: 6
+          title: Booking Window
+          anchor: booking_window
+          content:
+          - type: field
+            name: min_notice_hours
+          - type: field
+            name: max_advance_days
+    - type: tab
+      name: staff_tab
+      title: Staff & Availability
+      anchor: staff
+      properties:
+        icon: Users
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          title: Assignment
+          anchor: assignment
+          content:
+          - type: field
+            name: assignment
+          - type: field
+            name: staff
+        - type: column
+          span: 6
+          title: Working Hours
+          anchor: working_hours
+          content:
+          - type: field
+            name: schedule
+          - type: field
+            name: timezone
+          - type: field
+            name: company
+    - type: tab
+      name: customer_facing_tab
+      title: Customer-Facing
+      anchor: customer_facing
+      properties:
+        icon: MessageSquare
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 8
+          title: Messaging
+          anchor: messaging
+          content:
+          - type: field
+            name: description
+          - type: field
+            name: confirmation_message
+        - type: column
+          span: 4
+          title: Appearance
+          anchor: appearance
+          content:
+          - type: field
+            name: color
+            properties:
+              widget: ColorInput
+
+- data_type: UiView
+  name: appointment_type_search_view
+  identifier: appointment_type_search_view
+  type: Search
+  model: AppointmentType
+  arch:
+  - type: filter
+    identifier: appointment_type_published_filter
+    description: Published
+    filter: (Q(published__eq=True))
+  - type: group
+    identifier: appointment_type_group_assignment
+    name: assignment
+    description: Assignment
+  - type: group
+    identifier: appointment_type_group_location
+    name: location_type
+    description: Location Type

@@ -1,0 +1,38 @@
+- data_type: UiView
+  name: financial_document_form_view_landed_cost
+  identifier: financial_document_form_view_landed_cost
+  type: Form
+  model: FinancialDocument
+  inherited_view: financial_document_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: reset
+      position: after
+      value:
+        type: actionButton
+        anchor: action_create_landed_cost
+        properties:
+          icon: Truck
+          method: action_create_landed_cost
+          # Creates/opens a LandedCost (inventory-owned); hide it from an invoicing user
+          # with no inventory access rather than let it error on click.
+          groups: [inventory_user_group]
+          visible: Q(type__in=['Vendor Bill', 'Debit Note'])
+          hint: Click on Create Landed Cost to turn this bill's charges into value added onto the goods you received.
+    - action: add
+      target:
+        anchor: reset
+      position: after
+      value:
+        type: linkButton
+        name: landed_cost_count
+        properties:
+          label: Landed Costs
+          icon: Truck
+          method: action_view_landed_costs
+          # Navigates to LandedCost (inventory-owned); hide it from an invoicing user
+          # with no inventory access rather than let it error on click.
+          groups: [inventory_user_group]
+          visible: Q(landed_cost_count__gt=0)

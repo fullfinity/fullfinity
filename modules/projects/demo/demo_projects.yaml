@@ -1,15 +1,27 @@
 # Demo projects and tasks
 # References core demo contacts and project seed stages
+#
+# Dates are RELATIVE tokens (`@today±Nd`, resolved at install) — never absolute — so
+# the timeline (Gantt) always straddles "now" and looks alive on any fresh demo DB
+# instead of drifting into the past. Three projects paint a clear picture: a completed
+# audit in the recent past, an in-progress relocation whose active tasks bracket today,
+# and a website redesign currently being worked. `actual_hours` is computed from the
+# Timesheets below — never seed it directly.
 
 # ── Projects ──
 
 - data_type: Project
   identifier: demo_project_office_relocation
+  manager: demo_staff_ava
+  members:
+  - - link
+    - - demo_staff_marcus
+      - demo_staff_dilan
   name: Office Relocation 2026
   state: In Progress
-  planned_start: "2026-01-15"
-  planned_end: "2026-03-31"
-  actual_start: "2026-01-20"
+  planned_start: "@today-36d"
+  planned_end: "@today+39d"
+  actual_start: "@today-31d"
   contact: demo_customer_pinnacle_design
   color: "#4C6EF5"
   description: "Full office relocation project for Pinnacle Design Co - new wing setup including furniture procurement, IT infrastructure, and space planning."
@@ -17,10 +29,16 @@
 
 - data_type: Project
   identifier: demo_project_website_redesign
+  manager: demo_staff_sofia
+  members:
+  - - link
+    - - demo_staff_ethan
+      - demo_staff_marcus
   name: Website Redesign
-  state: Planning
-  planned_start: "2026-03-01"
-  planned_end: "2026-05-15"
+  state: In Progress
+  planned_start: "@today-31d"
+  planned_end: "@today+44d"
+  actual_start: "@today-31d"
   contact: demo_customer_northwind_traders
   color: "#12B886"
   description: "Complete website redesign for Northwind Traders including new branding, product catalog, and checkout flow."
@@ -28,129 +46,219 @@
 
 - data_type: Project
   identifier: demo_project_inventory_audit
+  manager: demo_staff_dilan
   name: Q1 Inventory Audit
   state: Completed
-  planned_start: "2026-01-05"
-  planned_end: "2026-01-31"
-  actual_start: "2026-01-05"
-  actual_end: "2026-01-28"
+  planned_start: "@today-68d"
+  planned_end: "@today-42d"
+  actual_start: "@today-68d"
+  actual_end: "@today-45d"
   color: "#868E96"
   description: "Quarterly physical inventory count and reconciliation across all warehouse locations."
+  apply_once: true
+
+- data_type: Project
+  identifier: demo_project_warehouse_expansion
+  manager: demo_staff_marcus
+  members:
+  - - link
+    - - demo_staff_dilan
+  name: Warehouse Mezzanine Expansion
+  state: Planning
+  planned_start: "@today+21d"
+  planned_end: "@today+95d"
+  color: "#F59F00"
+  description: "Add a mezzanine storage level to the main warehouse. Still being scoped: quotes, permits and a phasing plan before any work starts."
+  apply_once: true
+
+# ── Milestones ──
+# The checkpoints the tasks below lead to. Defined before the tasks, which name them.
+
+- data_type: ProjectMilestone
+  identifier: demo_milestone_reloc_ready
+  name: New wing ready
+  project: demo_project_office_relocation
+  deadline: "@today+10d"
+  apply_once: true
+
+- data_type: ProjectMilestone
+  identifier: demo_milestone_reloc_move_in
+  name: Team moved in
+  project: demo_project_office_relocation
+  deadline: "@today+35d"
+  apply_once: true
+
+- data_type: ProjectMilestone
+  identifier: demo_milestone_web_design
+  name: Design signed off
+  project: demo_project_website_redesign
+  deadline: "@today-18d"
+  is_reached: true
+  reached_date: "@today-17d"
+  apply_once: true
+
+- data_type: ProjectMilestone
+  identifier: demo_milestone_web_launch
+  name: New site live
+  project: demo_project_website_redesign
+  deadline: "@today+40d"
   apply_once: true
 
 # ── Tasks: Office Relocation ──
 
 - data_type: ProjectTask
   identifier: demo_task_reloc_floorplan
+  assigned_user: demo_staff_ava
+  milestone: demo_milestone_reloc_ready
   name: Finalize floor plan layout
   project: demo_project_office_relocation
   stage: project_stage_done
   priority: High
-  planned_start: "2026-01-20"
-  planned_end: "2026-01-31"
+  planned_start: "@today-31d"
+  planned_end: "@today-20d"
   progress: 100
   estimated_hours: 16
-  actual_hours: 14
   description: "Work with facilities team to finalize desk placement, meeting rooms, and common areas."
   apply_once: true
 
 - data_type: ProjectTask
   identifier: demo_task_reloc_furniture
+  assigned_user: demo_staff_marcus
+  deadline: "@today+8d"
+  milestone: demo_milestone_reloc_ready
   name: Order and receive furniture
   project: demo_project_office_relocation
   stage: project_stage_in_progress
   priority: High
-  planned_start: "2026-02-01"
-  planned_end: "2026-02-28"
+  planned_start: "@today-19d"
+  planned_end: "@today+8d"
   progress: 60
   estimated_hours: 24
-  actual_hours: 12
   description: "Purchase 20 standing desks, 20 ergo chairs, and 10 glass boards from Ironbark Supply."
   apply_once: true
 
 - data_type: ProjectTask
   identifier: demo_task_reloc_network
+  assigned_user: demo_staff_dilan
+  deadline: "@today-1d"
+  milestone: demo_milestone_reloc_ready
   name: Set up network infrastructure
   project: demo_project_office_relocation
-  stage: project_stage_todo
+  stage: project_stage_in_progress
   priority: High
-  planned_start: "2026-02-15"
-  planned_end: "2026-03-07"
-  progress: 0
+  planned_start: "@today-5d"
+  planned_end: "@today+15d"
+  progress: 20
   estimated_hours: 40
-  actual_hours: 0
   description: "Install ethernet drops, Wi-Fi access points, and configure network switches for the new wing."
   apply_once: true
 
 - data_type: ProjectTask
   identifier: demo_task_reloc_it_equipment
+  assigned_user: demo_staff_dilan
+  deadline: "@today+23d"
+  milestone: demo_milestone_reloc_move_in
   name: Deploy workstations and peripherals
   project: demo_project_office_relocation
   stage: project_stage_backlog
   priority: Normal
-  planned_start: "2026-03-01"
-  planned_end: "2026-03-15"
+  planned_start: "@today+9d"
+  planned_end: "@today+23d"
   progress: 0
   estimated_hours: 32
-  actual_hours: 0
   description: "Set up 30 ultrabooks, monitors, keyboards, and mice at each workstation."
   apply_once: true
 
 - data_type: ProjectTask
   identifier: demo_task_reloc_move_day
+  assigned_user: demo_staff_ava
+  deadline: "@today+33d"
+  milestone: demo_milestone_reloc_move_in
   name: Coordinate move day logistics
   project: demo_project_office_relocation
   stage: project_stage_backlog
   priority: Normal
-  planned_start: "2026-03-20"
-  planned_end: "2026-03-25"
+  planned_start: "@today+28d"
+  planned_end: "@today+33d"
   progress: 0
   estimated_hours: 16
-  actual_hours: 0
   description: "Schedule movers, communicate timeline to staff, and manage day-of logistics."
+  apply_once: true
+
+# Sub-tasks of the network set-up — the pieces one person can pick up.
+
+- data_type: ProjectTask
+  identifier: demo_task_reloc_network_cabling
+  name: Run cabling to the new wing
+  project: demo_project_office_relocation
+  parent_task: demo_task_reloc_network
+  stage: project_stage_done
+  assigned_user: demo_staff_dilan
+  planned_start: "@today-5d"
+  planned_end: "@today-2d"
+  progress: 100
+  estimated_hours: 12
+  apply_once: true
+
+- data_type: ProjectTask
+  identifier: demo_task_reloc_network_wifi
+  name: Install Wi-Fi access points
+  project: demo_project_office_relocation
+  parent_task: demo_task_reloc_network
+  stage: project_stage_todo
+  assigned_user: demo_staff_marcus
+  planned_start: "@today+1d"
+  planned_end: "@today+6d"
+  progress: 0
+  estimated_hours: 8
   apply_once: true
 
 # ── Tasks: Website Redesign ──
 
 - data_type: ProjectTask
   identifier: demo_task_web_wireframes
+  assigned_user: demo_staff_sofia
+  milestone: demo_milestone_web_design
   name: Create wireframes and mockups
   project: demo_project_website_redesign
-  stage: project_stage_todo
+  stage: project_stage_done
   priority: High
-  planned_start: "2026-03-01"
-  planned_end: "2026-03-15"
-  progress: 0
+  planned_start: "@today-31d"
+  planned_end: "@today-17d"
+  progress: 100
   estimated_hours: 30
-  actual_hours: 0
   description: "Design wireframes for homepage, product catalog, and checkout pages."
   apply_once: true
 
 - data_type: ProjectTask
   identifier: demo_task_web_frontend
+  assigned_user: demo_staff_ethan
+  deadline: "@today+14d"
+  milestone: demo_milestone_web_launch
   name: Implement frontend components
   project: demo_project_website_redesign
-  stage: project_stage_backlog
+  stage: project_stage_in_progress
   priority: Normal
-  planned_start: "2026-03-16"
-  planned_end: "2026-04-15"
-  progress: 0
+  planned_start: "@today-16d"
+  planned_end: "@today+14d"
+  progress: 25
   estimated_hours: 80
-  actual_hours: 0
   description: "Build responsive UI components, product grid, filters, and cart functionality."
   apply_once: true
 
 - data_type: ProjectTask
   identifier: demo_task_web_testing
+  assigned_user: demo_staff_marcus
+  deadline: "@today+39d"
+  milestone: demo_milestone_web_launch
   name: QA testing and launch
   project: demo_project_website_redesign
   stage: project_stage_backlog
   priority: Normal
-  planned_start: "2026-04-16"
-  planned_end: "2026-05-10"
+  planned_start: "@today+15d"
+  planned_end: "@today+39d"
   progress: 0
   estimated_hours: 40
-  actual_hours: 0
   description: "Cross-browser testing, performance audit, accessibility check, and go-live."
   apply_once: true
 
@@ -158,107 +266,108 @@
 
 - data_type: ProjectTask
   identifier: demo_task_audit_count
+  assigned_user: demo_staff_dilan
   name: Physical inventory count
   project: demo_project_inventory_audit
   stage: project_stage_done
   priority: Normal
-  planned_start: "2026-01-05"
-  planned_end: "2026-01-15"
+  planned_start: "@today-68d"
+  planned_end: "@today-58d"
   progress: 100
   estimated_hours: 24
-  actual_hours: 22
   description: "Count all items in Main Warehouse and East Coast Depot."
   apply_once: true
 
 - data_type: ProjectTask
   identifier: demo_task_audit_reconcile
+  assigned_user: demo_staff_dilan
   name: Reconcile discrepancies
   project: demo_project_inventory_audit
   stage: project_stage_done
   priority: High
-  planned_start: "2026-01-16"
-  planned_end: "2026-01-25"
+  planned_start: "@today-57d"
+  planned_end: "@today-48d"
   progress: 100
   estimated_hours: 16
-  actual_hours: 18
   description: "Investigate and resolve differences between physical count and system records."
   apply_once: true
 
 - data_type: ProjectTask
   identifier: demo_task_audit_report
+  assigned_user: demo_staff_ava
   name: Prepare audit report
   project: demo_project_inventory_audit
   stage: project_stage_done
   priority: Normal
-  planned_start: "2026-01-25"
-  planned_end: "2026-01-28"
+  planned_start: "@today-48d"
+  planned_end: "@today-45d"
   progress: 100
   estimated_hours: 8
-  actual_hours: 6
   description: "Compile findings, adjustment entries, and recommendations for management."
   apply_once: true
 
-# ── Task Dependencies ──
-
-- data_type: FkTaskDependency
-  identifier: demo_dep_furniture_after_floorplan
-  task: demo_task_reloc_furniture
-  depends_on_task: demo_task_reloc_floorplan
-  dependency_type: Finish to Start
+- data_type: Timesheet
+  identifier: demo_ts_web_wireframes_1
+  user: demo_staff_sofia
+  task: demo_task_web_wireframes
+  date: "@today-25d"
+  hours: 4.0
+  description: Wireframe drafts for the home and product pages
   apply_once: true
-
-- data_type: FkTaskDependency
-  identifier: demo_dep_network_after_floorplan
-  task: demo_task_reloc_network
-  depends_on_task: demo_task_reloc_floorplan
-  dependency_type: Finish to Start
+- data_type: Timesheet
+  identifier: demo_ts_web_wireframes_2
+  user: demo_staff_sofia
+  task: demo_task_web_wireframes
+  date: "@today-22d"
+  hours: 3.5
+  description: Revisions after stakeholder review
   apply_once: true
-
-- data_type: FkTaskDependency
-  identifier: demo_dep_it_after_furniture
-  task: demo_task_reloc_it_equipment
-  depends_on_task: demo_task_reloc_furniture
-  dependency_type: Finish to Start
-  apply_once: true
-
-- data_type: FkTaskDependency
-  identifier: demo_dep_it_after_network
-  task: demo_task_reloc_it_equipment
-  depends_on_task: demo_task_reloc_network
-  dependency_type: Finish to Start
-  apply_once: true
-
-- data_type: FkTaskDependency
-  identifier: demo_dep_move_after_it
-  task: demo_task_reloc_move_day
-  depends_on_task: demo_task_reloc_it_equipment
-  dependency_type: Finish to Start
-  apply_once: true
-
-- data_type: FkTaskDependency
-  identifier: demo_dep_frontend_after_wireframes
+- data_type: Timesheet
+  identifier: demo_ts_web_frontend_1
+  user: demo_staff_ethan
   task: demo_task_web_frontend
-  depends_on_task: demo_task_web_wireframes
-  dependency_type: Finish to Start
+  date: "@today-8d"
+  hours: 6.0
+  description: Build the responsive layout shell
+  apply_once: true
+- data_type: Timesheet
+  identifier: demo_ts_web_frontend_2
+  user: demo_staff_ethan
+  task: demo_task_web_frontend
+  date: "@today-2d"
+  hours: 5.0
+  description: Wire up components to the API
+  apply_once: true
+- data_type: Timesheet
+  identifier: demo_ts_reloc_network_1
+  user: demo_staff_dilan
+  task: demo_task_reloc_network
+  date: "@today-2d"
+  hours: 2.5
+  description: Survey existing cabling runs
   apply_once: true
 
-- data_type: FkTaskDependency
-  identifier: demo_dep_testing_after_frontend
-  task: demo_task_web_testing
-  depends_on_task: demo_task_web_frontend
-  dependency_type: Finish to Start
+# The planning project's first two tasks — still in the backlog, nothing logged against them.
+- data_type: ProjectTask
+  identifier: demo_task_mezzanine_quotes
+  assigned_user: demo_staff_marcus
+  name: Collect three contractor quotes
+  project: demo_project_warehouse_expansion
+  stage: project_stage_backlog
+  priority: Normal
+  planned_start: "@today+21d"
+  planned_end: "@today+35d"
+  estimated_hours: 6
   apply_once: true
 
-- data_type: FkTaskDependency
-  identifier: demo_dep_reconcile_after_count
-  task: demo_task_audit_reconcile
-  depends_on_task: demo_task_audit_count
-  dependency_type: Finish to Start
-  apply_once: true
-
-- data_type: FkTaskDependency
-  identifier: demo_dep_report_after_reconcile
-  task: demo_task_audit_report
-  depends_on_task: demo_task_audit_reconcile
-  dependency_type: Finish to Start
+- data_type: ProjectTask
+  identifier: demo_task_mezzanine_permit
+  assigned_user: demo_staff_dilan
+  name: Apply for the building permit
+  project: demo_project_warehouse_expansion
+  stage: project_stage_backlog
+  priority: High
+  planned_start: "@today+21d"
+  planned_end: "@today+50d"
+  estimated_hours: 4
   apply_once: true

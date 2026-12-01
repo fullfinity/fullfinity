@@ -1,0 +1,172 @@
+# =============================================================================
+# PORTUGUESE STATUTORY STATEMENTS — SNC (Sistema de Normalização Contabilística)
+# -----------------------------------------------------------------------------
+# DRAFT / SCAFFOLD — review with a Portuguese accountant before relying on this layout.
+#
+# Two statements, presented the way the SNC models require:
+#   - Demonstração dos Resultados por Naturezas (income statement, by nature)
+#   - Balanço (balance sheet)
+#
+# Like the UK pack, these reuse the type-backed AccountGroups from `accounting`, so the
+# figures tie exactly to the standard reports — only the LABELS and ORDER follow the SNC
+# presentation. Labels are Portuguese because a statutory statement is filed and read in
+# Portuguese; they are not translated strings for that reason.
+#
+# KNOWN CAVEAT — "por naturezas" classifies expenses BY NATURE (materials consumed, staff
+# costs, external supplies and services), and that split is an ACCOUNT-level classification,
+# not derivable from the generic "Expense" account type. This draft presents the combined
+# operating figure as "Fornecimentos e serviços externos". To split it properly, create
+# account-level AccountGroups and switch those lines' engine from `Group` to `Accounts`.
+# Until then the single line is correct in total.
+# =============================================================================
+
+- data_type: FinancialReport
+  identifier: pt_report_profit_loss
+  name: Demonstração dos Resultados (SNC)
+  code: pt_profit_loss
+  report_kind: Profit & Loss
+  date_mode: Date Range
+  report_format: Tree
+  is_system: true
+  localization: l10n_pt
+  show_in_menu: false
+  sequence: 40
+  apply_once: true
+
+- data_type: FinancialReportLine
+  identifier: pt_pl_vendas
+  report: pt_report_profit_loss
+  code: vendas
+  label: Vendas e serviços prestados
+  engine: Group
+  group: acc_group_revenue
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 10
+  is_system: true
+  apply_once: true
+
+- data_type: FinancialReportLine
+  identifier: pt_pl_cmvmc
+  report: pt_report_profit_loss
+  code: cmvmc
+  label: Custo das mercadorias vendidas e das matérias consumidas
+  engine: Group
+  group: acc_group_cost_of_sales
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 20
+  is_system: true
+  apply_once: true
+
+- data_type: FinancialReportLine
+  identifier: pt_pl_margem
+  report: pt_report_profit_loss
+  code: margem
+  label: Margem bruta
+  engine: Formula
+  formula: vendas - cmvmc
+  style: Subtotal
+  show_total: true
+  sequence: 30
+  is_system: true
+  apply_once: true
+
+- data_type: FinancialReportLine
+  identifier: pt_pl_fse
+  report: pt_report_profit_loss
+  code: fse
+  label: Fornecimentos e serviços externos
+  engine: Group
+  group: acc_group_operating_expenses
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 40
+  is_system: true
+  apply_once: true
+
+- data_type: FinancialReportLine
+  identifier: pt_pl_outros_rendimentos
+  report: pt_report_profit_loss
+  code: outros_rendimentos
+  label: Outros rendimentos
+  engine: Group
+  group: acc_group_other_income
+  sign: Credit - Debit
+  style: Line
+  show_total: true
+  sequence: 50
+  is_system: true
+  apply_once: true
+
+- data_type: FinancialReportLine
+  identifier: pt_pl_ebitda
+  report: pt_report_profit_loss
+  code: ebitda
+  label: Resultado antes de depreciações, gastos de financiamento e impostos
+  engine: Formula
+  formula: margem - fse + outros_rendimentos
+  style: Subtotal
+  show_total: true
+  sequence: 60
+  is_system: true
+  apply_once: true
+
+- data_type: FinancialReportLine
+  identifier: pt_pl_depreciacoes
+  report: pt_report_profit_loss
+  code: depreciacoes
+  label: Gastos de depreciação e de amortização
+  engine: Group
+  group: acc_group_depreciation
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 70
+  is_system: true
+  apply_once: true
+
+- data_type: FinancialReportLine
+  identifier: pt_pl_operacional
+  report: pt_report_profit_loss
+  code: operacional
+  label: Resultado operacional (antes de gastos de financiamento e impostos)
+  engine: Formula
+  formula: ebitda - depreciacoes
+  style: Subtotal
+  show_total: true
+  sequence: 80
+  is_system: true
+  apply_once: true
+
+- data_type: FinancialReportLine
+  identifier: pt_pl_financiamento
+  report: pt_report_profit_loss
+  code: financiamento
+  label: Gastos de financiamento (líquidos)
+  engine: Group
+  group: acc_group_finance_costs
+  sign: Debit - Credit
+  style: Line
+  show_total: true
+  sequence: 90
+  is_system: true
+  apply_once: true
+
+# Imposto sobre o rendimento is not modelled (as in the standard P&L), so the result before
+# tax is also the result for the period.
+- data_type: FinancialReportLine
+  identifier: pt_pl_resultado
+  report: pt_report_profit_loss
+  code: resultado
+  label: Resultado líquido do período
+  engine: Formula
+  formula: operacional - financiamento
+  style: Subtotal
+  show_total: true
+  sequence: 100
+  is_system: true
+  apply_once: true

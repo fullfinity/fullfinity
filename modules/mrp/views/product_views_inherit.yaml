@@ -18,4 +18,73 @@
           label: Manufacturing Orders
           icon: Factory
           method: action_view_manufacturing_orders
+          groups:
+          - mrp_user_group
           visible: Q(mo_count__gt=0)
+
+    # How long a build takes. Backward-schedules manufacturing orders raised from demand,
+    # and — for the many manufacturers who never define work centers — is the only thing
+    # giving an order a planned duration at all.
+    - action: add
+      target:
+        anchor: inventory
+      position: inside
+      value:
+        type: row
+        content:
+        - type: column
+          span: 6
+          title: Manufacturing Lead Time
+          anchor: lead_times
+          content:
+          - type: field
+            name: manufacturing_lead_time
+
+# The same button on the variant form, counting THIS variant's orders (an MO is raised for a
+# variant, so the template's total would answer a different question here).
+- data_type: UiView
+  name: ProductVariant Form (Manufacturing)
+  identifier: product_variant_form_view_mrp_ext
+  type: Form
+  model: ProductVariant
+  inherited_view: product_variant_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        linkButton: bom_count
+      position: after
+      value:
+        type: linkButton
+        name: mo_count
+        properties:
+          label: Manufacturing Orders
+          icon: Factory
+          method: action_view_manufacturing_orders
+          # Opens Manufacturing from an Inventory screen: without the group, the count is
+          # fetched for every reader and a user without Manufacturing cannot open the variant.
+          groups:
+          - mrp_user_group
+          visible: Q(mo_count__gt=0)
+
+    # The variant's OWN lead time. An MO is raised for a variant and variants of one product
+    # genuinely differ in how long they take to make, so the override has to be answerable
+    # here — the template's figure answers a different question. Blank inherits the product's
+    # (the shape `cost` uses against `cost_price`), which the placeholder says rather than
+    # leaving a 0 that reads as "takes no time".
+    - action: add
+      target:
+        anchor: inventory
+      position: inside
+      value:
+        type: row
+        content:
+        - type: column
+          span: 6
+          title: Manufacturing Lead Time
+          anchor: lead_times
+          content:
+          - type: field
+            name: manufacturing_lead_time
+            properties:
+              placeholder: Product's lead time

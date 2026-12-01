@@ -1,48 +1,283 @@
+# UAE payroll — built from the official texts reachable (checked November 2026):
+#   - Federal Decree-Law 33/2021 art. 51 (end-of-service gratuity), u.ae's copy;
+#   - GPSSA rates on u.ae and in GPSSA's own statements: Decree-Law 57/2023 for Emiratis
+#     who first entered work from 31 October 2023, Law 7/1999 for those before;
+#   - Abu Dhabi Law 18/2023 and the Abu Dhabi Pension Fund's 2026 guide.
+# GPSSA's own statements settle that the private-sector contribution salary is the full
+# contract wage, housing included, fixed each January; Sharjah's private sector is GPSSA's.
+#
+# Pensions are on the wage registered with the fund for the year (the contract's Social
+# Insurance Wage; GPSSA fixes the private-sector salary each January), else the contract wage.
+#
+# Two pay structures, chosen on the contract: "UAE Standard" for GPSSA, "UAE Standard (Abu
+# Dhabi)" for an Emirati working in Abu Dhabi, who belongs to the Abu Dhabi Pension Fund.
+# Pensions are calculated for Emiratis (nationality = the company's country); GCC nationals
+# pay into their home scheme and are treated like other non-Emiratis here. The government's
+# own pension share is not a payroll cost and is not shown.
+#
+# The gratuity is the expat's (an Emirati's end of service is the pension): 21 days' basic
+# for each of the first five years, 30 after, parts of a year in proportion once a full
+# year is served, at most two years' total wage (art. 51). A day's wage is basic / 30 and a
+# year 365 days (art. 67); unpaid absence is not service (art. 51(4)).
+- data_type: TaxBracketTable
+  identifier: l10n_ae_gpssa_new_member
+  is_system: true
+  name: GPSSA New-Law Member
+  code: ae_gpssa_new_member
+  mode: Piecewise
+- data_type: TaxBracket
+  identifier: l10n_ae_gpssa_new_member_1
+  is_system: true
+  table: l10n_ae_gpssa_new_member
+  from_amount: 20231030
+  to_amount: 0
+  formula: '1'
+  sequence: 10
+- data_type: TaxBracketTable
+  identifier: l10n_ae_adpf_new_member
+  is_system: true
+  name: ADPF New Member
+  code: ae_adpf_new_member
+  mode: Piecewise
+- data_type: TaxBracket
+  identifier: l10n_ae_adpf_new_member_1
+  is_system: true
+  table: l10n_ae_adpf_new_member
+  from_amount: 20231130
+  to_amount: 0
+  formula: '1'
+  sequence: 10
+- data_type: TaxBracketTable
+  identifier: l10n_ae_gpssa_employer_rate
+  is_system: true
+  name: GPSSA Employer Rate (New Law)
+  code: ae_gpssa_er_new
+  mode: Piecewise
+- data_type: TaxBracket
+  identifier: l10n_ae_gpssa_employer_rate_1
+  is_system: true
+  table: l10n_ae_gpssa_employer_rate
+  from_amount: 0
+  to_amount: 19999.995
+  formula: '12.5'
+  sequence: 10
+- data_type: TaxBracket
+  identifier: l10n_ae_gpssa_employer_rate_2
+  is_system: true
+  table: l10n_ae_gpssa_employer_rate
+  from_amount: 19999.995
+  to_amount: 0
+  formula: '15'
+  sequence: 20
+- data_type: TaxBracketTable
+  identifier: l10n_ae_gratuity_eligible
+  is_system: true
+  name: Gratuity Eligibility
+  code: ae_gratuity_eligible
+  mode: Piecewise
+- data_type: TaxBracket
+  identifier: l10n_ae_gratuity_eligible_1
+  is_system: true
+  table: l10n_ae_gratuity_eligible
+  from_amount: 0.999999
+  to_amount: 0
+  formula: '1'
+  sequence: 10
+- data_type: SalaryStructure
+  identifier: l10n_ae_gratuity_structure
+  is_system: true
+  name: UAE End-of-Service Gratuity
 - data_type: SalaryStructure
   identifier: l10n_ae_payroll_structure
+  is_system: true
   name: UAE Standard
+  end_of_service_structure: l10n_ae_gratuity_structure
 - data_type: SalaryComponent
   identifier: l10n_ae_payroll_basic
+  is_system: true
   structure: l10n_ae_payroll_structure
   name: Basic Salary
   code: basic
   component_type: Base
-  amount_type: Code
-  formula: wage * 0.6 * paid_days / working_days
+  amount_type: Fixed
   sequence: 10
 - data_type: SalaryComponent
   identifier: l10n_ae_payroll_housing
+  is_system: true
   structure: l10n_ae_payroll_structure
   name: Housing Allowance
   code: housing
   component_type: Allowance
-  amount_type: Code
-  formula: wage * 0.25 * paid_days / working_days
+  amount_type: Fixed
   sequence: 20
 - data_type: SalaryComponent
   identifier: l10n_ae_payroll_transport
+  is_system: true
   structure: l10n_ae_payroll_structure
   name: Transport Allowance
   code: transport
   component_type: Allowance
-  amount_type: Code
-  formula: wage * 0.15 * paid_days / working_days
+  amount_type: Fixed
   sequence: 30
-
-# End-of-service gratuity (UAE Labour Law): 21 days' basic pay per year for the first
-# 5 years of service, 30 days/year thereafter, capped at 2 years' total pay. Basic is
-# 60% of wage (the split above); daily basic is basic/30. years_of_service is the
-# tenure the settlement engine exposes. Used by a Termination settlement payslip
-# (salary_structure = this). Illustrative — verify against current law before use.
+- data_type: SalaryComponent
+  identifier: l10n_ae_payroll_other_allowances
+  is_system: true
+  structure: l10n_ae_payroll_structure
+  name: Other Allowances
+  code: other_allowances
+  component_type: Allowance
+  amount_type: Fixed
+  sequence: 40
+- data_type: SalaryComponent
+  identifier: l10n_ae_payroll_unpaid
+  is_system: true
+  structure: l10n_ae_payroll_structure
+  name: Unpaid Days
+  code: unpaid_days
+  component_type: Deduction
+  amount_type: Code
+  formula: (basic + housing + transport + other_allowances) * (working_days - paid_days) / max(working_days, 1)
+  sequence: 50
+- data_type: SalaryComponent
+  identifier: l10n_ae_payroll_gpssa_ee
+  is_system: true
+  structure: l10n_ae_payroll_structure
+  name: GPSSA Pension (Employee)
+  code: gpssa_ee
+  component_type: Deduction
+  amount_type: Code
+  formula: is_national * (ae_gpssa_new_member(si_registration) * min(max(si_wage_set * si_wage + (1 - si_wage_set)
+    * (basic + housing + transport + other_allowances), 3000), 70000) * 11 + (1 - ae_gpssa_new_member(si_registration))
+    * min(si_wage_set * si_wage + (1 - si_wage_set) * (basic + housing + transport + other_allowances), 50000) *
+    5) / 100
+  sequence: 60
+- data_type: SalaryComponent
+  identifier: l10n_ae_payroll_gpssa_er
+  is_system: true
+  structure: l10n_ae_payroll_structure
+  name: GPSSA Pension (Employer)
+  code: gpssa_er
+  component_type: Employer Contribution
+  amount_type: Code
+  formula: is_national * (ae_gpssa_new_member(si_registration) * min(max(si_wage_set * si_wage + (1 - si_wage_set)
+    * (basic + housing + transport + other_allowances), 3000), 70000) * ae_gpssa_er_new(min(max(si_wage_set * si_wage
+    + (1 - si_wage_set) * (basic + housing + transport + other_allowances), 3000), 70000)) + (1 - ae_gpssa_new_member(si_registration))
+    * min(si_wage_set * si_wage + (1 - si_wage_set) * (basic + housing + transport + other_allowances), 50000) *
+    12.5) / 100
+  sequence: 70
 - data_type: SalaryStructure
-  identifier: l10n_ae_gratuity_structure
-  name: UAE End-of-Service Gratuity
+  identifier: l10n_ae_payroll_structure_adpf
+  is_system: true
+  name: UAE Standard (Abu Dhabi)
+  end_of_service_structure: l10n_ae_gratuity_structure
+- data_type: SalaryComponent
+  identifier: l10n_ae_payroll_adpf_basic
+  is_system: true
+  structure: l10n_ae_payroll_structure_adpf
+  name: Basic Salary
+  code: basic
+  component_type: Base
+  amount_type: Fixed
+  sequence: 10
+- data_type: SalaryComponent
+  identifier: l10n_ae_payroll_adpf_housing
+  is_system: true
+  structure: l10n_ae_payroll_structure_adpf
+  name: Housing Allowance
+  code: housing
+  component_type: Allowance
+  amount_type: Fixed
+  sequence: 20
+- data_type: SalaryComponent
+  identifier: l10n_ae_payroll_adpf_transport
+  is_system: true
+  structure: l10n_ae_payroll_structure_adpf
+  name: Transport Allowance
+  code: transport
+  component_type: Allowance
+  amount_type: Fixed
+  sequence: 30
+- data_type: SalaryComponent
+  identifier: l10n_ae_payroll_adpf_other_allowances
+  is_system: true
+  structure: l10n_ae_payroll_structure_adpf
+  name: Other Allowances
+  code: other_allowances
+  component_type: Allowance
+  amount_type: Fixed
+  sequence: 40
+- data_type: SalaryComponent
+  identifier: l10n_ae_payroll_adpf_unpaid
+  is_system: true
+  structure: l10n_ae_payroll_structure_adpf
+  name: Unpaid Days
+  code: unpaid_days
+  component_type: Deduction
+  amount_type: Code
+  formula: (basic + housing + transport + other_allowances) * (working_days - paid_days) / max(working_days, 1)
+  sequence: 50
+- data_type: SalaryComponent
+  identifier: l10n_ae_payroll_adpf_adpf_ee
+  is_system: true
+  structure: l10n_ae_payroll_structure_adpf
+  name: Abu Dhabi Pension (Employee)
+  code: adpf_ee
+  component_type: Deduction
+  amount_type: Code
+  formula: is_national * (ae_adpf_new_member(si_registration) * min(max(si_wage_set * si_wage + (1 - si_wage_set)
+    * (basic + housing + transport + other_allowances), 6000), 100000) * 11 + (1 - ae_adpf_new_member(si_registration))
+    * min(max(si_wage_set * si_wage + (1 - si_wage_set) * (basic + housing + transport + other_allowances), 6000),
+    150000) * 5) / 100
+  sequence: 60
+- data_type: SalaryComponent
+  identifier: l10n_ae_payroll_adpf_adpf_er
+  is_system: true
+  structure: l10n_ae_payroll_structure_adpf
+  name: Abu Dhabi Pension (Employer)
+  code: adpf_er
+  component_type: Employer Contribution
+  amount_type: Code
+  formula: is_national * (ae_adpf_new_member(si_registration) * min(max(si_wage_set * si_wage + (1 - si_wage_set)
+    * (basic + housing + transport + other_allowances), 6000), 100000) + (1 - ae_adpf_new_member(si_registration))
+    * min(max(si_wage_set * si_wage + (1 - si_wage_set) * (basic + housing + transport + other_allowances), 6000),
+    150000)) * 15 / 100
+  sequence: 70
 - data_type: SalaryComponent
   identifier: l10n_ae_gratuity_component
+  is_system: true
   structure: l10n_ae_gratuity_structure
   name: End-of-Service Gratuity
   code: gratuity
   component_type: Allowance
   amount_type: Code
-  formula: min((min(years_of_service, 5) * 21 + max(years_of_service - 5, 0) * 30) * (wage * 0.6 / 30), wage * 24)
+  formula: (1 - is_national) * ae_gratuity_eligible((service_days - unpaid_service_days) / 365) * min((min((service_days
+    - unpaid_service_days) / 365, 5) * 21 + max((service_days - unpaid_service_days) / 365 - 5, 0) * 30) * basic_wage
+    / 30, 24 * (basic + housing + transport + other_allowances))
   sequence: 10
+
+# --- Sick leave ------------------------------------------------------------------------
+
+# Federal Decree-Law 33/2021 Art. 31: after probation, up to 90 days a year — the first 15
+# days with full pay, the following 30 with half pay, the rest unpaid. Probation is no
+# paid sick leave; it differs by contract, so set Paid After to the probation the company
+# uses. The law says only "per year" and does not name the wage it is paid on; read here
+# as each year of service, on the full wage.
+# Days are calendar days of sick leave. Seeded once: a company that pays more by contract
+# raises the tiers, and its change is kept.
+- data_type: TimeOffType
+  identifier: l10n_ae_leave_sick
+  apply_once: true   # user-editable configuration: seed it, never overwrite it
+  name: Sick
+  color: "#EF4444"
+  unit: Day
+  is_paid: true
+  requires_approval: true
+  allow_negative: true
+  accrue_liability: false
+  pay_tier_year: Year of Service
+  paid_after_months: 0
+  pay_tier_carry_over: 0
+  replaces: hr_timeoff_type_sick
+- {data_type: TimeOffPayTier, identifier: l10n_ae_leave_sick_tier_1, apply_once: true, time_off_type: l10n_ae_leave_sick, sequence: 10, days: 15, pay_percent: 100}
+- {data_type: TimeOffPayTier, identifier: l10n_ae_leave_sick_tier_2, apply_once: true, time_off_type: l10n_ae_leave_sick, sequence: 20, days: 30, pay_percent: 50}
+- {data_type: TimeOffPayTier, identifier: l10n_ae_leave_sick_tier_3, apply_once: true, time_off_type: l10n_ae_leave_sick, sequence: 30, days: 45, pay_percent: 0}

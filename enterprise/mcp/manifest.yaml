@@ -1,0 +1,43 @@
+name: MCP Server
+identifier: mcp
+version: '1.0'
+requires_engine: 1
+category: module_category_integrations
+implicit: true
+description: >-
+  Connect this workspace to Claude, or any other assistant that speaks the Model Context
+  Protocol. The assistant can look up records, answer questions from live data, create and
+  update records, and run the same actions a person would — always as the service account
+  behind the API key it presents, so it can never see or do more than that account may.
+dependencies:
+- core
+- integrations
+icon: Plug
+integration_category: AI
+image: /static/img/mcp_logo.png
+static_paths:
+- img
+publisher: 'Fullfinity, Inc.'
+integration_release:
+  status: Ready
+  verified_on: '2026-11-23'
+  api: Model Context Protocol, Streamable HTTP, initialize-based revisions 2025-11-25 / 2025-06-18 / 2025-03-26 (a dual-era 2026-07-28 client falls back to them); OAuth 2.1 authorization server with PKCE S256, RFC 9728, RFC 8414, RFC 8707, RFC 9207
+  docs: https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization
+  inbound: [OAuth callback]
+  tests:
+    happy_path:
+    - tests/test_oauth.py::TestCodeExchange::test_a_correct_exchange_returns_a_usable_token
+    - tests/test_oauth.py::TestAuthorizeConsent::test_post_with_consent_mints_the_code_and_redirects
+    inbound_verification:
+    - tests/test_oauth.py::TestCodeExchange::test_the_wrong_verifier_is_refused
+    - tests/test_oauth.py::TestCodeExchange::test_a_malformed_verifier_is_refused
+    - tests/test_oauth.py::TestCodeExchange::test_a_code_cannot_be_spent_twice
+    - tests/test_oauth.py::TestAuthorizeConsent::test_post_without_a_consent_token_is_refused
+    - tests/test_oauth.py::TestTokens::test_a_made_up_token_is_refused
+    - tests/test_oauth.py::TestTokens::test_an_expired_token_is_refused
+    - tests/test_oauth.py::TestTokens::test_the_audience_is_enforced
+    - tests/test_transport.py::TestTransportChecks::test_a_page_on_another_origin_is_refused
+    failure_modes:
+    - tests/test_transport.py::TestTransportChecks::test_an_unsupported_protocol_version_is_a_400
+    - tests/test_oauth.py::TestCodeExchange::test_a_token_request_for_another_resource_is_refused
+    - tests/test_transport.py::TestToolResults::test_an_unknown_model_is_a_correctable_refusal

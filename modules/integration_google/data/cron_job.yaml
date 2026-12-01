@@ -1,0 +1,18 @@
+- data_type: CronJob
+  identifier: cron_integration
+  name: Sync All Integrations
+  model: Integration
+  method: cron_sync_all
+  frequency: 10
+  frequency_unit: Minutes
+# Each connected person's Google Calendar, pulled incrementally (Google's sync token). Its own
+# job, because the shared "Sync All Integrations" sweep only visits integrations switched on
+# with Enable — and Google is configured by connecting, never by a switch.
+- data_type: CronJob
+  identifier: cron_google_calendar_sync
+  name: Sync Google Calendars
+  model: Meeting
+  method: sync_all_google_calendars
+  frequency: 10
+  frequency_unit: Minutes
+  active: true

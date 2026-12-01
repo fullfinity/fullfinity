@@ -1,6 +1,7 @@
 # Manufacture Supply Route
 - data_type: Route
   identifier: manufacture_route
+  apply_once: true   # user-editable configuration: seed it, never overwrite it
   name: Manufacture
   code: MANUFACTURE
   route_type: Supply
@@ -10,7 +11,14 @@
 
 - data_type: RouteStep
   identifier: manufacture_route_step
+  apply_once: true   # user-editable configuration: seed it, never overwrite it
   route: manufacture_route
   sequence: 10
   name: Manufacture Product
   action: Manufacture
+  # Release the order it raises. Unlike a purchase, production commits no money to an
+  # outside party, so there is nothing to approve before it starts — and a draft order
+  # never builds its own component pick, so leaving it unreleased stalls the level below
+  # it: a sub-assembly two levels down would never be ordered at all. Turn this off to
+  # review every production order before release, and expect to release each level.
+  auto_confirm: true

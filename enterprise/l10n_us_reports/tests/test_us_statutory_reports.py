@@ -1,3 +1,5 @@
+# Copyright (C) 2026 Fullfinity Inc. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 """
 Tests for the US statutory report definitions (US GAAP multi-step income statement).
 
@@ -46,7 +48,8 @@ class TestUsStatutoryReports(TestCase):
     async def test_us_profit_loss_runs(self):
         FinancialReport = get_model("FinancialReport")
         rep = await FinancialReport.filter(code="us_profit_loss").first()
-        tree = await rep.run(date_from=date(2024, 1, 1), date_to=date(2024, 12, 31))
+        company = await get_model("Company").filter().first()
+        tree = await rep.run(date_from=date(2024, 1, 1), date_to=date(2024, 12, 31), company_id=company.id)
         self.assertIsNotNone(tree, "US P&L should produce a report tree")
 
     async def test_us_report_has_no_auto_menu(self):
@@ -100,5 +103,6 @@ class TestUsStatutoryReports(TestCase):
     async def test_us_balance_sheet_runs(self):
         FinancialReport = get_model("FinancialReport")
         rep = await FinancialReport.filter(code="us_balance_sheet").first()
-        tree = await rep.run(as_of_date=date(2024, 12, 31))
+        company = await get_model("Company").filter().first()
+        tree = await rep.run(as_of_date=date(2024, 12, 31), company_id=company.id)
         self.assertIsNotNone(tree, "US BS should produce a report tree")

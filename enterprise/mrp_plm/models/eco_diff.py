@@ -1,3 +1,5 @@
+# Copyright (C) 2026 Fullfinity Inc. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 from fullfinity.engine.base import *
 
 
@@ -16,6 +18,7 @@ class EcoDiffData(Model):
     _transient = True
     _verbose_name = "ECO Diff"
 
+    @Model.client_callable
     async def ui_eco_list(self):
         """ECOs for the diff chooser (newest first), each with its product + state."""
         ECO = get_model("EngineeringChangeOrder")
@@ -38,12 +41,13 @@ class EcoDiffData(Model):
             })
         return out
 
+    @Model.client_callable
     async def ui_diff(self, eco_id):
         """Before/after component and operation changes for one ECO."""
         ECO = get_model("EngineeringChangeOrder")
         eco = await ECO.filter(id=eco_id).first()
         if not eco:
-            raise MissingError(f"ECO {eco_id} not found.")
+            raise MissingError(t("ECO {eco_id} not found.", eco_id=eco_id))
 
         await eco.fetch_related("bom", "lines")
         src = eco.bom
@@ -119,7 +123,7 @@ class EcoDiffData(Model):
             operations.append({
                 "name": line.operation_name or "New Operation",
                 "old_wc": None, "new_wc": line.work_center.name if line.work_center else "",
-                "old_dur": None, "new_dur": line.duration_per_unit or 0.0, "status": "Added",
+                "old_dur": None, "new_dur": line.duration_per_unit, "status": "Added",
             })
 
         # Document changes carried by this ECO (Add a new doc, or Replace a prior one).

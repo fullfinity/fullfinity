@@ -1,0 +1,73 @@
+- data_type: UiView
+  name: api_docs_share_list_view
+  identifier: api_docs_share_list_view
+  type: List
+  model: ApiDocsShare
+  arch:
+  - type: row
+    content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+        fw: '600'
+    - type: field
+      name: enabled
+      properties:
+        widget: Badge
+    - type: field
+      name: share_url
+
+- data_type: UiView
+  name: api_docs_share_form_view
+  identifier: api_docs_share_form_view
+  type: Form
+  model: ApiDocsShare
+  arch:
+  - type: actionButton
+    anchor: rotate_link
+    properties:
+      label: Rotate link
+      icon: RefreshCw
+      method: rotate_token
+      hint: Click on Rotate link to mint a new token — every link you have already shared stops working.
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Access
+      anchor: access
+      content:
+      - type: field
+        name: enabled
+      - type: field
+        name: token
+        properties:
+          readonly: true
+    - type: column
+      span: 6
+      title: Share link
+      anchor: share_link
+      content:
+      - type: field
+        name: share_url
+        properties:
+          readonly: true
+
+- data_type: WindowAction
+  name: API Documentation
+  identifier: api_docs_share_action
+  model: ApiDocsShare
+  help_icon: BookMarked
+  help_message: >-
+    Publish a shareable, read-only API reference for this workspace. Turn it on, then send the
+    share link to your integrators — it lists every model's endpoints (create/read/update/delete,
+    actions and reports) generated live from your installed apps. Rotate the link any time to
+    revoke access.
+  modes: List, Form
+  action_ctx:
+    on_open: ApiDocsShare.materialize
+  views:
+  - - set
+    - - api_docs_share_list_view
+      - api_docs_share_form_view

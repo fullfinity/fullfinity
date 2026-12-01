@@ -1,42 +1,41 @@
 {% block content %}
-<div class="report-content">
-  <h2 class="text-center mb-4">General Ledger</h2>
-
-  <div class="row mb-4">
-    <div class="col-6">
-      <p><strong>Company:</strong> {{ report_data.company_name }}</p>
+<div class="report-content" data-anchor="gl_report">
+  <div class="d-flex justify-content-between align-items-start mb-4" data-anchor="invoicing_div">
+    <div data-anchor="invoicing_div_2">
+      <h1 class="h1 mb-1" data-anchor="gl_title">{{ t('General Ledger') }}</h1>
+      <dl data-anchor="invoicing_field" class="field"><dt>{{ t('Company') }}</dt><dd>{{ report_data.company_name }}</dd></dl>
     </div>
-    <div class="col-6 text-end">
-      <p><strong>Period:</strong> {{ report_data.date_from | date }} to {{ report_data.date_to | date }}</p>
+    <div data-anchor="invoicing_div_3" class="text-end">
+      <dl data-anchor="invoicing_field_2" class="field"><dt>{{ t('Period') }}</dt><dd>{{ t('{start} to {end}', start=(report_data.date_from | date), end=(report_data.date_to | date)) }}</dd></dl>
     </div>
   </div>
 
   {% for account in report_data.accounts %}
-  <div class="account-section mb-4">
-    <h4 class="mb-2 p-2 bg-light">{{ account.account_code }} - {{ account.account_name }}</h4>
+  <div data-anchor="invoicing_account_section" class="account-section mb-4">
+    <h6 class="section-heading" data-anchor="gl_account_heading">{% if account.account_code %}{{ account.account_code }} - {% endif %}{{ account.account_name }}</h6>
 
-    <table class="table table-bordered table-sm">
-      <thead class="table-light">
-        <tr>
-          <th>Date</th>
-          <th>Reference</th>
-          <th>Contact</th>
-          <th class="text-end">Debit</th>
-          <th class="text-end">Credit</th>
-          <th class="text-end">Balance</th>
+    <table class="table table-bordered table-sm" data-anchor="gl_ledger_table">
+      <thead data-anchor="invoicing_thead" class="table-light">
+        <tr data-anchor="gl_ledger_head">
+          <th data-anchor="gl_col_date">{{ t('Date') }}</th>
+          <th data-anchor="gl_col_reference">{{ t('Reference') }}</th>
+          <th data-anchor="gl_col_contact">{{ t('Contact') }}</th>
+          <th class="text-end" data-anchor="gl_col_debit">{{ t('Debit') }}</th>
+          <th class="text-end" data-anchor="gl_col_credit">{{ t('Credit') }}</th>
+          <th class="text-end" data-anchor="gl_col_balance">{{ t('Balance') }}</th>
         </tr>
       </thead>
-      <tbody>
+      <tbody data-anchor="gl_ledger_body">
         <!-- Opening Balance -->
-        <tr class="fw-bold bg-light">
-          <td colspan="3"><em>Opening Balance</em></td>
-          <td class="text-end">-</td>
-          <td class="text-end">-</td>
+        <tr data-anchor="invoicing_tr" class="subsection">
+          <td data-anchor="invoicing_td" colspan="3">{{ t('Opening Balance') }}</td>
+          <td data-anchor="invoicing_td_2" class="text-end">-</td>
+          <td data-anchor="invoicing_td_3" class="text-end">-</td>
           <td class="text-end">{{ account.opening_balance | money(show_symbol=False) }}</td>
         </tr>
 
         {% for entry in account.entries %}
-        <tr>
+        <tr data-anchor="invoicing_tr_2">
           <td>{{ entry.date | date }}</td>
           <td>{{ entry.label }}</td>
           <td>{{ entry.contact }}</td>
@@ -46,12 +45,12 @@
         </tr>
         {% endfor %}
       </tbody>
-      <tfoot class="table-light fw-bold">
-        <tr>
-          <td colspan="3"><strong>Period Totals</strong></td>
-          <td class="text-end"><strong>{{ account.period_debit | money(show_symbol=False) }}</strong></td>
-          <td class="text-end"><strong>{{ account.period_credit | money(show_symbol=False) }}</strong></td>
-          <td class="text-end"><strong>{{ account.closing_balance | money(show_symbol=False) }}</strong></td>
+      <tfoot data-anchor="invoicing_tfoot">
+        <tr data-anchor="invoicing_tr_3" class="grand">
+          <td data-anchor="invoicing_td_4" colspan="3">{{ t('Period Totals') }}</td>
+          <td data-anchor="invoicing_td_5" class="text-end">{{ account.period_debit | money(show_symbol=False) }}</td>
+          <td data-anchor="invoicing_td_6" class="text-end">{{ account.period_credit | money(show_symbol=False) }}</td>
+          <td data-anchor="invoicing_td_7" class="text-end">{{ account.closing_balance | money(show_symbol=False) }}</td>
         </tr>
       </tfoot>
     </table>
@@ -59,7 +58,7 @@
   {% endfor %}
 
   {% if not report_data.accounts %}
-  <p class="text-center text-muted mt-4">No journal entries found for the selected criteria.</p>
+  <p class="text-center text-muted mt-4">{{ t('No journal entries found for the selected criteria.') }}</p>
   {% endif %}
 </div>
 {% endblock %}

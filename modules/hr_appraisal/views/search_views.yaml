@@ -1,0 +1,46 @@
+- data_type: UiView
+  name: goal_search_view
+  identifier: goal_search_view
+  type: Search
+  model: Goal
+  arch:
+  - type: filter
+    identifier: goal_open
+    description: Open
+    filter: (Q(state__in=['Draft', 'In Progress']))
+  # A goal past its date that nobody closed — what a review meeting is actually about.
+  - type: filter
+    identifier: goal_overdue
+    description: Overdue
+    filter: (Q(target_date__lt=D('today')) & Q(state__in=['Draft', 'In Progress']))
+  - type: filter
+    identifier: goal_done
+    description: Done
+    filter: (Q(state='Done'))
+  - type: group
+    identifier: group_goal_state
+    name: state
+    description: Status
+  - type: group
+    identifier: group_goal_employee
+    name: employee
+    description: Employee
+
+- data_type: UiView
+  name: appraisal_campaign_search_view
+  identifier: appraisal_campaign_search_view
+  type: Search
+  model: AppraisalCampaign
+  arch:
+  - type: filter
+    identifier: appraisal_campaign_running
+    description: Running
+    filter: (Q(state='Running'))
+  - type: filter
+    identifier: appraisal_campaign_closed
+    description: Closed
+    filter: (Q(state='Closed'))
+  - type: group
+    identifier: group_appraisal_campaign_state
+    name: state
+    description: Status

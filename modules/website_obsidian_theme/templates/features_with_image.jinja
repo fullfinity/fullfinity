@@ -1,54 +1,53 @@
-{#- Obsidian Theme: Features with Image - Light/Dark mode support -#}
-{%- set image_position = settings.image_position or 'right' -%}
+{#- Obsidian: the showcase — the thing first, then what it does.
 
-<section class="section-features" style="background: var(--theme-surface); padding: 5rem 0;">
+    Two earlier attempts were wrong for the same reason: they were different without being
+    useful. The pack's generic `obs-split` was a two-column layout this theme already used
+    twice elsewhere, and the "bleed" that replaced it floated a panel of text over a
+    photograph, which fights the photograph and reads as decoration rather than as
+    information.
+
+    A showcase has an obvious job. The image is presented at full width as the subject — a
+    screenshot, a fitted kitchen, a finished install — and the features sit UNDER it in a row,
+    each a short claim about what is in the picture. That is how a launch page works, it is
+    the arrangement a dark, high-contrast pack is best at, and no other section in this theme
+    or any other uses it.
+
+    `image_position` chooses whether the image leads or the copy does — the one thing that
+    still means something once the two are stacked rather than side by side.
+
+    Vocabulary unchanged: features[].title/description/icon, eyebrow, image, image_alt,
+    image_position, heading, subheading. -#}
+{%- set image_first = settings.image_position != 'left' -%}
+<section class="section-features obs-showcase">
     <div class="container">
-        <div class="row align-items-center g-5{% if image_position == 'left' %} flex-lg-row-reverse{% endif %}">
-            <div class="col-lg-6">
-                <div data-animate>
-                    {% if settings.eyebrow %}
-                    <p style="font-size: 0.75rem; font-weight: 500; letter-spacing: 0.1em; text-transform: uppercase; color: var(--theme-text_muted); margin-bottom: 1rem;">
-                        {{ settings.eyebrow }}
-                    </p>
-                    {% endif %}
-
-                    {% if settings.heading %}
-                    <h2 style="font-size: 2rem; font-weight: 500; letter-spacing: -0.02em; color: var(--theme-heading_color); margin-bottom: 0.75rem;">
-                        {{ settings.heading }}
-                    </h2>
-                    {% endif %}
-
-                    {% if settings.subheading %}
-                    <p style="font-size: 1rem; color: var(--theme-text_muted); margin-bottom: 2rem; line-height: 1.6;">
-                        {{ settings.subheading }}
-                    </p>
-                    {% endif %}
-
-                    <div class="d-flex flex-column gap-4">
-                        {% for feature in settings.features or [] %}
-                        <div class="d-flex gap-3">
-                            {% if feature.icon %}
-                            <div class="feature-icon" style="flex-shrink: 0; width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; background: var(--theme-gradient-subtle); border-radius: 8px;">
-                                <i class="bi bi-{{ feature.icon }}" style="font-size: 0.875rem; color: var(--theme-text);"></i>
-                            </div>
-                            {% endif %}
-                            <div>
-                                <h6 class="feature-title" style="font-size: 0.9375rem; font-weight: 500; color: var(--theme-heading_color); margin-bottom: 0.25rem;">{{ feature.title }}</h6>
-                                <p class="feature-description" style="font-size: 0.875rem; color: var(--theme-text_muted); margin: 0; line-height: 1.5;">{{ feature.description }}</p>
-                            </div>
-                        </div>
-                        {% endfor %}
-                    </div>
-                </div>
-            </div>
-
-            <div class="col-lg-6">
-                {% if settings.image %}
-                <div data-animate data-delay="100">
-                    <img src="{{ settings.image }}" alt="{{ settings.image_alt or '' }}" style="width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--theme-border);">
-                </div>
-                {% endif %}
-            </div>
+        {% if settings.eyebrow or settings.heading or settings.subheading %}
+        <div class="obs-head" data-animate>
+            {% if settings.eyebrow %}<div class="obs-label">{{ t(settings.eyebrow) }}</div>{% endif %}
+            {% if settings.heading %}<h2 class="obs-title">{{ t(settings.heading) }}</h2>{% endif %}
+            {% if settings.subheading %}<p class="obs-sub">{{ t(settings.subheading) }}</p>{% endif %}
         </div>
+        {% endif %}
+
+        {% if settings.image and image_first %}
+        <figure class="obs-showcase-media" data-animate>
+            <img src="{{ settings.image }}" alt="{{ t(settings.image_alt or settings.heading or '') }}">
+        </figure>
+        {% endif %}
+
+        <div class="obs-showcase-grid">
+            {% for feature in settings.features or [] %}
+            <div class="obs-showcase-item" data-animate data-animate-delay="{{ loop.index0 * 60 }}">
+                {% if feature.icon %}<i class="bi bi-{{ feature.icon }}"></i>{% endif %}
+                {% if feature.title %}<h3 class="obs-feature-title">{{ t(feature.title) }}</h3>{% endif %}
+                {% if feature.description %}<p>{{ t(feature.description) }}</p>{% endif %}
+            </div>
+            {% endfor %}
+        </div>
+
+        {% if settings.image and not image_first %}
+        <figure class="obs-showcase-media obs-showcase-media-last" data-animate>
+            <img src="{{ settings.image }}" alt="{{ t(settings.image_alt or settings.heading or '') }}">
+        </figure>
+        {% endif %}
     </div>
 </section>

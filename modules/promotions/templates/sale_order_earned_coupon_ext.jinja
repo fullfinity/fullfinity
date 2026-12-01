@@ -1,0 +1,43 @@
+{# The coupons this order earned, each on its own page.
+
+   A coupon is a thing the customer keeps, separately from the order — so it is printed
+   like one: its own sheet, the code large enough to read aloud or type, what it gives,
+   when it lapses, and the terms it carries. Squeezed under the totals it was neither a
+   readable code nor a document anyone would keep.
+
+   Anchored to the document end, not to the signature or the QR block: both of those are
+   inside `{% raw %}{% if %}{% endraw %}`s, and an extension placed against a conditional
+   inherits it — which is why this printed nothing at all until the order had a signature. #}
+{% inherit "sale_order_template" %}
+{% add after="[data-anchor=so_document_end]" %}
+{% if report and report.earned_coupons %}
+{% for coupon in report.earned_coupons %}
+<div style="break-before: page;" data-anchor="so_coupon_page">
+  <div style="border: 2px dashed #999; border-radius: 8px; padding: 28px; margin-top: 24px;" data-anchor="so_coupon_voucher">
+
+    <div class="text-center" data-anchor="so_coupon_head">
+      <p class="text-muted mb-1" style="letter-spacing: 0.12em; text-transform: uppercase; font-size: 0.75em;" data-anchor="so_coupon_eyebrow">{{ t('A reward from your order') }} {{ name }}</p>
+      <p class="mb-2" style="font-size: 2em; font-weight: 700;" data-anchor="so_coupon_offer">{{ coupon.offer }}</p>
+    </div>
+
+    <div class="text-center" style="margin: 20px 0;" data-anchor="so_coupon_code_block">
+      <div style="display: inline-block; border: 1px solid #333; border-radius: 6px; padding: 12px 28px;" data-anchor="so_coupon_code_box">
+        <span style="font-size: 1.8em; font-weight: 700; letter-spacing: 0.18em; font-family: monospace;" data-anchor="so_coupon_code">{{ coupon.code }}</span>
+      </div>
+      {% if coupon.valid_until %}
+      <p class="text-muted mt-2 mb-0" data-anchor="so_coupon_validity">{{ t('Use it by {date}', date=(coupon.valid_until | date)) }}</p>
+      {% endif %}
+    </div>
+
+    {% if coupon.terms %}
+    <div style="border-top: 1px solid #ddd; padding-top: 14px; margin-top: 20px;" data-anchor="so_coupon_terms_block">
+      <h6 class="section-heading" data-anchor="so_coupon_terms_title">{{ t('Terms & Conditions') }}</h6>
+      <div class="small text-muted rich-text" data-anchor="so_coupon_terms">{{ coupon.terms | safe }}</div>
+    </div>
+    {% endif %}
+
+  </div>
+</div>
+{% endfor %}
+{% endif %}
+{% endadd %}

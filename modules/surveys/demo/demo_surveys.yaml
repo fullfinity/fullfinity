@@ -1,0 +1,199 @@
+# Demo surveys — a live customer-feedback survey and a graded certification quiz.
+# Sample responses are generated in post_install (created_date can't be seeded)
+# so the results analytics and certificates look alive on a fresh demo DB.
+
+# ============================================================================
+# 1) Customer Experience Survey (open link, mixed question types)
+# ============================================================================
+- data_type: Survey
+  identifier: demo_survey_feedback
+  title: Customer Experience Survey
+  description: Help us understand how we're doing.
+  intro_text: This quick survey takes about a minute. Your feedback shapes what we build next.
+  thank_you_text: Thanks for sharing — we read every response.
+  access_mode: Anyone with the link
+  one_response_per: Unlimited
+  show_progress: true
+  state: Open
+  apply_once: true
+
+- data_type: SurveyQuestion
+  identifier: demo_sq_channel
+  survey: demo_survey_feedback
+  question_type: Single Choice
+  title: How did you first hear about us?
+  sequence: 10
+  apply_once: true
+- data_type: SurveyChoice
+  identifier: demo_sc_channel_search
+  question: demo_sq_channel
+  label: Web search
+  sequence: 10
+  apply_once: true
+- data_type: SurveyChoice
+  identifier: demo_sc_channel_social
+  question: demo_sq_channel
+  label: Social media
+  sequence: 20
+  apply_once: true
+- data_type: SurveyChoice
+  identifier: demo_sc_channel_friend
+  question: demo_sq_channel
+  label: A friend or colleague
+  sequence: 30
+  apply_once: true
+- data_type: SurveyChoice
+  identifier: demo_sc_channel_ad
+  question: demo_sq_channel
+  label: An advertisement
+  sequence: 40
+  apply_once: true
+
+- data_type: SurveyQuestion
+  identifier: demo_sq_satisfaction
+  survey: demo_survey_feedback
+  question_type: Scale
+  title: How satisfied are you overall?
+  required: true
+  sequence: 20
+  scale_min: 1
+  scale_max: 5
+  scale_style: Stars
+  apply_once: true
+
+- data_type: SurveyQuestion
+  identifier: demo_sq_nps
+  survey: demo_survey_feedback
+  question_type: NPS
+  title: How likely are you to recommend us to a friend?
+  required: true
+  sequence: 30
+  apply_once: true
+
+- data_type: SurveyQuestion
+  identifier: demo_sq_comments
+  survey: demo_survey_feedback
+  question_type: Long Text
+  title: Anything else you'd like us to know?
+  placeholder: Your thoughts…
+  sequence: 40
+  apply_once: true
+
+# ============================================================================
+# 2) Workplace Safety Quiz (certification)
+# ============================================================================
+- data_type: Survey
+  identifier: demo_survey_quiz
+  title: Workplace Safety Certification
+  description: A short quiz — pass to earn your certificate.
+  intro_text: Answer all questions. You need 70% to pass and receive a certificate.
+  thank_you_text: Thanks for completing the safety quiz.
+  # A certification is earned by a person: an anonymous survey keeps no name or email, so a
+  # certificate would be issued to nobody.
+  access_mode: Logged-in users
+  is_quiz: true
+  scoring_mode: Percentage
+  passing_score: 70.0
+  is_certification: true
+  certificate_report: survey_certificate_report
+  show_progress: true
+  state: Open
+  apply_once: true
+
+- data_type: SurveyQuestion
+  identifier: demo_sq_ppe
+  survey: demo_survey_quiz
+  question_type: Single Choice
+  title: When must personal protective equipment (PPE) be worn?
+  required: true
+  is_scored: true
+  points: 1.0
+  sequence: 10
+  apply_once: true
+- data_type: SurveyChoice
+  identifier: demo_sc_ppe_correct
+  question: demo_sq_ppe
+  label: Whenever a task's risk assessment requires it
+  is_correct: true
+  sequence: 10
+  apply_once: true
+- data_type: SurveyChoice
+  identifier: demo_sc_ppe_wrong1
+  question: demo_sq_ppe
+  label: Only during safety inspections
+  sequence: 20
+  apply_once: true
+- data_type: SurveyChoice
+  identifier: demo_sc_ppe_wrong2
+  question: demo_sq_ppe
+  label: Never, if you're experienced
+  sequence: 30
+  apply_once: true
+
+- data_type: SurveyQuestion
+  identifier: demo_sq_hazards
+  survey: demo_survey_quiz
+  question_type: Multiple Choice
+  title: Which of these are common workplace hazards? (select all)
+  required: true
+  is_scored: true
+  points: 2.0
+  sequence: 20
+  apply_once: true
+- data_type: SurveyChoice
+  identifier: demo_sc_hazard_spill
+  question: demo_sq_hazards
+  label: Wet or slippery floors
+  is_correct: true
+  sequence: 10
+  apply_once: true
+- data_type: SurveyChoice
+  identifier: demo_sc_hazard_wiring
+  question: demo_sq_hazards
+  label: Exposed electrical wiring
+  is_correct: true
+  sequence: 20
+  apply_once: true
+- data_type: SurveyChoice
+  identifier: demo_sc_hazard_plants
+  question: demo_sq_hazards
+  label: Office plants
+  sequence: 30
+  apply_once: true
+- data_type: SurveyChoice
+  identifier: demo_sc_hazard_blocked
+  question: demo_sq_hazards
+  label: Blocked fire exits
+  is_correct: true
+  sequence: 40
+  apply_once: true
+
+- data_type: SurveyQuestion
+  identifier: demo_sq_evacuate
+  survey: demo_survey_quiz
+  question_type: Single Choice
+  title: What is the first thing you should do when the fire alarm sounds?
+  required: true
+  is_scored: true
+  points: 1.0
+  sequence: 30
+  apply_once: true
+- data_type: SurveyChoice
+  identifier: demo_sc_evac_correct
+  question: demo_sq_evacuate
+  label: Stop work and leave by the nearest safe exit
+  is_correct: true
+  sequence: 10
+  apply_once: true
+- data_type: SurveyChoice
+  identifier: demo_sc_evac_wrong1
+  question: demo_sq_evacuate
+  label: Finish what you're doing first
+  sequence: 20
+  apply_once: true
+- data_type: SurveyChoice
+  identifier: demo_sc_evac_wrong2
+  question: demo_sq_evacuate
+  label: Collect all your belongings
+  sequence: 30
+  apply_once: true

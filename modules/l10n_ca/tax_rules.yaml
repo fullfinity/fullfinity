@@ -1,0 +1,61 @@
+# Tax rules this localization gives every company that adopts it (a template: each company
+# gets its own copy). GST/HST follows the province the supply is made in — for goods, "the
+# province in which the goods are delivered", for services the recipient's address (CRA,
+# "GST/HST and place-of-supply rules"). Quebec adds its QST and British Columbia, Manitoba and
+# Saskatchewan their PST/RST beside the GST, each computed on the price and stated on its own.
+# Purchases are taxed as the supplier charged them, so only sales are mapped by province.
+- identifier: ca_tax_rule_ontario
+  name: Ontario (HST 13%)
+  sequence: 1
+  country: country_ca
+  states: [CA-ON]
+  mappings:
+  - {from: ca_gst_5, to: ca_hst_13}
+- identifier: ca_tax_rule_nova_scotia
+  name: Nova Scotia (HST 14%)
+  sequence: 2
+  country: country_ca
+  states: [CA-NS]
+  mappings:
+  - {from: ca_gst_5, to: ca_hst_14}
+- identifier: ca_tax_rule_hst_15
+  name: New Brunswick, Newfoundland and Labrador, Prince Edward Island (HST 15%)
+  sequence: 3
+  country: country_ca
+  states: [CA-NB, CA-NL, CA-PE]
+  mappings:
+  - {from: ca_gst_5, to: ca_hst_15}
+- identifier: ca_tax_rule_quebec
+  name: Quebec (GST + QST)
+  sequence: 4
+  country: country_ca
+  states: [CA-QC]
+  mappings:
+  - {from: ca_gst_5, to: ca_gst_5}
+  - {from: ca_gst_5, to: ca_qst_9975}
+- identifier: ca_tax_rule_pst_7
+  name: British Columbia and Manitoba (GST + PST 7%)
+  sequence: 5
+  country: country_ca
+  states: [CA-BC, CA-MB]
+  mappings:
+  - {from: ca_gst_5, to: ca_gst_5}
+  - {from: ca_gst_5, to: ca_pst_7}
+- identifier: ca_tax_rule_saskatchewan
+  name: Saskatchewan (GST + PST 6%)
+  sequence: 6
+  country: country_ca
+  states: [CA-SK]
+  mappings:
+  - {from: ca_gst_5, to: ca_gst_5}
+  - {from: ca_gst_5, to: ca_pst_6}
+- identifier: ca_tax_rule_outside_canada
+  name: Outside Canada
+  sequence: 10
+  excluded_country_group: country_group_canada
+  notes: 'Customers abroad: exports are zero-rated. Suppliers abroad: GST on imported goods is paid
+    at the border on the customs value; imported services carry no GST from the supplier.'
+  mappings:
+  - {from: ca_gst_5, to: ca_gst_zero}
+  - {from: ca_input_gst_5, to: ca_input_import_gst_5, applies_to: Goods}
+  - {from: ca_input_gst_5, to: null, applies_to: Services}

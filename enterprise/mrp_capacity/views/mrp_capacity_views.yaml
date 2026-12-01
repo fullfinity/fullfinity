@@ -13,6 +13,18 @@
     # Per-work-center non-working shading (work schedule + holidays), drawn behind
     # each row keyed by its work center (the resource field).
     nonworking_method: gantt_nonworking
+    # Dragging an operation carries the rest of its routing with it. The board draws
+    # finish-to-start arrows between consecutive operations, so moving one alone would
+    # break the constraint it is displaying — and the client cannot fix that, since a
+    # later operation may not even be loaded. The method owns the whole move.
+    reschedule_method: gantt_reschedule
+    # What the planner may choose to happen downstream. English on the wire — these
+    # are the values gantt_reschedule dispatches on, translated at display time — and
+    # pinned against WorkOrder.RESCHEDULE_MODES by the module's tests.
+    reschedule_modes:
+    - Shift the Chain
+    - Re-plan What Follows
+    - Move Only This
     content:
     - type: field
       name: name
@@ -37,11 +49,44 @@
       name: sequence
       display_mode: sequence
       within: manufacturing_order
-    # New / row-click open the work-order form in a modal (keeps the board's
-    # breadcrumbs + filters intact instead of a full-page navigation).
+    # A row click opens the work-order form in a modal (keeps the board's
+    # breadcrumbs + filters intact instead of a full-page navigation). The same
+    # node would route New through it too, but this action declares no New.
     - type: QuickCreate
       ctx:
         form_identifier: work_order_form_view
+
+# =============================================================================
+# Work-centre board — a ResourceTimeline: one row per work centre (busy or idle), each
+# work order a bar over its scheduled window. Drag a bar along its row to reschedule it,
+# onto another centre to move the operation there, and its edge to stretch it. Overlap
+# is allowed: a centre with capacity for parallel work runs several orders at once —
+# the Capacity Load heatmap below is what says whether it can. Closed hours and recorded
+# downtime are shaded on each centre's row.
+# =============================================================================
+- data_type: UiView
+  name: wo_board_view
+  identifier: wo_board_view
+  type: ResourceTimeline
+  model: WorkOrder
+  arch:
+  - availability_method: board_unavailability
+    content:
+    - type: field
+      name: name
+      display_mode: title
+    - type: field
+      name: state
+      display_mode: color
+    - type: field
+      name: work_center
+      display_mode: resource
+    - type: field
+      name: scheduled_start
+      display_mode: start
+    - type: field
+      name: scheduled_end
+      display_mode: end
 
 # =============================================================================
 # Actions
@@ -51,19 +96,27 @@
   name: Schedule
   identifier: mrp_wo_schedule_action
   model: WorkOrder
-  default_view: wo_gantt_view
-  modes: Gantt, List, Form
+  help_icon: CalendarRange
+  help_message: >-
+    Lay out every work order across your work centers on one timeline. Drag a
+    block to reschedule it, and watch for overlaps where two operations clash on
+    the same center.
+  modes: Gantt, ResourceTimeline, List, Form
   search_view: work_order_search_view
   action_ctx:
-    form_identifier: work_order_form_view
+    # A work order is made by its order's routing, never by hand — no New, no Duplicate.
+    create: false
+    clone: false
     # Default grouping: Manufacturing Order only — work-center subgroups under an
     # MO are mostly singletons (one operation per center). Work Center remains an
     # optional "Organize By" (a resource view).
-    default_groups:
+    view:
+      groups:
       - group_wo_mo
   views:
-  - - R
+  - - set
     - - wo_gantt_view
+      - wo_board_view
       - work_order_list_view
       - work_order_form_view
 
@@ -91,28 +144,29 @@
   name: Capacity Load
   identifier: mrp_capacity_load_action
   model: WorkCenterLoad
-  default_view: wc_load_heatmap_view
+  help_icon: Gauge
+  help_message: >-
+    See how busy each work center is over time, from idle to overloaded. Use it
+    to spot bottlenecks early, before an overloaded center holds up your orders.
   modes: TimelineHeatmap
   action_ctx:
     data_method: ui_load
   views:
-  - - R
+  - - set
     - - wc_load_heatmap_view
 
 # =============================================================================
-# Menus (under Manufacturing, gated by mrp_use_capacity_planning)
+# Menus (under Manufacturing; present whenever this module is installed)
 # =============================================================================
 # Reporting submenu — the home for MRP analytical boards (Capacity Load is the
-# first). Gated on the same toggle as its only child so it never shows empty; when
-# base MRP grows its own reports, promote this container to base mrp (ungated).
+# first). Present whenever this module is installed; when base MRP grows its own
+# reports, promote this container to base mrp.
 - data_type: UiMenu
-  name: Reporting
+  name: Reports
   identifier: mrp_reporting_menu
   icon: ChartColumn
   sequence: 80
   parent: mrp_menu
-  visible_setting: Q(mrp_use_capacity_planning=True)
-
 # Capacity Load is read-only analytics (load % across time) — a report, so it
 # lives under Reporting rather than loose beside the operational screens.
 - data_type: UiMenu
@@ -122,8 +176,6 @@
   icon: Gauge
   sequence: 10
   parent: mrp_reporting_menu
-  visible_setting: Q(mrp_use_capacity_planning=True)
-
 # Schedule (the Gantt) is interactive planning, not a report — stays operational.
 - data_type: UiMenu
   name: Schedule
@@ -132,36 +184,3 @@
   icon: CalendarRange
   sequence: 22
   parent: mrp_menu
-  visible_setting: Q(mrp_use_capacity_planning=True)
-
-# =============================================================================
-# Feature toggle (under the existing Manufacturing settings tab)
-# =============================================================================
-- data_type: UiView
-  name: configuration_form_view_mrp_capacity
-  identifier: configuration_form_view_mrp_capacity
-  inherited_view: configuration_form_view
-  type: Form
-  model: Configuration
-  arch:
-    operations:
-    - action: add
-      target:
-        type: tab
-        name: manufacturing
-      position: inside
-      value:
-        type: settingsPanel
-        properties:
-          title: Capacity Planning
-        content:
-        - type: settingsRow
-          properties:
-            label: Capacity Planning
-            description: Show the work-center load board and warn when planned orders would overload capacity
-          content:
-          - type: field
-            name: mrp_use_capacity_planning
-            properties:
-              widget: Switch
-              nolabel: true

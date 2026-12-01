@@ -1,22 +1,70 @@
+{#- The label in the second language the invoicing regime requires (Arabic in Saudi Arabia,
+    customarily in the UAE), printed beneath the document's own. Silent when there is none,
+    or when the document is already in it. Every t() label on this page carries one — pinned
+    by test_second_language_labels. The direction sits on an INLINE span inside the block: on
+    the block itself it would also flip the alignment, and an Arabic label under a
+    left-aligned English one would land at the far edge of its cell. -#}
+{%- macro second(text, params={}) -%}
+{%- set other = report.second_language.labels.get(text) if report and report.second_language else none -%}
+{%- if other -%}
+{%- set ns = namespace(text=other) -%}
+{%- for key, value in params.items() %}{% set ns.text = ns.text | replace('{' ~ key ~ '}', value | string) %}{% endfor -%}
+<span class="d-block small fw-normal" data-anchor="inv_second_label"><span lang="{{ report.second_language.code }}" dir="{{ report.second_language.direction }}">{{ ns.text }}</span></span>
+{%- endif -%}
+{%- endmacro -%}
+{%- macro second_text(value) -%}
+{%- if value and report and report.second_language -%}<span class="d-block small fw-normal" data-anchor="inv_second_text"><span lang="{{ report.second_language.code }}" dir="{{ report.second_language.direction }}">{{ value }}</span></span>{%- endif -%}
+{%- endmacro -%}
 <!-- Document Header -->
-<div class="d-flex justify-content-between align-items-start mb-4">
-  <div>
-    <h1 class="h1 mb-1">{% if type == 'Customer Invoice' %}Invoice{% elif type == 'Vendor Bill' %}Bill{% elif type == 'Credit Note' %}Credit Note{% elif type == 'Debit Note' %}Debit Note{% else %}{{ type }}{% endif %}</h1>
+<div class="d-flex justify-content-between align-items-start mb-4" data-anchor="inv_header">
+  <div data-anchor="invoicing_div">
+    {% if report and report.copy_label %}<p class="small text-uppercase fw-semibold text-muted mb-1" data-anchor="inv_copy_label">{{ report.copy_label }}</p>{% endif %}
+    <h1 class="h1 mb-1">{% if report and report.title %}{{ report.title }}{{ second_text(report.title_second) }}{% elif type == 'Customer Invoice' %}{{ t('Invoice') }}{{ second('Invoice') }}{% elif type == 'Vendor Bill' %}{{ t('Bill') }}{{ second('Bill') }}{% elif type == 'Credit Note' %}{{ t('Credit Note') }}{{ second('Credit Note') }}{% elif type == 'Debit Note' %}{{ t('Debit Note') }}{{ second('Debit Note') }}{% else %}{{ type }}{% endif %}</h1>
     <p class="h5 mb-0"># {{ number }}</p>
   </div>
-  <div class="text-end">
-    <table style="margin-left: auto;">
-      <tr>
-        <td class="text-muted pe-3">Date:</td>
+  <div data-anchor="invoicing_div_2" class="text-end">
+    <table style="margin-left: auto;" data-anchor="inv_meta">
+      <tr data-anchor="invoicing_tr">
+        <td class="text-muted pe-3">{{ t('Date:') }}{{ second('Date:') }}</td>
         <td class="fw-semibold text-end">{{ date | date }}</td>
       </tr>
-      <tr>
-        <td class="text-muted pe-3">Due Date:</td>
+      <tr data-anchor="invoicing_tr_2">
+        <td class="text-muted pe-3">{{ t('Due Date:') }}{{ second('Due Date:') }}</td>
         <td class="fw-semibold text-end">{{ due_date | date }}</td>
       </tr>
+      {% if report and report.supply %}
+      <tr data-anchor="inv_supply">
+        <td class="text-muted pe-3">{{ report.supply.label }}:{% if report.supply.label_second %}{{ second_text(report.supply.label_second ~ ':') }}{% endif %}</td>
+        <td class="fw-semibold text-end">{{ report.supply.start | date }}{% if report.supply.end %} – {{ report.supply.end | date }}{% endif %}</td>
+      </tr>
+      {% endif %}
+      {% if report and report.place_of_supply %}
+      <tr data-anchor="inv_place_of_supply">
+        <td class="text-muted pe-3">{{ t('Place of Supply:') }}{{ second('Place of Supply:') }}</td>
+        <td class="fw-semibold text-end">{{ report.place_of_supply }}</td>
+      </tr>
+      {% endif %}
+      {% if report and report.reverse_charge_statement %}
+      <tr data-anchor="inv_reverse_charge_statement">
+        <td class="text-muted pe-3">{{ t('Reverse Charge:') }}{{ second('Reverse Charge:') }}</td>
+        <td class="fw-semibold text-end">{{ report.reverse_charge_statement }}{{ second_text(report.reverse_charge_statement_second) }}</td>
+      </tr>
+      {% endif %}
+      {% if source_document and type in ['Credit Note', 'Debit Note'] %}
+      <tr data-anchor="inv_original_document">
+        <td class="text-muted pe-3">{{ t('Original Invoice:') }}{{ second('Original Invoice:') }}</td>
+        <td class="fw-semibold text-end">{{ source_document }}</td>
+      </tr>
+      {% if report and report.original_invoice_date %}
+      <tr data-anchor="inv_original_document_date">
+        <td class="text-muted pe-3">{{ t('Original Invoice Date:') }}{{ second('Original Invoice Date:') }}</td>
+        <td class="fw-semibold text-end">{{ report.original_invoice_date | date }}</td>
+      </tr>
+      {% endif %}
+      {% endif %}
       {% if reference %}
-      <tr>
-        <td class="text-muted pe-3">Reference:</td>
+      <tr data-anchor="invoicing_tr_3">
+        <td class="text-muted pe-3">{{ t('Reference:') }}{{ second('Reference:') }}</td>
         <td class="fw-semibold text-end">{{ reference }}</td>
       </tr>
       {% endif %}
@@ -24,11 +72,17 @@
   </div>
 </div>
 
+{% if report and report.seller_ids %}
+<p class="small text-muted mb-3" data-anchor="inv_seller_ids">
+  {% for item in report.seller_ids %}<span class="text-nowrap">{{ item.label }}: {% if item.currency %}{{ item.amount | money(item.currency) }}{% else %}{{ item.value }}{% endif %}</span>{% if not loop.last %} &middot; {% endif %}{% endfor %}
+</p>
+{% endif %}
+
 <!-- Addresses -->
-{% if different_address and (invoice_address.id != contact.id or delivery_address.id != contact.id) %}
-<div class="d-flex gap-5 mb-3">
-  <div style="flex: 1;">
-    <h6 class="text-uppercase border-bottom pb-1 mb-2">Invoice Address</h6>
+{% if config.separate_document_addresses and (invoice_address.id != contact.id or delivery_address.id != contact.id) %}
+<div class="d-flex gap-5 mb-3" data-anchor="inv_addresses">
+  <div style="flex: 1;" data-anchor="inv_invoice_address">
+    <h6 class="section-heading">{{ t('Invoice Address') }}{{ second('Invoice Address') }}</h6>
     {% if invoice_address %}
     <p class="fw-semibold mb-1">{{ invoice_address.display_name }}</p>
     {% if invoice_address.street %}<p class="small mb-0">{{ invoice_address.street }}</p>{% endif %}
@@ -36,9 +90,10 @@
     {% if invoice_address.country and invoice_address.country.display_name %}<p class="small mb-0">{{ invoice_address.country.display_name }}</p>{% endif %}
     {% if invoice_address.email %}<p class="small text-muted mb-0">{{ invoice_address.email }}</p>{% endif %}
     {% endif %}
+    {% if contact and contact.tax_number %}<p class="small mb-0 mt-2" data-anchor="inv_buyer_tax_id_split">{% if report and report.buyer_tax_label %}{{ report.buyer_tax_label }}{% else %}{{ t('Tax ID') }}{% endif %}: {{ contact.tax_number }}{% if not (report and report.buyer_tax_label) %}{{ second('Tax ID') }}{% endif %}</p>{% endif %}
   </div>
-  <div style="flex: 1;">
-    <h6 class="text-uppercase border-bottom pb-1 mb-2">Delivery Address</h6>
+  <div style="flex: 1;" data-anchor="inv_delivery_address">
+    <h6 class="section-heading">{{ t('Delivery Address') }}{{ second('Delivery Address') }}</h6>
     {% if delivery_address %}
     <p class="fw-semibold mb-1">{{ delivery_address.display_name }}</p>
     {% if delivery_address.street %}<p class="small mb-0">{{ delivery_address.street }}</p>{% endif %}
@@ -48,108 +103,193 @@
   </div>
 </div>
 {% else %}
-<div class="mb-3">
-  <h6 class="text-uppercase border-bottom pb-1 mb-2">{% if type in ['Customer Invoice', 'Credit Note'] %}Bill To{% else %}Vendor{% endif %}</h6>
+<div class="mb-3" data-anchor="inv_bill_to">
+  <h6 class="section-heading">{% if type in ['Customer Invoice', 'Credit Note'] %}{{ t('Bill To') }}{{ second('Bill To') }}{% else %}{{ t('Vendor') }}{{ second('Vendor') }}{% endif %}</h6>
   {% if contact %}
   <p class="fw-semibold mb-1">{{ contact.display_name }}</p>
   {% if contact.street %}<p class="small mb-0">{{ contact.street }}</p>{% endif %}
   {% if contact.city or contact.zip %}<p class="small mb-0">{{ contact.city }}{% if contact.city and contact.zip %}, {% endif %}{{ contact.zip }}</p>{% endif %}
   {% if contact.country and contact.country.display_name %}<p class="small mb-0">{{ contact.country.display_name }}</p>{% endif %}
-  {% if contact.vat %}<p class="small mb-0 mt-2">VAT: {{ contact.vat }}</p>{% endif %}
+  {% if contact.tax_number %}<p class="small mb-0 mt-2" data-anchor="inv_buyer_tax_id">{% if report and report.buyer_tax_label %}{{ report.buyer_tax_label }}{% else %}{{ t('Tax ID') }}{% endif %}: {{ contact.tax_number }}{% if not (report and report.buyer_tax_label) %}{{ second('Tax ID') }}{% endif %}</p>{% endif %}
   {% if contact.email %}<p class="small text-muted mb-0">{{ contact.email }}</p>{% endif %}
   {% endif %}
 </div>
 {% endif %}
 
 <!-- Details -->
-<table class="small mb-4" style="width: 100%; border-collapse: collapse;">
-  <tr>
+<table class="small mb-4" style="width: 100%; border-collapse: collapse;" data-anchor="inv_details">
+  <tr data-anchor="invoicing_tr_4">
     {% if payment_terms and payment_terms.display_name %}
-    <td class="pb-1 pe-4"><span class="fw-semibold">Payment Terms:</span> {{ payment_terms.display_name }}</td>
+    <td data-anchor="invoicing_td" class="pb-1 pe-4"><dl data-anchor="invoicing_field" class="field"><dt>{{ t('Payment Terms') }}{{ second('Payment Terms') }}</dt><dd>{{ payment_terms.display_name }}</dd></dl></td>
     {% endif %}
     {% if incoterm and incoterm.display_name %}
-    <td class="pb-1 pe-4"><span class="fw-semibold">Incoterm:</span> {{ incoterm.display_name }}</td>
+    <td data-anchor="invoicing_td_2" class="pb-1 pe-4"><dl data-anchor="invoicing_field_2" class="field"><dt>{{ t('Incoterm') }}{{ second('Incoterm') }}</dt><dd>{{ incoterm.display_name }}</dd></dl></td>
     {% endif %}
   </tr>
 </table>
 
 <!-- Line Items -->
-<table class="table">
-  <thead>
-    <tr>
-      <th style="width: 5%;">#</th>
-      <th style="width: 40%;">Description</th>
-      <th class="text-end" style="width: 12%;">Qty</th>
-      <th class="text-end" style="width: 15%;">Unit Price</th>
-      <th class="text-center" style="width: 13%;">Tax</th>
-      <th class="text-end" style="width: 15%;">Amount</th>
+{% set show_hs = report and report.hs and report.hs.show %}
+{% set line_cols = 7 if show_hs else 6 %}
+<table class="table table-striped" data-anchor="inv_lines_table">
+  <thead data-anchor="invoicing_thead">
+    <tr data-anchor="inv_lines_head">
+      <th style="width: 5%;" data-anchor="inv_col_seq">#</th>
+      <th style="width: {{ '30%' if show_hs else '40%' }};" data-anchor="inv_col_desc">{{ t('Description') }}{{ second('Description') }}</th>
+      {% if show_hs %}<th style="width: 10%;" data-anchor="inv_col_hs">{{ report.hs.label }}</th>{% endif %}
+      <th class="text-end" style="width: 12%;" data-anchor="inv_col_qty">{{ t('Qty') }}{{ second('Qty') }}</th>
+      <th class="text-end" style="width: 15%;" data-anchor="inv_col_price">{{ t('Unit Price') }}{{ second('Unit Price') }}</th>
+      <th class="text-center" style="width: 13%;" data-anchor="inv_col_tax">{{ t('Tax') }}{{ second('Tax') }}</th>
+      <th class="text-end" style="width: 15%;" data-anchor="inv_col_amount">{{ t('Amount') }}{{ second('Amount') }}</th>
     </tr>
   </thead>
-  <tbody>
+  <tbody data-anchor="inv_lines_body">
     {% if lines %}
     {% for line in lines %}
     {% if line.display_type == 'Product' or not line.display_type %}
-    <tr>
+    <tr data-anchor="invoicing_tr_5">
       <td class="text-center">{{ loop.index }}</td>
-      <td>
+      <td data-anchor="invoicing_td_3">
         <span class="fw-semibold">{% if line.product and line.product.display_name %}{{ line.product.display_name }}{% elif line.description %}{{ line.description }}{% else %}-{% endif %}</span>
         {% if line.product and line.product.display_name and line.description %}<br><small class="text-muted">{{ line.description }}</small>{% endif %}
       </td>
-      <td class="text-end">{{ line.quantity }}</td>
-      <td class="text-end">{{ line.unit_price | money }}</td>
-      <td class="text-center">{% if line.taxes %}{% for tax in line.taxes %}{{ tax.display_name or tax.name }}{% if not loop.last %}, {% endif %}{% endfor %}{% else %}-{% endif %}</td>
-      <td class="text-end">{{ line.subtotal | money }}</td>
+      {% if show_hs %}<td data-anchor="inv_cell_hs">{{ report.hs.codes.get(line.id ~ '', '') }}</td>{% endif %}
+      <td class="text-end">{{ line.quantity | number(rounding=(line.uom and line.uom.rounding)) }}{% if line.uom %} {{ line.uom.display_name }}{% endif %}</td>
+      {% set cc_line = report.company_currency_tax.lines.get(line.id ~ '') if report and report.company_currency_tax and report.company_currency_tax.all_amounts else none %}
+      <td class="text-end">{{ line.unit_price | money }}{% if cc_line %}<br><small class="text-muted" data-anchor="inv_cell_price_company">{{ cc_line.unit_price | money(report.company_currency_tax.currency) }}</small>{% endif %}</td>
+      <td class="text-center" data-anchor="inv_cell_tax">{% if line.taxes %}{% for tax in line.taxes %}{{ tax.display_name or tax.name }}{% if not loop.last %}, {% endif %}{% endfor %}{% else %}-{% endif %}</td>
+      <td class="text-end">{{ line.subtotal | money }}{% if cc_line %}<br><small class="text-muted" data-anchor="inv_cell_amount_company">{{ cc_line.subtotal | money(report.company_currency_tax.currency) }}</small>{% endif %}</td>
     </tr>
     {% elif line.display_type == 'Section' %}
-    <tr>
-      <td colspan="6" class="fw-bold pt-3 pb-1" style="background-color: #e9ecef; border-bottom: 1px solid #dee2e6;">{{ line.description }}</td>
+    <tr data-anchor="invoicing_tr_6">
+      <td colspan="{{ line_cols }}" class="fw-bold pt-3 pb-1" style="background-color: #e9ecef; border-bottom: 1px solid #dee2e6;">{{ line.description }}</td>
     </tr>
     {% elif line.display_type == 'Note' %}
-    <tr>
-      <td colspan="6" class="text-muted font-italic py-1">{{ line.description }}</td>
+    <tr data-anchor="invoicing_tr_7">
+      <td colspan="{{ line_cols }}" class="text-muted font-italic py-1">{{ line.description }}</td>
     </tr>
     {% endif %}
     {% endfor %}
     {% else %}
-    <tr><td colspan="6" class="text-center text-muted p-4">No line items</td></tr>
+    <tr data-anchor="invoicing_tr_8"><td colspan="{{ line_cols }}" class="text-center text-muted p-4">{{ t('No line items') }}{{ second('No line items') }}</td></tr>
     {% endif %}
   </tbody>
 </table>
 
 <!-- Totals -->
-<div class="d-flex justify-content-end mt-3">
-  <div style="width: 280px;">
-    <div class="d-flex justify-content-between py-1">
-      <span class="text-muted">Subtotal</span>
+<div class="d-flex justify-content-end mt-3" data-anchor="inv_totals">
+  <div style="width: 280px;" data-anchor="inv_totals_summary">
+    <div data-anchor="invoicing_div_3" class="d-flex justify-content-between py-1">
+      <span class="text-muted">{{ t('Subtotal') }}{{ second('Subtotal') }}</span>
       <span class="fw-semibold">{{ subtotal | money }}</span>
     </div>
-    {% if total_tax %}
-    <div class="d-flex justify-content-between py-1">
-      <span class="text-muted">Tax</span>
+    {% if tax_breakdown %}
+    {% for tax in tax_breakdown %}
+    <div data-anchor="invoicing_div_4" class="d-flex justify-content-between py-1">
+      <span class="text-muted">{{ tax.name }}</span>
+      <span class="fw-semibold">{{ tax.amount | money }}</span>
+    </div>
+    {% endfor %}
+    {% elif total_tax %}
+    <div data-anchor="invoicing_div_5" class="d-flex justify-content-between py-1">
+      <span class="text-muted">{{ t('Tax') }}{{ second('Tax') }}</span>
       <span class="fw-semibold">{{ total_tax | money }}</span>
     </div>
     {% endif %}
-    <div class="d-flex justify-content-between py-2 border-top border-2 mt-1" style="background: #f8f9fa; margin: 0 -8px; padding-left: 8px; padding-right: 8px;">
-      <span class="h5 mb-0">Total</span>
-      <span class="h5 mb-0">{{ total_amount | money }}</span>
+    <div data-anchor="invoicing_div_6" class="d-flex justify-content-between py-2 border-top border-2 mt-1" style="background: #f8f9fa; margin: 0 -8px; padding-left: 8px; padding-right: 8px;">
+      <span class="h5 mb-0 fw-bold">{{ t('Total') }}{{ second('Total') }}</span>
+      <span class="h5 mb-0 fw-bold">{{ total_amount | money }}</span>
     </div>
     {% if amount_paid and amount_paid > 0 %}
-    <div class="d-flex justify-content-between py-1 mt-2">
-      <span class="text-muted">Amount Paid</span>
+    <div data-anchor="invoicing_div_7" class="d-flex justify-content-between py-1 mt-2">
+      <span class="text-muted">{{ t('Amount Paid') }}{{ second('Amount Paid') }}</span>
       <span class="text-success fw-semibold">-{{ amount_paid | money }}</span>
     </div>
-    <div class="d-flex justify-content-between py-1">
-      <span class="fw-bold">Amount Due</span>
+    <div data-anchor="invoicing_div_8" class="d-flex justify-content-between py-1">
+      <span class="fw-bold">{{ t('Amount Due') }}{{ second('Amount Due') }}</span>
       <span class="fw-bold">{{ total_due | money }}</span>
     </div>
+    {% endif %}
+    {% if report and report.company_currency_tax %}
+    {% if report.company_currency_tax.totals %}
+    <div data-anchor="inv_company_currency_subtotal" class="d-flex justify-content-between py-1 mt-2 small">
+      <span class="text-muted">{{ t('Subtotal in {currency}', currency=report.company_currency_tax.currency_name) }}{{ second('Subtotal in {currency}', {'currency': report.company_currency_tax.currency_name}) }}</span>
+      <span class="fw-semibold">{{ report.company_currency_tax.subtotal | money(report.company_currency_tax.currency) }}</span>
+    </div>
+    {% endif %}
+    <div data-anchor="inv_company_currency_tax" class="d-flex justify-content-between py-1{% if not report.company_currency_tax.totals %} mt-2{% endif %} small">
+      <span class="text-muted">{{ t('Tax in {currency}', currency=report.company_currency_tax.currency_name) }}{{ second('Tax in {currency}', {'currency': report.company_currency_tax.currency_name}) }}</span>
+      <span class="fw-semibold">{{ report.company_currency_tax.amount | money(report.company_currency_tax.currency) }}</span>
+    </div>
+    {% if report.company_currency_tax.totals %}
+    <div data-anchor="inv_company_currency_total" class="d-flex justify-content-between py-1 small">
+      <span class="fw-bold">{{ t('Total in {currency}', currency=report.company_currency_tax.currency_name) }}{{ second('Total in {currency}', {'currency': report.company_currency_tax.currency_name}) }}</span>
+      <span class="fw-bold">{{ report.company_currency_tax.total | money(report.company_currency_tax.currency) }}</span>
+    </div>
+    {% endif %}
+    <div data-anchor="inv_company_currency_rate" class="text-end small text-muted">{{ t('Exchange rate: {rate}', rate=report.company_currency_tax.rate | number(decimals=6)) }}{{ second('Exchange rate: {rate}', {'rate': report.company_currency_tax.rate | number(decimals=6)}) }}</div>
     {% endif %}
   </div>
 </div>
 
+<!-- What a credit note corrects, where the law requires it stated: the invoice's value,
+     the correct value, the difference and its tax; then why, whenever it is known. -->
+{% if report and report.credit_correction %}
+{% set cc = report.credit_correction %}
+<div class="mt-4 small" data-anchor="inv_credit_correction">
+  <table class="table table-sm mb-1" style="max-width: 28rem;" data-anchor="inv_credit_correction_table">
+    <tr data-anchor="inv_credit_shown"><td class="text-muted">{{ t('Value on Invoice {number}', number=cc.invoice) }}{{ second('Value on Invoice {number}', {'number': cc.invoice}) }}</td><td class="text-end">{{ cc.shown | money(cc.currency) }}</td></tr>
+    <tr data-anchor="inv_credit_correct"><td class="text-muted">{{ t('Correct Value') }}{{ second('Correct Value') }}</td><td class="text-end">{{ cc.correct | money(cc.currency) }}</td></tr>
+    <tr data-anchor="inv_credit_difference"><td class="text-muted">{{ t('Difference') }}{{ second('Difference') }}</td><td class="text-end">{{ cc.difference | money(cc.currency) }}</td></tr>
+    <tr data-anchor="inv_credit_tax"><td class="text-muted">{{ t('Tax on the Difference') }}{{ second('Tax on the Difference') }}</td><td class="text-end fw-semibold">{{ cc.tax | money(cc.currency) }}</td></tr>
+  </table>
+</div>
+{% endif %}
+{% if report and report.credit_reason %}
+<p class="small mb-0{% if not report.credit_correction %} mt-4{% endif %}" data-anchor="inv_credit_reason"><span class="text-muted">{{ t('Reason:') }}{{ second('Reason:') }}</span> {{ report.credit_reason }}</p>
+{% endif %}
+
+<!-- What the law requires the invoice to state: each non-standard tax treatment in its
+     legal wording, the reverse charge, and the country's standing notice. -->
+{% if report and (report.tax_mentions or report.reverse_charge or report.legal_notice) %}
+<div class="mt-4 small" data-anchor="inv_legal_mentions">
+  {% if report.reverse_charge %}<p class="fw-semibold mb-1" data-anchor="inv_reverse_charge">{{ t('Reverse charge: the customer accounts for the tax.') }}{{ second('Reverse charge: the customer accounts for the tax.') }}</p>{% endif %}
+  {% for mention in report.tax_mentions %}
+  <p class="mb-1">{{ mention.tax }}{% if mention.reason %} — {{ mention.reason }}{% endif %}</p>
+  {% endfor %}
+  {% if report.legal_notice %}<p class="text-muted mb-0" data-anchor="inv_legal_notice" style="white-space: pre-line;">{{ report.legal_notice }}</p>{% endif %}
+</div>
+{% endif %}
+
+<!-- The space the company's authorised signatory signs in, where the law asks for it. -->
+{% if report and report.signatory %}
+<div class="mt-5 d-flex justify-content-end" data-anchor="inv_signatory">
+  <div class="text-center" style="min-width: 14rem;" data-anchor="inv_signatory_box">
+    <p class="small fw-semibold mb-5" data-anchor="inv_signatory_company">{{ t('For {company}', company=report.signatory) }}{{ second('For {company}', {'company': report.signatory}) }}</p>
+    <div class="border-top pt-1" data-anchor="inv_signatory_line"><span class="small text-muted">{{ t('Authorised Signatory') }}{{ second('Authorised Signatory') }}</span></div>
+  </div>
+</div>
+{% endif %}
+
 <!-- Terms & Conditions -->
 {% if terms_conditions %}
-<div class="mt-4 pt-3 border-top">
-  <h6 class="text-uppercase mb-2">Terms & Conditions</h6>
-  <div class="small" style="white-space: pre-wrap;">{{ terms_conditions | safe }}</div>
+<div class="mt-4 pt-3 border-top" data-anchor="inv_terms">
+  <h6 class="section-heading">{{ t('Terms & Conditions') }}{{ second('Terms & Conditions') }}</h6>
+  <div class="small rich-text">{{ terms_conditions | safe }}</div>
+</div>
+{% endif %}
+
+<!-- Scan to open in the portal -->
+{# The SAME magic link the covering email's "View Online" button carries, deliberately: a
+   customer who filed the paper and one who kept the mail land on the same page, and one
+   revoke closes both. Silent when there is no portal URL — a document type the portal does
+   not publish, no configured base URL, or no contact to bind the token to. #}
+{% if report and report.portal_url %}
+<div class="mt-4 pt-3 border-top d-flex align-items-center gap-3" data-anchor="inv_portal_qr">
+  <img src="{{ qr(report.portal_url, scale=6) }}" style="width: 84px; height: 84px;" alt="{{ t('QR code') }}" data-anchor="inv_portal_qr_image">
+  <div data-anchor="inv_portal_qr_caption">
+    <p class="small fw-semibold mb-1">{{ t('View this invoice online') }}{{ second('View this invoice online') }}</p>
+    <p class="small text-muted mb-0">{{ t('Scan to open it in your customer portal — no account needed.') }}{{ second('Scan to open it in your customer portal — no account needed.') }}</p>
+  </div>
 </div>
 {% endif %}

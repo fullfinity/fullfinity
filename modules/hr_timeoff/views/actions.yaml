@@ -1,0 +1,86 @@
+- data_type: WindowAction
+  name: Time Off Setup
+  identifier: configuration_hr_timeoff_setup_action
+  model: Configuration
+  modes: Form
+  action_ctx:
+    default_tab: hr_timeoff
+  views:
+  - - set
+    - - configuration_form_view
+- depends: time_off_request_views
+  data_type: WindowAction
+  name: Time Off
+  identifier: hr_timeoff_request_action
+  model: TimeOffRequest
+  help_icon: CalendarClock
+  help_message: >-
+    Request and track time off. Create a request, pick the time off type and dates,
+    then submit it for your approver to review.
+  modes: List, Kanban, Calendar, Form
+  views:
+  - - set
+    - - time_off_request_list_view
+      - time_off_request_kanban_view
+      - time_off_request_calendar_view
+      - time_off_request_form_view
+  search_view: time_off_request_search_view
+  action_ctx:
+    # The board is the requests in their status lanes (group identifier from
+    # time_off_request_search_view).
+    view:
+      groups:
+      - time_off_request_group_state
+
+- depends: [time_off_ledger_views, search_views]
+  data_type: WindowAction
+  name: Allocations
+  identifier: hr_timeoff_ledger_action
+  search_view: time_off_ledger_search_view
+  model: TimeOffLedger
+  help_icon: Wallet
+  help_message: >-
+    Grant and track time off balances. Each entry adds or uses an employee's
+    entitlement for a time off type, keeping their available balance up to date.
+  modes: List, Kanban, Form
+  views:
+  - - set
+    - - time_off_ledger_list_view
+      - time_off_ledger_kanban_view
+      - time_off_ledger_form_view
+
+- depends: [time_off_type_views, search_views]
+  data_type: WindowAction
+  name: Time Off Types
+  identifier: hr_timeoff_type_action
+  search_view: time_off_type_search_view
+  model: TimeOffType
+  modes: List, Form
+  views:
+  - - set
+    - - time_off_type_list_view
+      - time_off_type_form_view
+
+- depends: [accrual_plan_views, search_views]
+  data_type: WindowAction
+  name: Accrual Plans
+  identifier: hr_accrual_plan_action
+  search_view: accrual_plan_search_view
+  model: AccrualPlan
+  modes: List, Form
+  views:
+  - - set
+    - - accrual_plan_list_view
+      - accrual_plan_form_view
+
+- depends: time_off_ledger_views
+  data_type: WindowAction
+  name: Balances
+  identifier: hr_timeoff_balance_action
+  model: TimeOffBalance
+  modes: List
+  action_ctx:
+    data_method: ui_balances
+  views:
+  - - set
+    - - time_off_balance_list_view

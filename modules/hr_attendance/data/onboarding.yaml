@@ -1,0 +1,36 @@
+# Getting Started onboarding for Attendances — the journey from an empty app to employees
+# tracking time: capture a check-in, wire up a shared terminal so people clock themselves
+# in, then handle the overtime that check-ins generate. Each step self-ticks off real records.
+- data_type: OnboardingStep
+  identifier: onboarding_hr_attendance_first_record
+  apply_once: true
+  title: Record an attendance
+  description: Check in and out once to see worked hours captured automatically.
+  icon: Fingerprint
+  app: hr_attendance_root_menu
+  action: hr_attendance_action
+  sequence: 10
+  check_model: Attendance
+
+- data_type: OnboardingStep
+  identifier: onboarding_hr_attendance_pair_terminal
+  apply_once: true
+  title: Pair a check-in device
+  description: Connect a kiosk or terminal so employees can clock themselves in and out.
+  icon: Tablet
+  app: hr_attendance_root_menu
+  action: hr_attendance_terminal_pairing_action
+  sequence: 20
+  check_model: AttendanceTerminalDevice
+
+- data_type: OnboardingStep
+  identifier: onboarding_hr_attendance_approve_overtime
+  apply_once: true
+  title: Approve overtime
+  description: Review the extra hours check-ins flag and approve them for payroll.
+  icon: AlarmClock
+  app: hr_attendance_root_menu
+  action: hr_overtime_action
+  sequence: 30
+  check_model: Overtime
+  check_filter: Q(state="Approved")

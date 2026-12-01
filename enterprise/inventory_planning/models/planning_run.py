@@ -1,26 +1,76 @@
+# Copyright (C) 2026 Fullfinity Inc. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 import math
 from datetime import date, timedelta
 
 from fullfinity.engine.base import *
 from fullfinity.engine.context import env_ctx
 from fullfinity.engine.exceptions import FullfinityError
+from fullfinity.engine.utils import round_float
 
+from fullfinity.enterprise.inventory_planning.models._planned import PLANNED_PRODUCTS, is_planned
 from fullfinity.enterprise.inventory_planning.models.bucketing import (
     bucket_index,
     build_buckets,
     build_forward_buckets,
+    build_history_buckets,
 )
 
 _PENDING_TRANSFER_STATES = ["Draft", "Waiting", "Ready", "In Progress"]
 
+# Where forecasts of one product overlap, which one a day's demand comes from: a forecast a
+# planner entered (typed in the grid, or imported) over a generated one.
+_FORECAST_PRECEDENCE = {"Statistical": 0, "Imported": 1, "Manual": 2}
+
 
 def _lot_size(qty, multiple):
-    """Round a net requirement up to the order multiple (lot-sizing)."""
+    """Round a net requirement UP to the order multiple (lot-sizing).
+
+    Always up: a suggestion below the net requirement would not cover demand.
+    """
     if qty <= 0:
         return 0.0
     if multiple and multiple > 0:
-        return math.ceil(qty / multiple) * multiple
+        # Settle the ratio before the ceiling. In binary floats 4.08 / 0.001 is
+        # 4080.0000000000005, and ceiling that adds a whole spurious step (4.081 kg
+        # for a 4.08 kg requirement). Nine digits is far finer than any real quantity.
+        return round(math.ceil(round(qty / multiple, 9)) * multiple, 6)
     return qty
+
+
+async def _uom_rounding_map(variant_ids):
+    """UoM rounding step per variant id — one query.
+
+    The plan is quoted in each product's own unit of measure, so that unit decides which
+    quantities are even expressible: whole Units, or kilograms down to the gram. Shared by
+    the netting (which rounds to it) and the grid (which formats to it) so the number a
+    planner reads and the number the plan stores can never disagree. A variant whose
+    product carries no UoM is simply absent.
+    """
+    if not variant_ids:
+        return {}
+    ProductVariant = get_model("ProductVariant")
+    variants = await ProductVariant.filter(id__in=list(variant_ids)).prefetch_related("product", "product__uom").all()
+    out = {}
+    for variant in variants:
+        product = variant.product
+        uom = product.uom if product else None
+        if uom and uom.rounding:
+            out[variant.id] = uom.rounding
+    return out
+
+
+def _round_step(qty, step):
+    """Snap a quantity to its unit of measure's rounding step.
+
+    A plan expressed in Units may not say 19.08 of them, and one expressed in
+    kilograms may not silently lose the gram. The step is the product's UoM
+    `rounding`; with no step (a product carrying no UoM) the value is only tidied
+    of binary-float noise, which is what the netting did before UoM was consulted.
+    """
+    if not step or step <= 0:
+        return round(qty, 6)
+    return round_float(qty, rounding=step)
 
 
 class PlanningRun(Model):
@@ -38,6 +88,10 @@ class PlanningRun(Model):
     """
 
     _verbose_name = "Planning Run"
+    # The run is the standing plan: recomputed nightly and on every grid change, re-scoped
+    # (bucket/horizon) from the grid, and Computed is its resting state, not a final one.
+    # Confirming suggestions writes the lines, never closes the run. Nothing locks.
+    _controlled_edits = []
     _order_by = ["run_date DESC", "name DESC"]
 
     name = Char(max_length=255, required=True, description="Name")
@@ -76,13 +130,24 @@ class PlanningRun(Model):
         "Company",
         related_name="planning_runs",
         on_delete="CASCADE",
-        default=lambda self: get_user_company(self),
+        default=lambda self: self._default_company(),
         description="Company",
+        required=True,
     )
+
+    async def _default_company(self):
+        # Scope to the planned warehouse's company when a warehouse is set (an all-warehouse
+        # run leaves it blank), else the acting user's — never a company that disagrees with
+        # the chosen warehouse, which the same-company reference check would reject.
+        if self.warehouse_id:
+            await self.fetch_related("warehouse", "warehouse__company")
+            if self.warehouse and self.warehouse.company:
+                return self.warehouse.company
+        return await get_user_company(self)
 
     @Model.validate("horizon_periods")
     async def validate_horizon(self):
-        if (self.horizon_periods or 0) < 1:
+        if (self.horizon_periods) < 1:
             raise ValidationError("Horizon must be at least 1 period.")
 
     def _build_buckets(self):
@@ -100,6 +165,7 @@ class PlanningRun(Model):
 
     # --- planning run ---
 
+    @Model.client_callable
     async def action_compute(self):
         """Net demand vs. supply across the horizon and (re)write plan lines.
 
@@ -137,6 +203,7 @@ class PlanningRun(Model):
         receipts_by = await self._batch_moves(variant_ids, location_ids, "in", buckets)
         demand_out_by = await self._batch_moves(variant_ids, location_ids, "out", buckets)
         forecast_by = await self._batch_forecast(variant_ids, warehouse_ids, buckets)
+        rounding_by = await _uom_rounding_map(variant_ids)
 
         # Dependent demand accumulates as parents are netted, keyed by
         # (component_variant_id, warehouse_id, bucket_index). Low-level-code
@@ -158,6 +225,7 @@ class PlanningRun(Model):
                 forecast_by,
                 bom_lines,
                 action_by_product,
+                rounding_by,
                 lines_to_create,
                 pegs,
             )
@@ -207,7 +275,6 @@ class PlanningRun(Model):
         the plan degenerates to the flat per-product net.
         """
         Bom = get_model("Bom")
-        BomLine = get_model("BomLine")
 
         low_level_code = {}
         expanded = dict(targets)
@@ -227,14 +294,14 @@ class PlanningRun(Model):
             bom = await Bom.find_bom(product=product.id, product_variant=vid)
             if not bom:
                 return
-            bom_qty = bom.quantity or 1.0
-            lines = await BomLine.filter(bom=bom).prefetch_related("component_variant").all()
+            # Reuse the same component-line seam the cost/structure explosion reads from,
+            # so "which components, how many per unit" is answered in one place.
             cached, comps = [], []
-            for line in lines:
-                component = line.component_variant
-                if not component or not line.quantity:
-                    continue
-                cached.append((component.id, line.quantity / bom_qty))
+            for component, qty_per_unit, _uom in await bom.get_component_lines():
+                await component.fetch_related("product")
+                if not is_planned(component.product):
+                    continue  # a service or charge in a BOM has nothing to stock
+                cached.append((component.id, qty_per_unit))
                 comps.append(component)
             bom_lines[vid] = cached
             bom_components[vid] = comps
@@ -281,15 +348,18 @@ class PlanningRun(Model):
         # company constraint must live on the query itself.
         company_warehouse_ids = await self._company_warehouse_ids()
 
+        # Any forecast whose period overlaps the horizon — a month already under way when
+        # the plan starts still has demand to plan for its remaining days.
         fc_qs = DemandForecast.filter(
-            period_start__gte=horizon_start,
+            PLANNED_PRODUCTS,
             period_start__lt=horizon_end,
+            period_end__gt=horizon_start,
         )
         if self.company_id:
             fc_qs = fc_qs.filter(company=self.company_id)  # DemandForecast has a company FK
         if self.warehouse_id:
             fc_qs = fc_qs.filter(warehouse=self.warehouse_id)
-        for row in await fc_qs.prefetch_related("product_variant", "warehouse").all():
+        for row in await fc_qs.prefetch_related("product_variant", "product_variant__product", "warehouse").all():
             if not row.product_variant_id or not row.warehouse_id:
                 continue
             key = (row.product_variant_id, row.warehouse_id)
@@ -298,13 +368,15 @@ class PlanningRun(Model):
                 {"variant": row.product_variant, "warehouse": row.warehouse, "location": None, "rule": None},
             )
 
-        rule_qs = ReplenishmentRule.filter(active=True)
+        rule_qs = ReplenishmentRule.filter(PLANNED_PRODUCTS, active=True)
         if company_warehouse_ids is not None:
             # ReplenishmentRule has no company of its own; scope via its warehouse.
             rule_qs = rule_qs.filter(warehouse__in=company_warehouse_ids)
         if self.warehouse_id:
             rule_qs = rule_qs.filter(warehouse=self.warehouse_id)
-        rules = await rule_qs.prefetch_related("product_variant", "warehouse", "location", "source_location").all()
+        rules = await rule_qs.prefetch_related(
+            "product_variant", "product_variant__product", "warehouse", "location", "source_location"
+        ).all()
         for rule in rules:
             if not rule.product_variant_id or not rule.warehouse_id:
                 continue
@@ -339,7 +411,7 @@ class PlanningRun(Model):
         for product in products:
             supply_routes = sorted(
                 [r for r in (product.routes or []) if r.route_type == "Supply" and r.active],
-                key=lambda r: r.sequence or 0,
+                key=lambda r: r.sequence,
             )
             action = None
             for route in supply_routes:
@@ -377,7 +449,7 @@ class PlanningRun(Model):
         out = {}
         for r in rows:
             key = (r.product_variant_id, r.location_id)
-            out[key] = out.get(key, 0.0) + (r.quantity or 0.0)
+            out[key] = out.get(key, 0.0) + r.quantity
         return out
 
     async def _batch_moves(self, variant_ids, location_ids, direction, buckets):
@@ -405,7 +477,7 @@ class PlanningRun(Model):
         out = {}
         first_start = buckets[0][0]
         for line in lines:
-            remaining = max(0.0, (line.planned_qty or 0.0) - (line.done_qty or 0.0))
+            remaining = max(0.0, line.planned_qty - line.done_qty)
             if remaining <= 0:
                 continue
             loc_id = line.dest_location_id if direction == "in" else line.source_location_id
@@ -424,27 +496,60 @@ class PlanningRun(Model):
         return out
 
     async def _batch_forecast(self, variant_ids, warehouse_ids, buckets):
-        """Forecast qty per (variant, warehouse), bucketed — one query."""
+        """Forecast qty per (variant, warehouse), spread over the plan's buckets — one query.
+
+        A forecast covers its own period — a week or a month — which need not line up with
+        the plan's buckets: monthly forecasts feed a weekly plan, a planner types a week into
+        a monthly forecast, a profile changes its bucket and leaves the old rows behind. So
+        a forecast is read as a daily rate over its period, and each plan bucket receives
+        the days it overlaps. Where forecasts of one product overlap, each day is counted
+        ONCE: a planner's forecast over a generated one, and among equals the one written
+        last. (Counting a forecast whole in the bucket its start falls in put a month's
+        demand into one week and counted overlapping forecasts twice.)
+        """
         n = len(buckets)
-        if not variant_ids or not warehouse_ids:
+        if not variant_ids or not warehouse_ids or not n:
             return {}
+        horizon_start, horizon_end = buckets[0][0], buckets[-1][1]
         DemandForecast = get_model("DemandForecast")
         qs = DemandForecast.filter(
             product_variant__in=variant_ids,
             warehouse__in=warehouse_ids,
-            period_start__gte=buckets[0][0],
-            period_start__lt=buckets[-1][1],
+            period_start__lt=horizon_end,
+            period_end__gt=horizon_start,
         )
         if self.company_id:
             qs = qs.filter(company=self.company_id)
-        out = {}
+        rows_by = {}
         for row in await qs.all():
-            key = (row.product_variant_id, row.warehouse_id)
-            if key not in out:
-                out[key] = [0.0] * n
-            idx = bucket_index(row.period_start, buckets)
-            if idx is not None:
-                out[key][idx] += row.quantity or 0.0
+            rows_by.setdefault((row.product_variant_id, row.warehouse_id), []).append(row)
+
+        span = (horizon_end - horizon_start).days
+        bucket_of_day = [bucket_index(horizon_start + timedelta(days=d), buckets) for d in range(span)]
+
+        def precedence(row):
+            written = row.updated_date or row.created_date
+            return (_FORECAST_PRECEDENCE.get(row.forecast_type, 0), epoch_seconds(written) if written else 0.0, row.id)
+
+        out = {}
+        for key, rows in rows_by.items():
+            daily = [0.0] * span
+            # Lowest precedence first, so a later row overwrites the days it shares.
+            for row in sorted(rows, key=precedence):
+                length = (row.period_end - row.period_start).days
+                if length <= 0:
+                    continue
+                rate = row.quantity / length
+                first = max(0, (row.period_start - horizon_start).days)
+                last = min(span, (row.period_end - horizon_start).days)
+                for d in range(first, last):
+                    daily[d] = rate
+            per_bucket = [0.0] * n
+            for d, rate in enumerate(daily):
+                idx = bucket_of_day[d]
+                if rate and idx is not None:
+                    per_bucket[idx] += rate
+            out[key] = per_bucket
         return out
 
     def _net_target_sync(
@@ -459,6 +564,7 @@ class PlanningRun(Model):
         forecast_by,
         bom_lines,
         action_by_product,
+        rounding_by,
         lines_to_create,
         pegs,
     ):
@@ -477,29 +583,52 @@ class PlanningRun(Model):
         vid, lid, whid = variant.id, location.id, warehouse.id
         n = len(buckets)
 
-        safety = (rule.minimum_qty or 0.0) if rule else 0.0
-        qmult = (rule.quantity_multiple or 1.0) if rule else 1.0
-        lead_days = (rule.lead_days or 0) if rule else 0
+        # Every quantity on this row is expressed in the product's unit of measure, so
+        # that unit's rounding step is the grid the whole netting runs on.
+        step = rounding_by.get(vid)
+        safety = _round_step(rule.minimum_qty if rule else 0.0, step)
+        # With no order multiple configured, the UoM step IS the multiple — you can order
+        # a whole Unit or a gram of a kilogram, nothing finer. The old fallback of 1.0
+        # rounded every product to whole units, quietly turning a 4.08 kg requirement
+        # into a 5 kg order.
+        qmult = (rule.quantity_multiple if rule and rule.quantity_multiple else None) or step or 0.0
+        lead_days = rule.lead_days if rule else 0
         # Action: the rule's method wins; otherwise the product's Supply route
         # (Manufacture/Buy/Transfer); falling back to Buy.
         action = rule.replenish_method if rule else (action_by_product.get(variant.product_id) or "Buy")
         source_location_id = rule.source_location_id if rule else None
 
-        opening = opening_by.get((vid, lid), 0.0)
+        opening = _round_step(opening_by.get((vid, lid), 0.0), step)
         receipts = receipts_by.get((vid, lid)) or [0.0] * n
         actual_out = demand_out_by.get((vid, lid)) or [0.0] * n
         forecast = forecast_by.get((vid, whid)) or [0.0] * n
 
+        if variant.product and variant.product.is_kit:
+            # A kit is never stocked or ordered: what is sold as a kit is picked as its
+            # components. So its demand passes straight down, in the same period, as
+            # demand for them — and the kit itself gets no plan line to order.
+            demand = [
+                max(_round_step(forecast[i], step), _round_step(actual_out[i], step))
+                + _round_step(dependent_demand.get((vid, whid, i), 0.0), step)
+                for i in range(n)
+            ]
+            passed = [(i, qty) for i, qty in enumerate(demand) if qty > 0]
+            self._explode_sync(vid, whid, passed, 0, buckets, bom_lines, dependent_demand, pegs)
+            return
+
         planned = []  # (bucket_index, suggested_qty) for the BOM explosion
         for i, (bucket_start, _bucket_end) in enumerate(buckets):
-            forecast_demand = forecast[i]
-            actual_demand = actual_out[i]
+            # Snap every input to the UoM step first, so the netting arithmetic — and the
+            # projected on-hand it carries forward — stays on that grid all the way down
+            # instead of accumulating fractions a planner can never order or hold.
+            forecast_demand = _round_step(forecast[i], step)
+            actual_demand = _round_step(actual_out[i], step)
             # Dependent demand rolled down from parents already netted this run.
-            dependent = dependent_demand.get((vid, whid, i), 0.0)
+            dependent = _round_step(dependent_demand.get((vid, whid, i), 0.0), step)
             # Consume-forecast: gross *independent* demand is the larger of
             # forecast/actual; dependent demand is additive.
             demand = max(forecast_demand, actual_demand) + dependent
-            scheduled_receipts = receipts[i]
+            scheduled_receipts = _round_step(receipts[i], step)
 
             available_before = opening + scheduled_receipts - demand
             net_requirement = max(0.0, safety - available_before)
@@ -518,22 +647,24 @@ class PlanningRun(Model):
                     "location": lid,
                     "source_location": source_location_id,
                     "bucket_date": bucket_start,
-                    "forecast_demand": round(forecast_demand, 6),
-                    "actual_demand": round(actual_demand, 6),
-                    "dependent_demand": round(dependent, 6),
-                    "scheduled_receipts": round(scheduled_receipts, 6),
-                    "opening_qty": round(opening, 6),
-                    "safety_stock": round(safety, 6),
-                    "net_requirement": round(net_requirement, 6),
-                    "suggested_qty": round(suggested_qty, 6),
-                    "projected_on_hand": round(projected_on_hand, 6),
+                    "forecast_demand": forecast_demand,
+                    "actual_demand": actual_demand,
+                    "dependent_demand": dependent,
+                    "scheduled_receipts": scheduled_receipts,
+                    "opening_qty": opening,
+                    "safety_stock": safety,
+                    "net_requirement": _round_step(net_requirement, step),
+                    "suggested_qty": suggested_qty,
+                    "projected_on_hand": _round_step(projected_on_hand, step),
                     "suggested_action": action,
                     "lead_days": lead_days,
                     "release_date": release_date,
                     "company": company_id,
                 }
             )
-            opening = projected_on_hand
+            # Carry the same value the row reports, so the running balance a planner
+            # reads down the column is exactly the one the next bucket nets against.
+            opening = _round_step(projected_on_hand, step)
 
         self._explode_sync(vid, whid, planned, lead_days, buckets, bom_lines, dependent_demand, pegs)
 
@@ -573,6 +704,7 @@ class PlanningRun(Model):
         """
         return []
 
+    @Model.client_callable
     async def action_confirm_selected(self, line_ids=None):
         """Create planned orders for selected suggestions, reusing replenishment.
 
@@ -588,7 +720,7 @@ class PlanningRun(Model):
         else:
             lines = [l for l in lines if l.selected]
 
-        actionable = [l for l in lines if (l.suggested_qty or 0) > 0 and not l.confirmed]
+        actionable = [l for l in lines if (l.suggested_qty) > 0 and not l.confirmed]
         warnings = await self.before_confirm(actionable)
 
         created = 0
@@ -614,6 +746,7 @@ class PlanningRun(Model):
         # it; it stays Computed so it can keep being refreshed.
         return {"created": created, "failed": failed, "warnings": warnings}
 
+    @Model.client_callable
     async def apply_forecast_override(self, product_variant_id, warehouse_id, bucket_date, quantity):
         """Write a manual forecast override for one cell, then recompute.
 
@@ -627,9 +760,13 @@ class PlanningRun(Model):
         if (quantity or 0) < 0:
             raise UserError("Forecast quantity cannot be negative.")
 
+        # The cell is one period of THIS plan's bucket, so only a forecast of that same
+        # length is the one being edited. Matching on the start date alone found a monthly
+        # forecast for a week that began on the 1st and overwrote the month with the week.
         existing = await DemandForecast.filter(
             product_variant=product_variant_id,
             warehouse=warehouse_id,
+            bucket=self.bucket,
             period_start=bucket_date,
         ).first()
         if existing is not None:
@@ -670,24 +807,44 @@ class PlanningRun(Model):
         create or pick one. This resolves (or lazily creates) it.
         """
         if company_id is None:
-            env = env_ctx.get()
-            company_ids = env.active_company_ids
-            company_id = company_ids[0] if company_ids else None
+            # The company being acted for — NOT active_company_ids[0], which is just the
+            # switcher's checkbox order and would pin the standing plan to an arbitrary
+            # company in a multi-company database.
+            company_id = env_ctx.get().company_id
 
-        qs = cls.filter(state__in=["Draft", "Computed"])
-        if company_id:
-            qs = qs.filter(company=company_id)
-        run = await qs.order_by("run_date DESC", "id DESC").first()
-        if run is None:
-            run = await cls.create(
-                name="Current Plan",
-                run_date=date.today(),
-                bucket="Month",
-                horizon_periods=6,
-                company=company_id,
-            )
+        # `company_scope` so the lookup can see a plan that already exists for this company.
+        # PlanningRun is company-scoped and `elevate()` does not lift that filter, so when
+        # called for a company outside the switcher selection (the cron below iterates ALL
+        # companies) the read returned None and this created a SECOND standing plan —
+        # breaking the "single, continuously-maintained document" the whole model rests on.
+        # A falsy company_id makes this a no-op, so the single-company path is unchanged.
+        with as_company(company_id):
+            qs = cls.filter(state__in=["Draft", "Computed"])
+            if company_id:
+                qs = qs.filter(company=company_id)
+            run = await qs.order_by("run_date DESC", "id DESC").first()
+            today = date.today()
+            if run is None:
+                run = await cls.create(
+                    name="Current Plan",
+                    run_date=today,
+                    bucket="Month",
+                    horizon_periods=6,
+                    company=company_id,
+                )
+            elif run.run_date != today:
+                # The standing plan is TODAY's plan: its periods are built from `run_date`,
+                # and a date left at the plan's creation kept it recomputing the same — and
+                # in time, only past — months. Rolled forward here because every way into
+                # the standing plan comes through here; lines computed for the old date
+                # are recomputed so the grid never shows periods that are not the plan's.
+                was_computed = run.state == "Computed"
+                await run.update(run_date=today)
+                if was_computed:
+                    await run.action_compute()
         return run
 
+    @Model.client_callable
     async def update_horizon(cls, bucket=None, horizon_periods=None):
         """Re-scope the standing plan (bucket / horizon) and recompute it.
 
@@ -705,6 +862,7 @@ class PlanningRun(Model):
         await run.action_compute()
         return await cls.open_planning()
 
+    @Model.client_callable
     async def open_planning(cls, search=None):
         """Entry point for the Planning screen: resolve the current plan + grid.
 
@@ -733,15 +891,6 @@ class PlanningRun(Model):
             "candidate_count": candidate_count,
             "grid": grid,
         }
-
-    async def _candidate_count(self):
-        """How many (product, warehouse) targets the plan would cover right now."""
-        buckets = self._build_buckets()
-        if not buckets:
-            return 0
-        targets = await self._collect_targets(buckets)
-        return len(targets)
-
     async def _plannable_count(cls, company_id=None):
         """Distinct products that *could* be planned: sales history or a rule.
 
@@ -749,17 +898,22 @@ class PlanningRun(Model):
         otherwise we'd never offer "Generate Plan" on a fresh install (no
         forecasts yet) even when there's plenty of sales history to forecast.
         Scoped to the run's company.
+
+        The window is the one a default forecast profile actually reads (12 monthly
+        history buckets plus the open one), so this count is a promise generation can
+        keep — a wider window here would offer a plan built from sales no profile looks at.
         """
         SaleOrderLine = get_model("SaleOrderLine")
         ReplenishmentRule = get_model("ReplenishmentRule")
-        since = date.today() - timedelta(days=400)
+        since = build_history_buckets(date.today(), 12, "Month")[0][0]
 
         sales_qs = SaleOrderLine.filter(
+            PLANNED_PRODUCTS,
             order__state__in=["Confirmed", "Done"],
             order__date__gte=since,
             display_type="Product",
         )
-        rule_qs = ReplenishmentRule.filter(active=True)
+        rule_qs = ReplenishmentRule.filter(PLANNED_PRODUCTS, active=True)
         if company_id:
             Warehouse = get_model("Warehouse")
             wh_ids = list(await Warehouse.filter(company=company_id).values_list("id", flat=True).all())
@@ -771,6 +925,7 @@ class PlanningRun(Model):
         rule_variants.discard(None)
         return len(sales_variants | rule_variants)
 
+    @Model.client_callable
     async def generate_now(cls):
         """One-click first run: forecast from sales history, then compute.
 
@@ -778,15 +933,18 @@ class PlanningRun(Model):
         forecasts from confirmed sales, and computes the standing plan — so a
         user installing in the morning gets a full plan immediately rather than
         waiting for the nightly job. Returns the freshly computed grid.
+
+        Reports what it actually produced (`forecasts_written`, `has_data`, and a
+        `reason` when it produced nothing). The button is one click with no
+        navigation, so a run that legitimately finds nothing to plan MUST say so —
+        otherwise it returns 200, the same empty state re-renders, and the button
+        looks broken.
         """
         ForecastProfile = get_model("ForecastProfile")
         SupplyPlanLine = get_model("SupplyPlanLine")
 
         profiles = await ForecastProfile.filter(active=True).all()
         if not profiles:
-            env = env_ctx.get()
-            company_ids = env.active_company_ids
-            company_id = company_ids[0] if company_ids else None
             default = await ForecastProfile.create(
                 name="Default Forecast",
                 forecast_method="Moving Average",
@@ -794,25 +952,60 @@ class PlanningRun(Model):
                 history_periods=12,
                 horizon_periods=6,
                 is_default=True,
-                company=company_id,
+                company=env_ctx.get().company_id,
             )
             profiles = [default]
 
+        written = 0
         for profile in profiles:
-            await profile.action_generate()
+            written += await profile.action_generate()
 
         run = await cls.get_or_create_current()
         await run.action_compute()
+        grid = await SupplyPlanLine.grid_data(run_id=run.id)
+        has_data = grid.get("total_products", 0) > 0
+        reason = None
+        if not has_data:
+            reason = (
+                t(
+                    "No demand could be forecast and no reorder rules are set up. Confirm some "
+                    "sales orders (from a warehouse in this company), or add a reorder rule to a "
+                    "product, then generate again."
+                )
+                if not written
+                else t(
+                    "Forecasts were generated, but no product needs replenishment over the "
+                    "current horizon — on-hand and incoming stock already cover demand."
+                )
+            )
         return {
             "run_id": run.id,
-            "grid": await SupplyPlanLine.grid_data(run_id=run.id),
+            "grid": grid,
+            "forecasts_written": written,
+            "has_data": has_data,
+            "reason": reason,
         }
 
     async def run_scheduled_recompute(cls):
-        """Cron: keep the standing plan fresh (forecasts are refreshed separately)."""
-        run = await cls.get_or_create_current()
-        await run.action_compute()
-        return 1
+        """Cron: keep each company's standing plan fresh (forecasts refreshed separately).
+
+        Iterate companies explicitly. A cron has no ambient company — active_company_ids
+        is empty — so calling get_or_create_current() with no company would resolve to
+        None and create a PlanningRun with a null company (NOT NULL violation). Passing
+        each company's id also means a multi-company install recomputes every company's
+        standing plan, not just one arbitrary current one.
+        """
+        Company = get_model("Company")
+        count = 0
+        for company in await Company.filter().all():
+            # Scope the WHOLE iteration, not just the lookup: action_compute() reads this
+            # company's stock, forecasts and orders, all company-scoped. Left unscoped it
+            # would compute one company's plan from whatever the ambient selection exposed.
+            with as_company(company.id):
+                run = await cls.get_or_create_current(company_id=company.id)
+                await run.action_compute()
+            count += 1
+        return count
 
 
 class SupplyPlanLine(Model):
@@ -823,6 +1016,7 @@ class SupplyPlanLine(Model):
     """
 
     _verbose_name = "Supply Plan Line"
+    _name_field = "product_variant"
     _order_by = ["product_variant ASC", "bucket_date ASC"]
 
     run = ManyToOne(
@@ -908,7 +1102,7 @@ class SupplyPlanLine(Model):
         creates an internal transfer; Buy / Manufacture route through the
         product's Supply route.
         """
-        if (self.suggested_qty or 0) <= 0:
+        if (self.suggested_qty) <= 0:
             return None
 
         ReplenishmentRule = get_model("ReplenishmentRule")
@@ -919,7 +1113,7 @@ class SupplyPlanLine(Model):
                 "warehouse": self.warehouse_id,
                 "source_location": self.source_location_id,
                 "replenish_method": self.suggested_action,
-                "lead_days": self.lead_days or 0,
+                "lead_days": self.lead_days,
             },
             init_mode=False,
         )
@@ -986,6 +1180,10 @@ class SupplyPlanLine(Model):
 
         # Accuracy for every product in ONE query (no per-product N+1).
         accuracy = await cls._batch_accuracy({(l.product_variant_id, l.warehouse_id) for l in lines})
+        # This payload never passes through serialize(), so the `precision="uom__rounding"`
+        # declared on the quantity fields is not applied for us — the grid has to be told
+        # the step and format to it, or it falls back to a flat 2 decimals for everything.
+        rounding = await _uom_rounding_map({l.product_variant_id for l in lines})
 
         products = {}
         order = []
@@ -999,6 +1197,7 @@ class SupplyPlanLine(Model):
                     "product_id": line.product_variant.product_id,
                     "warehouse_id": line.warehouse_id,
                     "name": line.product_variant.display_name,
+                    "uom_rounding": rounding.get(line.product_variant_id),
                     "suggested_action": line.suggested_action,
                     "mape": round(mape_v, 2) if mape_v is not None else None,
                     "bias": round(bias_v, 2) if bias_v is not None else None,
@@ -1027,14 +1226,14 @@ class SupplyPlanLine(Model):
         }
 
     async def _batch_accuracy(cls, pairs):
-        """(MAPE %, bias) per (variant, warehouse) over closed forecasts — one query."""
+        """(error %, bias) per (variant, warehouse) over closed forecasts — one query."""
         if not pairs:
             return {}
         DemandForecast = get_model("DemandForecast")
         from collections import defaultdict
         from fullfinity.enterprise.inventory_planning.models.forecasting import (
             forecast_bias,
-            mape,
+            forecast_error,
         )
 
         variant_ids = list({p[0] for p in pairs})
@@ -1053,12 +1252,12 @@ class SupplyPlanLine(Model):
         for row in rows:
             key = (row.product_variant_id, row.warehouse_id)
             if key in pairs:
-                series[key][0].append(row.actual_qty or 0.0)
-                series[key][1].append(row.quantity or 0.0)
+                series[key][0].append(row.actual_qty)
+                series[key][1].append(row.quantity)
 
         result = {}
         for key, (actuals, forecasts) in series.items():
-            m = mape(actuals, forecasts)
+            m = forecast_error(actuals, forecasts)
             b = forecast_bias(actuals, forecasts)
             result[key] = (round(m, 2) if m is not None else None, round(b, 2) if b is not None else None)
         return result
@@ -1070,6 +1269,7 @@ class SupplyPlanPeg(Model):
     bucket, parent) contribution. Rewritten each compute (cleared first)."""
 
     _verbose_name = "Supply Plan Peg"
+    _name_field = "component_variant"
     _order_by = ["component_variant ASC", "bucket_date ASC", "quantity DESC"]
 
     run = ManyToOne(
@@ -1100,14 +1300,25 @@ class SupplyPlanPeg(Model):
         description="Warehouse",
     )
     bucket_date = Date(description="Bucket")
-    quantity = Float(default=0.0, precision=6, description="Quantity")
+    quantity = Float(default=0.0, precision=6, description="Quantity", suffix_field="uom")
     company = ManyToOne(
         "Company",
         related_name="supply_plan_pegs",
         on_delete="CASCADE",
         description="Company",
     )
+    # Unit the quantities on this record are measured in — derived from the product so
+    # an amount is never shown as a bare number in a unit the reader has to guess.
+    uom = ManyToOne(
+        "UoM",
+        related_name="supply_plan_pegs",
+        description="Unit of Measure",
+        related_field="component_variant__uom",
+        store=False,
+        on_delete="SET NULL",
+    )
 
+    @Model.client_callable
     async def peg_detail(cls, run_id, component_variant_id, warehouse_id, bucket_date):
         """Parent breakdown driving a component's dependent demand in a bucket.
 
@@ -1141,6 +1352,7 @@ class SupplyPlanPeg(Model):
             )
         return result
 
+    @Model.client_callable
     async def peg_tree(cls, run_id, component_variant_id, warehouse_id, bucket_date, _depth=0, _visited=None):
         """Full multi-level where-used tree for a component's dependent demand.
 

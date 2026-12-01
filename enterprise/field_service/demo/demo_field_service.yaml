@@ -1,0 +1,185 @@
+# Field Service demo — a crew, tags, and jobs spread across the dispatch pipeline
+# (scheduled, en route, on site, done) with real site coordinates so the map shows
+# pins on first run. References anchor demo records from core/product/sales/inventory
+# only (customers, product variants, the main warehouse). Jobs ship unassigned —
+# assign yourself as technician to try the offline "My Jobs" client.
+
+# ── Team ──
+- data_type: FieldServiceTeam
+  identifier: demo_fs_team_metro
+  name: Metro Crew
+  color: '#FDE388'
+  apply_once: true
+
+# ── Tags ──
+- data_type: FieldServiceTag
+  identifier: demo_fs_tag_install
+  name: Installation
+  color: '#FAC898'
+  apply_once: true
+- data_type: FieldServiceTag
+  identifier: demo_fs_tag_warranty
+  name: Warranty
+  color: '#C5E3ED'
+  apply_once: true
+- data_type: FieldServiceTag
+  identifier: demo_fs_tag_inspection
+  name: Inspection
+  color: '#FFCBD3'
+  apply_once: true
+
+# ── Job 1: scheduled installation today (Clearview Studio) ──
+- data_type: FieldServiceOrder
+  identifier: demo_fs_order_clearview_install
+  state: Scheduled
+  priority: Normal
+  contact: demo_customer_clearview_studio
+  service_address: demo_customer_clearview_studio
+  service_latitude: 40.7484
+  service_longitude: -73.9857
+  team: demo_fs_team_metro
+  scheduled_date: '@now+2h'
+  duration: 2.0
+  service_description: "Install and commission two dual monitor arms and a docking station."
+  warehouse: demo_warehouse_main
+  tags: [[set, [demo_fs_tag_install]]]
+  apply_once: true
+- data_type: FieldServiceOrderLine
+  identifier: demo_fs_order_clearview_line_arm
+  order: demo_fs_order_clearview_install
+  sequence: 10
+  display_type: Part
+  operation: Add
+  product_variant: demo_variant_arm_dual
+  description: "Dual monitor arm"
+  quantity: 2
+  uom: uom_unit
+  unit_price: 89.00
+  billable: true
+  apply_once: true
+- data_type: FieldServiceOrderLine
+  identifier: demo_fs_order_clearview_line_dock
+  order: demo_fs_order_clearview_install
+  sequence: 20
+  display_type: Part
+  operation: Add
+  product_variant: demo_variant_docking_station
+  description: "Docking station"
+  quantity: 1
+  uom: uom_unit
+  unit_price: 140.00
+  billable: true
+  apply_once: true
+- data_type: FieldServiceOrderLine
+  identifier: demo_fs_order_clearview_line_labor
+  order: demo_fs_order_clearview_install
+  sequence: 30
+  display_type: Labor
+  description: "On-site installation & cable management"
+  quantity: 2
+  uom: uom_unit
+  unit_price: 75.00
+  billable: true
+  apply_once: true
+
+# ── Job 2: technician en route (Nova Tech) ──
+- data_type: FieldServiceOrder
+  identifier: demo_fs_order_novatech_enroute
+  state: En Route
+  priority: High
+  contact: demo_customer_nova_tech
+  service_address: demo_customer_nova_tech
+  service_latitude: 40.7061
+  service_longitude: -74.0087
+  team: demo_fs_team_metro
+  scheduled_date: '@now-1h'
+  duration: 1.5
+  en_route_lat: 40.7128
+  en_route_lng: -74.0060
+  en_route_at: '@now-20min'
+  service_description: "Replace a faulty 30W charger under warranty."
+  complaint: "Charger stopped working after a power surge."
+  under_warranty: true
+  warehouse: demo_warehouse_main
+  tags: [[set, [demo_fs_tag_warranty]]]
+  apply_once: true
+- data_type: FieldServiceOrderLine
+  identifier: demo_fs_order_novatech_line_charger
+  order: demo_fs_order_novatech_enroute
+  sequence: 10
+  display_type: Part
+  operation: Add
+  product_variant: demo_variant_charger_blk_30w
+  description: "30W charger — warranty replacement"
+  quantity: 1
+  uom: uom_unit
+  unit_price: 29.00
+  billable: false
+  apply_once: true
+
+# ── Job 3: technician on site, timer running (Northwind Traders) ──
+- data_type: FieldServiceOrder
+  identifier: demo_fs_order_northwind_onsite
+  state: On Site
+  priority: Normal
+  contact: demo_customer_northwind_traders
+  service_address: demo_customer_northwind_traders
+  service_latitude: 40.7527
+  service_longitude: -73.9772
+  team: demo_fs_team_metro
+  scheduled_date: '@now-2h'
+  duration: 3.0
+  en_route_lat: 40.7480
+  en_route_lng: -73.9860
+  en_route_at: '@now-2h'
+  on_site_lat: 40.7527
+  on_site_lng: -73.9772
+  on_site_at: '@now-90min'
+  work_started: '@now-80min'
+  service_description: "Annual inspection and firmware update of the meeting-room AV rig."
+  warehouse: demo_warehouse_main
+  tags: [[set, [demo_fs_tag_inspection]]]
+  apply_once: true
+
+# ── Job 4: completed job, ready to invoice (Oasis Interiors) ──
+- data_type: FieldServiceOrder
+  identifier: demo_fs_order_oasis_done
+  state: Done
+  priority: Normal
+  contact: demo_customer_oasis_interiors
+  service_address: demo_customer_oasis_interiors
+  service_latitude: 40.7223
+  service_longitude: -73.9874
+  team: demo_fs_team_metro
+  scheduled_date: '@now-1d'
+  duration: 2.0
+  service_description: "Mount and calibrate a glass whiteboard wall."
+  resolution: "Mounted the glass board, leveled and sealed; verified with the client."
+  signed_by: "R. Okafor"
+  warehouse: demo_warehouse_main
+  tags: [[set, [demo_fs_tag_install]]]
+  apply_once: true
+- data_type: FieldServiceOrderLine
+  identifier: demo_fs_order_oasis_line_board
+  order: demo_fs_order_oasis_done
+  sequence: 10
+  display_type: Part
+  operation: Add
+  product_variant: demo_variant_glass_board
+  description: "Glass whiteboard"
+  quantity: 1
+  uom: uom_unit
+  unit_price: 220.00
+  billable: true
+  apply_once: true
+- data_type: FieldServiceOrderLine
+  identifier: demo_fs_order_oasis_line_labor
+  order: demo_fs_order_oasis_done
+  sequence: 20
+  display_type: Labor
+  description: "Mounting & calibration (2h)"
+  quantity: 2
+  uom: uom_unit
+  unit_price: 75.00
+  billable: true
+  apply_once: true

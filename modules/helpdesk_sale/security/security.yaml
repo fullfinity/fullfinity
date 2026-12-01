@@ -1,15 +1,19 @@
-# Agents log time; managers manage contracts and invoicing.
+# Billable support: grant the helpdesk groups timesheet access (so agents can log ticket
+# time) — this lives here, not base helpdesk, because time-on-ticket is a billing concern.
+- data_type: Group
+  identifier: helpdesk_user_group
+  description: "Day-to-day agent access: create and edit tickets on their own teams, read stages, teams, types and manage tags."
+  implied_groups:
+  - - link
+    - timesheet_user_group
+- data_type: Group
+  identifier: helpdesk_manager_group
+  description: "Everything an agent can do, plus full control of all company tickets, stages, teams, types and configuration."
+  implied_groups:
+  - - link
+    - timesheet_manager_group
 
-- data_type: ModelAccess
-  name: Support Timesheet Access (User)
-  identifier: helpdesk_timesheet_access_user
-  model: HelpdeskTimesheet
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: helpdesk_user_group
-
+# Managers manage contracts and invoicing.
 - data_type: ModelAccess
   name: Support Contract Access (User)
   identifier: helpdesk_contract_access_user

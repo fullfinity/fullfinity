@@ -1,0 +1,56 @@
+{% set root = report.structure_rows[0] if report.structure_rows else None %}
+{% set cur = report.structure_currency %}
+{%- macro money(v, cur) -%}
+{%- if v is not none -%}
+{#- The report's own money filter: symbol, side and decimals from the currency, punctuation
+    from the report's language. #}{{ v|money(cur) }}
+{%- endif -%}
+{%- endmacro -%}
+
+<!-- Header -->
+<div class="d-flex justify-content-between align-items-start mb-4" data-anchor="bomstr_header">
+  <div data-anchor="inventory_div">
+    <h1 class="h1 mb-1">{{ t('BoM Cost & Structure') }}</h1>
+    {% if root %}
+    <p class="h5 mb-0">{{ root.name }}</p>
+    <p class="small text-muted mb-0">{{ t('For {qty} {uom}', qty='%.3f'|format(root.quantity), uom=root.uom) }}</p>
+    {% endif %}
+  </div>
+  <div data-anchor="inventory_div_2" class="text-end">
+    <div class="small text-muted">{{ t('Total Cost') }}</div>
+    <div class="h4 mb-0 fw-bold">{{ money(report.structure_total, cur) }}</div>
+  </div>
+</div>
+
+<!-- Structure -->
+<table class="table table-striped" data-anchor="bomstr_structure_table">
+  <thead data-anchor="inventory_thead">
+    <tr style="border-bottom: 1.5px solid #000;" data-anchor="bomstr_structure_head">
+      <th class="text-start pb-1" data-anchor="bomstr_col_component">{{ t('Component') }}</th>
+      <th class="text-start pb-1" data-anchor="bomstr_col_type">{{ t('Type') }}</th>
+      <th class="text-end pb-1" data-anchor="bomstr_col_qty">{{ t('Quantity') }}</th>
+      <th class="text-end pb-1" data-anchor="bomstr_col_unit_cost">{{ t('Unit Cost') }}</th>
+      <th class="text-end pb-1" data-anchor="bomstr_col_cost">{{ t('Cost') }}</th>
+      <th class="text-end pb-1" data-anchor="bomstr_col_cost_share">{{ t('Cost %') }}</th>
+    </tr>
+  </thead>
+  <tbody data-anchor="bomstr_structure_body">
+    {% for row in report.structure_rows %}
+    <tr data-anchor="inventory_tr" style="border-bottom: 0.5px solid #e5e5e5;">
+      <td class="py-1" style="padding-left: {{ 1 + row.depth * 5 }}mm;">{{ row.name }}</td>
+      <td data-anchor="inventory_td" class="py-1">{% if row.kind %}<span class="text-muted">{{ row.kind }}</span>{% endif %}</td>
+      <td class="py-1 text-end">{% if row.quantity is not none and row.kind %}{{ '%.3f'|format(row.quantity) }} {{ row.uom }}{% endif %}</td>
+      <td class="py-1 text-end">{{ money(row.unit_cost, cur) }}</td>
+      <td class="py-1 text-end">{{ money(row.cost, cur) }}</td>
+      <td class="py-1 text-end">{% if row.cost_share %}{{ '%.1f'|format(row.cost_share) }}%{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+  <tfoot data-anchor="inventory_tfoot">
+    <tr style="border-top: 1.5px solid #000;" data-anchor="bomstr_structure_foot">
+      <td class="pt-1 fw-bold" colspan="4">{{ t('Total') }}</td>
+      <td class="pt-1 text-end fw-bold">{{ money(report.structure_total, cur) }}</td>
+      <td data-anchor="inventory_100" class="pt-1 text-end fw-bold">100%</td>
+    </tr>
+  </tfoot>
+</table>

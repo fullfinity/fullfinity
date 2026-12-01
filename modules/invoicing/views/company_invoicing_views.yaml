@@ -1,0 +1,125 @@
+# The seller details some countries require on invoices, beyond the Tax ID and Company
+# Registry every company has. Each is shown when the company's country asks for it (its
+# invoicing regime, projected onto the company as `asks_*`) or when it already holds a value,
+# so a company sees what its own invoices must state and nothing else.
+- data_type: UiView
+  name: company_form_view_invoicing
+  identifier: company_form_view_invoicing
+  type: Form
+  model: Company
+  inherited_view: company_form_view
+  arch:
+    operations:
+    # What the `visible` rules below read.
+    - action: add
+      target:
+        anchor: company_details
+        field: company_registry
+      position: after
+      value:
+        type: field
+        name: asks_local_tax_number
+        properties:
+          visible: false
+    - action: add
+      target:
+        anchor: company_details
+        field: asks_local_tax_number
+      position: after
+      value:
+        type: field
+        name: asks_registry_authority
+        properties:
+          visible: false
+    - action: add
+      target:
+        anchor: company_details
+        field: asks_registry_authority
+      position: after
+      value:
+        type: field
+        name: asks_legal_form
+        properties:
+          visible: false
+    - action: add
+      target:
+        anchor: company_details
+        field: asks_legal_form
+      position: after
+      value:
+        type: field
+        name: asks_share_capital
+        properties:
+          visible: false
+    - action: add
+      target:
+        anchor: company_details
+        field: asks_share_capital
+      position: after
+      value:
+        type: field
+        name: asks_managing_directors
+        properties:
+          visible: false
+    # The second tax registration sits with the first.
+    - action: add
+      target:
+        anchor: company_details
+        field: tax_number
+      position: after
+      value:
+        type: field
+        name: local_tax_number
+        properties:
+          visible: Q(asks_local_tax_number=True) | Q(local_tax_number__isnull=False)
+    # The registry reads before its number, as the invoice prints it ("RCS Paris 123 456 789").
+    - action: add
+      target:
+        anchor: company_details
+        field: company_registry
+      position: before
+      value:
+        type: field
+        name: registry_authority
+        properties:
+          visible: Q(asks_registry_authority=True) | Q(registry_authority__isnull=False)
+    - action: add
+      target:
+        anchor: company_details
+      position: after
+      value:
+        type: column
+        span: 6
+        title: Legal Identity
+        anchor: legal_identity
+        properties:
+          visible: >-
+            Q(asks_legal_form=True) | Q(legal_form__isnull=False)
+            | Q(asks_share_capital=True) | Q(share_capital__isnull=False)
+            | Q(asks_managing_directors=True) | Q(managing_directors__isnull=False)
+        content:
+        - type: field
+          name: legal_form
+          properties:
+            visible: Q(asks_legal_form=True) | Q(legal_form__isnull=False)
+        - type: field
+          name: share_capital
+          properties:
+            visible: Q(asks_share_capital=True) | Q(share_capital__isnull=False)
+        - type: field
+          name: managing_directors
+          properties:
+            visible: Q(asks_managing_directors=True) | Q(managing_directors__isnull=False)
+    # Who this company is in its sister companies' books.
+    - action: add
+      target:
+        anchor: legal_identity
+      position: after
+      value:
+        type: column
+        span: 6
+        title: Inter-Company
+        anchor: intercompany
+        content:
+        - type: field
+          name: intercompany_contact

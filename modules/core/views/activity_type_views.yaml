@@ -1,0 +1,88 @@
+- data_type: UiView
+  name: activity_type_list_view
+  identifier: activity_type_list_view
+  type: List
+  model: ActivityType
+  arch:
+  - content:
+    - type: field
+      name: name
+    - type: field
+      name: action_type
+      properties:
+        widget: Badge
+    - type: field
+      name: default_scheduled_date
+    - type: field
+      name: icon
+- data_type: UiView
+  name: activity_type_form_view
+  identifier: activity_type_form_view
+  type: Form
+  model: ActivityType
+  arch:
+  - type: statusbar
+    name: active
+    properties:
+      visible: Q(active=False)
+      labels:
+        'true': Active
+        'false': Archived
+      colors:
+        'true': green
+        'false': red
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: name
+        properties:
+          size: lg
+          placeholder: e.g. Site Visit
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Scheduling
+      anchor: activity_type_scheduling
+      content:
+      - type: field
+        name: default_scheduled_date
+      - type: field
+        name: action_type
+    - type: column
+      span: 6
+      title: Appearance
+      anchor: activity_type_appearance
+      content:
+      - type: field
+        name: icon
+        properties:
+          placeholder: e.g. MapPin
+          hint: The icon shown beside activities of this type
+- data_type: UiView
+  name: activity_type_search_view
+  identifier: activity_type_search_view
+  type: Search
+  model: ActivityType
+  arch:
+  - type: group
+    identifier: group_activity_type_action
+    name: action_type
+    description: Action
+- data_type: WindowAction
+  name: Activity Types
+  identifier: activity_type_action
+  search_view: activity_type_search_view
+  model: ActivityType
+  help_icon: ListChecks
+  help_message: >-
+    The kinds of activity people can schedule on a record — calls, meetings, to-dos. Add your
+    own, such as a site visit, and choose how many days ahead a new one is due.
+  modes: List, Form
+  views:
+  - - set
+    - - activity_type_list_view
+      - activity_type_form_view

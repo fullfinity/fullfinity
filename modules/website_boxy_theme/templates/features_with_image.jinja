@@ -1,0 +1,51 @@
+{#- Boxy: Features with image — picture one side, a ruled list the other.
+
+    Base stacks icon-and-text blocks in a column beside the picture. Here the features are a
+    ruled list: numbered, divided by 2px rules, reading down against the image's flat edge.
+    It is the ledger device at half width, which is what makes it sit with the roster and the
+    FAQ rather than looking like a third way of presenting the same thing.
+
+    Vocabulary is the base module's: heading, subheading, image, image_alt, image_position,
+    features -> title/description/icon. -#}
+{%- set image_left = settings.image_position == 'left' -%}
+
+<section class="section-features">
+    <div class="container">
+        <div class="row g-0 bx-split-row{% if image_left %} flex-lg-row-reverse{% endif %}">
+            <div class="col-lg-7 bx-split-copy{% if image_left %} bx-split-copy-right{% endif %}">
+                {% if settings.heading %}
+                <h2 class="bx-split-heading bx-split-heading-sm">{{ t(settings.heading) }}</h2>
+                {% endif %}
+                {% if settings.subheading %}
+                <p class="bx-split-sub">{{ t(settings.subheading) }}</p>
+                {% endif %}
+
+                <div class="bx-runlist">
+                    {% for feature in settings.features or [] %}
+                    <div class="bx-run" data-animate data-animate-delay="{{ (loop.index0 % 4) * 50 }}">
+                        <div class="bx-run-mark">
+                            {% if feature.icon %}
+                            <i class="bi bi-{{ feature.icon }}" aria-hidden="true"></i>
+                            {% else %}
+                            <span class="bx-index">{{ '%02d' % loop.index }}</span>
+                            {% endif %}
+                        </div>
+                        <div>
+                            <h3 class="bx-run-title">{{ t(feature.title) }}</h3>
+                            {% if feature.description %}
+                            <p class="bx-run-text">{{ t(feature.description) }}</p>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <div class="col-lg-5 bx-split-figure">
+                {% if settings.image %}
+                <img src="{{ settings.image }}" alt="{{ t(settings.image_alt or settings.heading or '') }}" class="bx-split-image">
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</section>

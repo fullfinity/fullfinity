@@ -10,17 +10,187 @@
       visible: false
   - type: field
     name: bill_date
-    properties:
-      widget: DatePickerInput
-      label: Bill Date
   - type: field
     name: vendor_reference
-    properties:
-      widget: TextInput
-      label: Vendor Reference
   - type: footer
     buttons:
     - label: Create Bill
       method: action_create_bill
       variant: filled
       icon: FileText
+
+# Conversion wizard: review the vendor + price resolved per requisition line
+# (grouped into one PO per vendor on confirm), overriding where needed.
+- data_type: UiView
+  name: requisition_order_wizard_line_list_view
+  identifier: requisition_order_wizard_line_list_view
+  type: List
+  model: RequisitionOrderWizardLine
+  arch:
+  - editable: true
+    content:
+    - type: field
+      name: product_variant
+      properties:
+        readonly: true
+    - type: field
+      name: quantity
+      properties:
+        suffix_field: false
+        readonly: true
+    - type: field
+      name: uom
+      properties:
+        readonly: true
+    - type: field
+      name: vendor
+    - type: field
+      name: unit_price
+- data_type: UiView
+  name: requisition_order_wizard_form_view
+  identifier: requisition_order_wizard_form_view
+  type: Wizard
+  model: RequisitionOrderWizard
+  arch:
+  - type: field
+    name: requisition
+    properties:
+      visible: false
+  - type: field
+    name: lines
+    properties:
+      editable: true
+      view: requisition_order_wizard_line_list_view
+  - type: footer
+    buttons:
+    - label: Create Orders
+      method: action_confirm
+      variant: filled
+      icon: ShoppingCart
+
+- data_type: UiView
+  name: purchase_return_wizard_line_list_view
+  identifier: purchase_return_wizard_line_list_view
+  type: List
+  model: PurchaseReturnWizardLine
+  arch:
+  - editable: true
+    content:
+    - type: field
+      name: description
+      properties: {widget: Text, fw: 600, readonly: true}
+    - type: field
+      name: returnable
+      properties: {readonly: true}
+    - type: field
+      name: quantity
+    - type: field
+      name: unit_price
+      properties: {readonly: true}
+    - type: field
+      name: product_variant
+      properties: {visible: false}
+    - type: field
+      name: purchase_order_line
+      properties: {visible: false}
+    # The order's currency, backing the amount column above.
+    - type: field
+      name: currency
+      properties: {visible: false}
+
+- data_type: UiView
+  name: purchase_return_wizard_form_view
+  identifier: purchase_return_wizard_form_view
+  type: Wizard
+  model: PurchaseReturnWizard
+  arch:
+  - type: field
+    name: order
+    properties: {visible: false}
+  # The order's currency — the lines' amounts are in it.
+  - type: field
+    name: currency
+    properties: {visible: false}
+  - type: field
+    name: lines
+    properties:
+      editable: true
+      create: false
+      view: purchase_return_wizard_line_list_view
+  - type: field
+    name: reason
+    properties: {placeholder: 'Why are these items going back to the vendor?'}
+  - type: footer
+    buttons:
+    - label: Save Draft
+      method: action_create_draft
+      variant: outline
+      icon: FileText
+    - label: Create & Confirm
+      method: action_create_confirm
+      variant: filled
+      icon: Check
+
+# The quantity grid a configurable product opens on a purchase order. A buyer restocking a
+# run of sizes is filling in a table, not answering "which one" twenty times — so the whole
+# grid is one screen, and Add hands back one line per non-zero cell.
+- data_type: UiView
+  name: product_matrix_form_view
+  identifier: product_matrix_form_view
+  type: Wizard
+  model: ProductMatrix
+  # A centred dialog, not the default drawer. The grid grows sideways with its column axis,
+  # and the right-hand drawer is the narrowest container in the app — a colour run would sit
+  # in a strip, scrolling inside itself to show numbers that are meant to be compared at a
+  # glance.
+  display_mode: Modal
+  arch:
+  - type: field
+    name: order
+    properties: {visible: false}
+  - type: field
+    name: product
+    properties: {visible: false}
+  # What is being ordered, shown rather than asked — it was settled on the line before this
+  # opened.
+  - type: group
+    properties:
+      gap: md
+      align: center
+      wrap: false
+    content:
+    - type: field
+      name: image
+      properties: {widget: Image, nolabel: true, readonly: true, h: 64, w: 64, fit: contain}
+    - type: column
+      content:
+      - type: field
+        name: product_name
+        properties: {widget: Text, nolabel: true, readonly: true, size: lg, fw: '600'}
+  # Drives the grid below — the axes and the cells, computed on the model so the client
+  # never works out which combinations exist.
+  - type: field
+    name: grid
+    properties: {visible: false}
+  # The free text for a typed option. Written by the matrix widget beside the cells (the
+  # cells say how many are engraved; this says what it says), never asked separately.
+  - type: field
+    name: custom_values
+    properties: {visible: false}
+  # Reopened to edit: which lines already sit in each cell, carried through to `action_add`
+  # so its answer addresses those lines by id (a field the view does not hold is not posted
+  # back, and the answer would fall back to adding every cell as a new line).
+  - type: field
+    name: rows_by_cell
+    properties: {visible: false}
+  - type: field
+    name: quantities
+    properties:
+      widget: QuantityMatrix
+      nolabel: true
+  - type: footer
+    buttons:
+    - label: Add
+      method: action_add
+      variant: filled
+      icon: Plus

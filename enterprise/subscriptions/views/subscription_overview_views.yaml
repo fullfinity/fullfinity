@@ -1,0 +1,223 @@
+- data_type: UiView
+  name: subscription_overview_form_view
+  identifier: subscription_overview_form_view
+  type: Form
+  model: SubscriptionOverview
+  arch:
+  - type: field
+    name: currency
+    properties:
+      visible: false
+  - type: row
+    content:
+    - type: column
+      span: 4
+      content:
+      - type: field
+        name: period
+  - type: actionButton
+    anchor: action_new_subscription
+    properties:
+      icon: Plus
+      method: action_new_subscription
+      primary: true
+      hint: Click on New Subscription to start a new recurring agreement.
+  - type: row
+    content:
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: mrr
+        properties:
+          widget: Card
+          icon: TrendingUp
+          color: violet
+          format: currency
+          currencyField: currency
+          method: action_view_active
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: arr
+        properties:
+          widget: Card
+          icon: CalendarRange
+          color: grape
+          format: currency
+          currencyField: currency
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: active_count
+        properties:
+          widget: Card
+          label: Active
+          icon: RefreshCw
+          color: green
+          format: integer
+          method: action_view_active
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: trial_count
+        properties:
+          widget: Card
+          icon: Clock
+          color: blue
+          format: integer
+          method: action_view_trials
+  - type: row
+    content:
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: past_due_count
+        properties:
+          widget: Card
+          icon: AlertTriangle
+          color: orange
+          format: integer
+          method: action_view_past_due
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: new_mrr
+        properties:
+          widget: Card
+          compareField: new_mrr_before
+          compareLabel: the period before
+          method: action_view_new_mrr
+          icon: ArrowUpRight
+          color: teal
+          format: currency
+          currencyField: currency
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: churned_mrr
+        properties:
+          widget: Card
+          compareField: churned_mrr_before
+          compareLabel: the period before
+          goodWhen: down
+          method: action_view_churned_mrr
+          icon: ArrowDownRight
+          color: red
+          format: currency
+          currencyField: currency
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: net_mrr
+        properties:
+          widget: Card
+          compareField: net_mrr_before
+          compareLabel: the period before
+          method: action_view_net_mrr
+          icon: Sigma
+          color: gray
+          format: currency
+          currencyField: currency
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: paper
+        # Each point is the month's NET MOVEMENT (new + expansion − contraction − churn), not the
+        # MRR level — titled as what it plots, or a flat month reads as "no revenue".
+        title: Net New MRR (6 Months)
+        anchor: mrr_trend_chart
+        content:
+        - type: field
+          name: mrr_trend
+          properties:
+            widget: AreaChart
+            dataKey: month
+            h: 250
+            nolabel: true
+    - type: column
+      span: 4
+      content:
+      - type: paper
+        title: Subscriptions by Status
+        anchor: subscriptions_by_state_chart
+        content:
+        - type: field
+          name: subscriptions_by_state
+          properties:
+            widget: BarChart
+            dataKey: state
+            h: 250
+            nolabel: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: paper
+        title: Upcoming Renewals (30 Days)
+        anchor: upcoming_renewals_list
+        content:
+        - type: field
+          name: upcoming_renewals
+          properties:
+            widget: CompactList
+            method: action_open_subscription
+            nolabel: true
+            currencyField: currency
+            columns:
+            - field: code
+              label: Reference
+              flex: 1
+              bold: true
+            - field: customer
+              label: Customer
+              flex: 2
+            - field: date
+              label: Bills
+              align: right
+            - field: amount
+              label: Amount
+              format: currency
+              color: violet
+              bold: true
+    - type: column
+      span: 6
+      content:
+      - type: paper
+        title: At Risk (Past Due)
+        anchor: at_risk_list
+        content:
+        - type: field
+          name: at_risk
+          properties:
+            widget: CompactList
+            method: action_open_subscription
+            nolabel: true
+            currencyField: currency
+            columns:
+            - field: code
+              label: Reference
+              flex: 1
+              bold: true
+            - field: customer
+              label: Customer
+              flex: 2
+            - field: attempts
+              label: Attempts
+              align: right
+              format: integer
+            - field: amount
+              label: MRR
+              format: currency
+              color: red
+              bold: true

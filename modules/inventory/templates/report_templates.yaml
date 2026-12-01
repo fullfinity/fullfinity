@@ -1,0 +1,189 @@
+- data_type: ReportTemplate
+  identifier: bom_structure_template
+  name: BoM Cost & Structure
+  content: bom_structure.jinja
+  template_type: Report
+- data_type: ReportAction
+  identifier: bom_structure_print
+  name: BoM Cost & Structure
+  model: Bom
+  template: bom_structure_template
+  # Internal cost sheet — use the clean, no-logo minimal layout rather than the
+  # company's customer-facing letterhead default.
+  layout_template: layout_minimal
+  paper_format: paper_a4
+  report_type: PDF
+  data_method: report_structure_data
+  filename_pattern: "BoM Structure {{ display_name }}"
+# A transfer is TWO documents, not one wearing two hats. The warehouse's copy names shelves,
+# owners, source packages and demand-versus-done; the copy that travels with the goods names
+# none of those and shows one quantity. Which of them a record is offered is decided by each
+# action's `visible` condition — an internal shelf-to-shelf move has no customer, so it is
+# never offered a delivery note.
+- data_type: ReportTemplate
+  identifier: transfer_picking_template
+  name: Picking Slip
+  content: transfer_picking.jinja
+  template_type: Report
+- data_type: ReportAction
+  identifier: transfer_picking_print
+  name: Picking Slip
+  model: Transfer
+  template: transfer_picking_template
+  # An internal worksheet — the company letterhead is for documents that leave the building.
+  layout_template: layout_minimal
+  paper_format: paper_a4
+  report_type: PDF
+  draft_watermark: true
+  visible: "Q(transfer_type__direction__in=['Outbound', 'Internal'])"
+  filename_pattern: "{{ name }}"
+- data_type: ReportAction
+  identifier: transfer_receipt_checklist_print
+  name: Receipt Checklist
+  model: Transfer
+  template: transfer_picking_template
+  layout_template: layout_minimal
+  paper_format: paper_a4
+  report_type: PDF
+  draft_watermark: true
+  visible: "Q(transfer_type__direction='Inbound')"
+  filename_pattern: "{{ name }}"
+
+- data_type: ReportTemplate
+  identifier: transfer_template
+  name: Delivery Slip
+  content: transfer_delivery.jinja
+  template_type: Report
+# Keeps the `transfer_print` identifier: it is the document this report has always been
+# titled as, and third-party overlays and email templates already reference it.
+- data_type: ReportAction
+  identifier: transfer_print
+  name: Delivery Slip
+  model: Transfer
+  template: transfer_template
+  paper_format: paper_a4
+  report_type: PDF
+  visible: "Q(transfer_type__direction='Outbound')"
+  filename_pattern: "{{ name }}"
+- data_type: ReportAction
+  identifier: transfer_receipt_print
+  name: Receipt Note
+  model: Transfer
+  template: transfer_template
+  paper_format: paper_a4
+  report_type: PDF
+  visible: "Q(transfer_type__direction='Inbound')"
+  filename_pattern: "{{ name }}"
+
+- data_type: ReportTemplate
+  identifier: lot_label_template
+  name: Lot / Serial Label
+  content: lot_label.jinja
+  template_type: Report
+- data_type: ReportAction
+  identifier: lot_label_print
+  name: Print Label
+  model: Lot
+  template: lot_label_template
+  # A label IS the whole page — full-bleed, no company letterhead. The default
+  # company layout puts a logo/address header and a "1 of N" footer on a 60x40mm
+  # sheet, which alone overflows the media and pushes the label onto a second page.
+  layout_template: layout_standalone
+  paper_format: paper_label_60x40
+  report_type: PDF
+  data_method: report_label_data
+  filename_pattern: "Label {{ name }}"
+
+- data_type: ReportTemplate
+  identifier: location_label_template
+  name: Location Label
+  content: location_label.jinja
+  template_type: Report
+- data_type: ReportAction
+  identifier: location_label_print
+  name: Print Label
+  model: Location
+  template: location_label_template
+  layout_template: layout_standalone
+  paper_format: paper_label_60x40
+  report_type: PDF
+  filename_pattern: "Label {{ name }}"
+
+- data_type: ReportTemplate
+  identifier: package_label_template
+  name: Package Label
+  content: package_label.jinja
+  template_type: Report
+- data_type: ReportAction
+  identifier: package_label_print
+  name: Print Label
+  model: Package
+  template: package_label_template
+  layout_template: layout_standalone
+  paper_format: paper_label_60x40
+  report_type: PDF
+  data_method: report_label_data
+  filename_pattern: "Label {{ name }}"
+
+- data_type: ReportTemplate
+  identifier: picking_batch_template
+  name: Batch Picking List
+  content: picking_batch.jinja
+  template_type: Report
+- data_type: ReportAction
+  identifier: picking_batch_print
+  layout_template: layout_minimal
+  name: Picking List
+  model: PickingBatch
+  template: picking_batch_template
+  paper_format: paper_a4
+  report_type: PDF
+  filename_pattern: "{{ name }}"
+  draft_watermark: true
+
+- data_type: ReportTemplate
+  identifier: scrap_order_template
+  name: Scrap / Write-off Order
+  content: scrap_order.jinja
+  template_type: Report
+- data_type: ReportAction
+  identifier: scrap_order_print
+  layout_template: layout_minimal
+  name: Scrap Order
+  model: ScrapOrder
+  template: scrap_order_template
+  paper_format: paper_a4
+  report_type: PDF
+  filename_pattern: "{{ name }}"
+  draft_watermark: true
+
+- data_type: ReportTemplate
+  identifier: bom_template
+  name: Bill of Materials
+  content: bom.jinja
+  template_type: Report
+- data_type: ReportAction
+  identifier: bom_print
+  layout_template: layout_minimal
+  name: Bill of Materials
+  model: Bom
+  template: bom_template
+  paper_format: paper_a4
+  report_type: PDF
+  filename_pattern: "{{ display_name }}"
+
+- data_type: ReportTemplate
+  identifier: inventory_count_template
+  name: Physical Count Sheet
+  content: inventory_count.jinja
+  template_type: Report
+- data_type: ReportAction
+  identifier: inventory_count_print
+  layout_template: layout_minimal
+  name: Count Sheet
+  model: InventoryCount
+  template: inventory_count_template
+  paper_format: paper_a4
+  report_type: PDF
+  filename_pattern: "{{ name }}"
+  draft_watermark: true

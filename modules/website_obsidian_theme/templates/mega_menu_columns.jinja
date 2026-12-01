@@ -1,37 +1,36 @@
 {#- Obsidian Theme: Mega Menu - Columns -#}
 {%- set columns = settings.columns or [] -%}
-{%- set featured = settings.featured or {} -%}
 <div class="mega-menu-columns p-4" style="background: var(--theme-surface);">
   <div class="container-fluid">
     {% if settings.heading or settings.description %}
     <div class="row mb-3"><div class="col-12">
-      {% if settings.heading %}<h5 style="font-weight: 500; color: var(--theme-heading_color); margin-bottom: 0.25rem;">{{ settings.heading }}</h5>{% endif %}
-      {% if settings.description %}<p style="color: var(--theme-text_muted); font-size: 0.875rem; margin: 0;">{{ settings.description }}</p>{% endif %}
+      {% if settings.heading %}<h5 style="font-weight: 500; color: var(--theme-heading_color); margin-bottom: 0.25rem;">{{ t(settings.heading) }}</h5>{% endif %}
+      {% if settings.description %}<p style="color: var(--theme-text_muted); font-size: 0.875rem; margin: 0;">{{ t(settings.description) }}</p>{% endif %}
     </div></div>
     {% endif %}
     <div class="row">
       {% for column in columns %}
-      <div class="col-lg{% if featured.show %}-3{% endif %} col-md-6 mb-4 mb-lg-0">
-        <h6 class="text-uppercase small mb-3" style="letter-spacing: 0.05em; font-weight: 600; color: var(--theme-primary);">{% if column.icon %}<i class="{{ column.icon }} me-2"></i>{% endif %}{{ column.title }}</h6>
+      <div class="col-lg{% if settings.featured_show %}-3{% endif %} col-md-6 mb-4 mb-lg-0">
+        <h6 class="text-uppercase small mb-3" style="letter-spacing: 0.05em; font-weight: 600; color: var(--theme-primary);">{% if column.icon %}<i class="bi bi-{{ column.icon }} me-2"></i>{% endif %}{{ t(column.title) }}</h6>
         <ul class="list-unstyled mb-0">
           {% for link in column.links or [] %}
           <li class="mb-2">
             <a href="{{ link.url }}" class="mega-menu-link d-flex align-items-start text-decoration-none">
-              {% if link.icon %}<i class="{{ link.icon }} me-2 mt-1" style="color: var(--theme-primary); opacity: 0.7;"></i>{% endif %}
-              <div><span class="d-block fw-medium" style="color: var(--theme-heading_color);">{{ link.label }}</span>{% if link.description %}<small style="color: var(--theme-text_muted);">{{ link.description }}</small>{% endif %}</div>
+              {% if link.icon %}<i class="bi bi-{{ link.icon }} me-2 mt-1" style="color: var(--theme-primary); opacity: 0.7;"></i>{% endif %}
+              <div><span class="d-block fw-medium" style="color: var(--theme-heading_color);">{{ t(link.label) }}</span>{% if link.description %}<small style="color: var(--theme-text_muted);">{{ t(link.description) }}</small>{% endif %}</div>
             </a>
           </li>
           {% endfor %}
         </ul>
       </div>
       {% endfor %}
-      {% if featured.show %}
+      {% if settings.featured_show %}
       <div class="col-lg-3 col-md-12">
         <div class="p-3 h-100" style="background: var(--theme-background); border: 1px solid var(--theme-border); border-radius: var(--theme-radius, 8px);">
-          {% if featured.image %}<img src="{{ featured.image }}" alt="{{ featured.title }}" class="rounded mb-3 w-100" style="height: 120px; object-fit: cover;">{% endif %}
-          {% if featured.title %}<h6 style="font-weight: 500; color: var(--theme-heading_color); margin-bottom: 0.5rem;">{{ featured.title }}</h6>{% endif %}
-          {% if featured.description %}<p style="font-size: 0.875rem; color: var(--theme-text_muted); margin-bottom: 0.75rem;">{{ featured.description }}</p>{% endif %}
-          {% if featured.button_text and featured.button_url %}<a href="{{ featured.button_url }}" class="btn btn-sm" style="background: var(--theme-primary); color: #fff; border: none;">{{ featured.button_text }} <i class="bi bi-arrow-right ms-1"></i></a>{% endif %}
+          {% if settings.featured_image %}<img src="{{ settings.featured_image }}" alt="{{ t(settings.featured_title) }}" class="rounded mb-3 w-100" style="height: 120px; object-fit: cover;">{% endif %}
+          {% if settings.featured_title %}<h6 style="font-weight: 500; color: var(--theme-heading_color); margin-bottom: 0.5rem;">{{ t(settings.featured_title) }}</h6>{% endif %}
+          {% if settings.featured_description %}<p style="font-size: 0.875rem; color: var(--theme-text_muted); margin-bottom: 0.75rem;">{{ t(settings.featured_description) }}</p>{% endif %}
+          {% if settings.featured_button_text and settings.featured_button_url %}<a href="{{ settings.featured_button_url }}" class="btn btn-sm" style="background: var(--theme-primary); color: #fff; border: none;">{{ t(settings.featured_button_text) }} <i class="bi bi-arrow-right ms-1"></i></a>{% endif %}
         </div>
       </div>
       {% endif %}
@@ -39,7 +38,7 @@
   </div>
 </div>
 <style>
-.mega-menu-columns .mega-menu-link { padding: 0.375rem 0.5rem; margin: -0.375rem -0.5rem; border-radius: 0.375rem; transition: background-color 0.15s ease; }
+.mega-menu-columns .mega-menu-link { padding: 0.375rem 0.5rem; margin: -0.375rem -0.5rem; border-radius: var(--theme-radius); transition: background-color var(--theme-transition); }
 .mega-menu-columns .mega-menu-link:hover { background-color: var(--theme-background); }
 .mega-menu-columns .mega-menu-link:hover span { color: var(--theme-primary) !important; }
 </style>

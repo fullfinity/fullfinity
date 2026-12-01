@@ -2,52 +2,57 @@
   name: Appraisal Setup
   identifier: configuration_hr_appraisal_setup_action
   model: Configuration
-  default_view: configuration_form_view
   modes: Form
   action_ctx:
     default_tab: hr_appraisal
   views:
-  - - R
+  - - set
     - - configuration_form_view
 - depends: appraisal_views
   data_type: WindowAction
   name: Appraisals
   identifier: hr_appraisal_action
   model: Appraisal
-  default_view: appraisal_list_view
+  help_icon: ClipboardCheck
+  help_message: >-
+    Run performance reviews for your team. Create an appraisal and start it to
+    invite the employee and their manager, then work it through self-assessment
+    and manager review to a final score.
   modes: List, Form
-  action_ctx:
-    form_identifier: appraisal_form_view
   views:
-  - - R
+  - - set
     - - appraisal_list_view
       - appraisal_form_view
   search_view: appraisal_search_view
 
-- depends: goal_views
+- depends: [goal_views, search_views]
   data_type: WindowAction
   name: Goals
   identifier: hr_goal_action
+  search_view: goal_search_view
   model: Goal
-  default_view: goal_list_view
+  help_icon: Target
+  help_message: >-
+    Set and track objectives for your people. Create a goal, give it a target
+    date, and update its progress as the work moves along.
   modes: List, Form
-  action_ctx:
-    form_identifier: goal_form_view
   views:
-  - - R
+  - - set
     - - goal_list_view
       - goal_form_view
 
-- depends: appraisal_campaign_views
+- depends: [appraisal_campaign_views, search_views]
   data_type: WindowAction
   name: Campaigns
   identifier: hr_appraisal_campaign_action
+  search_view: appraisal_campaign_search_view
   model: AppraisalCampaign
-  default_view: appraisal_campaign_list_view
+  help_icon: CalendarClock
+  help_message: >-
+    Organise your review cycles. Set a period and an evaluation template, then
+    run the campaign to appraise a group of employees together.
   modes: List, Form
-  action_ctx:
-    form_identifier: appraisal_campaign_form_view
   views:
-  - - R
+  - - set
     - - appraisal_campaign_list_view
       - appraisal_campaign_form_view

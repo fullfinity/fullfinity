@@ -1,3 +1,5 @@
+# Copyright (C) 2026 Fullfinity Inc. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 """
 mrp_capacity tests — the rough-cut capacity check on the planning confirm seam.
 
@@ -14,7 +16,6 @@ from datetime import date
 
 from fullfinity.engine.testing import TestCase
 from fullfinity.engine.base import get_model
-from fullfinity.engine.middleware import set_param
 
 
 class TestMrpCapacity(TestCase):
@@ -46,7 +47,7 @@ class TestMrpCapacity(TestCase):
             hours_per_day=1.0, company=self.company, currency=self.currency,
         )
 
-        self.bom = await Bom.create(product=self.finished, quantity=1.0, type="Normal")
+        self.bom = await Bom.create(product=self.finished, quantity=1.0)
         self.bom = self.bom[0]
         await BomLine.create(bom=self.bom, component_variant=self.component_v, quantity=1.0, sequence=10)
         self.operation = await BomOperation.create(
@@ -56,20 +57,12 @@ class TestMrpCapacity(TestCase):
         self.operation = self.operation[0]
 
     async def test_rough_cut_warns_when_overloaded(self):
-        await set_param("mrp_use_capacity_planning", "true")
         run, line = await self._planning_line(quantity=1000.0)  # 10 min/unit → 10000 min ≫ 30×60
         warnings = await run.before_confirm([line])
         self.assertTrue(warnings)
         self.assertTrue(any("CAP Station" in w for w in warnings))
 
-    async def test_rough_cut_inert_when_disabled(self):
-        await set_param("mrp_use_capacity_planning", "false")
-        run, line = await self._planning_line(quantity=1000.0)
-        warnings = await run.before_confirm([line])
-        self.assertEqual(warnings, [])
-
     async def test_rough_cut_no_warning_within_capacity(self):
-        await set_param("mrp_use_capacity_planning", "true")
         run, line = await self._planning_line(quantity=1.0)  # 10 min ≪ available
         warnings = await run.before_confirm([line])
         self.assertEqual(warnings, [])
@@ -132,7 +125,7 @@ class TestManufactureNetting(TestCase):
 
         self.company = await Company.create(name="MfgNet Co")
         self.warehouse = await Warehouse.create(name="MfgNet WH", code="MFGN", company=self.company)
-        self.product = await Product.create(name="Made Thing", product_type="Storable", tracking="None")
+        self.product = await Product.create(name="Made Thing", track_inventory=True, tracking="None")
         self.variant = await ProductVariant.filter(product=self.product).first()
 
     async def test_supply_route_sets_manufacture_action(self):
@@ -146,7 +139,7 @@ class TestManufactureNetting(TestCase):
 
         route = await Route.create(name="Make Route", route_type="Supply", active=True, sequence=1)
         await RouteStep.create(route=route, action="Manufacture", sequence=1)
-        await self.product.update(routes=[["L", route.id]])
+        await self.product.update(routes=[["link", route.id]])
 
         await DemandForecast.create(
             product_variant=self.variant,

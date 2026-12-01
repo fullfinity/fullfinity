@@ -1,0 +1,197 @@
+# ---------------- The integration: key, default code, and what Stripe says ----------------
+- data_type: UiView
+  name: Stripe Tax Integration Form Extension
+  identifier: stripe_tax_integration_form_extension
+  type: Form
+  model: Integration
+  inherited_view: integration_form_view
+  arch:
+    operations:
+    # Whether Stripe can calculate yet is the integration's standing, so it rides the ribbon.
+    - action: add
+      target:
+        anchor: install_module
+      position: before
+      value:
+        type: statusbar
+        name: stripe_tax_status
+        properties:
+          visible: Q(identifier='tax_stripe') & Q(stripe_tax_status__isnull=False)
+          colors:
+            Active: green
+            Pending: orange
+    - action: add
+      target:
+        anchor: integration_description_col
+        field: description
+      position: after
+      value:
+        type: field
+        name: stripe_tax_key
+        properties:
+          widget: PasswordInput
+          visible: Q(identifier='tax_stripe') & Q(state__neq='Not Installed')
+    - action: add
+      target:
+        anchor: integration_description_col
+        field: stripe_tax_key
+      position: after
+      value:
+        type: field
+        name: stripe_tax_default_code
+        properties:
+          placeholder: Your Stripe Tax settings' default
+          visible: Q(identifier='tax_stripe') & Q(state__neq='Not Installed')
+    - action: add
+      target:
+        anchor: integration_description_col
+        field: stripe_tax_default_code
+      position: after
+      value:
+        type: field
+        name: stripe_tax_collecting_in
+        properties:
+          widget: Text
+          readonly: true
+          visible: Q(identifier='tax_stripe') & Q(stripe_tax_collecting_in__isnull=False)
+    - action: add
+      target:
+        anchor: integration_description_col
+        field: stripe_tax_collecting_in
+      position: after
+      value:
+        type: field
+        name: stripe_tax_checked_on
+        properties:
+          readonly: true
+          visible: Q(identifier='tax_stripe') & Q(stripe_tax_checked_on__isnull=False)
+
+# ---------------- Invoices and credit notes ----------------
+- data_type: UiView
+  name: financial_document_form_view_stripe_tax
+  identifier: financial_document_form_view_stripe_tax
+  type: Form
+  model: FinancialDocument
+  inherited_view: financial_document_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: action_send_invoice
+      position: after
+      value:
+        type: actionButton
+        anchor: action_stripe_calculate_tax
+        properties:
+          label: Calculate Tax
+          icon: Calculator
+          method: action_stripe_calculate_tax
+          hint: Ask Stripe for this document's tax now. Posting an invoice does this too.
+          visible: Q(state='Draft') & Q(stripe_tax_applies=True)
+    - action: add
+      target:
+        anchor: action_stripe_calculate_tax
+      position: before
+      value:
+        type: statusbar
+        name: stripe_tax_state
+        properties:
+          visible: Q(stripe_tax_applies=True) & Q(state__neq='Draft')
+          colors:
+            Not Reported: gray
+            Reported: green
+            Reversed: blue
+            Failed: red
+    - action: add
+      target:
+        anchor: details
+      position: after
+      value:
+        type: tab
+        title: Stripe Tax
+        anchor: stripe_tax
+        properties:
+          icon: Receipt
+          visible: Q(stripe_tax_applies=True)
+        content:
+        - type: row
+          content:
+          - type: column
+            span: 6
+            content:
+            - type: field
+              name: stripe_tax_amount
+              properties:
+                readonly: true
+            - type: field
+              name: stripe_tax_reference
+              properties:
+                readonly: true
+                visible: Q(stripe_tax_reference__isnull=False)
+            - type: field
+              name: stripe_tax_transaction
+              properties:
+                readonly: true
+                visible: Q(stripe_tax_transaction__isnull=False)
+            - type: field
+              name: stripe_tax_applies
+              properties:
+                visible: false
+          - type: column
+            span: 6
+            content:
+            - type: field
+              name: stripe_tax_message
+              properties:
+                readonly: true
+                visible: Q(stripe_tax_message__isnull=False)
+
+# ---------------- What a product is, and who is exempt ----------------
+- data_type: UiView
+  name: product_form_view_stripe_tax
+  identifier: product_form_view_stripe_tax
+  type: Form
+  model: Product
+  inherited_view: product_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: product_taxes_column
+        field: purchase_taxes
+      position: after
+      value:
+        type: field
+        name: stripe_tax_code
+- data_type: UiView
+  name: product_variant_form_view_stripe_tax
+  identifier: product_variant_form_view_stripe_tax
+  type: Form
+  model: ProductVariant
+  inherited_view: product_variant_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: product_variant_taxes_column
+        field: purchase_taxes
+      position: after
+      value:
+        type: field
+        name: stripe_tax_code
+- data_type: UiView
+  name: contact_form_view_stripe_tax
+  identifier: contact_form_view_stripe_tax
+  type: Form
+  model: Contact
+  inherited_view: contact_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: vendor_tax
+        field: tax_rule
+      position: after
+      value:
+        type: field
+        name: stripe_tax_exempt

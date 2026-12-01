@@ -1,0 +1,155 @@
+# A single-step Wizard, which the client renders as a DRAWER (a stepper would make it a modal).
+# That is deliberate: as an ordinary action Preferences rendered as a full page and inherited
+# whatever app you were in — the left menu showed Products and the breadcrumb read
+# "Products › Preferences", which is nonsense for a screen about yourself. A drawer belongs to
+# the person, not to the app behind it.
+#
+# `settingsPanel`/`settingsRow` rather than row/column: a transient model has no record to open,
+# so a plain record form renders read-only with no route into edit mode — fields showed as text
+# and Save never appeared. This is the shape built for exactly that (Configuration is the same
+# kind of screen).
+- data_type: UiView
+  name: user_profile_form_view
+  identifier: user_profile_form_view
+  type: Wizard
+  model: UserProfile
+  arch:
+  - type: settingsPanel
+    anchor: profile_about
+    properties:
+      title: About you
+    content:
+    - type: settingsRow
+      properties:
+        label: Photo
+        description: Shown on your avatar and wherever your activity appears
+      content:
+      - type: field
+        name: image
+        properties:
+          widget: ImageInput
+          width: 96
+          height: 96
+          # Same fallback the User form uses: with no photo uploaded, seed an initials
+          # avatar from the name rather than showing an empty picker. This screen is about
+          # the person, and everywhere ELSE in the app already shows them as initials — an
+          # empty grey box here reads as "your avatar is missing" when it is not.
+          initials_field: name
+    - type: settingsRow
+      properties:
+        label: Name
+        description: How you appear to colleagues across the app
+      content:
+      - type: field
+        name: name
+    - type: settingsRow
+      properties:
+        label: Email
+        description: Your sign-in address — ask an administrator to change it
+      content:
+      - type: field
+        name: email
+        properties:
+          readonly: true
+  - type: settingsPanel
+    anchor: profile_regional
+    properties:
+      title: Regional
+    content:
+    - type: settingsRow
+      properties:
+        label: Set Time Zone Automatically
+        description: Follow the time zone of the device you sign in from
+      content:
+      - type: field
+        name: timezone_auto
+    - type: settingsRow
+      properties:
+        label: Timezone
+        description: Dates and times across the app are shown in this zone
+      content:
+      - type: field
+        name: timezone
+        properties:
+          readonly: Q(timezone_auto=True)
+    - type: settingsRow
+      properties:
+        label: Language
+        description: The language the app is shown in
+      content:
+      - type: field
+        name: language
+  - type: settingsPanel
+    anchor: profile_notifications
+    properties:
+      title: Notifications
+    content:
+    - type: settingsRow
+      properties:
+        label: Notify me
+        description: How you hear about messages on records you follow or are mentioned in. Any record can override this from its People panel.
+      content:
+      - type: field
+        name: notify_by
+  - type: settingsPanel
+    anchor: profile_signature
+    properties:
+      title: Email signature
+    content:
+    - type: settingsRow
+      properties:
+        label: Signature
+        description: Appended to emails you send from the app
+      content:
+      - type: field
+        name: signature
+        properties:
+          widget: RichTextEditor
+          placeholder: Enter your signature
+  - type: settingsPanel
+    anchor: profile_security
+    properties:
+      title: Security
+    content:
+    - type: settingsRow
+      properties:
+        label: Password
+        description: Set a new one now, or have a link emailed to you
+      content:
+      - type: button
+        properties:
+          label: Change
+          icon: KeyRound
+          method: action_change_password
+          variant: default
+    - type: settingsRow
+      properties:
+        label: Two-step verification
+        description: Ask for a code from your authenticator app as well as your password
+      content:
+      - type: button
+        properties:
+          label: Set up
+          icon: ShieldCheck
+          method: action_setup_two_factor
+          variant: filled
+          visible: Q(two_factor_enabled=False)
+      - type: button
+        properties:
+          label: Turn off
+          icon: ShieldOff
+          method: action_disable_two_factor
+          variant: default
+          color: red
+          confirm: Turn off two-step verification? Your account will be protected by password alone.
+          visible: Q(two_factor_enabled=True)
+      - type: field
+        name: two_factor_enabled
+        properties:
+          visible: false
+  - type: footer
+    buttons:
+    - label: Save
+      method: action_save
+      variant: filled
+      icon: Check

@@ -1,0 +1,89 @@
+# CRM demo data - activity plans (sequences of activities launched on a lead in one go)
+# References core activity types and the demo salespeople from demo_crm.yaml.
+
+- data_type: ActivityPlan
+  identifier: demo_activity_plan_new_lead
+  name: New Lead Follow-up
+  description: Qualify a fresh inbound lead within the first week.
+  apply_once: true
+
+- data_type: ActivityPlanLine
+  identifier: demo_activity_plan_new_lead_call
+  plan: demo_activity_plan_new_lead
+  sequence: 10
+  activity_type: activity_call
+  summary: Discovery call
+  note: Confirm budget, decision makers and timeline.
+  delay_days: 0
+  assign_to: Salesperson
+  apply_once: true
+
+- data_type: ActivityPlanLine
+  identifier: demo_activity_plan_new_lead_email
+  plan: demo_activity_plan_new_lead
+  sequence: 20
+  activity_type: activity_email
+  summary: Send product overview and references
+  delay_days: 1
+  assign_to: Salesperson
+  apply_once: true
+
+- data_type: ActivityPlanLine
+  identifier: demo_activity_plan_new_lead_todo
+  plan: demo_activity_plan_new_lead
+  sequence: 30
+  activity_type: activity_to_do
+  summary: Decide whether to convert to an opportunity
+  delay_days: 5
+  assign_to: Salesperson
+  apply_once: true
+
+- data_type: ActivityPlan
+  identifier: demo_activity_plan_enterprise_close
+  name: Enterprise Deal Close
+  description: Drive a qualified enterprise opportunity from demo to signed proposal.
+  apply_once: true
+
+- data_type: ActivityPlanLine
+  identifier: demo_activity_plan_enterprise_demo
+  plan: demo_activity_plan_enterprise_close
+  sequence: 10
+  activity_type: activity_meeting
+  summary: Product demo with the buying committee
+  delay_days: 3
+  assign_to: Salesperson
+  apply_once: true
+
+- depends:
+  - demo_crm
+  data_type: ActivityPlanLine
+  identifier: demo_activity_plan_enterprise_pricing
+  plan: demo_activity_plan_enterprise_close
+  sequence: 20
+  activity_type: activity_to_do
+  summary: Prepare volume pricing for the proposal
+  note: Check discount thresholds with the sales manager before quoting.
+  delay_days: 5
+  assign_to: Specific User
+  user: demo_rep_jordan_lee
+  apply_once: true
+
+- data_type: ActivityPlanLine
+  identifier: demo_activity_plan_enterprise_proposal
+  plan: demo_activity_plan_enterprise_close
+  sequence: 30
+  activity_type: activity_file_upload
+  summary: Upload the signed proposal
+  delay_days: 10
+  assign_to: Salesperson
+  apply_once: true
+
+- data_type: ActivityPlanLine
+  identifier: demo_activity_plan_enterprise_chase
+  plan: demo_activity_plan_enterprise_close
+  sequence: 40
+  activity_type: activity_call
+  summary: Follow up on the proposal
+  delay_days: 14
+  assign_to: Launching User
+  apply_once: true

@@ -8,16 +8,13 @@
     content:
     - type: field
       name: contract_ref
-      properties: {label: Reference}
     - type: field
       name: employee
-      properties: {label: Employee}
     - type: field
       name: job_position
       properties: {label: Position}
     - type: field
       name: wage
-      properties: {widget: Monetary, label: Wage}
     - type: field
       name: wage_type
       properties: {widget: Badge, label: Type}
@@ -26,7 +23,7 @@
       properties: {label: Start}
     - type: field
       name: state
-      properties: {widget: Badge, label: Status}
+      properties: {widget: Badge}
 
 - data_type: UiView
   name: contract_search_view
@@ -39,11 +36,61 @@
     identifier: contract_running_filter
     filter: (Q(state='Running'))
   - type: browsepanel
-    name: employee
-    description: Employee
-  - type: browsepanel
     name: state
     description: Status
+  - description: Ending Within 30 Days
+    type: filter
+    identifier: contract_ending_soon_filter
+    filter: (Q(state='Running') & Q(date_end__gte=D('today')) & Q(date_end__lte=D('today', days=30)))
+  - type: browsepanel
+    name: department
+    description: Department
+  - type: group
+    identifier: contract_group_state
+    name: state
+    description: Status
+  - type: group
+    identifier: contract_group_employee
+    name: employee
+    description: Employee
+  - type: group
+    identifier: contract_group_department
+    name: department
+    description: Department
+  - type: group
+    identifier: contract_group_job_position
+    name: job_position
+    description: Job Position
+  - type: group
+    identifier: contract_group_wage_type
+    name: wage_type
+    description: Wage Type
+  - type: group
+    identifier: contract_group_salary_structure
+    name: salary_structure
+    description: Salary Structure
+  - type: group
+    identifier: contract_group_date_start
+    name: date_start
+    description: Start Date
+    interval: year
+
+- data_type: UiView
+  name: contract_salary_line_list_view
+  identifier: contract_salary_line_list_view
+  type: List
+  model: ContractSalaryLine
+  arch:
+  - editable: true
+    content:
+    - type: field
+      name: component
+      properties: {readonly: true}
+    - type: field
+      name: component_type
+      properties: {widget: Badge, readonly: true, colors: {Base: blue, Allowance: green, Deduction: orange, 'Employer Contribution': gray}}
+    - type: field
+      name: amount
 
 - data_type: UiView
   name: contract_form_view
@@ -52,81 +99,83 @@
   model: Contract
   arch:
   - type: actionButton
-    properties: {label: Run, icon: Play, variant: primary, method: action_run, visible: "Q(state__in=['Draft', 'Expired'])"}
+    anchor: action_run
+    properties: {icon: Play, method: action_run, visible: "Q(state__in=['Draft', 'Expired'])", primary: true, hint: "Click on Run to make this the employee's current terms and supersede any other running contract."}
   - type: actionButton
-    properties: {label: Expire, icon: Square, variant: secondary, method: action_expire, visible: Q(state__eq='Running')}
+    anchor: action_expire
+    properties: {icon: Square, method: action_expire, visible: Q(state__eq='Running'), primary: true, hint: "Click on Expire to end the employee's active terms now that the period is over."}
   - type: actionButton
-    properties: {label: Cancel, icon: X, variant: subtle, color: red, method: action_cancel, visible: "Q(state__in=['Draft', 'Running', 'Expired'])"}
+    anchor: action_cancel
+    properties: {icon: X, color: red, method: action_cancel, visible: "Q(state__in=['Draft', 'Running', 'Expired'])", hint: "Click on Cancel to drop this contract when the arrangement is not going ahead."}
   - type: actionButton
-    properties: {label: Reset to Draft, icon: RotateCcw, variant: subtle, method: action_reset_to_draft, visible: Q(state__eq='Cancelled')}
+    anchor: action_reset_to_draft
+    properties: {icon: RotateCcw, method: action_reset_to_draft, visible: Q(state__eq='Cancelled'), primary: true, hint: "Click on Reset to Draft to reopen this cancelled contract for editing and reuse."}
   - type: statusbar
     name: state
     properties:
-      widget: Badge
-      variant: dot
       colors: {Draft: gray, Running: green, Expired: orange, Cancelled: red}
-  - type: row
+  - type: propertiesPanel
     content:
+    - type: field
+      name: name
+      properties: {size: lg, placeholder: Contract Title, nolabel: true}
+    - type: field
+      name: contract_ref
+      properties: {nolabel: true, placeholder: Reference, readonly: true}
     - type: column
-      span: 8
-      content:
-      - type: field
-        name: name
-        properties: {widget: TextInput, size: lg, placeholder: Contract Title}
-      - type: field
-        name: contract_ref
-        properties: {widget: TextInput, nolabel: true, placeholder: Reference, readonly: true}
-  - type: row
-    content:
-    - type: column
-      span: 6
       title: Assignment
+      anchor: assignment
       content:
       - type: field
         name: employee
-        properties: {widget: DataCombo, label: Employee, required: true}
+        properties: {required: true}
       - type: field
         name: job_position
-        properties: {widget: DataCombo, label: Job Position}
       - type: field
         name: department
-        properties: {widget: DataCombo, label: Department}
       - type: field
         name: work_schedule
-        properties: {widget: DataCombo, label: Working Schedule}
     - type: column
-      span: 6
       title: Compensation
+      anchor: compensation
       content:
       - type: field
         name: wage
-        properties: {widget: Monetary, label: Wage}
       - type: field
         name: wage_type
-        properties: {widget: SelectCombo, label: Wage Type}
       - type: field
         name: currency
-        properties: {widget: DataCombo, label: Currency}
+        properties: {visible_setting: Q(enable_multi_currency=True)}
       - type: field
         name: salary_structure
-        properties: {widget: DataCombo, label: Salary Structure}
-  - type: row
-    content:
     - type: column
-      span: 6
       title: Period
+      anchor: period
       content:
       - type: field
         name: date_start
-        properties: {widget: DatePickerInput, label: Start Date, required: true}
+        properties: {required: true}
       - type: field
         name: date_end
-        properties: {widget: DatePickerInput, label: End Date}
   - type: tabs
     content:
     - type: tab
+      title: Salary Details
+      anchor: salary_details
+      properties:
+        icon: Banknote
+      content:
+      - type: field
+        name: salary_lines
+        # One line per component of the structure, kept so by the server: rows are neither
+        # added nor removed here. A component that does not apply is 0.
+        properties: {view: contract_salary_line_list_view, create: false, delete: false}
+    - type: tab
       title: Signed Document
+      anchor: signed_document
+      properties:
+        icon: FileCheck
       content:
       - type: field
         name: contract_document
-        properties: {widget: FileInput, nolabel: true}
+        properties: {nolabel: true}

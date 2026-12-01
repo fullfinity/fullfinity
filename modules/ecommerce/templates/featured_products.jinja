@@ -1,39 +1,30 @@
-{#
-  Featured Products Section Template
-
-  Settings:
-    heading      - Section heading
-    subheading   - Section subheading
-    limit        - Number of products to show (default 4)
-    columns      - Grid columns (default 4)
-    show_rating  - Show star ratings
-#}
+{# Featured Products Section Template. Settings: heading - Section heading; subheading - Section subheading; limit - Number of products to show (default 4); columns - Grid columns (default 4); show_rating - Show star ratings #}
 
 <section class="py-5">
   <div class="container py-4">
     {% if settings.heading or settings.subheading %}
     <div class="text-center mb-5">
       {% if settings.heading %}
-      <h2 class="fw-bold mb-3">{{ settings.heading }}</h2>
+      <h2 class="fw-bold mb-3">{{ t(settings.heading) }}</h2>
       {% endif %}
       {% if settings.subheading %}
-      <p class="lead text-secondary">{{ settings.subheading }}</p>
+      <p class="lead text-secondary">{{ t(settings.subheading) }}</p>
       {% endif %}
     </div>
     {% endif %}
 
+    {# The placeholder mirrors the card the island hydrates into, so the block does not change
+       shape when it loads. It used to be a Bootstrap card with a hardcoded light plate, which
+       both jumped on hydration and rendered white on dark themes. #}
     <div data-component="FeaturedProducts"
-         data-props='{"limit": {{ settings.limit or 4 }}, "columns": {{ settings.columns or 4 }}, "showRating": {{ 'true' if settings.show_rating else 'false' }}}'>
-      <!-- Placeholder grid while loading -->
-      <div class="row g-4">
-        {% for i in range(settings.columns or 4) %}
-        <div class="col-md-6 col-lg-{{ 12 // (settings.columns|int or 4) }}">
-          <div class="card h-100 border-0 shadow-sm placeholder-glow">
-            <div class="card-img-top bg-light" style="height: 220px;"></div>
-            <div class="card-body">
-              <h6 class="card-title placeholder col-8"></h6>
-              <p class="card-text placeholder col-6"></p>
-            </div>
+         data-props='{"limit": {{ (settings.limit | int) or 4 }}, "columns": {{ (settings.columns | int) or 4 }}, "showRating": {{ 'true' if settings.show_rating else 'false' }}, "currency": {{ (currency or none) | tojson }}}'>
+      <div class="shop-grid" style="--shop-cols: {{ settings.columns or 4 }}">
+        {% for i in range((settings.columns | int) or 4) %}
+        <div class="product-card">
+          <div class="skeleton skeleton-image"></div>
+          <div class="product-card-body">
+            <div class="skeleton skeleton-text" style="width: 70%"></div>
+            <div class="skeleton skeleton-text" style="width: 40%"></div>
           </div>
         </div>
         {% endfor %}
@@ -43,7 +34,7 @@
     {% if settings.button_text %}
     <div class="text-center mt-4">
       <a href="{{ settings.button_url or '/shop' }}" class="btn btn-primary">
-        {{ settings.button_text }}
+        {{ t(settings.button_text) }}
       </a>
     </div>
     {% endif %}

@@ -1,0 +1,448 @@
+- data_type: UiView
+  name: promotion_list_view
+  identifier: promotion_list_view
+  type: List
+  model: Promotion
+  arch:
+  - content:
+    - type: field
+      name: code
+      properties:
+        widget: Text
+        fw: 600
+    - type: field
+      name: name
+      properties:
+        widget: Text
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        colors:
+          Draft: gray
+          Active: green
+          Expired: red
+          Cancelled: red
+    - type: field
+      name: discount_type
+      properties:
+        widget: Text
+    - type: field
+      name: discount_percentage
+      properties:
+        widget: Text
+        visible: Q(discount_type='Percentage')
+    - type: field
+      name: usage_count
+      properties:
+        widget: Text
+        label: Used
+    - type: field
+      name: total_discount_given
+      properties:
+        label: Given
+    - type: field
+      name: date_end
+      properties:
+        label: Expires
+- data_type: UiView
+  name: promotion_form_view
+  identifier: promotion_form_view
+  type: Form
+  model: Promotion
+  arch:
+  - type: actionButton
+    anchor: action_activate
+    properties:
+      icon: Check
+      method: action_activate
+      visible: Q(state='Draft')
+      primary: true
+      hint: Click on Activate to put this promotion live.
+  - type: actionButton
+    anchor: action_issue_coupon
+    properties:
+      icon: TicketPlus
+      method: action_issue_coupon
+      visible: Q(trigger='Earned by Ordering') & Q(state='Active')
+      hint: Click on Issue Coupon to hand this discount to one customer as a code.
+      primary: true
+  - type: actionButton
+    anchor: action_cancel
+    properties:
+      icon: X
+      color: red
+      method: action_cancel
+      visible: Q(state__in=['Draft', 'Active'])
+      hint: Click on Cancel to retire this promotion so it stops applying.
+  # Redemption count as a stat chip that opens the redemptions themselves — a
+  # coupon's usage history is a log to look up, not something to read while
+  # configuring its limits.
+  - type: linkButton
+    name: usage_count
+    properties:
+      label: Times Applied
+      icon: Ticket
+      method: action_view_usages
+      visible: Q(usage_count__gt=0)
+  - type: linkButton
+    name: issued_count
+    properties:
+      label: Issued
+      icon: TicketPlus
+      method: action_view_issued_coupons
+      visible: Q(issued_count__gt=0)
+  - type: statusbar
+    name: state
+    properties:
+      colors:
+        Draft: gray
+        Active: green
+        Expired: red
+        Cancelled: red
+  # Identity and validity are what you read to know *which* coupon this is; the terms
+  # of the offer are what you work on. The rail holds the former so the tabs get the
+  # full canvas.
+  - type: propertiesPanel
+    content:
+    - type: field
+      name: code
+      properties:
+        size: lg
+        nolabel: true
+        required: true
+        placeholder: SUMMER20
+        visible: Q(trigger='Coupon Code')
+    - type: field
+      name: name
+      properties:
+        placeholder: Internal description
+        visible: Q(trigger='Coupon Code')
+    - type: field
+      name: name
+      properties:
+        size: lg
+        nolabel: true
+        placeholder: What this promotion is called
+        visible: Q(trigger__neq='Coupon Code')
+    - type: field
+      name: code
+      properties:
+        label: Reference
+        required: true
+        placeholder: Short handle for reports
+        visible: Q(trigger__neq='Coupon Code')
+    - type: column
+      anchor: type
+      content:
+      - type: field
+        name: trigger
+        properties:
+          widget: Radio
+          required: true
+      - type: field
+        name: currency
+        properties:
+          visible_setting: Q(enable_multi_currency=True)
+      - type: field
+        name: company
+    - type: column
+      title: Validity
+      anchor: validity
+      content:
+      - type: field
+        name: date_start
+        properties:
+          label: Valid From
+      - type: field
+        name: date_end
+        properties:
+          label: Valid Until
+  - type: tabs
+    content:
+    - type: tab
+      title: Discount
+      anchor: discount
+      properties:
+        icon: Percent
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          title: Earned When
+          anchor: earning
+          properties:
+            visible: Q(trigger='Earned by Ordering')
+          content:
+          - type: field
+            name: earned_when_order_over
+            properties:
+              label: Order That Earns It Is Over
+              hint: The threshold on the order being placed now, which hands out the coupon
+          - type: field
+            name: earned_when_applies_to
+            properties:
+              widget: Radio
+          - type: field
+            name: earned_products
+            properties:
+              visible: Q(earned_when_applies_to='Specific Products')
+          - type: field
+            name: earned_categories
+            properties:
+              visible: Q(earned_when_applies_to='Specific Categories')
+          - type: field
+            name: issued_validity_days
+            properties:
+              label: Coupon Valid For (Days)
+          - type: text
+            properties:
+              text: The Discount section sets what the issued coupon gives. Its own minimum, if any, is on the Restrictions tab.
+              size: xs
+              c: dimmed
+        - type: column
+          span: 6
+          title: Discount
+          anchor: discount_terms
+          content:
+          - type: field
+            name: discount_type
+            properties:
+              widget: Radio
+          - type: field
+            name: discount_percentage
+            properties:
+              visible: Q(discount_type='Percentage')
+          - type: field
+            name: discount_amount
+            properties:
+              visible: Q(discount_type='Fixed Amount')
+          - type: field
+            name: max_discount_amount
+            properties:
+              placeholder: No ceiling
+              visible: Q(discount_type='Percentage')
+      - type: row
+        content:
+        - type: column
+          span: 6
+          title: Buy
+          anchor: buy_side
+          properties:
+            visible: Q(discount_type='Buy X Get Y')
+          content:
+          - type: field
+            name: buy_quantity
+          - type: text
+            properties:
+              text: Anything the coupon applies to counts towards this — set that scope on the Restrictions tab.
+              size: xs
+              c: dimmed
+        - type: column
+          span: 6
+          title: Get
+          anchor: get_side
+          properties:
+            visible: Q(discount_type='Buy X Get Y')
+          content:
+          - type: field
+            name: get_quantity
+          - type: field
+            name: reward_scope
+          - type: field
+            name: reward_products
+            properties:
+              visible: Q(reward_scope='Specific Products')
+          - type: field
+            name: reward_categories
+            properties:
+              visible: Q(reward_scope='Specific Categories')
+          - type: field
+            name: get_discount_percentage
+            properties:
+              hint: 100 = free
+    - type: tab
+      title: Restrictions
+      anchor: restrictions
+      properties:
+        icon: Ban
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          title: Eligibility
+          anchor: eligibility
+          content:
+          - type: field
+            name: min_order_amount
+            properties:
+              label: Minimum Order Amount
+              visible: Q(trigger__neq='Earned by Ordering')
+          - type: field
+            name: min_order_amount
+            properties:
+              label: Minimum Order to Use the Coupon
+              hint: Applies to the later order the coupon is spent on — not the one that earned it
+              visible: Q(trigger='Earned by Ordering')
+          - type: field
+            name: applies_to
+            properties:
+              widget: Radio
+        - type: column
+          span: 6
+          title: Scope
+          anchor: scope
+          content:
+          - type: field
+            name: products
+            properties:
+              visible: Q(applies_to='Specific Products')
+          - type: field
+            name: categories
+            properties:
+              visible: Q(applies_to='Specific Categories')
+      # How often a code may be redeemed. Enforced when a code is entered (Promotion.is_valid);
+      # an automatic promotion applies itself without that check, so it does not offer them.
+      - type: row
+        content:
+        - type: column
+          span: 6
+          title: Usage Limits
+          anchor: usage_limits
+          properties:
+            visible: Q(trigger__neq='Automatic')
+          content:
+          - type: field
+            name: usage_limit
+            properties:
+              placeholder: Unlimited
+          - type: field
+            name: usage_limit_per_customer
+            properties:
+              placeholder: Unlimited
+          - type: field
+            name: first_order_only
+    - type: tab
+      title: Terms
+      anchor: terms
+      properties:
+        icon: FileText
+      content:
+      - type: field
+        name: terms_conditions
+        properties:
+          widget: RichTextEditor
+          nolabel: true
+          placeholder: Conditions shown to the customer with this offer
+- data_type: UiView
+  name: promotion_usage_list_view
+  identifier: promotion_usage_list_view
+  type: List
+  model: PromotionUsage
+  arch:
+  - content:
+    - type: field
+      name: used_on
+    - type: field
+      name: order
+    - type: field
+      name: contact
+    - type: field
+      name: discount_amount
+
+- data_type: UiView
+  name: promotion_usage_search_view
+  identifier: promotion_usage_search_view
+  type: Search
+  model: PromotionUsage
+  arch:
+  - type: group
+    identifier: promotions_usage_group_promotion
+    name: promotion
+    description: Promotion
+  - type: group
+    identifier: promotions_usage_group_contact
+    name: contact
+    description: Customer
+  - type: group
+    identifier: promotions_usage_group_used_on
+    name: used_on
+    description: Used On
+  - type: browsepanel
+    name: promotion
+    description: Promotion
+
+- data_type: UiView
+  name: promotion_usage_form_view
+  identifier: promotion_usage_form_view
+  type: Form
+  model: PromotionUsage
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Redemption
+      anchor: redemption
+      content:
+      - type: field
+        name: promotion
+        properties:
+          readonly: true
+      - type: field
+        name: used_on
+        properties:
+          readonly: true
+      - type: field
+        name: discount_amount
+        properties:
+          readonly: true
+      - type: field
+        name: currency
+        properties:
+          visible: false
+    - type: column
+      span: 6
+      title: Order
+      anchor: order
+      content:
+      - type: field
+        name: order
+        properties:
+          readonly: true
+      - type: field
+        name: contact
+        properties:
+          readonly: true
+      - type: field
+        name: company
+        properties:
+          readonly: true
+- data_type: UiView
+  name: promotion_search_view
+  identifier: promotion_search_view
+  type: Search
+  model: Promotion
+  arch:
+  - type: filter
+    identifier: automatic_promotions
+    description: Automatic
+    filter: Q(trigger='Automatic')
+  - type: filter
+    identifier: coupon_codes
+    description: Coupon Codes
+    filter: Q(trigger='Coupon Code')
+  - type: filter
+    identifier: active_coupons
+    description: Active
+    filter: Q(state='Active')
+  - type: filter
+    identifier: expired_coupons
+    description: Expired
+    filter: Q(state='Expired') | Q(date_end__lt=D('today'))
+  - type: group
+    identifier: group_state
+    name: state
+    description: Status

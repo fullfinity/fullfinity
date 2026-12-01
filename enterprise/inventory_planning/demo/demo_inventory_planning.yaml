@@ -1,0 +1,209 @@
+# Inventory planning demo data
+# Forecast profiles, demand forecasts (statistical / manual / closed-for-accuracy),
+# reorder-point replenishment rules (some handed to the supply plan), and a
+# computed Master Production Schedule / supply planning run.
+#
+# Warehouses are referenced by identifier (demo_warehouse_main / _east). Stock
+# locations are auto-created without stable identifiers, so replenishment rules
+# omit `location` and let it default to the warehouse stock location; all rules
+# are scoped to the main warehouse so that default resolves correctly.
+
+# ══════════════════════════════════════════════════════════════════════
+# Forecast Profiles (statistical generation config)
+# ══════════════════════════════════════════════════════════════════════
+
+- data_type: ForecastProfile
+  identifier: demo_forecast_profile_default
+  name: Default Forecast
+  is_default: true
+  forecast_method: Moving Average
+  bucket: Month
+  history_periods: 12
+  horizon_periods: 6
+  ma_window: 3
+  min_history: 4
+  active: true
+  apply_once: true
+
+- data_type: ForecastProfile
+  identifier: demo_forecast_profile_electronics
+  name: Electronics — Weighted Recent
+  product_category: demo_category_electronics
+  forecast_method: Weighted Moving Average
+  bucket: Month
+  history_periods: 12
+  horizon_periods: 6
+  ma_window: 4
+  min_history: 4
+  active: true
+  apply_once: true
+
+- data_type: ForecastProfile
+  identifier: demo_forecast_profile_consumables
+  name: Consumables — Seasonal
+  product_category: demo_category_consumables
+  forecast_method: Holt-Winters
+  bucket: Month
+  history_periods: 24
+  horizon_periods: 6
+  season_length: 12
+  alpha: 0.30
+  beta: 0.10
+  gamma: 0.20
+  min_history: 6
+  active: true
+  apply_once: true
+
+# ══════════════════════════════════════════════════════════════════════
+# Demand Forecasts
+# ══════════════════════════════════════════════════════════════════════
+# Upcoming forecasts are not seeded: Inventory Planning generates them from the demo
+# sales history (Generate Plan from Sales History, or the nightly job), so they always
+# lie ahead of whenever the database was installed. Seeded with fixed dates, they had
+# passed before anyone opened the demo and were closed against months with no sales.
+
+# ── Closed past periods (carry actuals so the error and bias populate) ──
+
+- data_type: DemandForecast
+  identifier: demo_demand_ultrabook_main_2026_05_closed
+  product_variant: demo_variant_ultrabook
+  warehouse: demo_warehouse_main
+  bucket: Month
+  period_start: "@today-3mo"
+  period_end: "@today-2mo"
+  quantity: 40.0
+  statistical_qty: 40.0
+  forecast_type: Statistical
+  actual_qty: 44.0
+  is_closed: true
+  error_pct: 9.09
+  bias: -4.0
+  apply_once: true
+
+- data_type: DemandForecast
+  identifier: demo_demand_monitor_main_2026_05_closed
+  product_variant: demo_variant_widescreen
+  warehouse: demo_warehouse_main
+  bucket: Month
+  period_start: "@today-3mo"
+  period_end: "@today-2mo"
+  quantity: 52.0
+  statistical_qty: 52.0
+  forecast_type: Statistical
+  actual_qty: 49.0
+  is_closed: true
+  error_pct: 6.12
+  bias: 3.0
+  apply_once: true
+
+- data_type: DemandForecast
+  identifier: demo_demand_paper_main_2026_05_closed
+  product_variant: demo_variant_copy_paper
+  warehouse: demo_warehouse_main
+  bucket: Month
+  period_start: "@today-3mo"
+  period_end: "@today-2mo"
+  quantity: 300.0
+  statistical_qty: 300.0
+  forecast_type: Statistical
+  actual_qty: 332.0
+  is_closed: true
+  error_pct: 9.64
+  bias: -32.0
+  apply_once: true
+
+# ══════════════════════════════════════════════════════════════════════
+# Replenishment Rules (reorder points) — main warehouse
+# ══════════════════════════════════════════════════════════════════════
+
+- data_type: ReplenishmentRule
+  identifier: demo_replenish_ultrabook
+  product_variant: demo_variant_ultrabook
+  warehouse: demo_warehouse_main
+  minimum_qty: 15.0
+  maximum_qty: 60.0
+  quantity_multiple: 5.0
+  replenish_method: Buy
+  lead_days: 14
+  planning_managed: false
+  active: true
+  apply_once: true
+
+- data_type: ReplenishmentRule
+  identifier: demo_replenish_monitor
+  product_variant: demo_variant_widescreen
+  warehouse: demo_warehouse_main
+  minimum_qty: 20.0
+  maximum_qty: 80.0
+  quantity_multiple: 10.0
+  replenish_method: Buy
+  lead_days: 21
+  planning_managed: true
+  active: true
+  apply_once: true
+
+- data_type: ReplenishmentRule
+  identifier: demo_replenish_keyboard
+  product_variant: demo_variant_mech_keyboard
+  warehouse: demo_warehouse_main
+  minimum_qty: 30.0
+  maximum_qty: 120.0
+  quantity_multiple: 10.0
+  replenish_method: Buy
+  lead_days: 10
+  planning_managed: false
+  active: true
+  apply_once: true
+
+- data_type: ReplenishmentRule
+  identifier: demo_replenish_copy_paper
+  product_variant: demo_variant_copy_paper
+  warehouse: demo_warehouse_main
+  minimum_qty: 100.0
+  maximum_qty: 500.0
+  quantity_multiple: 50.0
+  replenish_method: Buy
+  lead_days: 7
+  planning_managed: false
+  active: true
+  apply_once: true
+
+- data_type: ReplenishmentRule
+  identifier: demo_replenish_toner
+  product_variant: demo_variant_toner_cartridge
+  warehouse: demo_warehouse_main
+  minimum_qty: 25.0
+  maximum_qty: 100.0
+  quantity_multiple: 5.0
+  replenish_method: Buy
+  lead_days: 9
+  planning_managed: false
+  active: true
+  apply_once: true
+
+# Standing desk — assembled in-house, handed to the supply plan (MPS)
+- data_type: ReplenishmentRule
+  identifier: demo_replenish_standing_desk
+  product_variant: demo_variant_standing_desk
+  warehouse: demo_warehouse_main
+  minimum_qty: 8.0
+  maximum_qty: 40.0
+  quantity_multiple: 2.0
+  replenish_method: Manufacture
+  lead_days: 5
+  planning_managed: true
+  active: true
+  apply_once: true
+
+# ══════════════════════════════════════════════════════════════════════
+# Planning Run (the standing supply plan / MPS) — Draft, recomputed on open
+# ══════════════════════════════════════════════════════════════════════
+
+- data_type: PlanningRun
+  identifier: demo_planning_run_current
+  name: Current Plan
+  run_date: "@today"
+  bucket: Month
+  horizon_periods: 6
+  state: Draft
+  apply_once: true

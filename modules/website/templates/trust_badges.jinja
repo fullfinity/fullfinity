@@ -3,10 +3,10 @@
     {% if settings.heading or settings.subheading %}
     <div class="text-center mb-5">
       {% if settings.heading %}
-      <h2 class="display-5 fw-bold mb-3">{{ settings.heading }}</h2>
+      <h2 class="display-5 fw-bold mb-3">{{ t(settings.heading) }}</h2>
       {% endif %}
       {% if settings.subheading %}
-      <p class="lead text-muted">{{ settings.subheading }}</p>
+      <p class="lead text-muted">{{ t(settings.subheading) }}</p>
       {% endif %}
     </div>
     {% endif %}
@@ -14,11 +14,11 @@
     {% if settings.layout == 'grid' %}
     <div class="row g-4 justify-content-center">
       {% for badge in settings.badges or [] %}
-      <div class="col-6 col-md-4 col-lg-{{ 12 // (settings.columns or 4) }}">
+      <div class="col-6 col-md-4 col-lg-{{ 12 // ((settings.columns | int) or 4) }}">
         <div class="text-center p-4 {% if settings.show_cards %}card border-0 shadow-sm h-100{% endif %}">
           {% if badge.image %}
           <img src="{{ badge.image }}"
-               alt="{{ badge.title }}"
+               alt="{{ t(badge.title) }}"
                class="mb-3"
                style="max-height: {{ settings.badge_height or '80' }}px; max-width: 100%; object-fit: contain;">
           {% elif badge.icon %}
@@ -27,10 +27,10 @@
           </div>
           {% endif %}
           {% if badge.title %}
-          <h6 class="fw-semibold mb-1">{{ badge.title }}</h6>
+          <h6 class="fw-semibold mb-1">{{ t(badge.title) }}</h6>
           {% endif %}
           {% if badge.description %}
-          <p class="text-muted small mb-0">{{ badge.description }}</p>
+          <p class="text-muted small mb-0">{{ t(badge.description) }}</p>
           {% endif %}
         </div>
       </div>
@@ -44,7 +44,7 @@
       <div class="text-center">
         {% if badge.image %}
         <img src="{{ badge.image }}"
-             alt="{{ badge.title or 'Trust badge' }}"
+             alt="{{ t(badge.title or 'Trust badge') }}"
              style="max-height: {{ settings.badge_height or '60' }}px; max-width: 150px; object-fit: contain; {% if settings.grayscale %}filter: grayscale(100%); opacity: 0.7;{% endif %}"
              class="{% if settings.grayscale %}trust-badge-grayscale{% endif %}">
         {% elif badge.icon %}

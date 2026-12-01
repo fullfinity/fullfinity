@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """
 Tests for payment workflows in the invoicing module.
 
@@ -11,7 +12,7 @@ These tests verify:
 """
 
 from fullfinity.engine.testing import TestCase
-from fullfinity.engine.base import get_model, UserError
+from fullfinity.engine.base import get_model, UserError, ValidationError
 from datetime import date, timedelta
 import uuid
 
@@ -40,7 +41,7 @@ class PaymentTestBase(TestCase):
         if not cls.usd:
             raise AssertionError("USD currency not found in database.")
 
-        cls.eur = await Currency.filter(name="EUR").first()
+        cls.eur = await Currency.filter(name="EUR").include_archived().first()
         if not cls.eur:
             raise AssertionError("EUR currency not found in database.")
 
@@ -118,27 +119,31 @@ class PaymentTestBase(TestCase):
 
         # Sequences
         unique = str(uuid.uuid4())[:8]
+        # The PREFIX carries the per-run token too, not just the sequence identifier.
+        # A sequence starts at 1 whatever it is called, so two classes sharing a company
+        # both minted "<prefix>0001" and collided on journalentry_company_number_uniq —
+        # the constraint is on (company_id, number), which the identifier does not touch.
         cls.sale_sequence = await Sequence.create(
             identifier=f"pay_inv_{unique}",
-            prefix="PAY-INV/",
+            prefix=f"PAY-INV-{unique}-",
             size=4,
             next_number=1,
         )
         cls.reversal_sequence = await Sequence.create(
             identifier=f"pay_rev_{unique}",
-            prefix="PAY-REV/",
+            prefix=f"PAY-REV-{unique}-",
             size=4,
             next_number=1,
         )
         cls.bank_sequence = await Sequence.create(
             identifier=f"pay_bnk_{unique}",
-            prefix="PAY-BNK/",
+            prefix=f"PAY-BNK-{unique}-",
             size=4,
             next_number=1,
         )
         cls.purchase_sequence = await Sequence.create(
             identifier=f"pay_purch_{unique}",
-            prefix="PAY-BILL/",
+            prefix=f"PAY-BILL-{unique}-",
             size=4,
             next_number=1,
         )
@@ -219,9 +224,9 @@ class PaymentTestBase(TestCase):
             "account": cls.income_account.id,
         }
         if tax:
-            line_data["taxes"] = [["L", cls.tax_10.id]]
+            line_data["taxes"] = [["link", cls.tax_10.id]]
 
-        await invoice.update(lines=[["C", line_data]])
+        await invoice.update(lines=[["create", line_data]])
         await invoice.post()
 
         # Re-fetch to get computed fields
@@ -244,7 +249,7 @@ class PaymentTestBase(TestCase):
         await bill.update(
             lines=[
                 [
-                    "C",
+                    "create",
                     {
                         "description": "Vendor Service",
                         "quantity": 1.0,
@@ -516,7 +521,7 @@ class TestPaymentWorkflow(PaymentTestBase):
         await invoice.update(
             lines=[
                 [
-                    "C",
+                    "create",
                     {
                         "description": "Discounted product",
                         "quantity": 1.0,
@@ -580,7 +585,7 @@ class TestPaymentTerms(PaymentTestBase):
         await invoice.update(
             lines=[
                 [
-                    "C",
+                    "create",
                     {
                         "description": "Test line",
                         "quantity": 1.0,
@@ -635,7 +640,7 @@ class TestPaymentTerms(PaymentTestBase):
         await invoice.update(
             lines=[
                 [
-                    "C",
+                    "create",
                     {
                         "description": "Installment product",
                         "quantity": 1.0,
@@ -687,7 +692,7 @@ class TestPaymentTerms(PaymentTestBase):
         await invoice.update(
             lines=[
                 [
-                    "C",
+                    "create",
                     {
                         "description": "EOM product",
                         "quantity": 1.0,
@@ -834,3 +839,99 @@ class TestRecordPaymentWizard(PaymentTestBase):
         await payment.fetch_related("journal")
         journal_id = payment.journal.id
         self.assertEqual(journal_id, self.bank_journal.id)
+
+
+class TestRecordPaymentUnderRole(PaymentTestBase):
+    """Recording a payment as a billing user — not as the administrator every other test
+    here runs as. The dialog creates the payment already Posted and then numbers it, and a
+    posted payment's number is frozen against edits; unelevated, the numbering was refused
+    ("Payment Reference is locked"), so nobody without the admin bypass could record one."""
+
+    async def test_a_billing_user_records_a_payment(self):
+        invoice = await self._create_posted_invoice(total_line_amount=400.0)
+        user = await self.role_user("invoicing_user")
+        await user.update(default_company=self.company.id)
+
+        async with self.act_as_role("invoicing_user"):
+            wizard = await get_model("RecordPaymentWizard").new({
+                "financial_document": invoice.id,
+                "amount": invoice.total_due,
+                "date": date.today(),
+                "journal": self.bank_journal.id,
+                "currency": self.usd.id,
+            })
+            await wizard.action_confirm()
+
+        payment = await get_model("Payment").filter(financial_document=invoice.id).first()
+        self.assertIsNotNone(payment)
+        self.assertEqual(payment.state, "Posted")
+        self.assertTrue(payment.number, "the recorded payment was left without a number")
+        invoice = await get_model("FinancialDocument").filter(id=invoice.id).first()
+        self.assertEqual(invoice.payment_status, "Paid")
+
+    async def test_a_billing_user_cancels_a_reconciled_payment(self):
+        """Cancelling undoes the payment's reconciliations. A billing user reads none, and
+        the lookup ran as them, so a payment they had just recorded could not be cancelled."""
+        invoice = await self._create_posted_invoice(total_line_amount=300.0)
+        user = await self.role_user("invoicing_user")
+        await user.update(default_company=self.company.id)
+
+        async with self.act_as_role("invoicing_user"):
+            wizard = await get_model("RecordPaymentWizard").new({
+                "financial_document": invoice.id,
+                "amount": invoice.total_due,
+                "date": date.today(),
+                "journal": self.bank_journal.id,
+                "currency": self.usd.id,
+            })
+            await wizard.action_confirm()
+            payment = await get_model("Payment").filter(financial_document=invoice.id).first()
+            await payment.cancel()
+
+        payment = await get_model("Payment").filter(id=payment.id).first()
+        self.assertEqual(payment.state, "Cancelled")
+
+
+class TestSettlingNeverExceedsWhatIsOpen(PaymentTestBase):
+    """A line is settled at most once over. Found under load: eight payments recorded on one
+    invoice at the same moment each settled it in full, and a second payment recorded on an
+    invoice already paid — one person, no concurrency — did the same, because a settled
+    line's residual of 0 read as "not computed" and was matched for its whole amount again.
+    Either way the invoice went back to Unpaid with its total due after being paid."""
+
+    async def _pay(self, invoice, amount):
+        wizard = await get_model("RecordPaymentWizard").new({
+            "financial_document": invoice.id, "amount": amount, "date": date.today(),
+            "journal": self.bank_journal.id, "currency": self.usd.id,
+        })
+        await wizard.action_confirm()
+        return await get_model("FinancialDocument").filter(id=invoice.id).first()
+
+    async def test_paying_a_paid_invoice_again_leaves_it_paid(self):
+        invoice = await self._create_posted_invoice(total_line_amount=300.0)
+        total = invoice.total_due
+        invoice = await self._pay(invoice, total)
+        self.assertEqual(invoice.payment_status, "Paid")
+
+        invoice = await self._pay(invoice, total)
+        self.assertEqual(invoice.payment_status, "Paid", "a second payment reopened the invoice")
+        self.assertAlmostEqual(invoice.total_due, 0.0, places=2)
+        second = await get_model("Payment").filter(financial_document=invoice.id).order_by("id DESC").first()
+        await second.fetch_related("entry__lines")
+        credit = sum(line.amount_residual for line in second.entry.lines
+                     if line.account and line.account.type == "Receivable")
+        self.assertAlmostEqual(abs(credit), total, places=2,
+                               msg="the second payment should stay open as the customer's credit")
+
+    async def test_a_reconciliation_refuses_more_than_is_open(self):
+        invoice = await self._create_posted_invoice(total_line_amount=200.0)
+        invoice = await self._pay(invoice, invoice.total_due)
+        await invoice.fetch_related("entry__lines")
+        receivable = next(line for line in invoice.entry.lines if line.debit > 0)
+        payment = await get_model("Payment").filter(financial_document=invoice.id).first()
+        await payment.fetch_related("entry__lines")
+        credit_line = next(line for line in payment.entry.lines if line.credit > 0
+                           and line.account_id == receivable.account_id)
+        with self.assertRaises(ValidationError):
+            await get_model("Reconciliation").create(
+                debit_line=receivable.id, credit_line=credit_line.id, amount=50.0)

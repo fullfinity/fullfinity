@@ -13,15 +13,32 @@
       name: contact
     - type: field
       name: scheduled_date
+    # When the goods actually moved — the date stock and its value are recorded at. One
+    # click away in the column picker for reconciling late paperwork against a period.
+    - type: field
+      name: effective_date
+      properties:
+        default_hidden: true
+    - type: field
+      name: assigned_to
+    # Off by default (most transfers aren't backorders) but one click away in the
+    # column picker, so a warehouse chasing split shipments can see the parent
+    # transfer per row and group by it.
+    - type: field
+      name: backorder_of
+      properties:
+        default_hidden: true
+    # Same pairing as the form: with several warehouses these two columns are what tell an
+    # internal transfer apart from its neighbours — which warehouse it left and where it lands.
     - type: field
       name: source_location
       properties:
-        visible_setting: Q(inventory_use_multi_locations=True)
+        visible_setting: Q(inventory_use_multi_locations=True) | Q(inventory_use_multi_warehouses=True)
         visible: Q(transfer_type__move_type__neq='Receipt')
     - type: field
       name: dest_location
       properties:
-        visible_setting: Q(inventory_use_multi_locations=True)
+        visible_setting: Q(inventory_use_multi_locations=True) | Q(inventory_use_multi_warehouses=True)
         visible: Q(transfer_type__move_type__neq='Delivery')
     - type: field
       name: state
@@ -41,211 +58,313 @@
   model: Transfer
   arch:
   - type: actionButton
+    anchor: action_confirm
     properties:
-      label: Confirm
       icon: Check
-      variant: primary
+      hint: Click on Confirm to schedule the move and let stock be reserved for it.
       method: action_confirm
       visible: Q(state='Draft')
+      primary: true
   - type: actionButton
+    anchor: action_reserve_stock
     properties:
-      label: Reserve Stock
       icon: Lock
-      variant: default
+      hint: Click on Reserve Stock to set aside on-hand goods for this transfer so it's ready to pick.
       method: action_reserve_stock
-      visible: Q(state='Waiting')
+      visible: Q(state__in=['Waiting','Ready']) & Q(is_fully_reserved=False)
+      primary: Q(state='Waiting')
   - type: actionButton
+    anchor: action_unreserve_stock
     properties:
       label: Unreserve
       icon: Unlock
-      variant: default
+      hint: Click on Unreserve to release the goods held for this transfer back to available.
       method: action_unreserve_stock
-      visible: Q(state__in=['Waiting','Ready'])
+      # Only when there is actually something to release — which is a question about
+      # RESERVATIONS, not about lines. Keyed on lines it appeared over a transfer holding
+      # nothing: a "To Order" plan's lines are created unreserved by design, so the button
+      # offered to release goods that were never held, and clicking it deleted the only
+      # operation rows the transfer had.
+      visible: Q(state__in=['Waiting','Ready']) & Q(reserved_line_count__gt=0) & Q(transfer_type__move_type__neq='Receipt')
   - type: actionButton
-    properties:
-      label: Start
-      icon: Play
-      variant: default
-      method: action_start
-      visible: Q(state__in=['Waiting','Ready'])
-  - type: actionButton
+    anchor: action_generate_lot_names
     properties:
       label: Generate Lot/Serial
       icon: Hash
-      variant: default
+      hint: Click on Generate Lot/Serial to auto-fill lot or serial numbers for the products on this transfer.
       method: action_generate_lot_names
       visible: Q(state__in=['Ready','In Progress'])
       visible_setting: Q(inventory_use_lots=True)
   - type: actionButton
+    anchor: action_put_in_pack
+    properties:
+      icon: PackagePlus
+      hint: Click on Put in Pack to move what you've picked into a package — its type gives the carrier the box dimensions to rate.
+      method: action_put_in_pack
+      visible: Q(state__in=['Ready','In Progress'])
+      visible_setting: Q(inventory_use_packages=True)
+  - type: actionButton
+    anchor: action_validate
     properties:
       label: Mark Done
       icon: CheckCircle
-      variant: primary
+      hint: Click on Mark Done to move the stock and update on-hand quantities.
       method: action_validate
       visible: Q(state__in=['Ready','In Progress'])
+      primary: true
   - type: actionButton
+    anchor: action_cancel
     properties:
-      label: Cancel
       icon: X
-      variant: default
+      hint: Click on Cancel to void this transfer and release any stock it was holding.
       method: action_cancel
       visible: Q(state__nin=['Done','Cancelled'])
   - type: actionButton
+    anchor: action_draft
     properties:
       label: Reset to Draft
       icon: RotateCcw
-      variant: default
+      hint: Click on Reset to Draft to reopen this cancelled transfer so you can edit and reuse it.
       method: action_draft
       visible: Q(state='Cancelled')
+      primary: true
   - type: actionButton
+    anchor: action_create_return
     properties:
-      label: Create Return
       icon: Undo2
-      variant: default
+      hint: Click on Create Return to send some or all of these goods back to where they came from.
       method: action_create_return
       visible: Q(state='Done')
-  - type: stepflow
+  - type: actionButton
+    anchor: action_scrap
+    properties:
+      icon: Trash
+      hint: Click on Scrap to write off goods from this transfer that are damaged or unusable.
+      method: action_scrap
+      visible: Q(can_scrap=True)
+  # Hidden driver for the Scrap button — see Transfer.compute_can_scrap.
+  - type: field
+    name: can_scrap
+    properties:
+      visible: false
+  # The backorder chain, both ways: the follow-up transfer(s) carrying what this one
+  # couldn't complete, and (on a backorder) the transfer it came from. Without these the
+  # split is invisible — the balance appears to have been dropped.
+  - type: linkButton
+    name: backorder_count
+    properties:
+      label: Backorders
+      icon: PackageOpen
+      method: action_view_backorders
+      visible: Q(backorder_count__gt=0)
+  - type: linkButton
+    name: backorder_of
+    properties:
+      label: Back Order Of
+      icon: CornerUpLeft
+      method: action_view_backorder_of
+      visible: Q(backorder_of__isnotnull=True)
+  # A multi-step flow is several transfers linked only by origin_transfer, so without
+  # this the pick, the pack and the shipment can't reach each other at all — you had to
+  # know the other legs existed and hunt for them in the list.
+  - type: linkButton
+    name: chain_count
+    properties:
+      label: Chained Transfers
+      icon: Link
+      method: action_view_chain
+      visible: Q(chain_count__gt=0)
+  # On a return, the transfer whose goods are coming back — the only way to reach the
+  # original shipment from the return raised against it.
+  - type: linkButton
+    name: return_transfer
+    properties:
+      label: Return Of
+      icon: Undo2
+      method: action_view_return_transfer
+      visible: Q(return_transfer__isnotnull=True)
+  - type: field
+    name: scrap_count
+    properties:
+      visible: false
+  - type: linkButton
+    name: scrap_count
+    properties:
+      label: Scraps
+      icon: Trash
+      method: action_view_scraps
+      visible: Q(scrap_count__gt=0)
+  # Hidden — loaded because the location pickers and the embedded line grids widen
+  # their rules for a return (which records its moves as Internal either way).
+  - type: field
+    name: is_return
+    properties:
+      visible: false
+  # Hidden flag (maintained by _check_availability) that gates the Reserve button:
+  # shown while a shortfall remains, hidden once every line is fully reserved.
+  - type: field
+    name: is_fully_reserved
+    properties:
+      visible: false
+  # Hidden driver for the Unreserve button — see Transfer.reserved_line_count. Bound as a
+  # node so it is actually fetched: a rule's Q is resolved against the record's values, and
+  # a field nothing binds is not among them.
+  - type: field
+    name: reserved_line_count
+    properties:
+      visible: false
+  - type: statusbar
     name: state
     properties:
-      hideInactive:
-      - Cancelled
-  - type: row
+      colors:
+        Draft: gray
+        Waiting: blue
+        Ready: green
+        In Progress: orange
+        Done: teal
+        Cancelled: red
+  # Identity/summary in the right-hand Properties rail so the canvas stays on the
+  # reservation & demand line grids. Narrow rail — fields stack in one column.
+  - type: propertiesPanel
     content:
-    - type: column
-      span: 6
-      content:
-      - type: field
-        name: contact
-        properties:
-          widget: DataCombo
-          label: Ship To
-          visible: Q(transfer_type__move_type='Delivery')
-      - type: field
-        name: contact
-        properties:
-          widget: DataCombo
-          label: Receive From
-          visible: Q(transfer_type__move_type='Receipt')
-      - type: field
-        name: contact
-        properties:
-          widget: DataCombo
-          label: Contact
-          visible: Q(transfer_type__move_type__in=['Internal', 'Dropship'])
-      - type: field
-        name: contact
-        properties:
-          widget: DataCombo
-          visible: Q(transfer_type__isnull=True)
-      - type: field
-        name: transfer_type
-        properties:
-          widget: DataCombo
-          readonly: Q(state__neq='Draft')
-      - type: field
-        name: warehouse
-        properties:
-          widget: DataCombo
-          readonly: true
-          visible_setting: Q(inventory_use_multi_warehouses=True)
-    - type: column
-      span: 6
-      content:
-      - type: field
-        name: scheduled_date
-        properties:
-          widget: DateTimePicker
-      - type: field
-        name: origin
-        properties:
-          widget: TextInput
-      - type: field
-        name: source_location
-        properties:
-          widget: DataCombo
-          visible_setting: Q(inventory_use_multi_locations=True)
-          visible: Q(transfer_type__move_type__neq='Receipt')
-      - type: field
-        name: dest_location
-        properties:
-          widget: DataCombo
-          visible_setting: Q(inventory_use_multi_locations=True)
-          visible: Q(transfer_type__move_type__neq='Delivery')
+    - type: field
+      name: contact
+      properties:
+        label: Ship To
+        visible: Q(transfer_type__move_type='Delivery')
+    - type: field
+      name: contact
+      properties:
+        label: Receive From
+        visible: Q(transfer_type__move_type='Receipt')
+    # Dropship moves goods supplier -> customer, so it has a counterparty to pick.
+    - type: field
+      name: contact
+      properties:
+        visible: Q(transfer_type__move_type='Dropship')
+    # An internal move has no counterparty of its own — nothing to choose here. It can
+    # still CARRY one, propagated from the document that spawned it (a pick feeding a
+    # customer delivery keeps that customer, and route resolution reads it), which is
+    # worth showing as context. So: visible only once it holds one, and never an input.
+    - type: field
+      name: contact
+      properties:
+        readonly: true
+        visible: Q(transfer_type__move_type='Internal') & Q(contact__isnotnull=True)
+    - type: field
+      name: contact
+      properties:
+        visible: Q(transfer_type__isnull=True)
+    - type: field
+      name: transfer_type
+      properties:
+        readonly: Q(state__neq='Draft')
+    - type: field
+      name: warehouse
+      properties:
+        readonly: true
+        visible_setting: Q(inventory_use_multi_warehouses=True)
+    - type: field
+      name: assigned_to
+    - type: field
+      name: scheduled_date
+    # When the goods actually moved, beside the planned date. Blank means "when it is
+    # validated"; paperwork entered late sets it so the stock and its value land in the
+    # period they belong to. Fixed once validated.
+    - type: field
+      name: effective_date
+      properties:
+        placeholder: When validated
+        readonly: Q(state__in=['Done', 'Cancelled'])
+        visible: Q(state__neq='Cancelled') | Q(effective_date__isnotnull=True)
+    - type: field
+      name: origin
+      properties:
+        readonly: true
+    # A return records its moves as Internal whichever way the goods travel, so both
+    # sides matter even where the plain direction hides one (a vendor return is a
+    # Delivery that still needs a destination).
+    # Every type but Group is a real place stock can sit — Storage for the warehouse's own
+    # bins, Supplier/Customer for the counterparty ends, Transit for multi-step, Production
+    # for manufacturing. Group is a container for other locations and holds nothing, so it
+    # is never a move endpoint.
+    # Gated on multi-warehouse as well as locations: the transfer type fixes which warehouse
+    # raised the move, so sending it to a *different* warehouse is only expressible here. With
+    # both settings off there is one warehouse and one bin, and the pair is pure noise.
+    - type: field
+      name: source_location
+      properties:
+        visible_setting: Q(inventory_use_multi_locations=True) | Q(inventory_use_multi_warehouses=True)
+        visible: Q(transfer_type__move_type__neq='Receipt') | Q(is_return=True)
+    - type: field
+      name: dest_location
+      properties:
+        visible_setting: Q(inventory_use_multi_locations=True) | Q(inventory_use_multi_warehouses=True)
+        visible: Q(transfer_type__move_type__neq='Delivery') | Q(is_return=True)
   - type: tabs
     content:
     - type: tab
       title: Reservations
+      anchor: reservations
       properties:
+        icon: Lock
         visible: Q(state__nin=['Draft','Cancelled'])
       content:
+      # Two field-bound Alerts, each self-hiding when its field is empty. The pair
+      # exists because an Alert's title/colour/icon are static view properties, so
+      # the two kinds of message need two fields: "act on this" (orange warning)
+      # vs. "stock is already coming" (blue, no action). _reservation_message picks
+      # exactly one of them, so they never both show. The informational one leads —
+      # a chain leg awaiting its pick has nothing else to display on this tab.
+      - type: field
+        name: incoming_stock_notice
+        properties:
+          widget: Alert
+          title: Stock is on the way
+          color: blue
+          variant: light
+          icon: Info
+          mb: sm
+      # Nothing-reserved vs. partially-reserved — a genuine shortfall to act on.
+      - type: field
+        name: reservation_notice
+        properties:
+          widget: Alert
+          title: Insufficient stock
+          color: orange
+          variant: light
+          icon: AlertTriangle
+          mb: sm
       - type: field
         name: lines
         properties:
-          widget: List
           editable: true
+          # Reservation lines are created by Reserve Stock (each backs a real
+          # StockReservation) — never hand-added. The list is pick-only: edit
+          # done_qty/lot inline, but no manual add/delete of rows.
+          create: false
+          delete: false
           view: transfer_line_list_view
+          visible: Q(lines__isnotnull=True)
     - type: tab
       title: Demand
+      anchor: demand
+      properties:
+        icon: TrendingUp
       content:
       - type: field
         name: plans
         properties:
-          widget: List
           editable: true
           readonly: Q(state__nin=['Draft','Cancelled'])
           view: transfer_plan_list_view
-    - type: tab
-      title: Additional Info
-      content:
-      - type: row
-        content:
-        - type: column
-          span: 6
-          content:
-          - type: field
-            name: effective_date
-            properties:
-              widget: DateTimePicker
-              readonly: true
-              visible: Q(state='Done')
-          - type: field
-            name: backorder_of
-            properties:
-              widget: DataCombo
-              readonly: true
-              visible: Q(backorder_of__isnotnull=True)
-        - type: column
-          span: 6
-          content:
-          - type: field
-            name: is_return
-            properties:
-              widget: Switch
-              readonly: true
-          - type: field
-            name: return_transfer
-            properties:
-              widget: DataCombo
-              readonly: true
-              visible: Q(is_return=True)
-      - type: field
-        name: note
-        properties:
-          widget: TextArea
-      - type: field
-        name: procurement_trace
-        properties:
-          widget: JSONInput
-          readonly: true
-          visible: Q(procurement_trace__isnotnull=True)
 - data_type: UiView
   name: transfer_kanban_view
   identifier: transfer_kanban_view
   type: Kanban
   model: Transfer
   arch:
-  - group_by: state
-    type: row
+  - type: row
     content:
     - type: column
       span: 12
@@ -314,6 +433,14 @@
     identifier: late_transfers
     description: Late
     filter: (Q(scheduled_date__lt=D('today')) & Q(state__nin=['Done','Cancelled']))
+  - type: filter
+    identifier: backorder_transfers
+    description: Backorders
+    filter: (Q(backorder_of__isnotnull=True))
+  - type: group
+    identifier: group_backorder_of
+    name: backorder_of
+    description: Back Order Of
   - type: group
     identifier: group_state
     name: state
@@ -326,11 +453,13 @@
     identifier: group_warehouse
     name: warehouse
     description: Warehouse
-    visible_setting: Q(inventory_use_multi_warehouses=True)
+    properties:
+      visible_setting: Q(inventory_use_multi_warehouses=True)
   - type: browsepanel
     name: warehouse
     description: Warehouse
-    visible_setting: Q(inventory_use_multi_warehouses=True)
+    properties:
+      visible_setting: Q(inventory_use_multi_warehouses=True)
 - data_type: UiView
   name: transfer_line_list_view
   identifier: transfer_line_list_view
@@ -339,10 +468,37 @@
   arch:
   - editable: true
     content:
+    # Splitting one line into several, a lot each, is the one row-level structural change
+    # this grid allows — rows are otherwise generated by Reserve Stock and each backs a
+    # real reservation, which is why hand-adding and deleting are off. Hidden once the
+    # transfer is settled: a Done or Cancelled line records what happened.
+    - type: inlineButton
+      anchor: transfer_line_split
+      properties:
+        icon: Split
+        method: action_split_line
+        # `can_split` carries the whole "is there anything to divide by" question — see
+        # TransferLine.compute_can_split. It is a field because the answer is half row
+        # (tracking) and half setting (multi-location), and `visible_setting` would drop the
+        # button for everyone rather than OR with the row.
+        visible: Q(_parent.state__nin=['Draft','Done','Cancelled']) & Q(can_split=True)
     - type: field
       name: product_variant
       properties:
-        widget: DataCombo
+        readonly: true
+    # What the source document said, carried down from the demand row — under the product,
+    # as prose. It is the text that prints on the slip and can legitimately run long; as a
+    # column it would clip to an ellipsis. Read-only here: it is the ordering party's
+    # wording, and the operation line is not where it gets rewritten. `hide_if_same_as`
+    # leaves the sub-line out on a row whose description is just the product's own name.
+    - type: field
+      name: description
+      properties:
+        widget: TextArea
+        under: product_variant
+        autosize: true
+        minRows: 1
+        hide_if_same_as: product_variant
         readonly: true
     - type: field
       name: product
@@ -355,47 +511,255 @@
     - type: field
       name: lot
       properties:
-        widget: DataCombo
-        readonly: Q(_parent.state__eq='Done')
+        readonly: Q(_parent.state__eq='Done') | Q(tracking='None')
+        not_applicable: Q(tracking='None')
+        na_reason: Not lot-tracked
         visible_setting: Q(inventory_use_lots=True)
         visible: Q(_parent.transfer_type__move_type__neq='Receipt')
-        filter: Q(product=product_variant__product)
         create: true
         ctx:
           default_product: product
           default_company: company
+          # Names the line this picker sits on, so `Lot.name_search` can scope the options
+          # to the lots this pick may actually take — the stock in the line's own source
+          # bin, net of what is already reserved. It cannot be a client-side `filter:`
+          # clause: availability is a server-side read, and the location it turns on lives
+          # in a column gated off entirely on a single-location install, where a filter
+          # referencing it would silently drop and scope nothing.
+          pick_line: "[id]"
     - type: field
       name: lot_name
       properties:
-        widget: TextInput
-        readonly: Q(_parent.state__eq='Done')
+        # An untracked product has no lot to name, and `not_applicable` is what SAYS so —
+        # readonly alone leaves a blank cell that reads as "you forgot to fill this in"
+        # rather than "there is nothing to fill in here". Without it the cell invited an
+        # entry that `_resolve_lot_names` then dropped on the floor at validation.
+        #
+        # It is also what takes the COLUMN off a transfer of plain goods: the grid drops a
+        # column that no row applies to. That is the same question a parent flag
+        # (`has_tracked_lines`) used to answer a save behind the rows — which is why it
+        # is gone from here. `visible` is left with the only question the rows cannot
+        # answer: a receipt names its lots here, a delivery picks them in `lot` above.
+        readonly: Q(_parent.state__eq='Done') | Q(tracking='None')
+        not_applicable: Q(tracking='None')
+        na_reason: Not lot-tracked
         visible_setting: Q(inventory_use_lots=True)
         visible: Q(_parent.transfer_type__move_type__eq='Receipt')
+    # Hidden — loaded so the cells above and below can gate per row on the product's
+    # tracking mode and expiry toggle (a M2O serializes only {id, name}, so
+    # `product_variant__product__tracking` never reaches the client).
+    - type: field
+      name: tracking
+      properties:
+        visible: false
+    # Loaded, never shown: the Split Line button's rule reads it, and a rule resolves
+    # against the row's own fetched values.
+    - type: field
+      name: can_split
+      properties:
+        visible: false
+    - type: field
+      name: use_expiration_dates
+      properties:
+        visible: false
+    # Receipt-only: the dates printed on the goods. Expiry is the one operators read off
+    # the carton, so it is the column that shows; the production date is the rarer entry
+    # and stays an optional column rather than widening every receipt.
+    #
+    # `visible:` asks only what the ROWS cannot: whether this is a receipt at all. Whether
+    # anything here records expiry is a row question, and `not_applicable` below already
+    # answers it per row — a receipt of nothing perishable has it true on every row, and
+    # the grid drops the column outright.
+    - type: field
+      name: lot_expiration_date
+      properties:
+        readonly: Q(_parent.state__eq='Done') | Q(use_expiration_dates=False)
+        not_applicable: Q(use_expiration_dates=False)
+        na_reason: Does not record expiry dates
+        visible_setting: Q(inventory_use_expiration_dates=True)
+        visible: Q(_parent.transfer_type__move_type__eq='Receipt')
+    - type: field
+      name: lot_manufacturing_date
+      properties:
+        default_hidden: true
+        readonly: Q(_parent.state__eq='Done') | Q(use_expiration_dates=False)
+        not_applicable: Q(use_expiration_dates=False)
+        na_reason: Does not record expiry dates
+        visible_setting: Q(inventory_use_expiration_dates=True)
+        visible: Q(_parent.transfer_type__move_type__eq='Receipt')
+    # The pack the goods were ordered in, carried down from the demand row so the
+    # operator picks and checks in the same unit the document was written in ("2
+    # cases", not "24 loose"). Read-only: it is a property of the demand, and the
+    # count follows this line's own share when a demand splits across bins.
+    - type: field
+      name: packaging
+      properties:
+        readonly: true
+        # No `visible:` — nothing about the DOCUMENT decides these columns. Whether
+        # anything here is worked in packs is a row question, and the rule below answers
+        # it: on a transfer where no row carries a pack it is true everywhere and both
+        # columns sit out, which is most transfers.
+        not_applicable: Q(packaging__isnull=True)
+        na_reason: Not ordered in packs
+        visible_setting: Q(inventory_use_packaging=True)
+    - type: field
+      name: packaging_qty
+      properties:
+        readonly: true
+        not_applicable: Q(packaging__isnull=True)
+        na_reason: Not ordered in packs
+        visible_setting: Q(inventory_use_packaging=True)
+    # Held out of planned in ONE reading — "18/60 Unit". Both numbers are readonly and describe one
+    # measurement, so a column each spent width to say what a ratio says better, and the
+    # quantity ALONE was what made a line with nothing behind it look identical to a fully
+    # covered one. `Text`, not NumberInput: the cell is a reading, not an input.
+    #
+    # `planned_qty` stays out of the grid beside it — it is what the split wizard and the
+    # reservation sync write, and a column bound to it would be a second copy of the number
+    # left of the slash.
+    #
+    # Not on a receipt or a return: nothing is ever held there, so a column headed
+    # "Reserved" reading "80 Units" told the reader something false. Those documents show
+    # the plain quantity instead (next column).
+    - type: field
+      name: reserved_summary
+      properties:
+        widget: Text
+        readonly: true
+        visible: Q(_parent.state__neq='Done') & Q(_parent.transfer_type__move_type__neq='Receipt') & Q(_parent.is_return=False)
+        # Red nothing held, orange part, green all — the ratio is what a picker scans down
+        # the grid for, and a colour answers it without reading either number.
+        color_field: reserved_color
+    - type: field
+      name: reserved_color
+      properties: {visible: false}
+    # The quantity alone, where nothing is reserved — the one place `planned_qty` is a
+    # column, and read-only, so it is never a second editable copy of the figure above.
     - type: field
       name: planned_qty
       properties:
-        widget: NumberInput
         readonly: true
-        visible: Q(_parent.state__neq='Done')
+        visible: Q(_parent.state__neq='Done') & (Q(_parent.transfer_type__move_type__eq='Receipt') | Q(_parent.is_return=True))
     - type: field
       name: done_qty
       properties:
-        widget: NumberInput
         readonly: Q(_parent.state__eq='Done')
+    # Source stays readonly: it is where the reservation actually found the stock, which
+    # may be a different bin than the header asked for. Destination is only ever a copy of
+    # the header, so it is the operator's to change — per-line put-away to different bins.
     - type: field
       name: source_location
       properties:
-        widget: DataCombo
         readonly: true
         visible_setting: Q(inventory_use_multi_locations=True)
-        visible: Q(_parent.transfer_type__move_type__neq='Receipt')
+        visible: Q(_parent.transfer_type__move_type__neq='Receipt') | Q(_parent.is_return=True)
     - type: field
       name: dest_location
       properties:
-        widget: DataCombo
-        readonly: true
+        readonly: Q(_parent.state__eq='Done')
+        required: Q(_parent.transfer_type__move_type__in=['Receipt','Internal']) | Q(_parent.is_return=True)
         visible_setting: Q(inventory_use_multi_locations=True)
-        visible: Q(_parent.transfer_type__move_type__neq='Delivery')
+        visible: Q(_parent.transfer_type__move_type__neq='Delivery') | Q(_parent.is_return=True)
+# A transfer's demand row, opened on its own (a manufacturing order's Components list opens
+# its rows here). What is asked for and where it moves are editable while the transfer is a
+# draft, as on the Demand grid; how far it has got is read-only — reservation and the
+# operations write it, never a person.
+- data_type: UiView
+  name: transfer_plan_form_view
+  identifier: transfer_plan_form_view
+  type: Form
+  model: TransferPlan
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Demand
+      anchor: demand
+      content:
+      - type: field
+        name: transfer
+        properties:
+          readonly: true
+      - type: field
+        name: product_variant
+        properties:
+          readonly: Q(transfer_state__neq='Draft')
+      - type: field
+        name: description
+        properties:
+          readonly: Q(transfer_state__neq='Draft')
+      - type: field
+        name: quantity
+        properties:
+          readonly: Q(transfer_state__neq='Draft')
+      - type: field
+        name: uom
+        properties:
+          readonly: Q(transfer_state__neq='Draft')
+      - type: field
+        name: tracking
+        properties:
+          visible: false
+      - type: field
+        name: lot
+        properties:
+          readonly: Q(transfer_state__neq='Draft')
+          visible: Q(tracking__neq='None')
+          visible_setting: Q(inventory_use_lots=True)
+      - type: field
+        name: has_packagings
+        properties:
+          visible: false
+      - type: field
+        name: packaging
+        properties:
+          readonly: Q(transfer_state__neq='Draft')
+          visible: Q(has_packagings=True)
+      - type: field
+        name: transfer_state
+        properties:
+          visible: false
+    - type: column
+      span: 6
+      title: Movement
+      anchor: movement
+      content:
+      - type: field
+        name: source_location
+        properties:
+          readonly: Q(transfer_state__neq='Draft')
+      - type: field
+        name: dest_location
+        properties:
+          readonly: Q(transfer_state__neq='Draft')
+      - type: field
+        name: owner
+        properties:
+          readonly: Q(transfer_state__neq='Draft')
+      - type: field
+        name: route
+        properties:
+          readonly: Q(transfer_state__neq='Draft')
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Progress
+      anchor: progress
+      content:
+      - type: field
+        name: reserved_quantity
+        properties:
+          readonly: true
+      - type: field
+        name: unreserved_quantity
+        properties:
+          readonly: true
+      - type: field
+        name: done_qty
+        properties:
+          readonly: true
 - data_type: UiView
   name: transfer_plan_list_view
   identifier: transfer_plan_list_view
@@ -406,44 +770,91 @@
     content:
     - type: field
       name: product_variant
+    # The source document's own wording for these goods — same sub-line treatment as the
+    # Operations grid. Editable while the transfer is still a draft (a hand-added demand row
+    # is the one place a warehouse can put an instruction of its own), frozen once confirmed:
+    # from then on the lines exploded from it carry a copy, and rewriting one would silently
+    # disagree with the other.
+    - type: field
+      name: description
       properties:
-        widget: DataCombo
+        widget: TextArea
+        under: product_variant
+        autosize: true
+        minRows: 1
+        hide_if_same_as: product_variant
+        readonly: Q(_parent.state__neq='Draft')
+    # Hidden — loaded so the lot cell below can mark itself not-applicable per row.
+    - type: field
+      name: tracking
+      properties:
+        visible: false
     - type: field
       name: lot
+      # Demand-level lot is a source constraint — "take this specific lot" — honoured by
+      # reservation when the plan is exploded. On a receipt nothing is taken from stock and
+      # the lot is not known until the goods arrive, so it is captured per line on
+      # Operations (`lot_name`) instead; showing it here would invite an entry that the
+      # receipt flow ignores.
+      #
+      # Whether anything here is tracked is answered by the rows, not by the document:
+      # `not_applicable` is true on every row of a transfer of plain goods and the grid
+      # drops the column, which is where it was pure dead weight — a column of dashes
+      # nobody can act on. It reads `tracking`, which the row's ui_effect stamps as soon
+      # as the product is picked, so a row typed in Draft is judged on the keystroke
+      # rather than after a save.
       properties:
-        widget: DataCombo
-        filter: Q(product=product_variant__product)
+        not_applicable: Q(tracking='None')
+        na_reason: Not lot-tracked
         visible_setting: Q(inventory_use_lots=True)
+        visible: Q(_parent.transfer_type__move_type__neq='Receipt')
+    - type: field
+      name: has_packagings
+      properties:
+        visible: false
     - type: field
       name: packaging
       properties:
-        widget: DataCombo
-        filter: Q(product=product_variant__product)
+        # A product with no pack level has nothing to choose here — a blank picker reads
+        # as an entry someone forgot rather than one that cannot exist.
+        # No `visible:` — the rows decide. A product with no pack level marks its own
+        # cell, and when every row does the grid drops the column. `has_packagings` is
+        # the row's own answer, so a row typed in Draft brings the column back on the
+        # keystroke that picks the product rather than after a save.
+        not_applicable: Q(has_packagings=False)
+        na_reason: This product has no packaging defined
         visible_setting: Q(inventory_use_packaging=True)
     - type: field
       name: packaging_qty
       properties:
-        widget: NumberInput
+        not_applicable: Q(packaging__isnull=True)
+        na_reason: Choose a packaging first
         visible_setting: Q(inventory_use_packaging=True)
     - type: field
       name: quantity
-      properties:
-        widget: NumberInput
+    # The roll-up of what has actually been handled, across however many operation lines
+    # this one demand became. Shown once there IS something to report: gated on Draft alone
+    # it appeared the moment the transfer was confirmed and read 0 on every row until
+    # somebody picked something — a column of zeroes saying nothing. Same rule the header's
+    # Effective Date already follows.
     - type: field
       name: done_qty
       properties:
-        widget: NumberInput
         readonly: true
-        visible: Q(_parent.state__nin=['Draft','Cancelled'])
+        visible: Q(_parent.state__in=['In Progress','Done'])
+    # Seeded from the transfer's own locations when the line is added, and required from
+    # then on: the side a move needs can't be left to a header that may itself be empty.
+    # Which side that is follows the move type — a receipt has no source to demand, a
+    # delivery no destination — and a return needs both, since it moves stock either way.
     - type: field
       name: source_location
       properties:
-        widget: DataCombo
+        required: Q(_parent.transfer_type__move_type__in=['Delivery','Internal']) | Q(_parent.is_return=True)
         visible_setting: Q(inventory_use_multi_locations=True)
-        visible: Q(_parent.transfer_type__move_type__neq='Receipt')
+        visible: Q(_parent.transfer_type__move_type__neq='Receipt') | Q(_parent.is_return=True)
     - type: field
       name: dest_location
       properties:
-        widget: DataCombo
+        required: Q(_parent.transfer_type__move_type__in=['Receipt','Internal']) | Q(_parent.is_return=True)
         visible_setting: Q(inventory_use_multi_locations=True)
-        visible: Q(_parent.transfer_type__move_type__neq='Delivery')
+        visible: Q(_parent.transfer_type__move_type__neq='Delivery') | Q(_parent.is_return=True)

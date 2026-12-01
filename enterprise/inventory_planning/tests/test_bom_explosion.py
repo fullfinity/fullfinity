@@ -1,3 +1,5 @@
+# Copyright (C) 2026 Fullfinity Inc. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 """Multi-level BOM explosion in the planning run (dependent demand).
 
 A manufactured / kit product's planned production must cascade into demand for
@@ -31,16 +33,21 @@ class TestBomExplosion(TestCase):
         self.sub = await self._variant("Sub Assembly")
         self.raw = await self._variant("Raw Material")
 
-        # FG = 2 x SUB ; SUB = 3 x RAW  (so 1 FG -> 6 RAW through two levels)
-        fg_bom = await Bom.create(product=self.fg.product, quantity=1, type="Kit")
+        # FG = 2 x SUB ; SUB = 3 x RAW  (so 1 FG -> 6 RAW through two levels).
+        # Kit bills, because that is the only kind this module's dependency graph can
+        # express (production types arrive with mrp) — and a bill's kind must match what
+        # its product declares, so FG and SUB are declared kits.
+        await self.fg.product.update(is_kit=True)
+        await self.sub.product.update(is_kit=True)
+        fg_bom = await Bom.create(product=self.fg.product, quantity=1)
         await BomLine.create(bom=fg_bom, component_variant=self.sub, quantity=2)
-        sub_bom = await Bom.create(product=self.sub.product, quantity=1, type="Kit")
+        sub_bom = await Bom.create(product=self.sub.product, quantity=1)
         await BomLine.create(bom=sub_bom, component_variant=self.raw, quantity=3)
 
     async def _variant(self, name):
         Product = get_model("Product")
         ProductVariant = get_model("ProductVariant")
-        product = await Product.create(name=name, product_type="Storable", tracking="None")
+        product = await Product.create(name=name, track_inventory=True, tracking="None")
         return await ProductVariant.filter(product=product).first()
 
     async def _run(self):
@@ -80,55 +87,36 @@ class TestBomExplosion(TestCase):
         run = await self._run()
         july = date(2026, 7, 1)
 
-        fg = await self._line(run, self.fg, july)
-        sub = await self._line(run, self.sub, july)
+        # The kits pass their demand straight down and are never ordered themselves (#169):
+        # what is sold as a kit is picked as its components.
+        self.assertIsNone(await self._line(run, self.fg, july))
+        self.assertIsNone(await self._line(run, self.sub, july))
+
+        # Raw material: 10 FG x 2 SUB x 3 RAW -> dependent demand 60 -> suggest 60.
         raw = await self._line(run, self.raw, july)
-
-        # Finished good: forecast 10 -> suggest 10.
-        self.assertAlmostEqual(fg.forecast_demand, 10.0)
-        self.assertAlmostEqual(fg.suggested_qty, 10.0)
-
-        # Sub-assembly: 2 per FG -> dependent demand 20 -> suggest 20.
-        self.assertIsNotNone(sub)
-        self.assertAlmostEqual(sub.dependent_demand, 20.0)
-        self.assertAlmostEqual(sub.forecast_demand, 0.0)
-        self.assertAlmostEqual(sub.suggested_qty, 20.0)
-
-        # Raw material: 3 per SUB -> dependent demand 60 -> suggest 60.
         self.assertIsNotNone(raw)
         self.assertAlmostEqual(raw.dependent_demand, 60.0)
         self.assertAlmostEqual(raw.suggested_qty, 60.0)
 
-    async def test_on_hand_subassembly_reduces_downstream_demand(self):
+    async def test_services_are_neither_forecast_nor_planned(self):
+        # A service or charge has nothing to stock (#169).
         DemandForecast = get_model("DemandForecast")
-        StockLevel = get_model("StockLevel")
-        # 5 SUB already on hand at the stock location.
-        await StockLevel.create(
-            product_variant=self.sub,
-            location=self.warehouse.location_stock,
-            quantity=5,
-        )
+        service = await self._variant("Consulting Hour")
+        await service.product.update(track_inventory=False)
         await DemandForecast.create(
-            product_variant=self.fg,
-            warehouse=self.warehouse,
-            bucket="Month",
-            period_start=date(2026, 7, 1),
-            period_end=date(2026, 8, 1),
-            quantity=10,
-            forecast_type="Manual",
-            company=self.company,
+            product_variant=service, warehouse=self.warehouse, bucket="Month",
+            period_start=date(2026, 7, 1), period_end=date(2026, 8, 1),
+            quantity=10, forecast_type="Manual", company=self.company,
         )
         run = await self._run()
-        july = date(2026, 7, 1)
+        SupplyPlanLine = get_model("SupplyPlanLine")
+        self.assertEqual(await SupplyPlanLine.filter(run=run.id, product_variant=service.id).all(), [])
 
-        sub = await self._line(run, self.sub, july)
-        raw = await self._line(run, self.raw, july)
-        # SUB dependent 20, but 5 on hand -> make only 15.
-        self.assertAlmostEqual(sub.dependent_demand, 20.0)
-        self.assertAlmostEqual(sub.suggested_qty, 15.0)
-        # RAW demand follows the 15 SUB actually made -> 45, not 60.
-        self.assertAlmostEqual(raw.dependent_demand, 45.0)
-        self.assertAlmostEqual(raw.suggested_qty, 45.0)
+    # Netting an exploded level against its OWN on-hand needs a stocked subassembly, which
+    # means a manufactured one — a kit is never stocked, and kit bills are all this module's
+    # dependency graph can express. That case lives in `mrp_capacity`, the only module that
+    # depends on both planning and manufacturing:
+    # enterprise/mrp_capacity/tests/test_planning_production_netting.py
 
     async def test_pegging_traces_dependent_demand_to_parents(self):
         DemandForecast = get_model("DemandForecast")

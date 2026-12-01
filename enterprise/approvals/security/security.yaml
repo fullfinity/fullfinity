@@ -1,0 +1,126 @@
+- data_type: Group
+  name: User
+  identifier: approvals_user
+  description: "Read-only view of approval rules, levels, requests, entries and their assignee links; every internal user has this."
+  category: Approvals
+- data_type: Group
+  name: Manager
+  identifier: approvals_manager
+  description: "Everything an approvals user can do, plus updating approval requests and recording/editing approval decisions."
+  category: Approvals
+  implied_groups:
+  - - link
+    - approvals_user
+- data_type: Group
+  name: Administrator
+  identifier: approvals_admin
+  description: "Everything an approvals manager can do, plus full control of approval rules, levels, requests, entries and assignee links."
+  category: Approvals
+  implied_groups:
+  - - link
+    - approvals_manager
+- data_type: Group
+  identifier: core_internal
+  description: "Day-to-day staff access: reads reference data and manages own attachments, messages, chats, activities, contacts, filters and dashboards."
+  implied_groups:
+  - - link
+    - approvals_user
+# Every internal user gets the read-only user role above; the superuser (core_admin)
+# additionally gets the admin role so it can configure approval rules/levels and
+# approve requests — matching how every other module wires core_admin to its top group.
+- data_type: Group
+  identifier: core_admin
+  description: "Full system administrator: configures all settings, reference data, mail, sequences, modules, views, security and multi-company."
+  implied_groups:
+  - - link
+    - approvals_admin
+- data_type: ModelAccess
+  name: Approval Rule Admin Access
+  identifier: approval_rule_admin_access
+  model: ApprovalRule
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: approvals_admin
+- data_type: ModelAccess
+  name: Approval Rule Read Access
+  identifier: approval_rule_read_access
+  model: ApprovalRule
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: approvals_user
+- data_type: ModelAccess
+  name: Approval Level Admin Access
+  identifier: approval_level_admin_access
+  model: ApprovalLevel
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: approvals_admin
+- data_type: ModelAccess
+  name: Approval Level Read Access
+  identifier: approval_level_read_access
+  model: ApprovalLevel
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: approvals_user
+- data_type: ModelAccess
+  name: Approval Request Admin Access
+  identifier: approval_request_admin_access
+  model: ApprovalRequest
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: approvals_admin
+- data_type: ModelAccess
+  name: Approval Request Manager Access
+  identifier: approval_request_manager_access
+  model: ApprovalRequest
+  read_perm: true
+  write_perm: true
+  create_perm: false
+  delete_perm: false
+  group: approvals_manager
+- data_type: ModelAccess
+  name: Approval Request User Access
+  identifier: approval_request_user_access
+  model: ApprovalRequest
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: approvals_user
+- data_type: ModelAccess
+  name: Approval Entry Admin Access
+  identifier: approval_entry_admin_access
+  model: ApprovalEntry
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: approvals_admin
+- data_type: ModelAccess
+  name: Approval Entry Manager Access
+  identifier: approval_entry_manager_access
+  model: ApprovalEntry
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: approvals_manager
+- data_type: ModelAccess
+  name: Approval Entry User Access
+  identifier: approval_entry_user_access
+  model: ApprovalEntry
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: approvals_user

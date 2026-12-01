@@ -4,39 +4,39 @@
 {%- set secondary = tv.secondary or '#7c3aed' -%}
 {%- set footer_bg = tv['footer-bg'] or '#0f172a' -%}
 {%- set footer_text = tv['footer-text'] or '#d1d5db' -%}
-<footer class="section-footer py-5" style="background: linear-gradient(135deg, {{ footer_bg }} 0%, #1e293b 100%);">
+<footer class="section-footer py-5" style="background: linear-gradient(135deg, {{ footer_bg }} 0%, var(--theme-footer_bg) 100%);">
     <div class="container">
         {# Main footer content #}
         <div class="row g-4 mb-5 pb-4" style="border-bottom: 1px solid rgba(255,255,255,0.1);">
             {# Company info column #}
             <div class="col-lg-4 col-md-6">
                 {% if settings.logo %}
-                <img src="{{ settings.logo }}" alt="{{ settings.company_name or 'Company' }}" class="mb-4" style="max-height: 40px; filter: brightness(0) invert(1);">
+                <img src="{{ settings.logo }}" alt="{{ t(settings.company_name or 'Company') }}" class="mb-4" style="max-height: 40px; filter: brightness(0) invert(1);">
                 {% else %}
-                <h5 class="fw-bold mb-4" style="color: #fff; font-size: 1.5rem;">{{ settings.company_name or 'Company' }}</h5>
+                <h5 class="fw-bold mb-4" style="color: #fff; font-size: 1.5rem;">{{ t(settings.company_name or 'Company') }}</h5>
                 {% endif %}
                 {% if settings.description %}
-                <p class="mb-4" style="color: rgba(255,255,255,0.6); line-height: 1.8;">{{ settings.description }}</p>
+                <p class="mb-4" style="color: rgba(255,255,255,0.6); line-height: 1.8;">{{ t(settings.description) }}</p>
                 {% endif %}
                 {% if settings.show_social %}
                 <div class="d-flex gap-3">
                     {% if settings.social_facebook %}
-                    <a href="{{ settings.social_facebook }}" style="width: 40px; height: 40px; background: rgba(255,255,255,0.1); border-radius: 10px; display: flex; align-items: center; justify-content: center; color: #fff; transition: all 0.3s ease;" class="footer-social-link" data-primary="{{ primary }}" data-secondary="{{ secondary }}">
+                    <a href="{{ settings.social_facebook }}" style="width: 40px; height: 40px; background:rgba(255,255,255,0.1); border-radius: var(--theme-radius-xl); display: flex; align-items: center; justify-content: center; color: #fff; transition: all var(--theme-transition-slow);" class="footer-social-link" data-primary="{{ primary }}" data-secondary="{{ secondary }}" aria-label="Facebook">
                         <i class="bi bi-facebook"></i>
                     </a>
                     {% endif %}
                     {% if settings.social_twitter %}
-                    <a href="{{ settings.social_twitter }}" style="width: 40px; height: 40px; background: rgba(255,255,255,0.1); border-radius: 10px; display: flex; align-items: center; justify-content: center; color: #fff; transition: all 0.3s ease;" class="footer-social-link" data-primary="{{ primary }}" data-secondary="{{ secondary }}">
+                    <a href="{{ settings.social_twitter }}" style="width: 40px; height: 40px; background:rgba(255,255,255,0.1); border-radius: var(--theme-radius-xl); display: flex; align-items: center; justify-content: center; color: #fff; transition: all var(--theme-transition-slow);" class="footer-social-link" data-primary="{{ primary }}" data-secondary="{{ secondary }}" aria-label="X">
                         <i class="bi bi-twitter-x"></i>
                     </a>
                     {% endif %}
                     {% if settings.social_linkedin %}
-                    <a href="{{ settings.social_linkedin }}" style="width: 40px; height: 40px; background: rgba(255,255,255,0.1); border-radius: 10px; display: flex; align-items: center; justify-content: center; color: #fff; transition: all 0.3s ease;" class="footer-social-link" data-primary="{{ primary }}" data-secondary="{{ secondary }}">
+                    <a href="{{ settings.social_linkedin }}" style="width: 40px; height: 40px; background:rgba(255,255,255,0.1); border-radius: var(--theme-radius-xl); display: flex; align-items: center; justify-content: center; color: #fff; transition: all var(--theme-transition-slow);" class="footer-social-link" data-primary="{{ primary }}" data-secondary="{{ secondary }}" aria-label="LinkedIn">
                         <i class="bi bi-linkedin"></i>
                     </a>
                     {% endif %}
                     {% if settings.social_instagram %}
-                    <a href="{{ settings.social_instagram }}" style="width: 40px; height: 40px; background: rgba(255,255,255,0.1); border-radius: 10px; display: flex; align-items: center; justify-content: center; color: #fff; transition: all 0.3s ease;" class="footer-social-link" data-primary="{{ primary }}" data-secondary="{{ secondary }}">
+                    <a href="{{ settings.social_instagram }}" style="width: 40px; height: 40px; background:rgba(255,255,255,0.1); border-radius: var(--theme-radius-xl); display: flex; align-items: center; justify-content: center; color: #fff; transition: all var(--theme-transition-slow);" class="footer-social-link" data-primary="{{ primary }}" data-secondary="{{ secondary }}" aria-label="Instagram">
                         <i class="bi bi-instagram"></i>
                     </a>
                     {% endif %}
@@ -47,11 +47,11 @@
             {# Link columns #}
             {% for column in settings.link_columns or [] %}
             <div class="col-6 col-md-3 col-lg-2">
-                <h6 class="fw-bold text-uppercase mb-4" style="color: rgba(255,255,255,0.4); font-size: 0.75rem; letter-spacing: 0.15em;">{{ column.title }}</h6>
+                <h6 class="fw-bold text-uppercase mb-4" style="color: rgba(255,255,255,0.4); font-size: 0.75rem; letter-spacing: 0.15em;">{{ t(column.title) }}</h6>
                 <ul class="list-unstyled">
                     {% for link in column.links or [] %}
                     <li class="mb-3">
-                        <a href="{{ link.url }}" style="color: {{ footer_text }}; transition: color 0.3s ease;" class="footer-link">{{ link.label }}</a>
+                        <a href="{{ link.url }}" style="color: {{ footer_text }}; transition: color var(--theme-transition-slow);" class="footer-link">{{ t(link.label) }}</a>
                     </li>
                     {% endfor %}
                 </ul>
@@ -63,14 +63,14 @@
         {# Bottom bar #}
         <div class="d-flex flex-column flex-md-row justify-content-between align-items-center">
             <p class="mb-2 mb-md-0" style="color: rgba(255,255,255,0.4); font-size: 0.875rem;">
-                {{ settings.copyright or '© ' ~ now.year ~ ' ' ~ (settings.company_name or 'Company') ~ '. All rights reserved.' }}
+                {{ t(settings.copyright or '© ' ~ now.year ~ ' ' ~ (settings.company_name or 'Company') ~ '. All rights reserved.') }}
             </p>
             {% if settings.show_legal_links %}
             <div class="d-flex gap-4">
-                <a href="{{ settings.privacy_link or '/privacy' }}" style="color: rgba(255,255,255,0.5); font-size: 0.875rem; transition: color 0.3s ease;" class="footer-link">Privacy Policy</a>
-                <a href="{{ settings.terms_link or '/terms' }}" style="color: rgba(255,255,255,0.5); font-size: 0.875rem; transition: color 0.3s ease;" class="footer-link">Terms of Service</a>
+                <a href="{{ settings.privacy_link or '/privacy' }}" style="color: rgba(255,255,255,0.5); font-size: 0.875rem; transition: color var(--theme-transition-slow);" class="footer-link">{{ t('Privacy Policy') }}</a>
+                <a href="{{ settings.terms_link or '/terms' }}" style="color: rgba(255,255,255,0.5); font-size: 0.875rem; transition: color var(--theme-transition-slow);" class="footer-link">{{ t('Terms of Service') }}</a>
                 {% if settings.cookies_link %}
-                <a href="{{ settings.cookies_link }}" style="color: rgba(255,255,255,0.5); font-size: 0.875rem; transition: color 0.3s ease;" class="footer-link">Cookie Policy</a>
+                <a href="{{ settings.cookies_link }}" style="color: rgba(255,255,255,0.5); font-size: 0.875rem; transition: color var(--theme-transition-slow);" class="footer-link">{{ t('Cookie Policy') }}</a>
                 {% endif %}
             </div>
             {% endif %}

@@ -1,9 +1,13 @@
+# German VAT (Umsatzsteuer) — the taxes a business here charges and recovers, each reporting
+# into the UStVA Kennzahlen of data/tax_report_boxes.yaml (box identifiers de_box_<Kz>). Identifiers
+# are permanent: other modules (DATEV export tax keys) refer to them.
+
+# Domestic sales. Kz 81 / 86 take the base, the "s" rows the tax.
 - data_type: Tax
   identifier: de_mwst_19
-  name: MwSt 19%
+  name: 'MwSt 19%'
   rate: 19.0
   computation_method: Exclusive
-  label: MwSt 19%
   sequence: 10
   applies_on: Sale
   affect_subsequent_taxes: false
@@ -12,12 +16,21 @@
   - tax_report_boxes
   tax_box: de_box_81s
   base_box: de_box_81
+- data_type: TaxDistribution
+  identifier: de_mwst_19_distribution
+  depends:
+  - tax_accounts
+  tax: de_mwst_19
+  sequence: 10
+  account: vat_payable_19
+  percentage: 100
+  refund_account: vat_payable_19
+  apply_once: true
 - data_type: Tax
   identifier: de_mwst_7
-  name: MwSt 7%
+  name: 'MwSt 7%'
   rate: 7.0
   computation_method: Exclusive
-  label: MwSt 7%
   sequence: 20
   applies_on: Sale
   affect_subsequent_taxes: false
@@ -26,79 +39,1376 @@
   - tax_report_boxes
   tax_box: de_box_86s
   base_box: de_box_86
-- data_type: Tax
-  identifier: de_mwst_0
-  name: MwSt 0%
-  rate: 0.0
-  computation_method: Exclusive
-  label: MwSt 0%
-  sequence: 30
-  applies_on: Sale
-  affect_subsequent_taxes: false
-  apply_once: true
-- data_type: Tax
-  identifier: de_input_mwst_19
-  name: Vorsteuer 19%
-  rate: 19.0
-  computation_method: Exclusive
-  label: Vorsteuer 19%
-  sequence: 110
-  applies_on: Purchase
-  affect_subsequent_taxes: false
-  apply_once: true
-  depends:
-  - tax_report_boxes
-  tax_box: de_box_66
-- data_type: Tax
-  identifier: de_input_mwst_7
-  name: Vorsteuer 7%
-  rate: 7.0
-  computation_method: Exclusive
-  label: Vorsteuer 7%
-  sequence: 120
-  applies_on: Purchase
-  affect_subsequent_taxes: false
-  apply_once: true
-  depends:
-  - tax_report_boxes
-  tax_box: de_box_66
-- data_type: TaxDistribution
-  identifier: de_mwst_19_distribution
-  depends:
-  - chart_of_accounts
-  tax: de_mwst_19
-  sequence: 10
-  account: vat_payable_19
-  percentage: 100
-  refund_account: vat_payable_19
-  apply_once: true
 - data_type: TaxDistribution
   identifier: de_mwst_7_distribution
   depends:
-  - chart_of_accounts
+  - tax_accounts
   tax: de_mwst_7
   sequence: 20
   account: vat_payable_7
   percentage: 100
   refund_account: vat_payable_7
   apply_once: true
+
+# The 0 % rate of § 12 Abs. 3 UStG (solar modules and their components): Kz 87.
+# A zero-rate tax still needs a distribution line: posting books it as a zero-amount
+# tax line, which is what carries its taxable base onto the tax return.
+- data_type: Tax
+  identifier: de_mwst_0
+  name: 'MwSt 0%'
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 30
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  vat_category: 'Zero Rated'
+  exemption_reason: 'Nullsteuersatz (§ 12 Abs. 3 UStG)'
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  base_box: de_box_87
+- data_type: TaxDistribution
+  identifier: de_mwst_0_distribution
+  depends:
+  - tax_accounts
+  tax: de_mwst_0
+  sequence: 30
+  account: vat_payable_19
+  percentage: 100
+  refund_account: vat_payable_19
+  apply_once: true
+
+# Cross-border supplies (EU). The 0% sale taxes each state the legal reason the invoice
+# must print. Picked automatically by the tax rules in tax_rules.yaml (per company), from
+# the contact's country and VAT number and the line's supply type (goods or services).
+- data_type: Tax
+  identifier: de_mwst_ig_lieferung
+  name: '0% Innergemeinschaftliche Lieferung'
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 31
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  vat_category: 'Intra-Community Supply'
+  exemption_reason: 'Steuerfreie innergemeinschaftliche Lieferung (§ 4 Nr. 1 Buchst. b i.V.m. § 6a UStG)'
+  exemption_reason_code: 'VATEX-EU-IC'
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  base_box: de_box_41
+- data_type: TaxDistribution
+  identifier: de_mwst_ig_lieferung_distribution
+  depends:
+  - tax_accounts
+  tax: de_mwst_ig_lieferung
+  sequence: 31
+  account: vat_payable_19
+  percentage: 100
+  refund_account: vat_payable_19
+  apply_once: true
+- data_type: Tax
+  identifier: de_mwst_eu_leistung
+  name: '0% Sonstige Leistung an EU-Unternehmer'
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 32
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  vat_category: 'Reverse Charge'
+  exemption_reason: 'Steuerschuldnerschaft des Leistungsempfängers (§ 13b UStG)'
+  exemption_reason_code: 'VATEX-EU-AE'
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  base_box: de_box_21
+- data_type: TaxDistribution
+  identifier: de_mwst_eu_leistung_distribution
+  depends:
+  - tax_accounts
+  tax: de_mwst_eu_leistung
+  sequence: 32
+  account: vat_payable_19
+  percentage: 100
+  refund_account: vat_payable_19
+  apply_once: true
+- data_type: Tax
+  identifier: de_mwst_ausfuhr
+  name: '0% Ausfuhrlieferung'
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 33
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  vat_category: 'Export (Outside EU)'
+  exemption_reason: 'Steuerfreie Ausfuhrlieferung (§ 4 Nr. 1 Buchst. a i.V.m. § 6 UStG)'
+  exemption_reason_code: 'VATEX-EU-G'
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  base_box: de_box_43
+- data_type: TaxDistribution
+  identifier: de_mwst_ausfuhr_distribution
+  depends:
+  - tax_accounts
+  tax: de_mwst_ausfuhr
+  sequence: 33
+  account: vat_payable_19
+  percentage: 100
+  refund_account: vat_payable_19
+  apply_once: true
+- data_type: Tax
+  identifier: de_mwst_nicht_steuerbar
+  name: '0% Nicht steuerbare Leistung (Drittland)'
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 34
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  vat_category: 'Outside Scope'
+  exemption_reason: 'Nicht im Inland steuerbare Leistung (§ 3a Abs. 2 UStG)'
+  exemption_reason_code: 'VATEX-EU-O'
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  base_box: de_box_45
+- data_type: TaxDistribution
+  identifier: de_mwst_nicht_steuerbar_distribution
+  depends:
+  - tax_accounts
+  tax: de_mwst_nicht_steuerbar
+  sequence: 34
+  account: vat_payable_19
+  percentage: 100
+  refund_account: vat_payable_19
+  apply_once: true
+
+# The small-business exemption (Kleinunternehmerregelung, § 19 UStG): a business under the
+# turnover thresholds charges no VAT at all, and every invoice it issues must say why. It is
+# an exemption (EN 16931 category E) — the VATEX code list has no code for it, so the
+# wording below is the whole statement. Its turnover is Kz 48 when a return is filed.
+- data_type: Tax
+  identifier: de_kleinunternehmer
+  name: 'Kleinunternehmer (§ 19 UStG)'
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 35
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  vat_category: 'Exempt'
+  exemption_reason: 'Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.'
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  base_box: de_box_48
+- data_type: TaxDistribution
+  identifier: de_kleinunternehmer_distribution
+  depends:
+  - tax_accounts
+  tax: de_kleinunternehmer
+  sequence: 35
+  account: vat_payable_19
+  percentage: 100
+  refund_account: vat_payable_19
+  apply_once: true
+
+# Supplies exempt WITHOUT input tax deduction (§ 4 Nr. 8 to 29 UStG): Kz 48. The two most
+# common ones have their own wording, which the invoice must state.
+- data_type: Tax
+  identifier: de_mwst_steuerfrei
+  name: '0% Steuerfreier Umsatz ohne Vorsteuerabzug (§ 4 Nr. 8 ff. UStG)'
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 36
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  vat_category: 'Exempt'
+  exemption_reason: 'Steuerfreie Leistung nach § 4 Nr. 8 bis 29 UStG'
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  base_box: de_box_48
+- data_type: TaxDistribution
+  identifier: de_mwst_steuerfrei_distribution
+  depends:
+  - tax_accounts
+  tax: de_mwst_steuerfrei
+  sequence: 36
+  account: vat_payable_19
+  percentage: 100
+  refund_account: vat_payable_19
+  apply_once: true
+- data_type: Tax
+  identifier: de_mwst_steuerfrei_vermietung
+  name: '0% Steuerfreie Vermietung (§ 4 Nr. 12 UStG)'
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 37
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  vat_category: 'Exempt'
+  exemption_reason: 'Steuerfreie Vermietung und Verpachtung von Grundstücken (§ 4 Nr. 12 Buchst. a UStG)'
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  base_box: de_box_48
+- data_type: TaxDistribution
+  identifier: de_mwst_steuerfrei_vermietung_distribution
+  depends:
+  - tax_accounts
+  tax: de_mwst_steuerfrei_vermietung
+  sequence: 37
+  account: vat_payable_19
+  percentage: 100
+  refund_account: vat_payable_19
+  apply_once: true
+- data_type: Tax
+  identifier: de_mwst_steuerfrei_heilbehandlung
+  name: '0% Steuerfreie Heilbehandlung (§ 4 Nr. 14 UStG)'
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 38
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  vat_category: 'Exempt'
+  exemption_reason: 'Steuerfreie Heilbehandlung im Bereich der Humanmedizin (§ 4 Nr. 14 Buchst. a UStG)'
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  base_box: de_box_48
+- data_type: TaxDistribution
+  identifier: de_mwst_steuerfrei_heilbehandlung_distribution
+  depends:
+  - tax_accounts
+  tax: de_mwst_steuerfrei_heilbehandlung
+  sequence: 38
+  account: vat_payable_19
+  percentage: 100
+  refund_account: vat_payable_19
+  apply_once: true
+
+# Exempt WITH input tax deduction besides exports (§ 4 Nr. 2 to 7: seafaring and aviation,
+# cross-border transport of goods, intermediation of exports): Kz 43, with the exports.
+- data_type: Tax
+  identifier: de_mwst_steuerfrei_mit_vst
+  name: '0% Steuerfreier Umsatz mit Vorsteuerabzug (§ 4 Nr. 2 bis 7 UStG)'
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 39
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  vat_category: 'Exempt'
+  exemption_reason: 'Steuerfreier Umsatz nach § 4 Nr. 2 bis 7 UStG (z. B. grenzüberschreitende Güterbeförderung)'
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  base_box: de_box_43
+- data_type: TaxDistribution
+  identifier: de_mwst_steuerfrei_mit_vst_distribution
+  depends:
+  - tax_accounts
+  tax: de_mwst_steuerfrei_mit_vst
+  sequence: 39
+  account: vat_payable_19
+  percentage: 100
+  refund_account: vat_payable_19
+  apply_once: true
+
+# A domestic supply whose VAT the German business customer owes (§ 13b Abs. 2 and 5: construction
+# work for a builder, building cleaning, scrap metal, gold, mobile phones and chips over
+# 5,000 EUR): the supplier reports the net amount in Kz 60 and charges no VAT.
+- data_type: Tax
+  identifier: de_mwst_13b_leistung
+  name: '0% Steuerschuldnerschaft des Leistungsempfängers (§ 13b Abs. 5 UStG)'
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 40
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  vat_category: 'Reverse Charge'
+  exemption_reason: 'Steuerschuldnerschaft des Leistungsempfängers (§ 13b UStG)'
+  exemption_reason_code: 'VATEX-EU-AE'
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  base_box: de_box_60
+- data_type: TaxDistribution
+  identifier: de_mwst_13b_leistung_distribution
+  depends:
+  - tax_accounts
+  tax: de_mwst_13b_leistung
+  sequence: 40
+  account: vat_payable_19
+  percentage: 100
+  refund_account: vat_payable_19
+  apply_once: true
+
+# The first purchaser's supply to the last purchaser in an intra-community triangular
+# transaction (§ 25b Abs. 2 UStG): the last purchaser owes the VAT; Kz 42.
+- data_type: Tax
+  identifier: de_mwst_dreieck
+  name: '0% Innergemeinschaftliches Dreiecksgeschäft (§ 25b UStG)'
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 41
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  vat_category: 'Reverse Charge'
+  exemption_reason: 'Innergemeinschaftliches Dreiecksgeschäft nach § 25b UStG. Steuerschuldner ist der letzte Abnehmer.'
+  exemption_reason_code: 'VATEX-EU-AE'
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  base_box: de_box_42
+- data_type: TaxDistribution
+  identifier: de_mwst_dreieck_distribution
+  depends:
+  - tax_accounts
+  tax: de_mwst_dreieck
+  sequence: 41
+  account: vat_payable_19
+  percentage: 100
+  refund_account: vat_payable_19
+  apply_once: true
+
+# A new vehicle sold to a buyer in another EU country who has no VAT number: Kz 44. Exempt,
+# not an "intra-community supply" in the sense of a supply to a VAT-registered business: the
+# buyer has no VAT number (which the invoice would otherwise have to state), and it is
+# reported to the BZSt under the Fahrzeuglieferungs-Meldepflichtverordnung, not on the EC
+# Sales List.
+- data_type: Tax
+  identifier: de_mwst_ig_neufahrzeug
+  name: '0% Innergemeinschaftliche Lieferung neuer Fahrzeuge (ohne USt-IdNr.)'
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 42
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  vat_category: 'Exempt'
+  exemption_reason: 'Steuerfreie innergemeinschaftliche Lieferung eines neuen Fahrzeugs (§ 4 Nr. 1 Buchst. b i.V.m. § 6a UStG)'
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  base_box: de_box_44
+- data_type: TaxDistribution
+  identifier: de_mwst_ig_neufahrzeug_distribution
+  depends:
+  - tax_accounts
+  tax: de_mwst_ig_neufahrzeug
+  sequence: 42
+  account: vat_payable_19
+  percentage: 100
+  refund_account: vat_payable_19
+  apply_once: true
+
+# Reducing a sale's VAT because the customer will not pay (§ 17 Abs. 2 Nr. 1 UStG): used on the
+# credit note for the uncollectible amount. It reduces Kz 81/86 like any credit note and is
+# reported again in Kz 50 (through 50a/50b, parts of 81 and 86).
+- data_type: Tax
+  identifier: de_mwst_uneinbringlich_19
+  name: '19% Minderung wegen Uneinbringlichkeit (§ 17 Abs. 2 Nr. 1 UStG)'
+  rate: 19.0
+  computation_method: Exclusive
+  sequence: 43
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  tax_box: de_box_81s
+  base_box: de_box_50a
+- data_type: TaxDistribution
+  identifier: de_mwst_uneinbringlich_19_distribution
+  depends:
+  - tax_accounts
+  tax: de_mwst_uneinbringlich_19
+  sequence: 43
+  account: vat_payable_19
+  percentage: 100
+  refund_account: vat_payable_19
+  apply_once: true
+- data_type: Tax
+  identifier: de_mwst_uneinbringlich_7
+  name: '7% Minderung wegen Uneinbringlichkeit (§ 17 Abs. 2 Nr. 1 UStG)'
+  rate: 7.0
+  computation_method: Exclusive
+  sequence: 44
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  tax_box: de_box_86s
+  base_box: de_box_50b
+- data_type: TaxDistribution
+  identifier: de_mwst_uneinbringlich_7_distribution
+  depends:
+  - tax_accounts
+  tax: de_mwst_uneinbringlich_7
+  sequence: 44
+  account: vat_payable_7
+  percentage: 100
+  refund_account: vat_payable_7
+  apply_once: true
+
+# VAT owed only because an invoice showed it (§ 14c UStG): Kz 69. No base is reported.
+- data_type: Tax
+  identifier: de_mwst_14c
+  name: '19% Unrichtig oder unberechtigt ausgewiesene Steuer (§ 14c UStG)'
+  rate: 19.0
+  computation_method: Exclusive
+  sequence: 45
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  tax_box: de_box_69
+- data_type: TaxDistribution
+  identifier: de_mwst_14c_distribution
+  depends:
+  - tax_accounts
+  tax: de_mwst_14c
+  sequence: 45
+  account: de_vat_incorrectly_invoiced
+  percentage: 100
+  refund_account: de_vat_incorrectly_invoiced
+  apply_once: true
+
+# Tax owed on prepayments received under another regime (a former small business, or a rate
+# change): Kz 65. No base is reported.
+- data_type: Tax
+  identifier: de_mwst_nachsteuer
+  name: '19% Nachsteuer (Wechsel der Besteuerungsform)'
+  rate: 19.0
+  computation_method: Exclusive
+  sequence: 46
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  tax_box: de_box_65
+- data_type: TaxDistribution
+  identifier: de_mwst_nachsteuer_distribution
+  depends:
+  - tax_accounts
+  tax: de_mwst_nachsteuer
+  sequence: 46
+  account: de_vat_subsequent_tax
+  percentage: 100
+  refund_account: de_vat_subsequent_tax
+  apply_once: true
+
+# The special prepayment for a permanent filing extension (Dauerfristverlängerung) is deducted
+# in the last return of the year: a journal entry crediting the special prepayment account
+# with this tax on the line reports the amount in Kz 39, which Kz 83 subtracts.
+- data_type: Tax
+  identifier: de_ustva_sondervorauszahlung
+  name: 'UStVA: Abzug der Sondervorauszahlung (Kz 39)'
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 47
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  tax_box: de_box_39
+- data_type: TaxDistribution
+  identifier: de_ustva_sondervorauszahlung_distribution
+  depends:
+  - tax_accounts
+  tax: de_ustva_sondervorauszahlung
+  sequence: 47
+  account: de_vat_special_prepayment
+  percentage: 100
+  refund_account: de_vat_special_prepayment
+  apply_once: true
+- data_type: Tax
+  identifier: de_input_mwst_19
+  name: 'Vorsteuer 19%'
+  rate: 19.0
+  computation_method: Exclusive
+  sequence: 110
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  tax_box: de_box_66
 - data_type: TaxDistribution
   identifier: de_input_mwst_19_distribution
   depends:
-  - chart_of_accounts
+  - tax_accounts
   tax: de_input_mwst_19
   sequence: 110
   account: vat_input_19
   percentage: 100
   refund_account: vat_input_19
   apply_once: true
+- data_type: Tax
+  identifier: de_input_mwst_7
+  name: 'Vorsteuer 7%'
+  rate: 7.0
+  computation_method: Exclusive
+  sequence: 120
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  tax_box: de_box_66
 - data_type: TaxDistribution
   identifier: de_input_mwst_7_distribution
   depends:
-  - chart_of_accounts
+  - tax_accounts
   tax: de_input_mwst_7
   sequence: 120
   account: vat_input_7
   percentage: 100
   refund_account: vat_input_7
+  apply_once: true
+
+# Reducing input tax because the company will not pay a supplier's bill (§ 17 Abs. 2 Nr. 1
+# UStG): used on the vendor credit note. It reduces Kz 66 and is reported again in Kz 37 (a
+# part of 66).
+- data_type: Tax
+  identifier: de_input_uneinbringlich_19
+  name: '19% Vorsteuerminderung wegen Uneinbringlichkeit (§ 17 Abs. 2 Nr. 1 UStG)'
+  rate: 19.0
+  computation_method: Exclusive
+  sequence: 125
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  tax_box: de_box_37
+- data_type: TaxDistribution
+  identifier: de_input_uneinbringlich_19_distribution
+  depends:
+  - tax_accounts
+  tax: de_input_uneinbringlich_19
+  sequence: 125
+  account: vat_input_19
+  percentage: 100
+  refund_account: vat_input_19
+  apply_once: true
+- data_type: Tax
+  identifier: de_input_uneinbringlich_7
+  name: '7% Vorsteuerminderung wegen Uneinbringlichkeit (§ 17 Abs. 2 Nr. 1 UStG)'
+  rate: 7.0
+  computation_method: Exclusive
+  sequence: 126
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  tax_box: de_box_37
+- data_type: TaxDistribution
+  identifier: de_input_uneinbringlich_7_distribution
+  depends:
+  - tax_accounts
+  tax: de_input_uneinbringlich_7
+  sequence: 126
+  account: vat_input_7
+  percentage: 100
+  refund_account: vat_input_7
+  apply_once: true
+
+# Correcting input tax on an asset whose use changed (§ 15a UStG), booked by journal entry with
+# this tax on the line: an amount deducted later is a debit, one to repay a credit. Kz 64.
+- data_type: Tax
+  identifier: de_input_berichtigung_15a
+  name: 'Vorsteuerberichtigung (§ 15a UStG)'
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 128
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  tax_box: de_box_64
+- data_type: TaxDistribution
+  identifier: de_input_berichtigung_15a_distribution
+  depends:
+  - tax_accounts
+  tax: de_input_berichtigung_15a
+  sequence: 128
+  account: de_vat_input_15a_due
+  percentage: 100
+  refund_account: de_vat_input_15a_due
+  apply_once: true
+
+# Intra-community acquisitions: owed in Kz 89/93, deducted in Kz 61. Self-assessed purchases book the VAT the buyer owes AND recovers, so nothing is added to the
+# supplier's bill.
+- data_type: Tax
+  identifier: de_input_ig_erwerb_19
+  name: '19% Innergemeinschaftlicher Erwerb'
+  rate: 19.0
+  computation_method: Exclusive
+  sequence: 149
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  self_assessed: true
+  self_assessed_account: de_vat_payable_ig_19
+  depends:
+  - tax_report_boxes
+  - tax_accounts
+  tax_box: de_box_61
+  self_assessed_box: de_box_89s
+  self_assessed_base_box: de_box_89
+- data_type: TaxDistribution
+  identifier: de_input_ig_erwerb_19_distribution
+  depends:
+  - tax_accounts
+  tax: de_input_ig_erwerb_19
+  sequence: 149
+  account: de_vat_input_ig_19
+  percentage: 100
+  refund_account: de_vat_input_ig_19
+  apply_once: true
+- data_type: Tax
+  identifier: de_input_ig_erwerb_7
+  name: '7% Innergemeinschaftlicher Erwerb'
+  rate: 7.0
+  computation_method: Exclusive
+  sequence: 137
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  self_assessed: true
+  self_assessed_account: de_vat_payable_ig_7
+  depends:
+  - tax_report_boxes
+  - tax_accounts
+  tax_box: de_box_61
+  self_assessed_box: de_box_93s
+  self_assessed_base_box: de_box_93
+- data_type: TaxDistribution
+  identifier: de_input_ig_erwerb_7_distribution
+  depends:
+  - tax_accounts
+  tax: de_input_ig_erwerb_7
+  sequence: 137
+  account: de_vat_input_ig_7
+  percentage: 100
+  refund_account: de_vat_input_ig_7
+  apply_once: true
+
+# Solar components acquired from another EU country at the 0 % rate: Kz 90.
+- data_type: Tax
+  identifier: de_input_ig_erwerb_0
+  name: '0% Innergemeinschaftlicher Erwerb (§ 12 Abs. 3 UStG)'
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 138
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  self_assessed: true
+  self_assessed_account: de_vat_payable_ig_19
+  depends:
+  - tax_report_boxes
+  - tax_accounts
+  self_assessed_base_box: de_box_90
+- data_type: TaxDistribution
+  identifier: de_input_ig_erwerb_0_distribution
+  depends:
+  - tax_accounts
+  tax: de_input_ig_erwerb_0
+  sequence: 138
+  account: de_vat_input_ig_19
+  percentage: 100
+  refund_account: de_vat_input_ig_19
+  apply_once: true
+
+# An intra-community acquisition that is itself exempt (§ 4b UStG — goods whose import would be
+# exempt): its base is Kz 91; no tax.
+- data_type: Tax
+  identifier: de_input_ig_erwerb_steuerfrei
+  name: '0% Steuerfreier innergemeinschaftlicher Erwerb (§ 4b UStG)'
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 139
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  base_box: de_box_91
+- data_type: TaxDistribution
+  identifier: de_input_ig_erwerb_steuerfrei_distribution
+  depends:
+  - tax_accounts
+  tax: de_input_ig_erwerb_steuerfrei
+  sequence: 139
+  account: vat_input_19
+  percentage: 100
+  refund_account: vat_input_19
+  apply_once: true
+- data_type: Tax
+  identifier: de_input_ig_neufahrzeug_19
+  name: '19% Innergemeinschaftlicher Erwerb neuer Fahrzeuge (ohne USt-IdNr. des Lieferers)'
+  rate: 19.0
+  computation_method: Exclusive
+  sequence: 140
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  self_assessed: true
+  self_assessed_account: de_vat_payable_ig_19
+  depends:
+  - tax_report_boxes
+  - tax_accounts
+  tax_box: de_box_61
+  self_assessed_box: de_box_96
+  self_assessed_base_box: de_box_94
+- data_type: TaxDistribution
+  identifier: de_input_ig_neufahrzeug_19_distribution
+  depends:
+  - tax_accounts
+  tax: de_input_ig_neufahrzeug_19
+  sequence: 140
+  account: de_vat_input_ig_19
+  percentage: 100
+  refund_account: de_vat_input_ig_19
+  apply_once: true
+
+# Reverse charge (§ 13b UStG): owed in Kz 47/74/85, deducted in Kz 67. Self-assessed purchases book the VAT the buyer owes AND recovers, so nothing is added to the
+# supplier's bill.
+- data_type: Tax
+  identifier: de_input_13b_eu_19
+  name: '19% Leistung eines EU-Unternehmers (§ 13b Abs. 1 UStG)'
+  rate: 19.0
+  computation_method: Exclusive
+  sequence: 159
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  self_assessed: true
+  self_assessed_account: de_vat_payable_13b_19
+  depends:
+  - tax_report_boxes
+  - tax_accounts
+  tax_box: de_box_67
+  self_assessed_box: de_box_47
+  self_assessed_base_box: de_box_46
+- data_type: TaxDistribution
+  identifier: de_input_13b_eu_19_distribution
+  depends:
+  - tax_accounts
+  tax: de_input_13b_eu_19
+  sequence: 159
+  account: de_vat_input_13b_19
+  percentage: 100
+  refund_account: de_vat_input_13b_19
+  apply_once: true
+- data_type: Tax
+  identifier: de_input_13b_eu_7
+  name: '7% Leistung eines EU-Unternehmers (§ 13b Abs. 1 UStG)'
+  rate: 7.0
+  computation_method: Exclusive
+  sequence: 147
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  self_assessed: true
+  self_assessed_account: de_vat_payable_13b_7
+  depends:
+  - tax_report_boxes
+  - tax_accounts
+  tax_box: de_box_67
+  self_assessed_box: de_box_47
+  self_assessed_base_box: de_box_46
+- data_type: TaxDistribution
+  identifier: de_input_13b_eu_7_distribution
+  depends:
+  - tax_accounts
+  tax: de_input_13b_eu_7
+  sequence: 147
+  account: de_vat_input_13b_7
+  percentage: 100
+  refund_account: de_vat_input_13b_7
+  apply_once: true
+- data_type: Tax
+  identifier: de_input_13b_drittland_19
+  name: '19% Leistung eines Drittland-Unternehmers (§ 13b Abs. 2 UStG)'
+  rate: 19.0
+  computation_method: Exclusive
+  sequence: 169
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  self_assessed: true
+  self_assessed_account: de_vat_payable_13b_19
+  depends:
+  - tax_report_boxes
+  - tax_accounts
+  tax_box: de_box_67
+  self_assessed_box: de_box_85
+  self_assessed_base_box: de_box_84
+- data_type: TaxDistribution
+  identifier: de_input_13b_drittland_19_distribution
+  depends:
+  - tax_accounts
+  tax: de_input_13b_drittland_19
+  sequence: 169
+  account: de_vat_input_13b_19
+  percentage: 100
+  refund_account: de_vat_input_13b_19
+  apply_once: true
+- data_type: Tax
+  identifier: de_input_13b_drittland_7
+  name: '7% Leistung eines Drittland-Unternehmers (§ 13b Abs. 2 UStG)'
+  rate: 7.0
+  computation_method: Exclusive
+  sequence: 157
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  self_assessed: true
+  self_assessed_account: de_vat_payable_13b_7
+  depends:
+  - tax_report_boxes
+  - tax_accounts
+  tax_box: de_box_67
+  self_assessed_box: de_box_85
+  self_assessed_base_box: de_box_84
+- data_type: TaxDistribution
+  identifier: de_input_13b_drittland_7_distribution
+  depends:
+  - tax_accounts
+  tax: de_input_13b_drittland_7
+  sequence: 157
+  account: de_vat_input_13b_7
+  percentage: 100
+  refund_account: de_vat_input_13b_7
+  apply_once: true
+
+# Domestic reverse charge as the recipient (§ 13b Abs. 2 Nr. 4 to 12: construction work received
+# by a builder, building cleaning, scrap metal, gold, mobile phones, chips): Kz 84/85.
+- data_type: Tax
+  identifier: de_input_13b_inland_19
+  name: '19% Leistung nach § 13b Abs. 2 UStG im Inland (z. B. Bauleistungen)'
+  rate: 19.0
+  computation_method: Exclusive
+  sequence: 170
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  self_assessed: true
+  self_assessed_account: de_vat_payable_13b_19
+  depends:
+  - tax_report_boxes
+  - tax_accounts
+  tax_box: de_box_67
+  self_assessed_box: de_box_85
+  self_assessed_base_box: de_box_84
+- data_type: TaxDistribution
+  identifier: de_input_13b_inland_19_distribution
+  depends:
+  - tax_accounts
+  tax: de_input_13b_inland_19
+  sequence: 170
+  account: de_vat_input_13b_19
+  percentage: 100
+  refund_account: de_vat_input_13b_19
+  apply_once: true
+
+# Land and buildings bought where the seller opted for VAT (§ 13b Abs. 2 Nr. 3): Kz 73/74.
+- data_type: Tax
+  identifier: de_input_13b_grest_19
+  name: '19% Umsatz, der unter das GrEStG fällt (§ 13b Abs. 2 Nr. 3 UStG)'
+  rate: 19.0
+  computation_method: Exclusive
+  sequence: 171
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  self_assessed: true
+  self_assessed_account: de_vat_payable_13b_19
+  depends:
+  - tax_report_boxes
+  - tax_accounts
+  tax_box: de_box_67
+  self_assessed_box: de_box_74
+  self_assessed_base_box: de_box_73
+- data_type: TaxDistribution
+  identifier: de_input_13b_grest_19_distribution
+  depends:
+  - tax_accounts
+  tax: de_input_13b_grest_19
+  sequence: 171
+  account: de_vat_input_13b_19
+  percentage: 100
+  refund_account: de_vat_input_13b_19
+  apply_once: true
+
+# The last purchaser in an intra-community triangular transaction owes the VAT (§ 25b Abs. 2:
+# Kz 69) and deducts it (§ 25b Abs. 5: Kz 66).
+- data_type: Tax
+  identifier: de_input_dreieck_19
+  name: '19% Erwerb als letzter Abnehmer im Dreiecksgeschäft (§ 25b UStG)'
+  rate: 19.0
+  computation_method: Exclusive
+  sequence: 172
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  self_assessed: true
+  self_assessed_account: de_vat_payable_triangular
+  depends:
+  - tax_report_boxes
+  - tax_accounts
+  tax_box: de_box_66
+  self_assessed_box: de_box_69
+- data_type: TaxDistribution
+  identifier: de_input_dreieck_19_distribution
+  depends:
+  - tax_accounts
+  tax: de_input_dreieck_19
+  sequence: 172
+  account: de_vat_input_triangular
+  percentage: 100
+  refund_account: de_vat_input_triangular
+  apply_once: true
+
+# Import VAT paid to customs (Einfuhrumsatzsteuer): deducted in Kz 62, levied on the customs value
+# from the import declaration. The amount owed is cleared against customs' demand, not the
+# return, through the import VAT clearing account.
+- data_type: Tax
+  identifier: de_input_eust_19
+  name: '19% Einfuhrumsatzsteuer'
+  rate: 19.0
+  computation_method: Exclusive
+  sequence: 180
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  self_assessed: true
+  self_assessed_account: de_import_vat_clearing
+  levied_on_customs_value: true
+  depends:
+  - tax_report_boxes
+  - tax_accounts
+  tax_box: de_box_62
+- data_type: TaxDistribution
+  identifier: de_input_eust_19_distribution
+  depends:
+  - tax_accounts
+  tax: de_input_eust_19
+  sequence: 180
+  account: de_import_vat
+  percentage: 100
+  refund_account: de_import_vat
+  apply_once: true
+- data_type: Tax
+  identifier: de_input_eust_7
+  name: '7% Einfuhrumsatzsteuer'
+  rate: 7.0
+  computation_method: Exclusive
+  sequence: 181
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  self_assessed: true
+  self_assessed_account: de_import_vat_clearing
+  levied_on_customs_value: true
+  depends:
+  - tax_report_boxes
+  - tax_accounts
+  tax_box: de_box_62
+- data_type: TaxDistribution
+  identifier: de_input_eust_7_distribution
+  depends:
+  - tax_accounts
+  tax: de_input_eust_7
+  sequence: 181
+  account: de_import_vat
+  percentage: 100
+  refund_account: de_import_vat
+  apply_once: true
+
+# The rates of 1 July to 31 December 2020 (16 % and 5 %), Kz 35/36 — the form's "other rates".
+# The 2026 instructions (USt 1 E, Zeilen 13 bis 16) name what still reaches them: a later
+# change of the base (§ 17 UStG) of a supply taxed at those rates, and, on the cash basis,
+# money received now for a supply made then. They are the only rates besides 19 %, 7 % and
+# 0 % a return of 2026 can carry, so they are shipped as taxes rather than left to a rate
+# typed by hand. The input tax and intra-community acquisitions of the period mirror them
+# (Kz 66; Kz 95/98 with 61).
+- data_type: Tax
+  identifier: de_mwst_16
+  name: '16% Umsatzsteuer (Umsätze 1.7. bis 31.12.2020)'
+  rate: 16.0
+  computation_method: Exclusive
+  sequence: 48
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  tax_box: de_box_36
+  base_box: de_box_35
+- data_type: TaxDistribution
+  identifier: de_mwst_16_distribution
+  depends:
+  - tax_accounts
+  tax: de_mwst_16
+  sequence: 48
+  account: vat_payable_19
+  percentage: 100
+  refund_account: vat_payable_19
+  apply_once: true
+- data_type: Tax
+  identifier: de_mwst_5
+  name: '5% Umsatzsteuer (Umsätze 1.7. bis 31.12.2020)'
+  rate: 5.0
+  computation_method: Exclusive
+  sequence: 49
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  tax_box: de_box_36
+  base_box: de_box_35
+- data_type: TaxDistribution
+  identifier: de_mwst_5_distribution
+  depends:
+  - tax_accounts
+  tax: de_mwst_5
+  sequence: 49
+  account: vat_payable_7
+  percentage: 100
+  refund_account: vat_payable_7
+  apply_once: true
+- data_type: Tax
+  identifier: de_input_mwst_16
+  name: 'Vorsteuer 16% (Leistungen 1.7. bis 31.12.2020)'
+  rate: 16.0
+  computation_method: Exclusive
+  sequence: 121
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  tax_box: de_box_66
+- data_type: TaxDistribution
+  identifier: de_input_mwst_16_distribution
+  depends:
+  - tax_accounts
+  tax: de_input_mwst_16
+  sequence: 121
+  account: vat_input_19
+  percentage: 100
+  refund_account: vat_input_19
+  apply_once: true
+- data_type: Tax
+  identifier: de_input_mwst_5
+  name: 'Vorsteuer 5% (Leistungen 1.7. bis 31.12.2020)'
+  rate: 5.0
+  computation_method: Exclusive
+  sequence: 122
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  tax_box: de_box_66
+- data_type: TaxDistribution
+  identifier: de_input_mwst_5_distribution
+  depends:
+  - tax_accounts
+  tax: de_input_mwst_5
+  sequence: 122
+  account: vat_input_7
+  percentage: 100
+  refund_account: vat_input_7
+  apply_once: true
+- data_type: Tax
+  identifier: de_input_ig_erwerb_16
+  name: '16% Innergemeinschaftlicher Erwerb (1.7. bis 31.12.2020)'
+  rate: 16.0
+  computation_method: Exclusive
+  sequence: 141
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  self_assessed: true
+  self_assessed_account: de_vat_payable_ig_19
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - tax_accounts
+  tax_box: de_box_61
+  self_assessed_box: de_box_98
+  self_assessed_base_box: de_box_95
+- data_type: TaxDistribution
+  identifier: de_input_ig_erwerb_16_distribution
+  depends:
+  - tax_accounts
+  tax: de_input_ig_erwerb_16
+  sequence: 141
+  account: de_vat_input_ig_19
+  percentage: 100
+  refund_account: de_vat_input_ig_19
+  apply_once: true
+- data_type: Tax
+  identifier: de_input_ig_erwerb_5
+  name: '5% Innergemeinschaftlicher Erwerb (1.7. bis 31.12.2020)'
+  rate: 5.0
+  computation_method: Exclusive
+  sequence: 142
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  self_assessed: true
+  self_assessed_account: de_vat_payable_ig_7
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - tax_accounts
+  tax_box: de_box_61
+  self_assessed_box: de_box_98
+  self_assessed_base_box: de_box_95
+- data_type: TaxDistribution
+  identifier: de_input_ig_erwerb_5_distribution
+  depends:
+  - tax_accounts
+  tax: de_input_ig_erwerb_5
+  sequence: 142
+  account: de_vat_input_ig_7
+  percentage: 100
+  refund_account: de_vat_input_ig_7
+  apply_once: true
+
+# Land- und Forstwirte nach Durchschnittssätzen (§ 24 UStG). A farm under the flat-rate scheme
+# charges the average rate of § 24 Abs. 1 Satz 1 — 5.5 % for forestry products (Nr. 1), 19 %
+# for sawmill products and beverages not in Anlage 2 and for alcoholic liquids (Nr. 2), 7.8 %
+# for everything else (Nr. 3) — and deducts a flat-rate input tax instead of its real one:
+# 5.5 % for the forestry supplies, 7.8 % for all others (Satz 3). So the tax it charges is
+# partly kept: the flat-rate input tax is booked to "Umsatzsteuervergütungen nach § 24 UStG"
+# and marked kept (`TaxDistribution.kept`), and only what remains is owed.
+# - Nr. 1 and Nr. 3 at home: the flat-rate input tax equals the tax, nothing is owed and the
+#   UStVA has no line for them (they are on the annual return only).
+# - Nr. 2: 19 % charged, 19 % - 7.8 % = 11.2 % owed — Kz 76 (base) and Kz 80 (the tax owed),
+#   as the BMF letter of 29.12.2025 (Rn. 3) and the USt 1 E (Zeilen 17 und 18) prescribe. The
+#   7.8 % is the rate in force for 2026; the split below changes when § 24 Abs. 1 Satz 1 Nr. 3
+#   does.
+# - A supply to a business with a VAT number in another EU country is not exempt for such a
+#   farm (§ 24 Abs. 1 Satz 2; Abschnitt 24.5 UStAE): taxed at the average rate, all of it
+#   cancelled by the flat-rate input tax, its base in Kz 77 and on the EC Sales List.
+- data_type: Tax
+  identifier: de_mwst_24_nr2
+  name: '19% Durchschnittssatz § 24 Abs. 1 Satz 1 Nr. 2 UStG (Sägewerkserzeugnisse, Getränke)'
+  rate: 19.0
+  computation_method: Exclusive
+  sequence: 50
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  tax_box: de_box_80
+  base_box: de_box_76
+- data_type: TaxDistribution
+  identifier: de_mwst_24_nr2_distribution
+  depends:
+  - tax_accounts
+  tax: de_mwst_24_nr2
+  sequence: 500
+  account: vat_payable_19
+  percentage: 58.947368421
+  refund_account: vat_payable_19
+  apply_once: true
+- data_type: TaxDistribution
+  identifier: de_mwst_24_nr2_distribution_2
+  depends:
+  - tax_accounts
+  tax: de_mwst_24_nr2
+  sequence: 501
+  account: de_umsatzsteuerverguetungen_nach_par_24_ustg
+  percentage: 41.052631579
+  refund_account: de_umsatzsteuerverguetungen_nach_par_24_ustg
+  kept: true
+  apply_once: true
+- data_type: Tax
+  identifier: de_mwst_24_nr3
+  name: '7,8% Durchschnittssatz § 24 Abs. 1 Satz 1 Nr. 3 UStG'
+  rate: 7.8
+  computation_method: Exclusive
+  sequence: 51
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+- data_type: TaxDistribution
+  identifier: de_mwst_24_nr3_distribution
+  depends:
+  - tax_accounts
+  tax: de_mwst_24_nr3
+  sequence: 51
+  account: de_umsatzsteuerverguetungen_nach_par_24_ustg
+  percentage: 100
+  refund_account: de_umsatzsteuerverguetungen_nach_par_24_ustg
+  kept: true
+  apply_once: true
+- data_type: Tax
+  identifier: de_mwst_24_nr1
+  name: '5,5% Durchschnittssatz § 24 Abs. 1 Satz 1 Nr. 1 UStG (forstwirtschaftliche Erzeugnisse)'
+  rate: 5.5
+  computation_method: Exclusive
+  sequence: 52
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+- data_type: TaxDistribution
+  identifier: de_mwst_24_nr1_distribution
+  depends:
+  - tax_accounts
+  tax: de_mwst_24_nr1
+  sequence: 52
+  account: de_umsatzsteuerverguetungen_nach_par_24_ustg
+  percentage: 100
+  refund_account: de_umsatzsteuerverguetungen_nach_par_24_ustg
+  kept: true
+  apply_once: true
+- data_type: Tax
+  identifier: de_mwst_24_ig
+  name: '7,8% Durchschnittssatz § 24 UStG, Lieferung an EU-Unternehmer mit USt-IdNr.'
+  rate: 7.8
+  computation_method: Exclusive
+  sequence: 53
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  vat_category: 'Intra-Community Supply'
+  exemption_reason: 'Lieferung eines land- und forstwirtschaftlichen Betriebs, besteuert nach dem Durchschnittssatz des § 24 UStG'
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  base_box: de_box_77
+- data_type: TaxDistribution
+  identifier: de_mwst_24_ig_distribution
+  depends:
+  - tax_accounts
+  tax: de_mwst_24_ig
+  sequence: 53
+  account: de_umsatzsteuerverguetungen_nach_par_24_ustg
+  percentage: 100
+  refund_account: de_umsatzsteuerverguetungen_nach_par_24_ustg
+  kept: true
+  apply_once: true
+- data_type: Tax
+  identifier: de_mwst_24_ig_forst
+  name: '5,5% Durchschnittssatz § 24 UStG, forstwirtschaftliche Lieferung an EU-Unternehmer mit USt-IdNr.'
+  rate: 5.5
+  computation_method: Exclusive
+  sequence: 54
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  vat_category: 'Intra-Community Supply'
+  exemption_reason: 'Lieferung eines land- und forstwirtschaftlichen Betriebs, besteuert nach dem Durchschnittssatz des § 24 UStG'
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  base_box: de_box_77
+- data_type: TaxDistribution
+  identifier: de_mwst_24_ig_forst_distribution
+  depends:
+  - tax_accounts
+  tax: de_mwst_24_ig_forst
+  sequence: 54
+  account: de_umsatzsteuerverguetungen_nach_par_24_ustg
+  percentage: 100
+  refund_account: de_umsatzsteuerverguetungen_nach_par_24_ustg
+  kept: true
+  apply_once: true
+
+# A new vehicle supplied to another EU country outside a business (§ 2a UStG: a private person,
+# or a business owner selling a vehicle that is not part of the business): an exempt
+# intra-community supply in Kz 49, reported to the BZSt under the Fahrzeuglieferungs-
+# Meldepflichtverordnung and not on the EC Sales List. The buyer has no VAT number, so it is
+# stated as an exemption rather than as a supply to a VAT-registered business.
+- data_type: Tax
+  identifier: de_mwst_ig_neufahrzeug_2a
+  name: '0% Innergemeinschaftliche Lieferung eines neuen Fahrzeugs außerhalb eines Unternehmens (§ 2a UStG)'
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 55
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  vat_category: 'Exempt'
+  exemption_reason: 'Steuerfreie innergemeinschaftliche Lieferung eines neuen Fahrzeugs (§ 4 Nr. 1 Buchst. b i.V.m. §§ 2a, 6a UStG)'
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  base_box: de_box_49
+- data_type: TaxDistribution
+  identifier: de_mwst_ig_neufahrzeug_2a_distribution
+  depends:
+  - tax_accounts
+  tax: de_mwst_ig_neufahrzeug_2a
+  sequence: 55
+  account: vat_payable_19
+  percentage: 100
+  refund_account: vat_payable_19
+  apply_once: true
+
+# The return's own input-tax lines booked by journal entry, like Kz 39 and Kz 64: an entry
+# debiting the input tax account with this tax on the line reports the amount.
+# - Kz 59 (§ 15 Abs. 4a UStG): the seller of a new vehicle under § 2a (and a small business
+#   supplying one) deducts the VAT it paid on acquiring the vehicle — no more than the tax the
+#   supply would bear were it not exempt, and only when the supply is made (USt 1 E, Zeile 43).
+# - Kz 63 (§ 23a UStG): a non-profit association whose taxable turnover stayed within
+#   45,000 EUR deducts 7 % of its taxable turnover instead of its real input tax. Booked each
+#   period on DATEV's own account for it (SKR 03 1587 / SKR 04 1484).
+- data_type: Tax
+  identifier: de_input_fahrzeuglieferer_15_4a
+  name: 'Vorsteuerabzug für innergemeinschaftliche Lieferungen neuer Fahrzeuge (§ 15 Abs. 4a UStG)'
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 129
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  tax_box: de_box_59
+- data_type: TaxDistribution
+  identifier: de_input_fahrzeuglieferer_15_4a_distribution
+  depends:
+  - tax_accounts
+  tax: de_input_fahrzeuglieferer_15_4a
+  sequence: 129
+  account: vat_input_19
+  percentage: 100
+  refund_account: vat_input_19
+  apply_once: true
+- data_type: Tax
+  identifier: de_input_pauschal_23a
+  name: 'Vorsteuer nach allgemeinen Durchschnittssätzen (§ 23a UStG)'
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 130
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  tax_box: de_box_63
+- data_type: TaxDistribution
+  identifier: de_input_pauschal_23a_distribution
+  depends:
+  - tax_accounts
+  tax: de_input_pauschal_23a
+  sequence: 130
+  account: de_vat_input_23a
+  percentage: 100
+  refund_account: de_vat_input_23a
   apply_once: true

@@ -1,0 +1,52 @@
+# The rental item a piece of equipment is one unit of.
+- data_type: UiView
+  name: Equipment Form (Rental)
+  identifier: equipment_form_view_rental_ext
+  type: Form
+  model: Equipment
+  inherited_view: equipment_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: identification
+        field: serial_number
+      position: after
+      value:
+        type: field
+        name: rental_variant
+
+# A unit swapped out for a fault can go straight to maintenance.
+- data_type: UiView
+  name: Swap Units (Maintenance)
+  identifier: rental_swap_wizard_form_view_maintenance_ext
+  type: Wizard
+  model: RentalSwapWizard
+  inherited_view: rental_swap_wizard_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: swap_condition
+        field: damage_charge
+      position: after
+      value:
+        type: field
+        name: send_to_maintenance
+        properties:
+          # Raising a request is the Maintenance app's; its users choose the equipment.
+          groups:
+          - maintenance_user_group
+    - action: add
+      target:
+        anchor: swap_condition
+        field: send_to_maintenance
+      position: after
+      value:
+        type: field
+        name: equipment
+        properties:
+          visible: Q(send_to_maintenance=True)
+          required: Q(send_to_maintenance=True)
+          groups:
+          - maintenance_user_group

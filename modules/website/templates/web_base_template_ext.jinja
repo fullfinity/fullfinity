@@ -1,0 +1,15 @@
+{% inherit "web_base_template" %}
+
+{# The internal user's floating toolbar (App / Edit / Publish / SEO / New Page).
+
+   Emitted by the SHELL, not by any one surface's render. It used to be spliced into the
+   finished HTML by the website page render alone, so every surface that draws the same
+   shell through its own render — the customer portal first among them — built the
+   toolbar's data and then never shipped it: an internal user on /portal had no toolbar
+   and no way back to the app. Any render that hands the shell `toolbar_data` gets it.
+
+   `tojson` (not a bare json.dumps) because the payload carries page titles and meta
+   descriptions an editor typed — it must not be able to close this <script>. #}
+{% add before="[data-anchor=body-scripts-end]" %}
+{% if toolbar_data %}<script>window.__ffToolbarData = {{ toolbar_data | tojson }};</script>{% endif %}
+{% endadd %}

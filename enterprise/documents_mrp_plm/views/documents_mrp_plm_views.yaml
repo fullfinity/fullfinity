@@ -1,0 +1,73 @@
+# These operations touch the ENGINEERING forms only. Nothing is contributed to
+# Document's own list/form/search views: a Documents user browsing the hub sees an
+# ordinary filed document in an Engineering folder, not BOM revisions, effectivity
+# windows or ECO links they have no context for. The PLM meaning stays on the PLM
+# record; the hub just holds the bytes.
+
+# =============================================================================
+# Engineering document form — the file lives in the hub, so say so
+# =============================================================================
+- data_type: UiView
+  name: engineering_document_form_view_documents
+  identifier: engineering_document_form_view_documents
+  inherited_view: engineering_document_form_view
+  type: Form
+  model: EngineeringDocument
+  arch:
+    operations:
+    # `file` is intake only once this bridge is installed — it is handed to the hub
+    # on save and cleared. Relabel it so it reads as an upload box rather than as
+    # where the file is kept, and say where it went.
+    - action: modify
+      target:
+        anchor: document
+        field: file
+      value:
+        properties:
+          widget: FileInput
+          label: Upload
+          hint: Filed into Documents on save — the file and its version history are kept there.
+    - action: add
+      target:
+        anchor: document
+        field: file
+      position: after
+      value:
+        type: field
+        name: document
+        properties:
+          readonly: true
+          visible: Q(document__isnull=False)
+    - action: add
+      target:
+        anchor: action_release
+      position: after
+      value:
+        type: actionButton
+        anchor: action_open_hub_document
+        properties:
+          label: Open in Documents
+          icon: FolderOpen
+          method: action_open_hub_document
+          hint: Click on Open in Documents to see this file, its versions and its sharing in the Documents app.
+          visible: Q(document__isnull=False)
+
+# =============================================================================
+# Engineering document lists — show where the file was filed
+# =============================================================================
+- data_type: UiView
+  name: engineering_document_list_view_documents
+  identifier: engineering_document_list_view_documents
+  inherited_view: engineering_document_list_view
+  type: List
+  model: EngineeringDocument
+  arch:
+    operations:
+    - action: add
+      target:
+        field: eco
+      position: after
+      value:
+        type: field
+        name: document
+

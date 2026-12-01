@@ -1,103 +1,195 @@
 /**
- * Ecommerce Module - Theme-Aware Design System
+ * Storefront design system.
  *
- * Uses --theme-* CSS variables directly with Bootstrap fallbacks.
- * Automatically adapts to installed website themes and dark mode.
+ * Every value here resolves through the platform's --theme-* contract, which the base shell
+ * declares in full before any theme loads. That is why almost nothing below carries a literal
+ * fallback: a `var(--theme-radius, 6px)` freezes to 6px on any theme that doesn't declare the
+ * role, so the fallback silently *stops the storefront following the palette* — which is how
+ * the shop came to render hardcoded greens and greys under themes that had set neither.
+ * Contract roles are guaranteed; consume them bare.
+ *
+ * Sizing and spacing are RTL-safe throughout: inline/block logical properties only, never
+ * left/right, so an Arabic storefront mirrors without a second stylesheet.
  */
 
 /* =========================================================================
-   Bootstrap Form Control Overrides
+   Local aliases over the theme contract
+
+   The markup names values by what they MEAN here (--ec-card-border, --ec-text-muted); this
+   block is the only place that says where each one comes from. A theme therefore declares
+   nothing but its own --theme-* set — no theme ships ecommerce-specific CSS, and a new theme
+   inherits the whole storefront by defining the same variables every theme already defines.
+
+   --ec-surface maps to --theme-band, not --theme-surface: it is used for tinted strips that
+   sit ON a card (table headers, inner panels, the checkout rail), and --theme-surface is the
+   card itself. Themes distinguish the two deliberately.
    ========================================================================= */
 
-/* Make form-control and form-select use theme variables consistently */
+:root {
+  --ec-surface: var(--theme-band);
+  --ec-border: var(--theme-border);
+  --ec-card-border: var(--theme-border);
+  --ec-card-radius: var(--theme-radius-lg);
+  --ec-text: var(--theme-text);
+  --ec-text-muted: var(--theme-text_muted);
+  --ec-heading: var(--theme-heading_color);
+  --ec-transition: var(--theme-transition);
+
+  /* Type scale. The old storefront ran almost everything at 0.8–0.875rem with a 2rem h1,
+     which reads as dense admin UI rather than a shop: no contrast between what you scan and
+     what you read. These give a real ratio, and body copy sits at a comfortable reading size
+     instead of a caption size. */
+  --ec-text-2xs: 0.6875rem;
+  --ec-text-xs: 0.75rem;
+  --ec-text-sm: 0.8125rem;
+  --ec-text-base: 0.9375rem;
+  --ec-text-md: 1rem;
+  --ec-text-lg: 1.125rem;
+  --ec-text-xl: 1.375rem;
+  --ec-display-sm: 1.75rem;
+  --ec-display: 2.25rem;
+  --ec-display-lg: 2.75rem;
+
+  /* One spacing rhythm, so sections and cards can't drift apart by a few px each. */
+  --ec-space-1: 0.25rem;
+  --ec-space-2: 0.5rem;
+  --ec-space-3: 0.75rem;
+  --ec-space-4: 1rem;
+  --ec-space-5: 1.5rem;
+  --ec-space-6: 2rem;
+  --ec-space-7: 3rem;
+  --ec-space-8: 4rem;
+
+  /* Product imagery. The portrait box is what reads as retail rather than as a spreadsheet of
+     thumbnails — that part is worth keeping regardless of the source.
+     `contain`, though, is not a compromise here: catalogue photography is an isolated object
+     on a plain ground, and `cover` fills the box by CROPPING, so a square studio shot loses
+     about a fifth off the top and bottom and the product runs edge-to-edge like it is bursting
+     out of the panel. `contain` plus real padding keeps the whole product inside a generous
+     frame. A storefront shooting lifestyle scenes (where cropping is free) can flip the fit
+     and drop the padding from a theme, since both are variables. */
+  --ec-product-aspect: 4 / 5;
+  --ec-product-fit: contain;
+  --ec-product-pad: 8%;
+
+  /* Controls. 44px is the touch target floor; the old 32px inputs failed it everywhere. */
+  --ec-control-h: 2.75rem;
+  --ec-control-h-sm: 2.25rem;
+  --ec-focus-ring: 0 0 0 3px color-mix(in srgb, var(--theme-primary) 22%, transparent);
+}
+
+/* =========================================================================
+   Form controls — theme-aware overrides for the Bootstrap the shell ships
+   ========================================================================= */
+
 .form-control,
 .form-select {
-  background-color: var(--theme-surface, var(--bs-body-bg, #fff));
-  border-color: var(--theme-border, var(--bs-border-color, #e5e7eb));
-  color: var(--theme-text, var(--bs-body-color, #1f2937));
+  background-color: var(--theme-surface);
+  border-color: var(--theme-border);
+  color: var(--theme-text);
 }
 
-/* Explicit padding so <select> height matches <input> height */
 .form-control {
-  padding: 0.5rem 0.75rem;
+  padding: 0.625rem 0.875rem;
 }
 
 .form-select {
-  padding: 0.5rem 2.25rem 0.5rem 0.75rem;
+  padding: 0.625rem 2.25rem 0.625rem 0.875rem;
 }
 
 .form-control:focus,
 .form-select:focus {
-  background-color: var(--theme-surface, var(--bs-body-bg, #fff));
-  border-color: var(--theme-primary, var(--bs-primary, #4f46e5));
-  color: var(--theme-text, var(--bs-body-color, #1f2937));
-  box-shadow: 0 0 0 0.25rem color-mix(in srgb, var(--theme-primary, #4f46e5) 15%, transparent);
+  background-color: var(--theme-surface);
+  border-color: var(--theme-primary);
+  color: var(--theme-text);
+  box-shadow: var(--ec-focus-ring);
 }
 
 .form-control:disabled,
 .form-select:disabled {
-  background-color: color-mix(in srgb, var(--theme-surface, var(--bs-body-bg, #fff)) 80%, var(--theme-border, #e5e7eb));
-  color: var(--theme-text_muted, var(--bs-secondary-color, #6b7280));
+  background-color: color-mix(in srgb, var(--theme-surface) 80%, var(--theme-border));
+  color: var(--theme-text_muted);
   cursor: not-allowed;
 }
 
 .form-check-input:checked {
-  background-color: var(--theme-primary, var(--bs-primary, #4f46e5));
-  border-color: var(--theme-primary, var(--bs-primary, #4f46e5));
+  background-color: var(--theme-primary);
+  border-color: var(--theme-primary);
 }
 
 .form-check-input:focus {
-  border-color: var(--theme-primary, var(--bs-primary, #4f46e5));
-  box-shadow: 0 0 0 0.2rem color-mix(in srgb, var(--theme-primary, #4f46e5) 25%, transparent);
+  border-color: var(--theme-primary);
+  box-shadow: var(--ec-focus-ring);
 }
 
-/* Bare radio/checkbox inputs (no Bootstrap class) */
 input[type="radio"],
 input[type="checkbox"] {
-  accent-color: var(--theme-primary, var(--bs-primary, #4f46e5));
+  accent-color: var(--theme-primary);
 }
 
 /* =========================================================================
-   Cart Widget (Navbar)
+   Cart widget (navbar)
    ========================================================================= */
+
+/* On a phone the currency picker keeps its CODE and drops its decoration.
+   The header is a fixed budget: logo + picker + wishlist + cart + menu. At 375px the picker
+   was 93px of it — a coin icon, "EUR", and a chevron — which is what pushed the row onto a
+   second line for a signed-in shopper, who carries one icon more than a guest. The code is
+   the only part that answers "which currency am I seeing"; the icon repeats what the code
+   says and the chevron repeats what a tap discovers.
+   Scoped to the island rather than to `.chrome-picker`, which is the shell's class and dresses
+   the language selector too. */
+@media (max-width: 575.98px) {
+  [data-component="PricelistSelector"] .chrome-picker-toggle > svg {
+    display: none;
+  }
+
+  [data-component="PricelistSelector"] .chrome-picker-toggle {
+    padding-inline: var(--ec-space-2);
+  }
+}
+
 .cart-widget {
   display: inline-flex;
   align-items: center;
 }
 
+/* Drawn on a <button> (the hydrated mini-cart toggle) and on an <a> (the pre-hydration
+   placeholder, and the wishlist link which only ever navigates) — so it resets both. */
 .cart-widget-toggle {
   background: none;
   border: none;
   padding: 6px;
   cursor: pointer;
-  color: var(--theme-navbar_text, var(--theme-text, var(--bs-body-color, #1f2937)));
+  text-decoration: none;
+  color: var(--theme-navbar_text);
   display: flex;
   align-items: center;
   justify-content: center;
   position: relative;
-  border-radius: var(--theme-radius, 6px);
-  transition: background var(--theme-transition, 0.15s ease);
+  border-radius: var(--theme-radius);
+  transition: background var(--ec-transition);
   width: 36px;
   height: 36px;
 }
 
 .cart-widget-toggle:hover {
-  background: var(--theme-surface-hover, rgba(0,0,0,0.05));
+  background: var(--theme-hover);
 }
 
 .cart-widget-badge {
   position: absolute;
   top: 0;
-  right: -2px;
-  background: var(--theme-primary, var(--bs-primary, #4f46e5));
-  color: var(--theme-primary-foreground, #fff);
-  font-size: 0.6rem;
+  inset-inline-end: -2px;
+  background: var(--theme-primary);
+  color: var(--theme-primary-foreground);
+  font-size: var(--ec-text-2xs);
   font-weight: 700;
   line-height: 1;
   min-width: 16px;
   height: 16px;
   padding: 2px 4px;
-  border-radius: var(--theme-radius-full, 100px);
+  border-radius: var(--theme-radius-full);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -106,12 +198,12 @@ input[type="checkbox"] {
 .cart-widget-dropdown {
   position: absolute;
   top: calc(100% + 8px);
-  right: 0;
+  inset-inline-end: 0;
   width: 340px;
-  background: var(--theme-surface, var(--bs-body-bg, #fff));
-  border: 1px solid var(--theme-border, var(--bs-border-color, #e5e7eb));
-  border-radius: var(--theme-radius-lg, 0.75rem);
-  box-shadow: var(--theme-shadow-lg, 0 16px 48px rgba(0,0,0,0.12));
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
+  border-radius: var(--ec-card-radius);
+  box-shadow: var(--theme-shadow-lg);
   z-index: 1060;
   overflow: hidden;
 }
@@ -120,29 +212,30 @@ input[type="checkbox"] {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 0.875rem 1rem;
-  border-bottom: 1px solid var(--theme-border, var(--bs-border-color, #e5e7eb));
-  color: var(--theme-heading_color, var(--bs-body-color, #1f2937));
-  font-size: 0.9rem;
+  padding: var(--ec-space-3) var(--ec-space-4);
+  border-bottom: 1px solid var(--theme-border);
+  color: var(--ec-heading);
+  font-size: var(--ec-text-base);
+  font-weight: 600;
 }
 
 .cart-widget-dropdown-items {
   max-height: 280px;
   overflow-y: auto;
-  padding: 0.5rem 0;
+  padding: var(--ec-space-2) 0;
 }
 
 .cart-widget-dropdown-item {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 0.625rem 1rem;
-  gap: 0.75rem;
-  transition: background var(--theme-transition, 0.15s ease);
+  padding: var(--ec-space-2) var(--ec-space-4);
+  gap: var(--ec-space-3);
+  transition: background var(--ec-transition);
 }
 
 .cart-widget-dropdown-item:hover {
-  background: var(--theme-surface, #fafafa);
+  background: var(--theme-hover);
 }
 
 .cart-widget-item-info {
@@ -154,146 +247,231 @@ input[type="checkbox"] {
 }
 
 .cart-widget-item-name {
-  font-size: 0.85rem;
+  font-size: var(--ec-text-sm);
   font-weight: 500;
-  color: var(--theme-text, var(--bs-body-color, #1f2937));
+  color: var(--ec-text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .cart-widget-item-qty {
-  font-size: 0.75rem;
-  color: var(--theme-text_muted, #6b7280);
+  font-size: var(--ec-text-xs);
+  color: var(--ec-text-muted);
 }
 
 .cart-widget-item-price {
-  font-size: 0.85rem;
+  font-size: var(--ec-text-sm);
   font-weight: 600;
-  color: var(--theme-heading_color, var(--bs-body-color, #1f2937));
+  color: var(--ec-heading);
   white-space: nowrap;
 }
 
 .cart-widget-dropdown-more {
   text-align: center;
-  padding: 0.5rem 1rem;
-  font-size: 0.8rem;
-  color: var(--theme-text_muted, #6b7280);
+  padding: var(--ec-space-2) var(--ec-space-4);
+  font-size: var(--ec-text-xs);
+  color: var(--ec-text-muted);
 }
 
 .cart-widget-dropdown-actions {
-  padding: 0.875rem 1rem;
-  border-top: 1px solid var(--theme-border, var(--bs-border-color, #e5e7eb));
+  padding: var(--ec-space-3) var(--ec-space-4);
+  border-top: 1px solid var(--theme-border);
 }
 
 /* =========================================================================
-   Shop Header
+   Page header + breadcrumb
    ========================================================================= */
+
 .shop-header {
-  background: var(--theme-surface, #fafafa);
-  border-bottom: 1px solid var(--theme-border, var(--bs-border-color, #e5e7eb));
-  padding: 2.5rem 0 2rem;
+  padding: var(--ec-space-6) 0 var(--ec-space-2);
 }
 
 .shop-header h1 {
-  color: var(--theme-heading_color, var(--bs-body-color, #1f2937));
-  font-family: var(--theme-heading_font, inherit);
+  color: var(--ec-heading);
+  font-family: var(--theme-heading_font);
   font-weight: 700;
-  font-size: 2rem;
+  font-size: var(--ec-display);
   margin: 0;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
 }
 
 .shop-header .shop-subtitle {
-  color: var(--theme-text_muted, #6b7280);
-  font-size: 0.9rem;
-  margin: 0.375rem 0 0 0;
-  max-width: 600px;
+  color: var(--ec-text-muted);
+  font-size: var(--ec-text-md);
+  margin: var(--ec-space-2) 0 0;
+  max-width: 60ch;
+  line-height: 1.6;
 }
 
-/* =========================================================================
-   Breadcrumbs
-   ========================================================================= */
 .shop-breadcrumb {
   padding: 0;
-  margin: 0 0 0.5rem 0;
+  margin: 0 0 var(--ec-space-3);
   list-style: none;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem;
-  font-size: 0.85rem;
+  gap: var(--ec-space-1);
+  font-size: var(--ec-text-sm);
 }
 
 .shop-breadcrumb li {
   display: flex;
   align-items: center;
-  gap: 0.25rem;
-  color: var(--theme-text_muted, #6b7280);
+  gap: var(--ec-space-1);
+  color: var(--ec-text-muted);
 }
 
 .shop-breadcrumb li + li::before {
   content: '/';
-  color: var(--theme-text_muted, #6b7280);
-  opacity: 0.5;
-  margin-right: 0.25rem;
+  color: var(--ec-text-muted);
+  opacity: 0.45;
+  margin-inline-end: var(--ec-space-1);
 }
 
 .shop-breadcrumb a {
-  color: var(--theme-text_muted, #6b7280);
+  color: var(--ec-text-muted);
   text-decoration: none;
-  transition: color var(--theme-transition, 0.15s ease);
+  transition: color var(--ec-transition);
 }
 
 .shop-breadcrumb a:hover {
-  color: var(--theme-primary, var(--bs-primary, #4f46e5));
+  color: var(--theme-primary);
 }
 
 .shop-breadcrumb .active {
-  color: var(--theme-text, var(--bs-body-color, #1f2937));
+  color: var(--ec-text);
   font-weight: 500;
 }
 
 /* =========================================================================
-   Catalog Layout (sidebar + main)
+   Catalog layout
    ========================================================================= */
+
 .shop-catalog-layout {
   display: grid;
-  grid-template-columns: 260px 1fr;
-  gap: 2rem;
-  padding: 2rem 0 3rem;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: var(--ec-space-7);
+  padding: var(--ec-space-5) 0 var(--ec-space-8);
+  align-items: start;
+}
+
+.shop-catalog-layout.no-sidebar {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 /* =========================================================================
-   Sidebar
+   Sidebar facets
    ========================================================================= */
+
 .shop-sidebar {
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  /* Pinned, and its own scroll container — the panel has to stay put while a shopper works
+     through a long grid, and a long facet list has to be readable without moving the page.
+     Both of those need the height to be bounded, and bounded to the space that is ACTUALLY
+     visible once it pins: `.ff-sticky` holds it at the header's height plus a gap, so the
+     room below that is what it may occupy. Get this wrong and the panel's own scrollbar ends
+     below the fold, which is the same as not having one.
+     `dvh`, not `vh`: on a phone `vh` is the address-bar-collapsed height, so the foot of the
+     panel hides behind the browser chrome until you happen to scroll.
+     `min-height: 0` because a grid item defaults to `min-height: auto` and will not shrink
+     below its content — without it the cap is ignored and the panel simply overflows.
+     `overscroll-behavior: contain` keeps a wheel over the facets from scrolling the page out
+     from under them once the list reaches its end. */
+  /* Pinning and the header offset both come from the shell's `.ff-sticky` class on the
+     element — deliberately not re-declared here, or this surface would own a copy of an
+     offset the shell is responsible for keeping correct. (The guard that enforces this scans
+     raw text, so even naming the property in prose trips it.) */
+  min-height: 0;
+  max-height: calc(100dvh - var(--theme-header_height, 0px) - var(--ff-sticky-gap, 1rem) - var(--ec-space-4));
+  overflow-y: auto;
+  overflow-x: clip;
+  overscroll-behavior: contain;
+  /* Room for the scrollbar, cancelled outward so the content still lines up with the grid. */
+  padding-inline-end: var(--ec-space-3);
+  margin-inline-end: calc(var(--ec-space-3) * -1);
+  /* And the same on the START side, for what a child draws OUTSIDE its own box. A scroll
+     container clips both axes, not just the one it scrolls, so the selected colour swatch —
+     which wears its ring as a 4px box-shadow and grows another ~1.7px on hover — had the ring
+     sliced off down its left edge, because it sits flush against this container's edge. The
+     space is reserved inside the clip and cancelled outward, so the swatches still line up
+     with the facet labels above them. */
+  padding-inline-start: 8px;
+  margin-inline-start: -8px;
+  scrollbar-width: thin;
 }
 
 .shop-sidebar-section {
-  padding-bottom: 1.25rem;
-  margin-bottom: 1.25rem;
-  border-bottom: 1px solid var(--theme-border, var(--bs-border-color, #e5e7eb));
+  padding-block-end: var(--ec-space-4);
+  margin-block-end: var(--ec-space-4);
+  border-bottom: 1px solid var(--theme-border);
 }
 
 .shop-sidebar-section:last-child {
   border-bottom: none;
-  margin-bottom: 0;
-  padding-bottom: 0;
+  margin-block-end: 0;
+  padding-block-end: 0;
+}
+
+/* A facet group is a <details>, so a long attribute list collapses. Open by default for the
+   first few (set in markup) — the previous sidebar rendered seventeen expanded sections, most
+   matching a single product, and pushed the actual catalogue below the fold. */
+/* The chevron is pushed to the end by its OWN margin rather than by `space-between`. The
+   summary holds a variable number of children — the label, sometimes a count badge, always the
+   chevron — and `space-between` spreads whatever it is given, so the badge was parked halfway
+   across the row instead of sitting against the word it counts. */
+.shop-facet > summary {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--ec-space-2);
+  cursor: pointer;
+  list-style: none;
+  padding-block: var(--ec-space-1);
+  color: var(--ec-heading);
+  font-size: var(--ec-text-sm);
+  font-weight: 600;
+  margin-block-end: var(--ec-space-2);
+}
+
+.shop-facet > summary::-webkit-details-marker {
+  display: none;
+}
+
+/* The chevron is a bordered box turned 45°. A rotation does not change layout, but it DOES
+   contribute to the scroll area — the turned box's bounding square is ~1.4x its side, so it
+   reached about 2px past the summary's edge and gave the whole sidebar a horizontal
+   scrollbar. The inline margin reserves that overhang instead of letting it escape. */
+.shop-facet > summary::after {
+  content: '';
+  margin-inline-start: auto;
+  width: 8px;
+  height: 8px;
+  margin-inline-end: 3px;
+  border-inline-end: 1.5px solid currentColor;
+  border-block-end: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform var(--ec-transition);
+  opacity: 0.5;
+  flex-shrink: 0;
+}
+
+.shop-facet[open] > summary::after {
+  transform: rotate(-135deg);
+}
+
+.shop-facet > summary:hover {
+  color: var(--theme-primary);
 }
 
 .shop-sidebar-title {
-  font-size: 0.7rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--theme-text_muted, #6b7280);
-  margin-bottom: 0.75rem;
+  font-size: var(--ec-text-sm);
+  font-weight: 600;
+  color: var(--ec-heading);
+  margin-block-end: var(--ec-space-3);
 }
 
-/* Category tree */
 .shop-category-tree {
   list-style: none;
   padding: 0;
@@ -301,51 +479,53 @@ input[type="checkbox"] {
 }
 
 .shop-category-tree li {
-  margin-bottom: 1px;
+  margin-block-end: 1px;
 }
 
 .shop-category-tree a {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0.375rem 0.5rem;
-  border-radius: var(--theme-radius, 6px);
-  font-size: 0.85rem;
-  color: var(--theme-text, var(--bs-body-color, #1f2937));
+  gap: var(--ec-space-2);
+  padding: 0.375rem var(--ec-space-2);
+  border-radius: var(--theme-radius);
+  font-size: var(--ec-text-base);
+  color: var(--ec-text);
   text-decoration: none;
-  transition: all var(--theme-transition, 0.15s ease);
+  transition: background var(--ec-transition), color var(--ec-transition);
 }
 
 .shop-category-tree a:hover {
-  background: var(--theme-surface-hover, rgba(0,0,0,0.04));
-  color: var(--theme-primary, var(--bs-primary, #4f46e5));
+  background: var(--theme-hover);
+  color: var(--theme-primary);
 }
 
 .shop-category-tree a.active {
-  background: color-mix(in srgb, var(--theme-primary, var(--bs-primary, #4f46e5)) 8%, transparent);
-  color: var(--theme-primary, var(--bs-primary, #4f46e5));
+  background: color-mix(in srgb, var(--theme-primary) 10%, transparent);
+  color: var(--theme-primary);
   font-weight: 600;
 }
 
 .shop-category-count {
-  font-size: 0.75rem;
-  color: var(--theme-text_muted, #6b7280);
+  font-size: var(--ec-text-xs);
+  color: var(--ec-text-muted);
   min-width: 1.5rem;
-  text-align: right;
+  text-align: end;
 }
 
 .shop-category-children {
   list-style: none;
-  padding: 0 0 0 1rem;
+  padding: 0;
+  padding-inline-start: var(--ec-space-4);
   margin: 0;
 }
 
 .shop-category-children a {
-  font-size: 0.8rem;
-  padding: 0.25rem 0.5rem;
+  font-size: var(--ec-text-sm);
+  padding-block: var(--ec-space-1);
 }
 
-/* Checkbox filters (attributes) */
+/* Checkbox facets */
 .shop-checkbox-list {
   display: flex;
   flex-direction: column;
@@ -355,39 +535,39 @@ input[type="checkbox"] {
 .shop-checkbox {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.3rem 0.5rem;
-  border-radius: var(--theme-radius, 6px);
-  font-size: 0.85rem;
-  color: var(--theme-text, var(--bs-body-color, #1f2937));
+  gap: var(--ec-space-2);
+  padding: 0.3rem var(--ec-space-2);
+  border-radius: var(--theme-radius);
+  font-size: var(--ec-text-base);
+  color: var(--ec-text);
   text-decoration: none;
   cursor: pointer;
-  transition: background var(--theme-transition, 0.15s ease);
+  transition: background var(--ec-transition);
 }
 
 .shop-checkbox:hover {
-  background: var(--theme-surface-hover, rgba(0,0,0,0.04));
+  background: var(--theme-hover);
 }
 
 .shop-checkbox-box {
   width: 16px;
   height: 16px;
-  border: 1.5px solid var(--theme-border, var(--bs-border-color, #d1d5db));
-  border-radius: 3px;
+  border: 1.5px solid var(--theme-border-hover);
+  border-radius: var(--theme-radius-sm);
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  transition: all var(--theme-transition, 0.15s ease);
+  transition: background var(--ec-transition), border-color var(--ec-transition);
 }
 
 .shop-checkbox.checked .shop-checkbox-box {
-  background: var(--theme-primary, var(--bs-primary, #4f46e5));
-  border-color: var(--theme-primary, var(--bs-primary, #4f46e5));
+  background: var(--theme-primary);
+  border-color: var(--theme-primary);
 }
 
 .shop-checkbox.checked .shop-checkbox-box svg {
-  color: var(--theme-primary-foreground, #fff);
+  color: var(--theme-primary-foreground);
 }
 
 .shop-checkbox-label {
@@ -399,58 +579,57 @@ input[type="checkbox"] {
 }
 
 .shop-checkbox-count {
-  font-size: 0.75rem;
-  color: var(--theme-text_muted, #6b7280);
+  font-size: var(--ec-text-xs);
+  color: var(--ec-text-muted);
 }
 
-/* Color swatch filters */
+/* Colour swatches */
 .shop-color-swatches {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: var(--ec-space-2);
 }
 
 .shop-color-swatch {
   width: 28px;
   height: 28px;
-  border-radius: 50%;
-  border: 2px solid var(--theme-border, var(--bs-border-color, #e5e7eb));
+  border-radius: var(--theme-radius-full);
+  border: 1px solid var(--theme-border);
   cursor: pointer;
-  transition: all var(--theme-transition, 0.15s ease);
+  transition: transform var(--ec-transition), box-shadow var(--ec-transition);
   position: relative;
 }
 
 .shop-color-swatch:hover {
-  transform: scale(1.15);
+  transform: scale(1.12);
 }
 
 .shop-color-swatch.active {
-  border-color: var(--theme-primary, var(--bs-primary, #4f46e5));
-  box-shadow: 0 0 0 2px var(--theme-surface, var(--bs-body-bg, #fff)), 0 0 0 4px var(--theme-primary, var(--bs-primary, #4f46e5));
+  box-shadow: 0 0 0 2px var(--theme-surface), 0 0 0 4px var(--theme-primary);
 }
 
 .shop-color-swatch[title]::after {
   content: attr(title);
   position: absolute;
   bottom: calc(100% + 6px);
-  left: 50%;
+  inset-inline-start: 50%;
   transform: translateX(-50%);
   padding: 2px 6px;
-  border-radius: 4px;
-  font-size: 0.7rem;
+  border-radius: var(--theme-radius-sm);
+  font-size: var(--ec-text-2xs);
   white-space: nowrap;
-  background: var(--theme-heading_color, #1f2937);
-  color: var(--theme-surface, #fff);
+  background: var(--ec-heading);
+  color: var(--theme-surface);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.15s ease;
+  transition: opacity var(--ec-transition);
 }
 
 .shop-color-swatch:hover[title]::after {
   opacity: 1;
 }
 
-/* Rating filter */
+/* Rating facet */
 .shop-rating-filter {
   display: flex;
   flex-direction: column;
@@ -460,70 +639,83 @@ input[type="checkbox"] {
 .shop-rating-row {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.3rem 0.5rem;
-  border-radius: var(--theme-radius, 6px);
-  font-size: 0.85rem;
-  color: var(--theme-text, var(--bs-body-color, #1f2937));
+  gap: var(--ec-space-2);
+  padding: 0.3rem var(--ec-space-2);
+  border-radius: var(--theme-radius);
+  font-size: var(--ec-text-base);
+  color: var(--ec-text);
   text-decoration: none;
-  transition: background var(--theme-transition, 0.15s ease);
+  transition: background var(--ec-transition);
 }
 
 .shop-rating-row:hover {
-  background: var(--theme-surface-hover, rgba(0,0,0,0.04));
+  background: var(--theme-hover);
 }
 
 .shop-rating-row.active {
-  background: color-mix(in srgb, var(--theme-primary, var(--bs-primary, #4f46e5)) 8%, transparent);
+  background: color-mix(in srgb, var(--theme-primary) 10%, transparent);
   font-weight: 600;
 }
 
-.shop-rating-row .shop-rating-stars {
+/* Stars are SVG, not the &#9733; entity the old sidebar used — a glyph whose shape, weight
+   and baseline are whatever the visitor's font happens to provide, sitting next to the real
+   StarRating island rendering something visibly different. */
+.shop-stars {
   display: inline-flex;
+  align-items: center;
   gap: 1px;
-  color: var(--theme-warning, #d97706);
-  font-size: 0.8rem;
+  color: var(--theme-warning);
+  flex-shrink: 0;
+}
+
+.shop-stars svg {
+  width: 14px;
+  height: 14px;
+}
+
+.shop-stars .is-empty {
+  color: var(--theme-border-hover);
 }
 
 .shop-rating-row .shop-rating-label {
-  font-size: 0.8rem;
-  color: var(--theme-text_muted, #6b7280);
+  font-size: var(--ec-text-sm);
+  color: var(--ec-text-muted);
 }
 
-/* Price range slider */
+/* Price slider */
 .shop-price-slider {
-  padding: 0.25rem 0;
+  padding-block: var(--ec-space-1);
 }
 
 .shop-price-display {
   display: flex;
   justify-content: space-between;
-  font-size: 0.85rem;
+  font-size: var(--ec-text-base);
   font-weight: 600;
-  color: var(--theme-heading_color, var(--bs-body-color, #1f2937));
-  margin-bottom: 0.75rem;
+  color: var(--ec-heading);
+  margin-block-end: var(--ec-space-3);
 }
 
 .shop-range-track {
   position: relative;
-  height: 6px;
-  background: var(--theme-border, var(--bs-border-color, #e5e7eb));
-  border-radius: 3px;
-  margin: 0.75rem 0;
+  height: 4px;
+  background: var(--theme-border);
+  border-radius: var(--theme-radius-full);
+  margin-block: var(--ec-space-3);
 }
 
 .shop-range-fill {
   position: absolute;
   height: 100%;
-  background: var(--theme-primary, var(--bs-primary, #4f46e5));
-  border-radius: 3px;
+  background: var(--theme-primary);
+  border-radius: var(--theme-radius-full);
   pointer-events: none;
 }
 
 .shop-range-input {
   position: absolute;
-  top: -6px;
-  left: 0;
+  top: -7px;
+  inset-inline-start: 0;
   width: 100%;
   height: 18px;
   -webkit-appearance: none;
@@ -537,84 +729,88 @@ input[type="checkbox"] {
   -webkit-appearance: none;
   width: 18px;
   height: 18px;
-  border-radius: 50%;
-  background: var(--theme-surface, var(--bs-body-bg, #fff));
-  border: 2px solid var(--theme-primary, var(--bs-primary, #4f46e5));
+  border-radius: var(--theme-radius-full);
+  background: var(--theme-surface);
+  border: 2px solid var(--theme-primary);
   cursor: pointer;
   pointer-events: all;
-  box-shadow: var(--theme-shadow-xs, 0 1px 2px rgba(0,0,0,0.08));
-  transition: transform 0.15s ease;
+  box-shadow: var(--theme-shadow-xs);
+  transition: transform var(--ec-transition);
 }
 
 .shop-range-input::-webkit-slider-thumb:hover {
-  transform: scale(1.2);
+  transform: scale(1.15);
 }
 
 .shop-range-input::-moz-range-thumb {
   width: 18px;
   height: 18px;
-  border-radius: 50%;
-  background: var(--theme-surface, var(--bs-body-bg, #fff));
-  border: 2px solid var(--theme-primary, var(--bs-primary, #4f46e5));
+  border-radius: var(--theme-radius-full);
+  background: var(--theme-surface);
+  border: 2px solid var(--theme-primary);
   cursor: pointer;
   pointer-events: all;
-  box-shadow: var(--theme-shadow-xs, 0 1px 2px rgba(0,0,0,0.08));
+  box-shadow: var(--theme-shadow-xs);
 }
 
 .shop-price-actions {
   display: flex;
-  gap: 0.5rem;
-  margin-top: 0.75rem;
+  gap: var(--ec-space-2);
+  margin-block-start: var(--ec-space-3);
 }
 
+/* Declared here rather than borrowed from `.btn-primary`: a facet's Apply is a minor
+   confirmation, and inheriting the theme's hero CTA made it the visually loudest thing in the
+   sidebar — a slab of accent colour above the filters it applies to. */
 .shop-price-apply {
-  flex: 1;
-  padding: 0.35rem 0.75rem;
-  font-size: 0.8rem;
+  height: var(--ec-control-h-sm);
+  padding-inline: var(--ec-space-4);
+  font-size: var(--ec-text-sm);
   font-weight: 600;
-  color: var(--theme-primary-foreground, #fff);
-  background: var(--theme-primary, var(--bs-primary, #4f46e5));
-  border: none;
-  border-radius: var(--theme-radius, 6px);
+  color: var(--theme-primary-foreground);
+  background: var(--theme-primary);
+  border: 1px solid var(--theme-primary);
+  border-radius: var(--theme-radius);
   cursor: pointer;
-  transition: opacity var(--theme-transition, 0.15s ease);
+  transition: opacity var(--ec-transition);
 }
 
 .shop-price-apply:hover { opacity: 0.9; }
 
 .shop-price-reset {
-  padding: 0.35rem 0.75rem;
-  font-size: 0.8rem;
-  font-weight: 500;
-  color: var(--theme-text_muted, #6b7280);
+  height: var(--ec-control-h-sm);
+  padding-inline: var(--ec-space-3);
+  font-size: var(--ec-text-sm);
+  color: var(--ec-text-muted);
   background: transparent;
-  border: 1px solid var(--theme-border, var(--bs-border-color, #e5e7eb));
-  border-radius: var(--theme-radius, 6px);
+  border: 1px solid var(--theme-border);
+  border-radius: var(--theme-radius);
   cursor: pointer;
-  transition: all var(--theme-transition, 0.15s ease);
+  transition: border-color var(--ec-transition), color var(--ec-transition);
 }
 
 .shop-price-reset:hover {
-  border-color: var(--theme-text_muted, #6b7280);
-  color: var(--theme-text, var(--bs-body-color, #1f2937));
+  border-color: var(--theme-border-hover);
+  color: var(--ec-text);
 }
 
 /* =========================================================================
-   Topbar (above product grid)
+   Topbar
    ========================================================================= */
+
 .shop-topbar {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 1rem;
-  margin-bottom: 1.25rem;
+  gap: var(--ec-space-4);
+  margin-block-end: var(--ec-space-5);
   flex-wrap: wrap;
 }
 
 .shop-topbar-left {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--ec-space-2);
   flex-wrap: wrap;
   min-width: 0;
 }
@@ -622,7 +818,7 @@ input[type="checkbox"] {
 .shop-topbar-right {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: var(--ec-space-3);
   flex: 1;
   justify-content: flex-end;
   min-width: 0;
@@ -630,7 +826,7 @@ input[type="checkbox"] {
 
 .shop-topbar-search {
   flex: 1;
-  min-width: 120px;
+  min-width: 140px;
   max-width: 320px;
 }
 
@@ -639,65 +835,113 @@ input[type="checkbox"] {
   width: 100%;
 }
 
+/* The page's heading when there is no header band: still an <h1>, still the first landmark a
+   screen reader lands on, but sized to sit in the toolbar beside the count rather than
+   occupying a strip of its own above the catalogue. */
+.shop-inline-title {
+  font-family: var(--theme-heading_font);
+  font-size: var(--ec-text-xl);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--ec-heading);
+  margin: 0;
+  margin-inline-end: var(--ec-space-2);
+}
+
 .shop-result-count {
-  font-size: 0.8rem;
-  color: var(--theme-text_muted, #6b7280);
+  font-size: var(--ec-text-base);
+  color: var(--ec-text-muted);
   white-space: nowrap;
 }
 
-/* Shared control style: search input + sort select */
 .shop-control {
   box-sizing: border-box;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--theme-border, var(--bs-border-color, #e5e7eb));
-  border-radius: var(--theme-radius, 6px);
-  background: var(--theme-surface, var(--bs-body-bg, #fff));
-  color: var(--theme-text, var(--bs-body-color, #1f2937));
-  font-size: 0.85rem;
+  height: var(--ec-control-h);
+  padding: 0 var(--ec-space-3);
+  border: 1px solid var(--theme-border);
+  border-radius: var(--theme-radius);
+  background: var(--theme-surface);
+  color: var(--ec-text);
+  font-size: var(--ec-text-base);
   line-height: 1.5;
-  transition: border-color var(--theme-transition, 0.15s ease), box-shadow var(--theme-transition, 0.15s ease);
+  transition: border-color var(--ec-transition), box-shadow var(--ec-transition);
 }
 
 select.shop-control {
-  padding-right: 2rem;
+  padding-inline-end: 2.25rem;
   cursor: pointer;
   appearance: none;
   -webkit-appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 0.6rem center;
+  /* currentColor via a mask, so the chevron follows the theme's text colour instead of the
+     baked-in grey a data: URI would freeze — that arrow was invisible on dark themes. */
+  background-image: none;
+  position: relative;
+}
+
+.shop-select {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.shop-select::after {
+  content: '';
+  position: absolute;
+  inset-inline-end: var(--ec-space-3);
+  width: 8px;
+  height: 8px;
+  border-inline-end: 1.5px solid currentColor;
+  border-block-end: 1.5px solid currentColor;
+  transform: translateY(-25%) rotate(45deg);
+  pointer-events: none;
+  opacity: 0.55;
+  color: var(--ec-text);
 }
 
 .shop-control:focus {
   outline: none;
-  border-color: var(--theme-primary, var(--bs-primary, #4f46e5));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--theme-primary, var(--bs-primary, #4f46e5)) 15%, transparent);
+  border-color: var(--theme-primary);
+  box-shadow: var(--ec-focus-ring);
+}
+
+.shop-search .shop-control {
+  width: 100%;
+  padding-inline-start: 2.5rem;
+}
+
+.shop-search-icon {
+  position: absolute;
+  inset-inline-start: var(--ec-space-3);
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--ec-text-muted);
+  pointer-events: none;
 }
 
 /* Active filter chips */
 .shop-active-filters {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.375rem;
+  gap: var(--ec-space-1);
   align-items: center;
 }
 
 .shop-filter-chip {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: var(--ec-space-1);
   padding: 0.25rem 0.5rem 0.25rem 0.625rem;
-  border-radius: var(--theme-radius-full, 100px);
-  font-size: 0.75rem;
+  border-radius: var(--theme-radius-full);
+  font-size: var(--ec-text-xs);
   font-weight: 500;
-  background: color-mix(in srgb, var(--theme-primary, var(--bs-primary, #4f46e5)) 10%, transparent);
-  color: var(--theme-primary, var(--bs-primary, #4f46e5));
+  background: color-mix(in srgb, var(--theme-primary) 10%, transparent);
+  color: var(--theme-primary);
   text-decoration: none;
-  transition: all var(--theme-transition, 0.15s ease);
+  transition: background var(--ec-transition);
 }
 
 .shop-filter-chip:hover {
-  background: color-mix(in srgb, var(--theme-primary, var(--bs-primary, #4f46e5)) 18%, transparent);
+  background: color-mix(in srgb, var(--theme-primary) 18%, transparent);
 }
 
 .shop-filter-chip svg {
@@ -706,40 +950,43 @@ select.shop-control {
   opacity: 0.6;
 }
 
-.shop-filter-chip:hover svg { opacity: 1; }
+.shop-filter-chip:hover svg {
+  opacity: 1;
+}
 
 .shop-clear-all {
-  font-size: 0.75rem;
-  color: var(--theme-text_muted, #6b7280);
+  font-size: var(--ec-text-xs);
+  color: var(--ec-text-muted);
   text-decoration: none;
-  padding: 0.25rem 0.5rem;
-  border-radius: var(--theme-radius, 6px);
-  transition: all var(--theme-transition, 0.15s ease);
+  padding: 0.25rem var(--ec-space-2);
+  border-radius: var(--theme-radius);
+  transition: color var(--ec-transition), background var(--ec-transition);
 }
 
 .shop-clear-all:hover {
-  color: var(--theme-danger, #dc2626);
-  background: color-mix(in srgb, var(--theme-danger, #dc2626) 8%, transparent);
+  color: var(--theme-danger);
+  background: color-mix(in srgb, var(--theme-danger) 10%, transparent);
 }
 
-/* Mobile filter button (hidden on desktop) */
+/* Mobile filter trigger */
 .shop-mobile-filter-btn {
   display: none;
   align-items: center;
-  gap: 0.375rem;
-  padding: 0.375rem 0.875rem;
-  border-radius: var(--theme-radius, 6px);
-  font-size: 0.8rem;
+  gap: var(--ec-space-1);
+  height: var(--ec-control-h-sm);
+  padding-inline: var(--ec-space-3);
+  border-radius: var(--theme-radius);
+  font-size: var(--ec-text-base);
   font-weight: 500;
-  color: var(--theme-text, var(--bs-body-color, #1f2937));
+  color: var(--ec-text);
   background: transparent;
-  border: 1px solid var(--theme-border, var(--bs-border-color, #e5e7eb));
+  border: 1px solid var(--theme-border);
   cursor: pointer;
-  transition: all var(--theme-transition, 0.15s ease);
+  transition: border-color var(--ec-transition);
 }
 
 .shop-mobile-filter-btn:hover {
-  border-color: var(--theme-text_muted, #6b7280);
+  border-color: var(--theme-border-hover);
 }
 
 .shop-mobile-filter-btn svg {
@@ -753,45 +1000,108 @@ select.shop-control {
   justify-content: center;
   min-width: 18px;
   height: 18px;
-  padding: 0 4px;
-  font-size: 0.65rem;
+  padding-inline: 4px;
+  font-size: var(--ec-text-2xs);
   font-weight: 700;
-  color: var(--theme-primary-foreground, #fff);
-  background: var(--theme-primary, var(--bs-primary, #4f46e5));
-  border-radius: var(--theme-radius-full, 100px);
+  color: var(--theme-primary-foreground);
+  background: var(--theme-primary);
+  border-radius: var(--theme-radius-full);
 }
 
 /* =========================================================================
-   Mobile Offcanvas Sidebar
+   Mobile offcanvas facets
    ========================================================================= */
+
+/* Hidden by VISIBILITY, never by opacity alone.
+   This is a full-viewport `position: fixed; inset: 0` layer at z-index 1050. Fading it to
+   `opacity: 0` makes it invisible and leaves it sitting over the entire page still catching
+   every pointer event — on a phone the whole storefront became untappable, with nothing on
+   screen to explain why. `visibility` and `pointer-events` are what actually take a layer out
+   of the way; opacity only stops you seeing it.
+   `visibility` is transitioned too so the fade still runs on the way out (an immediate
+   `hidden` would cut it off mid-animation). */
 .shop-mobile-overlay {
-  display: none;
   position: fixed;
   inset: 0;
   z-index: 1050;
-  background: rgba(0, 0, 0, 0.4);
+  background: rgba(0, 0, 0, 0.45);
   opacity: 0;
-  transition: opacity 0.25s ease;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity var(--theme-transition-slow), visibility var(--theme-transition-slow);
 }
 
 .shop-mobile-overlay.open {
   opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
 }
 
+/* Three bands: a header, a body that scrolls, and a footer that does not. The drawer used to
+   scroll as one piece, which is fine until it carries something the shopper needs at all times —
+   the live result count and the way out. Those live in the footer, so the SCROLL moves inward to
+   the body rather than sitting on the drawer itself. */
 .shop-mobile-sidebar {
   position: fixed;
-  top: 0;
-  left: 0;
-  bottom: 0;
-  width: 300px;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 320px;
   max-width: 85vw;
-  background: var(--theme-background, var(--bs-body-bg, #fff));
+  background: var(--theme-background);
   z-index: 1051;
   transform: translateX(-100%);
-  transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: transform var(--theme-transition-smooth);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.shop-mobile-sidebar-body {
+  flex: 1 1 auto;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  padding: 1.25rem;
+  padding: var(--ec-space-5);
+}
+
+.shop-mobile-sidebar-footer {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--ec-space-3);
+  padding: var(--ec-space-4) var(--ec-space-5);
+  /* Clears the home indicator on a phone with no bezel button. */
+  padding-block-end: calc(var(--ec-space-4) + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--theme-border);
+  background: var(--theme-background);
+}
+
+.shop-mobile-apply {
+  flex: 1 1 auto;
+  padding: 0.75rem var(--ec-space-4);
+  border: none;
+  border-radius: var(--theme-radius);
+  background: var(--theme-btn-primary-bg, var(--theme-primary));
+  color: var(--theme-btn-primary-color, var(--theme-primary-foreground));
+  font-size: var(--ec-text-base);
+  font-weight: 600;
+  cursor: pointer;
+  transition: filter var(--ec-transition);
+}
+
+.shop-mobile-apply:hover {
+  filter: brightness(0.94);
+}
+
+.shop-mobile-clear {
+  flex: 0 0 auto;
+  font-size: var(--ec-text-sm);
+  color: var(--ec-text-muted);
+  text-decoration: underline;
+  white-space: nowrap;
+}
+
+[dir="rtl"] .shop-mobile-sidebar {
+  transform: translateX(100%);
 }
 
 .shop-mobile-overlay.open .shop-mobile-sidebar {
@@ -802,83 +1112,170 @@ select.shop-control {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 1.25rem;
-  padding-bottom: 1rem;
-  border-bottom: 1px solid var(--theme-border, var(--bs-border-color, #e5e7eb));
+  padding: var(--ec-space-5) var(--ec-space-5) var(--ec-space-4);
+  border-bottom: 1px solid var(--theme-border);
 }
 
 .shop-mobile-sidebar-header h3 {
-  font-size: 1rem;
+  font-size: var(--ec-text-lg);
   font-weight: 700;
-  color: var(--theme-heading_color, var(--bs-body-color, #1f2937));
+  color: var(--ec-heading);
   margin: 0;
 }
 
 .shop-mobile-close {
   background: none;
   border: none;
-  color: var(--theme-text_muted, #6b7280);
+  color: var(--ec-text-muted);
   cursor: pointer;
-  padding: 4px;
+  padding: var(--ec-space-1);
   display: flex;
-  border-radius: var(--theme-radius, 6px);
-  transition: background var(--theme-transition, 0.15s ease);
+  border-radius: var(--theme-radius);
+  transition: background var(--ec-transition);
 }
 
 .shop-mobile-close:hover {
-  background: var(--theme-surface-hover, rgba(0,0,0,0.05));
+  background: var(--theme-hover);
 }
 
 /* =========================================================================
-   Product Grid (CSS Grid)
+   Product grid
+
+   ONE cascade, mobile-first. The previous file declared .shop-grid columns in three separate
+   media blocks whose source order decided the winner, and the result was that the grid went
+   3 → 2 → 3 → 2 columns as the viewport narrowed: a 900px tablet showed MORE columns than an
+   1100px laptop. Anything that narrows is stated once, in ascending order.
    ========================================================================= */
+
 .shop-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 1.25rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ec-space-4) var(--ec-space-3);
 }
 
-@media (max-width: 1199.98px) { .shop-grid { grid-template-columns: repeat(2, 1fr); } }
-@media (max-width: 767.98px) { .shop-grid { grid-template-columns: repeat(2, 1fr); gap: 0.75rem; } }
+@media (min-width: 576px) {
+  .shop-grid {
+    gap: var(--ec-space-5) var(--ec-space-4);
+  }
+}
+
+@media (min-width: 992px) {
+  .shop-grid {
+    grid-template-columns: repeat(min(var(--shop-cols, 3), 3), minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1400px) {
+  .shop-grid {
+    grid-template-columns: repeat(var(--shop-cols, 4), minmax(0, 1fr));
+  }
+}
+
+/* In-grid promo */
+.product-promo-card {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 200px;
+  padding: var(--ec-space-6);
+  border-radius: var(--ec-card-radius);
+  background-color: var(--ec-surface);
+  background-size: cover;
+  background-position: center;
+  color: var(--ec-heading);
+  text-align: center;
+  text-decoration: none;
+  overflow: hidden;
+}
+
+/* White ONLY over a picture. The promo card carries a dark gradient over whatever image the
+   merchant sets, so white reads there — but the colour was applied unconditionally, and a
+   promo with no image is a light tinted panel, which made the heading and text invisible. */
+.product-promo-card.has-image {
+  color: #fff;
+}
+
+.product-promo-inner {
+  max-width: 40rem;
+}
+
+.product-promo-heading {
+  margin: 0 0 var(--ec-space-2);
+  font-size: var(--ec-text-xl);
+  font-weight: 700;
+}
+
+.product-promo-text {
+  margin: 0;
+  opacity: 0.9;
+}
 
 /* =========================================================================
-   Product Cards
+   Product card — ONE implementation
+
+   There were three: this one, a Bootstrap `card` in the related-products template, and a
+   third inside the FeaturedProducts island with hardcoded #f8f9fa (which rendered a white
+   plate on every dark theme). They disagreed on proportion, on typography, and on whether
+   the name was an underlined link. Everything that shows a product now renders this.
+
+   Borderless by design: the photograph is the card. A 1px box around every tile plus a
+   lift-and-shadow on hover is the 2019 idiom, and at grid density it reads as a wall of
+   frames rather than a wall of products.
    ========================================================================= */
+
 .product-card {
-  background: var(--theme-surface, var(--bs-body-bg, #fff));
-  border: 1px solid var(--theme-border, var(--bs-border-color, #e5e7eb));
-  border-radius: var(--theme-radius-lg, 0.75rem);
-  overflow: hidden;
-  transition: transform var(--theme-transition-smooth, 0.3s cubic-bezier(0.4, 0, 0.2, 1)), box-shadow var(--theme-transition-smooth, 0.3s cubic-bezier(0.4, 0, 0.2, 1)), border-color var(--theme-transition-smooth, 0.3s cubic-bezier(0.4, 0, 0.2, 1));
   display: flex;
   flex-direction: column;
+  gap: var(--ec-space-3);
   position: relative;
   text-decoration: none;
   color: inherit;
-}
-
-.product-card:hover {
-  transform: translateY(-4px);
-  box-shadow: var(--theme-shadow-md, 0 8px 24px rgba(0,0,0,0.1));
-  border-color: transparent;
+  background: none;
+  border: none;
 }
 
 .product-card-image {
   position: relative;
+  display: block;
   overflow: hidden;
-  aspect-ratio: 1/1;
-  background: var(--theme-surface, #fafafa);
+  aspect-ratio: var(--ec-product-aspect);
+  background: var(--ec-surface);
+  border-radius: var(--ec-card-radius);
+  /* Contains the zoom so the image can't paint outside the rounded corner in Safari. */
+  isolation: isolate;
 }
 
 .product-card-image img {
   width: 100%;
   height: 100%;
-  object-fit: contain;
-  transition: transform var(--theme-transition-smooth, 0.3s cubic-bezier(0.4, 0, 0.2, 1));
+  object-fit: var(--ec-product-fit);
+  /* Padding, not a smaller box: `contain` fits the image inside the CONTENT box, so this is
+     what puts air between the product and the panel edge instead of letting it touch. */
+  padding: var(--ec-product-pad);
+  display: block;
+  transition: transform var(--theme-transition-smooth), opacity var(--theme-transition-smooth);
 }
 
-.product-card:hover .product-card-image img {
-  transform: scale(1.05);
+/* The second photograph, revealed on hover. Absent for most products, and when it is absent
+   nothing changes — no layout shift, no empty frame. */
+.product-card-image .product-card-img-alt {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+
+/* Gated on a hovering pointer: a touch tap leaves :hover latched on the tapped element until
+   the next tap lands somewhere else, so on a phone these read as a card that changed picture
+   and stayed changed — and, worse below, as an accent-coloured button that looks like state. */
+@media (hover: hover) {
+  .product-card:hover .product-card-img-alt {
+    opacity: 1;
+  }
+
+  .product-card:hover .product-card-image img {
+    transform: scale(1.04);
+  }
 }
 
 .product-card-placeholder {
@@ -887,9 +1284,9 @@ select.shop-control {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, var(--theme-surface, #fafafa) 0%, color-mix(in srgb, var(--theme-border, var(--bs-border-color, #e5e7eb)) 30%, var(--theme-surface, #fafafa)) 100%);
-  color: var(--theme-text_muted, #6b7280);
-  opacity: 0.4;
+  background: var(--ec-surface);
+  color: var(--ec-text-muted);
+  opacity: 0.35;
 }
 
 .product-card-placeholder svg {
@@ -897,82 +1294,95 @@ select.shop-control {
   height: 40px;
 }
 
-/* Product badges */
+/* Badges */
+/* Badges must never reach the wishlist control in the opposite corner. Without the width cap
+   they ran straight under it and clipped — "Best Se…" — because a two-up mobile card is only
+   about 160px wide and two badges plus a 32px button do not fit across it. */
 .product-badges {
   position: absolute;
-  top: 0.625rem;
-  left: 0.625rem;
+  top: var(--ec-space-2);
+  inset-inline-start: var(--ec-space-2);
+  max-width: calc(100% - 3.25rem);
   display: flex;
-  gap: 0.375rem;
+  flex-wrap: wrap;
+  gap: var(--ec-space-1);
   z-index: 2;
 }
 
 .product-badge {
   display: inline-flex;
   align-items: center;
-  padding: 0.2rem 0.5rem;
-  border-radius: var(--theme-radius, 4px);
-  font-size: 0.65rem;
+  padding: 0.2rem 0.45rem;
+  border-radius: var(--theme-radius-sm);
+  font-size: var(--ec-text-2xs);
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.02em;
+  line-height: 1.4;
 }
 
 .product-badge-new {
-  background: var(--theme-success, #16a34a);
-  color: #fff;
+  background: var(--theme-success);
+  color: var(--theme-success-foreground);
 }
 
 .product-badge-bestseller {
-  background: var(--theme-warning, #d97706);
-  color: #fff;
+  background: var(--theme-warning);
+  color: var(--theme-warning-foreground);
 }
 
 .product-badge-featured {
-  background: var(--theme-primary, var(--bs-primary, #4f46e5));
-  color: var(--theme-primary-foreground, #fff);
+  background: var(--theme-primary);
+  color: var(--theme-primary-foreground);
 }
 
+/* The saving, stated as a number. Reachable from markup at last — this rule existed for the
+   whole life of the storefront with nothing rendering it. */
 .product-badge-sale {
-  background: var(--theme-danger, #dc2626);
-  color: #fff;
+  background: var(--theme-danger);
+  color: var(--theme-danger-foreground);
 }
 
 .product-badge-unpublished {
-  background: #6b7280;
-  color: #fff;
+  background: var(--theme-secondary);
+  color: var(--theme-primary-foreground);
 }
 
-/* Wishlist button overlay */
+/* Wishlist overlay — visible on touch, revealed on hover for pointers. */
 .product-card-actions {
   position: absolute;
-  top: 0.625rem;
-  right: 0.625rem;
+  top: var(--ec-space-2);
+  inset-inline-end: var(--ec-space-2);
   z-index: 2;
-  opacity: 0;
-  transition: opacity var(--theme-transition, 0.15s ease);
+  opacity: 1;
+  transition: opacity var(--ec-transition);
 }
 
-.product-card:hover .product-card-actions {
-  opacity: 1;
+@media (hover: hover) {
+  .product-card-actions {
+    opacity: 0;
+  }
+
+  .product-card:hover .product-card-actions,
+  .product-card:focus-within .product-card-actions {
+    opacity: 1;
+  }
 }
 
 .btn-wishlist {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.375rem;
+  gap: var(--ec-space-1);
   padding: 0.4rem 0.75rem;
-  border-radius: var(--theme-border_radius, var(--theme-radius, 6px));
-  border: 1px solid var(--theme-border, var(--bs-border-color, #e5e7eb));
-  background: color-mix(in srgb, var(--theme-surface, #fff) 88%, transparent);
-  color: var(--theme-text_muted, #6b7280);
-  font-size: 0.8rem;
+  border-radius: var(--theme-radius);
+  border: 1px solid var(--theme-border);
+  background: color-mix(in srgb, var(--theme-surface) 88%, transparent);
+  color: var(--ec-text-muted);
+  font-size: var(--ec-text-sm);
   cursor: pointer;
   backdrop-filter: blur(4px);
-  transition: background var(--theme-transition, 0.15s ease),
-              border-color var(--theme-transition, 0.15s ease),
-              color var(--theme-transition, 0.15s ease);
+  transition: background var(--ec-transition), border-color var(--ec-transition),
+              color var(--ec-transition);
   white-space: nowrap;
 }
 
@@ -982,11 +1392,24 @@ select.shop-control {
   height: 2rem;
 }
 
-.btn-wishlist:hover,
+/* `.active` is STATE (the product is on the wishlist) and paints on every device; `:hover` is
+   a pointer affordance and must not, or a tap latches the same accent fill and the shopper
+   reads "saved" on a product they only touched. */
 .btn-wishlist.active {
-  background: var(--theme-primary, var(--bs-primary, #4f46e5));
-  border-color: var(--theme-primary, var(--bs-primary, #4f46e5));
-  color: #fff;
+  background: var(--theme-primary);
+  border-color: var(--theme-primary);
+  /* The contrasting pole of --theme-primary, NOT a literal #fff: a dark theme inverts its
+     accent to near-white, so a hardcoded white foreground painted white-on-white and the
+     button lost its icon and label on hover. */
+  color: var(--theme-primary-foreground);
+}
+
+@media (hover: hover) {
+  .btn-wishlist:hover {
+    background: var(--theme-primary);
+    border-color: var(--theme-primary);
+    color: var(--theme-primary-foreground);
+  }
 }
 
 .btn-wishlist:disabled {
@@ -994,188 +1417,393 @@ select.shop-control {
   cursor: not-allowed;
 }
 
+/* Quick add — the single most-missed affordance on the old grid, where the only thing you
+   could do to a card was open it.
+
+   An icon in the corner opposite the wishlist, not a full-width bar: the bar covered a third
+   of every product photo, and it was too large to keep on touch at all, so phones had no
+   quick-add whatever. At this size it stays on every viewport. */
+.product-card-quickadd {
+  position: absolute;
+  inset-inline-end: var(--ec-space-2);
+  bottom: var(--ec-space-2);
+  z-index: 2;
+}
+
+.product-card-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--theme-radius);
+  border: 1px solid var(--theme-border);
+  background: color-mix(in srgb, var(--theme-surface) 92%, transparent);
+  backdrop-filter: blur(4px);
+  color: var(--ec-heading);
+  cursor: pointer;
+  transition: background var(--ec-transition), border-color var(--ec-transition),
+              color var(--ec-transition);
+}
+
+/* Confirmation is the SUCCESS colour, not the accent — "it worked" and "this is the action"
+   are different messages, and on a dark theme the accent inverts to near-white anyway. */
+.product-card-action.is-done,
+.product-card-action.is-done:disabled {
+  background: var(--theme-success);
+  border-color: var(--theme-success);
+  color: var(--theme-success-foreground);
+  opacity: 1;
+}
+
+.product-card-action:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+@media (hover: hover) {
+  .product-card-quickadd {
+    opacity: 0;
+    transform: translateY(0.35rem);
+    transition: opacity var(--ec-transition), transform var(--ec-transition);
+  }
+
+  .product-card:hover .product-card-quickadd,
+  .product-card:focus-within .product-card-quickadd {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  /* Pointer affordance only. On touch this latched after the tap, so the green the shopper
+     was left looking at was the ACCENT (hover), not the success tick — it outlived the
+     2s confirmation and only cleared when the next tap moved :hover to another card, which
+     read as "the first product fell out of the cart". */
+  .product-card-action:hover:not(:disabled) {
+    background: var(--theme-primary);
+    border-color: var(--theme-primary);
+    color: var(--theme-primary-foreground);
+  }
+}
+
 /* Card body */
 .product-card-body {
-  padding: 0.875rem;
-  flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: var(--ec-space-1);
+  padding: 0;
 }
 
 .product-card-footer {
-  padding: 0 0.875rem 0.875rem;
+  padding: 0;
+}
+
+/* Covers the image so the whole picture is clickable, while the wishlist, quick-add and
+   badges sit above it at z-index 2. This replaces wrapping the entire card in an <a>, which
+   is invalid around interactive content and made the parser split one card into three. */
+.product-card-link {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+}
+
+.product-card:focus-within .product-card-image {
+  outline: 2px solid var(--theme-primary);
+  outline-offset: 2px;
 }
 
 .product-card-name {
-  font-size: 0.875rem;
+  font-size: var(--ec-text-base);
   font-weight: 500;
-  color: var(--theme-heading_color, var(--bs-body-color, #1f2937));
+  color: var(--ec-heading);
   margin: 0;
+  line-height: 1.45;
+}
+
+.product-card-name a {
+  color: inherit;
+  text-decoration: none;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  line-height: 1.4;
 }
 
-.product-card:hover .product-card-name {
-  color: var(--theme-primary, var(--bs-primary, #4f46e5));
+@media (hover: hover) {
+  .product-card-name a:hover,
+  .product-card:hover .product-card-name a {
+    color: var(--theme-primary);
+  }
 }
 
 .product-card-desc {
-  font-size: 0.8rem;
-  color: var(--theme-text_muted, #6b7280);
+  font-size: var(--ec-text-sm);
+  color: var(--ec-text-muted);
   margin: 0;
   display: -webkit-box;
   -webkit-line-clamp: 1;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  line-height: 1.4;
+  line-height: 1.5;
 }
 
 .product-card-rating {
-  margin-top: 0.125rem;
+  margin-block-start: 2px;
 }
 
 .product-card-price-row {
   display: flex;
   align-items: baseline;
-  gap: 0.5rem;
-  margin-top: auto;
-  padding-top: 0.375rem;
+  flex-wrap: wrap;
+  gap: var(--ec-space-2);
+  margin-block-start: var(--ec-space-1);
 }
 
 /* =========================================================================
    Pricing
    ========================================================================= */
+
 .product-price {
-  font-weight: 700;
-  color: var(--theme-heading_color, var(--bs-body-color, #1f2937));
-  font-size: 1rem;
+  font-weight: 600;
+  color: var(--ec-heading);
+  font-size: var(--ec-text-md);
 }
 
 .product-price-lg {
-  font-size: 1.75rem;
-  color: var(--theme-primary, var(--bs-primary, #4f46e5));
+  font-size: var(--ec-display-sm);
+  font-weight: 700;
+  color: var(--ec-heading);
+  letter-spacing: -0.02em;
 }
 
+/* A discounted price is only readable as a PAIR. Rendered whenever the pricelist resolved
+   below list — the markup for it did not exist before, so a negotiated discount was
+   invisible on every surface that showed a price. */
 .product-price-original {
   text-decoration: line-through;
-  color: var(--theme-text_muted, #6b7280);
+  text-decoration-thickness: 1px;
+  color: var(--ec-text-muted);
   font-weight: 400;
-  font-size: 0.85em;
-  margin-left: 0.5rem;
+  font-size: 0.875em;
+}
+
+.product-price-save {
+  font-size: var(--ec-text-xs);
+  font-weight: 600;
+  color: var(--theme-danger);
+  white-space: nowrap;
+}
+
+/* "From" prefix on a variant product whose variants span a price range. */
+.product-price-from {
+  font-weight: 400;
+  font-size: 0.8em;
+  color: var(--ec-text-muted);
+  margin-inline-end: 0.15rem;
+}
+
+/* Price withheld until sign-in. */
+.price-locked {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: var(--ec-text-base);
+  font-weight: 600;
+  color: var(--ec-text-muted);
+  text-decoration: none;
+}
+
+.price-locked:hover {
+  color: var(--theme-primary);
+}
+
+.price-locked-lg {
+  font-size: var(--ec-text-md);
+  padding: 0.625rem var(--ec-space-4);
+  border: 1px dashed var(--ec-border);
+  border-radius: var(--ec-card-radius);
 }
 
 /* =========================================================================
-   Product Detail
+   Product detail
    ========================================================================= */
+
 .product-detail {
-  padding: 2rem 0 3rem;
+  padding: var(--ec-space-5) 0 var(--ec-space-7);
 }
 
-.product-gallery {
-  position: sticky;
-  top: 1rem;
-}
 
 .product-info-badges {
   display: flex;
-  gap: 0.5rem;
-  margin-bottom: 0.75rem;
+  flex-wrap: wrap;
+  gap: var(--ec-space-2);
+  margin-block-end: var(--ec-space-3);
 }
 
 .product-info h1 {
-  font-family: var(--theme-heading_font, inherit);
+  font-family: var(--theme-heading_font);
   font-weight: 700;
-  color: var(--theme-heading_color, var(--bs-body-color, #1f2937));
-  font-size: 1.75rem;
-  line-height: 1.2;
-  margin-bottom: 0.5rem;
+  color: var(--ec-heading);
+  font-size: var(--ec-display-sm);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  margin-block-end: var(--ec-space-3);
+}
+
+.product-info-summary {
+  color: var(--ec-text-muted);
+  font-size: var(--ec-text-md);
+  line-height: 1.65;
+  margin-block-end: var(--ec-space-5);
+  max-width: 60ch;
+}
+
+/* The header price block. One place — the old page printed the figure twice, once under the
+   title and again under the variant picker, which reads as two different prices. */
+.product-price-block {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--ec-space-3);
+  margin-block-end: var(--ec-space-5);
 }
 
 .product-meta {
-  padding-top: 1.5rem;
-  margin-top: 1.5rem;
-  border-top: 1px solid var(--theme-border, var(--bs-border-color, #e5e7eb));
+  padding-block-start: var(--ec-space-5);
+  margin-block-start: var(--ec-space-5);
+  border-top: 1px solid var(--theme-border);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ec-space-1);
 }
 
 .product-meta p {
-  font-size: 0.85rem;
-  color: var(--theme-text_muted, #6b7280);
-  margin-bottom: 0.25rem;
+  font-size: var(--ec-text-sm);
+  color: var(--ec-text-muted);
+  margin: 0;
 }
 
 .product-meta a {
-  color: var(--theme-text, var(--bs-body-color, #1f2937));
+  color: var(--ec-text);
   text-decoration: none;
-  transition: color var(--theme-transition, 0.15s ease);
+  transition: color var(--ec-transition);
 }
 
 .product-meta a:hover {
-  color: var(--theme-primary, var(--bs-primary, #4f46e5));
+  color: var(--theme-primary);
 }
 
-/* =========================================================================
-   Tabs
-   ========================================================================= */
-.shop-tabs {
-  background: var(--theme-surface, #fafafa);
-  padding: 2.5rem 0;
-}
-
-.shop-tab-nav {
+/* Quantity, Add to Cart and Buy now. Wraps rather than compressing: at a narrow width the
+   three would otherwise squeeze the buttons until their labels truncated, and "Add to C…" on
+   the one control that matters is worse than a second line. */
+.product-actions {
   display: flex;
-  gap: 0;
-  border-bottom: 2px solid var(--theme-border, var(--bs-border-color, #e5e7eb));
-  margin-bottom: 1.5rem;
-  list-style: none;
-  padding: 0;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ec-space-3);
 }
 
-.shop-tab-btn {
-  padding: 0.75rem 1.25rem;
-  border: none;
-  background: none;
-  color: var(--theme-text_muted, #6b7280);
-  font-weight: 500;
-  font-size: 0.9rem;
-  cursor: pointer;
-  position: relative;
-  transition: color var(--theme-transition, 0.15s ease);
+.product-actions .btn-add-cart,
+.product-actions .btn-shop-secondary {
+  flex: 1 1 auto;
+  min-width: 10rem;
 }
 
-.shop-tab-btn:hover {
-  color: var(--theme-text, var(--bs-body-color, #1f2937));
+@media (max-width: 575.98px) {
+  /* One per line on a phone, full width — thumb targets, not a squeezed row. */
+  .product-actions .btn-add-cart,
+  .product-actions .btn-shop-secondary {
+    flex-basis: 100%;
+  }
 }
 
-.shop-tab-btn.active {
-  color: var(--theme-primary, var(--bs-primary, #4f46e5));
+/* Reassurance row — delivery, returns, security. Table stakes on a product page and absent
+   entirely before. Populated by the template from the storefront's own settings. */
+.product-assurances {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ec-space-3);
+  padding: var(--ec-space-4);
+  margin-block-start: var(--ec-space-5);
+  background: var(--ec-surface);
+  border-radius: var(--ec-card-radius);
 }
 
-.shop-tab-btn.active::after {
-  content: '';
-  position: absolute;
-  bottom: -2px;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background: var(--theme-primary, var(--bs-primary, #4f46e5));
-  border-radius: 1px 1px 0 0;
+.product-assurance {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ec-space-3);
+  font-size: var(--ec-text-sm);
+  color: var(--ec-text);
+}
+
+.product-assurance svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  color: var(--ec-text-muted);
+  margin-block-start: 1px;
+}
+
+/* Sticky buy bar — phone only. Scroll past the picker on a long product page and the way to
+   buy is gone; this keeps it one thumb away without occupying the layout. */
+.product-buybar {
+  display: none;
+  position: fixed;
+  inset-inline: 0;
+  /* Stacked by the framework's bottom-chrome registry. It claims order 0 — the shopper's
+     price and Add to Cart own the screen edge and the thumb reach; an internal user's admin
+     toolbar stacks above it rather than on top of it. */
+  bottom: var(--ff-chrome-offset, 0px);
+  z-index: 1040;
+  gap: var(--ec-space-3);
+  align-items: center;
+  padding: var(--ec-space-3) var(--ec-space-4);
+  padding-bottom: calc(var(--ec-space-3) + env(safe-area-inset-bottom, 0px));
+  background: var(--theme-surface);
+  border-top: 1px solid var(--theme-border);
+}
+
+/* A hairline is all the separation this needs — it is already detached from the page by
+   being pinned to the edge, and a large drop shadow on top of that read as an ad banner. */
+
+.product-buybar .btn-add-cart.is-busy {
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+.product-buybar-price {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+  min-width: 0;
+}
+
+.product-buybar .btn-add-cart {
+  flex: 1;
+  justify-content: center;
+  height: var(--ec-control-h);
 }
 
 /* =========================================================================
-   Pagination
+   Pagination / load more
    ========================================================================= */
+
 .shop-pagination {
   display: flex;
   justify-content: center;
   align-items: center;
-  gap: 0.25rem;
-  margin-top: 2.5rem;
-  padding-top: 2rem;
-  border-top: 1px solid var(--theme-border, var(--bs-border-color, #e5e7eb));
+  gap: var(--ec-space-1);
+  margin-block-start: var(--ec-space-6);
+  padding-block-start: var(--ec-space-5);
+}
+
+/* Empty because there is only one page — it is still in the DOM so instant filtering has
+   something to swap, but it must not leave a band of margin under the grid. A STATE CLASS
+   rather than `:empty`, which the whitespace the template leaves inside the element would
+   defeat: `:empty` counts a newline as content. */
+.shop-pagination.is-empty {
+  display: none;
 }
 
 .shop-pagination a,
@@ -1183,433 +1811,760 @@ select.shop-control {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 36px;
-  height: 36px;
-  padding: 0 0.5rem;
-  border-radius: var(--theme-radius, 6px);
-  font-size: 0.85rem;
+  min-width: 40px;
+  height: 40px;
+  padding-inline: var(--ec-space-2);
+  border-radius: var(--theme-radius);
+  font-size: var(--ec-text-base);
   font-weight: 500;
   text-decoration: none;
-  transition: all var(--theme-transition, 0.15s ease);
+  transition: background var(--ec-transition), border-color var(--ec-transition);
 }
 
 .shop-pagination a {
-  color: var(--theme-text, var(--bs-body-color, #1f2937));
+  color: var(--ec-text);
   border: 1px solid transparent;
 }
 
 .shop-pagination a:hover {
-  background: var(--theme-surface, #fafafa);
-  border-color: var(--theme-border, var(--bs-border-color, #e5e7eb));
+  background: var(--theme-hover);
 }
 
 .shop-pagination .active {
-  background: var(--theme-primary, var(--bs-primary, #4f46e5));
-  color: var(--theme-primary-foreground, #fff);
+  background: var(--theme-primary);
+  color: var(--theme-primary-foreground);
   font-weight: 600;
 }
 
 .shop-pagination .disabled {
-  color: var(--theme-text_muted, #6b7280);
+  color: var(--ec-text-muted);
   opacity: 0.4;
   pointer-events: none;
 }
 
 .shop-pagination .ellipsis {
-  color: var(--theme-text_muted, #6b7280);
+  color: var(--ec-text-muted);
+}
+
+/* "Load more" — how a catalogue is browsed now. Numbered pages remain in the markup as the
+   no-JS fallback, so the grid is still fully navigable without scripting. */
+.shop-loadmore {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ec-space-3);
+  margin-block-start: var(--ec-space-6);
+}
+
+.shop-loadmore-progress {
+  font-size: var(--ec-text-sm);
+  color: var(--ec-text-muted);
+}
+
+.shop-loadmore-track {
+  width: 180px;
+  height: 3px;
+  border-radius: var(--theme-radius-full);
+  background: var(--theme-border);
+  overflow: hidden;
+}
+
+.shop-loadmore-bar {
+  height: 100%;
+  background: var(--theme-primary);
+  border-radius: var(--theme-radius-full);
+  transition: width var(--theme-transition-slow);
 }
 
 /* =========================================================================
-   Empty State
+   Empty state
    ========================================================================= */
+
 .shop-empty {
   text-align: center;
-  padding: 4rem 1rem;
+  padding: var(--ec-space-8) var(--ec-space-4);
 }
 
 .shop-empty-icon {
-  color: var(--theme-text_muted, #6b7280);
-  opacity: 0.2;
-  margin-bottom: 1.5rem;
+  color: var(--ec-text-muted);
+  opacity: 0.25;
+  margin-block-end: var(--ec-space-5);
 }
 
 .shop-empty-icon svg {
-  width: 80px;
-  height: 80px;
+  width: 64px;
+  height: 64px;
 }
 
 .shop-empty h3 {
-  color: var(--theme-heading_color, var(--bs-body-color, #1f2937));
+  color: var(--ec-heading);
   font-weight: 600;
-  margin-bottom: 0.5rem;
+  font-size: var(--ec-text-xl);
+  margin-block-end: var(--ec-space-2);
 }
 
 .shop-empty p {
-  color: var(--theme-text_muted, #6b7280);
-  margin-bottom: 1.5rem;
-  max-width: 400px;
-  margin-left: auto;
-  margin-right: auto;
+  color: var(--ec-text-muted);
+  margin-block-end: var(--ec-space-5);
+  max-width: 42ch;
+  margin-inline: auto;
 }
 
 /* =========================================================================
-   Cart & Checkout
+   Cards, cart & checkout
    ========================================================================= */
+
 .shop-card {
-  background: var(--theme-surface, var(--bs-body-bg, #fff));
-  border: 1px solid var(--theme-border, var(--bs-border-color, #e5e7eb));
-  border-radius: var(--theme-radius-lg, 0.75rem);
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
+  border-radius: var(--ec-card-radius);
   overflow: hidden;
 }
 
 .shop-card-header {
-  padding: 1rem 1.25rem;
-  border-bottom: 1px solid var(--theme-border, var(--bs-border-color, #e5e7eb));
+  padding: var(--ec-space-4) var(--ec-space-5);
+  border-bottom: 1px solid var(--theme-border);
   font-weight: 600;
-  color: var(--theme-heading_color, var(--bs-body-color, #1f2937));
+  font-size: var(--ec-text-md);
+  color: var(--ec-heading);
 }
 
 .shop-card-body {
-  padding: 1.25rem;
+  padding: var(--ec-space-5);
 }
 
-/* Checkout steps */
-.checkout-steps {
+/* Checkout is one page. The three-step Cart → Information → Confirmation ribbon described a
+   flow the shopper is already in the middle of, and cost a screenful above the form. What
+   remains is the section rhythm below. */
+.checkout-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: var(--ec-space-7);
+  align-items: start;
+  padding-block: var(--ec-space-5) var(--ec-space-8);
+}
+
+.checkout-section {
+  padding-block-end: var(--ec-space-6);
+  margin-block-end: var(--ec-space-6);
+  border-bottom: 1px solid var(--theme-border);
+}
+
+.checkout-section:last-child {
+  border-bottom: none;
+  margin-block-end: 0;
+  padding-block-end: 0;
+}
+
+.checkout-section-title {
+  font-size: var(--ec-text-lg);
+  font-weight: 600;
+  color: var(--ec-heading);
+  margin-block-end: var(--ec-space-4);
+  letter-spacing: -0.01em;
+}
+
+/* Sign-in offer — the returning customer's way back to their saved addresses, so it reads as
+   an equal choice to guest checkout, not small print. */
+.checkout-signin {
   display: flex;
-  justify-content: center;
-  align-items: flex-start;
-  gap: 0;
-  margin-bottom: 2rem;
-  padding: 0;
-  list-style: none;
-  width: 420px;
-  max-width: 100%;
-  margin-left: auto;
-  margin-right: auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ec-space-4);
+  flex-wrap: wrap;
+  padding: var(--ec-space-4);
+  border: 1px solid var(--ec-card-border);
+  border-radius: var(--ec-card-radius);
+  background: var(--ec-surface);
 }
 
-.checkout-step {
+.checkout-signin strong {
+  display: block;
+  color: var(--ec-heading);
+}
+
+.checkout-signin p {
+  margin: 0.125rem 0 0;
+  font-size: var(--ec-text-sm);
+  color: var(--ec-text-muted);
+}
+
+.checkout-guest-divider {
+  display: flex;
+  align-items: center;
+  gap: var(--ec-space-3);
+  margin-block: var(--ec-space-5) var(--ec-space-4);
+  color: var(--ec-text-muted);
+  font-size: var(--ec-text-sm);
+}
+
+.checkout-guest-divider::before,
+.checkout-guest-divider::after {
+  content: "";
   flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.35rem;
-  font-size: 0.78rem;
-  color: var(--theme-text_muted, #6b7280);
-  font-weight: 500;
-  position: relative;
-  text-align: center;
-}
-
-/* Connector line — spans from the center of this icon to the center of the next */
-.checkout-step:not(:last-child)::after {
-  content: '';
-  position: absolute;
-  top: 14px;
-  left: 50%;
-  width: 100%;
   height: 1px;
-  background: var(--theme-border, var(--bs-border-color, #e5e7eb));
-  z-index: 0;
+  background: var(--ec-border);
 }
 
-.checkout-step-number {
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
+/* Shipping-method rows read as one radio group, not a stack of bordered cards. */
+.checkout-option {
   display: flex;
   align-items: center;
-  justify-content: center;
-  font-size: 0.75rem;
-  font-weight: 700;
-  background: var(--theme-surface, #fafafa);
-  color: var(--theme-text_muted, #6b7280);
-  border: 1px solid var(--theme-border, var(--bs-border-color, #e5e7eb));
-  flex-shrink: 0;
+  justify-content: space-between;
+  gap: var(--ec-space-3);
+  padding: var(--ec-space-4);
+  border: 1px solid var(--theme-border);
+  cursor: pointer;
+  transition: border-color var(--ec-transition), background var(--ec-transition);
+}
+
+.checkout-option:first-of-type {
+  border-start-start-radius: var(--ec-card-radius);
+  border-start-end-radius: var(--ec-card-radius);
+}
+
+.checkout-option:last-of-type {
+  border-end-start-radius: var(--ec-card-radius);
+  border-end-end-radius: var(--ec-card-radius);
+}
+
+.checkout-option + .checkout-option {
+  border-top: none;
+}
+
+.checkout-option:hover {
+  background: var(--theme-hover);
+}
+
+/* The selected row must be outlined on ALL FOUR sides. Rows share edges — each one after the
+   first drops its top border so neighbours don't double up — so recolouring `border-color`
+   alone lit three sides and left the top as the neighbour's grey: a lopsided bracket that
+   read as a rendering fault. The checked row takes its top border back, pulls up by exactly
+   that 1px so nothing shifts, and sits above its neighbours so its edges win. */
+.checkout-option:has(input:checked) {
+  border-color: var(--theme-primary);
+  background: color-mix(in srgb, var(--theme-primary) 6%, transparent);
   position: relative;
   z-index: 1;
 }
 
-.checkout-step.active {
-  color: var(--theme-primary, var(--bs-primary, #4f46e5));
+.checkout-option + .checkout-option:has(input:checked) {
+  border-top: 1px solid var(--theme-primary);
+  margin-block-start: -1px;
 }
 
-.checkout-step.active .checkout-step-number {
-  background: var(--theme-primary, var(--bs-primary, #4f46e5));
-  color: var(--theme-primary-foreground, #fff);
-  border-color: var(--theme-primary, var(--bs-primary, #4f46e5));
-}
-
-.checkout-step.completed .checkout-step-number {
-  background: var(--theme-success, #16a34a);
-  color: #fff;
-  border-color: var(--theme-success, #16a34a);
-}
-
-/* Order summary (sticky sidebar) */
+/* Order summary rail */
 .order-summary {
-  position: sticky;
-  top: 1rem;
+  background: var(--ec-surface);
+  border-radius: var(--ec-card-radius);
+  padding: var(--ec-space-5);
+}
+
+.order-summary-title {
+  font-size: var(--ec-text-md);
+  font-weight: 600;
+  color: var(--ec-heading);
+  margin-block-end: var(--ec-space-4);
+}
+
+.order-summary-lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ec-space-3);
+  padding-block-end: var(--ec-space-4);
+  margin-block-end: var(--ec-space-2);
+  border-bottom: 1px solid var(--ec-border);
 }
 
 .order-summary-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 0.375rem 0;
-  font-size: 0.9rem;
+  gap: var(--ec-space-3);
+  padding-block: var(--ec-space-1);
+  font-size: var(--ec-text-base);
 }
 
 .order-summary-label {
-  color: var(--theme-text_muted, #6b7280);
+  color: var(--ec-text-muted);
 }
 
 .order-summary-total {
-  padding-top: 0.75rem;
-  margin-top: 0.75rem;
-  border-top: 1px solid var(--theme-border, var(--bs-border-color, #e5e7eb));
-  font-size: 1.1rem;
+  padding-block-start: var(--ec-space-3);
+  margin-block-start: var(--ec-space-3);
+  border-top: 1px solid var(--ec-border);
+  font-size: var(--ec-text-lg);
   font-weight: 700;
-  color: var(--theme-heading_color, var(--bs-body-color, #1f2937));
+  color: var(--ec-heading);
+}
+
+/* Cart lines — a list, not a <table>. The table needed a horizontal scroller on a phone and
+   inline styles on every <th> to look like anything. */
+.cart-lines {
+  display: flex;
+  flex-direction: column;
+}
+
+.cart-line {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--ec-space-4);
+  align-items: center;
+  padding-block: var(--ec-space-4);
+  border-bottom: 1px solid var(--theme-border);
+}
+
+.cart-line:last-child {
+  border-bottom: none;
+}
+
+.cart-line-info {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ec-space-1);
+  min-width: 0;
+}
+
+/* The line links back to the product — from the picture AND the name, because a shopper
+   checking "which one did I pick?" reaches for whichever is under the cursor. Underline only
+   on hover: a cart of permanently underlined links reads as a list of warnings. */
+.cart-line-name {
+  font-weight: 500;
+  color: var(--ec-heading);
+  font-size: var(--ec-text-base);
+  text-decoration: none;
+}
+
+a.cart-line-name:hover {
+  color: var(--theme-primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.cart-line-thumb-link {
+  display: block;
+  border-radius: var(--theme-radius);
+  transition: opacity var(--ec-transition);
+}
+
+.cart-line-thumb-link:hover {
+  opacity: 0.85;
+}
+
+/* The options the shopper chose. Set above the price and in the body colour rather than the
+   muted one: on a line whose product name is identical to the line above it, this is the only
+   thing identifying WHICH one they bought, so it is content, not metadata. */
+.cart-line-variant {
+  font-size: var(--ec-text-sm);
+  color: var(--ec-text);
+}
+
+.cart-line-meta {
+  font-size: var(--ec-text-sm);
+  color: var(--ec-text-muted);
+}
+
+.cart-line-amount {
+  font-weight: 600;
+  color: var(--ec-heading);
+  text-align: end;
+  white-space: nowrap;
+}
+
+/* Quantity and Remove sit UNDER the line, not in their own table columns. A column each is
+   what forced the cart into a four-column grid that needed a horizontal scroller on a phone. */
+.cart-line-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--ec-space-3);
+  margin-block-start: var(--ec-space-2);
+  flex-wrap: wrap;
+}
+
+/* Removing a line is destructive but ordinary — a red outlined button per row turned a cart
+   into a row of warnings. It reads as a quiet action and only takes its danger colour when
+   the shopper is actually reaching for it. */
+.cart-line-remove {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ec-space-1);
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  font-size: var(--ec-text-sm);
+  color: var(--ec-text-muted);
+  transition: color var(--ec-transition);
+}
+
+.cart-line-remove:hover:not(:disabled) {
+  color: var(--theme-danger);
+}
+
+.cart-line-remove:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.cart-coupon {
+  display: flex;
+  gap: var(--ec-space-2);
+  margin-block-start: var(--ec-space-4);
+}
+
+.cart-coupon .shop-form-input {
+  min-width: 0;
+}
+
+.cart-coupon-message {
+  margin: var(--ec-space-2) 0 0;
+  font-size: var(--ec-text-sm);
+}
+
+.order-summary-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ec-space-2);
+  margin-block-start: var(--ec-space-5);
+}
+
+.order-summary-actions > * {
+  width: 100%;
+}
+
+/* Line thumbnail — the picture a shopper clicked in the shop, carried through the cart, the
+   checkout summary and the order confirmation so a line is recognisable at a glance. One
+   class for the Jinja renders and the islands, so a hydrated row looks identical to the
+   server-rendered one. */
+.line-thumb {
+  width: 64px;
+  height: 64px;
+  flex: 0 0 64px;
+  border-radius: var(--theme-radius);
+  background: var(--ec-surface);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.line-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: var(--ec-product-fit);
+}
+
+.line-thumb svg {
+  width: 22px;
+  height: 22px;
+  color: var(--ec-text-muted);
+  opacity: 0.45;
+}
+
+.line-thumb-sm {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+}
+
+.line-thumb-sm svg {
+  width: 16px;
+  height: 16px;
+}
+
+.line-media {
+  display: flex;
+  align-items: center;
+  gap: var(--ec-space-3);
+  min-width: 0;
 }
 
 /* =========================================================================
-   Thank You / Confirmation
+   Thank you / confirmation
    ========================================================================= */
+
 .thankyou-icon {
-  width: 80px;
-  height: 80px;
-  border-radius: 50%;
+  width: 72px;
+  height: 72px;
+  border-radius: var(--theme-radius-full);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: color-mix(in srgb, var(--theme-success, #16a34a) 10%, transparent);
-  color: var(--theme-success, #16a34a);
-  margin-bottom: 1.5rem;
+  background: color-mix(in srgb, var(--theme-success) 12%, transparent);
+  color: var(--theme-success);
+  margin-block-end: var(--ec-space-5);
 }
 
 .thankyou-icon svg {
-  width: 40px;
-  height: 40px;
+  width: 36px;
+  height: 36px;
 }
 
 /* =========================================================================
    Reviews
    ========================================================================= */
+
 .review-card {
-  background: var(--theme-surface, var(--bs-body-bg, #fff));
-  border: 1px solid var(--theme-border, var(--bs-border-color, #e5e7eb));
-  border-radius: var(--theme-radius-lg, 0.75rem);
-  padding: 1.25rem;
-  margin-bottom: 1rem;
+  padding-block: var(--ec-space-5);
+  border-bottom: 1px solid var(--theme-border);
+}
+
+.review-card:last-of-type {
+  border-bottom: none;
 }
 
 .review-header {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  margin-bottom: 0.75rem;
+  gap: var(--ec-space-3);
+  margin-block-end: var(--ec-space-2);
 }
 
 .review-verified {
-  font-size: 0.7rem;
+  font-size: var(--ec-text-2xs);
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  color: var(--theme-success, #16a34a);
-  background: color-mix(in srgb, var(--theme-success, #16a34a) 10%, transparent);
+  /* The success hue is tuned for a FILL; as text on its own 12% tint it read at 3.75:1.
+     Darkened toward the ink so the small label clears 4.5:1 (WCAG 1.4.3). */
+  color: color-mix(in srgb, var(--theme-success) 70%, var(--theme-text, #000));
+  background: color-mix(in srgb, var(--theme-success) 12%, transparent);
   padding: 0.15rem 0.5rem;
-  border-radius: var(--theme-radius-full, 100px);
+  border-radius: var(--theme-radius-full);
 }
 
 .review-date {
-  font-size: 0.8rem;
-  color: var(--theme-text_muted, #6b7280);
+  font-size: var(--ec-text-sm);
+  color: var(--ec-text-muted);
+  white-space: nowrap;
 }
 
 .review-title {
   font-weight: 600;
-  color: var(--theme-heading_color, var(--bs-body-color, #1f2937));
-  margin: 0.25rem 0 0 0;
-  font-size: 0.95rem;
+  color: var(--ec-heading);
+  margin: var(--ec-space-1) 0 0;
+  font-size: var(--ec-text-md);
 }
 
 .review-body {
-  color: var(--theme-text, var(--bs-body-color, #1f2937));
-  font-size: 0.9rem;
-  line-height: 1.6;
-  margin-bottom: 0.75rem;
+  color: var(--ec-text);
+  font-size: var(--ec-text-base);
+  line-height: 1.7;
+  margin-block-end: var(--ec-space-3);
 }
 
 .review-author {
-  font-size: 0.8rem;
-  color: var(--theme-text_muted, #6b7280);
+  font-size: var(--ec-text-sm);
+  color: var(--ec-text-muted);
 }
 
 .review-reply {
-  margin-top: 0.75rem;
-  padding: 0.875rem;
-  background: var(--theme-surface, #fafafa);
-  border-radius: var(--theme-radius, 6px);
-  font-size: 0.85rem;
-  color: var(--theme-text, var(--bs-body-color, #1f2937));
+  margin-block-start: var(--ec-space-3);
+  padding: var(--ec-space-4);
+  background: var(--ec-surface);
+  border-radius: var(--theme-radius);
+  font-size: var(--ec-text-base);
+  color: var(--ec-text);
 }
 
 .review-reply-label {
-  font-size: 0.75rem;
+  font-size: var(--ec-text-xs);
   font-weight: 600;
-  color: var(--theme-text_muted, #6b7280);
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  margin-bottom: 0.375rem;
+  color: var(--ec-text-muted);
+  margin-block-end: var(--ec-space-1);
 }
 
 /* =========================================================================
-   Buttons (theme-aware for ecommerce)
+   Buttons
    ========================================================================= */
+
 .btn-add-cart {
-  background: var(--theme-btn-primary-bg, var(--theme-primary, var(--bs-primary, #4f46e5)));
-  color: var(--theme-btn-primary-text, var(--theme-primary-foreground, #fff));
-  border: 1px solid var(--theme-btn-primary-border, var(--theme-primary, var(--bs-primary, #4f46e5)));
-  border-radius: var(--theme-radius, 6px);
-  padding: 0.5rem 1.25rem;
-  font-weight: 600;
-  font-size: 0.875rem;
-  cursor: pointer;
-  transition: all var(--theme-transition, 0.15s ease);
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
+  justify-content: center;
+  gap: var(--ec-space-2);
+  height: var(--ec-control-h);
+  padding-inline: var(--ec-space-5);
+  background: var(--theme-btn-primary-bg);
+  color: var(--theme-btn-primary-text);
+  border: 1px solid var(--theme-btn-primary-border);
+  border-radius: var(--theme-radius);
+  font-weight: 600;
+  font-size: var(--ec-text-base);
+  cursor: pointer;
   text-decoration: none;
+  transition: background var(--ec-transition), opacity var(--ec-transition);
 }
 
 .btn-add-cart:hover {
-  background: var(--theme-btn-primary-hover-bg, color-mix(in srgb, var(--theme-primary, var(--bs-primary, #4f46e5)) 85%, #000));
-  color: var(--theme-btn-primary-text, var(--theme-primary-foreground, #fff));
+  background: var(--theme-btn-primary-hover-bg);
+  color: var(--theme-btn-primary-text);
+}
+
+.btn-add-cart:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .btn-add-cart-sm {
-  padding: 0.35rem 0.75rem;
-  font-size: 0.8rem;
+  height: var(--ec-control-h-sm);
+  padding-inline: var(--ec-space-3);
+  font-size: var(--ec-text-sm);
+}
+
+.btn-shop-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ec-space-2);
+  height: var(--ec-control-h);
+  padding-inline: var(--ec-space-5);
+  background: var(--theme-btn-secondary-bg);
+  color: var(--theme-btn-secondary-text);
+  border: 1px solid var(--theme-btn-secondary-border);
+  border-radius: var(--theme-radius);
+  font-weight: 500;
+  font-size: var(--ec-text-base);
+  cursor: pointer;
+  text-decoration: none;
+  transition: background var(--ec-transition), border-color var(--ec-transition);
+}
+
+.btn-shop-secondary:hover {
+  background: var(--theme-btn-secondary-hover-bg);
+  border-color: var(--theme-border-hover);
+  color: var(--theme-btn-secondary-text);
 }
 
 /* =========================================================================
-   Search Input
+   Product description (merchant HTML)
    ========================================================================= */
-.shop-search .shop-control {
-  width: 100%;
-  padding-left: 2.25rem; /* room for search icon */
-}
 
-.shop-search-icon {
-  position: absolute;
-  left: 0.75rem;
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--theme-text_muted, #6b7280);
-  pointer-events: none;
-}
-
-/* =========================================================================
-   Product Description Content (user HTML)
-   ========================================================================= */
 .product-description {
-  color: var(--theme-text, var(--bs-body-color, #1f2937));
-  line-height: 1.7;
-  font-size: 0.95rem;
+  color: var(--ec-text);
+  line-height: 1.75;
+  font-size: var(--ec-text-md);
+  max-width: 72ch;
 }
 
 .product-description img {
   max-width: 100%;
   height: auto;
-  border-radius: var(--theme-radius-lg, 0.75rem);
-  margin: 1rem 0;
+  border-radius: var(--ec-card-radius);
+  margin-block: var(--ec-space-4);
 }
 
 .product-description table {
   width: 100%;
-  margin-bottom: 1rem;
+  margin-block-end: var(--ec-space-4);
   border-collapse: collapse;
 }
 
 .product-description table td,
 .product-description table th {
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--theme-border, var(--bs-border-color, #e5e7eb));
+  padding: var(--ec-space-2) var(--ec-space-3);
+  border: 1px solid var(--theme-border);
 }
 
 .product-description table th {
-  background: var(--theme-surface, #fafafa);
+  background: var(--ec-surface);
   font-weight: 600;
 }
 
 /* =========================================================================
-   Form Inputs (checkout forms)
+   Forms
    ========================================================================= */
+
 .shop-form-label {
   display: block;
-  font-size: 0.85rem;
+  font-size: var(--ec-text-sm);
   font-weight: 500;
-  color: var(--theme-text, var(--bs-body-color, #1f2937));
-  margin-bottom: 0.375rem;
+  color: var(--ec-text);
+  margin-block-end: var(--ec-space-1);
+}
+
+/* The required marker and the "(optional)" hint. Both need the space a bare adjacent <span>
+   doesn't give them — the labels read "Email*" and "Phone(optional)" without it. The asterisk
+   is aria-hidden: a screen reader gets `required` from the input, and hearing "star" after
+   every field name is noise. */
+.shop-form-required {
+  color: var(--theme-danger);
+  margin-inline-start: 0.15em;
+}
+
+.shop-form-optional {
+  color: var(--ec-text-muted);
+  font-weight: 400;
+  margin-inline-start: 0.35em;
 }
 
 .shop-form-input {
   width: 100%;
-  padding: 0.625rem 0.875rem;
-  border: 1px solid var(--theme-border, var(--bs-border-color, #e5e7eb));
-  border-radius: var(--theme-radius, 6px);
-  background: var(--theme-surface, var(--bs-body-bg, #fff));
-  color: var(--theme-text, var(--bs-body-color, #1f2937));
-  font-size: 0.9rem;
-  transition: border-color var(--theme-transition, 0.15s ease), box-shadow var(--theme-transition, 0.15s ease);
+  height: var(--ec-control-h);
+  padding: 0 var(--ec-space-3);
+  border: 1px solid var(--theme-border);
+  border-radius: var(--theme-radius);
+  background: var(--theme-surface);
+  color: var(--ec-text);
+  font-size: var(--ec-text-base);
+  transition: border-color var(--ec-transition), box-shadow var(--ec-transition);
+}
+
+textarea.shop-form-input {
+  height: auto;
+  padding-block: var(--ec-space-3);
+  min-height: 6rem;
 }
 
 .shop-form-input:focus {
   outline: none;
-  border-color: var(--theme-primary, var(--bs-primary, #4f46e5));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--theme-primary, var(--bs-primary, #4f46e5)) 15%, transparent);
+  border-color: var(--theme-primary);
+  box-shadow: var(--ec-focus-ring);
+}
+
+.shop-form-input:invalid:not(:placeholder-shown) {
+  border-color: var(--theme-danger);
 }
 
 /* =========================================================================
-   Quantity Selector
+   Quantity selector
    ========================================================================= */
+
 .qty-selector {
   display: inline-flex;
   align-items: center;
-  border: 1px solid var(--theme-border, var(--bs-border-color, #e5e7eb));
-  border-radius: var(--theme-radius, 6px);
+  border: 1px solid var(--theme-border);
+  border-radius: var(--theme-radius);
   overflow: hidden;
+  height: var(--ec-control-h);
 }
 
 .qty-selector button {
-  background: var(--theme-surface, #fafafa);
+  background: transparent;
   border: none;
-  width: 32px;
-  height: 32px;
+  width: 40px;
+  height: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  color: var(--theme-text, var(--bs-body-color, #1f2937));
-  font-size: 1rem;
-  transition: background var(--theme-transition, 0.15s ease);
+  color: var(--ec-text);
+  font-size: var(--ec-text-md);
+  transition: background var(--ec-transition);
 }
 
 .qty-selector button:hover {
-  background: var(--theme-border, var(--bs-border-color, #e5e7eb));
+  background: var(--theme-hover);
 }
 
 .qty-selector input {
   width: 44px;
-  height: 32px;
+  height: 100%;
   text-align: center;
   border: none;
-  border-left: 1px solid var(--theme-border, var(--bs-border-color, #e5e7eb));
-  border-right: 1px solid var(--theme-border, var(--bs-border-color, #e5e7eb));
-  background: var(--theme-surface, var(--bs-body-bg, #fff));
-  color: var(--theme-text, var(--bs-body-color, #1f2937));
-  font-size: 0.85rem;
+  border-inline: 1px solid var(--theme-border);
+  background: var(--theme-surface);
+  color: var(--ec-text);
+  font-size: var(--ec-text-base);
   font-weight: 600;
   -moz-appearance: textfield;
 }
@@ -1620,31 +2575,166 @@ select.shop-control {
   margin: 0;
 }
 
+.qty-selector button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* A cart row is a list entry, not a product page's buy control. At full size the stepper was
+   the tallest element in the line and pulled more attention than the amount beside it. */
+.qty-selector-sm {
+  height: 2rem;
+}
+
+.qty-selector-sm button {
+  width: 28px;
+}
+
+.qty-selector-sm input {
+  width: 34px;
+  font-size: var(--ec-text-sm);
+}
+
 /* =========================================================================
-   Related Products / Sections
+   Sections
    ========================================================================= */
+
 .shop-section {
-  padding: 3rem 0;
+  padding-block: var(--ec-space-7);
 }
 
 .shop-section-alt {
-  background: var(--theme-surface, #fafafa);
+  background: var(--ec-surface);
 }
 
 .shop-section-title {
-  font-family: var(--theme-heading_font, inherit);
+  font-family: var(--theme-heading_font);
   font-weight: 700;
-  color: var(--theme-heading_color, var(--bs-body-color, #1f2937));
-  font-size: 1.25rem;
-  margin-bottom: 1.5rem;
+  color: var(--ec-heading);
+  font-size: var(--ec-text-xl);
+  letter-spacing: -0.015em;
+  margin-block-end: var(--ec-space-5);
 }
 
 /* =========================================================================
-   Mobile Responsive
+   Attribute option chips (segmented control)
+
+   Built from theme variables rather than borrowed from the button utilities. These chips used
+   `btn-primary` / `btn-outline-secondary`, which meant the selected one inherited whatever
+   each theme does to its hero CTA — one theme paints `.btn-primary` with a gradient and a
+   coloured glow, `!important` — while the unselected one inherited nothing at all, because no
+   theme styles `btn-outline-secondary`, and rendered as bare text.
    ========================================================================= */
+
+.ec-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: var(--ec-control-h-sm);
+  padding: 0.4rem var(--ec-space-3);
+  font-size: var(--ec-text-base);
+  line-height: 1.25;
+  cursor: pointer;
+  color: var(--ec-text);
+  background: var(--theme-surface);
+  border: 1px solid var(--theme-border);
+  border-radius: var(--theme-radius);
+  transition: background var(--ec-transition), border-color var(--ec-transition);
+}
+
+.ec-option:hover {
+  background: var(--theme-hover);
+  border-color: var(--theme-border-hover);
+}
+
+.ec-option.is-selected {
+  color: var(--theme-primary-foreground);
+  background: var(--theme-primary);
+  border-color: var(--theme-primary);
+}
+
+/* An option a configuration rule has ruled out. Dimmed and inert rather than hidden: a shopper
+   who cannot see an option cannot tell whether it does not exist or their other choices
+   excluded it — and the second is something they can act on, by changing those choices. */
+.ec-option.is-unavailable,
+.ec-option-unavailable {
+  opacity: 0.45;
+  cursor: not-allowed;
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+.ec-option.is-unavailable:hover {
+  background: var(--theme-surface);
+  border-color: var(--theme-border);
+}
+
+.ec-option-unavailable {
+  text-decoration: none;
+}
+
+.ec-option-reason {
+  opacity: 0.75;
+  font-style: italic;
+}
+
+/* =========================================================================
+   Skeletons
+   ========================================================================= */
+
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--ec-surface) 25%,
+    color-mix(in srgb, var(--ec-surface) 60%, var(--theme-surface)) 50%,
+    var(--ec-surface) 75%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.5s ease-in-out infinite;
+  border-radius: var(--theme-radius);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+}
+
+.skeleton-text {
+  height: 0.85rem;
+  margin-block-end: var(--ec-space-2);
+  border-radius: var(--theme-radius-sm);
+}
+
+.skeleton-image {
+  aspect-ratio: var(--ec-product-aspect);
+  border-radius: var(--ec-card-radius);
+}
+
+.placeholder-amount {
+  color: var(--ec-card-border);
+}
+
+/* =========================================================================
+   Responsive
+   ========================================================================= */
+
+@media (max-width: 1199.98px) {
+  .checkout-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--ec-space-5);
+  }
+}
+
 @media (max-width: 991.98px) {
   .shop-catalog-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
   }
 
   .shop-sidebar {
@@ -1655,67 +2745,9 @@ select.shop-control {
     display: inline-flex;
   }
 
-  .shop-mobile-overlay {
-    display: block;
-  }
-
-  .shop-grid {
-    grid-template-columns: repeat(3, 1fr);
-  }
-}
-
-@media (max-width: 767.98px) {
-  .shop-header {
-    padding: 1.5rem 0 1.25rem;
-  }
-
-  .shop-header h1 {
-    font-size: 1.5rem;
-  }
-
-  .shop-grid {
-    grid-template-columns: repeat(2, 1fr);
-    gap: 0.75rem;
-  }
-
-  .product-card-actions {
-    opacity: 1;
-  }
-
-  .product-card-body {
-    padding: 0.625rem;
-  }
-
-  .product-card-name {
-    font-size: 0.8rem;
-  }
-
-  .product-card-desc {
-    display: none;
-  }
-
-  .product-info h1 {
-    font-size: 1.35rem;
-  }
-
-  .product-price-lg {
-    font-size: 1.35rem;
-  }
-
-  .checkout-steps {
-    width: 280px;
-  }
-
-  .cart-widget-dropdown {
-    width: 300px;
-    right: -1rem;
-  }
-}
-
-@media (max-width: 991.98px) {
   .product-gallery {
     position: static;
-    margin-bottom: 1.5rem;
+    margin-block-end: var(--ec-space-5);
   }
 
   .order-summary {
@@ -1723,33 +2755,117 @@ select.shop-control {
   }
 }
 
-/* =========================================================================
-   Skeleton Loading
-   ========================================================================= */
-@keyframes shimmer {
-  0% { background-position: -200% 0; }
-  100% { background-position: 200% 0; }
-}
+@media (max-width: 767.98px) {
+  .shop-header {
+    padding: var(--ec-space-5) 0 var(--ec-space-2);
+  }
 
-.skeleton {
-  background: linear-gradient(90deg, var(--theme-surface, #fafafa) 25%, color-mix(in srgb, var(--theme-surface, #fafafa) 50%, var(--theme-surface, var(--bs-body-bg, #fff))) 50%, var(--theme-surface, #fafafa) 75%);
-  background-size: 200% 100%;
-  animation: shimmer 1.5s ease-in-out infinite;
-  border-radius: var(--theme-radius, 6px);
-}
+  .shop-header h1 {
+    font-size: var(--ec-display-sm);
+  }
 
-.skeleton-text {
-  height: 0.85rem;
-  margin-bottom: 0.5rem;
-  border-radius: 4px;
-}
+  /* The topbar STACKS. Four controls — filters, count, search, sort — sharing one row is
+     comfortable at 1440px and a pile-up at 375px, where the search box slid under the count
+     and the sort select overlapped both. */
+  .shop-topbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--ec-space-3);
+  }
 
-.skeleton-image {
-  aspect-ratio: 1;
-  border-radius: var(--theme-radius-lg, 0.75rem);
-}
+  .shop-topbar-right {
+    flex-wrap: wrap;
+    gap: var(--ec-space-2);
+  }
 
-/* Amount skeleton — lighter than default Bootstrap placeholder (currentColor is too dark) */
-.placeholder-amount {
-  color: var(--ec-card-border, #e5e7eb);
+  .shop-topbar-search {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+
+  .shop-select,
+  .shop-topbar-right > .shop-select .shop-control {
+    width: 100%;
+  }
+
+  /* Filters and the result count share the first line; the count is secondary, so it gives
+     way rather than pushing the button off the edge. */
+  .shop-topbar-left {
+    justify-content: space-between;
+    gap: var(--ec-space-2);
+  }
+
+  /* "Shop" is a word this page has already said — the nav says it, the URL says it, the grid
+     shows it. On a phone it was also the THIRD item in a `space-between` row, which is what
+     parked it in the middle between the Filters button and the count and read as a centred
+     title nobody had asked for. It stays in the document — still the <h1>, still the first
+     landmark a screen reader lands on — and stops taking a third of the toolbar.
+     A title with something to say (a category, a search term) is a different element: it
+     renders in the header band above, where it still appears. */
+  .shop-inline-title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .shop-result-count {
+    font-size: var(--ec-text-sm);
+  }
+
+  /* Kept on touch now that it is a corner icon rather than a bar across the photo. */
+  .product-card-action {
+    width: 2rem;
+    height: 2rem;
+  }
+
+  .product-badge {
+    font-size: 0.625rem;
+    padding: 0.15rem 0.35rem;
+  }
+
+  /* Left to WRAP under the width cap rather than hidden. A second badge stacking onto its own
+     line costs a few pixels of photo; `display: none` would take "Save 15%" away from a screen
+     reader as well, which is not a trade a narrow viewport earns. */
+
+  .product-info h1 {
+    font-size: var(--ec-text-xl);
+  }
+
+  .product-price-lg {
+    font-size: var(--ec-text-xl);
+  }
+
+  .product-card-desc {
+    display: none;
+  }
+
+  .shop-section {
+    padding-block: var(--ec-space-6);
+  }
+
+  .cart-line {
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: var(--ec-space-2);
+  }
+
+  .cart-line-amount {
+    grid-column: 2;
+    text-align: start;
+  }
+
+  /* The buy bar is a phone affordance: on a desktop the picker is never far away, and a
+     fixed bar would just cover the page. */
+  .product-buybar.is-visible {
+    display: flex;
+  }
+
+  .cart-widget-dropdown {
+    width: min(340px, calc(100vw - 2rem));
+    inset-inline-end: -1rem;
+  }
 }

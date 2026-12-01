@@ -1,0 +1,49 @@
+# Getting Started onboarding for Maintenance — the journey from an empty asset register to a
+# running maintenance program: list the assets you care for, log a breakdown, set up recurring
+# preventive upkeep, then close a request out. Each step self-ticks off real records.
+- data_type: OnboardingStep
+  identifier: onboarding_maintenance_first_equipment
+  apply_once: true
+  title: Register equipment
+  description: Add a machine or asset you want to keep in good working order.
+  icon: Cog
+  app: core_maintenance_menu
+  action: equipment_action
+  sequence: 10
+  check_model: Equipment
+
+- data_type: OnboardingStep
+  identifier: onboarding_maintenance_first_request
+  apply_once: true
+  title: Log a corrective request
+  description: Report a breakdown or issue so it's tracked through to a fix.
+  icon: Wrench
+  app: core_maintenance_menu
+  action: maintenance_request_action
+  sequence: 20
+  check_model: MaintenanceRequest
+  check_filter: Q(maintenance_type="Corrective")
+
+- data_type: OnboardingStep
+  identifier: onboarding_maintenance_preventive_plan
+  apply_once: true
+  title: Set up a preventive plan
+  description: Schedule recurring upkeep for one machine or a whole fleet, so requests are raised automatically before things fail.
+  icon: CalendarClock
+  app: core_maintenance_menu
+  action: maintenance_plan_action
+  sequence: 30
+  # Ticks once a plan actually covers equipment — a plan with no units schedules nothing.
+  check_model: MaintenancePlanLine
+
+- data_type: OnboardingStep
+  identifier: onboarding_maintenance_resolve_request
+  apply_once: true
+  title: Resolve a request
+  description: Move a request to a done stage to complete the fix and clear the pipeline.
+  icon: CircleCheck
+  app: core_maintenance_menu
+  action: maintenance_request_action
+  sequence: 40
+  check_model: MaintenanceRequest
+  check_filter: Q(stage__is_done=True)

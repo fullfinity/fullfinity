@@ -1,5 +1,6 @@
+# Copyright (C) 2026 Fullfinity Inc. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 from fullfinity.engine.base import *
-from fullfinity.engine.context import env_ctx
 
 
 class ConfigurationAccounting(Model):
@@ -9,61 +10,80 @@ class ConfigurationAccounting(Model):
 
     __inherit__ = "Configuration"
 
-    # Feature toggles: install/uninstall optional accounting modules.
+    # Feature toggles for the optional accounting modules. `installs_app` is the whole
+    # wiring: the switch mirrors real module install state on load (so it reads correctly
+    # however the app was installed) and the base Configuration.action_save applies the
+    # install/uninstall centrally — no local action_save hook.
+    #
+    # Dimensions is NOT toggled here: `cost_center` is a free module and its switch
+    # already lives on the Invoicing tab (Configuration.enable_dimensions). A second
+    # toggle for the same module rendered twice in this Features panel and kept its own
+    # (desyncable) Param.
     accounting_use_assets = Boolean(
-        default=False,
+        installs_app="accounting_asset",
         description="Fixed Assets",
         hint="Track fixed assets and post depreciation to the general ledger.",
-    )
-    accounting_use_cost_centers = Boolean(
-        default=False,
-        description="Cost Centers",
-        hint="Tag journal items with cost/profit centers to track profitability.",
+        groups=["invoicing_admin"],
     )
     accounting_use_budgets = Boolean(
-        default=False,
+        installs_app="accounting_budget",
         description="Budgets",
-        hint="Plan budgets per cost center and track planned vs actual.",
+        hint="Plan budgets per department, project or other dimension value and track planned vs actual.",
+        groups=["invoicing_admin"],
+    )
+    accounting_use_sepa = Boolean(
+        installs_app="accounting_sepa",
+        description="SEPA Credit Transfers",
+        hint="Pay vendors in euros with a SEPA credit-transfer (pain.001) file.",
+        groups=["invoicing_admin"],
+    )
+    accounting_use_nacha = Boolean(
+        installs_app="accounting_nacha",
+        description="ACH Payments (NACHA)",
+        hint="Pay US vendors by ACH with a NACHA file uploaded to your bank.",
+        groups=["invoicing_admin"],
+    )
+    accounting_use_checks = Boolean(
+        installs_app="accounting_check",
+        description="Check Printing",
+        hint="Print vendor checks on pre-printed check stock and send Positive Pay files to your bank.",
+        groups=["invoicing_admin"],
     )
 
+    # Account used to absorb the difference when a reconciled bank statement line
+    # does not exactly equal the matched payment (netted bank charges, small FX
+    # movement between payment date and clearing date). Booked on the
+    # clearing→Bank reconciliation entry.
+    followup_responsible = ManyToOne(
+        "User",
+        related_name="config_followup_responsible",
+        description="Follow-Up Responsible",
+        hint="Who chases overdue payments. Follow-up activities are assigned to this "
+        "person, whoever triggers them — unless the customer names its own Follow-Up "
+        "Responsible. Leave blank and they go to whoever runs the follow-up, or to the "
+        "system when the daily job does.",
+        company_scoped=True, groups=["invoicing_admin"],
+        on_delete="SET NULL",
+        filter="Q(groups__identifier='core_internal')",
+    )
+    # Bank charges and reconciliation rounding differences post to the `bank_charges` role,
+    # resolved during reconciliation. It was a setting naming one role at the role's own
+    # granularity — the same account asked for twice, in two places (see Key Accounts).
+
+    # Each company closes its OWN books — on its own fiscal year end, when its own return is
+    # filed — so both lock dates are per company. They were global: closing one company's
+    # year locked every other company's books through the same date, open year or not.
     fiscal_lock_date = Date(
         description="Lock Date",
         hint="Journal entries on or before this date cannot be posted or modified",
+        company_scoped=True, groups=["invoicing_admin"],
     )
     tax_lock_date = Date(
         description="Tax Lock Date",
-        hint="Prevents posting entries affecting tax returns on or before this date",
+        hint="Entries with tax lines dated on or before this date cannot be posted or cancelled — a filed tax return stays as filed. Entries without tax are unaffected; the Lock Date closes those.",
+        company_scoped=True, groups=["invoicing_admin"],
     )
 
-    async def action_save(self):
-        """Install/uninstall optional accounting modules when their toggles flip."""
-        Params = get_model("Params")
-
-        async def _prev(name):
-            p = await Params.filter(name=name).first()
-            return bool(p and p.value == "true")
-
-        prev_assets = await _prev("accounting_use_assets")
-        prev_cost_centers = await _prev("accounting_use_cost_centers")
-        prev_budgets = await _prev("accounting_use_budgets")
-
-        result = await super().action_save()
-
-        if prev_assets != bool(self.accounting_use_assets):
-            await self._toggle_module("accounting_asset", self.accounting_use_assets)
-        if prev_cost_centers != bool(self.accounting_use_cost_centers):
-            await self._toggle_module("cost_center", self.accounting_use_cost_centers)
-        if prev_budgets != bool(self.accounting_use_budgets):
-            await self._toggle_module("accounting_budget", self.accounting_use_budgets)
-        return result
-
-    async def _toggle_module(self, identifier, enabled):
-        Module = get_model("Module")
-        module = await Module.filter(identifier=identifier).first()
-        if not module:
-            return
-        with elevate():
-            if enabled and module.state != "Installed":
-                await module.immediate_install()
-            elif not enabled and module.state == "Installed":
-                await module.immediate_uninstall()
+    # No account settings on this tab: an account that names one role at the role's own
+    # granularity belongs in Setup → Key Accounts, resolved live at the posting (see
+    # bank_statement_line), not restated here for a user to keep in sync.

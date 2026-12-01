@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 from fullfinity.engine.context import env_ctx
 import csv
@@ -116,8 +117,8 @@ class ImportCountLinesWizard(Model):
                     lot_name,
                     owner_name,
                     package_name,
-                    line.expected_qty or 0,
-                    line.counted_qty or 0,  # Pre-fill with current value (0 or existing)
+                    line.expected_qty,
+                    line.counted_qty,  # Pre-fill with current value (0 or existing)
                 ]
             )
 
@@ -165,14 +166,14 @@ class ImportCountLinesWizard(Model):
             base64_data = base64_part.split(",")[1]
             csv_content = base64.b64decode(base64_data).decode("utf-8")
         except Exception as e:
-            raise UserError(f"Failed to read uploaded file: {str(e)}")
+            raise UserError(t("Failed to read uploaded file: {error}", error=str(e)))
 
         # Parse CSV
         try:
             reader = csv.DictReader(io.StringIO(csv_content))
             rows = list(reader)
         except Exception as e:
-            raise UserError(f"Failed to parse CSV: {str(e)}")
+            raise UserError(t("Failed to parse CSV: {error}", error=str(e)))
 
         if not rows:
             raise UserError("CSV file is empty or has no data rows.")
@@ -182,7 +183,7 @@ class ImportCountLinesWizard(Model):
         first_row_keys = rows[0].keys() if rows else []
         missing_cols = [col for col in required_cols if col not in first_row_keys]
         if missing_cols:
-            raise UserError(f"Missing required columns: {', '.join(missing_cols)}")
+            raise UserError(t("Missing required columns: {columns}", columns=", ".join(missing_cols)))
 
         # Process rows
         InventoryCountLine = get_model("InventoryCountLine")
@@ -199,14 +200,16 @@ class ImportCountLinesWizard(Model):
             try:
                 counted_qty = float(counted_qty_str) if counted_qty_str else 0.0
             except ValueError:
-                errors.append(f"Row {row_num}: Invalid Counted Qty '{counted_qty_str}'")
+                errors.append(t("Row {row}: Invalid Counted Qty '{qty}'", row=row_num, qty=counted_qty_str))
                 continue
 
             # Find and update the line by identifier
             line = await InventoryCountLine.filter(identifier=identifier, inventory_count=self.inventory_count).first()
 
             if not line:
-                errors.append(f"Row {row_num}: Line '{identifier}' not found in this count")
+                errors.append(
+                    t("Row {row}: Line '{identifier}' not found in this count", row=row_num, identifier=identifier)
+                )
                 continue
 
             # Update the counted quantity
@@ -214,11 +217,11 @@ class ImportCountLinesWizard(Model):
             updated_count += 1
 
         # Build result message
-        message = f"Updated {updated_count} line(s)."
+        message = t_plural("Updated {count} line.", "Updated {count} lines.", count=updated_count)
         if errors:
-            message += f" Errors: {'; '.join(errors[:5])}"
+            message += " " + t("Errors: {errors}", errors="; ".join(errors[:5]))
             if len(errors) > 5:
-                message += f" ... and {len(errors) - 5} more errors."
+                message += " " + t("... and {count} more errors.", count=len(errors) - 5)
 
         return {
             "type": "close",

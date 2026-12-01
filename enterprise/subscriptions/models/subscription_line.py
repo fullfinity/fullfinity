@@ -1,0 +1,272 @@
+# Copyright (C) 2026 Fullfinity Inc. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
+from fullfinity.engine.base import *
+
+from .recurring_plan import DAYS_PER_MONTH
+
+
+class FkSubscriptionLineTax(Model):
+    """Junction table for subscription line taxes."""
+
+    _verbose_name = "Subscription Line Tax"
+
+    line = ManyToOne("SubscriptionLine", related_name="line_taxes", on_delete="CASCADE")
+    tax = ManyToOne("Tax", related_name="subscription_line_taxes", on_delete="CASCADE")
+
+
+class SubscriptionLine(Model):
+    _verbose_name = "Subscription Line"
+    _name_field = "description"
+    _order_by = ["sequence ASC", "id ASC"]
+
+    subscription = ManyToOne(
+        "Subscription",
+        related_name="lines",
+        required=True,
+        description="Subscription",
+        on_delete="CASCADE",
+    )
+    sequence = Integer(default=10, description="Sequence")
+
+    product = ManyToOne(
+        "ProductVariant",
+        related_name="subscription_lines",
+        description="Product",
+        on_delete="SET NULL",
+        filter="Q(sale_allowed=True)",
+    )
+    # What picking a product decides — text, unit, price, income account, taxes — derived
+    # on every way a subscription is raised (editable computes, see
+    # `compute_from_product`), kept once somebody gives it (a plan's snapshot passes its
+    # own), derived again when the product changes.
+    description = Text(
+        description="Description",
+        required=True,
+        calculate="compute_description",
+        store=True,
+        readonly=False,
+    )
+    charge_type = Selection(
+        choices=["Recurring", "One-Time"],
+        default="Recurring",
+        description="Charge Type",
+        hint="Recurring bills every period; One-Time bills once (setup fee, proration adjustment)",
+    )
+    quantity = Float(description="Quantity", default=1.0, precision="uom__rounding", suffix_field="uom")
+    uom = ManyToOne(
+        "UoM",
+        related_name="subscription_lines",
+        description="Unit of Measure",
+        on_delete="SET NULL",
+        calculate="compute_from_product",
+        store=True,
+        readonly=False,
+    )
+    unit_price = Monetary(
+        description="Unit Price",
+        currency_field="currency",
+        calculate="compute_unit_price",
+        store=True,
+        readonly=False,
+    )
+    discount = Float(description="Discount", default=0.0)
+    account = ManyToOne(
+        "Account",
+        related_name="subscription_lines",
+        description="Income Account",
+        on_delete="RESTRICT",
+        filter="Q(type__in=['Income', 'Other Income'])",
+        calculate="compute_from_product",
+        store=True,
+        readonly=False,
+    )
+    taxes = ManyToMany(
+        "Tax",
+        through="FkSubscriptionLineTax",
+        through_fields=("line", "tax"),
+        related_name="subscription_lines",
+        description="Taxes",
+        calculate="compute_from_product",
+        store=True,
+        readonly=False,
+    )
+    is_billed = Boolean(
+        default=False,
+        description="Billed",
+        hint="One-Time lines are marked billed once invoiced so they are not charged again",
+    )
+    cancel_at_period_end = Boolean(
+        default=False,
+        description="End at Period End",
+        hint="Stop billing this line from the next renewal and remove it once the period already "
+        "paid for ends. The rest of the subscription carries on. Clear it before then to keep the line.",
+    )
+    cancel_effective_date = Date(
+        description="Ends On",
+        hint="The paid-through date on which a line set to cancel at period end is actually removed — "
+        "captured when cancellation is scheduled so it stays fixed even as the subscription renews "
+        "its other lines.",
+    )
+    source_plan = ManyToOne(
+        "RecurringPlan",
+        related_name="sourced_lines",
+        description="Source Plan",
+        hint="The plan this line was seeded from. A plan change replaces only its own sourced lines, "
+        "so independent add-on and per-server lines (blank source plan) survive a tier switch.",
+        on_delete="SET NULL",
+    )
+    subtotal = Monetary(
+        description="Subtotal",
+        calculate="compute_subtotal",
+        store=True,
+        currency_field="currency",
+    )
+    mrr = Monetary(
+        description="MRR",
+        calculate="compute_mrr",
+        store=True,
+        currency_field="currency",
+    )
+
+    currency = ManyToOne(
+        "Currency",
+        related_name="subscription_lines",
+        description="Currency",
+        store=False,
+        related_field="subscription__currency",
+        on_delete="SET NULL",
+    )
+    company = ManyToOne(
+        "Company",
+        related_name="subscription_lines",
+        description="Company",
+        related_field="subscription__company",
+        on_delete="CASCADE",
+    )
+
+    async def update(cls, records, **vals):
+        """Stamp the stable cancellation-effective date when a line is (un)flagged for
+        cancel-at-period-end, so teardown keys on a fixed paid-through date rather than the
+        subscription's current_period_end (which advances when its other lines renew)."""
+        result = await super().update(records, **vals)
+        if "cancel_at_period_end" in vals:
+            flag = vals["cancel_at_period_end"]
+            for line in records:
+                if flag:
+                    await line.fetch_related("subscription")
+                    eff = (line.subscription.current_period_end
+                           if line.subscription else None) or await company_today(
+                               line.subscription.company_id if line.subscription else None)
+                else:
+                    eff = None
+                await super().update([line], cancel_effective_date=eff)
+        return result
+
+    @Model.calculate("quantity", "unit_price", "discount", "taxes", "currency")
+    async def compute_subtotal(self):
+        """The line's NET — what MRR and the recurring total count, and exactly the net
+        of the invoice line it bills as (Tax.compute_line)."""
+        Tax = get_model("Tax")
+        for record in self:
+            amounts = await Tax.compute_line(
+                record.taxes, record.quantity, record.unit_price, record.discount,
+                currency=record.currency,
+            )
+            record.subtotal = amounts["subtotal"]
+
+    @Model.calculate("subtotal", "charge_type", "subscription__interval_count", "subscription__interval_unit")
+    async def compute_mrr(self):
+        # Only recurring lines contribute to MRR; one-time lines never do.
+        for record in self:
+            if record.charge_type != "Recurring":
+                record.mrr = 0.0
+                continue
+            net = record.subtotal  # the tax-exclusive figure — never quantity × price
+            sub = record.subscription
+            period_days = sub._period_days() if sub else DAYS_PER_MONTH
+            record.mrr = net / period_days * DAYS_PER_MONTH
+
+    # =========================================================================
+    # DERIVED FROM THE PRODUCT
+    # =========================================================================
+    # The same answers an invoice line gives (Account.product_line_accounts,
+    # FinancialDocumentLine.product_unit_price, TaxRule.line_taxes), so a subscription
+    # line and the invoices it raises price, book and tax a product identically. They used
+    # to live in the form's product effect, with taxes alone copied into `create`: a line
+    # added any other way billed at 0 until somebody opened it.
+
+    @Model.calculate("product", "subscription")
+    async def compute_from_product(self):
+        """The unit, income account and taxes the product gives the line — the taxes under
+        the subscription's own rule."""
+        lines = list(self)
+        if not lines:
+            return
+        await self.fetch_related(
+            "product", "product__product", "product__product__uom",
+            "product__product__sale_taxes", "subscription", "subscription__tax_rule",
+        )
+        accounts = await get_model("Account").product_line_accounts([
+            (line.product.product, "Sale", line.subscription.company_id if line.subscription else None)
+            if line.product and line.product.product else None
+            for line in lines
+        ])
+        TaxRule = get_model("TaxRule")
+        for line, account in zip(lines, accounts):
+            if not line.product:
+                line.uom = None
+                line.account = None
+                line.taxes = []
+                continue
+            template = line.product.product
+            line.uom = template.uom if template else None
+            line.account = account
+            line.taxes = await TaxRule.line_taxes(
+                line.product, "Sale", line.subscription.tax_rule if line.subscription else None
+            )
+
+    @Model.calculate("product")
+    async def compute_description(self):
+        await self.fetch_related("product")
+        for line in self:
+            # A line with no product says what was typed.
+            line.description = line.product.display_name if line.product else line.description
+
+    @Model.calculate("product", "subscription")
+    async def compute_unit_price(self):
+        """The product's list price in the subscription's currency, at its start date."""
+        lines = list(self)
+        if not lines:
+            return
+        await self.fetch_related(
+            "product", "product__product", "product__product__uom", "product__product__currency",
+            "product__attribute_values", "subscription", "subscription__currency",
+            "subscription__company", "subscription__company__currency",
+        )
+        DocumentLine = get_model("FinancialDocumentLine")
+        for line in lines:
+            if not line.product or not line.product.product:
+                line.unit_price = line.unit_price if line.unit_price is not None else 0.0
+                continue
+            sub = line.subscription
+            line.unit_price = await DocumentLine.product_unit_price(
+                line.product.product,
+                "Sale",
+                variant=line.product,
+                currency=sub.currency if sub else None,
+                company=sub.company if sub else None,
+                as_of_date=sub.start_date if sub else None,
+            )
+
+    @Model.ui_effect("product")
+    async def update_from_product(self):
+        """Clearing the product clears its derivation — this line prices every recurring
+        invoice, so an old product's price and income account left on it bills forward.
+        (Picking one derives the line through its computes, on every path.)"""
+        if self.product:
+            return
+        self.description = ""
+        self.uom = None
+        self.unit_price = 0.0
+        self.account = None
+        self.taxes = []

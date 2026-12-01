@@ -4,8 +4,7 @@
   type: Kanban
   model: Payment
   arch:
-  - group_by: state
-    type: row
+  - type: row
     content:
     - type: column
       span: 12
@@ -56,8 +55,6 @@
         variant: light
     - type: field
       name: date
-      properties:
-        label: Payment Date
     - type: field
       name: contact
       properties:
@@ -66,7 +63,6 @@
       name: total_amount
       properties:
         label: Amount
-        widget: Monetary
         currency_field: currency
         fw: 600
     - type: field
@@ -75,8 +71,6 @@
         visible: false
     - type: field
       name: journal
-      properties:
-        label: Journal
     - type: field
       name: state
       properties:
@@ -93,27 +87,30 @@
   model: Payment
   arch:
   - type: actionButton
+    anchor: post
     properties:
-      label: Post
       icon: Check
-      variant: primary
       method: post
+      hint: Click on Post to finalize this payment so it counts and can be matched to invoices or bills.
       visible: Q(state='Draft')
+      primary: true
   - type: actionButton
+    anchor: cancel
     properties:
-      label: Cancel
       icon: X
-      variant: secondary
       color: red
       method: cancel
+      hint: Click on Cancel to void this payment and unmatch it from any invoices or bills.
       visible: Q(state='Posted')
   - type: actionButton
+    anchor: reset
     properties:
       label: Reset to Draft
       icon: RefreshCw
-      variant: secondary
       method: reset
+      hint: Click on Reset to Draft to reopen this cancelled payment for editing again.
       visible: Q(state='Cancelled')
+      primary: true
   - type: linkButton
     name: entry
     properties:
@@ -134,78 +131,55 @@
         Draft: orange
         Posted: green
         Cancelled: red
-      widget: Badge
-      variant: dot
-  - type: row
-    content:
-    - type: column
-      span: 8
-      content:
-      - type: field
-        name: number
-        properties:
-          widget: Text
-          nolabel: true
-          size: xl
-          fw: 600
-          readonly: true
+  # No title row: `number` is the sequence the record header already shows, and it is not
+  # editable — the same reason the order and invoice forms don't repeat theirs either.
   - type: row
     content:
     - type: column
       span: 6
+      anchor: payment_type_col
       content:
       - type: field
         name: type
         properties:
           widget: Radio
-          label: Payment Type
           required: true
+      - type: field
+        name: partner_type
+        properties:
+          widget: Radio
       - type: field
         name: contact
         properties:
-          widget: DataCombo
           label: Customer/Vendor
           required: true
       - type: field
         name: journal
         properties:
-          widget: DataCombo
-          label: Journal
           required: true
-          filter: Q(type__in=['Bank', 'Cash'])
       - type: field
         name: company
-        properties:
-          widget: DataCombo
-          label: Company
-          groups:
-          - core_multi_company
     - type: column
       span: 6
       content:
       - type: field
         name: date
         properties:
-          widget: DatePickerInput
-          label: Payment Date
           required: true
       - type: field
         name: total_amount
         properties:
-          widget: Monetary
           label: Amount
           required: true
       - type: field
         name: currency
         properties:
-          widget: DataCombo
-          label: Currency
+          visible_setting: Q(enable_multi_currency=True)
       - type: field
         name: exchange_rate
         properties:
-          label: Exchange Rate
-          widget: NumberInput
           readonly: true
+          visible_setting: Q(enable_multi_currency=True)
   - type: row
     content:
     - type: column
@@ -213,6 +187,3 @@
       content:
       - type: field
         name: memo
-        properties:
-          widget: TextInput
-          label: Memo

@@ -1,0 +1,164 @@
+{# A topic and its posts. In a Q&A forum the replies are answers: the accepted one comes
+   straight after the question, the rest by votes. Every post body is `card.html`, which the
+   server builds by escaping the member's text first (models/_format.py) — it is the only
+   value on this page marked safe. #}
+{% import 'forum_macros.jinja' as m %}
+<style>
+  .forum-post-body { overflow-wrap: anywhere; }
+  .forum-post-body pre { background: var(--bs-tertiary-bg); padding: .75rem 1rem; border-radius: .375rem; overflow-x: auto; }
+  .forum-post-body blockquote { border-inline-start: 3px solid var(--bs-border-color); padding-inline-start: .75rem; color: var(--bs-secondary-color); }
+  .forum-post-body p:last-child { margin-bottom: 0; }
+  .forum-shrink { min-width: 0; }
+  .forum-accepted { border-inline-start: 4px solid var(--bs-success) !important; }
+</style>
+<section class="py-4">
+  <div class="container" style="max-width: 960px;">
+    {{ m.breadcrumb(forum, topic) }}
+
+    <div class="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-3">
+      <div class="forum-shrink">
+        <h1 class="h2 fw-bold mb-2 text-break">{{ topic.title }}</h1>
+        <div class="d-flex flex-wrap gap-2 align-items-center small">
+          {% if topic.pinned %}<span class="badge bg-primary-subtle text-primary-emphasis"><i class="bi bi-pin-angle-fill me-1"></i>{{ t('Pinned') }}</span>{% endif %}
+          {% if topic.state == 'Closed' %}<span class="badge bg-secondary-subtle text-secondary-emphasis"><i class="bi bi-lock-fill me-1"></i>{{ t('Closed') }}</span>{% endif %}
+          {% if is_qa and topic.is_solved %}<span class="badge bg-success-subtle text-success-emphasis"><i class="bi bi-check2 me-1"></i>{{ t('Solved') }}</span>{% endif %}
+          {% if topic.status == 'Pending' %}<span class="badge bg-warning-subtle text-warning-emphasis">{{ t('Awaiting review') }}</span>{% endif %}
+          {% if topic.status == 'Rejected' %}<span class="badge bg-danger-subtle text-danger-emphasis">{{ t('Rejected') }}</span>{% endif %}
+          {% for tag in tags %}<a href="/forum/{{ forum.slug }}?tag={{ tag.slug }}" class="badge rounded-pill bg-body-secondary text-body text-decoration-none">#{{ tag.name }}</a>{% endfor %}
+        </div>
+      </div>
+      <div class="d-flex flex-wrap gap-2">
+        {% if member %}
+        <form method="post" action="/forum/topic/{{ topic.id }}/follow">
+          <button type="submit" class="btn btn-sm btn-outline-secondary">
+            {% if following %}<i class="bi bi-bell-slash me-1"></i>{{ t('Unfollow') }}{% else %}<i class="bi bi-bell me-1"></i>{{ t('Follow') }}{% endif %}
+          </button>
+        </form>
+        {% endif %}
+        {% if is_moderator %}
+        <form method="post" action="/forum/topic/{{ topic.id }}/moderate" class="d-flex gap-2">
+          {% if topic.state == 'Open' %}
+          <button type="submit" name="action" value="close" class="btn btn-sm btn-outline-secondary"><i class="bi bi-lock me-1"></i>{{ t('Close') }}</button>
+          {% else %}
+          <button type="submit" name="action" value="reopen" class="btn btn-sm btn-outline-secondary"><i class="bi bi-unlock me-1"></i>{{ t('Reopen') }}</button>
+          {% endif %}
+          {% if topic.pinned %}
+          <button type="submit" name="action" value="unpin" class="btn btn-sm btn-outline-secondary"><i class="bi bi-pin me-1"></i>{{ t('Unpin') }}</button>
+          {% else %}
+          <button type="submit" name="action" value="pin" class="btn btn-sm btn-outline-secondary"><i class="bi bi-pin-angle me-1"></i>{{ t('Pin') }}</button>
+          {% endif %}
+        </form>
+        {% endif %}
+      </div>
+    </div>
+
+
+    {% for card in cards %}
+    {% set post = card.post %}
+    {% if is_qa and loop.index0 == 1 and not post.is_opening %}
+    <h2 class="h5 fw-bold mt-4 mb-3">{{ t('Answers') }}</h2>
+    {% endif %}
+    <article id="post-{{ post.id }}" class="card border-0 shadow-sm mb-3{{ ' forum-accepted' if card.is_accepted }}">
+      <div class="card-body d-flex gap-3">
+        <div class="d-flex flex-column align-items-center gap-2" style="min-width: 48px;">
+          <div data-component="ForumVote" data-props='{{ card.vote_props|tojson }}'>
+            <span class="fw-bold">{{ card.vote_props.score }}</span>
+          </div>
+          {% if card.is_accepted %}
+          <i class="bi bi-check-circle-fill text-success fs-4" title="{{ t('Accepted answer') }}"></i>
+          {% endif %}
+        </div>
+        <div class="flex-grow-1 forum-shrink">
+          <div class="d-flex flex-wrap align-items-center gap-2 mb-2 small">
+            {{ m.avatar(post.author, 28) }}
+            <span class="fw-semibold">{{ post.author.name if post.author else t('Former member') }}</span>
+            <span class="text-body-secondary">{{ post.created_date|relative_date }}</span>
+            {% if post.edited_date %}<span class="text-body-secondary fst-italic">{{ t('edited') }}</span>{% endif %}
+            {% if card.is_accepted %}<span class="badge bg-success-subtle text-success-emphasis">{{ t('Accepted answer') }}</span>{% endif %}
+            {% if post.status == 'Pending' %}<span class="badge bg-warning-subtle text-warning-emphasis">{{ t('Awaiting review') }}</span>{% endif %}
+            {% if post.status == 'Rejected' %}<span class="badge bg-danger-subtle text-danger-emphasis">{{ t('Rejected') }}</span>{% endif %}
+          </div>
+          {% if card.parent_excerpt %}
+          <div class="small text-body-secondary border-start ps-2 mb-2">
+            {{ t('In reply to {name}:', name=(post.parent.author.name if post.parent.author else t('Former member'))) }} {{ card.parent_excerpt }}
+          </div>
+          {% endif %}
+          <div class="forum-post-body">{{ card.html|safe }}</div>
+
+          <div class="d-flex flex-wrap align-items-center gap-3 mt-3 small">
+            {% if can_reply and not post.is_opening and not is_qa %}
+            <a href="#reply" class="text-decoration-none" onclick="var f=document.getElementById('reply-parent'); if(f){f.value='{{ post.id }}';} var l=document.getElementById('reply-to-label'); if(l){l.classList.remove('d-none');}"><i class="bi bi-reply me-1"></i>{{ t('Reply') }}</a>
+            {% endif %}
+            {% if card.can_accept %}
+            <form method="post" action="/forum/post/{{ post.id }}/accept" class="d-inline">
+              <button type="submit" class="btn btn-link btn-sm p-0 text-decoration-none {{ 'text-success' if card.is_accepted }}">
+                <i class="bi bi-check2-circle me-1"></i>{{ t('Unaccept') if card.is_accepted else t('Accept answer') }}
+              </button>
+            </form>
+            {% endif %}
+            {% if card.is_mine and post.status != 'Rejected' %}
+            <a href="/forum/post/{{ post.id }}/edit" class="text-decoration-none"><i class="bi bi-pencil me-1"></i>{{ t('Edit') }}</a>
+            <form method="post" action="/forum/post/{{ post.id }}/delete" class="d-inline"
+                  onsubmit='return confirm({{ (t("Delete this topic?") if post.is_opening else t("Delete this post?"))|tojson }})'>
+              <button type="submit" class="btn btn-link btn-sm p-0 text-decoration-none text-danger"><i class="bi bi-trash me-1"></i>{{ t('Delete') }}</button>
+            </form>
+            {% endif %}
+            {% if member and not card.is_mine and not banned and post.status == 'Published' %}
+            {# A link, so it works without JavaScript (a small report page); the
+               ForumReportDialog island turns it into a dialog. #}
+            <a href="/forum/post/{{ post.id }}/report" data-forum-report="{{ post.id }}" class="text-body-secondary text-decoration-none"><i class="bi bi-flag me-1"></i>{{ t('Report') }}</a>
+            {% endif %}
+            {% if is_moderator %}
+            <form method="post" action="/forum/post/{{ post.id }}/moderate" class="d-inline-flex gap-3 ms-auto">
+              {% if post.status != 'Published' %}
+              <button type="submit" name="action" value="approve" class="btn btn-link btn-sm p-0 text-decoration-none text-success"><i class="bi bi-check-lg me-1"></i>{{ t('Approve') }}</button>
+              {% endif %}
+              {% if post.status != 'Rejected' %}
+              <button type="submit" name="action" value="reject" class="btn btn-link btn-sm p-0 text-decoration-none text-danger"><i class="bi bi-x-lg me-1"></i>{{ t('Reject') }}</button>
+              {% endif %}
+            </form>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </article>
+    {% endfor %}
+
+    {{ m.pager(pagination) }}
+
+    {% if member and not banned %}
+    {# The hidden child keeps the framework's boot spinner (it matches an EMPTY mount) from
+       flashing under the posts: this island draws nothing until a Report link is clicked. #}
+    <div data-component="ForumReportDialog" data-props='{{ report_dialog|tojson }}'><span hidden></span></div>
+    {% endif %}
+
+    <div id="reply" class="mt-5">
+      {% if reply_error %}<div class="alert alert-danger">{{ reply_error }}</div>{% endif %}
+      {% if can_reply %}
+      <h2 class="h5 fw-bold mb-3">{{ t('Your answer') if is_qa else t('Reply') }}</h2>
+      <form method="post" action="/forum/topic/{{ topic.id }}/reply">
+        <input type="hidden" id="reply-parent" name="parent_id" value="">
+        <div id="reply-to-label" class="small text-body-secondary mb-2 d-none">
+          {{ t('Replying to a post above.') }}
+          <a href="#reply" onclick="document.getElementById('reply-parent').value=''; this.parentNode.classList.add('d-none');">{{ t('Reply to the topic instead') }}</a>
+        </div>
+        {# The plain box is the no-JavaScript fallback; the ForumEditor island replaces it
+           with the same field plus a formatting toolbar and a Preview tab. #}
+        <div class="mb-3" data-component="ForumEditor" data-props='{{ reply_editor|tojson }}'>
+          <textarea id="reply-content" name="content" rows="6" class="form-control" required placeholder="{{ reply_editor.placeholder }}">{{ reply_editor.value }}</textarea>
+        </div>
+        <button type="submit" class="btn btn-primary">{{ t('Post answer') if is_qa else t('Post reply') }}</button>
+      </form>
+      {% elif banned %}
+      <div class="alert alert-secondary">{{ t("Your account can't post in the forums.") }}</div>
+      {% elif topic.state == 'Closed' %}
+      <div class="alert alert-secondary"><i class="bi bi-lock me-1"></i>{{ t('This topic is closed to new replies.') }}</div>
+      {% elif not member %}
+      <div class="card border-0 bg-body-tertiary"><div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <span>{{ t('Sign in to join the conversation.') }}</span>
+        <a href="{{ login_url }}" class="btn btn-primary btn-sm">{{ t('Sign in') }}</a>
+      </div></div>
+      {% endif %}
+    </div>
+  </div>
+</section>

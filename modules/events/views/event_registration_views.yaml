@@ -1,0 +1,185 @@
+# ============================================================================
+# Registration — List / Check-in List / Form / Search
+# ============================================================================
+- data_type: UiView
+  name: registration_list_view
+  identifier: registration_list_view
+  type: List
+  model: Registration
+  arch:
+  - content:
+    - type: field
+      name: attendee_name
+      properties: {widget: Text, label: Attendee, fw: 500}
+    - type: field
+      name: event
+    - type: field
+      name: ticket
+    - type: field
+      name: attendee_email
+      properties: {widget: Text}
+    - type: field
+      name: source
+      properties: {widget: Badge, colors: {Website: blue, Backend: gray, Purchased: green, Imported: grape}}
+    - type: field
+      name: state
+      properties: {widget: Badge, colors: {Draft: gray, Confirmed: green, Attended: teal, Cancelled: red}}
+
+- data_type: UiView
+  name: registration_checkin_list_view
+  identifier: registration_checkin_list_view
+  type: List
+  model: Registration
+  arch:
+  - content:
+    - type: field
+      name: attendee_name
+      properties: {widget: Text, label: Attendee, fw: 500}
+    - type: field
+      name: event
+    - type: field
+      name: ticket
+    - type: field
+      name: public_token
+      properties: {widget: Text, label: Badge}
+    - type: field
+      name: checked_in_on
+      properties: {widget: Text, label: Checked In}
+    - type: field
+      name: state
+      properties: {widget: Badge, colors: {Draft: gray, Confirmed: green, Attended: teal, Cancelled: red}}
+  - type: actionButton
+    anchor: action_check_in
+    properties:
+      label: Check In
+      icon: Check
+      primary: true
+      method: action_check_in
+      hint: Click on Check In to mark the selected attendees as arrived.
+
+- data_type: UiView
+  name: registration_search_view
+  identifier: registration_search_view
+  type: Search
+  model: Registration
+  arch:
+  - type: filter
+    identifier: registration_draft_filter
+    description: Pending
+    filter: (Q(state='Draft'))
+  - type: filter
+    identifier: registration_confirmed_filter
+    description: Confirmed
+    filter: (Q(state='Confirmed'))
+  - type: filter
+    identifier: registration_attended_filter
+    description: Attended
+    filter: (Q(state='Attended'))
+  - name: event
+    identifier: registration_group_event
+    description: Event
+    type: group
+  - name: ticket
+    identifier: registration_group_ticket
+    description: Ticket
+    type: group
+
+- data_type: UiView
+  name: registration_form_view
+  identifier: registration_form_view
+  type: Form
+  model: Registration
+  arch:
+  - type: actionButton
+    anchor: action_confirm
+    properties:
+      icon: Check
+      primary: true
+      method: action_confirm
+      visible: Q(state='Draft')
+  - type: actionButton
+    anchor: action_check_in
+    properties:
+      label: Check In
+      icon: QrCode
+      primary: true
+      method: action_check_in
+      visible: Q(state='Confirmed')
+  - type: actionButton
+    anchor: action_undo_check_in
+    properties:
+      label: Undo Check-in
+      icon: Undo
+      method: action_undo_check_in
+      visible: Q(state='Attended')
+  - type: actionButton
+    anchor: action_print_badge
+    properties:
+      icon: Printer
+      method: action_print_badge
+      visible: Q(state__in=['Draft','Confirmed','Attended'])
+  - type: actionButton
+    anchor: action_send_join_url
+    properties:
+      label: Send Join Link
+      icon: Mail
+      method: action_send_join_url
+      visible: Q(state__in=['Confirmed','Attended'])
+  - type: actionButton
+    anchor: action_cancel
+    properties:
+      icon: Ban
+      method: action_cancel
+      visible: Q(state__in=['Draft','Confirmed'])
+  - type: statusbar
+    name: state
+    properties: {colors: {Draft: gray, Confirmed: green, Attended: teal, Cancelled: red}}
+  - type: propertiesPanel
+    content:
+    - type: field
+      name: source
+    - type: field
+      name: registered_on
+      properties: {widget: DatePickerInput, readonly: true}
+    - type: field
+      name: confirmation_sent_on
+      properties: {readonly: true}
+    - type: field
+      name: checked_in
+      properties: {readonly: true}
+    - type: field
+      name: checked_in_on
+      properties: {widget: DatePickerInput, readonly: true}
+    - type: field
+      name: public_token
+      properties: {readonly: true}
+  - type: row
+    properties: {gutter: 12}
+    content:
+    - type: column
+      span: 6
+      title: Attendee
+      anchor: attendee
+      content:
+      - type: field
+        name: attendee
+        properties: {label: Contact}
+      - type: field
+        name: attendee_name
+        properties: {label: Name}
+      - type: field
+        name: attendee_email
+      - type: field
+        name: attendee_phone
+        properties: {widget: TextInput}
+    - type: column
+      span: 6
+      title: Registration
+      anchor: registration
+      content:
+      - type: field
+        name: event
+      - type: field
+        name: ticket
+      - type: field
+        name: company

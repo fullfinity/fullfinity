@@ -1,57 +1,21 @@
+# Australian GST tax codes. The ATO publishes the BAS labels, not a code list (its Simpler BAS
+# guide needs only "GST" and "No GST"); these are the codes Australian bookkeepers use, each
+# reporting at the labels the ATO defines for it. Purchases are split capital (G10) / non-capital
+# (G11), as full reporting asks.
 - data_type: Tax
   identifier: au_gst_10
-  name: GST 10%
+  name: "GST 10% Taxable Sale"
   rate: 10.0
   computation_method: Exclusive
-  label: GST 10%
   sequence: 10
   applies_on: Sale
   affect_subsequent_taxes: false
   apply_once: true
   depends:
   - tax_report_boxes
+  - chart_of_accounts
   tax_box: au_box_1a
-  base_box: au_box_g1
-- data_type: Tax
-  identifier: au_gst_free
-  name: GST Free
-  rate: 0.0
-  computation_method: Exclusive
-  label: GST Free
-  sequence: 20
-  applies_on: Sale
-  affect_subsequent_taxes: false
-  apply_once: true
-  depends:
-  - tax_report_boxes
-  base_box: au_box_g1
-- data_type: Tax
-  identifier: au_input_gst_10
-  name: GST 10%
-  rate: 10.0
-  computation_method: Exclusive
-  label: GST 10%
-  sequence: 110
-  applies_on: Purchase
-  affect_subsequent_taxes: false
-  apply_once: true
-  depends:
-  - tax_report_boxes
-  tax_box: au_box_1b
-  base_box: au_box_g11
-- data_type: Tax
-  identifier: au_input_gst_free
-  name: GST Free
-  rate: 0.0
-  computation_method: Exclusive
-  label: GST Free
-  sequence: 120
-  applies_on: Purchase
-  affect_subsequent_taxes: false
-  apply_once: true
-  depends:
-  - tax_report_boxes
-  base_box: au_box_g11
+  base_box: au_box_ts
 - data_type: TaxDistribution
   identifier: au_gst_10_distribution
   depends:
@@ -62,12 +26,254 @@
   percentage: 100
   refund_account: gst_payable
   apply_once: true
+- data_type: Tax
+  identifier: au_gst_export
+  name: "EXP Export Sale (GST-free)"
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 20
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: Zero Rated
+  exemption_reason: "GST-free export"
+  base_box: au_box_g2
+- data_type: TaxDistribution
+  identifier: au_gst_export_distribution
+  depends:
+  - chart_of_accounts
+  tax: au_gst_export
+  sequence: 10
+  account: gst_payable
+  percentage: 100
+  refund_account: gst_payable
+  apply_once: true
+- data_type: Tax
+  identifier: au_gst_free
+  name: "FRE Other GST-Free Sale"
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 30
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: Zero Rated
+  exemption_reason: "GST-free supply"
+  base_box: au_box_g3
+- data_type: TaxDistribution
+  identifier: au_gst_free_distribution
+  depends:
+  - chart_of_accounts
+  tax: au_gst_free
+  sequence: 10
+  account: gst_payable
+  percentage: 100
+  refund_account: gst_payable
+  apply_once: true
+- data_type: Tax
+  identifier: au_gst_input_taxed
+  name: "INP Input Taxed Sale"
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 40
+  applies_on: Sale
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: Exempt
+  exemption_reason: "Input taxed supply"
+  base_box: au_box_g4
+- data_type: TaxDistribution
+  identifier: au_gst_input_taxed_distribution
+  depends:
+  - chart_of_accounts
+  tax: au_gst_input_taxed
+  sequence: 10
+  account: gst_payable
+  percentage: 100
+  refund_account: gst_payable
+  apply_once: true
+- data_type: Tax
+  identifier: au_input_gst_10
+  name: "NCG 10% Non-Capital Purchase"
+  rate: 10.0
+  computation_method: Exclusive
+  sequence: 110
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  tax_box: au_box_1bn
+  base_box: au_box_nn
 - data_type: TaxDistribution
   identifier: au_input_gst_10_distribution
   depends:
   - chart_of_accounts
   tax: au_input_gst_10
-  sequence: 110
+  sequence: 10
+  account: gst_receivable
+  percentage: 100
+  refund_account: gst_receivable
+  apply_once: true
+- data_type: Tax
+  identifier: au_input_cap
+  name: "CAP 10% Capital Purchase"
+  rate: 10.0
+  computation_method: Exclusive
+  sequence: 120
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  tax_box: au_box_1bc
+  base_box: au_box_cn
+- data_type: TaxDistribution
+  identifier: au_input_cap_distribution
+  depends:
+  - chart_of_accounts
+  tax: au_input_cap
+  sequence: 10
+  account: gst_receivable
+  percentage: 100
+  refund_account: gst_receivable
+  apply_once: true
+- data_type: Tax
+  identifier: au_input_gst_free
+  name: "NCF Non-Capital Purchase without GST"
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 130
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: Zero Rated
+  exemption_reason: "GST-free purchase"
+  base_box: au_box_nf
+- data_type: TaxDistribution
+  identifier: au_input_gst_free_distribution
+  depends:
+  - chart_of_accounts
+  tax: au_input_gst_free
+  sequence: 10
+  account: gst_receivable
+  percentage: 100
+  refund_account: gst_receivable
+  apply_once: true
+- data_type: Tax
+  identifier: au_input_capital_free
+  name: "CAF Capital Purchase without GST"
+  rate: 0.0
+  computation_method: Exclusive
+  sequence: 140
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  vat_category: Zero Rated
+  exemption_reason: "GST-free purchase"
+  base_box: au_box_cf
+- data_type: TaxDistribution
+  identifier: au_input_capital_free_distribution
+  depends:
+  - chart_of_accounts
+  tax: au_input_capital_free
+  sequence: 10
+  account: gst_receivable
+  percentage: 100
+  refund_account: gst_receivable
+  apply_once: true
+- data_type: Tax
+  identifier: au_input_for_input_taxed
+  name: "INP 10% Purchase for Input Taxed Sales (not claimable)"
+  rate: 10.0
+  computation_method: Exclusive
+  sequence: 150
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  tax_box: au_box_itx
+  base_box: au_box_in
+- data_type: TaxDistribution
+  identifier: au_input_for_input_taxed_distribution
+  depends:
+  - chart_of_accounts
+  tax: au_input_for_input_taxed
+  sequence: 10
+  account: gst_not_claimable
+  percentage: 100
+  refund_account: gst_not_claimable
+  apply_once: true
+- data_type: Tax
+  identifier: au_input_import
+  name: "GST 10% on Imports Paid at the Border"
+  rate: 10.0
+  computation_method: Exclusive
+  sequence: 160
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  tax_box: au_box_1bn
+  base_box: au_box_nn
+  self_assessed: true
+  self_assessed_account: gst_import_clearing
+  levied_on_customs_value: true
+- data_type: TaxDistribution
+  identifier: au_input_import_distribution
+  depends:
+  - chart_of_accounts
+  tax: au_input_import
+  sequence: 10
+  account: gst_receivable
+  percentage: 100
+  refund_account: gst_receivable
+  apply_once: true
+- data_type: Tax
+  identifier: au_input_import_deferred
+  name: "GST 10% on Imports, Deferred (7A)"
+  rate: 10.0
+  computation_method: Exclusive
+  sequence: 170
+  applies_on: Purchase
+  affect_subsequent_taxes: false
+  apply_once: true
+  depends:
+  - tax_report_boxes
+  - chart_of_accounts
+  tax_box: au_box_1bn
+  base_box: au_box_nn
+  self_assessed: true
+  self_assessed_account: gst_payable
+  self_assessed_box: au_box_7a
+  levied_on_customs_value: true
+- data_type: TaxDistribution
+  identifier: au_input_import_deferred_distribution
+  depends:
+  - chart_of_accounts
+  tax: au_input_import_deferred
+  sequence: 10
   account: gst_receivable
   percentage: 100
   refund_account: gst_receivable

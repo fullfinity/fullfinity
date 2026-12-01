@@ -13,6 +13,7 @@
         widget: Image
         h: auto
         fit: cover
+        initials_field: name
     - type: column
       span: 9
       content:
@@ -58,6 +59,17 @@
     type: filter
     identifier: user_activated_filter
     filter: (Q(state='Activated'))
+  # Service accounts are hidden from every relation picker (see `User.name_search`), so
+  # this list is where an administrator finds them — and the filter is how they separate
+  # the integrations from the colleagues.
+  - description: People
+    type: filter
+    identifier: user_people_filter
+    filter: (Q(service_account=False))
+  - description: Service Accounts
+    type: filter
+    identifier: user_service_account_filter
+    filter: (Q(service_account=True))
   - name: state
     description: State
     identifier: user_state
@@ -76,67 +88,52 @@
       label: Groups
       icon: Users
       method: action_user_groups
+  # Issuing a credential email about someone is an edit of their account: only the groups that
+  # may edit users see these, and the button's `groups` is also what lets the method through
+  # /api/execute — a plain internal user can READ every user, and used to be able to mail any
+  # of them a reset link by posting the method directly.
   - type: actionButton
+    anchor: send_invite
     properties:
-      label: Send Invite
       icon: Mail
-      variant: primary
       method: send_invite
+      primary: true
+      groups: [core_admin, core_access_management]
+  # Anchor kept from when this was "Reset Password": a handle other modules target must not move.
   - type: actionButton
+    anchor: reset_password
     properties:
-      label: Reset Password
-      icon: RefreshCw
-      variant: secondary
-      method: reset_password
+      icon: KeyRound
+      method: action_change_password
+      groups: [core_admin, core_access_management]
+  - type: actionButton
+    anchor: turn_off_two_step
+    properties:
+      icon: ShieldOff
+      method: action_turn_off_two_step
+      label: Turn Off Two-Step Verification
+      confirm: Turn off two-step verification for this user? They will sign in with their password alone until they set it up again.
+      visible: Q(totp_enabled=True)
+      groups: [core_admin, core_access_management]
   - type: statusbar
     name: state
     properties:
-      widget: Badge
-      variant: dot
       colors:
         Activated: green
         Pending: orange
-  - type: row
+  - type: statusbar
+    name: totp_enabled
+    properties:
+      labels: {'true': Two-Step On, 'false': Two-Step Off}
+      colors: {'true': green, 'false': gray}
+  # Identity + account metadata live in the details rail; the canvas stays on the
+  # user's access rights (the reason you open a user), with the signature alongside.
+  - type: propertiesPanel
     content:
     - type: column
-      span: 10
       properties:
         style:
-          width: 75%
-          maxWidth: 600px
-      content:
-      - type: field
-        name: name
-        properties:
-          widget: TextInput
-          size: lg
-          placeholder: Name
-          required: true
-      - type: field
-        name: email
-        properties:
-          widget: TextInput
-          size: md
-          placeholder: Email address
-          required: true
-      - type: field
-        name: default_company
-        properties:
-          widget: DataCombo
-          required: true
-      - type: field
-        name: allowed_companies
-        properties:
-          widget: MultiCombo
-          required: true
-    - type: column
-      span: 2
-      properties:
-        style:
-          marginLeft: auto
-          justifyItems: end
-        mobileStyle:
-          order: -1
+          alignItems: center
       content:
       - type: field
         name: image
@@ -145,10 +142,60 @@
           width: 140
           height: 140
           nolabel: true
+          initials_field: name
+    - type: field
+      name: name
+      properties:
+        size: lg
+        nolabel: true
+        placeholder: Name
+        required: true
+    - type: field
+      name: email
+      properties:
+        nolabel: true
+        placeholder: Email address
+        required: true
+        leftSection:
+          type: icon
+          value: Mail
+    - type: column
+      title: Companies
+      anchor: companies
+      content:
+      - type: field
+        name: default_company
+        properties:
+          required: true
+      - type: field
+        name: allowed_companies
+        properties:
+          required: true
+    - type: column
+      title: Localization
+      anchor: localization
+      content:
+      - type: field
+        name: timezone_auto
+      - type: field
+        name: timezone
+      - type: field
+        name: language
+      - type: field
+        name: work_schedule
+    - type: column
+      title: Notifications
+      anchor: notifications
+      content:
+      - type: field
+        name: notify_by
   - type: tabs
     content:
     - type: tab
       title: Access Rights
+      anchor: access_rights
+      properties:
+        icon: ShieldCheck
       content:
       - type: field
         name: groups
@@ -156,29 +203,15 @@
           widget: GroupAccessManager
           groupKey: category
           itemName: name
-          label: Groups
           groups:
           - core_admin
           - core_access_management
     - type: tab
-      title: Preferences
+      title: Signature
+      anchor: signature
+      properties:
+        icon: PenLine
       content:
-      - type: row
-        content:
-        - type: column
-          span: 6
-          content:
-          - type: field
-            name: timezone
-            properties:
-              widget: SelectCombo
-        - type: column
-          span: 6
-          content:
-          - type: field
-            name: language
-            properties:
-              widget: DataCombo
       - type: row
         content:
         - type: column

@@ -1,0 +1,31 @@
+{# Rendered without autoescaping (email bodies are), so every typed value is escaped with |e;
+   the agenda is the meeting's own rich text, shown as written. #}
+<p style="margin: 0 0 16px 0;" data-anchor="meeting_greeting">{{ t('Hi {name},', name=recipient_name|e) }}</p>
+
+{% if kind == 'cancel' %}
+<p style="margin: 0 0 16px 0;" data-anchor="meeting_intro_cancel">{{ t('{organizer} has cancelled this meeting:', organizer=organizer_name|e) }}</p>
+{% elif kind == 'update' %}
+<p style="margin: 0 0 16px 0;" data-anchor="meeting_intro_update">{{ t('{organizer} has changed this meeting. The details below replace the earlier invitation:', organizer=organizer_name|e) }}</p>
+{% else %}
+<p style="margin: 0 0 16px 0;" data-anchor="meeting_intro">{{ t('{organizer} has invited you to a meeting:', organizer=organizer_name|e) }}</p>
+{% endif %}
+
+<div style="margin: 0 0 16px 0; padding: 12px 16px; border-left: 3px solid #dee2e6; color: #343a40;" data-anchor="meeting_details">
+<p style="margin: 0 0 8px 0; font-weight: 600;{% if kind == 'cancel' %} text-decoration: line-through;{% endif %}">{{ meeting_name|e }}</p>
+<p style="margin: 0 0 4px 0;"><strong>{{ t('When') }}:</strong> {{ when|e }}{% if repeats %} · {{ t('Repeats') }}{% endif %}</p>
+{% if location %}<p style="margin: 0 0 4px 0;"><strong>{{ t('Where') }}:</strong> {{ location|e }}</p>{% endif %}
+{% if meeting_link and kind != 'cancel' %}<p style="margin: 0 0 4px 0;"><strong>{{ t('Join') }}:</strong> <a href="{{ meeting_link|e }}">{{ meeting_link|e }}</a></p>{% endif %}
+{% if agenda and kind != 'cancel' %}<div style="margin: 8px 0 0 0;">{{ agenda }}</div>{% endif %}
+</div>
+
+{% if kind != 'cancel' %}
+<p style="margin: 0 0 12px 0;" data-anchor="meeting_question">{{ t('Will you attend?') }}</p>
+<p style="margin: 0 0 24px 0;" data-anchor="meeting_rsvp">
+<a href="{{ rsvp_url }}?answer=Accepted" style="display: inline-block; padding: 10px 20px; margin: 0 8px 8px 0; background: #1a1a1a; color: #ffffff; text-decoration: none; border-radius: 6px; font-weight: 600;">{{ t('Yes') }}</a>
+<a href="{{ rsvp_url }}?answer=Tentative" style="display: inline-block; padding: 10px 20px; margin: 0 8px 8px 0; border: 1px solid #1a1a1a; color: #1a1a1a; text-decoration: none; border-radius: 6px; font-weight: 600;">{{ t('Maybe') }}</a>
+<a href="{{ rsvp_url }}?answer=Declined" style="display: inline-block; padding: 10px 20px; margin: 0 8px 8px 0; border: 1px solid #1a1a1a; color: #1a1a1a; text-decoration: none; border-radius: 6px; font-weight: 600;">{{ t('No') }}</a>
+</p>
+<p style="margin: 0; color: #6c757d; font-size: 13px;" data-anchor="meeting_calendar_note">{{ t('Open the attached invite.ics to add the meeting to your calendar.') }}</p>
+{% else %}
+<p style="margin: 0; color: #6c757d; font-size: 13px;" data-anchor="meeting_cancel_note">{{ t('Open the attached cancel.ics to remove the meeting from your calendar.') }}</p>
+{% endif %}

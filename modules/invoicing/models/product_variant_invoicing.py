@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 
 
@@ -15,6 +16,7 @@ class ProductVariantInvoicing(Model):
         related_field="product__sale_taxes",
         store=False,
         readonly=False,
+        filter="Q(applies_on__in=['Sale', 'Both'])",
     )
     purchase_taxes = ManyToMany(
         "Tax",
@@ -23,4 +25,5 @@ class ProductVariantInvoicing(Model):
         related_field="product__purchase_taxes",
         store=False,
         readonly=False,
+        filter="Q(applies_on__in=['Purchase', 'Both'])",
     )

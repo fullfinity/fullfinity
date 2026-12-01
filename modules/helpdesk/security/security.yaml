@@ -2,21 +2,24 @@
 - data_type: Group
   name: User
   identifier: helpdesk_user_group
+  description: "Day-to-day agent access: create and edit tickets on their own teams, read stages, teams, types and manage tags."
   category: Helpdesk
   implied_groups:
-  - - L
+  - - link
     - core_internal
 - data_type: Group
   name: Manager
   identifier: helpdesk_manager_group
+  description: "Everything an agent can do, plus full control of all company tickets, stages, teams, types and configuration."
   category: Helpdesk
   implied_groups:
-  - - L
+  - - link
     - helpdesk_user_group
 - data_type: Group
   identifier: core_admin
+  description: "Full system administrator: configures all settings, reference data, mail, sequences, modules, views, security and multi-company."
   implied_groups:
-  - - L
+  - - link
     - helpdesk_manager_group
 
 # Tickets — users create/edit (no delete); managers full
@@ -47,7 +50,8 @@
   name: 'Helpdesk Ticket: Team Tickets'
   model: HelpdeskTicket
   groups:
-  - helpdesk_user_group
+  - - set
+    - - helpdesk_user_group
   rule: Q(team__members__id__eq=uid)
   read_perm: true
   write_perm: true
@@ -58,12 +62,63 @@
   name: 'Helpdesk Ticket: All Company Tickets'
   model: HelpdeskTicket
   groups:
-  - helpdesk_manager_group
+  - - set
+    - - helpdesk_manager_group
   rule: Q(company__id__in=cids)
   read_perm: true
   write_perm: true
   create_perm: true
   delete_perm: true
+
+# Portal — the customer sees (read-only) the tickets raised by their own commercial
+# entity. The module exposes tickets in the portal (portal_tickets PortalAction), so it
+# must grant core_portal the matching read + scope it to the customer's own contacts —
+# the same pattern the invoicing/sales portal documents use.
+- data_type: ModelAccess
+  name: Helpdesk Ticket Access (Portal)
+  identifier: helpdesk_ticket_access_portal
+  model: HelpdeskTicket
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: core_portal
+- data_type: RecordRule
+  identifier: helpdesk_ticket_portal_rule
+  name: 'Helpdesk Ticket: Portal Own Tickets'
+  model: HelpdeskTicket
+  groups:
+  - - set
+    - - core_portal
+  rule: Q(contact__user__id__eq=uid) | Q(contact__contacts__user__id__eq=uid)
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+
+# The portal ticket views print the stage and the type, both ManyToOne — so reading the
+# ticket is not enough. Without these the relation simply doesn't load and the render dies
+# on an unfetched field, which reads as a 500 with nothing about permissions in it. They
+# are labels on a ticket the customer is already allowed to see, so there is nothing to
+# scope: a stage name carries no other customer's data.
+- data_type: ModelAccess
+  name: Helpdesk Stage Access (Portal)
+  identifier: helpdesk_stage_access_portal
+  model: HelpdeskStage
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: core_portal
+- data_type: ModelAccess
+  name: Helpdesk Ticket Type Access (Portal)
+  identifier: helpdesk_ticket_type_access_portal
+  model: HelpdeskTicketType
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: core_portal
 
 # Stages — read-only for users, managed by managers
 - data_type: ModelAccess
@@ -99,24 +154,6 @@
   name: Helpdesk Team Access (Manager)
   identifier: helpdesk_team_access_manager
   model: HelpdeskTeam
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: helpdesk_manager_group
-- data_type: ModelAccess
-  name: Helpdesk Team Member Access (User)
-  identifier: helpdesk_team_member_access_user
-  model: FkHelpdeskTeamMember
-  read_perm: true
-  write_perm: false
-  create_perm: false
-  delete_perm: false
-  group: helpdesk_user_group
-- data_type: ModelAccess
-  name: Helpdesk Team Member Access (Manager)
-  identifier: helpdesk_team_member_access_manager
-  model: FkHelpdeskTeamMember
   read_perm: true
   write_perm: true
   create_perm: true
@@ -163,11 +200,11 @@
   delete_perm: true
   group: helpdesk_manager_group
 - data_type: ModelAccess
-  name: Helpdesk Ticket Tag Access
-  identifier: helpdesk_ticket_tag_access
-  model: FkHelpdeskTicketTag
+  name: HelpdeskOverview Access (helpdesk_user_group)
+  identifier: helpdesk_overview_read_access
+  model: HelpdeskOverview
   read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
   group: helpdesk_user_group

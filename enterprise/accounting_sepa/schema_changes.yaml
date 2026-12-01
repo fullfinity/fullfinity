@@ -1,0 +1,34 @@
+# schema_changes.yaml — this module's append-only, ordered ledger of sanctioned
+# breaking schema changes. Appended by `fullfinity-server resolve`. DO NOT
+# reorder entries or reuse/edit ids — ids are the replay clock, monotonic within this
+# module. Replayed by `-u all` against each DB's per-module high-water mark.
+changes:
+- id: 1
+  module: accounting_sepa
+  model: BankAccount
+  action: rename
+  from: partner
+  to: contact
+- id: 2
+  module: accounting_sepa
+  model: PaymentBatch
+  action: rename_model
+  from_table: sepabatch
+  to_table: paymentbatch
+- id: 3
+  module: accounting_sepa
+  model: Payment
+  action: rename
+  from: sepa_batch
+  to: payment_batch
+- id: 4
+  module: accounting_sepa
+  model: PaymentBatch
+  action: rename
+  from: sepa_file
+  to: file
+- id: 5
+  module: accounting_sepa
+  action: data
+  hook: fullfinity.enterprise.accounting_sepa.migrations:carry_sepa_batches_to_payment_methods
+  fixture: fullfinity/enterprise/accounting_sepa/tests/test_sepa.py

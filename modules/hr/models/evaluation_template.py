@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 
 
@@ -12,7 +13,7 @@ class EvaluationTemplate(Model):
 
     name = Char(max_length=255, required=True, description="Template")
     active = Boolean(default=True, description="Active")
-    items = OneToMany("EvaluationTemplateItem", related_name="template", description="Items")
+    items = OneToMany("EvaluationTemplateItem", related_name="template", description="Items", clone=True)
 
 
 class EvaluationTemplateItem(Model):
@@ -20,6 +21,7 @@ class EvaluationTemplateItem(Model):
     feed the skills matrix); Rating is a plain 0–5 scale; Text is an open question."""
 
     _verbose_name = "Evaluation Item"
+    _name_field = "title"
     _order_by = ["sequence ASC"]
 
     template = ManyToOne(

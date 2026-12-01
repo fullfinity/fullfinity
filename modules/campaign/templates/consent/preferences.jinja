@@ -1,0 +1,22 @@
+<div style="max-width: 520px; margin: 64px auto; padding: 40px; font-family: system-ui, sans-serif;">
+  <h1 style="font-size: 24px; margin: 0 0 8px; text-align: center;">{{ t('Email preferences') }}</h1>
+  <p style="color: #6b7280; line-height: 1.5; text-align: center; margin-bottom: 28px;">
+    {{ t("Choose which emails you'd like to receive.") }}
+  </p>
+  <form method="post" action="/campaign/preferences/{{ token }}">
+    {% for list in lists %}
+    <label style="display: flex; align-items: flex-start; gap: 12px; padding: 14px 0; border-bottom: 1px solid #e5e7eb; cursor: pointer;">
+      <input type="checkbox" name="list_{{ list.id }}" {% if list.subscribed %}checked{% endif %} style="margin-top: 3px;"/>
+      <span>
+        <strong style="display:block;">{{ list.name }}</strong>
+        {% if list.description %}<span style="color:#6b7280; font-size: 14px;">{{ list.description }}</span>{% endif %}
+      </span>
+    </label>
+    {% else %}
+    <p style="color:#6b7280; text-align:center;">{{ t('There are no public mailing lists to manage.') }}</p>
+    {% endfor %}
+    <button type="submit" style="margin-top: 24px; width: 100%; padding: 12px; background: #111; color: #fff; border: none; border-radius: 6px; font-size: 15px; cursor: pointer;">
+      {{ t('Save preferences') }}
+    </button>
+  </form>
+</div>

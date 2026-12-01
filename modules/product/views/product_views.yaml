@@ -62,8 +62,6 @@
         widget: Text
     - type: field
       name: category
-      properties:
-        widget: DataCombo
     - type: field
       name: sale_price
       properties:
@@ -80,46 +78,38 @@
   type: Form
   model: Product
   arch:
-  - type: row
-    properties:
-      gutter: 16
+  # Product identity card in the Properties rail; the tabs (Details / Sales /
+  # Purchase / Inventory / …) are the canvas. Narrow rail — fields stack in one
+  # column. `currency` stays top-level below so the inventory app can anchor its
+  # stat link-buttons before it.
+  - type: propertiesPanel
     content:
     - type: column
-      span: 2
       properties:
         style:
-          justifyContent: center
+          alignItems: center
       content:
       - type: field
         name: image
         properties:
           widget: ImageInput
           nolabel: true
-          width: 200
-          height: 200
-    - type: column
-      span: 6
+          width: 150
+          height: 150
+    - type: field
+      name: name
       properties:
-        style:
-          justifyContent: center
-      content:
-      - type: field
-        name: name
-        properties:
-          widget: TextInput
-          size: xl
-          placeholder: Product Name
-          required: true
-      - type: field
-        name: default_code
-        properties:
-          widget: TextInput
-          label: SKU
-          placeholder: e.g. PROD-0001
-  - type: row
-    content:
+        size: lg
+        nolabel: true
+        placeholder: Product Name
+        required: true
+    - type: field
+      name: default_code
+      properties:
+        placeholder: e.g. PROD-0001
     - type: column
-      span: 6
+      title: Usage
+      anchor: type_flags
       content:
       - type: field
         name: track_inventory
@@ -129,73 +119,68 @@
         name: allow_negative_stock
         properties:
           widget: Checkbox
-          nolabelspacer: true
           visible: Q(track_inventory=True)
       - type: field
         name: sale_allowed
         properties:
           widget: Checkbox
-          nolabelspacer: true
       - type: field
         name: purchase_allowed
         properties:
           widget: Checkbox
-          nolabelspacer: true
   - type: field
     name: currency
     properties:
-      widget: DataCombo
       visible: false
   - type: tabs
     content:
     - type: tab
       title: Details
       anchor: details
+      properties:
+        icon: Info
       content:
       - type: row
         content:
+        # Split evenly: classification/measure on the left, identification + meta on
+        # the right. `company` is auto-gated to core_multi_company, so a single-company
+        # database still reads 2 | 2 instead of the 3 | 1 that left `tags` alone on the
+        # right. `uom` leads the left column because add-ons append after it (service
+        # tracking, …) — growth lands in the column that starts shorter.
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: category
+          - type: field
+            name: uom
+          - type: field
+            name: supply_type
         - type: column
           span: 6
           content:
           - type: field
             name: barcode
-            properties:
-              widget: TextInput
           - type: field
-            name: category
-            properties:
-              widget: DataCombo
-          - type: field
-            name: uom
-            properties:
-              widget: DataCombo
-        - type: column
-          span: 6
-          content:
+            name: hs_code
           - type: field
             name: tags
-            properties:
-              widget: MultiCombo
           - type: field
             name: company
-            properties:
-              widget: DataCombo
-              groups:
-              - core_multi_company
       - type: row
         content:
         - type: column
           span: 6
           title: Pricing
+          anchor: pricing
           content:
           - type: field
             name: sale_price
-            properties:
-              widget: Monetary
           - type: field
             name: cost_price
-            properties:
-              widget: Monetary
+            # Editable base cost. The inventory module makes this costing-method-aware (hides it
+            # once a cost exists under Average/FIFO and shows a read-only `current_cost` instead);
+            # the base product module has no costing method, so here it is simply always editable.
         - type: column
           span: 6
           anchor: product_taxes_column
@@ -210,7 +195,6 @@
           - type: field
             name: description
             properties:
-              widget: TextArea
               nolabel: true
               minRows: 5
 - data_type: UiView
@@ -230,6 +214,8 @@
   - type: browsepanel
     name: category
     description: Category
+    properties:
+      tree: true
   - type: browsepanel
     name: tags
     description: Tags
@@ -237,3 +223,68 @@
     identifier: group_category
     name: category
     description: Category
+# THE CATALOG CARD — what a document's line grid shows when it opens its catalog (a sale
+# order's or purchase order's `catalog:` names it). Not the product board: that one is for
+# managing the catalogue and carries its category lane; this one is for choosing from it, so
+# it is the picture, the name and the SKU, and nothing to edit. The price is the LINE's
+# (`unit_price` with `source: line`) — what the document's own line would charge (pricelist, vendor price,
+# currency) — never the product's list price, which is not what this customer pays. Modules
+# extend it by inheritance (inventory adds stock).
+# priority 50: one of several Product Kanbans, and never the one a plain board opens.
+- data_type: UiView
+  name: product_catalog_kanban_view
+  identifier: product_catalog_kanban_view
+  type: Kanban
+  model: Product
+  priority: 50
+  arch:
+  - type: row
+    content:
+    - type: field
+      name: image
+      span: 3
+      properties:
+        widget: Image
+        h: 56
+        w: 56
+        fit: contain
+        radius: 5
+    - type: column
+      span: 9
+      anchor: catalog_card_identity
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: Text
+          size: sm
+          fw: '600'
+      - type: field
+        name: default_code
+        properties:
+          widget: Text
+          size: xs
+          c: dimmed
+      # What THIS document's line would charge for the item — the line's own unit price,
+      # derived by its effects (pricelist, vendor price, currency), not the product's list
+      # price. `source: line` reads it from the line the card would create (or the one
+      # already on the document); see engine/list_catalog_validation.
+      - type: field
+        name: unit_price
+        properties:
+          source: line
+          widget: Monetary
+          size: sm
+          fw: '600'
+      # A product with options cannot be counted on the card — "how many of WHICH" is the
+      # configurator's (or the matrix's) question, and the card says so before it is asked.
+      - type: field
+        name: configurable
+        properties:
+          visible: false
+      - type: text
+        properties:
+          text: Comes in several options
+          size: xs
+          c: dimmed
+          visible: Q(configurable=True)

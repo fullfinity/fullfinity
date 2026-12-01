@@ -1,8 +1,10 @@
 name: Razorpay Payments
 identifier: payment_razorpay
 version: '1.0'
+requires_engine: 1
 category: module_category_integrations
 integration_category: Online Payment
+provides: [payments]
 description: Accept payments via Razorpay
 dependencies:
 - online_payment
@@ -10,3 +12,21 @@ icon: CreditCard
 image: /static/img/razorpay_logo.png
 static_paths:
 - img
+- src
+publisher: 'Fullfinity, Inc.'
+integration_release:
+  status: Ready
+  verified_on: '2026-11-23'
+  api: Razorpay REST API v1 (Orders, Payment Links, UPI QR Codes, Refunds) with X-Razorpay-Signature HMAC-SHA256 webhooks
+  docs: https://razorpay.com/docs/api/
+  inbound: [Signed webhook]
+  tests:
+    happy_path: tests/test_razorpay_against_mock.py::RazorpayAgainstMockTest::test_an_embedded_checkout_round_trip_is_verified
+    inbound_verification:
+    - tests/test_razorpay_provider.py::TestRazorpayWebhookSignature::test_wrong_secret_rejected
+    - tests/test_razorpay_provider.py::TestRazorpayWebhookSignature::test_unsigned_webhook_rejected
+    - tests/test_razorpay_provider.py::TestRazorpayWebhookSignature::test_missing_webhook_secret_rejected
+    failure_modes:
+    - tests/test_razorpay_provider.py::TestRazorpayProcessWebhook::test_failed_event_extracts_error_message
+    - tests/test_razorpay_against_mock.py::RazorpayAgainstMockTest::test_an_unreachable_gateway_is_a_message_not_a_crash
+    - tests/test_razorpay_provider.py::TestRazorpayAmounts::test_a_three_decimal_amount_not_ending_in_zero_is_refused

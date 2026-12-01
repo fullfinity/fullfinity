@@ -1,0 +1,22 @@
+# Add a "Start Tender" button beside "Create Order" on the requisition — the
+# competitive exit (only present when purchase_tender is licensed + installed).
+- data_type: UiView
+  name: purchase_requisition_form_view_tender
+  identifier: purchase_requisition_form_view_tender
+  type: Form
+  model: PurchaseRequisition
+  inherited_view: purchase_requisition_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: action_create_order
+      position: after
+      value:
+        type: actionButton
+        anchor: action_start_tender
+        properties:
+          icon: Gavel
+          hint: Click on Start Tender to compete this requirement across multiple vendors instead of single-sourcing it.
+          method: action_start_tender
+          visible: Q(state='Draft')

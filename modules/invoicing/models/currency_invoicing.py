@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 
 
@@ -22,17 +23,36 @@ class CurrencyInvoicing(Model):
 
     @Model.calculate()
     async def compute_rate(self):
-        """Get the most recent exchange rate from CurrencyRate table."""
-        for record in self:
-            CurrencyRate = get_model("CurrencyRate")
-            latest_rate = await CurrencyRate.filter(currency=record.id).order_by("date DESC").first()
-            record.rate = latest_rate.rate if latest_rate else 1.0
+        """The most recent exchange rate per currency — ONE query for the page.
+
+        Not a `Max()` aggregate: the wanted value is the RATE of the latest row, not the
+        largest rate. So the rows are read once, newest first, and the first one seen per
+        currency wins.
+        """
+        records = [record for record in self]
+        for record in records:
+            record.rate = 1.0
+        ids = [record.id for record in records if record.id]
+        if not ids:
+            return
+
+        latest = {}
+        for row in (
+            await get_model("CurrencyRate")
+            .filter(currency__in=ids)
+            .order_by("date DESC")
+            .all()
+        ):
+            latest.setdefault(row.currency_id, row.rate)
+        for record in records:
+            record.rate = latest.get(record.id, 1.0)
 
     async def compute_rates_count(self):
         """Count the number of exchange rates for this currency."""
         CurrencyRate = get_model("CurrencyRate")
-        count = await CurrencyRate.filter(currency=self.id).count()
-        self.rates_count = count
+        for record in self:
+            count = await CurrencyRate.filter(currency=record.id).count()
+            record.rates_count = count
 
     async def action_view_rates(self):
         """Open a view showing all exchange rates for this currency."""

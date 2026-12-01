@@ -1,27 +1,34 @@
+# apply_once: these never reset, so the live counter IS next_number on this row. A seed
+# without apply_once is re-applied on every module update, which would write next_number
+# back to 1 and hand out serial/lot/package names that already exist.
 - data_type: Sequence
   identifier: package_sequence
+  apply_once: true
   name: Package Sequence
-  prefix: PKG/%(year)s/
+  prefix: PKG-%(year)s-
+  next_number: 1
+  size: 5
+
+- data_type: Sequence
+  identifier: scrap_order_sequence
+  apply_once: true
+  name: Scrap Order Sequence
+  prefix: SCRAP-%(year)s-
   next_number: 1
   size: 5
 
 - data_type: Sequence
   identifier: serial_number_sequence
+  apply_once: true
   name: Serial Number Sequence
-  prefix: "SN/"
+  prefix: "SN-"
   next_number: 1
   size: 5
 
 - data_type: Sequence
   identifier: lot_number_sequence
+  apply_once: true
   name: Lot Number Sequence
-  prefix: "LOT/"
-  next_number: 1
-  size: 5
-
-- data_type: Sequence
-  identifier: landed_cost_sequence
-  name: Landed Cost Sequence
-  prefix: LC/%(year)s/
+  prefix: "LOT-"
   next_number: 1
   size: 5

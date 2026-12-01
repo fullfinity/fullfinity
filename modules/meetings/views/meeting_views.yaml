@@ -4,9 +4,11 @@
   type: Calendar
   model: Meeting
   arch:
-  # Shade the current user's non-working time (work schedule off-hours + holidays
-  # + approved leaves) behind the day/week grids.
+  # Shade the current user's non-working time (work schedule off-hours + holidays,
+  # plus approved leaves when hr is installed) behind the day/week grids. The User
+  # resource provides this in core — no hr dependency.
   - nonworking_method: calendar_nonworking
+    nonworking_model: User
     content:
     - type: field
       name: name
@@ -31,9 +33,19 @@
       name: name
       properties:
         widget: Text
+    - type: field
+      name: start_time
+    - type: field
+      name: end_time
+    - type: field
+      name: organizer
+    - type: field
+      name: location
 - data_type: UiView
   name: meeting_quick_create_form_view
   identifier: meeting_quick_create_form_view
+  # Not the model's default form — the calendar's create-in-place form, not the meeting. Lowest priority wins.
+  priority: 10
   type: Form
   model: Meeting
   arch:
@@ -41,38 +53,70 @@
     content:
     - type: column
       span: 12
+      anchor: meeting_quick_create_name_col
       content:
       - type: field
         name: name
         properties:
-          widget: TextInput
           size: lg
           placeholder: Title for the meeting
       - type: field
         name: start_time
-        properties:
-          widget: DateTimePicker
       - type: field
         name: end_time
-        properties:
-          widget: DateTimePicker
       - type: field
         name: attendees
-        properties:
-          widget: MultiCombo
       - type: field
         name: location
         properties:
           placeholder: e.g. Online Meeting
-          widget: TextInput
+      - type: field
+        name: video_call
       - type: field
         name: meeting_link
-        properties:
-          widget: TextInput
       - type: field
         name: description
         properties:
           widget: RichTextEditor
+- data_type: UiView
+  name: meeting_search_view
+  identifier: meeting_search_view
+  type: Search
+  model: Meeting
+  arch:
+  - type: browsepanel
+    name: organizer
+    description: Organizer
+  - type: filter
+    identifier: meeting_my_filter
+    description: My Meetings
+    filter: (Q(organizer__id=uid))
+  - type: filter
+    identifier: meeting_today_filter
+    description: Today
+    filter: (Q(start_time__gte=D('today')) & Q(start_time__lt=D('today', days=1)))
+  - type: filter
+    identifier: meeting_upcoming_filter
+    description: Upcoming
+    filter: (Q(start_time__gte=D('today')))
+  - type: filter
+    identifier: meeting_past_filter
+    description: Past
+    filter: (Q(start_time__lt=D('today')))
+  - type: filter
+    identifier: meeting_recurring_filter
+    description: Recurring
+    filter: (Q(recurrence__neq='None'))
+  - type: group
+    identifier: meeting_group_organizer
+    name: organizer
+    description: Organizer
+  - type: group
+    identifier: meeting_group_start_time
+    name: start_time
+    description: Start Time
+    interval: week
+
 - data_type: UiView
   name: meeting_form_view
   identifier: meeting_form_view
@@ -80,117 +124,121 @@
   model: Meeting
   arch:
   - type: actionButton
+    anchor: action_generate_recurrences
     properties:
       label: Generate Occurrences
       icon: CalendarSync
-      variant: primary
       method: action_generate_recurrences
       visible: Q(recurrence__neq='None') & Q(recurrence_parent__isnull=True)
+      primary: true
+      hint: Click on Generate Occurrences to spin up each dated meeting in this repeating series from your schedule.
+  - type: actionButton
+    anchor: action_send_invitations
+    properties:
+      icon: Send
+      method: action_send_invitations
+      hint: Email the invitation to every attendee who doesn't have the latest one yet.
   - type: linkButton
     properties:
       label: Part of a recurring series
       icon: Calendar
       method: action_view_series
       visible: Q(recurrence_parent__isnull=False)
-  - type: row
+  # Title, schedule, participants and recurrence are the meeting's summary — they sit in
+  # the Properties rail so the canvas is the agenda/description body.
+  - type: propertiesPanel
     content:
+    - type: field
+      name: name
+      properties:
+        size: lg
+        placeholder: Title for the meeting
+        nolabel: true
     - type: column
-      span: 8
+      title: Schedule
+      anchor: schedule
       content:
       - type: field
-        name: name
-        properties:
-          widget: TextInput
-          size: lg
-          placeholder: Title for the meeting
-          nolabel: true
-  - type: row
-    content:
-    - type: column
-      span: 6
-      title: Schedule
-      content:
-      - type: row
-        content:
-        - type: column
-          span: 6
-          content:
-          - type: field
-            name: start_time
-            properties:
-              widget: DateTimePicker
-        - type: column
-          span: 6
-          content:
-          - type: field
-            name: end_time
-            properties:
-              widget: DateTimePicker
+        name: start_time
+      - type: field
+        name: end_time
+      - type: field
+        name: all_day
+      - type: field
+        name: video_call
       - type: field
         name: meeting_link
-        properties:
-          widget: TextInput
+      - type: field
+        name: reminder_minutes
     - type: column
-      span: 6
       title: Participants
+      anchor: participants
       content:
       - type: field
+        name: organizer
+      - type: field
         name: attendees
-        properties:
-          widget: MultiCombo
+      - type: field
+        name: send_invitations
       - type: field
         name: location
         properties:
           placeholder: e.g. Online Meeting
-          widget: TextInput
-  - type: row
-    content:
+      - type: field
+        name: attendee_responses
+        properties:
+          widget: LinkedRecords
+          title: Responses
+          content:
+          - type: row
+            content:
+            - type: field
+              name: name
+              properties:
+                fw: 600
+            - type: field
+              name: status
+              properties:
+                widget: Badge
+                colors:
+                  Needs Action: gray
+                  Accepted: green
+                  Tentative: orange
+                  Declined: red
+          - type: row
+            content:
+            - type: field
+              name: email
+              properties:
+                c: dimmed
     - type: column
-      span: 12
       title: Recurrence
+      anchor: recurrence
       content:
       - type: field
         name: recurrence_parent
         properties:
           visible: false
-      - type: row
-        content:
-        - type: column
-          span: 3
-          content:
-          - type: field
-            name: recurrence
-            properties:
-              widget: SelectCombo
-        - type: column
-          span: 3
-          content:
-          - type: field
-            name: recurrence_interval
-            properties:
-              widget: NumberInput
-              label: Repeat Every
-              visible: Q(recurrence__neq='None')
-        - type: column
-          span: 3
-          content:
-          - type: field
-            name: recurrence_count
-            properties:
-              widget: NumberInput
-              visible: Q(recurrence__neq='None')
-        - type: column
-          span: 3
-          content:
-          - type: field
-            name: recurrence_end
-            properties:
-              widget: DatePickerInput
-              visible: Q(recurrence__neq='None')
+      - type: field
+        name: recurrence
+      - type: field
+        name: recurrence_interval
+        properties:
+          visible: Q(recurrence__neq='None')
+      - type: field
+        name: recurrence_count
+        properties:
+          visible: Q(recurrence__neq='None')
+      - type: field
+        name: recurrence_end
+        properties:
+          visible: Q(recurrence__neq='None')
   - type: row
     content:
     - type: column
       span: 12
+      title: Description
+      anchor: description
       content:
       - type: field
         name: description

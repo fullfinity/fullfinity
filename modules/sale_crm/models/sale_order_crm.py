@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 from fullfinity.engine.context import env_ctx
 
@@ -31,9 +32,12 @@ class SaleOrderCrm(Model):
         # Call parent action_confirm
         result = await super().action_confirm()
 
-        # Update opportunity if linked
+        # A confirmed order wins its opportunity. Confirming must not fail on how the
+        # pipeline is set up, so a team with no Won stage still records the win (Mark Won,
+        # a person's choice, refuses in that case instead).
         if self.opportunity:
             await self.fetch_related("opportunity")
-            await self.opportunity.action_mark_won()
+            lead = self.opportunity
+            await lead._record_win(await get_model("CrmStage").resolve_for_team(lead.team_id, is_won=True))
 
         return result

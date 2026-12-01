@@ -1,0 +1,27 @@
+# schema_changes.yaml — this module's append-only, ordered ledger of sanctioned
+# breaking schema changes. Appended by `fullfinity-server resolve`. DO NOT
+# reorder entries or reuse/edit ids — ids are the replay clock, monotonic within this
+# module. Replayed by `-u all` against each DB's per-module high-water mark.
+changes:
+# The contract reference sequence reset Yearly with no year in its pattern, so every
+# January re-issued CON/00001 against a unique column. The seed is apply_once (a
+# numbering scheme belongs to the customer), so existing databases need the hook.
+- id: 1
+  module: hr_contract
+  action: data
+  hook: fullfinity.modules.hr_contract.migrations:add_year_to_contract_reference_pattern
+  fixture: fullfinity/modules/hr_contract/tests/test_sequence_pattern_migration.py
+# The Contracts tab and its Setup panel were folded into the Employees tab's Setup panel
+# (one Setup screen per app); anything placed against them follows to those anchors.
+- id: 2
+  module: hr_contract
+  model: Configuration
+  action: remove_anchor
+  anchor: contracts
+  rehome_to: employees
+- id: 3
+  module: hr_contract
+  model: Configuration
+  action: remove_anchor
+  anchor: hr_contract_setup
+  rehome_to: hr_setup

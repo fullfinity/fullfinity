@@ -4,12 +4,22 @@
   type: List
   model: CrmLead
   arch:
+  - type: actionButton
+    anchor: pipeline_launch_activity_plan
+    properties:
+      label: Launch Plan
+      icon: ListChecks
+      method: action_launch_activity_plan
   - group_aggregates:
     - field: opportunity_amount
       type: sum
     content:
     - type: field
       name: name
+      properties:
+        widget: Text
+    - type: field
+      name: customer_name
       properties:
         widget: Text
     - type: field
@@ -23,7 +33,6 @@
     - type: field
       name: stage
       properties:
-        widget: DataCombo
         bulk_edit: true
     - type: field
       name: tags
@@ -33,20 +42,18 @@
     - type: field
       name: user
       properties:
-        widget: AvatarCombo
-        avatarField: image
         bulk_edit: true
     - type: activities
     - type: field
       name: lead_score
       properties:
         widget: Text
-        optional: hide
+        default_hidden: true
     - type: field
       name: lead_score_category
       properties:
         widget: Badge
-        optional: hide
+        default_hidden: true
         colors:
           Hot: red
           Warm: orange
@@ -58,9 +65,19 @@
   type: List
   model: CrmLead
   arch:
+  - type: actionButton
+    anchor: leads_launch_activity_plan
+    properties:
+      label: Launch Plan
+      icon: ListChecks
+      method: action_launch_activity_plan
   - content:
     - type: field
       name: name
+      properties:
+        widget: Text
+    - type: field
+      name: customer_name
       properties:
         widget: Text
     - type: field
@@ -75,20 +92,18 @@
     - type: field
       name: user
       properties:
-        widget: AvatarCombo
-        avatarField: image
         bulk_edit: true
     - type: activities
     - type: field
       name: lead_score
       properties:
         widget: Text
-        optional: hide
+        default_hidden: true
     - type: field
       name: lead_score_category
       properties:
         widget: Badge
-        optional: hide
+        default_hidden: true
         colors:
           Hot: red
           Warm: orange
@@ -100,29 +115,60 @@
   type: Kanban
   model: CrmLead
   arch:
+  # The card's ⋮ menu — at the arch ROOT, beside the container, not inside the card's
+  # content. Clicking a card OPENS it, so throwing one away needs a door of its own.
+  # Mark Lost is the other button and a different verb: it keeps the lead.
+  - type: inlineButton
+    anchor: delete_lead
+    properties:
+      label: Delete
+      icon: Trash2
+      color: red
+      method: action_delete_lead
+      confirm: This deletes the lead and everything logged on it. This cannot be undone.
   - drag_fields:
     - stage
     - contact_type
+    # A team's own stages plus the company-wide ones. With no team in the context (the
+    # all-leads pipeline) every stage is a lane, exactly as before.
+    group_scope: team
+    group_editable: true
     header_aggregate:
       field: opportunity_amount
       type: sum
+    # The cover colour is the USER'S — picked from the card's own menu, drawn as a band
+    # because a colour someone chose exists to be seen. It used to be `activity_color`, a
+    # derived urgency accent; the activity row below already says that in words and in its
+    # own colours, and two colour languages on one card contradicted each other (a green
+    # band beside orange "today" text).
+    color_field: cover_color
+    cover: band
+    color_editable: true
+    activity_prompt: next_activity_date
     type: row
     content:
     - type: column
       span: 12
       content:
+      # Above the name, like every other chip row: tags are what you SCAN a board by, so
+      # they have to be readable before the card is read.
+      - type: field
+        name: tags
+        properties:
+          widget: Tags
+          size: xs
       - type: field
         name: name
         properties:
           widget: Text
-          label: Name
           size: sm
           fw: '600'
+      # The computed name, not `contact`: a lead that has only a typed company name — which
+      # every lead does before someone links a record — showed this line blank.
       - type: field
-        name: contact
+        name: customer_name
         properties:
           widget: Text
-          label: Customer
           size: xs
           c: dimmed
       - type: field
@@ -132,6 +178,25 @@
           size: xs
       - type: field
         name: currency
+        properties:
+          visible: false
+      # Directly under the amount: the next step and the number it is chasing are read
+      # together, and below the badge row it sat at the very bottom of the card.
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: activities
+      # Declared so it is FETCHED. `color_field` names it, but a field no node binds is
+      # not in the view's field list and never reaches the card — the band silently
+      # never draws, and the menu's palette has nothing to tick.
+      - type: field
+        name: cover_color
+        properties:
+          visible: false
+      - type: field
+        name: next_activity_date
         properties:
           visible: false
       - type: row
@@ -159,12 +224,13 @@
               size: sm
         - type: column
           span: 4
+          # The activities widget's "+ Activity" / overdue row already signals the
+          # next-step state — no redundant badge here.
           content: []
         - type: column
           span: 2
           properties:
-            style:
-              justifyItems: right
+            align: end
           content:
           - type: field
             name: user
@@ -173,12 +239,12 @@
               size: 1.25rem
               radius: xl
               src: image
-      - type: row
-        content:
-        - type: column
-          span: 12
-          content:
-          - type: activities
+    # No `field:` — an opportunity a name alone can save is still not an opportunity anyone
+    # can work, so "Add New" opens the short form rather than a text box.
+    - type: QuickCreate
+      ctx:
+        form_identifier: pipeline_quick_create_form_view
+
 - data_type: UiView
   name: pipeline_form_view
   identifier: pipeline_form_view
@@ -191,41 +257,53 @@
       label: Meetings
       icon: CalendarClock
       method: action_lead_meetings
+      groups:
+      - meetings_user
   - type: actionButton
+    anchor: action_convert_to_opportunity
     properties:
-      label: Convert to Opportunity
       icon: ArrowRightCircle
-      variant: light
       method: action_convert_to_opportunity
       visible: (Q(type='Lead'))
+      primary: true
+      hint: Click on Convert to Opportunity to move this qualified lead into your active sales pipeline and start working the deal.
   - type: actionButton
+    anchor: action_mark_won
     properties:
-      label: Mark Won
       icon: Trophy
-      variant: light
       color: green
       method: action_mark_won
-      visible: (Q(type='Opportunity'))
+      # Gone once the deal is already in a won stage — the action would only rewrite the
+      # stage it is already in. `__neq=True` (not `=False`) so an unsaved record, whose
+      # stage has not been hydrated yet, still offers the button.
+      visible: (Q(type='Opportunity') & Q(stage__is_won__neq=True))
+      primary: true
+      hint: Click on Mark Won to close the deal and record it as a completed sale.
   - type: actionButton
+    anchor: action_mark_lost
     properties:
-      label: Mark Lost
       icon: X
-      variant: light
       color: red
       method: action_mark_lost
-      visible: (Q(type='Opportunity'))
+      # Same for a deal already lost — it is archived and sitting in the lost stage.
+      visible: (Q(type='Opportunity') & Q(stage__is_lost__neq=True))
+      hint: Click on Mark Lost to archive this deal and record why it didn't close.
+  - type: actionButton
+    anchor: action_launch_activity_plan
+    properties:
+      label: Launch Plan
+      icon: ListChecks
+      method: action_launch_activity_plan
+      visible: (Q(stage__is_won__neq=True) & Q(stage__is_lost__neq=True))
+      hint: Schedule every activity of an activity plan on this lead in one go.
   - type: statusbar
     name: stage
     properties:
-      widget: Badge
-      variant: dot
       editable: true
       visible: (Q(type='Opportunity'))
   - type: statusbar
     name: lead_score_category
     properties:
-      widget: Badge
-      variant: dot
       colors:
         Hot: red
         Warm: orange
@@ -235,273 +313,205 @@
     name: type
     properties:
       visible: false
-  - type: row
+  # Deal summary + ownership + attribution live in the Properties rail so the
+  # canvas stays on who/where + notes. Narrow rail — fields stack in one column.
+  - type: propertiesPanel
     content:
+    - type: field
+      name: name
+      properties:
+        size: lg
+        nolabel: true
+        placeholder: Opportunity Name
+        required: true
+    - type: field
+      name: opportunity_amount
+      properties:
+        widget: NumberInput
+    - type: field
+      name: probability
+      properties:
+        suffix: '%'
+    # Amount x probability. Readonly comes from the model (computed, no setter).
+    # Captioned "Weighted Revenue" so it can't be confused with the amount above it;
+    # the dashboard KPI sums this same field.
+    - type: field
+      name: expected_revenue
+    - type: field
+      name: date_closed
+    - type: field
+      name: date_deadline
+      properties:
+        widget: DatePickerInput
+    - type: field
+      name: priority
+      properties:
+        widget: Rating
+    - type: field
+      name: lead_score
+      properties:
+        widget: ProgressBar
+        showValue: true
+        color: gray
+        colors:
+          75: red
+          50: orange
+          25: blue
+    # Only meaningful once the deal is lost; the mark-lost wizard writes it.
+    - type: field
+      name: lost_reason
+      properties:
+        readonly: true
+        visible: Q(stage__is_lost=True)
     - type: column
-      span: 8
-      title: Opportunity Details
+      title: Assignment
+      anchor: assignment
       content:
       - type: field
-        name: name
+        name: user
+      - type: field
+        name: team
         properties:
-          widget: TextInput
-          size: lg
-          label: Opportunity Name
-          nolabel: true
-          placeholder: Opportunity Name
-          required: true
+          label: Sales Team
+    # Untitled: these three aren't an "assignment", and a titled group here would
+    # collide with the canvas tab of the same name. Anchored so add-ons can route in.
+    - type: column
+      anchor: deal_details
+      content:
+      - type: field
+        name: company
+      - type: field
+        name: tags
+        properties:
+          color_field: color
+      - type: field
+        name: currency
+        properties:
+          visible_setting: Q(enable_multi_currency=True)
+  - type: tabs
+    content:
+    - type: tab
+      title: Details
+      anchor: details
+      properties:
+        icon: Info
+      content:
       - type: row
-        properties:
-          gutter: 16
         content:
         - type: column
-          span: 3
+          span: 6
+          title: Customer & Address
+          anchor: customer_address
           content:
-          - type: field
-            name: opportunity_amount
-            properties:
-              widget: NumberInput
-              label: Expected Revenue
-        - type: column
-          span: 3
-          content:
-          - type: field
-            name: probability
-            properties:
-              widget: NumberInput
-              suffix: '%'
-              label: Probability
-        - type: column
-          span: 3
-          content:
-          - type: field
-            name: date_closed
-            properties:
-              widget: DatePickerInput
-              label: Expected Closing
-        - type: column
-          span: 3
-          content:
-          - type: field
-            name: date_deadline
-            properties:
-              widget: DatePickerInput
-              label: Deadline
-      - type: row
-        properties:
-          gutter: 16
-        content:
-        - type: column
-          span: 3
-          content:
+          # Sits with the fields it swaps — it drives the `visible` on the customer
+          # picker below and on the name/position fields in the next column.
           - type: field
             name: contact_type
             properties:
               widget: Radio
               label: Customer Type
-              orientation: vertical
-        - type: column
-          span: 3
-          content:
           - type: field
-            name: priority
+            name: contact
             properties:
-              widget: Rating
-              label: Priority
-        - type: column
-          span: 3
-          content:
+              visible: Q(contact_type='Existing Customer')
           - type: field
-            name: lead_score
+            name: company_name
             properties:
-              widget: Text
-              label: Lead Score
-              readonly: true
-        - type: column
-          span: 3
-          content: []
-  - type: row
-    content:
-    - type: column
-      span: 6
-      title: Contact Information
-      content:
-      - type: field
-        name: contact_name
-        properties:
-          widget: TextInput
-          label: Contact Name
-      - type: field
-        name: job_position
-        properties:
-          widget: TextInput
-          label: Job Position
-      - type: field
-        name: email_from
-        properties:
-          widget: TextInput
-          label: Email
-      - type: field
-        name: phone
-        properties:
-          widget: TextInput
-          label: Phone
-    - type: column
-      span: 6
-      title: Customer & Address
-      content:
-      - type: field
-        name: contact
-        properties:
-          widget: DataCombo
-          label: Customer
-          visible: Q(contact_type='Existing Customer')
-      - type: field
-        name: company_name
-        properties:
-          widget: TextInput
-          label: Company Name
-          visible: Q(contact_type='New Customer')
-      - type: field
-        name: website
-        properties:
-          widget: TextInput
-          label: Website
-      - type: field
-        name: street
-        properties:
-          widget: TextInput
-          placeholder: Street
-          label: Address
-      - type: field
-        name: street2
-        properties:
-          nolabel: true
-          widget: TextInput
-          placeholder: Street 2
-      - type: row
-        properties:
-          gutter: 16
-        content:
-        - type: column
-          span: 4
-          content:
+              visible: Q(contact_type='New Customer')
           - type: field
-            name: city
+            name: website
+          - type: field
+            name: street
+            properties:
+              placeholder: Street
+              label: Address
+          - type: field
+            name: street2
             properties:
               nolabel: true
-              widget: TextInput
-              placeholder: City
-        - type: column
-          span: 4
-          content:
+              placeholder: Street 2
+          - type: row
+            content:
+            - type: column
+              span: 4
+              content:
+              - type: field
+                name: city
+                properties:
+                  nolabel: true
+                  placeholder: City
+            - type: column
+              span: 4
+              content:
+              - type: field
+                name: state
+                properties:
+                  nolabel: true
+                  placeholder: State
+            - type: column
+              span: 4
+              content:
+              - type: field
+                name: zip
+                properties:
+                  nolabel: true
+                  placeholder: Zip
           - type: field
-            name: state
+            name: country
             properties:
               nolabel: true
-              widget: DataCombo
-              placeholder: State
-        - type: column
-          span: 4
-          content:
-          - type: field
-            name: zip
-            properties:
-              nolabel: true
-              widget: TextInput
-              placeholder: Zip
-      - type: field
-        name: country
-        properties:
-          nolabel: true
-          widget: DataCombo
-          placeholder: Country
-  - type: tabs
-    content:
-    - type: tab
-      title: Marketing
-      properties:
-        icon: Megaphone
-      content:
-      - type: row
-        content:
+              placeholder: Country
         - type: column
           span: 6
+          title: Contact Information
+          anchor: contact_information
           content:
           - type: field
-            name: source
+            name: contact_name
             properties:
-              widget: DataCombo
-              label: Source
+              visible: Q(contact_type='New Customer')
           - type: field
-            name: referred
+            name: job_position
             properties:
-              widget: TextInput
-              label: Referred By
-        - type: column
-          span: 6
-          content:
+              visible: Q(contact_type='New Customer')
           - type: field
-            name: campaign
-            properties:
-              widget: DataCombo
-              label: Campaign
-    - type: tab
-      title: Assignment
-      properties:
-        icon: Users
-      content:
-      - type: row
-        content:
-        - type: column
-          span: 6
-          content:
+            name: email_from
           - type: field
-            name: user
-            properties:
-              widget: AvatarCombo
-              avatarField: image
-              label: Salesperson
+            name: phone
           - type: field
-            name: tags
-            properties:
-              widget: MultiCombo
-              color_field: color
-              label: Tags
-          - type: field
-            name: currency
-            properties:
-              widget: DataCombo
-              label: Currency
-        - type: column
-          span: 6
-          content:
-          - type: field
-            name: team
-            properties:
-              widget: DataCombo
-              label: Sales Team
-          - type: field
-            name: company
-            properties:
-              widget: DataCombo
-              label: Company
-              groups:
-              - core_multi_company
+            name: mobile
           - type: field
             name: email_cc
             properties:
-              widget: TextInput
               label: CC Email
-    - type: tab
-      title: Notes
-      properties:
-        icon: FileText
-      content:
+      # Three attribution fields didn't justify a tab of their own — they sit under
+      # the customer/contact grid they describe.
+      - type: row
+        content:
+        - type: column
+          span: 6
+          title: Attribution
+          anchor: attribution
+          content:
+          - type: field
+            name: source
+          - type: field
+            name: campaign
+        - type: column
+          span: 6
+          title: Referral
+          anchor: referral
+          content:
+          - type: field
+            name: referred
+            properties:
+              label: Referred By
       - type: row
         content:
         - type: column
           span: 12
+          title: Description
+          anchor: notes
           content:
           - type: field
             name: description
@@ -550,7 +560,9 @@
   - type: filter
     identifier: lost_filter
     description: Lost
-    filter: (Q(stage__is_lost=True))
+    # Marking a deal lost archives it (it leaves the working pipeline), so this filter
+    # names both values of `active` — that is what opts it out of the archived filter.
+    filter: (Q(stage__is_lost=True) & Q(active__in=[True, False]))
   - type: filter
     identifier: hot_leads_filter
     description: Hot Leads
@@ -563,18 +575,22 @@
     identifier: cold_leads_filter
     description: Cold Leads
     filter: (Q(lead_score_category='Cold'))
+  # "Overdue Activity" and "Activity Due Today" are the framework's own, on every
+  # collaborating model's search — not repeated here. These two are the pipeline's: a deal
+  # with no next step needs one as much as a deal whose step slipped.
   - type: filter
-    identifier: overdue_activities_filter
-    description: Overdue Activities
-    filter: (Q(activity_status='Overdue'))
-  - type: filter
-    identifier: today_activities_filter
-    description: Activities Today
-    filter: (Q(activity_status='Today'))
+    identifier: needs_attention_filter
+    description: Needs Attention
+    filter: (Q(next_activity_date__isnull=True) | Q(next_activity_date__lt=D('today')))
   - type: filter
     identifier: planned_activities_filter
     description: Planned Activities
-    filter: (Q(activity_status='Planned'))
+    filter: (Q(next_activity_date__gt=D('today')))
+  # Overdue / Today / Upcoming / none, worked out against today when the list loads.
+  - name: next_activity_date:due
+    description: Next Step
+    identifier: pipeline_activity_status
+    type: group
   - name: stage
     description: Stage
     identifier: pipeline_stage
@@ -590,6 +606,10 @@
   - name: lead_score_category
     description: Score Category
     identifier: pipeline_score_category
+    type: group
+  - name: created_date
+    description: Created Date
+    identifier: pipeline_created_date
     type: group
 - data_type: UiView
   name: pipeline_calendar_view
@@ -614,3 +634,52 @@
         name: date_deadline
         properties:
           widget: DatePickerInput
+
+# What "Add New" opens on the pipeline. The least that makes an opportunity worth having in
+# a stage — who it is for, what it is worth, who owns it. Everything else is on the full
+# form, which is where the opportunity is actually worked.
+- data_type: UiView
+  name: pipeline_quick_create_form_view
+  identifier: pipeline_quick_create_form_view
+  # Not the model's default form — the short create form, not the opportunity. Lowest priority wins.
+  priority: 10
+  type: Form
+  model: CrmLead
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: name
+        properties:
+          size: lg
+          placeholder: What is the opportunity?
+          nolabel: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: contact
+      - type: field
+        name: contact_name
+      - type: field
+        name: email_from
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: opportunity_amount
+      # Carried so the amount has a currency to render in. Shown only where there is a
+      # choice to make; hidden it still travels, which is what the amount needs.
+      - type: field
+        name: currency
+        properties:
+          visible_setting: Q(enable_multi_currency=True)
+      - type: field
+        name: date_closed
+      - type: field
+        name: user

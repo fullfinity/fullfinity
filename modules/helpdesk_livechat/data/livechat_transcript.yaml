@@ -1,0 +1,31 @@
+# Ending a chat, and the visitor's copy of it.
+#
+# The widget is the only place the conversation ever existed for the visitor — closing it
+# clears their session token and there is no history behind it — so the transcript email is
+# how they keep what they were told. The ticket keeps our copy.
+
+- data_type: EmailTemplate
+  identifier: livechat_transcript_email
+  apply_once: true   # wording the customer may rewrite: seed it, never overwrite it
+  name: Live Chat Transcript
+  subject: 'Your conversation with {{ company.name }}'
+  content: ../templates/email_livechat_transcript.jinja
+  module: helpdesk_livechat
+  # No bound model: the body renders against the conversation itself (the rows the visitor
+  # saw, passed in at send time), not against a record a user picks — which is also why it is
+  # a system template and stays out of the manual composer's picker.
+  system: true
+
+# A chat has no natural end event: agents rarely press Close and visitors just shut the tab.
+# Silence is the signal, so a sweep is what ends them. Every 5 minutes keeps the close (and
+# therefore the transcript) close enough to the widget's own window, which is per-widget and
+# measured in tens of minutes.
+- data_type: CronJob
+  identifier: livechat_idle_session_sweep
+  name: 'Live Chat: End Quiet Conversations'
+  model: LiveChatSession
+  method: close_idle_sessions
+  frequency: 5
+  frequency_unit: Minutes
+  active: true
+  module: helpdesk_livechat

@@ -21,3 +21,86 @@
       name: reserved_quantity
     - type: field
       name: available_quantity
+    # Not columns — data the row action's `visible` rule reads. A Q-expression on a row
+    # is evaluated against the row that was fetched, so a field it names has to be in the
+    # fetch even when nothing renders it.
+    - type: field
+      name: location_type
+      properties:
+        visible: false
+    - type: field
+      name: owner
+      properties:
+        visible: false
+    - type: field
+      name: package
+      properties:
+        visible: false
+    # Counting is a per-row job: a row names one product, one place and one lot, which is
+    # exactly what the adjustment wizard opens on. It is a row action rather than a
+    # selection action for that reason — a toolbar button would have to be clicked with
+    # rows ticked, could be aimed at two products at once, and could be aimed at rows that
+    # cannot be counted at all. The rule below is the same one `_loose_quants` applies:
+    # company-owned, unpackaged stock resting somewhere physical. On the rows it excludes
+    # the action is simply not offered, instead of failing after the click.
+    # A visible column rather than an item in the row's kebab: counting stock is the reason
+    # most people open this list, and an action behind a three-dot menu is one most of them
+    # never find.
+    #
+    # The eligibility rule moves from `visible` to `disabled` — NOT an oversight. On a button
+    # COLUMN `visible` is structural (the column is there for every row or for none), and
+    # only `disabled` is evaluated per row, so leaving the rule on `visible` would have
+    # offered a live button on stock that cannot be counted. Greyed-with-a-reason is also the
+    # better answer than hidden: "why can't I count this one?" is a fair question, and the
+    # hint below is where it gets answered.
+    - type: button
+      anchor: stock_level_adjust_quantity
+      properties:
+        # Icon only, in a column sized for one. A button column is a fixed 80px whatever it
+        # holds, and "Adjust Quantity" does not fit — the label clipped to the icon anyway
+        # while still holding the full 80px, which pushed Available Quantity off the edge of
+        # a table that is otherwise all numbers. The name lives in the tooltip instead.
+        label: ''
+        width: 44
+        icon: PencilRuler
+        method: action_adjust_quantity
+        auto_refetch: true
+        disabled: Q(location_type__nin=['Storage', 'Group', 'Transit']) | Q(owner__isnotnull=True)
+          | Q(package__isnotnull=True)
+        # Names the action first: this shows on hover whether the button is live or greyed,
+        # so it has to read as a label, not only as a refusal.
+        hint: Adjust Quantity — only company-owned, unpackaged stock resting in a storage location can be counted.
+- data_type: UiView
+  name: stock_level_search_view
+  identifier: stock_level_search_view
+  type: Search
+  model: StockLevel
+  arch:
+  # A stock level is a per (variant, location, lot) row that OUTLIVES its stock: when the
+  # goods leave, the row stays at zero. Under lot/serial tracking that is one permanent
+  # zero row per serial ever received, so an unfiltered list becomes a graveyard of units
+  # that are long gone. "In Stock" is applied by default (see stock_level_action) and is
+  # removable like any other filter, so the spent rows remain one click away.
+  #
+  # `neq 0`, not `gt 0`: a negative level is a genuine problem (a validated move that went
+  # below zero) and must never be filtered out of the default view.
+  - type: filter
+    identifier: in_stock
+    description: In Stock
+    filter: (Q(quantity__neq=0))
+  - type: filter
+    identifier: negative_stock
+    description: Negative
+    filter: (Q(quantity__lt=0))
+  - type: group
+    identifier: group_product_variant
+    name: product_variant
+    description: Product
+  - type: group
+    identifier: group_location
+    name: location
+    description: Location
+  - type: group
+    identifier: group_lot
+    name: lot
+    description: Lot/Serial

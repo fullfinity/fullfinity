@@ -1,9 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
 """A direct junction-row write must invalidate a parent's cached M2M relation.
 
 Regression for the cache-coherence footgun: a parent record already in the identity
 map carries its previously-fetched M2M list in `_fetched_fields`, so `fetch_related`
 skips the re-query. Writing the junction row directly via `through_model.create(...)`
-(instead of the supported `[["L", id]]` command) used to leave that stale list in
+(instead of the supported `[["link", id]]` command) used to leave that stale list in
 place. The engine now drops the parent's M2M cache on through-table create/delete.
 """
 
@@ -33,7 +34,7 @@ class TestM2MThroughCacheCoherence(TestCase):
         await variant.fetch_related("attribute_values")
         self.assertEqual(len(variant.attribute_values), 0)
 
-        # 2. Insert the junction row DIRECTLY, bypassing the [["L", id]] command.
+        # 2. Insert the junction row DIRECTLY, bypassing the [["link", id]] command.
         await FkVariantAttributeValue.create(variant=variant.id, attribute_value=value.id)
 
         # 3. The SAME cached instance must now see the link, not the stale empty list.

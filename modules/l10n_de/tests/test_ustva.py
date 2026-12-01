@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """
 German UStVA statutory-box reference data + Tax Return integration.
 
@@ -20,7 +21,18 @@ class TestDeUstvaData(TestCase):
         de = await Module.filter(identifier="l10n_de").first()
         boxes = await TaxReportBox.filter(localization=de.id).all()
         codes = sorted(b.code for b in boxes)
-        self.assertEqual(codes, ["66", "81", "81s", "83", "86", "86s"])
+        # Every Kennzahl of the USt 1 A 2026 that carries an amount, the form's three total
+        # lines (Z37, Z45, Z48), and the parts 50a/50b that Kz 50 adds up.
+        self.assertEqual(codes, sorted([
+            "81", "81s", "86", "86s", "87", "35", "36", "77", "76", "80",
+            "41", "44", "49", "43", "48",
+            "91", "89", "89s", "93", "93s", "90", "95", "98", "94", "96",
+            "46", "47", "73", "74", "84", "85",
+            "42", "60", "21", "45", "Z37",
+            "66", "61", "62", "67", "63", "59", "64", "Z45",
+            "65", "69", "Z48", "39", "83",
+            "50", "50a", "50b", "37",
+        ]))
 
     async def test_tax_box_mappings(self):
         Tax = get_model("Tax")
@@ -32,6 +44,22 @@ class TestDeUstvaData(TestCase):
         self.assertEqual(i19.tax_box.code, "66")  # Vorsteuer
         i7 = await Tax.filter(identifier="de_input_mwst_7").prefetch_related("tax_box").first()
         self.assertEqual(i7.tax_box.code, "66")  # Vorsteuer (same box)
+
+    async def test_every_shipped_tax_reports_somewhere(self):
+        """A tax that reaches no Kennzahl is a turnover the return silently leaves out."""
+        Tax = get_model("Tax")
+        taxes = await Tax.filter(identifier__startswith="de_").prefetch_related(
+            "tax_box", "base_box", "self_assessed_box", "self_assessed_base_box"
+        ).all()
+        self.assertGreaterEqual(len(taxes), 53)
+        silent = [
+            t.identifier for t in taxes
+            if not (t.tax_box or t.base_box or t.self_assessed_box or t.self_assessed_base_box)
+        ]
+        # A flat-rate farmer's own supplies at home (§ 24 Abs. 1 Satz 1 Nr. 1 and 3): the tax
+        # charged is exactly cancelled by the flat-rate input tax, and the UStVA has no line
+        # for them (only the annual return does).
+        self.assertEqual(sorted(silent), ["de_mwst_24_nr1", "de_mwst_24_nr3"])
 
 
 class TestDeUstvaReport(TestCase):
@@ -59,7 +87,7 @@ class TestDeUstvaReport(TestCase):
         cls.exp = await Account.create(name="Exp", code=f"6-{sfx}", type="Expense")
         cls.tax_acct = await Account.create(name="USt", code=f"23-{sfx}", type="Current Liability")
 
-        seq = await Sequence.create(identifier=f"de_misc_{sfx}", prefix="MISC/", size=4, next_number=1)
+        seq = await Sequence.create(identifier=f"de_misc_{sfx}", prefix="MISC-", size=4, next_number=1)
         cls.journal = await Journal.create(
             name=f"Misc {sfx}",
             type="Miscellaneous",

@@ -3,27 +3,27 @@
     {% if settings.heading or settings.subheading %}
     <div class="text-center mb-5">
       {% if settings.heading %}
-      <h2 class="display-5 fw-bold mb-3">{{ settings.heading }}</h2>
+      <h2 class="display-5 fw-bold mb-3">{{ t(settings.heading) }}</h2>
       {% endif %}
       {% if settings.subheading %}
-      <p class="lead text-muted">{{ settings.subheading }}</p>
+      <p class="lead text-muted">{{ t(settings.subheading) }}</p>
       {% endif %}
     </div>
     {% endif %}
 
     <div class="row g-{{ settings.gap or '3' }}">
       {% for image in settings.images or [] %}
-      <div class="col-{{ settings.columns_mobile or '6' }} col-md-{{ settings.columns_tablet or '4' }} col-lg-{{ 12 // (settings.columns or 3) }}">
+      <div class="col-{{ (settings.columns_mobile | int) or 6 }} col-md-{{ 12 // ((settings.columns_tablet | int) or 3) }} col-lg-{{ 12 // ((settings.columns | int) or 3) }}">
         <a href="{{ image.image }}"
            class="d-block gallery-item position-relative overflow-hidden rounded{% if settings.enable_lightbox %} gallery-lightbox{% endif %}"
-           {% if settings.enable_lightbox %}data-bs-toggle="modal" data-bs-target="#galleryModal-{{ section.id }}" data-image="{{ image.image }}" data-caption="{{ image.caption }}"{% endif %}
+           {% if settings.enable_lightbox %}data-bs-toggle="modal" data-bs-target="#galleryModal-{{ section_id }}" data-image="{{ image.image }}" data-caption="{{ t(image.caption) }}"{% endif %}
            style="aspect-ratio: {{ settings.aspect_ratio or '1/1' }};">
           <img src="{{ image.image }}"
-               alt="{{ image.alt or image.caption or 'Gallery image' }}"
+               alt="{{ t(image.alt or image.caption or 'Gallery image') }}"
                class="w-100 h-100 object-fit-cover">
           {% if image.caption and settings.show_captions %}
           <div class="position-absolute bottom-0 start-0 end-0 p-3 bg-gradient text-white" style="background: linear-gradient(transparent, rgba(0,0,0,0.7));">
-            <p class="mb-0 small">{{ image.caption }}</p>
+            <p class="mb-0 small">{{ t(image.caption) }}</p>
           </div>
           {% endif %}
         </a>
@@ -34,7 +34,7 @@
 
   {% if settings.enable_lightbox %}
   <!-- Lightbox Modal -->
-  <div class="modal fade" id="galleryModal-{{ section.id }}" tabindex="-1" aria-hidden="true">
+  <div class="modal fade" id="galleryModal-{{ section_id }}" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-xl">
       <div class="modal-content bg-transparent border-0">
         <div class="modal-body p-0 text-center">

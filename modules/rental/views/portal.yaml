@@ -1,0 +1,37 @@
+# Rental Portal Configuration
+# Uses PortalAction to make RentalOrder available in the customer portal.
+#
+# Split the same way sales splits Quotes from Orders: what the customer is still deciding
+# about, and what they are committed to. A rental adds a reason of its own — an active
+# rental is a thing the customer is holding, with a date they owe it back on, so it must not
+# be buried in a list alongside quotes they never took up.
+
+# Rental Quotes — pending customer acceptance
+- depends: portal_views
+  data_type: PortalAction
+  identifier: portal_rental_quotes
+  name: Rental Quotes
+  model: RentalOrder
+  module: rental
+  icon: bi-file-earmark-text
+  sequence: 18
+  contact_field: contact
+  global_filter: "Q(state__in=['Quote', 'Sent'])"
+  list_view: rental_order_portal_list
+  detail_view: rental_order_portal_detail
+  active: true
+
+# Rentals — confirmed, out, back, and settled
+- depends: portal_views
+  data_type: PortalAction
+  identifier: portal_rentals
+  name: Rentals
+  model: RentalOrder
+  module: rental
+  icon: bi-calendar-range
+  sequence: 19
+  contact_field: contact
+  global_filter: "Q(state__in=['Confirmed', 'Picked Up', 'Returned', 'Done', 'Cancelled'])"
+  list_view: rental_order_portal_list
+  detail_view: rental_order_portal_detail
+  active: true

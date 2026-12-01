@@ -1,25 +1,17 @@
-from datetime import date
-
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 
 
 class ProjectTimesheet(Model):
-    """A unit of time logged by a user against a project task.
+    """Projects' extension of the shared Timesheet: the task (and its project) the time
+    was logged against. Time-on-task is the source of truth for a task's actual effort
+    (the task's `actual_hours` rolls up from these)."""
 
-    Timesheets are the source of truth for a task's actual effort (the task's
-    `actual_hours` rolls up from them). Billing (turning billable timesheets into
-    invoice lines) lives in the `project_invoicing` bridge, so base projects can
-    track time without depending on invoicing.
-    """
-
-    _verbose_name = "Timesheet"
-    _order_by = ["date DESC", "id DESC"]
-    _track = True
+    __inherit__ = "Timesheet"
 
     task = ManyToOne(
         "ProjectTask",
         related_name="timesheets",
-        required=True,
         description="Task",
         on_delete="CASCADE",
     )
@@ -31,22 +23,33 @@ class ProjectTimesheet(Model):
         related_field="task__project",
         on_delete="CASCADE",
     )
-    user = ManyToOne(
-        "User",
-        related_name="timesheets",
-        description="User",
-        default=lambda self: get_current_user(self),
-        on_delete="SET NULL",
-    )
-    date = Date(
-        required=True,
-        default=lambda self: date.today(),
-        description="Date",
-    )
-    hours = Float(default=0.0, required=True, description="Hours")
-    description = Char(max_length=255, description="Description")
 
-    @Model.validate("hours")
-    def validate_hours(self):
-        if self.hours is not None and self.hours < 0:
-            raise ValidationError("Logged hours cannot be negative.")
+    # Time logged against a task belongs to that task's project's company (it bills that
+    # project), not the logging user's — so override the base user-company default to derive
+    # from the task's project. Task-less (payroll) time keeps the base fallback. `task_id` is
+    # set when this default runs (vals are applied before defaults).
+    company = ManyToOne(
+        "Company",
+        related_name="timesheets",
+        description="Company",
+        on_delete="CASCADE",
+        default=lambda self: self._default_company(),
+    )
+
+    async def _default_company(self):
+        if self.task_id:
+            await self.fetch_related("task", "task__project", "task__project__company")
+            if self.task and self.task.project and self.task.project.company:
+                return self.task.project.company
+        return await get_user_company(self)
+
+    async def _work_labels(cls, records):
+        """Time logged on a task is named "Task — Project"."""
+        labels = await super()._work_labels(records)
+        for record in records:
+            if record.id in labels or not record.task_id:
+                continue
+            await record.fetch_related("task", "task__project")  # delegates to the whole page
+            project = record.task.project
+            labels[record.id] = f"{record.task.name} — {project.name}" if project else record.task.name
+        return labels

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """
 Tests for the statutory tax-return box framework.
 
@@ -38,7 +39,7 @@ class TestTaxReportBoxes(TestCase):
         cls.exp = await Account.create(name="Exp", code=f"6-{sfx}", type="Expense")
         cls.tax_acct = await Account.create(name="Tax", code=f"23-{sfx}", type="Current Liability")
 
-        seq = await Sequence.create(identifier=f"box_misc_{sfx}", prefix="MISC/", size=4, next_number=1)
+        seq = await Sequence.create(identifier=f"box_misc_{sfx}", prefix="MISC-", size=4, next_number=1)
         cls.journal = await Journal.create(
             name=f"Misc {sfx}",
             type="Miscellaneous",
@@ -142,3 +143,43 @@ class TestTaxReportBoxes(TestCase):
             }
         )
         self.assertEqual(await wizard.compute_box_report(None), [])
+
+    async def test_whole_units_drop_the_fraction_or_round_to_the_nearest(self):
+        """A whole-unit box reaches its whole number the way its authority does: dropping the
+        fraction toward zero (the default — the UK, Australia) or rounding to the nearest, a
+        half away from zero (Ireland). A box naming neither drops it, as every box did before
+        the choice existed."""
+        TaxReportBox = get_model("TaxReportBox")
+        loc = self.localization.id
+        # Output tax 200.49, sales base 1000.50, input tax 100.99, purchases base 500.75.
+        await self._post(self.sale_vat, 1000.50, 200.49, sale=True)
+        await self._post(self.purchase_vat, 500.75, 100.99, sale=False)
+        cases = {
+            # code: (formula, rounding)
+            "D6": ("B6", None),                      # 1,000.50 → 1,000
+            "N6": ("B6", "Round to Nearest"),        # a half goes up → 1,001
+            "D1": ("B1", "Drop the Fraction"),       # 200.49 → 200
+            "N1": ("B1", "Round to Nearest"),        # under a half → 200
+            "N4": ("B4", "Round to Nearest"),        # 100.99 → 101
+            "D4": ("B4", "Drop the Fraction"),       # → 100
+            "NN": ("-B6", "Round to Nearest"),       # a negative half goes away from zero → -1,001
+            "DN": ("-B6", "Drop the Fraction"),      # toward zero → -1,000
+            "N7": ("B7", "Round to Nearest"),        # 500.75 → 501
+        }
+        for sequence, (code, (formula, rounding)) in enumerate(cases.items(), start=100):
+            vals = {"localization": loc, "code": code, "name": code, "sequence": sequence,
+                    "formula": formula, "whole_units": True}
+            if rounding:
+                vals["whole_units_rounding"] = rounding
+            await TaxReportBox.create(**vals)
+        wizard = await get_model("TaxReturnWizard").new(
+            {"date_from": date(2026, 1, 1), "date_to": date(2026, 12, 31), "company": self.company.id}
+        )
+        by_code = {b["code"]: b["value"] for b in await wizard.compute_box_report(loc)}
+        self.assertEqual(
+            {code: by_code[code] for code in cases},
+            {"D6": 1000.0, "N6": 1001.0, "D1": 200.0, "N1": 200.0, "N4": 101.0, "D4": 100.0,
+             "NN": -1001.0, "DN": -1000.0, "N7": 501.0},
+        )
+        # The boxes the whole-unit ones read are reported to the cent.
+        self.assertEqual((by_code["1"], by_code["6"]), (200.49, 1000.5))

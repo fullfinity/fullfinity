@@ -1,0 +1,33 @@
+# Extend the shipping method form with live carrier-rate configuration.
+- data_type: UiView
+  name: Shipping Method Carrier Rating
+  identifier: shipping_method_carrier_form_extension
+  type: Form
+  model: ShippingMethod
+  inherited_view: shipping_method_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: integration
+      position: inside
+      value:
+        type: row
+        content:
+        - type: column
+          span: 6
+          title: Live Carrier Rating
+          anchor: live_carrier_rating
+          content:
+          - type: field
+            name: shipping_integration
+            properties:
+              hint: The enabled carrier (DHL/FedEx/UPS/Royal Mail) that quotes and ships this method
+              visible: Q(delivery_type='Live Carrier Rate')
+          - type: field
+            name: carrier_service
+            properties:
+              hint: Which service level to ship by — leave blank to take the cheapest rate quoted
+              placeholder: Cheapest quoted service
+              # Only this carrier's own services, and only ones it still offers.
+              visible: Q(delivery_type='Live Carrier Rate')

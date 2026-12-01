@@ -1,0 +1,61 @@
+<style>
+  .ev-wrap { max-width: 1040px; margin: 0 auto; padding: 40px 16px 72px; color: var(--theme-text, #1a1a1a); }
+  .ev-head { margin: 0 0 28px; }
+  .ev-head h1 { font-size: 30px; font-weight: 700; margin: 0 0 6px; }
+  .ev-head p { opacity: .65; margin: 0; font-size: 15px; }
+  .ev-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 20px; }
+  .ev-card { display: flex; flex-direction: column; background: var(--theme-surface, #fff);
+    border: 1px solid var(--theme-border, #e5e7eb); border-radius: var(--theme-border_radius, 12px);
+    overflow: hidden; text-decoration: none; color: inherit; transition: box-shadow .15s ease, transform .15s ease; }
+  .ev-card:hover { box-shadow: 0 6px 20px rgba(0,0,0,.10); transform: translateY(-2px); }
+  .ev-card-img { aspect-ratio: 16/9; background: linear-gradient(135deg, var(--theme-primary,#111) 0%, #444 100%);
+    background-size: cover; background-position: center; }
+  .ev-card-body { padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+  .ev-card-date { font-size: 12px; font-weight: 600; letter-spacing: .02em; opacity: .72; text-transform: uppercase; }
+  .ev-card-title { font-size: 18px; font-weight: 700; margin: 0; line-height: 1.25; }
+  .ev-card-sub { font-size: 14px; opacity: .7; margin: 0; line-height: 1.4; }
+  .ev-card-meta { margin-top: auto; display: flex; align-items: center; gap: 8px; padding-top: 10px; font-size: 13px; opacity: .7; }
+  /* A tag's colour is the customer's choice, so white text on it was any contrast at all
+     (2.5:1 on the default teal). Tinted chip + the hue darkened for ink reads at 4.5:1+ for
+     any tag colour, light or dark (WCAG 1.4.3) — the portal badges' recipe. */
+  .ev-badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
+    background: color-mix(in srgb, var(--tag) 16%, var(--theme-surface, #fff));
+    color: color-mix(in srgb, var(--tag) 45%, #000); }
+  :root[data-theme="dark"] .ev-badge { color: color-mix(in srgb, var(--tag) 45%, #fff); }
+  .ev-chip { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--theme-border,#e5e7eb); }
+  .ev-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+  .ev-empty { text-align: center; padding: 64px 0; opacity: .72; }
+</style>
+
+<div class="ev-wrap">
+  <div class="ev-head">
+    <h1>{{ t('Upcoming Events') }}</h1>
+    <p>{{ t('Conferences, webinars and meetups. Pick one and register.') }}</p>
+  </div>
+
+  {% if events %}
+  <div class="ev-grid">
+    {% for e in events %}
+    <a class="ev-card" href="{{ e.url }}">
+      <div class="ev-card-img"{% if e.has_image %} style="background-image:url('{{ e.image_url }}')"{% endif %}></div>
+      <div class="ev-card-body">
+        <span class="ev-card-date">{{ e.date_begin }}</span>
+        <h2 class="ev-card-title">{{ e.name }}</h2>
+        {% if e.subtitle %}<p class="ev-card-sub">{{ e.subtitle }}</p>{% endif %}
+        {% if e.tags %}
+        <div class="ev-tags">
+          {% for tag in e.tags %}<span class="ev-badge" style="--tag: {{ tag.color or '#666' }}">{{ tag.name }}</span>{% endfor %}
+        </div>
+        {% endif %}
+        <div class="ev-card-meta">
+          <span class="ev-chip">{{ e.mode }}</span>
+          {% if e.location %}<span>· {{ e.location }}</span>{% endif %}
+        </div>
+      </div>
+    </a>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="ev-empty">{{ t('No upcoming events right now — check back soon.') }}</div>
+  {% endif %}
+</div>

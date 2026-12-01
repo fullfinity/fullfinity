@@ -14,6 +14,7 @@
         type: tab
         name: sales
         title: Sales
+        anchor: sales
         properties:
           icon: ShoppingCart
           groups: [sales_manager_group]
@@ -30,9 +31,59 @@
             - type: field
               name: sale_invoice_policy
               properties:
-                widget: SelectCombo
-                nolabel: true
+                orientation: vertical
         - type: settingsPanel
+          anchor: sales_lead_times
+          properties:
+            title: Lead Times
+          content:
+          - type: settingsRow
+            properties:
+              label: Delivery Buffer
+              description: Extra days added to the promised delivery date on quotations, on top of each product's own customer lead time
+            content:
+            - type: field
+              name: sales_delivery_buffer_days
+        - type: settingsPanel
+          anchor: sales_targets
+          properties:
+            title: Targets
+          content:
+          - type: settingsRow
+            properties:
+              label: Monthly Sales Target
+              description: Revenue the company aims for each month, drawn as a target line on the Sales Overview's Revenue Trend chart and the Home dashboard's Monthly Revenue chart. Leave blank for none.
+            content:
+            - type: field
+              name: sale_monthly_target
+        - type: settingsPanel
+          anchor: sales_features
+          properties:
+            title: Features
+          content:
+          - type: settingsRow
+            properties:
+              label: Quote Templates
+              description: Let salespeople start a quotation from a pre-configured template of products, terms and validity
+            content:
+            - type: field
+              name: enable_quote_templates
+          - type: settingsRow
+            properties:
+              label: Coupons, Gift Cards & Loyalty
+              description: Install the Promotions module to run discount coupons, gift cards, and a loyalty points program across Sales, POS, and the online store
+            content:
+            - type: field
+              name: enable_promotions
+          - type: settingsRow
+            properties:
+              label: Separate Invoice & Delivery Addresses
+              description: Show separate billing and shipping address fields on quotations, sales orders and invoices, defaulted from each customer's own addresses
+            content:
+            - type: field
+              name: separate_document_addresses
+        - type: settingsPanel
+          anchor: sales_setup
           properties:
             title: Setup
           content:
@@ -43,16 +94,12 @@
               action: pricelist_action
           - type: settingsLink
             properties:
+              label: Country Groups
+              description: Regions such as the EU or GCC that a pricelist can be limited to
+              action: country_group_action
+          - type: settingsLink
+            properties:
               label: Quote Templates
               description: Pre-configured templates for sales quotations
               action: quote_template_action
-          - type: settingsLink
-            properties:
-              label: Shipping Methods
-              description: Configure shipping methods and delivery carriers
-              action: shipping_method_action
-          - type: settingsLink
-            properties:
-              label: Coupons & Gift Cards
-              description: Manage discount coupons and gift cards
-              action: coupon_action
+              visible_setting: Q(enable_quote_templates=True)

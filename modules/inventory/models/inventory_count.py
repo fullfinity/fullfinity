@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 from fullfinity.engine.context import env_ctx
 from datetime import datetime
@@ -8,29 +9,35 @@ class InventoryCount(Model):
     _collaborate = True
     _track = True
     _order_by = ["scheduled_date DESC", "name DESC"]
-    _controlled_edits = {"exclusions": ["state", "lines"], "condition": "Q(state__neq='Draft')"}
+    _controlled_edits = [{
+        "exclusions": ["state", "lines", "start_date", "end_date"],
+        "condition": "Q(state__neq='Draft')",
+    }]
 
     company = ManyToOne(
         "Company",
         related_name="inventory_counts",
         description="Company",
-        on_delete="CASCADE",
-        required=True,
-        default=lambda self: get_user_company(self),
+        on_delete="SET NULL",
+        related_field="location__warehouse__company",
     )
+    # Derived, not defaulted. A count belongs to the company that owns the location being
+    # counted — the same rule StockLevel, StockLedger and StockReservation already use.
+    # Defaulting to the creating user's company let a user whose default is company A start
+    # a count in company B's warehouse and have it belong to A, so the count sheet and the
+    # stock it adjusts disagreed about whose inventory it was.
     name = Char(
         max_length=100,
         description="Reference",
-        readonly=True,
-        calculate="compute_name",
-        store=True,
+        required=True,
+        hint="A descriptive name for this count (e.g. 'Q3 Warehouse A Cycle Count').",
     )
     count_type = Selection(
         choices=["Full", "Partial", "Cycle"],
         default="Partial",
         max_length=20,
         description="Count Type",
-        hint="Full: entire location. Partial: specific products. Cycle: scheduled subset.",
+        hint="Full: entire location.\nPartial: specific products.\nCycle: scheduled subset.",
     )
     state = Selection(
         choices=["Draft", "In Progress", "Done", "Cancelled"],
@@ -50,11 +57,12 @@ class InventoryCount(Model):
         description="Location",
         on_delete="RESTRICT",
         default=lambda self: self.get_default_location(),
+        filter="Q(location_type='Storage')",
     )
 
     # Filters
     product_filter = Selection(
-        choices=["All", "Category", "Specific"],
+        choices=["All", "Specific Categories", "Specific Products"],
         default="All",
         max_length=20,
         description="Product Filter",
@@ -79,25 +87,33 @@ class InventoryCount(Model):
         description="Include Zero Stock",
         hint="Include products with no current stock at this location.",
     )
-    category = ManyToOne(
+    default_current_stock = Boolean(
+        default=False,
+        description="Default to Current Stock",
+        hint="Pre-fill each line's counted quantity with the current on-hand "
+        "quantity at this location instead of zero.",
+    )
+    categories = ManyToMany(
         "ProductCategory",
+        through="FkInventoryCountCategory",
         related_name="inventory_counts",
-        description="Product Category",
-        on_delete="SET NULL",
-        hint="Filter products by category",
+        description="Specific Categories",
+        hint="Only count products in these categories.",
     )
     products = ManyToMany(
         "Product",
         through="FkInventoryCountProduct",
         related_name="inventory_counts",
         description="Specific Products",
+        hint="Only count these products.",
+        filter="Q(track_inventory=True) & (Q(company=company) | Q(company__isnull=True))",
     )
 
     # Dates
     scheduled_date = Date(
         description="Scheduled Date",
         required=True,
-        default=lambda self: datetime.now().date(),
+        default=lambda self: company_today(),
     )
     start_date = Datetime(description="Start Date")
     end_date = Datetime(description="End Date")
@@ -110,9 +126,8 @@ class InventoryCount(Model):
         on_delete="RESTRICT",
         required=True,
         default=lambda self: get_current_user(self),
+        filter="Q(groups__identifier='core_internal')",
     )
-
-    note = Text(description="Notes")
 
     # Lines
     lines = OneToMany(
@@ -140,26 +155,18 @@ class InventoryCount(Model):
         env = env_ctx.get()
         company = await get_user_company(self)
         if company:
-            Warehouse = get_model("Warehouse")
-            warehouse = await Warehouse.filter(company=company).order_by("sequence ASC").first()
+            warehouse = await get_model("Warehouse").main_for_company(company.id)
             if warehouse:
                 await warehouse.fetch_related("location_stock")
                 return warehouse.location_stock
         return None
 
-    @Model.calculate("location")
-    async def compute_name(self):
-        """Generate sequence-based name."""
-        if not self.id:
-            self.name = "New"
-            return
-        self.name = f"INV/{str(self.id).zfill(5)}"
-
     async def compute_line_count(self):
         """Count total lines using database aggregation."""
         env = env_ctx.get()
         InventoryCountLine = get_model("InventoryCountLine")
-        self.line_count = await InventoryCountLine.filter(inventory_count=self).count()
+        for record in self:
+            record.line_count = await InventoryCountLine.filter(inventory_count=record).count()
 
     async def compute_discrepancy_count(self):
         """Count lines with discrepancies.
@@ -169,10 +176,11 @@ class InventoryCount(Model):
         """
         env = env_ctx.get()
         InventoryCountLine = get_model("InventoryCountLine")
-        lines = await InventoryCountLine.filter(inventory_count=self).all()
-        self.discrepancy_count = sum(
-            1 for line in lines if abs((line.counted_qty or 0) - (line.expected_qty or 0)) > 0.001
-        )
+        for record in self:
+            lines = await InventoryCountLine.filter(inventory_count=record).all()
+            record.discrepancy_count = sum(
+                1 for line in lines if abs(line.counted_qty - line.expected_qty) > 0.001
+            )
 
     async def action_start(self):
         """Start the inventory count."""
@@ -183,7 +191,7 @@ class InventoryCount(Model):
         await self._populate_lines()
 
         self.state = "In Progress"
-        self.start_date = datetime.now()
+        self.start_date = utc_now()
         await self.save()
 
     async def is_location_frozen(cls, location):
@@ -202,7 +210,8 @@ class InventoryCount(Model):
         Behavior depends on settings:
         - include_zero_stock=True: Include all matching products, even those with 0 stock
         - include_zero_stock=False: Only include products that have existing stock levels
-        - product_filter: Filters which products are included (All/Category/Specific)
+        - product_filter: Filters which products are included
+          (All / Specific Categories / Specific Products)
         - count_by_lot/owner/package: Split lines by these dimensions
 
         Always excludes archived products (active=False).
@@ -228,12 +237,19 @@ class InventoryCount(Model):
         if self.company:
             company_filter = company_filter | Q(company=self.company)
 
-        product_filter = {"active": True, "track_inventory": True}
+        # Kits are excluded on their own merits: a bundle has no physical unit to count —
+        # the components on the shelf are what exists, and they are counted in their own
+        # right. `is_kit` is a stored column, so this stays a single query.
+        product_filter = {"active": True, "track_inventory": True, "is_kit": False}
 
-        if self.product_filter == "Category" and self.category:
-            await self.fetch_related("category")
-            product_filter["category"] = self.category
-        elif self.product_filter == "Specific":
+        if self.product_filter == "Specific Categories":
+            await self.fetch_related("categories")
+            category_ids = [c.id for c in (self.categories or [])]
+            if category_ids:
+                product_filter["category__id__in"] = category_ids
+            else:
+                return
+        elif self.product_filter == "Specific Products":
             await self.fetch_related("products")
             specific_ids = [p.id for p in (self.products or [])]
             if specific_ids:
@@ -265,10 +281,20 @@ class InventoryCount(Model):
         if not variant_map:
             return
 
-        # Get stock levels at this location for matching variants
+        # Get stock levels at this location for matching variants.
+        #
+        # Scoped to the count's own company, like the Product read above. StockLevel carries
+        # a company, and this read is elevated — which lifts ACLs but not the company filter,
+        # and lifts nothing at all when there is no user (a scheduled count). Unscoped, stock
+        # belonging to another company could become a line on this company's count sheet and
+        # be adjusted by it.
         with elevate():
             stock_levels = (
-                await StockLevel.filter(location=location, product_variant__id__in=list(variant_map.keys()))
+                await StockLevel.filter(
+                    company_filter,
+                    location=location,
+                    product_variant__id__in=list(variant_map.keys()),
+                )
                 .prefetch_related("product_variant", "lot", "owner", "package")
                 .all()
             )
@@ -290,7 +316,11 @@ class InventoryCount(Model):
             if not product:
                 continue
 
-            lot = stock_level.lot if self.count_by_lot else None
+            # Lot/serial-tracked products are always counted per-lot regardless of
+            # count_by_lot: a tracked product's stock lives on per-lot levels, and
+            # any adjustment it produces must name a lot to be reservable.
+            count_by_lot = self.count_by_lot or product.tracking in ["Lot", "Serial"]
+            lot = stock_level.lot if count_by_lot else None
             owner = stock_level.owner if self.count_by_owner else None
             package = stock_level.package if self.count_by_package else None
 
@@ -308,11 +338,11 @@ class InventoryCount(Model):
                     "lot": lot,
                     "owner": owner,
                     "package": package,
-                    "expected_qty": stock_level.quantity or 0,
+                    "expected_qty": stock_level.quantity,
                     "uom": product.uom,
                 }
             else:
-                entry["expected_qty"] += stock_level.quantity or 0
+                entry["expected_qty"] += stock_level.quantity
 
         # If include_zero_stock, add variants that have no stock levels at this location
         if self.include_zero_stock:
@@ -339,8 +369,11 @@ class InventoryCount(Model):
                     "uom": product.uom,
                 }
 
-        # Create lines
+        # Create lines. When "Default to Current Stock" is on, seed the counted
+        # quantity with the expected (current on-hand) quantity so the counter
+        # only edits the rows that differ; otherwise start at zero.
         for entry in line_map.values():
+            expected = entry["expected_qty"]
             await InventoryCountLine.create(
                 inventory_count=self,
                 product_variant=entry["product_variant"],
@@ -348,8 +381,8 @@ class InventoryCount(Model):
                 owner=entry["owner"],
                 package=entry["package"],
                 uom=entry["uom"],
-                expected_qty=entry["expected_qty"],
-                counted_qty=0,
+                expected_qty=expected,
+                counted_qty=expected if self.default_current_stock else 0,
             )
 
     async def action_validate(self):
@@ -366,7 +399,7 @@ class InventoryCount(Model):
         await self._create_adjustment_moves()
 
         self.state = "Done"
-        self.end_date = datetime.now()
+        self.end_date = utc_now()
         await self.save()
 
     async def _create_adjustment_moves(self):
@@ -395,6 +428,20 @@ class InventoryCount(Model):
 
             await line.fetch_related("product_variant", "lot", "owner", "package")
 
+            # Adding tracked stock without a lot would strand it (unreservable).
+            # Surface it here, per line, rather than letting TransferMove.record
+            # raise a move-level error the counter can't map back to a row.
+            if difference > 0 and not line.lot:
+                await line.product_variant.fetch_related("product")
+                if line.product_variant.product.tracking in ["Lot", "Serial"]:
+                    raise UserError(
+                        t(
+                            "'{variant}' is lot/serial tracked — assign a "
+                            "lot/serial number to its counted line before validating.",
+                            variant=line.product_variant.name,
+                        )
+                    )
+
             # Determine source/dest based on adjustment direction
             # Positive difference = increase stock (dest_location set)
             # Negative difference = decrease stock (source_location set)
@@ -418,7 +465,6 @@ class InventoryCount(Model):
                 owner=line.owner,
                 origin=self.name,
                 allow_negative=True,  # Inventory adjustments may correct to lower values
-                uom=line.uom,
             )
 
     async def action_cancel(self):
@@ -461,11 +507,12 @@ class InventoryCount(Model):
 
 class InventoryCountLine(Model):
     _verbose_name = "Inventory Count Line"
+    _name_field = "product_variant"
     _order_by = ["id ASC"]
-    _controlled_edits = {
+    _controlled_edits = [{
         "exclusions": ["counted_qty"],
         "condition": "Q(inventory_count__state__in=['In Progress', 'Done', 'Cancelled'])",
-    }
+    }]
 
     inventory_count = ManyToOne(
         "InventoryCount",
@@ -480,6 +527,8 @@ class InventoryCountLine(Model):
         required=True,
         description="Product",
         on_delete="RESTRICT",
+        # Only a stock-tracked product has a counted quantity; a service has nothing on a shelf.
+        filter="Q(track_inventory=True)",
     )
     product = ManyToOne(
         "Product",
@@ -518,12 +567,14 @@ class InventoryCountLine(Model):
         precision="uom__rounding",
         description="Expected Qty",
         hint="Quantity according to system (in product's UoM)",
+        suffix_field="uom",
     )
     counted_qty = Float(
         default=0.0,
         precision="uom__rounding",
         description="Counted",
         hint="Actually counted quantity",
+        suffix_field="uom",
     )
     difference = Float(
         default=0.0,
@@ -542,13 +593,13 @@ class InventoryCountLine(Model):
     @Model.calculate("expected_qty", "counted_qty")
     async def compute_difference(self):
         for record in self:
-            record.difference = (record.counted_qty or 0) - (record.expected_qty or 0)
+            record.difference = record.counted_qty - record.expected_qty
 
     @Model.calculate("expected_qty", "counted_qty")
     async def compute_row_color(self):
         """Set row color to red if there's a discrepancy."""
         for record in self:
-            diff = (record.counted_qty or 0) - (record.expected_qty or 0)
+            diff = record.counted_qty - record.expected_qty
             record.row_color = "red" if abs(diff) > 0.001 else None
 
     @Model.validate("uom", "product_variant")
@@ -577,9 +628,15 @@ class InventoryCountLine(Model):
             uom_cat = self.uom.category.name if self.uom.category else "No Category"
             product_cat = product_uom.category.name if product_uom.category else "No Category"
             raise UserError(
-                f"UoM '{self.uom.name}' ({uom_cat}) is not compatible with "
-                f"product UoM '{product_uom.name}' ({product_cat}). "
-                "Please select a UoM from the same category."
+                t(
+                    "UoM '{uom}' ({uom_cat}) is not compatible with "
+                    "product UoM '{product_uom}' ({product_cat}). "
+                    "Please select a UoM from the same category.",
+                    uom=self.uom.name,
+                    uom_cat=uom_cat,
+                    product_uom=product_uom.name,
+                    product_cat=product_cat,
+                )
             )
 
     async def get_difference_in_product_uom(self) -> float:
@@ -588,7 +645,7 @@ class InventoryCountLine(Model):
         Returns:
             Difference in product's base UoM
         """
-        difference = (self.counted_qty or 0) - (self.expected_qty or 0)
+        difference = (self.counted_qty) - (self.expected_qty)
         if difference == 0:
             return 0
 
@@ -626,6 +683,23 @@ class FkInventoryCountProduct(Model):
     )
     product = ManyToOne(
         "Product",
+        related_name="inventory_count_links",
+        on_delete="CASCADE",
+    )
+
+
+class FkInventoryCountCategory(Model):
+    """Junction table for InventoryCount categories."""
+
+    _verbose_name = "Inventory Count Category"
+
+    inventory_count = ManyToOne(
+        "InventoryCount",
+        related_name="category_links",
+        on_delete="CASCADE",
+    )
+    category = ManyToOne(
+        "ProductCategory",
         related_name="inventory_count_links",
         on_delete="CASCADE",
     )

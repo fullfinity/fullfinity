@@ -3,19 +3,19 @@
   <div class="container">
     {% if settings.heading or settings.subheading %}
     <div class="text-center mb-5" data-animate>
-      {% if settings.heading %}<h2 style="font-size: 2.25rem; font-weight: 500; letter-spacing: -0.02em; color: var(--theme-heading_color); margin-bottom: 0.75rem;">{{ settings.heading }}</h2>{% endif %}
-      {% if settings.subheading %}<p style="font-size: 1rem; color: var(--theme-text_muted); max-width: 480px; margin: 0 auto;">{{ settings.subheading }}</p>{% endif %}
+      {% if settings.heading %}<h2 style="font-size: 2.25rem; font-weight: 500; letter-spacing: -0.02em; color: var(--theme-heading_color); margin-bottom: 0.75rem;">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p style="font-size: 1rem; color: var(--theme-text_muted); max-width: 480px; margin: 0 auto;">{{ t(settings.subheading) }}</p>{% endif %}
     </div>
     {% endif %}
     {% if settings.layout == 'grid' %}
     <div class="row g-4 justify-content-center">
       {% for badge in settings.badges or [] %}
-      <div class="col-6 col-md-4 col-lg-{{ 12 // (settings.columns or 4) }}">
+      <div class="col-6 col-md-4 col-lg-{{ 12 // ((settings.columns | int) or 4) }}">
         <div class="text-center" style="{% if settings.show_cards %}padding: 1.5rem; background: var(--theme-surface); border: 1px solid var(--theme-border); border-radius: var(--theme-radius, 8px); height: 100%;{% else %}padding: 1rem;{% endif %}">
-          {% if badge.image %}<img src="{{ badge.image }}" alt="{{ badge.title }}" class="mb-3" style="max-height: {{ settings.badge_height or '80' }}px; max-width: 100%; object-fit: contain;">
+          {% if badge.image %}<img src="{{ badge.image }}" alt="{{ t(badge.title) }}" class="mb-3" style="max-height: {{ settings.badge_height or '80' }}px; max-width: 100%; object-fit: contain;">
           {% elif badge.icon %}<div class="mb-3"><i class="bi bi-{{ badge.icon }}" style="font-size: 2.5rem; color: var(--theme-primary);"></i></div>{% endif %}
-          {% if badge.title %}<h6 style="font-weight: 500; color: var(--theme-heading_color); margin-bottom: 0.25rem;">{{ badge.title }}</h6>{% endif %}
-          {% if badge.description %}<p style="color: var(--theme-text_muted); font-size: 0.875rem; margin: 0;">{{ badge.description }}</p>{% endif %}
+          {% if badge.title %}<h6 style="font-weight: 500; color: var(--theme-heading_color); margin-bottom: 0.25rem;">{{ t(badge.title) }}</h6>{% endif %}
+          {% if badge.description %}<p style="color: var(--theme-text_muted); font-size: 0.875rem; margin: 0;">{{ t(badge.description) }}</p>{% endif %}
         </div>
       </div>
       {% endfor %}
@@ -24,7 +24,7 @@
     <div class="d-flex flex-wrap justify-content-center align-items-center gap-4 gap-lg-5">
       {% for badge in settings.badges or [] %}
       <div class="text-center">
-        {% if badge.image %}<img src="{{ badge.image }}" alt="{{ badge.title or 'Trust badge' }}" style="max-height: {{ settings.badge_height or '60' }}px; max-width: 150px; object-fit: contain; {% if settings.grayscale %}filter: grayscale(100%); opacity: 0.7;{% endif %}">
+        {% if badge.image %}<img src="{{ badge.image }}" alt="{{ t(badge.title or 'Trust badge') }}" style="max-height: {{ settings.badge_height or '60' }}px; max-width: 150px; object-fit: contain; {% if settings.grayscale %}filter: grayscale(100%); opacity: 0.7;{% endif %}">
         {% elif badge.icon %}<i class="bi bi-{{ badge.icon }}" style="font-size: 2rem; color: {% if settings.grayscale %}var(--theme-text_muted){% else %}var(--theme-primary){% endif %};"></i>{% endif %}
       </div>
       {% endfor %}

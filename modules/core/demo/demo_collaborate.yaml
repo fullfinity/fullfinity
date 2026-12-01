@@ -1,0 +1,376 @@
+# Demo Collaborate: the colleagues a demo workspace is staffed by, the channels they talk
+# in, and two days of conversation across them. Without this the Collaborate screen opens
+# on an empty sidebar and reads as broken rather than new.
+#
+# Every channel here is `auto_join`, so whoever signs in to the demo — including the admin
+# account, which is created AFTER this data is imported — is already a member and lands on
+# a live conversation. The teammates below are ordinary staff logins: they hold the other
+# side of each thread and are who the record owners, assignees and mentions point at.
+
+# ── Colleagues ──────────────────────────────────────────────────────────────────────
+# Contacts are declared explicitly (rather than letting User.create mint one) so the
+# messages below can name their author by identifier. The Internal group is declared
+# explicitly too: a user must answer the User Type category, and the new-user default
+# template these would otherwise inherit from is not configured yet when core imports
+# its own demo data.
+
+- data_type: Contact
+  identifier: demo_staff_ava_contact
+  name: Ava Chen
+  entity_type: Person
+  job_position: Operations Lead
+  email: ava.chen@demo.example
+  phone: "+1 (415) 555-0170"
+  apply_once: true
+
+- data_type: User
+  identifier: demo_staff_ava
+  name: Ava Chen
+  email: ava.chen@demo.example
+  contact: demo_staff_ava_contact
+  groups:
+  - - set
+    - - core_internal
+  apply_once: true
+
+- data_type: Contact
+  identifier: demo_staff_marcus_contact
+  name: Marcus Webb
+  entity_type: Person
+  job_position: Account Executive
+  email: marcus.webb@demo.example
+  phone: "+1 (415) 555-0171"
+  apply_once: true
+
+- data_type: User
+  identifier: demo_staff_marcus
+  name: Marcus Webb
+  email: marcus.webb@demo.example
+  contact: demo_staff_marcus_contact
+  groups:
+  - - set
+    - - core_internal
+  apply_once: true
+
+- data_type: Contact
+  identifier: demo_staff_dilan_contact
+  name: Dilan Okafor
+  entity_type: Person
+  job_position: Warehouse Supervisor
+  email: dilan.okafor@demo.example
+  phone: "+1 (415) 555-0172"
+  apply_once: true
+
+- data_type: User
+  identifier: demo_staff_dilan
+  name: Dilan Okafor
+  email: dilan.okafor@demo.example
+  contact: demo_staff_dilan_contact
+  groups:
+  - - set
+    - - core_internal
+  apply_once: true
+
+- data_type: Contact
+  identifier: demo_staff_sofia_contact
+  name: Sofia Marchetti
+  entity_type: Person
+  job_position: Support Specialist
+  email: sofia.marchetti@demo.example
+  phone: "+1 (415) 555-0173"
+  apply_once: true
+
+- data_type: User
+  identifier: demo_staff_sofia
+  name: Sofia Marchetti
+  email: sofia.marchetti@demo.example
+  contact: demo_staff_sofia_contact
+  groups:
+  - - set
+    - - core_internal
+  apply_once: true
+
+- data_type: Contact
+  identifier: demo_staff_ethan_contact
+  name: Ethan Brooks
+  entity_type: Person
+  job_position: Finance Manager
+  email: ethan.brooks@demo.example
+  phone: "+1 (415) 555-0174"
+  apply_once: true
+
+- data_type: User
+  identifier: demo_staff_ethan
+  name: Ethan Brooks
+  email: ethan.brooks@demo.example
+  contact: demo_staff_ethan_contact
+  groups:
+  - - set
+    - - core_internal
+  apply_once: true
+
+# ── Channels ────────────────────────────────────────────────────────────────────────
+# `general` is not redeclared — it ships in data/collaborate.yaml on every install and is
+# only given a conversation here. last_message_at is stamped to match the newest message
+# in each channel, which is what orders the sidebar.
+
+- data_type: Channel
+  identifier: demo_channel_sales_floor
+  name: sales-floor
+  kind: Public
+  auto_join: true
+  description: Deals in flight, quotes going out, and who is covering which account.
+  created_by: demo_staff_marcus
+  last_message_at: "@now-2h"
+  apply_once: true
+
+- data_type: Channel
+  identifier: demo_channel_warehouse
+  name: warehouse
+  kind: Public
+  auto_join: true
+  description: Receipts, deliveries and anything blocking a shipment today.
+  created_by: demo_staff_dilan
+  last_message_at: "@now-5h"
+  apply_once: true
+
+- data_type: Channel
+  identifier: demo_channel_support
+  name: support
+  kind: Public
+  auto_join: true
+  description: Customer questions that need a second pair of eyes.
+  created_by: demo_staff_sofia
+  last_message_at: "@now-1d-3h"
+  apply_once: true
+
+# ── #general ────────────────────────────────────────────────────────────────────────
+# The channel itself ships in data/collaborate.yaml (every install has one); the demo only
+# gives it a conversation. Its last-message stamp is re-applied on each import — deliberately
+# NOT apply_once — so a long-lived demo database keeps sorting it against the other channels
+# instead of pinning it to whenever the data was first loaded.
+
+- data_type: Channel
+  identifier: core_channel_general
+  last_message_at: "@now-1d-2h"
+
+
+- data_type: Message
+  identifier: demo_chat_general_01
+  channel: core_channel_general
+  author: demo_staff_ava_contact
+  message_type: Message
+  content: "Morning all — month-end close starts Thursday. Get anything you want counted in this period submitted by Wednesday evening."
+  created_date: "@now-2d-6h"
+  apply_once: true
+
+- data_type: Message
+  identifier: demo_chat_general_02
+  channel: core_channel_general
+  author: demo_staff_ethan_contact
+  message_type: Message
+  content: "Adding to that: expense claims too. Anything that lands after Thursday rolls into next month."
+  created_date: "@now-2d-5h"
+  apply_once: true
+
+- data_type: Message
+  identifier: demo_chat_general_03
+  channel: core_channel_general
+  author: demo_staff_marcus_contact
+  message_type: Message
+  content: "Noted. I have two quotes I expect to close before then — I will keep them out of next month's forecast."
+  created_date: "@now-2d-5h"
+  apply_once: true
+
+- data_type: Message
+  identifier: demo_chat_general_04
+  channel: core_channel_general
+  author: demo_staff_ava_contact
+  message_type: Message
+  content: "Also, the new price list takes effect on the 1st. Nothing to do — quotes dated before then keep the old prices."
+  created_date: "@now-1d-2h"
+  apply_once: true
+
+# ── #sales-floor ────────────────────────────────────────────────────────────────────
+
+- data_type: Message
+  identifier: demo_chat_sales_01
+  channel: demo_channel_sales_floor
+  author: demo_staff_marcus_contact
+  message_type: Message
+  content: "Pinnacle Design came back on the standing desk quote — they want 40 instead of 25. Re-quoting now."
+  created_date: "@now-1d-4h"
+  apply_once: true
+
+- data_type: Message
+  identifier: demo_chat_sales_02
+  channel: demo_channel_sales_floor
+  author: demo_staff_dilan_contact
+  message_type: Message
+  content: "Heads up, we only have 18 on hand. The rest is a three week lead time from the vendor."
+  created_date: "@now-1d-3h"
+  apply_once: true
+
+- data_type: Message
+  identifier: demo_chat_sales_03
+  channel: demo_channel_sales_floor
+  author: demo_staff_marcus_contact
+  message_type: Message
+  content: "That works — they asked for a staged delivery anyway. I will split it into two lines with separate dates."
+  created_date: "@now-1d-3h"
+  apply_once: true
+
+- data_type: Message
+  identifier: demo_chat_sales_04
+  channel: demo_channel_sales_floor
+  author: demo_staff_ethan_contact
+  message_type: Message
+  content: "If it is going out in two shipments, invoice on delivery rather than up front. Cleaner for the revenue split."
+  created_date: "@now-6h"
+  apply_once: true
+
+- data_type: Message
+  identifier: demo_chat_sales_05
+  channel: demo_channel_sales_floor
+  author: demo_staff_marcus_contact
+  message_type: Message
+  content: "Done. Quote is out, expiry set to the end of the month."
+  created_date: "@now-2h"
+  apply_once: true
+
+# ── #warehouse ──────────────────────────────────────────────────────────────────────
+
+- data_type: Message
+  identifier: demo_chat_warehouse_01
+  channel: demo_channel_warehouse
+  author: demo_staff_dilan_contact
+  message_type: Message
+  content: "Vendor receipt from this morning is booked. Two cartons were short — I logged the difference against the purchase order rather than accepting the full quantity."
+  created_date: "@now-8h"
+  apply_once: true
+
+- data_type: Message
+  identifier: demo_chat_warehouse_02
+  channel: demo_channel_warehouse
+  author: demo_staff_ava_contact
+  message_type: Message
+  content: "Good call. Raise it with the vendor today so the credit lands before close."
+  created_date: "@now-7h"
+  apply_once: true
+
+- data_type: Message
+  identifier: demo_chat_warehouse_03
+  channel: demo_channel_warehouse
+  author: demo_staff_dilan_contact
+  message_type: Message
+  content: "Will do. Also moved the slow-moving stock to the back aisle — picking routes should be noticeably shorter now."
+  created_date: "@now-5h"
+  apply_once: true
+
+# ── #support ────────────────────────────────────────────────────────────────────────
+
+- data_type: Message
+  identifier: demo_chat_support_01
+  channel: demo_channel_support
+  author: demo_staff_sofia_contact
+  message_type: Message
+  content: "Northwind is asking why their invoice shows a different total than the order. Anyone seen this before?"
+  created_date: "@now-1d-6h"
+  apply_once: true
+
+- data_type: Message
+  identifier: demo_chat_support_02
+  channel: demo_channel_support
+  author: demo_staff_ethan_contact
+  message_type: Message
+  content: "Usually a partial delivery — the invoice bills what shipped, not what was ordered. Check the delivered quantity on the order lines."
+  created_date: "@now-1d-5h"
+  apply_once: true
+
+- data_type: Message
+  identifier: demo_chat_support_03
+  channel: demo_channel_support
+  author: demo_staff_sofia_contact
+  message_type: Message
+  content: "That was it — one line is still on backorder. Explained it to them, they are happy. Thanks!"
+  created_date: "@now-1d-3h"
+  apply_once: true
+
+# ── A thread and some reactions ─────────────────────────────────────────────────────
+# Ethan's invoicing suggestion in #sales-floor became a short side conversation, kept in a
+# thread under it rather than in the channel's timeline; the quote going out got a thumbs-up.
+
+- data_type: Message
+  identifier: demo_chat_sales_04_reply_01
+  channel: demo_channel_sales_floor
+  parent: demo_chat_sales_04
+  author: demo_staff_marcus_contact
+  message_type: Message
+  content: "Makes sense. Does that change the payment terms on the quote?"
+  created_date: "@now-5h"
+  apply_once: true
+
+- data_type: Message
+  identifier: demo_chat_sales_04_reply_02
+  channel: demo_channel_sales_floor
+  parent: demo_chat_sales_04
+  author: demo_staff_ethan_contact
+  message_type: Message
+  content: "No — keep Net 30. Each delivery is invoiced on its own and the terms run from that invoice's date."
+  created_date: "@now-5h"
+  apply_once: true
+
+- data_type: MessageReaction
+  identifier: demo_chat_sales_05_reaction_ava
+  message: demo_chat_sales_05
+  user: demo_staff_ava
+  emoji: "👍"
+  apply_once: true
+
+- data_type: MessageReaction
+  identifier: demo_chat_sales_05_reaction_ethan
+  message: demo_chat_sales_05
+  user: demo_staff_ethan
+  emoji: "👍"
+  apply_once: true
+
+- data_type: MessageReaction
+  identifier: demo_chat_warehouse_02_reaction_dilan
+  message: demo_chat_warehouse_02
+  user: demo_staff_dilan
+  emoji: "✅"
+  apply_once: true
+
+# ── #marketing-ideas: a channel you have to choose to join ──────────────────────────
+# Not `auto_join`, so whoever signs in finds it under Browse channels rather than already in
+# their list — and can read it before joining.
+
+- data_type: Channel
+  identifier: demo_channel_marketing_ideas
+  name: marketing-ideas
+  kind: Public
+  description: Campaign ideas, half-baked or otherwise. Drop in when you have one.
+  created_by: demo_staff_sofia
+  last_message_at: "@now-3h"
+  apply_once: true
+
+- data_type: ChannelMember
+  identifier: demo_channel_marketing_ideas_sofia
+  channel: demo_channel_marketing_ideas
+  user: demo_staff_sofia
+  apply_once: true
+
+- data_type: ChannelMember
+  identifier: demo_channel_marketing_ideas_marcus
+  channel: demo_channel_marketing_ideas
+  user: demo_staff_marcus
+  apply_once: true
+
+- data_type: Message
+  identifier: demo_chat_marketing_01
+  channel: demo_channel_marketing_ideas
+  author: demo_staff_sofia_contact
+  message_type: Message
+  content: "What if the spring newsletter featured a customer story? Pinnacle Design would be a great fit."
+  created_date: "@now-3h"
+  apply_once: true

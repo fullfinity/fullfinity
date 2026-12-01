@@ -1,0 +1,39 @@
+{# Shared pieces of the forum pages. Imported as `m`. #}
+
+{% macro avatar(contact, size=40) -%}
+{% set label = (contact.name if contact else '?') or '?' %}
+<span class="rounded-circle bg-primary-subtle text-primary-emphasis d-inline-flex align-items-center justify-content-center fw-bold flex-shrink-0"
+      style="width: {{ size }}px; height: {{ size }}px; font-size: {{ (size * 0.42)|round|int }}px;" aria-hidden="true">{{ label[:1]|upper }}</span>
+{%- endmacro %}
+
+
+{% macro pager(pagination) -%}
+{% if pagination and pagination.total_pages > 1 %}
+<nav class="mt-4" aria-label="{{ t('Pages') }}">
+  <ul class="pagination justify-content-center">
+    <li class="page-item{% if not pagination.prev_url %} disabled{% endif %}">
+      <a class="page-link" href="{{ pagination.prev_url or '#' }}"><i class="bi bi-chevron-left"></i> {{ t('Previous') }}</a>
+    </li>
+    <li class="page-item disabled">
+      <span class="page-link">{{ t('Page {page} of {total}', page=pagination.page, total=pagination.total_pages) }}</span>
+    </li>
+    <li class="page-item{% if not pagination.next_url %} disabled{% endif %}">
+      <a class="page-link" href="{{ pagination.next_url or '#' }}">{{ t('Next') }} <i class="bi bi-chevron-right"></i></a>
+    </li>
+  </ul>
+</nav>
+{% endif %}
+{%- endmacro %}
+
+{% macro breadcrumb(forum=None, topic=None) -%}
+<nav aria-label="breadcrumb">
+  <ol class="breadcrumb mb-2">
+    <li class="breadcrumb-item"><a href="/forum">{{ t('Forum') }}</a></li>
+    {% if forum and topic %}
+    <li class="breadcrumb-item"><a href="/forum/{{ forum.slug }}">{{ forum.name }}</a></li>
+    {% elif forum %}
+    <li class="breadcrumb-item active" aria-current="page">{{ forum.name }}</li>
+    {% endif %}
+  </ol>
+</nav>
+{%- endmacro %}

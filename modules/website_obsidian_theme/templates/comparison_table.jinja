@@ -3,8 +3,8 @@
   <div class="container">
     {% if settings.heading or settings.subheading %}
     <div class="text-center mb-5" data-animate>
-      {% if settings.heading %}<h2 style="font-size: 2.25rem; font-weight: 500; letter-spacing: -0.02em; color: var(--theme-heading_color); margin-bottom: 0.75rem;">{{ settings.heading }}</h2>{% endif %}
-      {% if settings.subheading %}<p style="font-size: 1rem; color: var(--theme-text_muted); max-width: 480px; margin: 0 auto;">{{ settings.subheading }}</p>{% endif %}
+      {% if settings.heading %}<h2 style="font-size: 2.25rem; font-weight: 500; letter-spacing: -0.02em; color: var(--theme-heading_color); margin-bottom: 0.75rem;">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p style="font-size: 1rem; color: var(--theme-text_muted); max-width: 480px; margin: 0 auto;">{{ t(settings.subheading) }}</p>{% endif %}
     </div>
     {% endif %}
     <div class="table-responsive" style="border: 1px solid var(--theme-border); border-radius: var(--theme-radius, 8px); overflow: hidden;">
@@ -14,8 +14,8 @@
             <th style="width: 30%; border-color: var(--theme-border);"></th>
             {% for plan in settings.plans or [] %}
             <th class="text-center py-3" style="border-color: var(--theme-border); {% if plan.featured %}background: var(--theme-primary); color: #fff;{% else %}color: var(--theme-heading_color);{% endif %}">
-              <div class="fw-medium fs-5">{{ plan.name }}</div>
-              {% if plan.price %}<div class="small" style="opacity: 0.8;">{{ plan.price }}</div>{% endif %}
+              <div class="fw-medium fs-5">{{ t(plan.name) }}</div>
+              {% if plan.price %}<div class="small" style="opacity: 0.8;">{{ t(plan.price) }}</div>{% endif %}
             </th>
             {% endfor %}
           </tr>
@@ -24,12 +24,14 @@
           {% for feature in settings.features or [] %}
           <tr>
             <td class="fw-medium" style="border-color: var(--theme-border); color: var(--theme-heading_color);">
-              {{ feature.name }}
-              {% if feature.tooltip %}<i class="bi bi-info-circle ms-1" style="color: var(--theme-text_muted);" data-bs-toggle="tooltip" title="{{ feature.tooltip }}"></i>{% endif %}
+              {{ t(feature.name) }}
+              {% if feature.tooltip %}<i class="bi bi-info-circle ms-1" style="color: var(--theme-text_muted);" data-bs-toggle="tooltip" title="{{ t(feature.tooltip) }}"></i>{% endif %}
             </td>
             {% for plan in settings.plans or [] %}
             <td class="text-center" style="border-color: var(--theme-border);">
-              {% set _vals = feature.get('values') or [] %}{% set value = _vals[loop.index0] if loop.index0 < _vals | length else '' %}
+              {# `values_text` is what the schema declares; without it an editor-authored table renders
+   every cell as a dash rather than raising, which is quieter and no more correct. #}
+              {% set _vals = feature.get('values') or (feature.get('values_text').split('\n') if feature.get('values_text') else []) %}{% set value = _vals[loop.index0] if loop.index0 < _vals | length else '' %}
               {% if value == true or value == 'true' or value == 'yes' %}<i class="bi bi-check-lg fs-5" style="color: var(--theme-success, #198754);"></i>
               {% elif value == false or value == 'false' or value == 'no' %}<i class="bi bi-x-lg" style="color: var(--theme-text_muted);"></i>
               {% elif value %}<span>{{ value }}</span>
@@ -45,7 +47,7 @@
             <td style="border-color: var(--theme-border);"></td>
             {% for plan in settings.plans or [] %}
             <td class="text-center py-3" style="border-color: var(--theme-border);">
-              <a href="{{ plan.button_link or '#' }}" class="btn" style="{% if plan.featured %}background: var(--theme-primary); color: #fff; border: none;{% else %}background: transparent; color: var(--theme-primary); border: 1px solid var(--theme-border);{% endif %}">{{ plan.button_text or 'Get Started' }}</a>
+              <a href="{{ plan.button_link or '#' }}" class="btn" style="{% if plan.featured %}background: var(--theme-primary); color: #fff; border: none;{% else %}background: transparent; color: var(--theme-primary); border: 1px solid var(--theme-border);{% endif %}">{{ t(plan.button_text or 'Get Started') }}</a>
             </td>
             {% endfor %}
           </tr>

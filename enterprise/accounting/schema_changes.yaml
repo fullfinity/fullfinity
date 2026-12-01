@@ -1,0 +1,51 @@
+# schema_changes.yaml — this module's append-only, ordered ledger of sanctioned
+# breaking schema changes. Appended by `fullfinity-server resolve`. DO NOT
+# reorder entries or reuse/edit ids — ids are the replay clock, monotonic within this
+# module. Replayed by `-u all` against each DB's per-module high-water mark.
+changes:
+- id: 1
+  module: accounting
+  model: null
+  action: data
+  hook: fullfinity.enterprise.accounting.migrations:split_balance_sheet_earnings
+  fixture: fullfinity/enterprise/accounting/tests/test_fiscal_year_reports.py
+- id: 2
+  module: accounting
+  model: null
+  action: data
+  hook: fullfinity.enterprise.accounting.migrations:lock_dates_per_company
+  fixture: fullfinity/enterprise/accounting/tests/test_lock_dates.py
+- id: 3
+  module: accounting
+  model: null
+  action: data
+  hook: fullfinity.enterprise.accounting.migrations:flag_revaluation_entries
+  fixture: fullfinity/enterprise/accounting/tests/test_revaluation_flag.py
+- id: 4
+  module: accounting
+  model: null
+  action: data
+  hook: fullfinity.enterprise.accounting.migrations:rename_payment_batch_identifiers
+  fixture: fullfinity/enterprise/accounting/tests/test_payment_batch_identifiers.py
+- id: 5
+  module: accounting
+  model: FinancialReportLine
+  action: delete
+  field: domain
+- id: 6
+  module: accounting
+  model: null
+  action: data
+  hook: fullfinity.enterprise.accounting.migrations:followup_notes_to_thread
+  fixture: fullfinity/enterprise/accounting/tests/test_followup_notes_thread.py
+- id: 7
+  module: accounting
+  model: FollowUpStatus
+  action: delete
+  field: notes
+- id: 8
+  module: accounting
+  model: FollowUpStatus
+  action: remove_anchor
+  anchor: notes
+  rehome_to: null

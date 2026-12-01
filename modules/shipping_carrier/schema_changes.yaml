@@ -1,0 +1,48 @@
+# schema_changes.yaml — this module's append-only, ordered ledger of sanctioned
+# breaking schema changes. Appended by `fullfinity-server resolve`. DO NOT
+# reorder entries or reuse/edit ids — ids are the replay clock, monotonic within this
+# module. Replayed by `-u all` against each DB's per-module high-water mark.
+changes:
+- id: 1
+  module: shipping_carrier
+  model: Transfer
+  action: complex
+  field: carrier_service
+  hook: fullfinity.modules.shipping_carrier.migrations:carrier_service_codes_to_records
+  fixture: fullfinity/modules/shipping_carrier/tests/test_carrier_service_migration.py
+- id: 2
+  module: shipping_carrier
+  model: ShippingMethod
+  action: complex
+  field: carrier_service
+  hook: fullfinity.modules.shipping_carrier.migrations:carrier_service_codes_to_records
+  fixture: fullfinity/modules/shipping_carrier/tests/test_carrier_service_migration.py
+- id: 3
+  module: shipping_carrier
+  action: data
+  hook: fullfinity.modules.shipping_carrier.migrations:sync_carrier_service_catalogs
+  fixture: fullfinity/modules/shipping_carrier/tests/test_carrier_service_migration.py
+- id: 4
+  module: shipping_carrier
+  model: Transfer
+  action: remove_anchor
+  anchor: carrier
+  rehome_to: null
+- id: 5
+  module: shipping_carrier
+  model: Transfer
+  action: remove_anchor
+  anchor: shipping
+  rehome_to: null
+- id: 6
+  module: shipping_carrier
+  model: Transfer
+  action: remove_anchor
+  anchor: tracking
+  rehome_to: null
+- id: 7
+  module: shipping_carrier
+  model: null
+  action: data
+  hook: fullfinity.modules.shipping_carrier.migrations:shipping_mode_to_integration_mode
+  fixture: fullfinity/modules/integrations/tests/test_mode_carry_migration.py

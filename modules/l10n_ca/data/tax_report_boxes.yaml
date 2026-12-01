@@ -1,29 +1,225 @@
-# Canadian federal GST/HST return — core lines, owned by the l10n_ca fiscal localization.
-# Only GST and HST belong on the federal return; PST (BC etc.) and QST (Quebec) are
-# provincial taxes filed on separate provincial returns, so they are intentionally NOT
-# mapped here.
+# Canada: the CRA GST/HST return (GST34; "Instructions for preparing a GST/HST return") and,
+# for a Quebec registrant, Revenu Quebec's QST lines (FP-500-V, codes Q2nn here so they never
+# clash with the GST/HST line of the same number). Line 101 is in whole dollars ("Round off the
+# amount to the nearest dollar" — cents are dropped here); the other lines keep their cents.
+# 113C positive is owed (115), negative refunded (114). PST/RST is filed with the province, not
+# on either return. Lines with no source in the books (104, 107, 110, 111, 205, Q204, Q207,
+# Q211, Q214) are entered on the filing.
 - data_type: TaxReportBox
   identifier: ca_box_101
+  is_system: true
   localization: l10n_ca
   code: "101"
-  name: Sales and other revenue
+  name: "Total sales and other revenues (excluding GST/HST, QST and PST; including zero-rated and exempt supplies)"
   sequence: 10
+  whole_units: true
 - data_type: TaxReportBox
   identifier: ca_box_103
+  is_system: true
   localization: l10n_ca
   code: "103"
-  name: GST/HST collected or collectible
+  name: "GST/HST collected or collectible"
   sequence: 20
 - data_type: TaxReportBox
+  identifier: ca_box_104
+  is_system: true
+  localization: l10n_ca
+  code: "104"
+  name: "Adjustments to be added to the net tax"
+  sequence: 21
+- data_type: TaxReportBox
+  identifier: ca_box_105
+  is_system: true
+  localization: l10n_ca
+  code: "105"
+  name: "Total GST/HST and adjustments for the period (103 + 104)"
+  sequence: 22
+  formula: "B103 + B104"
+- data_type: TaxReportBox
   identifier: ca_box_106
+  is_system: true
   localization: l10n_ca
   code: "106"
-  name: Input tax credits (ITCs)
+  name: "GST/HST paid or payable (input tax credits)"
   sequence: 30
 - data_type: TaxReportBox
+  identifier: ca_box_107
+  is_system: true
+  localization: l10n_ca
+  code: "107"
+  name: "Adjustments to be deducted when determining the net tax"
+  sequence: 31
+- data_type: TaxReportBox
+  identifier: ca_box_108
+  is_system: true
+  localization: l10n_ca
+  code: "108"
+  name: "Total ITCs and adjustments (106 + 107)"
+  sequence: 32
+  formula: "B106 + B107"
+- data_type: TaxReportBox
   identifier: ca_box_109
+  is_system: true
   localization: l10n_ca
   code: "109"
-  name: Net tax
+  name: "Net tax (105 minus 108)"
   sequence: 40
-  formula: "B103 - B106"
+  formula: "B105 - B108"
+- data_type: TaxReportBox
+  identifier: ca_box_110
+  is_system: true
+  localization: l10n_ca
+  code: "110"
+  name: "Instalment and other annual filer payments"
+  sequence: 41
+- data_type: TaxReportBox
+  identifier: ca_box_111
+  is_system: true
+  localization: l10n_ca
+  code: "111"
+  name: "Rebates"
+  sequence: 42
+- data_type: TaxReportBox
+  identifier: ca_box_112
+  is_system: true
+  localization: l10n_ca
+  code: "112"
+  name: "Total other credits (110 + 111)"
+  sequence: 43
+  formula: "B110 + B111"
+- data_type: TaxReportBox
+  identifier: ca_box_113a
+  is_system: true
+  localization: l10n_ca
+  code: "113A"
+  name: "Balance (109 minus 112)"
+  sequence: 44
+  formula: "B109 - B112"
+- data_type: TaxReportBox
+  identifier: ca_box_205
+  is_system: true
+  localization: l10n_ca
+  code: "205"
+  name: "GST/HST due on the purchase of real property or purchases of emission allowances"
+  sequence: 50
+- data_type: TaxReportBox
+  identifier: ca_box_405
+  is_system: true
+  localization: l10n_ca
+  code: "405"
+  name: "Other GST/HST to be self-assessed"
+  sequence: 51
+- data_type: TaxReportBox
+  identifier: ca_box_113b
+  is_system: true
+  localization: l10n_ca
+  code: "113B"
+  name: "Total other debits (205 + 405)"
+  sequence: 52
+  formula: "B205 + B405"
+- data_type: TaxReportBox
+  identifier: ca_box_113c
+  is_system: true
+  localization: l10n_ca
+  code: "113C"
+  name: "Balance (113A + 113B)"
+  sequence: 53
+  formula: "B113A + B113B"
+- data_type: TaxReportBox
+  identifier: ca_box_114
+  is_system: true
+  localization: l10n_ca
+  code: "114"
+  name: "Refund claimed (113C, if negative)"
+  sequence: 54
+  formula: "max(-B113C, 0)"
+- data_type: TaxReportBox
+  identifier: ca_box_115
+  is_system: true
+  localization: l10n_ca
+  code: "115"
+  name: "Amount owing (113C, if positive)"
+  sequence: 55
+  formula: "max(B113C, 0)"
+- data_type: TaxReportBox
+  identifier: ca_box_q203
+  is_system: true
+  localization: l10n_ca
+  code: "Q203"
+  name: "QST: QST collectible"
+  sequence: 70
+- data_type: TaxReportBox
+  identifier: ca_box_q204
+  is_system: true
+  localization: l10n_ca
+  code: "Q204"
+  name: "QST: adjustments"
+  sequence: 71
+- data_type: TaxReportBox
+  identifier: ca_box_q205
+  is_system: true
+  localization: l10n_ca
+  code: "Q205"
+  name: "QST: total QST collectible and adjustments (203 + 204)"
+  sequence: 72
+  formula: "BQ203 + BQ204"
+- data_type: TaxReportBox
+  identifier: ca_box_q206
+  is_system: true
+  localization: l10n_ca
+  code: "Q206"
+  name: "QST: input tax refunds (ITRs)"
+  sequence: 73
+- data_type: TaxReportBox
+  identifier: ca_box_q207
+  is_system: true
+  localization: l10n_ca
+  code: "Q207"
+  name: "QST: ITR adjustments and other adjustments"
+  sequence: 74
+- data_type: TaxReportBox
+  identifier: ca_box_q208
+  is_system: true
+  localization: l10n_ca
+  code: "Q208"
+  name: "QST: total ITRs and adjustments (206 + 207)"
+  sequence: 75
+  formula: "BQ206 + BQ207"
+- data_type: TaxReportBox
+  identifier: ca_box_q209
+  is_system: true
+  localization: l10n_ca
+  code: "Q209"
+  name: "QST: net QST (205 minus 208)"
+  sequence: 76
+  formula: "BQ205 - BQ208"
+- data_type: TaxReportBox
+  identifier: ca_box_q211
+  is_system: true
+  localization: l10n_ca
+  code: "Q211"
+  name: "QST: public service bodies' rebate and other rebates"
+  sequence: 77
+- data_type: TaxReportBox
+  identifier: ca_box_q213
+  is_system: true
+  localization: l10n_ca
+  code: "Q213"
+  name: "QST: QST payable or refund claimed (209 minus 211)"
+  sequence: 78
+  formula: "BQ209 - BQ211"
+- data_type: TaxReportBox
+  identifier: ca_box_q214
+  is_system: true
+  localization: l10n_ca
+  code: "Q214"
+  name: "QST: payable on taxable immovables or carbon emission allowances"
+  sequence: 79
+- data_type: TaxReportBox
+  identifier: ca_box_q216
+  is_system: true
+  localization: l10n_ca
+  code: "Q216"
+  name: "QST: payable or refund claimed (213 + 214)"
+  sequence: 80
+  formula: "BQ213 + BQ214"

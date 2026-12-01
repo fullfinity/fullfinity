@@ -14,13 +14,15 @@
         type: tab
         name: product
         title: Products
+        anchor: products
         properties:
           icon: Package
           groups: [core_admin]
         content:
         - type: settingsPanel
+          anchor: products_features
           properties:
-            title: Catalog
+            title: Features
           content:
           - type: settingsRow
             properties:
@@ -29,6 +31,38 @@
             content:
             - type: field
               name: product_use_variants
-              properties:
-                widget: Switch
-                nolabel: true
+        # Catalog reference data. It lives here rather than under the Inventory app because
+        # Sales and Purchase depend on this module and NOT on inventory — a company selling
+        # services has products, categories and units of measure but no warehouse, and used to
+        # have nowhere to configure any of them.
+        - type: settingsPanel
+          anchor: products_setup
+          properties:
+            title: Setup
+          content:
+          - type: settingsLink
+            properties:
+              label: Product Categories
+              description: Organise products into categories for reporting and accounting
+              action: product_category_action
+          - type: settingsLink
+            properties:
+              label: Product Tags
+              description: Free-form labels for finding and filtering products
+              action: product_tag_action
+          - type: settingsLink
+            properties:
+              label: Product Attributes
+              description: Define the attributes variants are generated from (size, colour, …)
+              action: product_attribute_action
+              visible: Q(product_use_variants=True)
+          - type: settingsLink
+            properties:
+              label: Units of Measure
+              description: Manage units of measure for products
+              action: uom_action
+          - type: settingsLink
+            properties:
+              label: UoM Categories
+              description: Group related units of measure so they can convert between each other
+              action: uom_category_action

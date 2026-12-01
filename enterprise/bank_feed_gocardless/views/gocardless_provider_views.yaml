@@ -1,0 +1,27 @@
+# Surface GoCardless credentials on the shared Integration form, gated on this module's
+# own identifier (a scalar that serializes to the client — an M2O module__identifier would not).
+- data_type: UiView
+  name: GoCardless Integration Form Extension
+  identifier: gocardless_bank_feed_form_extension
+  type: Form
+  model: Integration
+  inherited_view: integration_form_view
+  arch:
+    operations:
+    - action: add
+      target: {anchor: integration_description_col, field: sandbox_url}
+      position: after
+      value:
+        type: field
+        name: gocardless_secret_id
+        properties:
+          visible: "Q(identifier='bank_feed_gocardless') & Q(state__neq='Not Installed')"
+    - action: add
+      target: {anchor: integration_description_col, field: gocardless_secret_id}
+      position: after
+      value:
+        type: field
+        name: gocardless_secret_key
+        properties:
+          widget: PasswordInput
+          visible: "Q(identifier='bank_feed_gocardless') & Q(state__neq='Not Installed')"

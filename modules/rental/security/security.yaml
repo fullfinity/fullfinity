@@ -1,0 +1,224 @@
+- data_type: Group
+  name: Rental User
+  identifier: rental_user_group
+  description: "Create and edit their own rental orders, lines, reservations, deposits and pricing (no order/deposit delete)."
+  category: Rental
+  implied_groups:
+  - - link
+    - core_internal
+- data_type: Group
+  name: Rental Manager
+  identifier: rental_manager_group
+  description: "Everything a rental user can do, plus delete rental orders and deposits across all company orders."
+  category: Rental
+  implied_groups:
+  - - link
+    - rental_user_group
+- data_type: Group
+  identifier: core_admin
+  description: "Full system administrator: configures all settings, reference data, mail, sequences, modules, views, security and multi-company."
+  implied_groups:
+  - - link
+    - rental_manager_group
+
+# === Rental Order ===
+- data_type: ModelAccess
+  identifier: rental_order_access_user
+  name: Rental Order Access (User)
+  model: RentalOrder
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: rental_user_group
+- data_type: ModelAccess
+  identifier: rental_order_access_manager
+  name: Rental Order Access (Manager)
+  model: RentalOrder
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: rental_manager_group
+- data_type: ModelAccess
+  identifier: rental_order_line_access_user
+  name: Rental Order Line Access (User)
+  model: RentalOrderLine
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: rental_user_group
+
+# === Junctions ===
+
+# === Reservations ===
+- data_type: ModelAccess
+  identifier: rental_reservation_access_user
+  name: Rental Reservation Access (User)
+  model: RentalReservation
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: rental_user_group
+
+# === Handover ledger and rate changes ===
+# Written by the rental's own actions (pickup, return, swap, change rate) on behalf of the
+# agent running them; read back for billing and history. Never edited by hand — a correction
+# is a new movement — so only a manager may change or remove one.
+- data_type: ModelAccess
+  identifier: rental_movement_access_user
+  name: Rental Movement Access (User)
+  model: RentalMovement
+  read_perm: true
+  write_perm: false
+  create_perm: true
+  delete_perm: false
+  group: rental_user_group
+- data_type: ModelAccess
+  identifier: rental_movement_access_manager
+  name: Rental Movement Access (Manager)
+  model: RentalMovement
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: rental_manager_group
+- data_type: ModelAccess
+  identifier: rental_rate_revision_access_user
+  name: Rental Rate Change Access (User)
+  model: RentalRateRevision
+  read_perm: true
+  write_perm: false
+  create_perm: true
+  delete_perm: false
+  group: rental_user_group
+- data_type: ModelAccess
+  identifier: rental_rate_revision_access_manager
+  name: Rental Rate Change Access (Manager)
+  model: RentalRateRevision
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: rental_manager_group
+
+# === Deposits ===
+- data_type: ModelAccess
+  identifier: rental_deposit_access_user
+  name: Rental Deposit Access (User)
+  model: RentalDeposit
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: rental_user_group
+- data_type: ModelAccess
+  identifier: rental_deposit_access_manager
+  name: Rental Deposit Access (Manager)
+  model: RentalDeposit
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: rental_manager_group
+
+# === Rental Pricing (managers configure; users read) ===
+- data_type: ModelAccess
+  identifier: rental_pricing_access_user
+  name: Rental Pricing Access (User)
+  model: RentalPricing
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: rental_user_group
+
+# === Record rules: own orders (users) / all-company (managers) ===
+- data_type: RecordRule
+  identifier: rental_order_own_orders_rule
+  name: 'Rental Order: Own Orders'
+  model: RentalOrder
+  groups:
+  - - set
+    - - rental_user_group
+  rule: Q(user__id__eq=uid)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+- data_type: RecordRule
+  identifier: rental_order_all_company_rule
+  name: 'Rental Order: All Company Orders'
+  model: RentalOrder
+  groups:
+  - - set
+    - - rental_manager_group
+  rule: Q(company__id__in=cids)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+
+# === Portal access — customers see their own rentals ===
+- data_type: ModelAccess
+  name: Rental Order (Portal)
+  identifier: rental_order_portal_access
+  model: RentalOrder
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: core_portal
+- data_type: ModelAccess
+  name: Rental Order Line (Portal)
+  identifier: rental_order_line_portal_access
+  model: RentalOrderLine
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: core_portal
+- data_type: RecordRule
+  name: 'Rental Order: Portal Access'
+  identifier: rental_order_portal_rule
+  model: RentalOrder
+  groups:
+  - - set
+    - - core_portal
+  rule: Q(contact__user__id__eq=uid) | Q(contact__contacts__user__id__eq=uid)
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+- data_type: RecordRule
+  name: 'Rental Order Line: Portal Access'
+  identifier: rental_order_line_portal_rule
+  model: RentalOrderLine
+  groups:
+  - - set
+    - - core_portal
+  rule: Q(order__contact__user__id__eq=uid) | Q(order__contact__contacts__user__id__eq=uid)
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+- data_type: ModelAccess
+  name: RentalOverview Access (rental_user_group)
+  identifier: rental_overview_read_access
+  model: RentalOverview
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: rental_user_group
+- data_type: ModelAccess
+  name: RentalUtilization Access (rental_user_group)
+  identifier: rental_utilization_read_access
+  model: RentalUtilization
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: rental_user_group

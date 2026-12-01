@@ -1,9 +1,78 @@
+# The blog index's dynamic core. Locked, and placed on the "Blog Page" template page by the
+# template-page registry: it is what makes /blog the blog, so it cannot be deleted — but
+# everything the owner puts above and below it on that page is ordinary sections.
+- data_type: WebsiteSectionTemplate
+  identifier: blog_post_list
+  name: Post List
+  # Locked, so it never appears in the palette — the category is bookkeeping only.
+  category: Content
+  icon: IconNews
+  sequence: 1
+  locked: true
+  # Dynamic section: its content is the posts, not its settings. The provider gives the
+  # builder's live preview the same shape the /blog route feeds it.
+  context_provider: fullfinity.modules.blog.routes.blog:build_blog_list_preview_context
+  template: ../templates/sections/post_list.jinja
+  schema:
+  - type: text
+    id: heading
+    label: Heading
+    default: Blog
+  - type: textarea
+    id: subheading
+    label: Subheading
+    default: Insights, news, and updates from our team.
+  - type: switch
+    id: show_header
+    label: Show Title & Breadcrumb
+    default: true
+  - type: select
+    id: columns
+    label: Posts Per Row
+    options:
+    - value: '2'
+      label: 2 Columns
+    - value: '3'
+      label: 3 Columns
+    - value: '4'
+      label: 4 Columns
+    default: '2'
+  - type: switch
+    id: show_excerpt
+    label: Show Excerpt
+    default: true
+  - type: switch
+    id: show_author
+    label: Show Author
+    default: true
+  - type: switch
+    id: show_date
+    label: Show Date
+    default: true
+  - type: switch
+    id: show_sidebar
+    label: Show Sidebar
+    default: true
+  - type: switch
+    id: show_categories
+    label: Show Categories
+    info: In the sidebar
+    default: true
+  - type: switch
+    id: show_recent_posts
+    label: Show Recent Posts
+    info: In the sidebar
+    default: true
+
 - data_type: WebsiteSectionTemplate
   identifier: blog_grid
   name: Blog Grid
   category: Content
   icon: IconNews
   sequence: 84
+  # Its content is the site's posts, chosen by its settings — on any page, so no route supplies
+  # them. The provider is called with those settings wherever the section is drawn.
+  data_provider: fullfinity.modules.blog.routes.blog:build_blog_grid_context
   template: blog_grid.jinja
   schema:
   - type: text
@@ -42,7 +111,7 @@
     - value: '4'
       label: 4 Columns
     default: '3'
-  - type: checkbox
+  - type: switch
     id: show_view_all
     label: Show View All Link
     default: true
@@ -52,19 +121,19 @@
   - type: url
     id: view_all_link
     label: View All Link
-  - type: checkbox
+  - type: switch
     id: show_author
     label: Show Author
     default: true
-  - type: checkbox
+  - type: switch
     id: show_date
     label: Show Date
     default: true
-  - type: checkbox
+  - type: switch
     id: show_category
     label: Show Category Badge
     default: true
-  - type: checkbox
+  - type: switch
     id: show_excerpt
     label: Show Excerpt
     default: true

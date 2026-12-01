@@ -1,0 +1,23 @@
+# schema_changes.yaml — this module's append-only, ordered ledger of sanctioned
+# breaking schema changes. Appended by `fullfinity-server resolve`. DO NOT
+# reorder entries or reuse/edit ids — ids are the replay clock, monotonic within this
+# module. Replayed by `-u all` against each DB's per-module high-water mark.
+changes:
+- id: 1
+  module: accounting_budget
+  model: BudgetLine
+  action: rename
+  from: cost_center
+  to: analytic_tag
+- id: 2
+  module: accounting_budget
+  model: null
+  action: data
+  hook: fullfinity.enterprise.accounting_budget.migrations:budget_lines_say_their_direction
+  fixture: fullfinity/enterprise/accounting_budget/tests/test_budget.py
+- id: 3
+  module: accounting_budget
+  model: BudgetLine
+  action: rename
+  from: analytic_tag
+  to: dimension_value

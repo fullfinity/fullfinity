@@ -1,0 +1,267 @@
+{# The customer's copy of a rental: what they are taking, for how long, what it costs, what
+   is held as a deposit, and the terms they sign against. Modelled on the sale order — same
+   header/details/lines/totals/terms skeleton — with the two things a rental has and a sale
+   does not: a window with actuals, and a deposit that is HELD rather than charged. #}
+
+<!-- Document Header -->
+<div class="d-flex justify-content-between align-items-start mb-4" data-anchor="ro_header">
+  <div data-anchor="ro_header_title">
+    <h1 class="h1 mb-1" data-anchor="ro_title">{% if state in ('Quote', 'Sent') %}{{ t('Rental Quote') }}{% else %}{{ t('Rental Agreement') }}{% endif %}</h1>
+    <p class="h5 mb-0" data-anchor="ro_number"># {{ name }}</p>
+  </div>
+  <div data-anchor="ro_header_meta" class="text-end">
+    <table style="margin-left: auto;" data-anchor="ro_meta">
+      <tr data-anchor="ro_meta_date">
+        <td class="text-muted pe-3">{{ t('Date:') }}</td>
+        <td class="fw-semibold text-end">{{ date | date }}</td>
+      </tr>
+      {% if duration_display %}
+      <tr data-anchor="ro_meta_duration">
+        <td class="text-muted pe-3">{{ t('Duration:') }}</td>
+        <td class="fw-semibold text-end">{{ duration_display }}</td>
+      </tr>
+      {% endif %}
+    </table>
+  </div>
+</div>
+
+<!-- Details. Two rows in the one meta table: the rental window, then the commercial terms.
+     The actuals appear only once they exist — a quote has neither, and goods still out have
+     only the pickup. -->
+<table class="small mb-4" style="width: 100%; border-collapse: collapse;" data-anchor="ro_details">
+  <tr data-anchor="ro_details_window">
+    <td data-anchor="ro_meta_start" class="pb-1 pe-4"><dl data-anchor="ro_field_start" class="field"><dt>{{ t('Rental Start') }}</dt><dd>{{ rental_start | datetime }}</dd></dl></td>
+    <td data-anchor="ro_meta_end" class="pb-1 pe-4"><dl data-anchor="ro_field_end" class="field"><dt>{{ t('Due Back') }}</dt><dd>{% if rental_end %}{{ rental_end | datetime }}{% else %}{{ t('Open-ended') }}{% endif %}</dd></dl></td>
+    {% if picked_up_at %}
+    <td data-anchor="ro_meta_picked_up" class="pb-1 pe-4"><dl data-anchor="ro_field_picked_up" class="field"><dt>{{ t('Picked Up') }}</dt><dd>{{ picked_up_at | datetime }}</dd></dl></td>
+    {% endif %}
+    {% if returned_at %}
+    <td data-anchor="ro_meta_returned" class="pb-1 pe-4"><dl data-anchor="ro_field_returned" class="field"><dt>{{ t('Returned') }}</dt><dd>{{ returned_at | datetime }}</dd></dl></td>
+    {% endif %}
+  </tr>
+  <tr data-anchor="ro_details_terms">
+    {% if is_periodic %}
+    <td data-anchor="ro_meta_billing" class="pb-1 pe-4"><dl data-anchor="ro_field_billing" class="field"><dt>{{ t('Billing') }}</dt><dd>{% if billing_cycle == 'Every N Days' %}{{ t('Every {days} days', days=billing_interval_days) }}{% else %}{{ t(billing_cycle) }}{% endif %} · {{ t(billing_timing) }}{% if charging_calendar == 'Working Days' %} · {{ t('Working days only') }}{% endif %}</dd></dl></td>
+    {% endif %}
+    {% if payment_terms and payment_terms.display_name %}
+    <td data-anchor="ro_meta_payment_terms" class="pb-1 pe-4"><dl data-anchor="ro_field_payment_terms" class="field"><dt>{{ t('Payment Terms') }}</dt><dd>{{ payment_terms.display_name }}</dd></dl></td>
+    {% endif %}
+    {% if user and user.display_name %}
+    <td data-anchor="ro_meta_agent" class="pb-1 pe-4"><dl data-anchor="ro_field_agent" class="field"><dt>{{ t('Rental Agent') }}</dt><dd>{{ user.display_name }}</dd></dl></td>
+    {% endif %}
+    {% if origin %}
+    <td data-anchor="ro_meta_origin" class="pb-1 pe-4"><dl data-anchor="ro_field_origin" class="field"><dt>{{ t('Source') }}</dt><dd>{{ origin }}</dd></dl></td>
+    {% endif %}
+  </tr>
+</table>
+
+<!-- Addresses -->
+{% if config.separate_document_addresses and (invoice_address.id != contact.id or delivery_address.id != contact.id) %}
+{# Separate invoice and delivery addresses side by side. On a rental the delivery address is
+   where the goods physically go, which is often not where the bill goes. #}
+<div class="d-flex gap-5 mb-3" data-anchor="ro_addresses">
+  <div style="flex: 1;" data-anchor="ro_invoice_address">
+    <h6 class="section-heading">{{ t('Invoice Address') }}</h6>
+    {% if invoice_address %}
+    <p class="fw-semibold mb-1">{{ invoice_address.display_name }}</p>
+    {% if invoice_address.street %}<p class="small mb-0">{{ invoice_address.street }}</p>{% endif %}
+    {% if invoice_address.city or invoice_address.zip %}<p class="small mb-0">{{ invoice_address.city }}{% if invoice_address.city and invoice_address.zip %}, {% endif %}{{ invoice_address.zip }}</p>{% endif %}
+    {% if invoice_address.country and invoice_address.country.display_name %}<p class="small mb-0">{{ invoice_address.country.display_name }}</p>{% endif %}
+    {% if invoice_address.email %}<p class="small text-muted mb-0">{{ invoice_address.email }}</p>{% endif %}
+    {% endif %}
+  </div>
+  <div style="flex: 1;" data-anchor="ro_delivery_address">
+    <h6 class="section-heading">{{ t('Delivery Address') }}</h6>
+    {% if delivery_address %}
+    <p class="fw-semibold mb-1">{{ delivery_address.display_name }}</p>
+    {% if delivery_address.street %}<p class="small mb-0">{{ delivery_address.street }}</p>{% endif %}
+    {% if delivery_address.city or delivery_address.zip %}<p class="small mb-0">{{ delivery_address.city }}{% if delivery_address.city and delivery_address.zip %}, {% endif %}{{ delivery_address.zip }}</p>{% endif %}
+    {% if delivery_address.country and delivery_address.country.display_name %}<p class="small mb-0">{{ delivery_address.country.display_name }}</p>{% endif %}
+    {% endif %}
+  </div>
+</div>
+{% else %}
+<div class="mb-3" data-anchor="ro_customer">
+  <h6 class="section-heading">{{ t('Customer') }}</h6>
+  {% if contact %}
+  <p class="fw-semibold mb-1">{{ contact.display_name }}</p>
+  {% if contact.street %}<p class="small mb-0">{{ contact.street }}</p>{% endif %}
+  {% if contact.city or contact.zip %}<p class="small mb-0">{{ contact.city }}{% if contact.city and contact.zip %}, {% endif %}{{ contact.zip }}</p>{% endif %}
+  {% if contact.country and contact.country.display_name %}<p class="small mb-0">{{ contact.country.display_name }}</p>{% endif %}
+  {% if contact.tax_number %}<p class="small mb-0 mt-2">{{ t('VAT:') }} {{ contact.tax_number }}</p>{% endif %}
+  {% if contact.email %}<p class="small text-muted mb-0">{{ contact.email }}</p>{% endif %}
+  {% endif %}
+</div>
+{% endif %}
+
+<!-- Rented Items -->
+<table class="table table-striped" data-anchor="ro_lines_table">
+  <thead data-anchor="ro_lines_thead">
+    <tr data-anchor="ro_lines_head">
+      <th style="width: 5%;" data-anchor="ro_col_seq">#</th>
+      <th style="width: 38%;" data-anchor="ro_col_desc">{{ t('Description') }}</th>
+      <th class="text-end" style="width: 12%;" data-anchor="ro_col_qty">{{ t('Qty') }}</th>
+      <th class="text-end" style="width: 15%;" data-anchor="ro_col_price">{{ t('Rate') }}</th>
+      <th class="text-center" style="width: 8%;" data-anchor="ro_col_disc">{{ t('Disc %') }}</th>
+      <th class="text-end" style="width: 12%;" data-anchor="ro_col_deposit">{{ t('Deposit') }}</th>
+      <th class="text-end" style="width: 15%;" data-anchor="ro_col_amount">{{ t('Amount') }}</th>
+    </tr>
+  </thead>
+  <tbody data-anchor="ro_lines_body">
+    {% if lines %}
+    {% set ns = namespace(seq=0) %}
+    {% for line in lines %}
+    {% if line.display_type == 'Product' %}
+    {% set ns.seq = ns.seq + 1 %}
+    <tr data-anchor="ro_line_row">
+      <td class="text-center" data-anchor="ro_cell_seq">{{ ns.seq }}</td>
+      <td data-anchor="ro_cell_desc">
+        {% set heading, detail = line.description | line_text(line.product_variant.display_name if line.product_variant else None) %}
+        <span class="fw-semibold">{{ heading }}</span>
+        {% if detail %}<br><small class="text-muted">{{ detail }}</small>{% endif %}
+      </td>
+      <td class="text-end" data-anchor="ro_cell_qty">{{ line.quantity | number(rounding=(line.uom and line.uom.rounding)) }}{% if line.uom %} {{ line.uom.display_name }}{% endif %}</td>
+      <td class="text-end" data-anchor="ro_cell_price">{{ line.unit_price | money }}</td>
+      <td class="text-center" data-anchor="ro_cell_disc">{% if line.discount %}{{ line.discount }}%{% else %}-{% endif %}</td>
+      <td class="text-end" data-anchor="ro_cell_deposit">{% if line.deposit_unit %}{{ line.deposit_unit | money }}{% else %}-{% endif %}</td>
+      <td class="text-end" data-anchor="ro_cell_amount">{{ line.subtotal | money }}</td>
+    </tr>
+    {% elif line.display_type == 'Section' %}
+    <tr data-anchor="ro_line_section" class="section">
+      <td colspan="7">{{ line.description }}</td>
+    </tr>
+    {% elif line.display_type == 'Note' %}
+    <tr data-anchor="ro_line_note">
+      <td colspan="7" class="text-muted font-italic py-1">{{ line.description }}</td>
+    </tr>
+    {% endif %}
+    {% endfor %}
+    {% else %}
+    <tr data-anchor="ro_lines_empty"><td colspan="7" class="text-center text-muted p-4">{{ t('No rented items') }}</td></tr>
+    {% endif %}
+  </tbody>
+</table>
+
+<!-- Return condition. A damage charge is the one figure a customer will dispute, so it is
+     itemised against the line that earned it rather than appearing only as a lump sum. -->
+{% if damage_total %}
+<h6 class="section-heading mt-4" data-anchor="ro_returns_heading">{{ t('Return Condition') }}</h6>
+<table class="table table-striped mb-4" data-anchor="ro_returns_table">
+  <thead data-anchor="ro_returns_thead">
+    <tr data-anchor="ro_returns_head">
+      <th data-anchor="ro_col_ret_desc">{{ t('Item') }}</th>
+      <th class="text-end" style="width: 18%;" data-anchor="ro_col_ret_qty">{{ t('Returned') }}</th>
+      <th class="text-center" style="width: 18%;" data-anchor="ro_col_ret_cond">{{ t('Condition') }}</th>
+      <th class="text-end" style="width: 18%;" data-anchor="ro_col_ret_charge">{{ t('Damage Charge') }}</th>
+    </tr>
+  </thead>
+  <tbody data-anchor="ro_returns_body">
+    {% for line in lines %}
+    {% if line.display_type == 'Product' and line.damage_charge %}
+    <tr data-anchor="ro_return_row">
+      <td class="fw-semibold" data-anchor="ro_cell_ret_desc">{% if line.product_variant and line.product_variant.display_name %}{{ line.product_variant.display_name }}{% else %}{{ line.description }}{% endif %}</td>
+      <td class="text-end" data-anchor="ro_cell_ret_qty">{{ line.qty_returned | number(rounding=(line.uom and line.uom.rounding)) }}{% if line.uom %} {{ line.uom.display_name }}{% endif %}</td>
+      <td class="text-center" data-anchor="ro_cell_ret_cond">{{ line.return_condition or '-' }}</td>
+      <td class="text-end" data-anchor="ro_cell_ret_charge">{{ line.damage_charge | money }}</td>
+    </tr>
+    {% endif %}
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+<!-- Totals -->
+<div class="d-flex justify-content-end mt-3" data-anchor="ro_totals_row">
+  <div style="width: 280px;" data-anchor="ro_totals">
+    <div class="d-flex justify-content-between py-1" data-anchor="ro_total_rental">
+      <span class="text-muted">{{ t('Rental Charges') }}</span>
+      <span class="fw-semibold">{{ rental_subtotal | money }}</span>
+    </div>
+    {% if damage_total %}
+    <div class="d-flex justify-content-between py-1" data-anchor="ro_total_damage">
+      <span class="text-muted">{{ t('Damage Charges') }}</span>
+      <span class="fw-semibold">{{ damage_total | money }}</span>
+    </div>
+    {% endif %}
+    {% if late_fee_amount %}
+    <div class="d-flex justify-content-between py-1" data-anchor="ro_total_late">
+      <span class="text-muted">{{ t('Late Fees') }}</span>
+      <span class="fw-semibold">{{ late_fee_amount | money }}</span>
+    </div>
+    {% endif %}
+    {% if total_tax %}
+    <div class="d-flex justify-content-between py-1" data-anchor="ro_total_tax">
+      <span class="text-muted">{{ t('Tax') }}</span>
+      <span class="fw-semibold">{{ total_tax | money }}</span>
+    </div>
+    {% endif %}
+    <div class="d-flex justify-content-between py-2 border-top border-2 mt-1" data-anchor="ro_total_grand" style="background: #f8f9fa; margin: 0 -8px; padding-left: 8px; padding-right: 8px;">
+      <span class="h5 mb-0 fw-bold">{{ t('Total') }}</span>
+      <span class="h5 mb-0 fw-bold">{{ total | money }}</span>
+    </div>
+    {# Below the grand-total rule, deliberately: the deposit is HELD, not charged, and a
+       customer who reads it as part of the bill will dispute the invoice that follows. #}
+    {% if deposit_total %}
+    <div class="d-flex justify-content-between py-1 mt-1" data-anchor="ro_total_deposit">
+      <span class="text-muted">{{ t('Refundable Deposit') }}</span>
+      <span class="fw-semibold">{{ deposit_total | money }}</span>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+{% if deposit_total %}
+<p class="small text-muted mt-3 mb-0" data-anchor="ro_deposit_note">
+  {{ t('A refundable security deposit is held for the duration of this rental and returned once the goods are back and inspected.') }}
+  {% if deposit_status %} {{ t('Deposit status:') }} <span class="fw-semibold">{{ deposit_status }}</span>.{% endif %}
+</p>
+{% endif %}
+
+<!-- Terms & Conditions -->
+{% if terms_conditions %}
+<div class="mt-4 pt-3 border-top" data-anchor="ro_terms">
+  <h6 class="section-heading">{{ t('Terms & Conditions') }}</h6>
+  <div class="small rich-text">{{ terms_conditions | safe }}</div>
+</div>
+{% endif %}
+
+<!-- Signatures. Drawn whether or not anything has been captured: unlike a quote, a rental
+     agreement is signed at the counter on paper as often as online, and the handover is the
+     moment the customer takes responsibility for the goods. -->
+<div class="mt-5 pt-3" data-anchor="ro_signatures">
+  <p class="small mb-4" data-anchor="ro_signatures_intro">{{ t('Agreed by both parties:') }}</p>
+  <div class="d-flex gap-5" data-anchor="ro_signatures_row">
+    <div style="flex: 1;" data-anchor="ro_signature_customer">
+      <div class="border-top pt-1" data-anchor="ro_signature_customer_rule">
+        <p class="small fw-semibold mb-0">{{ t('For the Customer') }}</p>
+        <p class="small text-muted mb-0">{% if contact %}{{ contact.display_name }}{% endif %}</p>
+        <p class="small text-muted mt-4 mb-0">{{ t('Name & Signature') }} &nbsp;&middot;&nbsp; {{ t('Date') }}</p>
+      </div>
+    </div>
+    <div style="flex: 1;" data-anchor="ro_signature_agent">
+      <div class="border-top pt-1" data-anchor="ro_signature_agent_rule">
+        <p class="small fw-semibold mb-0">{{ t('Issued By') }}</p>
+        <p class="small text-muted mb-0">{{ company.name if company else '' }}</p>
+        <p class="small text-muted mt-4 mb-0">{{ t('Name & Signature') }} &nbsp;&middot;&nbsp; {{ t('Date') }}</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Scan to open in the portal -->
+{# The same magic link the covering email carries, so a customer who filed the paper and one
+   who kept the mail land on the same page and one revoke closes both. Silent when there is
+   no portal URL — no configured base URL, or no contact to bind the token to. #}
+{% if report and report.portal_url %}
+<div class="mt-4 pt-3 border-top d-flex align-items-center gap-3" data-anchor="ro_portal_qr">
+  <img src="{{ qr(report.portal_url, scale=6) }}" style="width: 84px; height: 84px;" alt="{{ t('QR code') }}" data-anchor="ro_portal_qr_image">
+  <div data-anchor="ro_portal_qr_caption">
+    <p class="small fw-semibold mb-1">{{ t('View this rental online') }}</p>
+    <p class="small text-muted mb-0">{{ t('Scan to open it in your customer portal — no account needed.') }}</p>
+  </div>
+</div>
+{% endif %}
+
+{# The end of the document, as a stable handle: every other trailing element here is inside
+   a condition, and an extension anchored to a conditional block inherits that condition. #}
+<div data-anchor="ro_document_end"></div>

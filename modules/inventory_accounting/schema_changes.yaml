@@ -1,0 +1,16 @@
+# schema_changes.yaml — this module's append-only, ordered ledger of sanctioned
+# breaking schema changes. Appended by `fullfinity-server resolve`. DO NOT
+# reorder entries or reuse/edit ids — ids are the replay clock, monotonic within this
+# module. Replayed by `-u all` against each DB's per-module high-water mark.
+changes:
+- id: 1
+  module: inventory_accounting
+  model: ProductCategory
+  action: rename
+  from: stock_input_account
+  to: grni_account
+- id: 2
+  module: inventory_accounting
+  action: data
+  hook: fullfinity.modules.inventory_accounting.migrations:rename_grni_config_key
+  fixture: fullfinity/modules/inventory_accounting/tests/test_schema_replay.py

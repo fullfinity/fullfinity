@@ -1,0 +1,13 @@
+# The reconciliation sweep. A payment's confirmation normally arrives by the customer's
+# return or by webhook, and both can be absent — the return happens once (never for an
+# off-session debit, and never for a bank settlement days later), and a webhook endpoint
+# may be unconfigured or unreachable. This re-asks the gateway, so neither channel is a
+# single point of failure. Idempotent, so a duplicate schedule is harmless.
+- data_type: CronJob
+  identifier: cron_payment_reconcile_pending
+  name: Reconcile Unresolved Payments
+  model: PaymentTransaction
+  method: cron_reconcile_pending
+  frequency: 10
+  frequency_unit: Minutes
+  active: true

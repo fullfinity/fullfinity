@@ -1,0 +1,39 @@
+# Mode and Sandbox URL are declared once on the base Integration form and gated on
+# `supports_test_mode`, which the carrier interface opts into — so this view only adds what
+# is carrier-specific. `is_shipping_carrier` is declared hidden so the client-side visibility
+# clause can resolve it (a Boolean projection of `provides`: the browser cannot walk a
+# to-many relation).
+- data_type: UiView
+  name: Integration Form (Carrier)
+  identifier: integration_form_view_carrier_ext
+  type: Form
+  model: Integration
+  inherited_view: integration_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        field: identifier
+      position: after
+      value:
+        type: field
+        name: is_shipping_carrier
+        properties:
+          visible: false
+    # Enabling already stocks the service catalog; this is for picking up a carrier's
+    # later additions without disabling and re-enabling the integration.
+    - action: add
+      target:
+        anchor: sync_now
+      position: after
+      value:
+        type: actionButton
+        anchor: sync_carrier_services
+        properties:
+          label: Refresh Services
+          icon: Truck
+          hint: Click on Refresh Services to re-read the service levels this carrier offers.
+          method: action_sync_carrier_services
+          visible: Q(is_shipping_carrier=True) & Q(state='Enabled')
+          groups:
+          - core_admin

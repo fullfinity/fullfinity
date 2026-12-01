@@ -1,20 +1,81 @@
-<style>
+<style data-anchor="portal_root_no_hardcoded">
   :root {
-    --portal-accent: var(--theme-primary, #1a1a1a);
-    --portal-accent-hover: var(--theme-primary-hover, #333);
-    --portal-accent-fg: var(--theme-primary-foreground, #fff);
-    --portal-text: var(--theme-text, #212529);
-    --portal-text-muted: var(--theme-text_muted, #6c757d);
-    --portal-heading: var(--theme-heading_color, #212529);
-    --portal-surface: var(--theme-surface, #ffffff);
-    --portal-background: var(--theme-background, #fafbfc);
-    --portal-hover: color-mix(in srgb, var(--theme-text, #212529) 6%, var(--theme-surface, #ffffff));
-    --portal-border: var(--theme-border, #dee2e6);
-    --portal-radius: 8px;
+    /* No hardcoded fallbacks: the base template always defines every role, so a literal
+       here would be a second, silently-diverging copy of the palette rather than a
+       safety net. One source of truth, one place to change it. */
+    --portal-accent: var(--theme-primary);
+    --portal-accent-hover: var(--theme-primary-hover);
+    --portal-accent-fg: var(--theme-primary-foreground);
+    --portal-text: var(--theme-text);
+    --portal-text-muted: var(--theme-text_muted);
+    --portal-heading: var(--theme-heading_color);
+    /* Every colour role maps 1:1 onto a theme variable — no color-mix, no derivation,
+       and no dark-mode branch anywhere in this file. The palette (neutral by default,
+       the theme's once one is installed) and the light/dark switch both live in the base
+       template, so the portal is mode-agnostic and a theme needs no portal-specific CSS.
+       Deriving a role here is what previously produced one rule for light and a different
+       one for dark; if a role is missing, add it to the base template's defaults. */
+    --portal-surface: var(--theme-surface);
+    /* There is deliberately NO `--portal-background`. The portal's ground IS the page's
+       ground, so the rules below read `--theme-background` directly rather than aliasing it
+       to a second name: a portal-only name that can only ever hold one value is a knob that
+       looks turnable and is not, and it invited exactly that — themes cannot set portal
+       roles (see the note above), so nothing could ever have moved it.
+
+       If a theme ever needs its portal to differ from its marketing pages, that is one new
+       THEME role (`--theme-portal_bg`, defaulting to `background`, alongside `navbar_bg`
+       and `footer_bg`) — not a portal-owned colour.
+
+       Tried and reverted: tinting `background` (turned every marketing section grey),
+       pointing the portal at `band`, and a dedicated `app_ground` role. */
+    --portal-band: var(--theme-band);
+    --portal-hover: var(--theme-hover);
+    /* Card outline and row hairline are the same weight on purpose: softening only the
+       card made a card's own outline weaker than the lines drawn inside it. (A stronger
+       outline role was tried for light mode and reverted — imperceptible at 1px, and a new
+       palette role is not worth a change nobody can see.) */
+    --portal-border: var(--theme-border);
+    --portal-border-card: var(--theme-border);
+    /* Radius resolves through the THEME's own scale, like every colour role above. These
+       were the one role in this file still written as literals, and it showed: every theme
+       exposes a `border_radius` setting whose options include None/Square, and a customer
+       who chose it still got 8px portal cards.
+
+       Mapped so the default (`--theme-border_radius: 0.5rem`) reproduces the geometry this
+       file had — 8px surface, 4px control — rather than inflating it: `-lg` would have
+       quietly made every card rounder than before. A theme set to None now goes square
+       throughout, which is the point. */
+    --portal-radius: var(--theme-radius);
+    --portal-radius-sm: var(--theme-radius-sm);
+    --portal-radius-xs: var(--theme-radius-sm);
+    /* Elevation, same reasoning. The base template declares this set for BOTH modes
+       (a translucent black is invisible on a near-black ground), so the portal no longer
+       carries a dark restatement of its own — depth is defined once, by the theme.
+
+       A card carries the hairline AND this shadow, deliberately. "Border xor shadow" is
+       sound advice only where the page ground is a tint darker than the card, which the
+       base default is (#f7f7f7 behind #fff) — but a theme is free to set background and
+       surface to the SAME value, and the shipped one sets both to #ffffff. Drop the
+       shadow there and a card has nothing left to separate it from the page but a
+       #e4e7ea line: the whole surface reads washed out.
+
+       And it is `--theme-shadow`, NOT `-shadow-sm`: the small step is 0 1px 3px at 8%
+       alpha, which on a white card on a white page is invisible — so light mode read flat
+       while dark mode read well from the same markup, purely because the theme steps its
+       dark ground (#0f0f0f under #171717) and its light ground not at all. 0 2px 8px at
+       the same alpha still reads as soft, but it lifts. */
+    --portal-shadow-sm: var(--theme-shadow);
+    --portal-shadow-md: var(--theme-shadow-md);
   }
 
   /* Portal Page Wrapper */
-  .portal-page { background: var(--portal-background); min-height: 100vh; }
+  /* No min-height here. The shell is already a flex column with `min-height: 100vh` on the
+     body and `flex: 1` on <main>, so main fills the viewport minus the header and footer.
+     Adding a further 100vh INSIDE main made every portal page taller than the viewport by
+     exactly the chrome height: it scrolled with nothing to scroll to, and a sticky header
+     then slid over the first heading and clipped it. Main carries the same ground colour,
+     so the page still fills. */
+  .portal-page { background: var(--theme-background); }
 
   /* Portal Header (fallback when website not installed) */
   .portal-header { background: var(--portal-surface); border-bottom: 1px solid var(--portal-border); }
@@ -26,50 +87,194 @@
   .portal-btn-sm { padding: 0.375rem 0.75rem; font-size: 0.8125rem; }
 
   /* Layout */
-  .portal-container { padding-top: 2.5rem; padding-bottom: 1.5rem; }
+  /* Less air above than before: the account bar now names the surface, so the page no
+     longer needs a wide empty gap to separate itself from the site header. */
+  .portal-container { padding-top: 1.75rem; padding-bottom: 2rem; }
+
+  /* Account bar — the portal's own heading, directly under the site's header. Baseline
+     aligned so the name and the link read as one line, with a hairline (not a filled
+     band) closing it: a second bar of colour under a coloured site nav stacks two
+     headers. */
+  .portal-account-bar { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding-bottom: 0.875rem; margin-bottom: 1.5rem; border-bottom: 1px solid var(--portal-border); }
+  .portal-account-name { font-size: 1.0625rem; font-weight: 600; letter-spacing: -0.006em; color: var(--portal-heading); }
+  .portal-account-link { font-size: 0.8125rem; color: var(--portal-text-muted); text-decoration: none; }
+  .portal-account-link:hover { color: var(--portal-heading); }
   .portal-layout { display: grid; grid-template-columns: 280px 1fr; gap: 1.5rem; align-items: start; }
-  .portal-sidebar { position: sticky; top: 1rem; }
-  .portal-main { min-width: 0; }
+  /* BOTH columns need `min-width: 0`. A grid item defaults to `min-width: auto`, so it
+     refuses to shrink below its content's min-content width — and the nav's items are
+     `white-space: nowrap` in a flex row, which makes the strip's min-content the SUM of
+     every document type (~440px with four). On a phone the sidebar column therefore held
+     itself wider than the screen, the grid went with it, and the whole page scrolled
+     sideways; the nav's own `overflow-x: auto` never engaged because nothing ever
+     constrained it. `main` carried this fix already; the sidebar never did. */
+  .portal-main, .portal-sidebar { min-width: 0; }
 
   /* Navigation */
-  .portal-nav { background: var(--portal-surface); border-radius: var(--portal-radius); border: 1px solid var(--portal-border); }
-  .portal-nav-header { padding: 0.875rem 1rem 0.5rem; font-size: 0.625rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.1em; color: var(--portal-text-muted); }
-  .portal-nav-item { display: flex; align-items: center; gap: 0.625rem; padding: 0.5rem 1rem; color: var(--portal-text); text-decoration: none; font-size: 0.875rem; font-weight: 500; transition: all 0.15s; border-left: 2px solid transparent; }
+  /* Items are inset rounded pills rather than full-bleed rows with a left accent bar.
+     The bar is a sidebar idiom from framework admin templates; a pill reads as the same
+     element as the buttons and badges around it. */
+  .portal-nav { background: var(--portal-surface); border-radius: var(--portal-radius); border: 1px solid var(--portal-border-card); box-shadow: var(--portal-shadow-sm); padding: 0.375rem; }
+  .portal-nav-header { padding: 0.625rem 0.625rem 0.5rem; font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.02em; color: var(--portal-text-muted); }
+  .portal-nav-item { display: flex; align-items: center; gap: 0.625rem; padding: 0.5rem 0.625rem; border-radius: var(--portal-radius-sm); color: var(--portal-text); text-decoration: none; font-size: 0.875rem; font-weight: 500; transition: background 0.15s, color 0.15s; }
   .portal-nav-item:hover { background: var(--portal-hover); }
-  .portal-nav-item.active { background: var(--portal-hover); color: var(--portal-heading); border-left-color: var(--portal-accent); font-weight: 600; }
+  .portal-nav-item.active { background: var(--portal-hover); color: var(--portal-heading); font-weight: 600; }
   .portal-nav-item i { font-size: 1rem; width: 1.125rem; text-align: center; opacity: 0.6; }
   .portal-nav-item.active i { opacity: 1; }
 
   /* Breadcrumb */
-  .portal-breadcrumb { display: flex; align-items: center; gap: 0.375rem; font-size: 0.8125rem; color: var(--portal-text-muted); margin-bottom: 1rem; }
+  .portal-breadcrumb { display: flex; align-items: center; flex-wrap: wrap; gap: 0.375rem; font-size: 0.8125rem; color: var(--portal-text-muted); margin-bottom: 1rem; min-width: 0; }
   .portal-breadcrumb a { color: var(--portal-text-muted); text-decoration: none; }
   .portal-breadcrumb a:hover { color: var(--portal-heading); }
   .portal-breadcrumb-separator { opacity: 0.4; }
   .portal-breadcrumb-current { color: var(--portal-text); }
 
-  /* Document Header */
-  .portal-doc-header { background: var(--portal-surface); border-radius: var(--portal-radius); padding: 1.5rem; margin-bottom: 1.25rem; border: 1px solid var(--portal-border); }
-  .portal-doc-header-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1.25rem; }
-  .portal-doc-title { font-size: 1.375rem; font-weight: 600; color: var(--portal-heading); margin: 0 0 0.5rem 0; }
-  .portal-doc-actions { display: flex; gap: 0.5rem; flex-shrink: 0; }
-  .portal-doc-meta { display: flex; flex-wrap: wrap; gap: 1.5rem; padding-top: 1.25rem; border-top: 1px solid var(--portal-border); }
-  .portal-doc-meta-item { display: flex; flex-direction: column; gap: 0.125rem; }
-  .portal-doc-meta-label { font-size: 0.6875rem; font-weight: 500; text-transform: uppercase; letter-spacing: 0.05em; color: var(--portal-text-muted); }
-  .portal-doc-meta-value { font-size: 0.875rem; font-weight: 500; color: var(--portal-text); }
+  /* Document Header — identity on the left, the decision on the right.
+     The number, the status, the amount and the action the customer came to take are one
+     object on one line. They used to be split between the page and a side rail, which put
+     the decision beside the document instead of on it. */
+  /* Pinned, via the shell's own `.ff-sticky` primitive — so the offset is the theme's
+     header height plus the shared gap, computed in one place rather than guessed here.
+     The rail used to be sticky, which is what kept Accept & Sign reachable down a long
+     order; moving the actions into the header without this traded persistent access for
+     prominence. Now it has both.
+     Opaque ground and a z-index because it pins OVER the document surface scrolling
+     beneath it, and `--ff-sticky-gap` is tightened: a document header wants to sit close
+     under the site nav, not float a full rem below it. */
+  /* The pin: sticky at exactly the theme header's height, painting the page ground across
+     the full width of the column so nothing scrolls visibly through the gap above the card.
+     Pulling the card up by the same amount it pads means the unpinned page is unchanged. */
+  .portal-doc-header-pin {
+    /* The rail and this header pin to the SAME line. The rail uses `.ff-sticky` at its
+       default gap (1rem under the site header); this wrapper pins flush (gap 0) so its own
+       padding can paint the strip the document would otherwise scroll through — which means
+       that padding IS the gap, and it has to be the same 1rem or the two sticky columns
+       stop level. At 0.75rem the header sat 4px above the rail. Declared once here and used
+       for both the padding and the pull-up, so they cannot drift apart. */
+    --portal-pin-gap: 1rem;
+    --ff-sticky-gap: 0px;
+    z-index: 5;
+    background: var(--theme-background);
+    padding-top: var(--portal-pin-gap);
+    margin-top: calc(-1 * var(--portal-pin-gap));
+  }
+  .portal-doc-header { background: var(--portal-surface); border-radius: var(--portal-radius); padding: 1.25rem; margin-bottom: 1rem; border: 1px solid var(--portal-border-card); box-shadow: var(--portal-shadow-sm); }
+  /* Centred, not flex-start: the title's line box carries leading above its glyphs and a
+     button's box does not, so starting both at the same y sits the buttons visibly lower
+     than the name they belong to. Centring aligns what the eye actually reads. */
+  .portal-doc-header-top { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  .portal-doc-identity { min-width: 0; }
+  /* The arch's header row is a 12-column grid (a span-8 title beside a span-4 status), which
+     inside this header stranded the badge at the right edge of a 66% column — belonging to
+     neither the title nor the amount. Here its columns collapse to their content and sit on
+     one baseline, so the status reads as part of the name it qualifies. The grid still
+     governs that row everywhere else. */
+  /* Centres, not baselines: a 22px pill next to a 28px title shares no meaningful
+     baseline — matching them sits the badge visibly low against the name. Optical centre
+     is what reads as "on the same line". (Line two IS baseline-aligned: there the items
+     are all text at one size.) */
+  .portal-doc-identity .portal-row { display: flex; align-items: center; gap: 0.625rem; flex-wrap: wrap; margin: 0; }
+  .portal-doc-identity .portal-col { width: auto; flex: 0 0 auto; padding: 0; }
+  /* Both selectors, deliberately. `.portal-field.no-label` sets a NEGATIVE top margin so an
+     unlabelled field tucks under a labelled neighbour in the body — and it is (0,2,0), the
+     same weight as `.portal-doc-identity .portal-field`, in a style block the page emits
+     after this one. Equal weight, later in the cascade: it won, and the title rode 8px up
+     out of alignment with the buttons. Naming the class here outweighs it. */
+  .portal-doc-identity .portal-field,
+  .portal-doc-identity .portal-field.no-label { margin: 0; }
+  /* The title's own line-height, on the box that contains it. `.portal-field-value` is
+     styled for body text (0.9375rem / 1.55) and the title is a 1.75rem / 1.2 span inside
+     it: the line box stretches to fit the big text while the small strut keeps its
+     baseline, leaving dead space UNDER the glyphs. Centring that box against the buttons
+     then sits them visibly lower than the name — which is why `align-items: center` alone
+     didn't fix it. */
+  .portal-doc-identity .portal-field-value { line-height: 1.2; }
+  .portal-doc-title { font-size: 1.5rem; font-weight: 650; letter-spacing: -0.01em; color: var(--portal-heading); margin: 0 0 0.5rem 0; }
+  .portal-doc-actions { display: flex; gap: 0.5rem; flex-shrink: 0; flex-wrap: wrap; }
+  /* Line two. One scale, one baseline: the document's properties on the left, its amount on
+     the right. The amount is emphasised by weight and figure size, not by being a stacked
+     block in its own right — that read as a third element competing with the title. */
+  /* Centres, not baselines — again, and for the reason worth writing down: a Badge is an
+     inline-flex box with vertical padding, so its baseline sits BELOW the baseline of the
+     text beside it. Baseline-aligning a row that mixes pills with plain pairs drops every
+     pair containing a pill ("Priority Low" sat lower than "Opened August 17"). Centres are
+     what read as one line whenever the items aren't all the same kind of thing. */
+  .portal-doc-facts { display: flex; justify-content: space-between; align-items: flex-start; gap: 1.5rem; flex-wrap: wrap; margin-top: 0.875rem; padding-top: 0.875rem; border-top: 1px solid var(--portal-border); }
+  /* Label ABOVE value, like every field in the sections below. Side by side, three pairs
+     on one line ran together — "Priority Low Type Question Opened August 17, 2026" — and
+     the eye had to work out where each pair ended, because the only thing separating a
+     value from the next label was a gap barely wider than a word space. Stacked, the labels
+     form one scannable row and the values another, and the header finally reads like the
+     rest of the document rather than like a different component. */
+  /* Column gap wide enough to separate the pairs, row gap tight enough that a wrapped
+     line still reads as the same group. At 1.75rem the space BETWEEN pairs was about the
+     width of a value, so "Low" and "Type" sat ~30px apart and the three stacks merged into
+     one block; the min-width stops a short value (a badge, a number) from letting its
+     neighbour crowd in. */
+  .portal-doc-meta { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0.875rem 2.75rem; }
+  .portal-doc-meta-item { display: flex; flex-direction: column; gap: 0.1875rem; min-width: 5.5rem; }
+  .portal-doc-meta-label { font-size: 0.75rem; color: var(--portal-text-muted); }
+  .portal-doc-meta-value { font-size: 0.9375rem; font-weight: 500; color: var(--portal-heading); line-height: 1.3; }
+  /* The amount is a fact of the same shape — label over figure — just louder, and right
+     aligned so the figures stack with the totals under the lines table. */
+  .portal-doc-amount { display: flex; flex-direction: column; gap: 0.1875rem; align-items: flex-end; text-align: right; margin-left: auto; }
+  .portal-doc-amount-label { font-size: 0.75rem; color: var(--portal-text-muted); }
+  .portal-doc-amount-value { font-size: 1.25rem; font-weight: 650; letter-spacing: -0.014em; font-variant-numeric: tabular-nums; color: var(--portal-heading); line-height: 1.2; }
   .portal-doc-meta-value-lg { font-size: 1.25rem; font-weight: 600; color: var(--portal-heading); }
 
+  /* Conversation — history is the panel, replying is a disclosure under it. */
+  .portal-messages-empty { margin: 0; font-size: 0.875rem; color: var(--portal-text-muted); }
+  .portal-message { display: flex; gap: 0.75rem; padding: 0.875rem 0; border-bottom: 1px solid var(--portal-border); }
+  .portal-message:last-of-type { border-bottom: none; padding-bottom: 0; }
+  .portal-reply { margin-top: 0.875rem; border-top: 1px solid var(--portal-border); padding-top: 0.875rem; }
+  .portal-reply-toggle { cursor: pointer; font-size: 0.8125rem; font-weight: 500; color: var(--portal-text-muted); list-style: none; display: inline-flex; align-items: center; gap: 0.375rem; }
+  .portal-reply-toggle::-webkit-details-marker { display: none; }
+  .portal-reply-toggle::before { content: '\F64D'; font-family: 'bootstrap-icons'; font-size: 0.875rem; }
+  .portal-reply-toggle:hover { color: var(--portal-heading); }
+  .portal-reply[open] .portal-reply-toggle { margin-bottom: 0.75rem; color: var(--portal-heading); }
+  .portal-reply-body { display: flex; gap: 0.75rem; align-items: flex-start; }
+  .portal-reply-field { flex: 1; min-width: 0; }
+  .portal-reply-submit { margin-top: 0.5rem; display: flex; justify-content: flex-end; }
+
   /* Status Badge */
-  .portal-badge { display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.25rem 0.5rem; font-size: 0.6875rem; font-weight: 600; border-radius: 4px; text-transform: uppercase; letter-spacing: 0.02em; }
+  .portal-badge { display: inline-flex; align-items: center; gap: 0.3125rem; padding: 0.25rem 0.625rem; font-size: 0.75rem; font-weight: 600; border-radius: 999px; letter-spacing: 0.01em; }
   .portal-badge i { font-size: 0.75rem; }
-  .portal-badge-draft { background: color-mix(in srgb, #64748b 15%, var(--portal-surface)); color: #64748b; }
-  .portal-badge-sent { background: color-mix(in srgb, #0284c7 15%, var(--portal-surface)); color: #0ea5e9; }
-  .portal-badge-confirmed, .portal-badge-posted { background: color-mix(in srgb, #2563eb 15%, var(--portal-surface)); color: #3b82f6; }
-  .portal-badge-done, .portal-badge-paid { background: color-mix(in srgb, #16a34a 15%, var(--portal-surface)); color: #22c55e; }
-  .portal-badge-partial { background: color-mix(in srgb, #d97706 15%, var(--portal-surface)); color: #f59e0b; }
-  .portal-badge-cancelled, .portal-badge-expired { background: color-mix(in srgb, #dc2626 15%, var(--portal-surface)); color: #ef4444; }
+  /* Each status declares a hue (--badge-hue) and the dark shade of that hue
+     (--badge-ink); the two rules below pair them for the current mode. Light mode tints
+     the surface with the hue and writes in the dark ink; dark mode tints more strongly
+     and writes in a lightened hue. Pairing a LIGHT hue as text over a tint mixed from
+     the DARK shade — as this did — inverts that, and lands "Paid" at 1.9:1. */
+  /* SIX colours, and the class names are colours rather than statuses on purpose.
+     There used to be a second, status-named set here (`-draft`, `-confirmed`, `-paid`, …)
+     for the list while the detail used these — two palettes that disagreed on the same
+     value: `confirmed` was blue here and a view's `colors:` map said green, so one order
+     rendered blue in the list and green in its own document. A status has no inherent
+     colour; a VIEW decides what a status means (Done is teal in sales, green in
+     eLearning), so the vocabulary the class names carry is the palette, and the mapping
+     from status to colour lives once in `STATUS_COLORS` (portal_macros.jinja) as the
+     fallback for whatever a view does not declare.
+
+     Moved here from an inline <style> in portal_detail.jinja, which is why the split
+     survived so long: these six were only ever loaded on a DETAIL page, so the list
+     physically could not have used them — every class it emitted resolved through the
+     status set instead. The pairing rules below are shared, so a colour declared here
+     works on every portal surface, in both modes. */
+  .portal-badge-gray { --badge-hue: #6b7280; --badge-ink: #374151; }
+  .portal-badge-green { --badge-hue: #22c55e; --badge-ink: #166534; }
+  .portal-badge-teal { --badge-hue: #14b8a6; --badge-ink: #0f766e; }
+  .portal-badge-blue { --badge-hue: #3b82f6; --badge-ink: #1e40af; }
+  .portal-badge-orange { --badge-hue: #f97316; --badge-ink: #9a3412; }
+  .portal-badge-red { --badge-hue: #ef4444; --badge-ink: #b91c1c; }
+  .portal-badge[class*="portal-badge-"] {
+    background: color-mix(in srgb, var(--badge-hue, #64748b) 14%, var(--portal-surface));
+    color: var(--badge-ink, #475569);
+  }
+  :root[data-theme="dark"] .portal-badge[class*="portal-badge-"] {
+    background: color-mix(in srgb, var(--badge-hue, #64748b) 22%, var(--portal-surface));
+    color: color-mix(in srgb, var(--badge-hue, #64748b) 75%, #ffffff);
+  }
 
   /* Action Buttons */
-  .portal-btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.375rem; padding: 0.5rem 0.875rem; font-size: 0.8125rem; font-weight: 500; border-radius: 6px; text-decoration: none; cursor: pointer; border: none; transition: all 0.15s; white-space: nowrap; }
+  .portal-btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.375rem; padding: 0.5625rem 1rem; font-size: 0.875rem; font-weight: 500; border-radius: var(--portal-radius-sm); text-decoration: none; cursor: pointer; border: none; transition: all 0.15s; white-space: nowrap; }
   .portal-btn i { font-size: 0.875rem; }
   .portal-btn-primary { background: var(--portal-accent); color: var(--portal-accent-fg); }
   .portal-btn-primary:hover { background: var(--portal-accent-hover); color: var(--portal-accent-fg); }
@@ -79,26 +284,116 @@
   .portal-btn-success:hover { background: #15803d; color: white; }
 
   /* Cards */
-  .portal-card { background: var(--portal-surface); border-radius: var(--portal-radius); margin-bottom: 1.25rem; border: 1px solid var(--portal-border); overflow: hidden; }
-  .portal-card-header { padding: 0.875rem 1.25rem; border-bottom: 1px solid var(--portal-border); }
-  .portal-card-title { margin: 0; font-size: 0.875rem; font-weight: 600; color: var(--portal-heading); display: flex; align-items: center; gap: 0.5rem; }
-  .portal-card-title i { color: var(--portal-text-muted); font-size: 1rem; }
+  .portal-card { background: var(--portal-surface); border-radius: var(--portal-radius); margin-bottom: 1rem; border: 1px solid var(--portal-border-card); box-shadow: var(--portal-shadow-sm); overflow: hidden; }
+  /* A card pads its own content — the common case, so it is the default. A card whose content
+     must reach its edges (a table, or sections that pad themselves: .portal-card-header /
+     -body, .portal-section, .portal-empty) says so with .portal-card-flush. Forgetting the
+     flag only insets a table; the old default (no padding, padding opt-in through an inner
+     body) put every forgotten heading and form flush against the border, which is what
+     41 of 44 cards did. */
+  .portal-card { padding: 1.25rem; }
+  .portal-card.portal-card-flush { padding: 0; }
+  .portal-card a:not(.portal-btn) { color: var(--portal-accent); text-decoration: underline; text-underline-offset: 2px; }
+  /* No rule beneath the title. A bordered header band stacked on a bordered card is the
+     tell of a generic admin template; the title sits on the same surface as its content
+     and whitespace separates them. Where a table follows instead of a body, that table's
+     own tinted header band supplies the edge. */
+  .portal-card-header { padding: 1.25rem 1.25rem 0.875rem; }
+  .portal-card-title { margin: 0; font-size: 0.9375rem; font-weight: 600; letter-spacing: -0.006em; color: var(--portal-heading); display: flex; align-items: center; gap: 0.5rem; }
+  .portal-card-title i { color: var(--portal-text-muted); font-size: 0.9375rem; opacity: 0.75; }
   .portal-card-body { padding: 1.25rem; }
+  .portal-card-header + .portal-card-body { padding-top: 0; }
+  /* A card the customer TYPES in stops at a readable measure. The content column runs
+     to ~990px, and a text input stretched that far reads as broken: the caret ends up
+     miles from the label it belongs to, and a one-line answer sits in a field sized for
+     a paragraph. Fields inside still use the 12-column grid, so pairs (Type | Priority)
+     stay side by side — the cap narrows the column, it does not stack anything. */
+  .portal-card-form { max-width: 44rem; }
+
+  /* Sections — a document's parts, on ONE surface.
+     Every arch `card` node used to render its own bordered, shadowed box, so a quote
+     arrived as eleven stacked panels: the framework-admin look, and the reason the page
+     read as dated. A document is one object, so its parts are sections of a single card
+     divided by a hairline. What keeps a card of its own is what genuinely IS a separate
+     object: the conversation, and the rail. */
+  .portal-section { padding: 1.25rem; }
+  .portal-section + .portal-section { border-top: 1px solid var(--portal-border); }
+  /* A section whose content is a full-bleed table (the items list) can't take the padding
+     above — the table's own header band has to reach the card's edges — so it opts out and
+     pads its heading instead. */
+  .portal-section-flush { padding: 0; }
+  .portal-section-flush > .portal-section-heading,
+  .portal-section-flush > .portal-section-head { padding: 1.25rem 1.25rem 0.875rem; margin-bottom: 0; }
+  /* A section heading is a quiet LABEL, not a title. The values are what the customer
+     opened the page to read, so the label steps back — small, letter-spaced, muted — and
+     the values keep the ink. No icon: it would name nothing the word doesn't already. */
+  /* Heading INK, not muted. Muted micro-caps works on a tinted ground with strong card
+     separation; on a white card on a white page it left the page with no skeleton at all —
+     every label receding at once is what "washed out" looks like. The size and tracking are
+     the modern part and stay; the colour carries. */
+  /* A section label has to out-scale the content it introduces, or it loses the scan.
+     At 12px it was SMALLER than the 15px values beneath it and barely larger than the 12px
+     field labels — so the eye ran straight to the values and the label read as a caption on
+     the section above.
+
+     WEIGHT is the lever, not colour (tried muted, then heading ink) and not size (tried
+     14px, which just made it big). 700 against 400 values is a stroke-contrast difference
+     the eye catches at any size, so the label can stay small — 13px — and still be the
+     thing you land on. 700 is also the ceiling: the page loads Geist at 400/500/600/700, so
+     anything heavier is a synthesised faux-bold and smears at this size. */
+  .portal-section-heading { display: flex; align-items: center; gap: 0.4375rem; margin: 0 0 1rem; font-size: 0.8125rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--portal-heading); }
+  .portal-section-head { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin-bottom: 0.875rem; }
+  .portal-section-head .portal-section-heading { margin: 0; }
+  /* The anchor, not an ornament: one step down in ink and no larger than the cap height
+     beside it, so it marks where a section starts without competing with the words. */
+  .portal-section-heading i { font-size: 0.9375rem; font-weight: 400; color: var(--portal-text-muted); }
+  /* A count is context, not a status: muted text beside the heading. As a coloured pill
+     it competed with the document's real status badge for the same glance. */
+  .portal-section-count { font-size: 0.75rem; color: var(--portal-text-muted); }
 
   /* Items Table */
   .portal-items { overflow-x: auto; }
   .portal-items table { width: 100%; border-collapse: collapse; }
-  .portal-items th { padding: 0.625rem 1.25rem; font-size: 0.6875rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--portal-text-muted); text-align: left; background: var(--portal-background); }
+  /* No fill behind the column labels — a hairline under the header row is what separates
+     it. A tinted band was the table equivalent of a bordered card header: chrome doing a
+     job the type and the rule already do. */
+  .portal-items th { padding: 0.625rem 1.25rem; font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--portal-text-muted); text-align: left; border-bottom: 1px solid var(--portal-border); }
   .portal-items th:last-child { text-align: right; }
-  .portal-items td { padding: 0.75rem 1.25rem; font-size: 0.875rem; color: var(--portal-text); border-bottom: 1px solid var(--portal-border); vertical-align: top; }
+  .portal-items td { padding: 0.875rem 1.25rem; font-size: 0.9375rem; color: var(--portal-heading); border-bottom: 1px solid var(--portal-border); vertical-align: top; }
+  /* Rhythm across the row: the two things that matter are WHAT was bought and WHAT it came
+     to. Quantity and unit price are workings — they recede to muted regular, so the eye
+     travels name → amount down the table instead of reading four equal columns. All
+     figures are tabular so they stack. */
+  .portal-items td.text-end { font-variant-numeric: tabular-nums; font-weight: 400; color: var(--portal-text-muted); }
+  .portal-items td:last-child { color: var(--portal-heading); font-weight: 500; }
   .portal-items tr:last-child td { border-bottom: none; }
   .portal-items .item-name { font-weight: 500; color: var(--portal-heading); }
   .portal-items .item-sku { font-size: 0.75rem; color: var(--portal-text-muted); margin-top: 0.125rem; }
   .portal-items .text-center { text-align: center; }
   .portal-items .text-right { text-align: right; }
+  /* Amount/quantity columns carry `text-end`, which follows the reading direction — an
+     Arabic portal aligns its figures to the right of a right-to-left page, not to a fixed
+     screen edge. `text-right` above stays for a layout that means a literal side. */
+  .portal-items .text-end { text-align: end; }
+  /* Line-type rows: a section is a heading over the items beneath it, a note is an
+     aside. Both read as structure, not as a purchasable row with a zero price.
+     No band fill on a section: the column header already owns that exact fill, so a
+     filled section row read as a second header rather than as a group label inside the
+     body. Weight, letter-spacing and the space above it do the grouping — the same
+     "whitespace groups a section" rule the card headers follow. */
+  .portal-items .portal-item-section td { font-weight: 600; font-size: 0.8125rem; letter-spacing: 0.02em; text-transform: uppercase; color: var(--portal-heading); padding-top: 1.5rem; padding-bottom: 0.5rem; border-bottom: none; }
+  /* A section that opens the table has nothing above it to be separated from. */
+  .portal-items tbody tr:first-child.portal-item-section td { padding-top: 1rem; }
+  .portal-items .portal-item-note td { font-style: italic; color: var(--portal-text-muted); font-size: 0.875rem; padding-top: 0.625rem; padding-bottom: 0.625rem; }
 
   /* Totals */
-  .portal-totals { padding: 1.25rem; background: var(--portal-background); }
+  /* Separated by a RULE, not a fill. A band works where it is full of content — the table
+     header carries a label in every column — but the totals occupy only the last ~240px, so
+     a full-width tint is mostly empty colour and reads as a stray block. It also made the
+     strip depend on how neutral a theme's `band` happens to be: the same markup looked
+     deliberate on a grey palette and wrong on a blue one. The rule separates totals from
+     lines the way a printed invoice does, identically under every theme. */
+  .portal-totals { padding: 1.25rem 1.5rem; border-top: 1px solid var(--portal-border); }
   .portal-totals-grid { max-width: 240px; margin-left: auto; }
   .portal-totals-row { display: flex; justify-content: space-between; padding: 0.375rem 0; font-size: 0.875rem; }
   .portal-totals-label { color: var(--portal-text-muted); }
@@ -108,37 +403,39 @@
   .portal-totals-row.total .portal-totals-value { font-size: 1rem; font-weight: 600; color: var(--portal-heading); }
 
   /* Sidebar Cards (Notes, Terms) */
-  .portal-sidebar-card { background: var(--portal-surface); border-radius: var(--portal-radius); padding: 1rem; margin-bottom: 0.75rem; border: 1px solid var(--portal-border); }
-  .portal-sidebar-card-title { font-size: 0.6875rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--portal-text-muted); margin: 0 0 0.5rem 0; display: flex; align-items: center; gap: 0.375rem; }
+  .portal-sidebar-card { background: var(--portal-surface); border-radius: var(--portal-radius); padding: 1rem; margin-bottom: 0.75rem; border: 1px solid var(--portal-border-card); box-shadow: var(--portal-shadow-sm); }
+  .portal-sidebar-card-title { font-size: 0.75rem; font-weight: 600; color: var(--portal-text-muted); margin: 0 0 0.5rem 0; display: flex; align-items: center; gap: 0.375rem; }
   .portal-sidebar-card-content { font-size: 0.8125rem; color: var(--portal-text); line-height: 1.5; white-space: pre-wrap; }
 
   /* Empty State */
   .portal-empty { text-align: center; padding: 3rem 1.5rem; }
-  .portal-empty-icon { font-size: 2.5rem; color: var(--portal-border); margin-bottom: 0.75rem; }
+  /* A border colour is not a foreground colour — #dee2e6 as an icon reads at 1.3:1. */
+  .portal-empty-icon { font-size: 2.5rem; color: color-mix(in srgb, var(--portal-text-muted) 55%, var(--portal-surface)); margin-bottom: 0.75rem; }
   .portal-empty-title { font-size: 1rem; font-weight: 600; color: var(--portal-heading); margin: 0 0 0.375rem 0; }
   .portal-empty-text { font-size: 0.875rem; color: var(--portal-text-muted); margin: 0; }
 
   /* Home Page */
   .portal-welcome { margin-bottom: 1.25rem; }
-  .portal-title { font-size: 1.375rem; font-weight: 600; color: var(--portal-heading); margin: 0; }
+  .portal-title { font-size: 1.5rem; font-weight: 600; letter-spacing: -0.018em; color: var(--portal-heading); margin: 0; }
   .portal-subtitle { font-size: 0.875rem; color: var(--portal-text-muted); margin: 0.25rem 0 0 0; }
 
   /* Home Cards */
-  .portal-home-card { display: flex; align-items: center; gap: 0.875rem; background: var(--portal-surface); border: 1px solid var(--portal-border); border-radius: var(--portal-radius); padding: 1rem; text-decoration: none; transition: all 0.15s; }
-  .portal-home-card:hover { border-color: var(--portal-text-muted); background: var(--portal-hover); }
-  .portal-home-card-icon { width: 40px; height: 40px; border-radius: 8px; background: var(--portal-hover); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .portal-home-card { display: flex; align-items: center; gap: 0.875rem; background: var(--portal-surface); border: 1px solid var(--portal-border-card); box-shadow: var(--portal-shadow-sm); border-radius: var(--portal-radius); padding: 1rem; text-decoration: none; transition: background 0.15s, border-color 0.15s; }
+  .portal-home-card:hover { background: var(--portal-hover); border-color: var(--portal-text-muted); }
+  .portal-home-card-icon { width: 40px; height: 40px; border-radius: var(--portal-radius-sm); background: var(--portal-hover); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
   .portal-home-card-icon i { font-size: 1.125rem; color: var(--portal-text-muted); }
   .portal-home-card-content { flex: 1; min-width: 0; }
   .portal-home-card-title { margin: 0; font-size: 0.875rem; font-weight: 600; color: var(--portal-heading); }
   .portal-home-card-count { margin: 0; font-size: 0.75rem; color: var(--portal-text-muted); }
-  .portal-home-card-arrow { color: var(--portal-border); font-size: 1rem; }
+  .portal-home-card-arrow { color: color-mix(in srgb, var(--portal-text-muted) 60%, var(--portal-surface)); font-size: 1rem; }
   .portal-home-card:hover .portal-home-card-arrow { color: var(--portal-text-muted); }
 
   /* List Table */
-  .portal-list-card { background: var(--portal-surface); border-radius: var(--portal-radius); border: 1px solid var(--portal-border); overflow: hidden; }
+  .portal-list-card { background: var(--portal-surface); border-radius: var(--portal-radius); border: 1px solid var(--portal-border-card); box-shadow: var(--portal-shadow-sm); overflow: hidden; }
+  .portal-table-scroll { overflow-x: auto; }
   .portal-table { width: 100%; border-collapse: collapse; }
-  .portal-table th { padding: 0.625rem 1rem; font-size: 0.6875rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--portal-text-muted); text-align: left; background: var(--portal-background); border-bottom: 1px solid var(--portal-border); }
-  .portal-table td { padding: 0.75rem 1rem; font-size: 0.875rem; color: var(--portal-text); border-bottom: 1px solid var(--portal-border); }
+  .portal-table th { padding: 0.75rem 1.25rem; font-size: 0.75rem; font-weight: 600; color: var(--portal-text-muted); text-align: left; background: var(--portal-band); border-bottom: 1px solid var(--portal-border); }
+  .portal-table td { padding: 0.9375rem 1.25rem; font-size: 0.9375rem; color: var(--portal-text); border-bottom: 1px solid var(--portal-border); }
   .portal-table tr:last-child td { border-bottom: none; }
   .portal-table tr:hover td { background: var(--portal-hover); }
   .portal-table a { color: var(--portal-heading); text-decoration: none; font-weight: 500; }
@@ -147,71 +444,11 @@
   .portal-table .text-center { text-align: center; }
 
   /* View Button in List */
-  .portal-view-btn { display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.25rem 0.5rem; font-size: 0.75rem; font-weight: 500; color: var(--portal-text-muted); background: var(--portal-background); border-radius: 4px; text-decoration: none; transition: all 0.15s; }
+  .portal-view-btn { display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.25rem 0.5rem; font-size: 0.75rem; font-weight: 500; color: var(--portal-text-muted); background: var(--portal-band); border: 1px solid var(--portal-border); border-radius: var(--portal-radius-xs); text-decoration: none; transition: all 0.15s; }
   .portal-view-btn:hover { background: var(--portal-border); color: var(--portal-heading); }
 
-  /* Sidebar Info Panel (for detail pages) */
-  .portal-sidebar-info {
-    background: var(--portal-surface);
-    border-radius: var(--portal-radius);
-    border: 1px solid var(--portal-border);
-    padding: 1rem;
-    margin-top: 0.75rem;
-  }
-  .portal-sidebar-total {
-    text-align: center;
-    padding-bottom: 0.875rem;
-    margin-bottom: 0.875rem;
-    border-bottom: 1px solid var(--portal-border);
-  }
-  .portal-sidebar-total-label {
-    display: block;
-    font-size: 0.6875rem;
-    font-weight: 500;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--portal-text-muted);
-    margin-bottom: 0.25rem;
-  }
-  .portal-sidebar-total-value {
-    display: block;
-    font-size: 1.375rem;
-    font-weight: 700;
-    color: var(--portal-heading);
-  }
-  .portal-sidebar-actions {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    margin-bottom: 0.875rem;
-  }
-  .portal-btn-block {
-    width: 100%;
-    justify-content: center;
-  }
-  .portal-sidebar-item {
-    padding: 0.625rem 0;
-    border-top: 1px solid var(--portal-border);
-  }
-  .portal-sidebar-item:first-of-type {
-    border-top: none;
-    padding-top: 0;
-  }
-  .portal-sidebar-item-label {
-    display: block;
-    font-size: 0.6875rem;
-    font-weight: 500;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--portal-text-muted);
-    margin-bottom: 0.125rem;
-  }
-  .portal-sidebar-item-value {
-    display: block;
-    font-size: 0.8125rem;
-    font-weight: 500;
-    color: var(--portal-heading);
-  }
+  /* (The rail's info panel — amount, actions, facts — moved into the document header.
+     Its styles are gone with its markup rather than left behind as dead rules.) */
 
   /* Responsive */
   @media (max-width: 991px) {
@@ -219,26 +456,109 @@
     .portal-sidebar { position: static; order: -1; margin-bottom: 1rem; }
     .portal-nav { display: flex; overflow-x: auto; gap: 0.125rem; padding: 0.25rem; }
     .portal-nav-header { display: none; }
-    .portal-nav-item { white-space: nowrap; border-left: none; border-bottom: 2px solid transparent; padding: 0.5rem 0.75rem; }
-    .portal-nav-item.active { border-bottom-color: var(--portal-accent); }
-    .portal-sidebar-info { margin-top: 0.5rem; display: flex; flex-wrap: wrap; gap: 0.75rem; padding: 0.75rem; }
-    .portal-sidebar-total { border-bottom: none; padding-bottom: 0; margin-bottom: 0; text-align: left; }
-    .portal-sidebar-actions { flex-direction: row; margin-bottom: 0; }
-    .portal-btn-block { width: auto; }
-    .portal-sidebar-item { border-top: none; padding: 0; }
+    .portal-nav-item { white-space: nowrap; padding: 0.5rem 0.75rem; }
   }
   @media (max-width: 767px) {
     .portal-container { padding: 1rem; }
     .portal-doc-header { padding: 1rem; }
-    .portal-doc-header-top { flex-direction: column; }
-    .portal-doc-actions { width: 100%; }
-    .portal-doc-actions .portal-btn { flex: 1; justify-content: center; }
+    /* Stacked AND left-aligned. The desktop rule centres the row's items so the buttons
+       line up with the title; in a column that same rule centres them horizontally, which
+       left the status badge floating mid-line with space either side. */
+    .portal-doc-header-top { flex-direction: column; align-items: stretch; }
+    /* Not pinned on a phone. The header is ~300px of a 667px screen, so pinning it costs
+       half the viewport for the whole scroll — worse than scrolling back up for a button.
+       The desktop rail it replaced was sticky because it was narrow, not because sticky is
+       always right. */
+    .portal-doc-header-pin { position: static; }
+    /* Stacked, not shared. `.portal-btn` is `white-space: nowrap`, so two buttons on one
+       row have a combined MIN-CONTENT width — "Accept & Sign" + "Download PDF" is wider
+       than a 375px screen — and `flex: 1` cannot shrink below that. The row pushed the
+       whole page wider than the viewport and the document scrolled sideways. */
+    .portal-doc-actions { width: 100%; flex-direction: column; }
+    .portal-doc-actions .portal-btn { width: 100%; justify-content: center; }
+    /* Nothing in the header may set a floor wider than the screen. */
+    .portal-doc-identity, .portal-doc-decision, .portal-doc-facts { max-width: 100%; }
+    .portal-doc-identity .portal-field-value { overflow-wrap: anywhere; }
     .portal-doc-meta { gap: 1rem; }
-    .portal-doc-title { font-size: 1.125rem; }
+    /* The title is a view-declared `size: xl` field, so it renders as `.portal-text-xl` —
+       the old `.portal-doc-title` rule here matched nothing and the 28px title stayed 28px
+       on a phone. Smaller, so the badge fits on the same line as the name again. */
+    .portal-doc-identity .portal-text-xl { font-size: 1.25rem; }
     .portal-items th, .portal-items td { padding: 0.5rem 0.75rem; }
+    /* The document LINES table still scrolls — a priced line is a row of figures that has
+       to stay a row to be read — so it keeps a floor to scroll against, rather than
+       squeezing its text to one word per line. */
+    .portal-items table { min-width: 30rem; }
+
+    /* The LIST becomes cards. A four-column table on a 375px screen is unusable however it
+       is scrolled, and the app already settled this: below its breakpoint a list renders as
+       cards, one record each. Same idea here, with no second copy of the markup — the table
+       elements become blocks and each cell names itself from the `data-label` it carries,
+       so there is one DOM, one source of data, and nothing to keep in sync. */
+    .portal-table-scroll { overflow-x: visible; }
+    .portal-table { min-width: 0; }
+    .portal-table thead { display: none; }
+    .portal-table, .portal-table tbody, .portal-table tr, .portal-table td { display: block; width: auto; }
+    .portal-table tr { padding: 0.875rem 1rem; border-bottom: 1px solid var(--portal-border); }
+    .portal-table tr:last-child { border-bottom: none; }
+    .portal-table tr:hover td { background: none; }
+    /* Every cell is a label/value line… */
+    .portal-table td { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.1875rem 0; border: none; text-align: left; }
+    .portal-table td::before { content: attr(data-label); font-size: 0.75rem; color: var(--portal-text-muted); white-space: nowrap; }
+    .portal-table td.text-end { text-align: left; }
+    /* …except the first, which is the record's name and reads as the card's title, and the
+       action, which is the whole card's affordance and goes full width beneath it. */
+    .portal-table td:first-child { display: block; padding: 0 0 0.375rem; font-size: 1rem; }
+    .portal-table td:first-child::before { content: none; }
+    .portal-table td:first-child a strong { font-weight: 600; }
+    .portal-table td.portal-cell-action { padding-top: 0.625rem; }
+    .portal-table td.portal-cell-action::before { content: none; }
+    .portal-table td.portal-cell-action .portal-view-btn { width: 100%; justify-content: center; padding: 0.5rem; }
   }
 
+  /* Forms — the account details page, and any "raise a document" page.
+     The markup classes are Bootstrap's (.form-label / .form-control / .form-select),
+     because a portal form has to post with no JavaScript, but Bootstrap's defaults are a
+     1rem control on a 1.5 line-height: noticeably bigger than every other control on the
+     page and visibly not the same product as the app. These rules put them back on the
+     portal's own scale and tokens — same border, radius, focus ring and hint type as the
+     message composer — scoped to `.portal-form` so Bootstrap forms elsewhere on the site
+     (checkout, contact) keep their own styling. */
+  :is(.portal-form, .portal-main form) .form-label { display: block; margin-bottom: 0.375rem; font-size: 0.8125rem; font-weight: 500; color: var(--portal-text); }
+  :is(.portal-form, .portal-main form) .form-control,
+  :is(.portal-form, .portal-main form) .form-select { width: 100%; padding: 0.5rem 0.75rem; font-size: 0.875rem; line-height: 1.5; font-family: inherit; color: var(--portal-text); background-color: var(--portal-surface); border: 1px solid var(--portal-border); border-radius: var(--portal-radius-sm); box-shadow: none; transition: border-color 0.15s, box-shadow 0.15s; }
+  /* The select keeps room for its own chevron, which Bootstrap draws as a background
+     image — the padding above would otherwise run the label straight under it. */
+  :is(.portal-form, .portal-main form) .form-select { padding-right: 2.25rem; }
+  :is(.portal-form, .portal-main form) .form-control:focus,
+  :is(.portal-form, .portal-main form) .form-select:focus { outline: none; border-color: var(--portal-accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--portal-accent) 20%, transparent); }
+  :is(.portal-form, .portal-main form) .form-control:disabled { background: var(--portal-band); color: var(--portal-text-muted); }
+  :is(.portal-form, .portal-main form) textarea.form-control { resize: vertical; }
+  /* A field's hint reads as a hint: the same size and colour as every other secondary
+     line in the portal, attached to the field above it rather than floating. */
+  :is(.portal-form, .portal-main form) small.text-muted { display: block; margin-top: 0.375rem; font-size: 0.75rem; color: var(--portal-text-muted); }
+
+  /* Hints read as hints. Bootstrap's placeholder colour is tuned for a light page; on the dark
+     portal it came out as bright as a typed value, so an empty field looked filled in. */
+  :is(.portal-form, .portal-main form) .form-control::placeholder { color: var(--portal-text-muted); opacity: 0.7; }
+  /* Checkboxes and radios in the portal's own language: Bootstrap drew a white square on the
+     dark surface, out of scale with the label beside it. */
+  :is(.portal-form, .portal-main form) .form-check { display: flex; align-items: flex-start; gap: 0.5rem; padding-left: 0; min-height: 0; }
+  /* The browser's own control, tinted: it picks a checkmark that contrasts with the accent on
+     either theme (the accent is white in dark mode, so a drawn white tick vanished). */
+  :is(.portal-form, .portal-main form) .form-check .form-check-input { float: none; margin: 0.2rem 0 0; flex-shrink: 0; width: 1rem; height: 1rem;
+      appearance: auto; -webkit-appearance: auto; background: none; border: 0; accent-color: var(--portal-accent); }
+  :is(.portal-form, .portal-main form) .form-check .form-check-input:focus { box-shadow: none; outline: 2px solid color-mix(in srgb, var(--portal-accent) 35%, transparent); outline-offset: 1px; }
+  /* Native controls follow the page's colour scheme, not ours, unless told. */
+  :root[data-theme="dark"] .portal-main { color-scheme: dark; }
+  :is(.portal-form, .portal-main form) .form-check-label { font-size: 0.875rem; color: var(--portal-text); }
+  :is(.portal-form, .portal-main form) .form-check > div { flex-basis: 100%; }
+
   /* Messages Panel */
+  /* The composer's appearance lived in a `style="…"` attribute on the textarea, which is
+     why it drifted from every other control in the portal. Same tokens as `.portal-form`
+     now, so a change to the input language reaches it too. */
+  .portal-message-input { width: 100%; padding: 0.625rem 0.75rem; font-size: 0.875rem; font-family: inherit; line-height: 1.5; color: var(--portal-text); background: var(--portal-surface); border: 1px solid var(--portal-border); border-radius: var(--portal-radius-sm); resize: vertical; min-height: 3.75rem; }
   .portal-message-form textarea {
     font-family: inherit;
     transition: border-color 0.15s, box-shadow 0.15s;
@@ -249,6 +569,11 @@
     box-shadow: 0 0 0 2px color-mix(in srgb, var(--portal-accent) 20%, transparent);
   }
   .portal-message:first-child { border-top: none; }
-  .portal-avatar { width: 36px; height: 36px; border-radius: 50%; background: var(--portal-background); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  /* Avatar: colored initials monogram. Hue is passed inline as --h (0-359); the
+     stylesheet resolves it to a light-tinted chip in light mode and a deep chip in
+     dark mode, so it stays legible on either theme. Falls back to a neutral chip. */
+  .portal-avatar { width: 36px; height: 36px; border-radius: 50%; background: var(--portal-hover); color: var(--portal-text-muted); display: inline-flex; align-items: center; justify-content: center; overflow: hidden; flex-shrink: 0; font-weight: 600; line-height: 1; text-transform: uppercase; }
   .portal-avatar img { width: 100%; height: 100%; object-fit: cover; }
+  .portal-avatar-initials { background: hsl(var(--h, 220) 58% 90%); color: hsl(var(--h, 220) 45% 34%); }
+  :root[data-theme="dark"] .portal-avatar-initials { background: hsl(var(--h, 220) 30% 24%); color: hsl(var(--h, 220) 70% 78%); }
 </style>

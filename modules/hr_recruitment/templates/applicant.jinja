@@ -1,0 +1,98 @@
+<!-- Document Header -->
+<div class="d-flex justify-content-between align-items-start mb-4" data-anchor="app_header">
+  <div data-anchor="hr_recruitment_div">
+    <h1 class="h1 mb-1">{{ t('Candidate Profile') }}</h1>
+    <p class="h4 mb-1">{{ name }}</p>
+    {% if job_position and job_position.display_name %}
+    <p class="h6 text-muted mb-0">{{ job_position.display_name }}</p>
+    {% endif %}
+  </div>
+  <div data-anchor="hr_recruitment_div_2" class="text-end">
+    <table style="margin-left: auto;" data-anchor="app_meta">
+      {% if applicant_ref %}
+      <tr data-anchor="hr_recruitment_tr">
+        <td class="text-muted pe-3">{{ t('Reference') }}:</td>
+        <td class="fw-semibold text-end">{{ applicant_ref }}</td>
+      </tr>
+      {% endif %}
+      {% if stage and stage.display_name %}
+      <tr data-anchor="hr_recruitment_tr_2">
+        <td class="text-muted pe-3">{{ t('Stage') }}:</td>
+        <td class="fw-semibold text-end">{{ stage.display_name }}</td>
+      </tr>
+      {% endif %}
+      {% if source %}
+      <tr data-anchor="hr_recruitment_tr_3">
+        <td class="text-muted pe-3">{{ t('Source') }}:</td>
+        <td class="fw-semibold text-end">{{ source }}</td>
+      </tr>
+      {% endif %}
+      {% if created_date %}
+      <tr data-anchor="hr_recruitment_tr_4">
+        <td class="text-muted pe-3">{{ t('Applied') }}:</td>
+        <td class="fw-semibold text-end">{{ created_date | date }}</td>
+      </tr>
+      {% endif %}
+    </table>
+  </div>
+</div>
+
+<!-- Contact -->
+<div class="d-flex gap-5 mb-4" data-anchor="app_contact">
+  <div data-anchor="hr_recruitment_div_3" style="flex: 1;">
+    <h6 class="section-heading">{{ t('Contact') }}</h6>
+    {% if email %}<dl data-anchor="hr_recruitment_field" class="field small mb-1"><dt>{{ t('Email') }}</dt><dd>{{ email }}</dd></dl>{% endif %}
+    {% if phone %}<dl data-anchor="hr_recruitment_field_2" class="field small mb-1"><dt>{{ t('Phone') }}</dt><dd>{{ phone }}</dd></dl>{% endif %}
+    {% if not email and not phone %}<p class="small text-muted mb-0">{{ t('No contact details') }}</p>{% endif %}
+  </div>
+  <div data-anchor="hr_recruitment_div_4" style="flex: 1;">
+    <h6 class="section-heading">{{ t('Details') }}</h6>
+    {% if job_position and job_position.display_name %}<dl data-anchor="hr_recruitment_field_3" class="field small mb-1"><dt>{{ t('Position') }}</dt><dd>{{ job_position.display_name }}</dd></dl>{% endif %}
+    {% if expected_salary %}<dl data-anchor="hr_recruitment_field_4" class="field small mb-1"><dt>{{ t('Expected Salary') }}</dt><dd>{{ expected_salary | money }}</dd></dl>{% endif %}
+    {% if availability %}<dl data-anchor="hr_recruitment_field_5" class="field small mb-1"><dt>{{ t('Availability') }}</dt><dd>{{ availability }}</dd></dl>{% endif %}
+    {% if recruiter and recruiter.display_name %}<dl data-anchor="hr_recruitment_field_6" class="field small mb-1"><dt>{{ t('Recruiter') }}</dt><dd>{{ recruiter.display_name }}</dd></dl>{% endif %}
+  </div>
+</div>
+
+<!-- Evaluation -->
+<div class="d-flex gap-5 mb-4" data-anchor="app_evaluation">
+  <div data-anchor="hr_recruitment_div_5" style="flex: 1;">
+    <h6 class="section-heading">{{ t('Evaluation') }}</h6>
+    <dl data-anchor="hr_recruitment_p" class="field small mb-1"><dt>{{ t('Rating') }}</dt>
+      {# `app_rating_stars` is a published handle, so it moves onto the <dd> rather than being
+         dropped — same element boundary, same content, so an extension targeting it still
+         resolves. Keeping it on a nested <span> would leave the <dd> itself unreachable. #}
+      <dd data-anchor="app_rating_stars">{% for i in range(5) %}{% if i < rating %}<i class="bi bi-star-fill"></i>{% else %}<i class="bi bi-star"></i>{% endif %}{% endfor %} ({{ rating or 0 }}/5)</dd>
+    </dl>
+    <dl data-anchor="hr_recruitment_p_2" class="field small mb-0"><dt>{{ t('Avg Interview Score') }}</dt>
+      <dd>{{ '%.2f' | format(avg_score or 0) }} / 5</dd>
+    </dl>
+  </div>
+</div>
+
+<!-- Interview Scorecards -->
+<h6 class="section-heading" data-anchor="app_scorecards_heading">{{ t('Interview Scorecards') }}</h6>
+<table class="table table-striped" data-anchor="app_scorecards_table">
+  <thead data-anchor="hr_recruitment_thead">
+    <tr data-anchor="app_scorecards_head">
+      <th style="width: 45%;" data-anchor="app_col_interviewer">{{ t('Interviewer') }}</th>
+      <th style="width: 35%;" data-anchor="app_col_template">{{ t('Template') }}</th>
+      <th class="text-center" style="width: 10%;" data-anchor="app_col_status">{{ t('Status') }}</th>
+      <th class="text-end" style="width: 10%;" data-anchor="app_col_score">{{ t('Score') }}</th>
+    </tr>
+  </thead>
+  <tbody data-anchor="app_scorecards_body">
+    {% if scorecards %}
+    {% for sc in scorecards %}
+    <tr data-anchor="hr_recruitment_tr_5">
+      <td>{% if sc.interviewer and sc.interviewer.display_name %}{{ sc.interviewer.display_name }}{% else %}-{% endif %}</td>
+      <td>{% if sc.template and sc.template.display_name %}{{ sc.template.display_name }}{% else %}-{% endif %}</td>
+      <td class="text-center">{{ sc.state or '-' }}</td>
+      <td class="text-end fw-semibold">{% if sc.state == 'Submitted' %}{{ '%.2f' | format(sc.overall_score or 0) }}{% else %}-{% endif %}</td>
+    </tr>
+    {% endfor %}
+    {% else %}
+    <tr data-anchor="hr_recruitment_tr_6"><td colspan="4" class="text-center text-muted p-4">{{ t('No interviews recorded') }}</td></tr>
+    {% endif %}
+  </tbody>
+</table>

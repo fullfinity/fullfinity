@@ -12,8 +12,6 @@
       name: name
     - type: field
       name: product
-      properties:
-        widget: DataCombo
     - type: field
       name: change_type
       properties:
@@ -38,142 +36,224 @@
   model: EngineeringChangeOrder
   arch:
   - type: actionButton
+    anchor: action_submit
     properties:
       label: Submit for Review
       icon: Send
-      variant: primary
       method: action_submit
+      hint: Click on Submit for Review to send this change to reviewers before it can take effect.
       visible: Q(state='Draft')
+      primary: true
   - type: actionButton
+    anchor: action_approve
     properties:
-      label: Approve
       icon: Check
-      variant: primary
       method: action_approve
+      hint: Click on Approve to sign off on the change so it's cleared to apply.
       visible: Q(state='In Review')
+      primary: true
   - type: actionButton
+    anchor: action_apply
     properties:
       label: Apply Change
       icon: GitMerge
-      variant: primary
       method: action_apply
+      hint: Click on Apply Change to build the new BOM revision and put the change into effect.
       visible: Q(state__in=['Approved', 'In Review'])
+      primary: Q(state='Approved')
   - type: actionButton
+    anchor: action_cancel
     properties:
-      label: Cancel
       icon: X
       method: action_cancel
+      hint: Click on Cancel to void this change and leave the current BOM untouched.
       visible: Q(state__in=['Draft', 'In Review', 'Approved'])
   - type: actionButton
+    anchor: action_draft
     properties:
       label: Reset to Draft
       icon: RotateCcw
       method: action_draft
-      visible: Q(state='Cancelled')
+      hint: Click on Reset to Draft to reopen this change for editing — it withdraws the change from review, so it has to be approved again.
+      visible: Q(state__in=['In Review', 'Approved', 'Cancelled'])
+      primary: Q(state='Cancelled')
   - type: linkButton
     name: new_bom
     properties:
       label: View New Revision
       icon: ArrowUpRight
       method: action_view_new_bom
+      groups:
+      - inventory_user_group
       visible: Q(state='Applied')
   - type: statusbar
     name: state
     properties:
-      widget: Badge
-      variant: dot
       colors:
         Draft: gray
         In Review: blue
         Approved: teal
         Applied: green
         Cancelled: red
-  - type: row
+  # Derived from the lines below, never an input — so it rides in the ribbon as a
+  # classification of the whole record rather than sitting in the rail among the
+  # fields a user fills in. Auto-coloured; no palette map needed.
+  #
+  # Guarded on the value, NOT on `lines`: a statusbar resolves `visible` against the
+  # form's flat field data, where a OneToMany has no value an `isnull` check can read,
+  # so `Q(lines__isnull=False)` silently resolved falsy and the badge never rendered.
+  # `calc_change_type` yields "Other" if and only if there are no lines, so this says
+  # the same thing with a scalar the ribbon can actually evaluate.
+  - type: statusbar
+    name: change_type
+    properties:
+      visible: Q(change_type__neq='Other')
+  # Identity/summary metadata lives in the right-hand Properties rail so the
+  # canvas stays focused on the change lines + documents. Narrow rail — stack.
+  - type: propertiesPanel
     content:
     - type: column
-      span: 8
-      content:
-      - type: field
-        name: name
-        properties:
-          widget: Text
-          size: lg
-          nolabel: true
-          readonly: true
-          fw: 600
-  - type: row
-    content:
-    - type: column
-      span: 6
-      title: Change
+      anchor: change
       content:
       - type: field
         name: bom
         properties:
-          widget: DataCombo
-          readonly: Q(state__in=['Applied', 'Cancelled'])
-      - type: field
-        name: change_type
-        properties:
-          widget: SelectCombo
-          readonly: Q(state__in=['Applied', 'Cancelled'])
-      - type: field
-        name: effective_date
-        properties:
-          widget: DatePickerInput
-          readonly: Q(state__in=['Applied', 'Cancelled'])
-    - type: column
-      span: 6
-      title: Result
-      content:
+          readonly: Q(state__in=['In Review', 'Approved', 'Applied', 'Cancelled'])
+      # Context for the BOM above, not a second thing to fill in — it rides along
+      # from bom__product (stored, so it is also filterable and groupable).
       - type: field
         name: product
         properties:
-          widget: DataCombo
           readonly: true
+          visible: Q(bom__isnull=False)
       - type: field
-        name: new_bom
+        name: effective_date
         properties:
-          widget: DataCombo
-          readonly: true
-          visible: Q(state='Applied')
-  - type: row
+          readonly: Q(state__in=['In Review', 'Approved', 'Applied', 'Cancelled'])
+  # Component changes and operation changes are the same `lines` relation shown as
+  # two disjoint lists (`filter:` restricts which rows each one displays, and the
+  # `default_target` ctx stamps new rows for the tab they were added in). One grid
+  # holding both was the root of the confusion: it forced every column of both
+  # shapes onto every row, so an "add a component" row asked for a work center and
+  # a duration. Split, each grid carries only its own four columns.
+  - type: tabs
     content:
-    - type: column
-      span: 12
-      title: Changes
+    - type: tab
+      title: Components
+      anchor: component_changes
+      properties:
+        icon: Package
       content:
-      - type: field
-        name: lines
-        properties:
-          widget: List
-          editable: true
-          view: eco_line_inline_list_view
-  - type: row
-    content:
-    - type: column
-      span: 12
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: lines
+            properties:
+              editable: true
+              nolabel: true
+              view: eco_component_line_list_view
+              filter: Q(target='Component')
+              ctx:
+                default_target: Component
+    - type: tab
+      title: Operations
+      anchor: operation_changes
+      properties:
+        icon: Cog
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: lines
+            properties:
+              editable: true
+              nolabel: true
+              view: eco_operation_line_list_view
+              filter: Q(target='Operation')
+              ctx:
+                default_target: Operation
+    - type: tab
       title: Documents
+      anchor: documents
+      properties:
+        icon: FileText
       content:
-      - type: field
-        name: documents
-        properties:
-          widget: List
-          editable: true
-          view: eng_document_inline_list_view
-  - type: row
-    content:
-    - type: column
-      span: 12
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          # A card board, not an editable grid. An engineering document is a real
+          # record — a file to upload, an effectivity window, a supersede chain and a
+          # Release action — and none of that fits in a table cell. Worse, `version`
+          # and `revision_state` are STAMPED by the release chain, so as grid columns
+          # they were inputs that silently ignored what was typed into them. Adding or
+          # opening a card goes to the document's own form, where each of those has
+          # somewhere proper to live.
+          - type: field
+            name: documents
+            properties:
+              widget: Kanban
+              view: engineering_document_kanban_view
+              create: true
+              nolabel: true
+              ctx:
+                form_identifier: engineering_document_form_view
+    - type: tab
+      title: Reason
+      anchor: reason
+      properties:
+        icon: MessageSquare
       content:
-      - type: field
-        name: reason
-        properties:
-          widget: TextArea
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: reason
+            properties:
+              nolabel: true
+              placeholder: Why is this change being made? What prompted it, and what does it fix?
+
+# Each grid below shows ONE element kind, because the ECO form presents `lines` as
+# two filtered lists (see the Components/Operations tabs). That removes the element
+# axis from the grid entirely — no `target` column, and no column that belongs to
+# the other shape.
+#
+# What remains is the verb axis, which is genuinely per-row and irreducible: a
+# Remove names a line that already exists, an Add names a new one, and neither
+# wants the other's field. Those cells declare `not_applicable`, so they render as
+# a dimmed dash with a reason on hover instead of sitting blank and inviting input.
+# The rules are per-row (never `_parent.`-rooted): an engineer builds these rows by
+# hand, so a column-level rule would resolve against an empty row and drop the
+# column just as the first row needing it is added.
+#
+# NOTE the asymmetry in the two kinds of rule below — `required:` names its element
+# kind, `not_applicable:` does not, and that is deliberate:
+#
+#   * `not_applicable` is DISPLAY-only. It runs while a grid draws its own rows, and
+#     `filter:` already means a grid only ever draws its own kind — so the tab does
+#     imply the element and repeating it would be noise.
+#   * `required` is FORM-WIDE. Save validation walks the whole `lines` array against
+#     every rule registered by BOTH views, because both are bound to the same
+#     relation. A rule that says only "required on Add" therefore fires on the other
+#     grid's Add rows too — which is exactly the bug this note exists to prevent:
+#     adding one component change failed to save with "Operation Name is required".
+#
+# So every `required:` here is scoped `Q(target=...) & Q(change_action=...)`. The
+# `target` column is carried in both views (visible: false) precisely so these rules
+# have it to read.
 
 - data_type: UiView
-  name: eco_line_inline_list_view
-  identifier: eco_line_inline_list_view
+  name: eco_component_line_list_view
+  identifier: eco_component_line_list_view
   type: List
   model: EcoLine
   arch:
@@ -181,39 +261,167 @@
     reorderable: sequence
     content:
     - type: field
-      name: target
+      name: change_action
       properties:
         widget: SelectCombo
+        required: true
+    - type: field
+      name: bom_line
+      properties:
+        label: Component
+        # Only the lines of the BOM this ECO targets. The unscoped picker offered
+        # every BOM line in the database, and a foreign one matched nothing on
+        # apply — the change was dropped without a word.
+        not_applicable: Q(change_action='Add')
+        na_reason: An Add introduces a new component — pick it under New Component
+        required: Q(target='Component') & Q(change_action__in=['Remove', 'Update'])
+    - type: field
+      name: component_variant
+      properties:
+        label: New Component
+        not_applicable: Q(change_action__in=['Remove', 'Update'])
+        na_reason: Remove and Update act on a component already on the BOM
+        required: Q(target='Component') & Q(change_action='Add')
+    - type: field
+      name: quantity
+      properties:
+        not_applicable: Q(change_action='Remove')
+        na_reason: A removed component carries no quantity
+        required: Q(target='Component') & Q(change_action__in=['Add', 'Update'])
+    - type: field
+      name: note
+      properties:
+        placeholder: Why this change?
+    # The element kind is implied by the tab, but the column still has to be in the
+    # view: `filter:` and the row rules are evaluated client-side against the row,
+    # so `target` must be fetched even though it is never shown.
+    - type: field
+      name: target
+      properties:
+        visible: false
+    card:
+    - type: row
+      content:
+      - type: column
+        anchor: card_change_action
+        span: 12
+        content:
+        - type: group
+          anchor: card_change_action_2
+          properties:
+            justify: space-between
+          content:
+          - type: field
+            name: change_action
+            properties:
+              widget: Badge
+          - type: field
+            name: quantity
+            properties:
+              visible: Q(change_action__in=['Add', 'Update'])
+    - type: row
+      content:
+      - type: column
+        anchor: card_component_variant
+        span: 12
+        content:
+        - type: field
+          name: component_variant
+          properties:
+            visible: Q(change_action='Add')
+        - type: field
+          name: bom_line
+          properties:
+            visible: Q(change_action__in=['Remove', 'Update'])
+        - type: field
+          name: note
+
+- data_type: UiView
+  name: eco_operation_line_list_view
+  identifier: eco_operation_line_list_view
+  type: List
+  model: EcoLine
+  arch:
+  - editable: true
+    reorderable: sequence
+    content:
     - type: field
       name: change_action
       properties:
         widget: SelectCombo
-    - type: field
-      name: component_variant
-      properties:
-        widget: DataCombo
-    - type: field
-      name: bom_line
-      properties:
-        widget: DataCombo
-    - type: field
-      name: quantity
-      properties:
-        widget: NumberInput
+        required: true
     - type: field
       name: bom_operation
       properties:
-        widget: DataCombo
+        label: Operation
+        not_applicable: Q(change_action='Add')
+        na_reason: An Add introduces a new operation — name it under Operation Name
+        required: Q(target='Operation') & Q(change_action__in=['Remove', 'Update'])
     - type: field
       name: operation_name
+      properties:
+        not_applicable: Q(change_action='Remove')
+        na_reason: A removed operation is not renamed
+        required: Q(target='Operation') & Q(change_action='Add')
     - type: field
       name: work_center
       properties:
-        widget: DataCombo
+        not_applicable: Q(change_action='Remove')
+        na_reason: A removed operation needs no work center
+        required: Q(target='Operation') & Q(change_action='Add')
     - type: field
       name: duration_per_unit
       properties:
-        widget: NumberInput
+        not_applicable: Q(change_action='Remove')
+        na_reason: A removed operation carries no duration
+    - type: field
+      name: note
+      properties:
+        placeholder: Why this change?
+    - type: field
+      name: target
+      properties:
+        visible: false
+    card:
+    - type: row
+      content:
+      - type: column
+        anchor: card_change_action
+        span: 12
+        content:
+        - type: group
+          anchor: card_change_action_2
+          properties:
+            justify: space-between
+          content:
+          - type: field
+            name: change_action
+            properties:
+              widget: Badge
+          - type: field
+            name: duration_per_unit
+            properties:
+              visible: Q(change_action__in=['Add', 'Update'])
+    - type: row
+      content:
+      - type: column
+        anchor: card_operation_name
+        span: 12
+        content:
+        - type: field
+          name: operation_name
+          properties:
+            visible: Q(change_action__in=['Add', 'Update'])
+        - type: field
+          name: bom_operation
+          properties:
+            visible: Q(change_action__in=['Remove', 'Update'])
+        - type: field
+          name: work_center
+          properties:
+            visible: Q(change_action__in=['Add', 'Update'])
+        - type: field
+          name: note
 
 # =============================================================================
 # BOM form — surface revision control (gated by the feature toggle)
@@ -226,69 +434,154 @@
   model: Bom
   arch:
     operations:
+    # Which revision this is, and whether it is the live one, are the BOM's standing, so
+    # both ride the ribbon beside the record name. A bare "1" in the Properties rail read
+    # as a stray value. `label` names it ("Version 2"), as the list's Rev column does.
     - action: add
       target:
-        type: field
-        name: type
-      position: after
+        anchor: action_structure_report
+      position: before
       value:
-        type: row
+        type: statusbar
+        name: version
         properties:
-          visible_setting: Q(mrp_use_eco=True)
-        content:
-        - type: column
-          span: 3
-          content:
-          - type: field
-            name: version
-            properties:
-              widget: NumberInput
-              readonly: true
-        - type: column
-          span: 3
-          content:
-          - type: field
-            name: revision_state
-            properties:
-              widget: Badge
-              colors:
-                Draft: gray
-                Active: green
-                Superseded: orange
-        - type: column
-          span: 3
-          content:
-          - type: field
-            name: effective_from
-            properties:
-              widget: DatePickerInput
-        - type: column
-          span: 3
-          content:
-          - type: field
-            name: effective_to
-            properties:
-              widget: DatePickerInput
+          label: Version {value}
+          color: gray
     - action: add
       target:
-        type: field
-        name: lines
+        statusbar: version
       position: after
       value:
-        type: row
+        type: statusbar
+        name: revision_state
         properties:
-          visible_setting: Q(mrp_use_eco=True)
+          colors:
+            Active: green
+            Superseded: orange
+    # After the unit, so Quantity and Unit of Measure stay with the rest of the
+    # specification instead of reading as part of the revision's dates.
+    - action: add
+      target:
+        field: uom
+      position: after
+      value:
+        type: column
+        title: Effectivity
+        anchor: version
         content:
-        - type: column
-          span: 12
-          title: Documents
-          content:
-          - type: field
-            name: engineering_documents
-            properties:
-              widget: List
-              editable: true
-              view: eng_document_inline_list_view
+        - type: field
+          name: effective_from
+        - type: field
+          name: effective_to
+    # After mrp's Operations tab (mrp is a hard dependency, so the anchor always
+    # exists) — targeting `components` here would land Documents *between*
+    # Components and Operations, since mrp_plm composes last.
+    - action: add
+      target:
+        anchor: operations
+      position: after
+      value:
+        type: tab
+        title: Documents
+        anchor: documents
+        properties:
+          icon: FileText
+        content:
+        - type: field
+          name: engineering_documents
+          properties:
+            widget: Kanban
+            view: engineering_document_kanban_view
+            create: true
+            nolabel: true
+            ctx:
+              form_identifier: engineering_document_form_view
+
+# =============================================================================
+# BOM list + search — surface the revision dimension this module introduces
+# =============================================================================
+# Version and revision state are meaningless without mrp_plm, so the base list and
+# search view stay as they are and this module contributes the columns and filters
+# that only exist once BOMs are versioned.
+- data_type: UiView
+  name: bom_list_view_plm
+  identifier: bom_list_view_plm
+  inherited_view: bom_list_view
+  type: List
+  model: Bom
+  arch:
+    operations:
+    # Right after the product, because "which revision of this product" is the
+    # question a versioned BOM list has to answer at a glance — a list showing the
+    # same product three times with no version column is unreadable.
+    - action: add
+      target:
+        field: product
+      position: after
+      value:
+        type: field
+        name: version
+        properties:
+          widget: Text
+          label: Rev
+          prefix: 'v'
+    - action: add
+      target:
+        field: version
+      position: after
+      value:
+        type: field
+        name: revision_state
+        properties:
+          widget: Badge
+          colors:
+            Active: green
+            Superseded: orange
+
+- data_type: UiView
+  name: bom_search_view_plm
+  identifier: bom_search_view_plm
+  inherited_view: bom_search_view
+  type: Search
+  model: Bom
+  arch:
+    operations:
+    # Superseded revisions are archived when an ECO supersedes them, so the standard
+    # Active/Archived filter already keeps them out of the default list. These are for
+    # reading the revision dimension directly — "show me the history for this product" — which archiving alone can't express.
+    - action: add
+      target:
+        type: group
+        identifier: group_bom_product
+      position: before
+      value:
+        type: filter
+        identifier: bom_revision_current
+        description: Current Revision
+        filter: (Q(revision_state='Active'))
+    - action: add
+      target:
+        type: filter
+        identifier: bom_revision_current
+      position: after
+      value:
+        type: filter
+        identifier: bom_revision_superseded
+        description: Superseded
+        filter: (Q(revision_state='Superseded'))
+    # Revision is the last grouping dimension: a bill is looked up by what it makes first,
+    # and only then sliced by which version of it. (It used to sit after a `group_bom_type`
+    # group that no longer exists — kind now reads off the product, not the bill.)
+    - action: add
+      target:
+        type: group
+        identifier: group_bom_uom
+      position: after
+      value:
+        type: group
+        identifier: group_bom_revision_state
+        name: revision_state
+        description: Revision
 
 # =============================================================================
 # Engineering documents — standalone list/form + inline list
@@ -318,12 +611,8 @@
           Superseded: orange
     - type: field
       name: bom
-      properties:
-        widget: DataCombo
     - type: field
       name: eco
-      properties:
-        widget: DataCombo
 
 - data_type: UiView
   name: engineering_document_form_view
@@ -332,23 +621,24 @@
   model: EngineeringDocument
   arch:
   - type: actionButton
+    anchor: action_release
     properties:
-      label: Release
       icon: Check
-      variant: primary
       method: action_release
+      hint: Click on Release to make this the active revision production works from.
       visible: Q(revision_state='Draft')
+      primary: true
   - type: actionButton
+    anchor: action_draft
     properties:
       label: Reset to Draft
       icon: RotateCcw
       method: action_draft
+      hint: Click on Reset to Draft to pull this back from active for further edits.
       visible: Q(revision_state='Active')
   - type: statusbar
     name: revision_state
     properties:
-      widget: Badge
-      variant: dot
       colors:
         Draft: gray
         Active: green
@@ -356,12 +646,11 @@
   - type: row
     content:
     - type: column
-      span: 8
+      span: 6
       content:
       - type: field
         name: name
         properties:
-          widget: TextInput
           size: lg
           nolabel: true
   - type: row
@@ -369,90 +658,104 @@
     - type: column
       span: 6
       title: Document
+      anchor: document
       content:
       - type: field
         name: document_type
-        properties:
-          widget: SelectCombo
       - type: field
         name: file
-        properties:
-          widget: FileInput
       - type: field
         name: version
         properties:
-          widget: NumberInput
           readonly: true
     - type: column
       span: 6
       title: Effectivity & Links
+      anchor: effectivity_links
       content:
       - type: field
         name: effective_from
-        properties:
-          widget: DatePickerInput
       - type: field
         name: effective_to
-        properties:
-          widget: DatePickerInput
       - type: field
         name: bom
-        properties:
-          widget: DataCombo
       - type: field
         name: previous_version
-        properties:
-          widget: DataCombo
       - type: field
         name: eco
-        properties:
-          widget: DataCombo
 
+# A document card: what it is, which revision, and whether it is live. Read-only by
+# nature — everything here is either the title or a value the release chain stamps —
+# so the card shows state and the form does the editing.
+#
+# One fixed structure for every card — title, then status/type/version on one line, then
+# the effective date — top-aligned. The status used to share a wrapping row with the title,
+# so a short title kept it beside the name and a long one pushed it underneath; and a draft
+# (no date line) floated centred in a card sized by its neighbours. Status, type and version
+# are all short, so their shared line never wraps. The status is a DOT badge so it does not
+# read as a second tag beside the type pill (Active and Certificate are both green).
 - data_type: UiView
-  name: eng_document_inline_list_view
-  identifier: eng_document_inline_list_view
-  type: List
+  name: engineering_document_kanban_view
+  identifier: engineering_document_kanban_view
+  type: Kanban
   model: EngineeringDocument
   arch:
-  - editable: true
+  - type: row
+    cardAlign: top
     content:
-    - type: field
-      name: name
-    - type: field
-      name: document_type
-      properties:
-        widget: SelectCombo
-    - type: field
-      name: file
-      properties:
-        widget: FileInput
-    - type: field
-      name: version
-      properties:
-        widget: NumberInput
-    - type: field
-      name: revision_state
-      properties:
-        widget: Badge
-        colors:
-          Draft: gray
-          Active: green
-          Superseded: orange
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: name
+        properties: {widget: Text, size: sm, fw: '600'}
+      - type: group
+        content:
+        - type: field
+          name: revision_state
+          properties:
+            widget: Badge
+            variant: dot
+            colors:
+              Draft: gray
+              Active: green
+              Superseded: orange
+        - type: field
+          name: document_type
+          properties: {widget: Badge, variant: light}
+        - type: field
+          name: version
+          properties: {widget: Text, size: xs, c: dimmed, prefix: 'v'}
+      # The file itself is not on the card: the only file widget is an upload input,
+      # and an upload control on a summary card invites a replace where none was
+      # meant. Opening the card goes to the form, where uploading belongs.
+      # Effectivity is what makes this an ENGINEERING document rather than an
+      # attachment, so it belongs on the card — but only once it has been released,
+      # since a draft has no window yet.
+      - type: field
+        name: effective_from
+        properties:
+          widget: Text
+          size: xs
+          c: dimmed
+          visible: Q(revision_state__in=['Active', 'Superseded'])
 
 # =============================================================================
 # Actions
 # =============================================================================
-- depends: mrp_plm_views
+- depends: [mrp_plm_views, search_views]
   data_type: WindowAction
   name: Engineering Changes
   identifier: eco_action
+  search_view: engineering_change_order_search_view
   model: EngineeringChangeOrder
-  default_view: eco_list_view
+  help_icon: GitPullRequest
+  help_message: >-
+    Track every revision to your bills of materials here. Draft a change, walk it
+    through review and approval, then apply it to spin up a new BOM revision.
   modes: List, Form
-  action_ctx:
-    form_identifier: eco_form_view
   views:
-  - - R
+  - - set
     - - eco_list_view
       - eco_form_view
 
@@ -465,78 +768,61 @@
   action_ctx:
     title: BOM Revision Diff
 
-- depends: mrp_plm_views
+- depends: [mrp_plm_views, search_views]
   data_type: WindowAction
   name: Engineering Documents
   identifier: engineering_document_action
+  search_view: engineering_document_search_view
   model: EngineeringDocument
-  default_view: engineering_document_list_view
+  help_icon: FileText
+  help_message: >-
+    Keep drawings, specs, and other engineering files versioned alongside their
+    bills of materials. Upload a document and release it to make it the active revision.
   modes: List, Form
-  action_ctx:
-    form_identifier: engineering_document_form_view
   views:
-  - - R
+  - - set
     - - engineering_document_list_view
       - engineering_document_form_view
 
 # =============================================================================
-# Menus (under Manufacturing, gated by mrp_use_eco)
+# Menus — Engineering is its own top-level app, NOT a section of Manufacturing.
+# Placement is an access boundary: menus inherit visibility down the parent chain,
+# and the Manufacturing root is gated to mrp_user_group. Nesting here would force
+# every engineer into mrp_user_group (the whole Manufacturing app) just to reach
+# PLM. A standalone root gated to plm_user_group keeps the engineering persona
+# firewalled from Manufacturing.
 # =============================================================================
+- data_type: UiMenu
+  depends:
+  - ../security/security
+  name: Engineering
+  identifier: plm_menu
+  icon: GitPullRequest
+  menu_color: '#7C3AED'
+  category: Operations
+  sequence: 27
+  parent:
+  groups:
+  - - link
+    - plm_user_group
 - data_type: UiMenu
   name: Engineering Changes
   identifier: mrp_eco_menu
   action: eco_action
   icon: GitPullRequest
-  sequence: 45
-  parent: mrp_menu
-  visible_setting: Q(mrp_use_eco=True)
-
+  sequence: 10
+  parent: plm_menu
 - data_type: UiMenu
   name: Revision Diff
   identifier: mrp_eco_diff_menu
   action: mrp_eco_diff_client_action
   icon: GitCompare
-  sequence: 46
-  parent: mrp_menu
-  visible_setting: Q(mrp_use_eco=True)
-
+  sequence: 20
+  parent: plm_menu
 - data_type: UiMenu
   name: Engineering Documents
   identifier: mrp_eng_document_menu
   action: engineering_document_action
   icon: FileText
-  sequence: 47
-  parent: mrp_menu
-  visible_setting: Q(mrp_use_eco=True)
-
-# =============================================================================
-# Feature toggle (under the existing Manufacturing settings tab)
-# =============================================================================
-- data_type: UiView
-  name: configuration_form_view_mrp_plm
-  identifier: configuration_form_view_mrp_plm
-  inherited_view: configuration_form_view
-  type: Form
-  model: Configuration
-  arch:
-    operations:
-    - action: add
-      target:
-        type: tab
-        name: manufacturing
-      position: inside
-      value:
-        type: settingsPanel
-        properties:
-          title: Engineering Changes
-        content:
-        - type: settingsRow
-          properties:
-            label: Engineering Changes
-            description: Version BOMs and route changes through Engineering Change Orders
-          content:
-          - type: field
-            name: mrp_use_eco
-            properties:
-              widget: Switch
-              nolabel: true
+  sequence: 30
+  parent: plm_menu

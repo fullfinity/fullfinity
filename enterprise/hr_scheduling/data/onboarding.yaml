@@ -1,0 +1,48 @@
+# Getting Started onboarding for Employee Scheduling — the journey from an empty planner to a
+# live rota: define the roles you staff, assign shifts to people, publish so they can see them,
+# then let the team trade shifts. Each step self-ticks off real records.
+- data_type: OnboardingStep
+  identifier: onboarding_hr_scheduling_role
+  apply_once: true
+  title: Define your shift roles
+  description: Set the roles you staff — cashier, nurse, barista — so shifts know what they cover.
+  icon: Tags
+  app: hr_scheduling_root_menu
+  action: shift_role_action
+  sequence: 10
+  check_model: ShiftRole
+
+- data_type: OnboardingStep
+  identifier: onboarding_hr_scheduling_assign
+  apply_once: true
+  title: Assign a shift to an employee
+  description: Plan a shift on the grid and give it to someone on your team.
+  icon: CalendarPlus
+  app: hr_scheduling_root_menu
+  action: work_shift_action
+  sequence: 20
+  check_model: WorkShift
+  check_filter: Q(employee__isnull=False)
+
+- data_type: OnboardingStep
+  identifier: onboarding_hr_scheduling_publish
+  apply_once: true
+  title: Publish the schedule
+  description: Publish the week so assigned employees can see the shifts they're rostered on.
+  icon: CalendarCheck
+  app: hr_scheduling_root_menu
+  action: work_shift_action
+  sequence: 30
+  check_model: WorkShift
+  check_filter: Q(state="Published")
+
+- data_type: OnboardingStep
+  identifier: onboarding_hr_scheduling_swap
+  apply_once: true
+  title: Handle a shift swap
+  description: Let an employee offer a shift so a colleague can pick it up with your approval.
+  icon: ArrowLeftRight
+  app: hr_scheduling_root_menu
+  action: shift_swap_action
+  sequence: 40
+  check_model: ShiftSwap

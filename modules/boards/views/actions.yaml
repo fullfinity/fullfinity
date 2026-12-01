@@ -1,0 +1,57 @@
+- data_type: WindowAction
+  name: Boards Setup
+  identifier: configuration_boards_setup_action
+  model: Configuration
+  modes: Form
+  action_ctx:
+    default_tab: boards
+  views:
+  - - set
+    - - configuration_form_view
+
+- data_type: WindowAction
+  depends:
+  - board_views
+  name: Boards
+  identifier: board_action
+  model: Board
+  help_icon: SquareKanban
+  help_message: >-
+    A board is somewhere to put work under headings you invent yourself. Create one,
+    name its columns, and drag cards across them as things move.
+  modes: Kanban, List, Form
+  views:
+  - - set
+    - - board_kanban_view
+      - board_list_view
+      - board_form_view
+  search_view: board_search_view
+
+# Opened per board by Board.action_open_board, which narrows it to one board and puts that
+# board in the context — which is where the kanban's `group_scope` reads it from, and what
+# gives a new card the right board without anyone picking one.
+- data_type: WindowAction
+  depends:
+  - board_card_views
+  name: Cards
+  identifier: board_card_action
+  model: BoardCard
+  help_icon: SquareKanban
+  help_message: >-
+    Cards are the things on a board. Add one to a column, give it a due date and
+    someone to do it, then drag it along as it progresses.
+  modes: Kanban, List, Form
+  views:
+  - - set
+    - - board_card_kanban_view
+      - board_card_list_view
+      - board_card_form_view
+  search_view: board_card_search_view
+  action_ctx:
+    # A board IS its columns — grouping is not an option the user turns on here, it is what
+    # the screen is. The lanes, "+ Add column" and the per-column "Add a card" are all gated
+    # on the board being grouped, and the arch's own `group_by`/`drag_fields` do not switch
+    # that on: the grouping comes from the action, naming a group in the search view.
+    view:
+      groups:
+      - group_column

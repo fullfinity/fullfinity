@@ -1,0 +1,120 @@
+# ============================================================================
+# ForumTag
+# ============================================================================
+- data_type: UiView
+  name: forum_tag_list_view
+  identifier: forum_tag_list_view
+  type: List
+  model: ForumTag
+  arch:
+  - editable: true
+    content:
+    - type: field
+      name: name
+      properties: {fw: 600}
+    - type: field
+      name: slug
+    - type: field
+      name: color
+      properties: {widget: ColorInput}
+    - type: field
+      name: topic_count
+      properties: {widget: Text}
+
+# ============================================================================
+# ForumBan
+# ============================================================================
+- data_type: UiView
+  name: forum_ban_list_view
+  identifier: forum_ban_list_view
+  type: List
+  model: ForumBan
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: contact
+      properties: {fw: 600}
+    - type: field
+      name: reason
+      properties: {widget: Text, lineClamp: 1}
+    - type: field
+      name: banned_until
+    - type: field
+      name: banned_by
+    - type: field
+      name: created_date
+      properties: {label: Barred On}
+
+- data_type: UiView
+  name: forum_ban_search_view
+  identifier: forum_ban_search_view
+  type: Search
+  model: ForumBan
+  arch:
+  - type: filter
+    identifier: forum_ban_filter_archived
+    description: Lifted
+    filter: (Q(active=False))
+  - type: filter
+    identifier: forum_ban_filter_permanent
+    description: Permanent
+    filter: (Q(banned_until__isnull=True))
+  - type: filter
+    identifier: forum_ban_filter_temporary
+    description: Temporary
+    filter: (Q(banned_until__isnull=False))
+  - type: group
+    identifier: forum_ban_group_banned_by
+    name: banned_by
+    description: Barred By
+  - type: group
+    identifier: forum_ban_group_created
+    name: created_date
+    description: Barred On
+
+- data_type: UiView
+  name: forum_ban_form_view
+  identifier: forum_ban_form_view
+  type: Form
+  model: ForumBan
+  arch:
+  - type: statusbar
+    name: active
+    properties: {labels: {'true': In force, 'false': Lifted}, colors: {'true': red, 'false': gray}}
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: contact
+        properties: {required: true}
+      - type: field
+        name: banned_until
+        properties: {placeholder: Until the ban is lifted}
+      - type: field
+        name: banned_by
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: reason
+        properties: {rows: 4}
+
+# ============================================================================
+# ForumSubscription — embedded only
+# ============================================================================
+- data_type: UiView
+  name: forum_subscription_list_view
+  identifier: forum_subscription_list_view
+  type: List
+  model: ForumSubscription
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: contact
+    - type: field
+      name: created_date
+      properties: {label: Following Since}

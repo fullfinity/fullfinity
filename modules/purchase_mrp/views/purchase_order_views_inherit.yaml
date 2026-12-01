@@ -1,0 +1,24 @@
+- data_type: UiView
+  name: Purchase Order Form (Manufacturing)
+  identifier: purchase_order_form_view_purchase_mrp_ext
+  type: Form
+  model: PurchaseOrder
+  inherited_view: purchase_order_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        linkButton: bills_count
+      position: after
+      value:
+        type: linkButton
+        name: subcontract_order_count
+        properties:
+          label: Subcontracted
+          icon: Factory
+          method: action_view_subcontract_orders
+          visible: Q(subcontract_order_count__gt=0)
+          # The button opens Manufacturing, and producing its count reads a
+          # manufacturing model — so it is that app's group, not purchasing's.
+          groups:
+          - mrp_user_group

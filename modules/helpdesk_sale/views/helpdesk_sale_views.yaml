@@ -1,57 +1,6 @@
-# Support Timesheet — inline list (embedded on the ticket Billing section)
-- data_type: UiView
-  name: helpdesk_timesheet_inline_list
-  identifier: helpdesk_timesheet_inline_list
-  type: List
-  model: HelpdeskTimesheet
-  arch:
-  - editable: true
-    content:
-    - type: field
-      name: date
-      properties:
-        widget: DatePickerInput
-    - type: field
-      name: user
-    - type: field
-      name: description
-    - type: field
-      name: hours
-    - type: field
-      name: is_billable
-      properties:
-        widget: Checkbox
-    - type: field
-      name: invoiced
-      properties:
-        widget: Checkbox
-
-# Support Timesheet — standalone list
-- data_type: UiView
-  name: helpdesk_timesheet_list_view
-  identifier: helpdesk_timesheet_list_view
-  type: List
-  model: HelpdeskTimesheet
-  arch:
-  - content:
-    - type: field
-      name: date
-      properties:
-        widget: DatePickerInput
-    - type: field
-      name: ticket
-    - type: field
-      name: user
-    - type: field
-      name: hours
-    - type: field
-      name: is_billable
-      properties:
-        widget: Checkbox
-    - type: field
-      name: invoiced
-      properties:
-        widget: Checkbox
+# Support time is logged on the shared Timesheet (ticket's Timesheets tab, enriched with
+# the billable flag by timesheet_invoicing) and reviewed in the top-level Timesheets app —
+# this module owns only the support contract and the invoice flow.
 
 # Support Contract — list
 - data_type: UiView
@@ -76,6 +25,18 @@
       properties:
         widget: Switch
 
+# Support Contract — search
+- data_type: UiView
+  name: helpdesk_contract_search_view
+  identifier: helpdesk_contract_search_view
+  type: Search
+  model: HelpdeskContract
+  arch:
+  - type: group
+    identifier: helpdesk_contract_group_contact
+    name: contact
+    description: Customer
+
 # Support Contract — form
 - data_type: UiView
   name: helpdesk_contract_form_view
@@ -86,20 +47,17 @@
   - type: statusbar
     name: active
     properties:
-      widget: Badge
-      variant: dot
       colors:
         'true': green
         'false': red
   - type: row
     content:
     - type: column
-      span: 8
+      span: 6
       content:
       - type: field
         name: name
         properties:
-          widget: TextInput
           size: lg
           placeholder: e.g. Acme — 40h Support Pack
   - type: row
@@ -107,26 +65,22 @@
     - type: column
       span: 6
       title: Customer
+      anchor: customer
       content:
       - type: field
         name: contact
-        properties:
-          widget: DataCombo
     - type: column
       span: 6
       title: Hours
+      anchor: hours
       content:
       - type: field
         name: hours_purchased
-        properties:
-          widget: NumberInput
       - type: field
         name: hours_used
         properties:
-          widget: NumberInput
           readonly: true
       - type: field
         name: hours_remaining
         properties:
-          widget: NumberInput
           readonly: true

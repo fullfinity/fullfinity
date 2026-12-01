@@ -1,0 +1,47 @@
+# Bids and swaps are approval queues — what is waiting on someone is the only first cut.
+- data_type: UiView
+  name: shift_bid_search_view
+  identifier: shift_bid_search_view
+  type: Search
+  model: ShiftBid
+  arch:
+  - type: filter
+    identifier: shift_bid_pending
+    description: Awaiting Decision
+    filter: (Q(state='Applied'))
+  - type: filter
+    identifier: shift_bid_accepted
+    description: Accepted
+    filter: (Q(state='Accepted'))
+  - type: group
+    identifier: group_shift_bid_state
+    name: state
+    description: Status
+  - type: group
+    identifier: group_shift_bid_employee
+    name: employee
+    description: Employee
+
+- data_type: UiView
+  name: shift_swap_search_view
+  identifier: shift_swap_search_view
+  type: Search
+  model: ShiftSwap
+  arch:
+  - type: filter
+    identifier: shift_swap_open
+    description: Open Offers
+    filter: (Q(state='Offered'))
+  # Claimed but not yet approved — the queue a manager has to clear before the shift runs.
+  - type: filter
+    identifier: shift_swap_awaiting_approval
+    description: Awaiting Approval
+    filter: (Q(state='Claimed'))
+  - type: filter
+    identifier: shift_swap_approved
+    description: Approved
+    filter: (Q(state='Approved'))
+  - type: group
+    identifier: group_shift_swap_state
+    name: state
+    description: Status

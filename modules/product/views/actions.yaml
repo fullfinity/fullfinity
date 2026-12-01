@@ -4,14 +4,19 @@
   name: Products
   identifier: sellable_products_action
   model: Product
+  help_icon: Package
+  help_message: >-
+    Your catalog of products and services you sell. Add a product, set its
+    sale price and details, and it's ready to drop onto quotes and invoices.
   global_filter: Q(sale_allowed__eq=True)
-  default_view: product_kanban_view
   modes: Kanban, List, Form
   search_view: product_search_view
   action_ctx:
-    form_identifier: product_form_view
+    # Seed the flag this action filters on, so a product created here can't vanish
+    # from the list it was created in.
+    default_sale_allowed: true
   views:
-  - - R
+  - - set
     - - product_kanban_view
       - product_list_view
       - product_form_view
@@ -21,14 +26,19 @@
   name: Products
   identifier: purchasable_products_action
   model: Product
+  help_icon: ShoppingCart
+  help_message: >-
+    The products and services you buy from vendors. Add a product and set its
+    cost so you can order it on purchases.
   global_filter: Q(purchase_allowed__eq=True)
-  default_view: product_kanban_view
   modes: Kanban, List, Form
   search_view: product_search_view
   action_ctx:
-    form_identifier: product_form_view
+    # Seed the flag this action filters on, so a product created here can't vanish
+    # from the list it was created in.
+    default_purchase_allowed: true
   views:
-  - - R
+  - - set
     - - product_kanban_view
       - product_list_view
       - product_form_view
@@ -37,29 +47,29 @@
   name: Product Attributes
   identifier: product_attribute_action
   model: ProductAttribute
-  default_view: product_attribute_list_view
+  help_icon: Palette
+  help_message: >-
+    Define the attributes your products vary by — like Color or Size — and the
+    values each can take. Add an attribute to generate a product's variants.
   modes: List, Form
   search_view: product_attribute_search_view
-  action_ctx:
-    form_identifier: product_attribute_form_view
-    default_filters:
-    - active_attributes
   views:
-  - - R
+  - - set
     - - product_attribute_list_view
       - product_attribute_form_view
 - depends: product_variant_views
   data_type: WindowAction
-  name: Products
+  name: Variants
   identifier: product_variant_action
   model: ProductVariant
-  default_view: product_variant_list_view
+  help_icon: Boxes
+  help_message: >-
+    Every individual variant of your products — each size, color and
+    combination. Open one to set its own code, price adjustment or barcode.
   modes: List, Kanban, Form
   search_view: product_variant_search_view
-  action_ctx:
-    form_identifier: product_variant_form_view
   views:
-  - - R
+  - - set
     - - product_variant_list_view
       - product_variant_kanban_view
       - product_variant_form_view
@@ -69,13 +79,14 @@
   name: Products
   identifier: product_action
   model: Product
-  default_view: product_kanban_view
+  help_icon: Package
+  help_message: >-
+    Your full product catalog. Add a product with its category, unit of measure
+    and pricing, then track it across inventory and orders.
   modes: Kanban, List, Form
   search_view: product_search_view
-  action_ctx:
-    form_identifier: product_form_view
   views:
-  - - R
+  - - set
     - - product_kanban_view
       - product_list_view
       - product_form_view
@@ -85,8 +96,32 @@
   name: Product Categories
   identifier: product_category_action
   model: ProductCategory
-  default_view: product_category_list_view
+  help_icon: FolderTree
+  help_message: >-
+    Organise your products into categories. Create a category and nest it under
+    a parent to group similar items together.
   modes: List, Form
   views:
-  - - R
+  - - set
     - - product_category_list_view
+      - product_category_form_view
+# UoM is a core model, but it is catalog reference data — every Product carries a `uom`, and it
+# is configured from this module's setup tab, which is reachable without the Inventory app.
+- data_type: WindowAction
+  depends: search_views
+  name: Units of Measure
+  identifier: uom_action
+  search_view: uo_m_search_view
+  model: UoM
+  modes: List
+  views:
+  - - set
+    - - uom_list_view
+- data_type: WindowAction
+  name: UoM Categories
+  identifier: uom_category_action
+  model: UoMCategory
+  modes: List
+  views:
+  - - set
+    - - uom_category_list_view

@@ -1,0 +1,98 @@
+- data_type: UiView
+  name: microsoft365_integration_form_view
+  identifier: microsoft365_integration_form_view
+  type: Form
+  model: Integration
+  inherited_view: integration_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: integration_description_col
+        field: description
+      position: after
+      value:
+        type: field
+        name: microsoft_client_id
+        properties:
+          visible: Q(identifier='integration_microsoft365') & Q(state__neq='Not Installed')
+    - action: add
+      target:
+        anchor: integration_description_col
+        field: microsoft_client_id
+      position: after
+      value:
+        type: field
+        name: microsoft_client_secret
+        properties:
+          visible: Q(identifier='integration_microsoft365') & Q(state__neq='Not Installed')
+    - action: add
+      target:
+        anchor: integration_description_col
+        field: microsoft_client_secret
+      position: after
+      value:
+        type: field
+        name: microsoft_tenant
+        properties:
+          visible: Q(identifier='integration_microsoft365') & Q(state__neq='Not Installed')
+    # Connecting a mailbox is the thing an admin comes here to do, so it is an action on this
+    # screen rather than something to go and find under Mail Servers.
+    - action: add
+      target:
+        anchor: sync_now
+      position: after
+      value:
+        type: actionButton
+        anchor: connect_microsoft365_mailbox
+        properties:
+          label: Connect a Mailbox
+          icon: Mail
+          method: action_connect_microsoft365_mailbox
+          primary: true
+          hint: Authorize a Microsoft 365 mailbox to send and receive company email.
+          visible: Q(identifier='integration_microsoft365') & Q(state__neq='Not Installed')
+          groups:
+          - core_admin
+- data_type: UiView
+  name: outgoing_mail_server_form_view_microsoft365
+  identifier: outgoing_mail_server_form_view_microsoft365
+  type: Form
+  model: OutgoingMailServer
+  inherited_view: outgoing_mail_server_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: test_connection
+      position: before
+      value:
+        type: actionButton
+        anchor: connect_microsoft365
+        properties:
+          label: Connect Microsoft 365
+          icon: Mail
+          primary: true
+          method: connect_microsoft365
+          visible: Q(auth_type='Microsoft 365')
+- data_type: UiView
+  name: incoming_mail_server_form_view_microsoft365
+  identifier: incoming_mail_server_form_view_microsoft365
+  type: Form
+  model: IncomingMailServer
+  inherited_view: incoming_mail_server_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: test_connection
+      position: before
+      value:
+        type: actionButton
+        anchor: connect_microsoft365
+        properties:
+          label: Connect Microsoft 365
+          icon: Mail
+          primary: true
+          method: connect_microsoft365
+          visible: Q(auth_type='Microsoft 365')

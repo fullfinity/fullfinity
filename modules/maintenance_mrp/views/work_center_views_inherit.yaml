@@ -1,0 +1,91 @@
+- data_type: UiView
+  name: work_center_form_view_maintenance
+  identifier: work_center_form_view_maintenance
+  inherited_view: work_center_form_view
+  type: Form
+  model: WorkCenter
+  arch:
+    operations:
+    # Smart button: jump to the open maintenance requests for this center's machines.
+    - action: add
+      target:
+        anchor: action_report_downtime
+      position: after
+      value:
+        type: linkButton
+        name: open_maintenance_count
+        properties:
+          label: Maintenance
+          icon: Wrench
+          method: action_view_maintenance
+          groups:
+          - maintenance_user_group
+          visible: Q(open_maintenance_count__gt=0)
+    # A center that is down is in a state, not holding a value — so the breakdown flag
+    # rides the ribbon rather than sitting as a badge next to the resource type. Only
+    # raised while it IS down; a working center needs no chip saying so.
+    - action: add
+      target:
+        statusbar: is_down
+      position: after
+      value:
+        type: statusbar
+        name: under_maintenance
+        properties:
+          visible: Q(under_maintenance=True)
+          labels:
+            'true': Under Maintenance
+          colors:
+            'true': red
+    # Linked equipment, embedded after the description.
+    - action: add
+      target:
+        field: note
+      position: after
+      value:
+        type: row
+        content:
+        - type: column
+          span: 12
+          title: Equipment
+          anchor: equipment
+          content:
+          - type: field
+            name: equipment
+            properties:
+              view: equipment_list_view
+
+# The "what is down right now" filters ride in with this bridge rather than sitting in mrp,
+# where the maintenance link does not exist unless maintenance is installed. They express the
+# condition over the STORED requests behind `under_maintenance` — that field is computed and
+# unstored, so it has no column to filter on; a filter naming it composes but returns nothing
+# at query time. Same predicate the compute uses: an open (not-done) corrective request
+# against any of the centre's equipment.
+- data_type: UiView
+  name: work_center_search_view_maintenance
+  identifier: work_center_search_view_maintenance
+  inherited_view: work_center_search_view
+  type: Search
+  model: WorkCenter
+  arch:
+    operations:
+    - action: add
+      target:
+        type: group
+        identifier: group_work_center_type
+      position: before
+      value:
+        type: filter
+        identifier: work_center_available
+        description: Available
+        filter: (~Q(equipment__requests__maintenance_type='Corrective', equipment__requests__stage__is_done=False))
+    - action: add
+      target:
+        type: filter
+        identifier: work_center_available
+      position: after
+      value:
+        type: filter
+        identifier: work_center_under_maintenance
+        description: Under Maintenance
+        filter: (Q(equipment__requests__maintenance_type='Corrective', equipment__requests__stage__is_done=False))

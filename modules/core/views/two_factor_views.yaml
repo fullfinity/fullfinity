@@ -1,0 +1,60 @@
+# Enrolment is a task with an order — scan, confirm, save your codes — so it is a wizard
+# rather than a settings panel. The QR and the code input give way to the backup codes once
+# verification succeeds (`action_confirm` returns `wizard_update`, which swaps the values and
+# keeps the wizard open), because the codes are shown exactly once and must be written down.
+- data_type: UiView
+  name: two_factor_setup_wizard_view
+  identifier: two_factor_setup_wizard_view
+  type: Wizard
+  model: TwoFactorSetupWizard
+  arch:
+  - type: text
+    properties:
+      text: Scan this with an authenticator app — Google Authenticator, 1Password, Authy or similar — then enter the 6-digit code it shows.
+      size: sm
+      c: dimmed
+      mb: md
+      visible: Q(backup_codes='')
+  - type: field
+    name: qr
+    properties:
+      widget: Image
+      nolabel: true
+      width: 180
+      height: 180
+      visible: Q(backup_codes='')
+  - type: field
+    name: secret
+    properties:
+      label: Or enter this key manually
+      readonly: true
+      visible: Q(backup_codes='')
+  # Six boxes, not one field: the length is part of the instruction, and enrollment only
+  # ever accepts an authenticator code (backup codes don't exist until this succeeds).
+  - type: field
+    name: code
+    properties:
+      widget: PinInput
+      length: 6
+      visible: Q(backup_codes='')
+  - type: text
+    properties:
+      text: Save these backup codes somewhere safe. Each one works once if you lose access to your authenticator — this is the only time they are shown.
+      size: sm
+      c: dimmed
+      mb: md
+      visible: Q(backup_codes__neq='')
+  - type: field
+    name: backup_codes
+    properties:
+      nolabel: true
+      readonly: true
+      minRows: 10
+      visible: Q(backup_codes__neq='')
+  - type: footer
+    buttons:
+    - label: Verify and turn on
+      method: action_confirm
+      variant: filled
+      icon: ShieldCheck
+      visible: Q(backup_codes='')

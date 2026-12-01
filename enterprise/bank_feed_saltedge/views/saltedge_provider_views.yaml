@@ -1,0 +1,36 @@
+# Surface Salt Edge credentials on the shared Integration form, gated on this module's own
+# identifier (a scalar that serializes to the client — an M2O module__identifier would not).
+- data_type: UiView
+  name: Salt Edge Integration Form Extension
+  identifier: saltedge_bank_feed_form_extension
+  type: Form
+  model: Integration
+  inherited_view: integration_form_view
+  arch:
+    operations:
+    - action: add
+      target: {anchor: integration_description_col, field: sandbox_url}
+      position: after
+      value:
+        type: field
+        name: saltedge_app_id
+        properties:
+          visible: "Q(identifier='bank_feed_saltedge') & Q(state__neq='Not Installed')"
+    - action: add
+      target: {anchor: integration_description_col, field: saltedge_app_id}
+      position: after
+      value:
+        type: field
+        name: saltedge_secret
+        properties:
+          widget: PasswordInput
+          visible: "Q(identifier='bank_feed_saltedge') & Q(state__neq='Not Installed')"
+    - action: add
+      target: {anchor: integration_description_col, field: saltedge_secret}
+      position: after
+      value:
+        type: field
+        name: saltedge_private_key
+        properties:
+          widget: PasswordInput
+          visible: "Q(identifier='bank_feed_saltedge') & Q(state__neq='Not Installed')"

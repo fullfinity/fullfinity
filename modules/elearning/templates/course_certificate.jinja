@@ -1,0 +1,57 @@
+<!-- Course certificate. `report.*` comes from Enrollment.report_certificate_data;
+     `company` is the issuing company. store_copy freezes this once issued.
+     The verification URL (backed by the enrollment's public_token) is what makes
+     the certificate checkable — no signature needed. -->
+<style data-anchor="cert_style">
+  /* The 10mm frame inset is the PAGE MARGIN (from paper_a4_full_bleed) — WeasyPrint
+     honours @page margins exactly, unlike abspos top/bottom stretch or a padded
+     wrapper (both leave the box filling to the sheet edge). The page content box is
+     then 277 x 190mm (A4 landscape 297x210 minus 10mm all round), and .cert fills it. */
+  @page { size: A4 landscape; }
+  html, body { margin: 0; }
+  body { font-family: "Helvetica Neue", Arial, sans-serif; color: #1a1a1a; }
+  .cert {
+    box-sizing: border-box;
+    height: 153mm;             /* content-box height tuned so the frame sits ~10mm from every edge; border sits on the margin edge */
+    padding: 18mm 28mm;
+    text-align: center;
+    border: 2px solid #1a1a1a;
+    outline: 1px solid #1a1a1a;
+    outline-offset: -6px;      /* inner hairline, INSIDE the border */
+    display: flex;
+    flex-direction: column;
+    justify-content: center;   /* vertically centre the certificate content */
+  }
+  .cert .eyebrow { letter-spacing: 6px; text-transform: uppercase; font-size: 12px; color: #666; }
+  .cert h1 { font-size: 38px; margin: 8px 0 24px; font-weight: 800; }
+  .cert .lead { font-size: 15px; color: #444; margin: 0 0 6px; }
+  .cert .name { font-size: 32px; font-weight: 700; margin: 10px 0 4px; border-bottom: 2px solid #1a1a1a; display: inline-block; padding: 0 24px 8px; }
+  .cert .course { font-size: 18px; margin: 22px 0 6px; }
+  .cert .course strong { font-weight: 700; }
+  .cert .validity { font-size: 13px; color: #777; margin-top: 4px; }
+  .cert .footer { display: flex; justify-content: space-between; margin-top: 40px; font-size: 13px; color: #555; }
+  .cert .footer .line { border-top: 1px solid #999; padding-top: 6px; min-width: 180px; }
+  .cert .verify { margin-top: 18px; font-size: 11px; color: #999; letter-spacing: 1px; }
+</style>
+
+<div class="cert" data-anchor="cert_root">
+  <div class="eyebrow">{{ t('Certificate of Completion') }}</div>
+  <h1 data-anchor="cert_title">{{ company.name if company else "" }}</h1>
+
+  <p class="lead">{{ t('This is to certify that') }}</p>
+  <div class="name">{{ report.student_name }}</div>
+
+  <div class="course">
+    {{ t('has successfully completed') }} <strong>{{ report.course_title }}</strong>
+  </div>
+  {% if report.expires_on %}
+  <div class="validity">{{ t('Valid until') }} {{ report.expires_on }}</div>
+  {% endif %}
+
+  <div data-anchor="elearning_footer" class="footer">
+    <div class="line">{{ t('Issued') }}&nbsp;&nbsp;{{ report.certified_on or report.completed_on }}</div>
+    <div class="line">{{ company.name if company else t('Authorised Signature') }}</div>
+  </div>
+
+  <div class="verify">{{ t('Verify at') }} {{ base_url }}{{ report.verification_url }}</div>
+</div>

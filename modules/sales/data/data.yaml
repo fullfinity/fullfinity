@@ -1,47 +1,37 @@
+# Default pricelist — SaleOrder.pricelist is required and resolves via
+# get_default_pricelist, so every install (demo or not) needs one to exist.
+# Shipped here (loaded on every install) rather than created in a hook.
+# apply_once: this seed is created once and skipped on re-import — Pricelist.identifier is a
+# unique column, so a plain re-import (e.g. a dependency-triggered module re-update) would
+# otherwise hit a duplicate-key error instead of a harmless no-op.
+#
+# NO `currency:` — deliberately. The field's own default resolves the installing company's
+# base currency at create time, which is the only currency this seed can correctly be in:
+# `SaleOrder.currency` is `related_field="pricelist__currency"` and every company without a
+# pricelist of its own is handed this one, so a literal here quotes the whole install in a
+# currency it does not trade in. Naming USD used to do exactly that, and it did not merely
+# look wrong — a GBP company's demo sale order took its line cost from a product priced in
+# GBP, needed a GBP→USD rate to snapshot it, and the install died on the missing rate.
+- data_type: Pricelist
+  identifier: default_pricelist
+  apply_once: true
+  name: Default Pricelist
+  sequence: 1
+
 - data_type: Sequence
   identifier: sale_order_sequence
+  apply_once: true
   name: Sales Order Sequence
-  prefix: SO/%(year)s/
+  prefix: SO-%(year)s-
   next_number: 1
   size: 5
   reset_frequency: Yearly
 
 - data_type: Sequence
   identifier: sale_return_sequence
+  apply_once: true
   name: Sales Return Sequence
-  prefix: RMA/%(year)s/
+  prefix: RMA-%(year)s-
   next_number: 1
   size: 5
   reset_frequency: Yearly
-
-# Shipping Product Category
-- data_type: ProductCategory
-  identifier: shipping_product_category
-  name: Shipping
-  parent: all_product_category
-  apply_once: true
-
-# Shipping Costs Product (service - no inventory tracking)
-- data_type: Product
-  identifier: shipping_costs_product
-  name: Shipping Costs
-  default_code: SHIP
-  category: shipping_product_category
-  sale_allowed: true
-  purchase_allowed: false
-  track_inventory: false
-  uom: uom_unit
-  apply_once: true
-
-# Default Shipping Method
-- depends:
-  - data
-  data_type: ShippingMethod
-  identifier: default_shipping_method
-  name: Standard Shipping
-  delivery_type: Fixed Price
-  fixed_price: 10.0
-  product: shipping_costs_product
-  active: true
-  sequence: 10
-  apply_once: true

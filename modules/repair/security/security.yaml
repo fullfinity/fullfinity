@@ -1,0 +1,97 @@
+# === Groups ===
+- data_type: Group
+  name: User
+  identifier: repair_user_group
+  description: "Create and edit repair orders and their lines/tags/taxes/invoice links within the company (no order delete)."
+  category: Repairs
+  implied_groups:
+  - - link
+    - core_internal
+- data_type: Group
+  name: Manager
+  identifier: repair_manager_group
+  description: "Everything a repair user can do, plus delete repair orders and fully manage repair tags."
+  category: Repairs
+  implied_groups:
+  - - link
+    - repair_user_group
+- data_type: Group
+  identifier: core_admin
+  description: "Full system administrator: configures all settings, reference data, mail, sequences, modules, views, security and multi-company."
+  implied_groups:
+  - - link
+    - repair_manager_group
+
+# === Repair Order ===
+- data_type: ModelAccess
+  name: Repair Order Access (User)
+  identifier: repair_order_access_user
+  model: RepairOrder
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: repair_user_group
+- data_type: ModelAccess
+  name: Repair Order Access (Manager)
+  identifier: repair_order_access_manager
+  model: RepairOrder
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: repair_manager_group
+- data_type: RecordRule
+  identifier: repair_order_company_rule
+  name: 'Repair Order: Company'
+  model: RepairOrder
+  groups:
+  - - set
+    - - repair_user_group
+  rule: Q(company__id__in=cids)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+
+# === Repair Order Line ===
+- data_type: ModelAccess
+  name: Repair Line Access (User)
+  identifier: repair_line_access_user
+  model: RepairOrderLine
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: repair_user_group
+
+# === Repair Tag ===
+- data_type: ModelAccess
+  name: Repair Tag Access (User)
+  identifier: repair_tag_access_user
+  model: RepairTag
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: repair_user_group
+- data_type: ModelAccess
+  name: Repair Tag Access (Manager)
+  identifier: repair_tag_access_manager
+  model: RepairTag
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: repair_manager_group
+
+# === Junctions ===
+- data_type: ModelAccess
+  name: RepairOverview Access (repair_user_group)
+  identifier: repair_overview_read_access
+  model: RepairOverview
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: repair_user_group

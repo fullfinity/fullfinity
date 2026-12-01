@@ -1,0 +1,494 @@
+# Fleet's vehicle experience — all on the shared Equipment model, scoped to
+# is_vehicle=True by the fleet_vehicle_action's global_filter.
+#
+# The embedded line-list views the form references are defined first, in this same
+# file, so cross-reference validation resolves them regardless of file load order.
+
+- data_type: UiView
+  name: fleet_fuel_log_line_list_view
+  identifier: fleet_fuel_log_line_list_view
+  type: List
+  model: FuelLog
+  arch:
+  - editable: true
+    card:
+    - type: row
+      content:
+      - type: column
+        anchor: card_date
+        span: 12
+        content:
+        - type: group
+          anchor: card_date_2
+          properties:
+            justify: space-between
+            wrap: false
+          content:
+          - type: field
+            name: date
+            properties:
+              widget: Text
+              size: sm
+              fw: '600'
+          - type: field
+            name: total
+            properties:
+              widget: Monetary
+              size: sm
+              fw: '700'
+        - type: group
+          anchor: card_quantity
+          properties:
+            gap: 6
+          content:
+          - type: field
+            name: quantity
+            properties:
+              suffix_field: false
+              widget: Text
+              size: xs
+              c: dimmed
+          - type: field
+            name: unit
+            properties:
+              widget: Text
+              size: xs
+              c: dimmed
+          - type: text
+            properties:
+              text: '@'
+              size: xs
+              c: dimmed
+          - type: field
+            name: price_per_unit
+            properties:
+              widget: Monetary
+              size: xs
+              c: dimmed
+    content:
+    - type: field
+      name: date
+    - type: field
+      name: odometer
+    - type: field
+      name: quantity
+      properties:
+        suffix_field: false
+    - type: field
+      name: unit
+      properties:
+        widget: SelectCombo
+    - type: field
+      name: price_per_unit
+    - type: field
+      name: total
+    - type: field
+      name: driver
+
+- data_type: UiView
+  name: fleet_assignment_line_list_view
+  identifier: fleet_assignment_line_list_view
+  type: List
+  model: VehicleAssignment
+  arch:
+  - editable: true
+    content:
+    - type: field
+      name: driver
+    - type: field
+      name: start_date
+    - type: field
+      name: end_date
+    - type: field
+      name: note
+
+- data_type: UiView
+  name: fleet_contract_line_list_view
+  identifier: fleet_contract_line_list_view
+  type: List
+  model: VehicleContract
+  arch:
+  - editable: true
+    content:
+    - type: field
+      name: name
+    - type: field
+      name: contract_type
+      properties:
+        widget: SelectCombo
+    - type: field
+      name: vendor
+    - type: field
+      name: end_date
+    - type: field
+      name: amount
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        colors:
+          Active: green
+          Expired: red
+          Cancelled: gray
+
+- data_type: UiView
+  name: fleet_vehicle_kanban_view
+  identifier: fleet_vehicle_kanban_view
+  type: Kanban
+  model: Equipment
+  arch:
+  - type: row
+    content:
+    - type: field
+      name: image
+      span: 3
+      properties:
+        widget: Image
+        h: 70
+        w: 70
+        fit: cover
+        radius: 5
+        initials_field: name
+    - type: column
+      span: 9
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: Text
+          size: sm
+          fw: '600'
+      - type: field
+        name: license_plate
+        properties:
+          widget: Text
+          size: xs
+          c: dimmed
+      - type: field
+        name: state
+        properties:
+          widget: Badge
+          size: xs
+          colors:
+            Operational: green
+            Under Maintenance: orange
+            Scrapped: red
+      - type: group
+        properties:
+          justify: space-between
+          wrap: false
+          style:
+            marginTop: 4px
+        content:
+        - type: field
+          name: driver
+          properties:
+            widget: Text
+            size: xs
+            c: dimmed
+        - type: field
+          name: meter_reading
+          properties:
+            widget: Text
+            size: xs
+            c: dimmed
+            suffix: ' km'
+
+- data_type: UiView
+  name: fleet_vehicle_list_view
+  identifier: fleet_vehicle_list_view
+  type: List
+  model: Equipment
+  arch:
+  - content:
+    - type: field
+      name: image
+      properties:
+        widget: Image
+        initials_field: name
+    - type: field
+      name: name
+    - type: field
+      name: license_plate
+    - type: field
+      name: vehicle_model
+    - type: field
+      name: driver
+    - type: field
+      name: meter_reading
+      properties:
+        widget: Text
+        label: Odometer
+    - type: field
+      name: next_renewal_date
+      properties:
+        widget: Text
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        colors:
+          Operational: green
+          Under Maintenance: orange
+          Scrapped: red
+
+- data_type: UiView
+  name: fleet_vehicle_form_view
+  identifier: fleet_vehicle_form_view
+  # Not the model's default form — a vehicle is a KIND of equipment; maintenance's equipment_form_view is the model's face. Lowest priority wins.
+  priority: 10
+  type: Form
+  model: Equipment
+  arch:
+  - type: statusbar
+    name: state
+    properties:
+      colors:
+        Operational: green
+        Under Maintenance: orange
+        Scrapped: red
+  - type: propertiesPanel
+    content:
+    - type: field
+      name: image
+      properties:
+        widget: ImageInput
+        nolabel: true
+    - type: field
+      name: name
+      properties:
+        size: lg
+        nolabel: true
+        placeholder: e.g. Delivery Van 04
+    - type: field
+      name: license_plate
+      properties:
+        placeholder: Plate
+    - type: field
+      name: vehicle_model
+    - type: column
+      title: Custody
+      anchor: custody
+      content:
+      - type: field
+        name: driver
+      - type: field
+        name: category
+      - type: field
+        name: location
+  - type: tabs
+    content:
+    - type: tab
+      name: specs_tab
+      title: Specifications
+      anchor: fleet_specs_tab
+      properties:
+        icon: Car
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          title: Identification
+          anchor: identification
+          content:
+          - type: field
+            name: vin
+          - type: field
+            name: model_year
+          - type: field
+            name: color
+          - type: field
+            name: registration_date
+        - type: column
+          span: 6
+          title: Powertrain
+          anchor: powertrain
+          content:
+          - type: field
+            name: fuel_type
+          - type: field
+            name: transmission
+            properties:
+              widget: Radio
+          - type: field
+            name: seats
+          - type: field
+            name: meter_unit
+            properties:
+              label: Odometer Unit
+      - type: row
+        content:
+        - type: column
+          span: 6
+          title: Ownership
+          anchor: ownership
+          content:
+          - type: field
+            name: acquisition
+          - type: field
+            name: vendor
+          - type: field
+            name: purchase_date
+          - type: field
+            name: cost
+        - type: column
+          span: 6
+          title: Warranty
+          anchor: warranty
+          content:
+          - type: field
+            name: warranty_expiration
+          - type: field
+            name: company
+    - type: tab
+      name: fleet_fuel_tab
+      title: Fuel
+      anchor: fleet_fuel_tab
+      properties:
+        icon: Fuel
+      content:
+      - type: field
+        name: fuel_logs
+        properties:
+          view: fleet_fuel_log_line_list_view
+          create: true
+    - type: tab
+      name: fleet_assignment_tab
+      title: Driver History
+      anchor: fleet_assignment_tab
+      properties:
+        icon: Users
+      content:
+      - type: field
+        name: assignments
+        properties:
+          view: fleet_assignment_line_list_view
+          create: true
+    - type: tab
+      name: fleet_service_tab
+      title: Services
+      anchor: fleet_service_tab
+      properties:
+        icon: Wrench
+      content:
+      - type: field
+        name: requests
+        properties:
+          view: equipment_request_line_list_view
+    - type: tab
+      name: fleet_meter_tab
+      title: Odometer
+      anchor: fleet_meter_tab
+      properties:
+        icon: Gauge
+      content:
+      - type: field
+        name: meter_readings
+        properties:
+          view: equipment_meter_reading_list_view
+          create: true
+    - type: tab
+      name: fleet_contract_tab
+      title: Contracts & Renewals
+      anchor: fleet_contract_tab
+      properties:
+        icon: FileText
+      content:
+      - type: field
+        name: contracts
+        properties:
+          view: fleet_contract_line_list_view
+          create: true
+    - type: tab
+      name: fleet_costs_tab
+      title: Costs
+      anchor: fleet_costs_tab
+      properties:
+        icon: DollarSign
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          title: Running Cost
+          anchor: running_cost
+          content:
+          - type: field
+            name: total_fuel_cost
+          - type: field
+            name: distance_covered
+            properties:
+              widget: Text
+          - type: field
+            name: cost_per_km
+            properties:
+              widget: Text
+        - type: column
+          span: 6
+          title: Cost of Ownership
+          anchor: cost_of_ownership
+          content:
+          - type: field
+            name: total_contract_cost
+          - type: field
+            name: total_cost_of_ownership
+          - type: field
+            name: next_renewal_date
+            properties:
+              widget: Text
+    - type: tab
+      name: fleet_notes_tab
+      title: Notes
+      anchor: fleet_notes_tab
+      properties:
+        icon: StickyNote
+      content:
+      - type: field
+        name: note
+        properties:
+          nolabel: true
+      - type: field
+        name: currency
+        properties:
+          visible: false
+
+# Browse panel — Filter By (quick toggles) + Organize By (grouping) for the vehicle fleet.
+- data_type: UiView
+  name: fleet_vehicle_search_view
+  identifier: fleet_vehicle_search_view
+  type: Search
+  model: Equipment
+  arch:
+  - type: filter
+    identifier: fleet_vehicle_operational_filter
+    description: Operational
+    filter: (Q(state='Operational'))
+  - type: filter
+    identifier: fleet_vehicle_maintenance_filter
+    description: Under Maintenance
+    filter: (Q(state='Under Maintenance'))
+  - type: filter
+    identifier: fleet_vehicle_electric_filter
+    description: Electric
+    filter: (Q(fuel_type='Electric'))
+  - name: vehicle_model
+    description: Model
+    identifier: fleet_vehicle_group_model
+    type: group
+  - name: driver
+    description: Driver
+    identifier: fleet_vehicle_group_driver
+    type: group
+  - name: fuel_type
+    description: Fuel Type
+    identifier: fleet_vehicle_group_fuel
+    type: group
+  - name: acquisition
+    description: Ownership
+    identifier: fleet_vehicle_group_acquisition
+    type: group
+  - name: state
+    description: Status
+    identifier: fleet_vehicle_group_state
+    type: group

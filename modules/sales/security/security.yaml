@@ -1,17 +1,27 @@
 - data_type: Group
   name: Sales User
   identifier: sales_user_group
+  description: "Day-to-day sales and CRM: create and edit own orders, quotes, returns, down payments and leads; read-only pricelists, templates and stages."
   category: Sales
   implied_groups:
-  - - L
+  - - link
     - core_internal
 - data_type: Group
   name: Sales Manager
   identifier: sales_manager_group
+  description: "Everything a Sales User can do, plus delete records and manage pricelists, quote templates, stages, teams and CRM config across all company orders."
   category: Sales
   implied_groups:
-  - - L
+  - - link
     - sales_user_group
+  - - link
+    - invoicing_costs_margins
+- data_type: Group
+  identifier: core_admin
+  description: "Full system administrator: configures all settings, reference data, mail, sequences, modules, views, security and multi-company."
+  implied_groups:
+  - - link
+    - sales_manager_group
 - data_type: ModelAccess
   identifier: sale_order_access_user
   name: Sale Order Access (User)
@@ -93,48 +103,13 @@
   create_perm: true
   delete_perm: true
   group: sales_manager_group
-- data_type: ModelAccess
-  identifier: sale_line_tax_access_user
-  name: Sale Line Tax Access (User)
-  model: FkSaleLineTax
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: sales_user_group
-- data_type: ModelAccess
-  identifier: sale_line_invoice_line_access_user
-  name: Sale Line Invoice Line Access (User)
-  model: FkSaleLineInvoiceLine
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: sales_user_group
-- data_type: ModelAccess
-  identifier: pricelist_country_group_access_user
-  name: Pricelist Country Group Access (User)
-  model: FkPricelistCountryGroup
-  read_perm: true
-  write_perm: false
-  create_perm: false
-  delete_perm: false
-  group: sales_user_group
-- data_type: ModelAccess
-  identifier: pricelist_country_group_access_manager
-  name: Pricelist Country Group Access (Manager)
-  model: FkPricelistCountryGroup
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: sales_manager_group
 - data_type: RecordRule
   identifier: sale_order_own_orders_rule
   name: 'Sale Order: Own Orders'
   model: SaleOrder
   groups:
-  - sales_user_group
+  - - set
+    - - sales_user_group
   # `team` is added by the optional sale_crm bridge; the base rule must only
   # reference base-sales fields or it errors when sales is installed standalone.
   # sale_crm adds a team-based rule that ORs with this one (see its security.yaml).
@@ -148,8 +123,38 @@
   name: 'Sale Order: All Company Orders'
   model: SaleOrder
   groups:
-  - sales_manager_group
+  - - set
+    - - sales_manager_group
   rule: Q(company__id__in=cids)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+# Internal row scoping for order lines — the SaleOrderLine ACL grants full CRUD to
+# sales users, but only a PORTAL record rule scoped it, leaving internal users able
+# to query every order's lines directly. Mirror the parent SaleOrder owner rule so a
+# sales user only reaches lines of their own orders; a manager reaches all company
+# lines. (sale_crm adds the team-based line rule, matching how it extends SaleOrder.)
+- data_type: RecordRule
+  identifier: sale_order_line_own_rule
+  name: 'Sale Order Line: Own Orders'
+  model: SaleOrderLine
+  groups:
+  - - set
+    - - sales_user_group
+  rule: Q(order__user__id__eq=uid)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+- data_type: RecordRule
+  identifier: sale_order_line_all_company_rule
+  name: 'Sale Order Line: All Company Orders'
+  model: SaleOrderLine
+  groups:
+  - - set
+    - - sales_manager_group
+  rule: Q(order__company__id__in=cids)
   read_perm: true
   write_perm: true
   create_perm: true
@@ -190,222 +195,6 @@
   create_perm: true
   delete_perm: true
   group: sales_manager_group
-- data_type: ModelAccess
-  identifier: template_optional_product_access_user
-  name: Template Optional Product Access (User)
-  model: FkTemplateOptionalProduct
-  read_perm: true
-  write_perm: false
-  create_perm: false
-  delete_perm: false
-  group: sales_user_group
-- data_type: ModelAccess
-  identifier: template_optional_product_access_manager
-  name: Template Optional Product Access (Manager)
-  model: FkTemplateOptionalProduct
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: sales_manager_group
-- data_type: ModelAccess
-  identifier: template_line_tax_access_user
-  name: Template Line Tax Access (User)
-  model: FkTemplateLineTax
-  read_perm: true
-  write_perm: false
-  create_perm: false
-  delete_perm: false
-  group: sales_user_group
-- data_type: ModelAccess
-  identifier: template_line_tax_access_manager
-  name: Template Line Tax Access (Manager)
-  model: FkTemplateLineTax
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: sales_manager_group
-- data_type: ModelAccess
-  identifier: product_optional_access_user
-  name: Product Optional Link Access (User)
-  model: FkProductOptional
-  read_perm: true
-  write_perm: false
-  create_perm: false
-  delete_perm: false
-  group: sales_user_group
-- data_type: ModelAccess
-  identifier: product_optional_access_manager
-  name: Product Optional Link Access (Manager)
-  model: FkProductOptional
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: sales_manager_group
-- data_type: ModelAccess
-  identifier: create_invoice_wizard_access_user
-  name: Create Invoice Wizard Access (User)
-  model: CreateInvoiceWizard
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: sales_user_group
-- data_type: ModelAccess
-  identifier: shipping_method_access_user
-  name: Shipping Method Access (User)
-  model: ShippingMethod
-  read_perm: true
-  write_perm: false
-  create_perm: false
-  delete_perm: false
-  group: sales_user_group
-- data_type: ModelAccess
-  identifier: shipping_method_access_manager
-  name: Shipping Method Access (Manager)
-  model: ShippingMethod
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: sales_manager_group
-- data_type: ModelAccess
-  identifier: shipping_price_rule_access_user
-  name: Shipping Price Rule Access (User)
-  model: ShippingPriceRule
-  read_perm: true
-  write_perm: false
-  create_perm: false
-  delete_perm: false
-  group: sales_user_group
-- data_type: ModelAccess
-  identifier: shipping_price_rule_access_manager
-  name: Shipping Price Rule Access (Manager)
-  model: ShippingPriceRule
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: sales_manager_group
-- data_type: ModelAccess
-  identifier: shipping_method_country_access_user
-  name: Shipping Method Country Access (User)
-  model: FkShippingMethodCountry
-  read_perm: true
-  write_perm: false
-  create_perm: false
-  delete_perm: false
-  group: sales_user_group
-- data_type: ModelAccess
-  identifier: shipping_method_country_access_manager
-  name: Shipping Method Country Access (Manager)
-  model: FkShippingMethodCountry
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: sales_manager_group
-- data_type: ModelAccess
-  identifier: coupon_access_user
-  name: Coupon Access (User)
-  model: Coupon
-  read_perm: true
-  write_perm: false
-  create_perm: false
-  delete_perm: false
-  group: sales_user_group
-- data_type: ModelAccess
-  identifier: coupon_access_manager
-  name: Coupon Access (Manager)
-  model: Coupon
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: sales_manager_group
-- data_type: ModelAccess
-  identifier: coupon_usage_access_user
-  name: Coupon Usage Access (User)
-  model: CouponUsage
-  read_perm: true
-  write_perm: false
-  create_perm: true
-  delete_perm: false
-  group: sales_user_group
-- data_type: ModelAccess
-  identifier: coupon_usage_access_manager
-  name: Coupon Usage Access (Manager)
-  model: CouponUsage
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: sales_manager_group
-- data_type: ModelAccess
-  identifier: coupon_transaction_access_user
-  name: Coupon Transaction Access (User)
-  model: CouponTransaction
-  read_perm: true
-  write_perm: false
-  create_perm: true
-  delete_perm: false
-  group: sales_user_group
-- data_type: ModelAccess
-  identifier: coupon_transaction_access_manager
-  name: Coupon Transaction Access (Manager)
-  model: CouponTransaction
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: sales_manager_group
-- data_type: ModelAccess
-  identifier: coupon_product_access_user
-  name: Coupon Product Link Access (User)
-  model: FkCouponProduct
-  read_perm: true
-  write_perm: false
-  create_perm: false
-  delete_perm: false
-  group: sales_user_group
-- data_type: ModelAccess
-  identifier: coupon_product_access_manager
-  name: Coupon Product Link Access (Manager)
-  model: FkCouponProduct
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: sales_manager_group
-- data_type: ModelAccess
-  identifier: coupon_category_access_user
-  name: Coupon Category Link Access (User)
-  model: FkCouponCategory
-  read_perm: true
-  write_perm: false
-  create_perm: false
-  delete_perm: false
-  group: sales_user_group
-- data_type: ModelAccess
-  identifier: coupon_category_access_manager
-  name: Coupon Category Link Access (Manager)
-  model: FkCouponCategory
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: sales_manager_group
-- data_type: ModelAccess
-  identifier: sale_order_coupon_access_user
-  name: Sale Order Coupon Access (User)
-  model: SaleOrderCoupon
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: sales_user_group
 # Portal access rules for sale orders
 - data_type: ModelAccess
   name: Sale Order (Portal)
@@ -430,8 +219,25 @@
   identifier: sale_order_portal_rule
   model: SaleOrder
   groups:
-  - core_portal
+  - - set
+    - - core_portal
   rule: Q(contact__user__id__eq=uid) | Q(contact__contacts__user__id__eq=uid)
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+# Portal users must only see the lines of their own orders. The SaleOrderLine ACL
+# above grants portal read, and a record rule on the parent SaleOrder does NOT
+# cascade to the child model — without this, a portal user could query every
+# order's lines directly via /api/query/SaleOrderLine.
+- data_type: RecordRule
+  name: 'Sale Order Line: Portal Access'
+  identifier: sale_order_line_portal_rule
+  model: SaleOrderLine
+  groups:
+  - - set
+    - - core_portal
+  rule: Q(order__contact__user__id__eq=uid) | Q(order__contact__contacts__user__id__eq=uid)
   read_perm: true
   write_perm: false
   create_perm: false
@@ -463,56 +269,94 @@
   create_perm: true
   delete_perm: true
   group: sales_user_group
-
-# --- Loyalty ---
+# Invoicing-owned reference models a salesperson PICKS on the quote form: line
+# taxes, the order's tax rule (fiscal mapping), payment terms and incoterm. These
+# are read-only lookups a Sales User selects but never edits — invoicing itself
+# grants them only to invoicing groups, so without these the pickers 403 for a
+# salesperson. sales depends on invoicing, so the grants belong here.
 - data_type: ModelAccess
-  identifier: loyalty_program_access_user
-  name: Loyalty Program Access (User)
-  model: LoyaltyProgram
+  identifier: sale_tax_read_user
+  name: Tax Read (Sales)
+  model: Tax
   read_perm: true
-  group: sales_user_group
-- data_type: ModelAccess
-  identifier: loyalty_program_access_manager
-  name: Loyalty Program Access (Manager)
-  model: LoyaltyProgram
-  read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: sales_manager_group
-- data_type: ModelAccess
-  identifier: loyalty_card_access_user
-  name: Loyalty Card Access (User)
-  model: LoyaltyCard
-  read_perm: true
-  write_perm: true
-  create_perm: true
+  write_perm: false
+  create_perm: false
   delete_perm: false
   group: sales_user_group
 - data_type: ModelAccess
-  identifier: loyalty_card_access_manager
-  name: Loyalty Card Access (Manager)
-  model: LoyaltyCard
+  identifier: sale_tax_rule_read_user
+  name: Tax Rule Read (Sales)
+  model: TaxRule
   read_perm: true
-  write_perm: true
-  create_perm: true
-  delete_perm: true
-  group: sales_manager_group
-- data_type: ModelAccess
-  identifier: loyalty_transaction_access_user
-  name: Loyalty Transaction Access (User)
-  model: LoyaltyTransaction
-  read_perm: true
-  write_perm: true
-  create_perm: true
+  write_perm: false
+  create_perm: false
   delete_perm: false
   group: sales_user_group
 - data_type: ModelAccess
-  identifier: loyalty_transaction_access_manager
-  name: Loyalty Transaction Access (Manager)
-  model: LoyaltyTransaction
+  identifier: sale_payment_term_read_user
+  name: Payment Term Read (Sales)
+  model: PaymentTerm
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: sales_user_group
+- data_type: ModelAccess
+  identifier: sale_incoterm_read_user
+  name: Incoterm Read (Sales)
+  model: Incoterm
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: sales_user_group
+- data_type: ModelAccess
+  name: Pricelist (Portal)
+  identifier: pricelist_portal_read
+  model: Pricelist
+  # A customer's own order carries the pricelist it was quoted under, and the portal list
+  # view prefetches the relations its columns reference — without read here the customer's
+  # order list is refused outright, over prices they have already been shown. Granted from
+  # sales, which owns Pricelist; portal cannot name a model it does not depend on.
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: core_portal
+# …but only the lists their OWN documents were quoted under. The grant above exists to stop
+# a customer's order list refusing over a column it already shows them; unscoped it also
+# hands them every other customer's negotiated pricing, which is exactly what a pricelist
+# is. Storefront-selectable lists are a separate, deliberately public set — ecommerce adds
+# its own rule for those, and rules for a model OR together.
+- data_type: RecordRule
+  name: 'Pricelist: Portal Own Documents'
+  identifier: pricelist_portal_rule
+  model: Pricelist
+  groups:
+  - - set
+    - - core_portal
+  rule: Q(sale_orders__contact__user__id__eq=uid) | Q(sale_orders__contact__contacts__user__id__eq=uid)
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+# Country groups live in core, but pricelists are restricted by them — so whoever maintains
+# pricelists maintains the groups they are limited to.
+- data_type: ModelAccess
+  identifier: country_group_access_sales_manager
+  name: Country Group Access (Sales Manager)
+  model: CountryGroup
   read_perm: true
   write_perm: true
   create_perm: true
   delete_perm: true
   group: sales_manager_group
+- data_type: ModelAccess
+  name: SalesOverview Access (sales_user_group)
+  identifier: sales_overview_read_access
+  model: SalesOverview
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: sales_user_group

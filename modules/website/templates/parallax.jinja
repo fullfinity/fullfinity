@@ -1,10 +1,11 @@
 {# Parallax Section - Website Module #}
 {# A full-width section with parallax background effect #}
 {%- set tv = theme_variables or {} -%}
-{%- set primary = tv.primary or '#4f46e5' -%}
+{%- set primary = tv.primary or '#1a1a1a' -%}
 {%- set parallax_id = 'parallax-' ~ (section_id or 'default') -%}
-{%- set height = settings.height or '400px' -%}
-{%- set speed = settings.speed or 0.5 -%}
+{%- set height = (settings.height or 400) | css_px -%}
+{#- A number, because it is printed into a script. -#}
+{%- set speed = (settings.speed | float) or 0.5 -%}
 {%- set overlay_opacity = settings.overlay_opacity or 0.5 -%}
 {%- set text_color = settings.text_color or '#ffffff' -%}
 
@@ -12,7 +13,8 @@
   <div
     data-component="WebsiteParallax"
     data-props='{"id": "{{ parallax_id }}", "speed": {{ speed }}}'
-  >
+  ></div>
+
     {# Parallax Background #}
     <div id="{{ parallax_id }}"
          class="parallax-bg position-absolute w-100"
@@ -21,31 +23,31 @@
 
     {# Overlay #}
     {% if overlay_opacity > 0 %}
-    <div class="parallax-overlay position-absolute w-100 h-100" style="top: 0; left: 0; background: {{ settings.overlay_color or 'rgba(0,0,0,' ~ overlay_opacity ~ ')' }};"></div>
+    <div class="parallax-overlay position-absolute w-100 h-100" style="top: 0; left: 0; background: {{ settings.overlay_color or '#000000' }}; opacity: {{ overlay_opacity }};"></div>
     {% endif %}
 
     {# Content #}
     <div class="container position-relative" style="z-index: 2; min-height: {{ height }}; display: flex; align-items: center; justify-content: center;">
       <div class="parallax-content text-center py-5" style="color: {{ text_color }}; max-width: 800px;">
         {% if settings.heading %}
-        <h2 class="parallax-heading display-5 fw-bold mb-4">{{ settings.heading }}</h2>
+        <h2 class="parallax-heading display-5 fw-bold mb-4">{{ t(settings.heading) }}</h2>
         {% endif %}
 
         {% if settings.subheading %}
-        <p class="parallax-subheading lead mb-4" style="opacity: 0.9;">{{ settings.subheading }}</p>
+        <p class="parallax-subheading lead mb-4" style="opacity: 0.9;">{{ t(settings.subheading) }}</p>
         {% endif %}
 
         {% if settings.content %}
-        <div class="parallax-text mb-4">{{ settings.content|safe }}</div>
+        <div class="parallax-text mb-4">{{ settings.content | sanitize_html }}</div>
         {% endif %}
 
         {% if settings.show_buttons %}
         <div class="d-flex gap-3 justify-content-center flex-wrap">
           {% if settings.primary_button_text and settings.primary_button_link %}
-          <a href="{{ settings.primary_button_link }}" class="btn btn-light btn-lg">{{ settings.primary_button_text }}</a>
+          <a href="{{ settings.primary_button_link }}" class="btn btn-light btn-lg">{{ t(settings.primary_button_text) }}</a>
           {% endif %}
           {% if settings.secondary_button_text and settings.secondary_button_link %}
-          <a href="{{ settings.secondary_button_link }}" class="btn btn-outline-light btn-lg">{{ settings.secondary_button_text }}</a>
+          <a href="{{ settings.secondary_button_link }}" class="btn btn-outline-light btn-lg">{{ t(settings.secondary_button_text) }}</a>
           {% endif %}
         </div>
         {% endif %}
@@ -57,7 +59,7 @@
           <div class="col-6 col-md-3">
             <div class="parallax-stat">
               <div class="parallax-stat-value display-6 fw-bold">{{ stat.value }}</div>
-              <div class="parallax-stat-label" style="opacity: 0.8;">{{ stat.label }}</div>
+              <div class="parallax-stat-label" style="opacity: 0.8;">{{ t(stat.label) }}</div>
             </div>
           </div>
           {% endfor %}
@@ -65,11 +67,16 @@
         {% endif %}
       </div>
     </div>
-  </div>
+
 </section>
 
+{#- The text colour is set on the content wrapper; every theme colours headings and lead
+   text directly (`h2 { color: var(--theme-heading_color) }`), which beats an inherited
+   colour, so it is passed down explicitly. The overlay keeps Overlay Darkness as its
+   opacity whatever its colour. -#}
 <style>
+.parallax-content :is(h1, h2, h3, h4, h5, h6, p, .lead, li, blockquote) { color: inherit; }
 .section-parallax {
-  background-color: #1a1a2e;
+  background-color: var(--theme-footer_bg);
 }
 </style>

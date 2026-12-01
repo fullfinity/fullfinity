@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{{ page_title }} · {{ t('Sign') }}</title>
+  <style>
+    /* Monochrome, matching the app theme (Geist, gray scale, near-black accent). */
+    :root {
+      --bg: #f8f9fa; --surface: #ffffff; --ink: #1a1a1a; --muted: #5c636a;
+      --border: #dee2e6; --accent: #1a1a1a; --accent-ink: #ffffff;
+      --shadow: 0 1px 2px rgba(0,0,0,.05), 0 8px 24px rgba(0,0,0,.06);
+      --radius: 6px;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg:#0f0f0f; --surface:#171717; --ink:#f8f9fa; --muted:#868e96;
+              --border:#2d2d2d; --accent:#f1f3f5; --accent-ink:#1a1a1a; }
+    }
+    :root[data-theme="dark"] {
+      --bg:#0f0f0f; --surface:#171717; --ink:#f8f9fa; --muted:#868e96;
+      --border:#2d2d2d; --accent:#f1f3f5; --accent-ink:#1a1a1a;
+    }
+    :root[data-theme="light"] {
+      --bg:#f8f9fa; --surface:#ffffff; --ink:#1a1a1a; --muted:#5c636a;
+      --border:#dee2e6; --accent:#1a1a1a; --accent-ink:#ffffff;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      background: var(--bg); color: var(--ink);
+      font-family: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .sign-topbar {
+      position: sticky; top: 0; z-index: 20;
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; padding: 10px 18px;
+      background: var(--surface); border-bottom: 1px solid var(--border);
+    }
+    .sign-topbar .brand { display: flex; align-items: center; gap: 10px; font-weight: 650; }
+    .sign-topbar .brand svg { width: 20px; height: 20px; stroke: var(--accent); }
+    .sign-topbar .doc-title { color: var(--muted); font-weight: 500; font-size: 14px;
+      max-width: 40vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sign-root { max-width: 1000px; margin: 0 auto; padding: 20px 16px 120px; }
+    /* Base button styles the island reuses */
+    .sg-btn { font: inherit; font-weight: 600; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--ink); padding: 9px 16px; cursor: pointer; }
+    .sg-btn:hover { border-color: var(--muted); }
+    .sg-btn[disabled] { opacity: .5; cursor: not-allowed; }
+    .sg-btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+    /* Text inputs — monochrome, matching the app (no blue browser focus ring) */
+    .sg-input { width: 100%; box-sizing: border-box; font: inherit; font-size: 14px;
+      padding: 9px 12px; color: var(--ink); background: var(--surface);
+      border: 1px solid var(--border); border-radius: var(--radius); outline: none;
+      transition: border-color .12s ease; }
+    .sg-input::placeholder { color: var(--muted); }
+    .sg-input:focus { border-color: var(--ink); }
+    @media (prefers-color-scheme: dark) { .sg-input:focus { border-color: var(--muted); } }
+    /* overflow visible so a field's delete/resize handles aren't clipped at the page edge */
+    .sg-page-wrap { position: relative; margin: 0 auto 20px; box-shadow: var(--shadow);
+      border-radius: 6px; background: #fff; }
+    .sg-page-img { display: block; width: 100%; height: auto; border-radius: 6px;
+      user-select: none; -webkit-user-drag: none; }
+    .sg-empty { text-align: center; color: var(--muted); padding: 60px 20px; }
+  </style>
+</head>
+<body>
+  <div class="sign-topbar">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 20h9"></path><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"></path>
+      </svg>
+      <span>{{ t('Sign') }}</span>
+    </div>
+    <div class="doc-title">{{ page_title }}</div>
+  </div>
+
+  <div class="sign-root">
+    <div data-component="SignEditor" data-props='{{ props | tojson }}'>
+      <div class="sg-empty">{{ t('Loading document…') }}</div>
+    </div>
+  </div>
+
+  <script>window.__ffTranslations = {{ translations | tojson }};</script>
+  <script type="module" src="/core/static/src/js/framework.js"></script>
+  <script type="module" src="/esignature/static/src/js/sign_app.js"></script>
+</body>
+</html>

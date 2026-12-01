@@ -1,0 +1,414 @@
+# Ireland's VAT3 return — and the trading details of the annual VAT RTD that can be read from
+# the tax codes — owned by the l10n_ie fiscal localization.
+#
+# VAT3 (Revenue, "Completing your VAT3 return",
+# https://www.revenue.ie/en/vat/accounting-for-vat/how-to-account-for-value-added-tax/completing-vat3-return.aspx):
+# - T1 "is the total VAT due on your" supplies of goods and services, intra-EU acquisitions of
+#   goods, imports under postponed accounting and services received from abroad (the reverse
+#   charge) — so every self-assessed tax's owed half lands here too;
+# - T2 is the VAT you may reclaim, including on those same acquisitions, postponed-accounting
+#   imports and reverse-charged services, and flat-rate additions paid to farmers;
+# - T3 "VAT is payable to Revenue where the T1 figure is greater than the T2 figure"; T4 the
+#   reverse. "Do not insert 'nil' on any line" — a zero is a 0;
+# - E1/E2 "the total value of goods sent to / received from" other EU countries, ES1/ES2 the
+#   same for services, PA1 "the Customs value of goods imported under postponed accounting"
+#   (with the customs duty, as on the declaration). Values, net of VAT.
+# Every figure is whole euro, rounded to the nearest euro:
+# - ROS VAT3 schema notes (v1.6, 23/07/2026, https://softwaretest.ros.ie/schemas/vat3/vat3api.pdf)
+#   give T1 "VAT on Sales in Euro only. (No cent)", T2 "VAT on Purchases in Euro only. (No
+#   cent)", and the same "(No cent)" for E1, E2, ES1 and ES2; PA1 is a whole-number field too.
+#   T3/T4 are worked out from the whole-euro T1 and T2.
+# - Revenue states no rounding method for the VAT3 itself; where it does for the same figures,
+#   it is to the nearest euro: the Intrastat Trader's Manual (Feb 2026, which also explains
+#   VAT3 Boxes E1 and E2) — the invoice value "rounded to the nearest euro"; the VIES Traders
+#   Manual — "Values are to be rounded to the nearest EURO". Sage Ireland: "In line with
+#   Revenue guidance, all the values on the VAT Return are rounded to the nearest euro."
+# So every whole-euro box rounds to the nearest euro, a half going up. The RTD is filed the
+# same way.
+#
+# VAT RTD (Revenue Tax and Duty Manual "VAT Return of Trading Details", Part 9 Chapter 3,
+# updated February 2026,
+# https://www.revenue.ie/en/tax-professionals/tdm/value-added-tax/part09-obligations-accountable-persons/return/VAT-RTD-S76.pdf):
+# filed once a year with the last VAT3 of the VAT year, every figure "EXCLUSIVE OF VAT". Run
+# the Tax Return over the VAT year and these boxes are its section 1 (supplies by rate) and
+# section 2 (acquisitions from the EU and postponed-accounting imports by rate). Sections 3 and
+# 4 split purchases into stock for resale and other deductible costs — a split no tax code can
+# know, so they are not derived here. The RTD's own box names are used: D1, C5, BC5, AC5, P1,
+# E3, D4, Z1; D2, C6, BC6, AC6, P2, E4, Z2, PA2. Its farmers' flat-rate row (B5, B6) is for
+# flat-rate farmers' OWN returns and has no place here.
+#
+# Worksheet-only helper boxes (E2R23 …) hold the acquisitions and postponed-accounting imports
+# at each rate: they count in E2, ES2 or PA1 (their parent) and the RTD sums them by rate.
+
+# ── VAT3 ────────────────────────────────────────────────────────────────────────────
+# D4 (an RTD box, shown with the RTD) comes first in the file: E1 and ES1 are parts of it.
+- data_type: TaxReportBox
+  identifier: ie_rtd_d4
+  is_system: true
+  localization: l10n_ie
+  code: "D4"
+  name: "RTD supplies: 0% exports and supplies to VAT-registered customers in other EU countries"
+  sequence: 202
+  whole_units: true
+  whole_units_rounding: "Round to Nearest"
+- data_type: TaxReportBox
+  identifier: ie_box_t1
+  is_system: true
+  localization: l10n_ie
+  code: "T1"
+  name: "VAT on sales"
+  sequence: 10
+  whole_units: true
+  whole_units_rounding: "Round to Nearest"
+- data_type: TaxReportBox
+  identifier: ie_box_t2
+  is_system: true
+  localization: l10n_ie
+  code: "T2"
+  name: "VAT on purchases"
+  sequence: 20
+  whole_units: true
+  whole_units_rounding: "Round to Nearest"
+- data_type: TaxReportBox
+  identifier: ie_box_t3
+  is_system: true
+  localization: l10n_ie
+  code: "T3"
+  name: "VAT payable (T1 minus T2, where T1 is greater)"
+  sequence: 30
+  whole_units: true
+  whole_units_rounding: "Round to Nearest"
+  formula: "max(BT1 - BT2, 0)"
+- data_type: TaxReportBox
+  identifier: ie_box_t4
+  is_system: true
+  localization: l10n_ie
+  code: "T4"
+  name: "VAT repayable (T2 minus T1, where T2 is greater)"
+  sequence: 40
+  whole_units: true
+  whole_units_rounding: "Round to Nearest"
+  formula: "max(BT2 - BT1, 0)"
+- data_type: TaxReportBox
+  identifier: ie_box_e1
+  is_system: true
+  localization: l10n_ie
+  code: "E1"
+  name: "Intra-EU supplies of goods: value of goods sent to customers in other EU countries"
+  sequence: 50
+  whole_units: true
+  whole_units_rounding: "Round to Nearest"
+  parent: ie_rtd_d4
+- data_type: TaxReportBox
+  identifier: ie_box_e2
+  is_system: true
+  localization: l10n_ie
+  code: "E2"
+  name: "Intra-EU acquisitions of goods: value of goods received from suppliers in other EU countries"
+  sequence: 60
+  whole_units: true
+  whole_units_rounding: "Round to Nearest"
+- data_type: TaxReportBox
+  identifier: ie_box_es1
+  is_system: true
+  localization: l10n_ie
+  code: "ES1"
+  name: "Intra-EU supply of services: value of services supplied to customers in other EU countries"
+  sequence: 70
+  whole_units: true
+  whole_units_rounding: "Round to Nearest"
+  parent: ie_rtd_d4
+- data_type: TaxReportBox
+  identifier: ie_box_es2
+  is_system: true
+  localization: l10n_ie
+  code: "ES2"
+  name: "Intra-EU acquisition of services: value of services received from suppliers in other EU countries"
+  sequence: 80
+  whole_units: true
+  whole_units_rounding: "Round to Nearest"
+- data_type: TaxReportBox
+  identifier: ie_box_pa1
+  is_system: true
+  localization: l10n_ie
+  code: "PA1"
+  name: "Postponed accounting: customs value of goods imported under postponed accounting"
+  sequence: 90
+  whole_units: true
+  whole_units_rounding: "Round to Nearest"
+
+# ── Worksheet: acquisitions and postponed-accounting imports by rate ────────────────
+- data_type: TaxReportBox
+  identifier: ie_box_e2r23
+  is_system: true
+  localization: l10n_ie
+  code: "E2R23"
+  name: "Worksheet: goods from other EU countries at 23%"
+  sequence: 101
+  parent: ie_box_e2
+- data_type: TaxReportBox
+  identifier: ie_box_e2r135
+  is_system: true
+  localization: l10n_ie
+  code: "E2R135"
+  name: "Worksheet: goods from other EU countries at 13.5%"
+  sequence: 102
+  parent: ie_box_e2
+- data_type: TaxReportBox
+  identifier: ie_box_e2r9
+  is_system: true
+  localization: l10n_ie
+  code: "E2R9"
+  name: "Worksheet: goods from other EU countries at 9%"
+  sequence: 103
+  parent: ie_box_e2
+- data_type: TaxReportBox
+  identifier: ie_box_e2r48
+  is_system: true
+  localization: l10n_ie
+  code: "E2R48"
+  name: "Worksheet: goods from other EU countries at 4.8%"
+  sequence: 104
+  parent: ie_box_e2
+- data_type: TaxReportBox
+  identifier: ie_box_e2r0
+  is_system: true
+  localization: l10n_ie
+  code: "E2R0"
+  name: "Worksheet: goods from other EU countries at 0%"
+  sequence: 105
+  parent: ie_box_e2
+- data_type: TaxReportBox
+  identifier: ie_box_es2r23
+  is_system: true
+  localization: l10n_ie
+  code: "ES2R23"
+  name: "Worksheet: services from other EU countries at 23%"
+  sequence: 111
+  parent: ie_box_es2
+- data_type: TaxReportBox
+  identifier: ie_box_es2r135
+  is_system: true
+  localization: l10n_ie
+  code: "ES2R135"
+  name: "Worksheet: services from other EU countries at 13.5%"
+  sequence: 112
+  parent: ie_box_es2
+- data_type: TaxReportBox
+  identifier: ie_box_es2r9
+  is_system: true
+  localization: l10n_ie
+  code: "ES2R9"
+  name: "Worksheet: services from other EU countries at 9%"
+  sequence: 113
+  parent: ie_box_es2
+- data_type: TaxReportBox
+  identifier: ie_box_es2r0
+  is_system: true
+  localization: l10n_ie
+  code: "ES2R0"
+  name: "Worksheet: services from other EU countries at 0%"
+  sequence: 114
+  parent: ie_box_es2
+- data_type: TaxReportBox
+  identifier: ie_box_es2rx
+  is_system: true
+  localization: l10n_ie
+  code: "ES2RX"
+  name: "Worksheet: services from other EU countries, exempt"
+  sequence: 115
+  parent: ie_box_es2
+- data_type: TaxReportBox
+  identifier: ie_box_pa1r23
+  is_system: true
+  localization: l10n_ie
+  code: "PA1R23"
+  name: "Worksheet: goods imported under postponed accounting at 23%"
+  sequence: 121
+  parent: ie_box_pa1
+- data_type: TaxReportBox
+  identifier: ie_box_pa1r135
+  is_system: true
+  localization: l10n_ie
+  code: "PA1R135"
+  name: "Worksheet: goods imported under postponed accounting at 13.5%"
+  sequence: 122
+  parent: ie_box_pa1
+- data_type: TaxReportBox
+  identifier: ie_box_pa1r9
+  is_system: true
+  localization: l10n_ie
+  code: "PA1R9"
+  name: "Worksheet: goods imported under postponed accounting at 9%"
+  sequence: 123
+  parent: ie_box_pa1
+- data_type: TaxReportBox
+  identifier: ie_box_pa1r48
+  is_system: true
+  localization: l10n_ie
+  code: "PA1R48"
+  name: "Worksheet: goods imported under postponed accounting at 4.8%"
+  sequence: 124
+  parent: ie_box_pa1
+- data_type: TaxReportBox
+  identifier: ie_box_pa1r0
+  is_system: true
+  localization: l10n_ie
+  code: "PA1R0"
+  name: "Worksheet: goods imported under postponed accounting at 0%"
+  sequence: 125
+  parent: ie_box_pa1
+
+# ── VAT RTD section 1: supplies of goods and services, by rate ──────────────────────
+# Domestic supplies at each Irish rate; exempt supplies; exports and supplies to VAT-registered
+# customers in other EU countries together (D4). Also "the net value of all purchase
+# transactions where the recipient … is obliged to account for the VAT due on the receipt of
+# services from outside the EU", at their rate — so those taxes report their base here.
+- data_type: TaxReportBox
+  identifier: ie_rtd_e3
+  is_system: true
+  localization: l10n_ie
+  code: "E3"
+  name: "RTD supplies: exempt"
+  sequence: 201
+  whole_units: true
+  whole_units_rounding: "Round to Nearest"
+- data_type: TaxReportBox
+  identifier: ie_rtd_d1
+  is_system: true
+  localization: l10n_ie
+  code: "D1"
+  name: "RTD supplies: 0% home"
+  sequence: 203
+  whole_units: true
+  whole_units_rounding: "Round to Nearest"
+- data_type: TaxReportBox
+  identifier: ie_rtd_c5
+  is_system: true
+  localization: l10n_ie
+  code: "C5"
+  name: "RTD supplies: 4.8%"
+  sequence: 204
+  whole_units: true
+  whole_units_rounding: "Round to Nearest"
+- data_type: TaxReportBox
+  identifier: ie_rtd_bc5
+  is_system: true
+  localization: l10n_ie
+  code: "BC5"
+  name: "RTD supplies: 9%"
+  sequence: 205
+  whole_units: true
+  whole_units_rounding: "Round to Nearest"
+- data_type: TaxReportBox
+  identifier: ie_rtd_ac5
+  is_system: true
+  localization: l10n_ie
+  code: "AC5"
+  name: "RTD supplies: 13.5%"
+  sequence: 206
+  whole_units: true
+  whole_units_rounding: "Round to Nearest"
+- data_type: TaxReportBox
+  identifier: ie_rtd_p1
+  is_system: true
+  localization: l10n_ie
+  code: "P1"
+  name: "RTD supplies: 23%"
+  sequence: 207
+  whole_units: true
+  whole_units_rounding: "Round to Nearest"
+- data_type: TaxReportBox
+  identifier: ie_rtd_z1
+  is_system: true
+  localization: l10n_ie
+  code: "Z1"
+  name: "RTD supplies: total"
+  sequence: 208
+  whole_units: true
+  whole_units_rounding: "Round to Nearest"
+  formula: "BE3 + BD4 + BD1 + BC5 + BBC5 + BAC5 + BP1"
+
+# ── VAT RTD section 2: acquisitions from the EU and postponed-accounting imports, by rate ──
+# "This section should include transactions that are included in the E2, ES2 and PA1 fields
+# of the VAT3 return", at the Irish rate that applies to them.
+- data_type: TaxReportBox
+  identifier: ie_rtd_e4
+  is_system: true
+  localization: l10n_ie
+  code: "E4"
+  name: "RTD acquisitions: exempt"
+  sequence: 211
+  whole_units: true
+  whole_units_rounding: "Round to Nearest"
+  formula: "BES2RX"
+- data_type: TaxReportBox
+  identifier: ie_rtd_d2
+  is_system: true
+  localization: l10n_ie
+  code: "D2"
+  name: "RTD acquisitions: 0%"
+  sequence: 212
+  whole_units: true
+  whole_units_rounding: "Round to Nearest"
+  formula: "BE2R0 + BES2R0 + BPA1R0"
+- data_type: TaxReportBox
+  identifier: ie_rtd_c6
+  is_system: true
+  localization: l10n_ie
+  code: "C6"
+  name: "RTD acquisitions: 4.8%"
+  sequence: 213
+  whole_units: true
+  whole_units_rounding: "Round to Nearest"
+  formula: "BE2R48 + BPA1R48"
+- data_type: TaxReportBox
+  identifier: ie_rtd_bc6
+  is_system: true
+  localization: l10n_ie
+  code: "BC6"
+  name: "RTD acquisitions: 9%"
+  sequence: 214
+  whole_units: true
+  whole_units_rounding: "Round to Nearest"
+  formula: "BE2R9 + BES2R9 + BPA1R9"
+- data_type: TaxReportBox
+  identifier: ie_rtd_ac6
+  is_system: true
+  localization: l10n_ie
+  code: "AC6"
+  name: "RTD acquisitions: 13.5%"
+  sequence: 215
+  whole_units: true
+  whole_units_rounding: "Round to Nearest"
+  formula: "BE2R135 + BES2R135 + BPA1R135"
+- data_type: TaxReportBox
+  identifier: ie_rtd_p2
+  is_system: true
+  localization: l10n_ie
+  code: "P2"
+  name: "RTD acquisitions: 23%"
+  sequence: 216
+  whole_units: true
+  whole_units_rounding: "Round to Nearest"
+  formula: "BE2R23 + BES2R23 + BPA1R23"
+- data_type: TaxReportBox
+  identifier: ie_rtd_z2
+  is_system: true
+  localization: l10n_ie
+  code: "Z2"
+  name: "RTD acquisitions: total"
+  sequence: 217
+  whole_units: true
+  whole_units_rounding: "Round to Nearest"
+  formula: "BE4 + BD2 + BC6 + BBC6 + BAC6 + BP2"
+- data_type: TaxReportBox
+  identifier: ie_rtd_pa2
+  is_system: true
+  localization: l10n_ie
+  code: "PA2"
+  name: "RTD acquisitions: of which postponed accounting"
+  sequence: 218
+  whole_units: true
+  whole_units_rounding: "Round to Nearest"
+  formula: "BPA1R23 + BPA1R135 + BPA1R9 + BPA1R48 + BPA1R0"

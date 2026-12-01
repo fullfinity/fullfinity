@@ -1,0 +1,23 @@
+<p style="margin: 0 0 16px 0;" data-anchor="spf_greeting">{{ t('Dear {name},', name=contact_name) }}</p>
+
+<p style="margin: 0 0 16px 0;" data-anchor="spf_intro">{{ t('We could not take the automatic payment for {document}.', document=document_number) }}</p>
+
+{% if reason %}
+<p style="margin: 0 0 16px 0;" data-anchor="spf_reason"><strong>{{ t('Reason:') }}</strong> {{ reason }}</p>
+{% endif %}
+
+<p style="margin: 0 0 16px 0;" data-anchor="spf_amount"><strong>{{ t('Amount due:') }}</strong> {{ amount|money(currency) }}</p>
+
+<p style="margin: 0 0 24px 0;" data-anchor="spf_button">
+<a href="{{ payment_url }}" style="display: inline-block; padding: 12px 24px; background: {{ company.brand_color or '#111111' }}; color: #ffffff; text-decoration: none; border-radius: 4px;">{{ t('Pay now') }}</a>
+</p>
+
+<p style="margin: 0 0 16px 0;" data-anchor="spf_options">{{ t('On the payment page your bank can ask you to approve the payment, or you can use a different card.') }}</p>
+
+{% if suspended %}
+<p style="margin: 0 0 16px 0;" data-anchor="spf_suspended">{{ t('Your service has been paused until this is paid. Paying restores it straight away.') }}</p>
+{% else %}
+<p style="margin: 0 0 16px 0;" data-anchor="spf_next">{{ t('We will try again automatically in a few days. If the payment keeps failing, your service will be paused until it is paid.') }}</p>
+{% endif %}
+
+<p style="margin: 0 0 16px 0; font-size: 13px; color: #666666;" data-anchor="spf_fallback">{{ t("If the button doesn't work, copy this link into your browser:") }}<br>{{ payment_url }}</p>

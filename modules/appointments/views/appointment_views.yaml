@@ -1,0 +1,276 @@
+- data_type: UiView
+  name: appointment_calendar_view
+  identifier: appointment_calendar_view
+  type: Calendar
+  model: Appointment
+  arch:
+  # Shade the signed-in user's non-working time (work schedule off-hours + holidays)
+  # behind the day/week grids, so appointments read against real availability.
+  - nonworking_method: calendar_nonworking
+    nonworking_model: User
+    content:
+    - type: field
+      name: name
+      display_mode: title
+    - type: field
+      name: start_time
+      display_mode: start
+    - type: field
+      name: end_time
+      display_mode: end
+    - type: field
+      name: type_color
+      display_mode: color
+    - type: QuickCreate
+      ctx:
+        form_identifier: appointment_quick_create_form_view
+
+- data_type: UiView
+  name: appointment_list_view
+  identifier: appointment_list_view
+  type: List
+  model: Appointment
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+    - type: field
+      name: appointment_type
+    - type: field
+      name: staff
+    - type: field
+      name: start_time
+      properties:
+        widget: Text
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        colors:
+          Draft: gray
+          Confirmed: green
+          Completed: blue
+          No Show: orange
+          Cancelled: red
+
+- data_type: UiView
+  name: appointment_quick_create_form_view
+  identifier: appointment_quick_create_form_view
+  # Not the model's default form — the calendar's create-in-place form, not the appointment. Lowest priority wins.
+  priority: 10
+  type: Form
+  model: Appointment
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: appointment_type
+      - type: field
+        name: customer
+      - type: field
+        name: staff
+      - type: row
+        content:
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: start_time
+        - type: column
+          span: 6
+          content:
+          - type: field
+            name: end_time
+
+- data_type: UiView
+  name: appointment_form_view
+  identifier: appointment_form_view
+  type: Form
+  model: Appointment
+  arch:
+  - type: statusbar
+    name: state
+    properties:
+      colors:
+        Draft: gray
+        Confirmed: green
+        Completed: blue
+        No Show: orange
+        Cancelled: red
+  - type: actionButton
+    anchor: action_confirm
+    properties:
+      icon: CalendarCheck
+      primary: true
+      method: action_confirm
+      visible: Q(state__eq='Draft')
+      hint: Click on Confirm to confirm this appointment, create the calendar meeting and email the guest.
+  - type: actionButton
+    anchor: action_mark_completed
+    properties:
+      icon: CheckCircle
+      method: action_mark_completed
+      visible: Q(state__eq='Confirmed')
+  - type: actionButton
+    anchor: action_mark_no_show
+    properties:
+      label: No Show
+      icon: UserX
+      method: action_mark_no_show
+      visible: Q(state__eq='Confirmed')
+  - type: actionButton
+    anchor: action_cancel
+    properties:
+      icon: XCircle
+      method: action_cancel
+      visible: Q(state__nin=['Cancelled','Completed'])
+  - type: actionButton
+    anchor: action_view_meeting
+    properties:
+      label: Open Meeting
+      icon: CalendarClock
+      method: action_view_meeting
+      visible: Q(meeting__isnull=False)
+  # Service, time and guest are the appointment's identity — they sit in the Properties
+  # rail so the canvas stays on the guest's message and the booking log.
+  - type: propertiesPanel
+    content:
+    - type: column
+      title: Service & Time
+      anchor: service_time
+      content:
+      - type: field
+        name: appointment_type
+      - type: field
+        name: staff
+      - type: field
+        name: start_time
+      - type: field
+        name: end_time
+      - type: field
+        name: location
+    - type: column
+      title: Customer
+      anchor: customer
+      content:
+      - type: field
+        name: customer
+      - type: field
+        name: customer_name
+      - type: field
+        name: customer_email
+      - type: field
+        name: customer_phone
+      - type: field
+        name: customer_timezone
+        properties:
+          widget: Text
+          readonly: true
+          visible: Q(source='Website')
+  - type: tabs
+    content:
+    - type: tab
+      title: Details
+      anchor: details
+      properties:
+        icon: Info
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: message
+    - type: tab
+      title: Booking
+      anchor: booking
+      properties:
+        icon: CalendarCheck
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          title: Log
+          anchor: log
+          content:
+          - type: field
+            name: source
+            properties:
+              widget: Text
+              readonly: true
+          - type: field
+            name: meeting
+            properties:
+              readonly: true
+          - type: field
+            name: confirmed_on
+          - type: field
+            name: cancelled_on
+        - type: column
+          span: 6
+          title: Cancellation
+          anchor: cancellation
+          content:
+          - type: field
+            name: cancel_reason
+
+- data_type: UiView
+  name: appointment_search_view
+  identifier: appointment_search_view
+  type: Search
+  model: Appointment
+  arch:
+  - type: filter
+    identifier: appointment_upcoming_filter
+    description: Upcoming
+    filter: (Q(state__in=['Draft','Confirmed']))
+  - type: filter
+    identifier: appointment_draft_filter
+    description: Pending
+    filter: (Q(state__eq='Draft'))
+  - type: filter
+    identifier: appointment_confirmed_filter
+    description: Confirmed
+    filter: (Q(state__eq='Confirmed'))
+  - type: filter
+    identifier: appointment_cancelled_filter
+    description: Cancelled
+    filter: (Q(state__eq='Cancelled'))
+  - type: filter
+    identifier: appointment_mine_filter
+    description: My Appointments
+    filter: (Q(staff__id=uid))
+  - type: browsepanel
+    name: appointment_type
+    description: Service
+  - type: browsepanel
+    name: staff
+    description: Staff
+  - type: group
+    identifier: appointment_group_state
+    name: state
+    description: Status
+  - type: group
+    identifier: appointment_group_type
+    name: appointment_type
+    description: Service
+  - type: group
+    identifier: appointment_group_staff
+    name: staff
+    description: Staff
+  - type: group
+    identifier: appointment_group_customer
+    name: customer
+    description: Customer
+  - type: group
+    identifier: appointment_group_start
+    name: start_time
+    description: Start
+    interval: week

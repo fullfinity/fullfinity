@@ -135,3 +135,22 @@
                 prefix: currency
                 color: red
                 bold: true
+        - type: column
+          span: 6
+          content:
+          - type: widget
+            widget: Chart
+            groups:
+            - invoicing_user
+            properties:
+              title: Overdue by Customer
+              model: FinancialDocument
+              chartType: ranking
+              groupBy:
+                field: contact
+              mode: sum
+              measure: total_due
+              format: currency
+              limit: 8
+              # The same rule as the Overdue filter: past due AND still unpaid.
+              filter: (Q(state='Posted') & Q(type='Customer Invoice') & Q(due_date__lt=D('today')) & Q(payment_status__in=['Unpaid','Partially Paid']))

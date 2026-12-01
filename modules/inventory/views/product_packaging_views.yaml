@@ -10,20 +10,16 @@
       name: name
     - type: field
       name: product
+    # Blank means the pack applies to every variant — the normal case — so an empty
+    # cell here reads correctly on its own.
+    - type: field
+      name: product_variant
     - type: field
       name: qty
     - type: field
       name: barcode
     - type: field
       name: package_type
-    - type: field
-      name: sales
-      properties:
-        widget: Checkbox
-    - type: field
-      name: purchase
-      properties:
-        widget: Checkbox
 - data_type: UiView
   name: product_packaging_form_view
   identifier: product_packaging_form_view
@@ -33,12 +29,11 @@
   - type: row
     content:
     - type: column
-      span: 8
+      span: 6
       content:
       - type: field
         name: name
         properties:
-          widget: TextInput
           size: lg
           placeholder: Packaging Name
   - type: row
@@ -46,71 +41,49 @@
     - type: column
       span: 6
       title: Packaging
+      anchor: packaging
       content:
       - type: field
         name: product
+      # Read by the variant field's visibility rule below — a rule can only key off a
+      # field the view actually loads.
+      - type: field
+        name: product_has_variants
         properties:
-          widget: DataCombo
+          visible: false
+      - type: field
+        name: product_variant
+        properties:
+          # Only this product's own variants — a pack level of another product's
+          # variant is what the model validation refuses on save.
+          # Nothing to choose on a product without variants; blank already means
+          # "every variant", which is the normal case.
+          visible: Q(product_has_variants=True)
       - type: field
         name: qty
         properties:
-          widget: NumberInput
+          suffix_field: false
+      - type: field
+        name: uom
+        properties:
+          readonly: true
       - type: field
         name: barcode
-        properties:
-          widget: TextInput
     - type: column
       span: 6
       title: Classification
+      anchor: classification
       content:
       - type: field
         name: package_type
-        properties:
-          widget: DataCombo
-      - type: field
-        name: sequence
-        properties:
-          widget: NumberInput
       - type: field
         name: company
-        properties:
-          widget: DataCombo
-  - type: row
-    content:
-    - type: column
-      span: 6
-      title: Sales
-      content:
-      - type: field
-        name: sales
-        properties:
-          widget: Checkbox
-    - type: column
-      span: 6
-      title: Purchase
-      content:
-      - type: field
-        name: purchase
-        properties:
-          widget: Checkbox
 - data_type: UiView
   name: product_packaging_search_view
   identifier: product_packaging_search_view
   type: Search
   model: ProductPackaging
   arch:
-  - type: filter
-    identifier: active_packagings
-    description: Active
-    filter: (Q(active=True))
-  - type: filter
-    identifier: sales_packagings
-    description: Sales
-    filter: (Q(sales=True))
-  - type: filter
-    identifier: purchase_packagings
-    description: Purchase
-    filter: (Q(purchase=True))
   - type: group
     identifier: group_product
     name: product
@@ -130,25 +103,37 @@
     content:
     - type: field
       name: name
+    # Only on a product that actually has variants. A `_parent.`-rooted rule resolves
+    # once at column level, so it can drop the column outright — which is the right
+    # answer here: applicability is uniform for the whole product, so a per-row dash
+    # would just repeat "not applicable" down every line. Blank still means the pack
+    # applies to every variant; it is set only for a variant with its own barcode.
+    - type: field
+      name: product_variant
       properties:
-        widget: TextInput
+        visible: Q(_parent.has_variants=True)
     - type: field
       name: qty
-      properties:
-        widget: NumberInput
     - type: field
       name: barcode
-      properties:
-        widget: TextInput
     - type: field
       name: package_type
-      properties:
-        widget: DataCombo
+- data_type: UiView
+  name: product_packaging_variant_inline_list_view
+  identifier: product_packaging_variant_inline_list_view
+  type: List
+  model: ProductPackaging
+  arch:
+  - editable: true
+    reorderable: sequence
+    content:
     - type: field
-      name: sales
-      properties:
-        widget: Checkbox
+      name: name
+    # No variant column here: this form already IS one variant, so a picker naming
+    # one would be noise. Pack rows shown are the product's, shared by every variant.
     - type: field
-      name: purchase
-      properties:
-        widget: Checkbox
+      name: qty
+    - type: field
+      name: barcode
+    - type: field
+      name: package_type

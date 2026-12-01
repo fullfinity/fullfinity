@@ -1,0 +1,79 @@
+- depends: survey_views
+  data_type: WindowAction
+  name: Surveys
+  identifier: surveys_action
+  model: Survey
+  help_icon: ClipboardList
+  help_message: >-
+    Build a survey, quiz or form. Drag in questions of any type — choice, scale,
+    NPS, matrix, open text — set who can respond, publish, and watch the answers
+    roll in.
+  modes: Kanban, List, Form
+  views:
+  - - set
+    - - survey_kanban_view
+      - survey_list_view
+      - survey_form_view
+  search_view: survey_search_view
+
+- depends: [survey_views, search_views]
+  data_type: WindowAction
+  name: Responses
+  identifier: survey_responses_action
+  search_view: survey_response_search_view
+  model: SurveyResponse
+  modes: List, Form, Pivot, Chart
+  views:
+  - - set
+    - - survey_response_list_view
+      - survey_response_form_view
+      - survey_response_pivot_view
+      - survey_response_chart_view
+
+- depends: [survey_views, search_views]
+  data_type: WindowAction
+  name: Analytics
+  identifier: survey_results_action
+  search_view: survey_response_search_view
+  model: SurveyResponse
+  modes: Pivot, Chart, List
+  action_ctx:
+    form_identifier: survey_response_form_view
+  views:
+  - - set
+    - - survey_response_pivot_view
+      - survey_response_chart_view
+      - survey_response_list_view
+
+- depends: [survey_views, search_views]
+  data_type: WindowAction
+  name: Invitations
+  identifier: survey_invites_action
+  search_view: survey_invite_search_view
+  model: SurveyInvite
+  modes: List, Form
+  views:
+  - - set
+    - - survey_invite_list_view
+      - survey_invite_form_view
+
+- depends: survey_overview_views
+  data_type: WindowAction
+  name: Survey Analysis
+  identifier: survey_overview_action
+  model: SurveyOverview
+  modes: Form
+  views:
+  - - set
+    - - survey_overview_form_view
+
+- data_type: WindowAction
+  name: Surveys Setup
+  identifier: configuration_surveys_setup_action
+  model: Configuration
+  modes: Form
+  action_ctx:
+    default_tab: surveys
+  views:
+  - - set
+    - - configuration_form_view

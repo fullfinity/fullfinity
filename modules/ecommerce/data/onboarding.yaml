@@ -1,0 +1,50 @@
+# Getting Started onboarding for Ecommerce — what a shop owner does to start selling online:
+# publish a product, organize the shop into categories, connect a payment provider so buyers
+# can pay, then land the first online order. Nothing here ships seeded; each step self-ticks
+# off real records.
+- data_type: OnboardingStep
+  identifier: onboarding_ecommerce_publish_product
+  apply_once: true
+  title: Publish a product to your shop
+  description: Make a product visible online so shoppers can find and buy it.
+  icon: Store
+  app: ecommerce_menu
+  action: product_action
+  sequence: 10
+  check_model: Product
+  check_filter: Q(website_published=True)
+
+- data_type: OnboardingStep
+  identifier: onboarding_ecommerce_first_category
+  apply_once: true
+  title: Organize your shop into categories
+  description: Group products into categories so shoppers can browse your store.
+  icon: LayoutGrid
+  app: ecommerce_menu
+  action: ecommerce_category_action
+  sequence: 20
+  check_model: EcommerceCategory
+
+- data_type: OnboardingStep
+  identifier: onboarding_ecommerce_payment_provider
+  apply_once: true
+  title: Connect a payment provider
+  description: Set up an online payment gateway so customers can check out and pay.
+  icon: CreditCard
+  app: ecommerce_menu
+  action: integration_action
+  sequence: 30
+  check_model: Integration
+  check_filter: Q(provides__code='payments')
+
+- data_type: OnboardingStep
+  identifier: onboarding_ecommerce_first_order
+  apply_once: true
+  title: Land your first online order
+  description: Take a live checkout end to end and see the order arrive from your storefront.
+  icon: ShoppingCart
+  app: ecommerce_menu
+  action: sale_order_action
+  sequence: 40
+  check_model: SaleOrder
+  check_filter: Q(origin='Ecommerce')

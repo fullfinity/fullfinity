@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 
 
@@ -9,11 +10,11 @@ class InterviewScorecardWizard(Model):
     _transient = True
     _verbose_name = "Interview Scorecard"
 
-    scorecard_id = Integer(description="Scorecard Id")
+    scorecard_id = Integer(nullable=True, description="Scorecard Id")
     answer_ids = JSON(default=[], description="Answers")
     current_index = Integer(default=0, description="Index")
 
-    answer_id = Integer(description="Answer")
+    answer_id = Integer(nullable=True, description="Answer")
     section = Char(max_length=255, description="Section", readonly=True)
     title = Char(max_length=512, description="Item", readonly=True)
     item_type = Selection(
@@ -54,7 +55,7 @@ class InterviewScorecardWizard(Model):
             "section": (item.section if item else "") or "",
             "title": (item.title if item else "") or "",
             "item_type": item.item_type if item else "Rating",
-            "rating": answer.rating or 0,
+            "rating": answer.rating,
             "text_answer": answer.text_answer or "",
             "is_first": index == 0,
             "is_last": index == total - 1,
@@ -70,7 +71,7 @@ class InterviewScorecardWizard(Model):
         if self.item_type == "Text":
             answer.text_answer = self.text_answer or ""
         else:
-            answer.rating = self.rating or 0
+            answer.rating = self.rating
         await answer.save()
 
     def _progress(self, index):

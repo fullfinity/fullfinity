@@ -8,28 +8,22 @@
     content:
     - type: field
       name: employee
-      properties: {label: Employee}
     - type: field
       name: date
-      properties: {label: Date}
     - type: field
       name: hours
-      properties: {widget: NumberInput, label: Hours}
     - type: field
       name: category
-      properties: {label: Category}
     - type: field
       name: source
-      properties: {widget: Badge, label: Source}
+      properties: {widget: Badge}
     - type: field
       name: manager
-      properties: {label: Approver}
     - type: field
       name: state
-      properties: {widget: Badge, label: Status}
+      properties: {widget: Badge}
     - type: field
       name: company
-      properties: {label: Company, groups: [core_multi_company]}
 
 - data_type: UiView
   name: overtime_search_view
@@ -50,14 +44,40 @@
     identifier: overtime_auto_filter
     filter: (Q(source='Attendance'))
   - type: browsepanel
-    name: employee
-    description: Employee
-  - type: browsepanel
     name: category
     description: Category
   - type: browsepanel
     name: state
     description: Status
+  - description: My Overtime
+    type: filter
+    identifier: overtime_mine_filter
+    filter: (Q(employee__user__id=uid))
+  - type: group
+    identifier: overtime_group_employee
+    name: employee
+    description: Employee
+  - type: group
+    identifier: overtime_group_category
+    name: category
+    description: Category
+  - type: group
+    identifier: overtime_group_state
+    name: state
+    description: Status
+  - type: group
+    identifier: overtime_group_manager
+    name: manager
+    description: Approver
+  - type: group
+    identifier: overtime_group_source
+    name: source
+    description: Source
+  - type: group
+    identifier: overtime_group_date
+    name: date
+    description: Date
+    interval: week
 
 - data_type: UiView
   name: overtime_form_view
@@ -66,84 +86,86 @@
   model: Overtime
   arch:
   - type: actionButton
+    anchor: action_submit
     properties:
-      label: Submit
       icon: Send
-      variant: primary
       method: action_submit
+      hint: Click on Submit to send this overtime entry to the approver for review.
       visible: Q(state='Draft')
+      primary: true
   - type: actionButton
+    anchor: action_approve
     properties:
-      label: Approve
       icon: Check
-      variant: primary
       method: action_approve
+      hint: Click on Approve to accept these extra hours so they count as recorded overtime.
       visible: Q(can_approve=True)
+      primary: true
   - type: actionButton
+    anchor: action_refuse
     properties:
-      label: Refuse
       icon: X
-      variant: secondary
       color: red
       method: action_refuse
+      hint: Click on Refuse to dismiss this overtime entry so the hours aren't recorded.
       visible: Q(state__in=['Draft', 'To Approve', 'Approved'])
   - type: actionButton
+    anchor: action_reset_to_draft
     properties:
-      label: Reset to Draft
       icon: RotateCcw
-      variant: subtle
       method: action_reset_to_draft
+      hint: Click on Reset to Draft to reopen this entry for editing and resubmission.
       visible: Q(state__in=['Approved', 'Refused'])
+      primary: Q(state='Refused')
   - type: statusbar
     name: state
     properties:
-      widget: Badge
-      variant: dot
       colors:
         Draft: gray
         To Approve: orange
         Approved: green
         Refused: red
-  - type: row
+  - type: propertiesPanel
     content:
     - type: column
-      span: 6
       title: Overtime
+      anchor: overtime
       content:
       - type: field
         name: employee
-        properties: {widget: DataCombo, label: Employee, required: true}
+        properties: {required: true}
       - type: field
         name: category
-        properties: {widget: DataCombo, label: Category}
       - type: field
         name: source
-        properties: {widget: Badge, label: Source, readonly: true}
+        properties: {widget: Text, readonly: true}
       - type: field
         name: can_approve
         properties: {visible: false}
     - type: column
-      span: 6
       title: Period
+      anchor: period
       content:
       - type: field
         name: date
-        properties: {widget: DatePickerInput, label: Date, required: true}
+        properties: {required: true}
       - type: field
         name: hours
-        properties: {widget: NumberInput, label: Hours, required: true}
+        properties: {required: true}
       - type: field
         name: manager
-        properties: {widget: DataCombo, label: Approver, readonly: true}
+        properties: {readonly: true}
   - type: tabs
     content:
     - type: tab
       title: Reason
+      anchor: reason
+      properties:
+        icon: MessageSquare
       content:
       - type: field
         name: reason
         properties:
-          widget: TextArea
           nolabel: true
           placeholder: Optional note for the approver…
 
@@ -157,19 +179,15 @@
     content:
     - type: field
       name: name
-      properties: {label: Category}
     - type: field
       name: code
-      properties: {label: Code}
     - type: field
       name: multiplier
-      properties: {widget: NumberInput, label: Multiplier}
+      properties: {label: Multiplier}
     - type: field
       name: is_default
-      properties: {widget: Checkbox, label: Default}
     - type: field
       name: company
-      properties: {label: Company, groups: [core_multi_company]}
 
 - data_type: UiView
   name: overtime_category_form_view
@@ -179,34 +197,34 @@
   arch:
   - type: statusbar
     name: active
-    properties: {widget: Badge, variant: dot, colors: {'true': green, 'false': red}}
+    properties: {colors: {'true': green, 'false': red}}
   - type: row
     content:
     - type: column
-      span: 8
+      span: 6
       content:
       - type: field
         name: name
-        properties: {widget: TextInput, size: lg, placeholder: e.g. Weekend Overtime, required: true}
+        properties: {size: lg, placeholder: e.g. Weekend Overtime, required: true}
       - type: field
         name: code
-        properties: {widget: TextInput, label: Code}
   - type: row
     content:
     - type: column
       span: 6
       title: Rate
+      anchor: rate
       content:
       - type: field
         name: multiplier
-        properties: {widget: NumberInput, label: Rate Multiplier, required: true}
+        properties: {required: true}
       - type: field
         name: is_default
-        properties: {widget: Switch, label: Default for auto-drafted overtime}
+        properties: {label: Default for auto-drafted overtime}
     - type: column
       span: 6
       title: Scope
+      anchor: scope
       content:
       - type: field
         name: company
-        properties: {widget: DataCombo, label: Company, groups: [core_multi_company]}

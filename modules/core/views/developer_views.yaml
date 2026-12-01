@@ -1,0 +1,1308 @@
+# Developer (metadata inspection) views — read-only surfaces over the framework's own
+# metadata models, reached from Settings > Developer when developer mode is enabled.
+# Everything here is browse-only: Lists carry `editable: false`, Forms mark their layout
+# `readonly: true` (propagates to children), and embedded Lists set create/delete/editable
+# all false. The Model form is the hub: it embeds a model's fields / access rights / actions /
+# background jobs as tabs (real relations) and links out to its views / record rules (which
+# key on the model-name string, so they can't be embedded as an O2M).
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Models (ModelRegistry) — the hub
+# ─────────────────────────────────────────────────────────────────────────────
+- data_type: UiView
+  name: dev_model_list_view
+  identifier: dev_model_list_view
+  type: List
+  model: ModelRegistry
+  arch:
+  # Lead with stored fields — `label` is a non-stored computed field that a List row
+  # doesn't hydrate (it would show blank / fall back to the id).
+  - editable: false
+    content:
+    - type: field
+      name: verbose_name
+      properties:
+        widget: Text
+        fw: '600'
+    - type: field
+      name: model
+      properties:
+        widget: Text
+        label: Class Name
+    - type: field
+      name: module
+      properties:
+        widget: Text
+    - type: field
+      name: is_transient
+      properties:
+        widget: Switch
+        editable: false
+        label: Transient
+    - type: field
+      name: track
+      properties:
+        widget: Switch
+        editable: false
+        label: Tracked
+
+- data_type: UiView
+  name: dev_model_search_view
+  identifier: dev_model_search_view
+  type: Search
+  model: ModelRegistry
+  arch:
+  - type: filter
+    identifier: core_dev_model_transient
+    description: Transient
+    filter: (Q(is_transient=True))
+  - type: filter
+    identifier: core_dev_model_tracked
+    description: Tracked
+    filter: (Q(track=True))
+  - type: filter
+    identifier: core_dev_model_collaborate
+    description: Collaborating
+    filter: (Q(collaborate=True))
+  - type: group
+    identifier: core_dev_model_group_module
+    name: module
+    description: Module
+
+- data_type: UiView
+  name: dev_model_form_view
+  identifier: dev_model_form_view
+  type: Form
+  model: ModelRegistry
+  arch:
+  # Header rail link-buttons to the two model-name-keyed collections (no FK to embed).
+  - type: linkButton
+    name: view_count
+    properties:
+      label: Views
+      icon: LayoutTemplate
+      method: action_view_ui_views
+  - type: linkButton
+    name: record_rule_count
+    properties:
+      label: Record Rules
+      icon: Shield
+      method: action_view_record_rules
+  - type: propertiesPanel
+    content:
+    - type: field
+      name: verbose_name
+      properties:
+        size: lg
+        label: Model
+        nolabel: true
+    - type: field
+      name: model
+      properties:
+        label: Class Name
+    - type: column
+      title: Identity
+      anchor: identity
+      content:
+      - type: field
+        name: module
+      - type: field
+        name: table_name
+        properties:
+          label: Table
+      - type: field
+        name: name_field
+        properties:
+          label: Display Field
+    - type: column
+      title: Behavior
+      anchor: behavior
+      content:
+      - type: field
+        name: is_transient
+        properties:
+          label: Transient (no table)
+      - type: field
+        name: is_through_table
+        properties:
+          label: Through (join) table
+      - type: field
+        name: collaborate
+        properties:
+          label: Collaboration (messages, files, activities)
+      - type: field
+        name: track
+        properties:
+          label: Change tracking (audit trail)
+  - type: tabs
+    content:
+    - type: tab
+      title: Fields
+      anchor: fields
+      properties:
+        icon: Table
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: fields
+            properties:
+              create: false
+              delete: false
+              editable: false
+              view: dev_field_inline_list
+    - type: tab
+      title: Access Rights
+      anchor: access_rights
+      properties:
+        icon: Shield
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: access_rights
+            properties:
+              create: false
+              delete: false
+              editable: false
+              view: dev_access_inline_list
+    - type: tab
+      title: Actions
+      anchor: actions
+      properties:
+        icon: Zap
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: window_actions
+            properties:
+              create: false
+              delete: false
+              editable: false
+              view: dev_action_inline_list
+    - type: tab
+      title: Background Jobs
+      anchor: cron_jobs
+      properties:
+        icon: Clock
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: cron_jobs
+            properties:
+              create: false
+              delete: false
+              editable: false
+              view: dev_cron_inline_list
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Fields (Field)
+# ─────────────────────────────────────────────────────────────────────────────
+- data_type: UiView
+  name: dev_field_list_view
+  identifier: dev_field_list_view
+  type: List
+  model: Field
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: description
+      properties:
+        widget: Text
+        fw: '600'
+        label: Label
+    - type: field
+      name: name
+      properties:
+        widget: Text
+        label: Field Name
+    - type: field
+      name: model
+    - type: field
+      name: type
+      properties:
+        widget: Badge
+    - type: field
+      name: required
+      properties:
+        widget: Switch
+        editable: false
+    - type: field
+      name: store
+      properties:
+        widget: Switch
+        editable: false
+        label: Stored
+
+# Inline (embedded in the Model form) — no Model column, since it's scoped to the record.
+- data_type: UiView
+  name: dev_field_inline_list
+  identifier: dev_field_inline_list
+  type: List
+  model: Field
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: description
+      properties:
+        widget: Text
+        fw: '600'
+        label: Label
+    - type: field
+      name: name
+      properties:
+        widget: Text
+        label: Field Name
+    - type: field
+      name: type
+      properties:
+        widget: Badge
+    - type: field
+      name: related_model
+      properties:
+        widget: Text
+        label: Relation
+    - type: field
+      name: required
+      properties:
+        widget: Switch
+        editable: false
+    - type: field
+      name: store
+      properties:
+        widget: Switch
+        editable: false
+        label: Stored
+
+- data_type: UiView
+  name: dev_field_form_view
+  identifier: dev_field_form_view
+  type: Form
+  model: Field
+  arch:
+  # A read-only inspector: which field this is lives in the rail, its definition and flags
+  # on the canvas.
+  - type: propertiesPanel
+    content:
+    - type: column
+      properties:
+        readonly: true
+      content:
+      - type: field
+        name: description
+        properties:
+          size: lg
+          label: Label
+      - type: field
+        name: name
+        properties:
+          label: Field Name
+    - type: column
+      title: Identity
+      anchor: identity
+      properties:
+        readonly: true
+      content:
+      - type: field
+        name: model
+      - type: field
+        name: module
+  - type: row
+    properties:
+      readonly: true
+    content:
+    - type: column
+      span: 6
+      title: Definition
+      anchor: definition
+      content:
+      - type: field
+        name: type
+      - type: field
+        name: max_length
+        properties:
+          label: Max Length
+      - type: field
+        name: related_model
+      - type: field
+        name: related_field
+      - type: field
+        name: on_delete
+        properties:
+          label: On Delete
+    - type: column
+      span: 6
+      title: Flags
+      anchor: flags
+      content:
+      - type: field
+        name: required
+      - type: field
+        name: read_only
+      - type: field
+        name: store
+        properties:
+          label: Stored
+      - type: field
+        name: is_unique
+        properties:
+          label: Unique
+      - type: field
+        name: is_indexed
+        properties:
+          label: Indexed
+      - type: field
+        name: company_scoped
+      - type: field
+        name: clone
+        properties:
+          label: Copied on duplicate
+  - type: row
+    properties:
+      readonly: true
+    content:
+    - type: column
+      span: 12
+      title: Description
+      anchor: description
+      content:
+      - type: field
+        name: description
+        properties:
+          nolabel: true
+      - type: field
+        name: hint
+        properties:
+          nolabel: true
+          rows: 2
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Views (UiView)
+# ─────────────────────────────────────────────────────────────────────────────
+- data_type: UiView
+  name: dev_uiview_list_view
+  identifier: dev_uiview_list_view
+  type: List
+  model: UiView
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+    - type: field
+      name: model
+      properties:
+        widget: Text
+    - type: field
+      name: type
+      properties:
+        widget: Badge
+    - type: field
+      name: module
+      properties:
+        widget: Text
+    - type: field
+      name: priority
+      properties:
+        widget: Text
+
+- data_type: UiView
+  name: dev_uiview_form_view
+  identifier: dev_uiview_form_view
+  type: Form
+  model: UiView
+  arch:
+  - type: propertiesPanel
+    content:
+    - type: field
+      name: name
+      properties:
+        size: lg
+        label: View
+        nolabel: true
+    - type: column
+      title: Identity
+      anchor: identity
+      content:
+      - type: field
+        name: model
+      - type: field
+        name: type
+      - type: field
+        name: module
+    - type: column
+      title: Resolution
+      anchor: resolution
+      content:
+      - type: field
+        name: priority
+      - type: field
+        name: inherited_view
+        properties:
+          label: Inherits
+  - type: tabs
+    content:
+    - type: tab
+      title: Architecture
+      anchor: architecture
+      properties:
+        icon: Code
+      content:
+      - type: row
+        properties:
+          readonly: true
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: arch
+            properties:
+              widget: CodeEditor
+              language: json
+              nolabel: true
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Menus (UiMenu)
+# ─────────────────────────────────────────────────────────────────────────────
+- data_type: UiView
+  name: dev_uimenu_list_view
+  identifier: dev_uimenu_list_view
+  type: List
+  model: UiMenu
+  arch:
+  - editable: false
+    reorderable: sequence
+    content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+    - type: field
+      name: parent
+    - type: field
+      name: action
+    - type: field
+      name: sequence
+      properties:
+        widget: Text
+    - type: field
+      name: developer
+      properties:
+        widget: Switch
+        editable: false
+
+- data_type: UiView
+  name: dev_uimenu_form_view
+  identifier: dev_uimenu_form_view
+  type: Form
+  model: UiMenu
+  arch:
+  # A read-only inspector: the name stays labelled (it is not an editable title) and every
+  # rail group is locked, as the body rows were.
+  - type: propertiesPanel
+    content:
+    - type: column
+      properties:
+        readonly: true
+      content:
+      - type: field
+        name: name
+        properties:
+          size: lg
+          label: Menu
+    - type: column
+      title: Placement
+      anchor: placement
+      properties:
+        readonly: true
+      content:
+      - type: field
+        name: parent
+        properties:
+          label: Parent Menu
+      - type: field
+        name: action
+      - type: field
+        name: icon
+    - type: column
+      title: Visibility
+      anchor: visibility
+      properties:
+        readonly: true
+      content:
+      - type: field
+        name: category
+      - type: field
+        name: visible_setting
+      - type: field
+        name: developer
+      - type: field
+        name: module
+  - type: tabs
+    content:
+    - type: tab
+      title: Group Access
+      anchor: group_access
+      properties:
+        icon: Users
+      content:
+      - type: row
+        properties:
+          readonly: true
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: groups
+            properties:
+              nolabel: true
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Actions (WindowAction)
+# ─────────────────────────────────────────────────────────────────────────────
+- data_type: UiView
+  name: dev_action_list_view
+  identifier: dev_action_list_view
+  type: List
+  model: WindowAction
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+    - type: field
+      name: model
+    - type: field
+      name: type
+      properties:
+        widget: Badge
+    - type: field
+      name: modes
+      properties:
+        widget: Text
+    - type: field
+      name: module
+      properties:
+        widget: Text
+
+# Inline (embedded in the Model form) — no Model column.
+- data_type: UiView
+  name: dev_action_inline_list
+  identifier: dev_action_inline_list
+  type: List
+  model: WindowAction
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+    - type: field
+      name: type
+      properties:
+        widget: Badge
+    - type: field
+      name: modes
+      properties:
+        widget: Text
+    - type: field
+      name: module
+      properties:
+        widget: Text
+
+- data_type: UiView
+  name: dev_action_form_view
+  identifier: dev_action_form_view
+  type: Form
+  model: WindowAction
+  arch:
+  - type: propertiesPanel
+    content:
+    - type: field
+      name: name
+      properties:
+        size: lg
+        label: Action
+        nolabel: true
+    - type: column
+      title: Target
+      anchor: target
+      content:
+      - type: field
+        name: model
+      - type: field
+        name: type
+      - type: field
+        name: client_action
+      - type: field
+        name: modes
+      - type: field
+        name: module
+    - type: column
+      title: Views
+      anchor: views
+      content:
+      - type: field
+        name: search_view
+      - type: field
+        name: window
+      - type: field
+        name: limit
+        properties:
+          label: Page Size
+  - type: row
+    properties:
+      readonly: true
+    content:
+    - type: column
+      span: 12
+      title: Filter
+      anchor: filter
+      content:
+      - type: field
+        name: global_filter
+        properties:
+          nolabel: true
+          rows: 2
+  - type: tabs
+    content:
+    - type: tab
+      title: Context
+      anchor: context
+      properties:
+        icon: Braces
+      content:
+      - type: row
+        properties:
+          readonly: true
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: action_ctx
+            properties:
+              widget: CodeEditor
+              language: json
+              nolabel: true
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Access Rights (ModelAccess)
+# ─────────────────────────────────────────────────────────────────────────────
+- data_type: UiView
+  name: dev_access_list_view
+  identifier: dev_access_list_view
+  type: List
+  model: ModelAccess
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+    - type: field
+      name: model
+    - type: field
+      name: group
+    - type: field
+      name: read_perm
+      properties:
+        widget: Switch
+        editable: false
+        label: Read
+    - type: field
+      name: write_perm
+      properties:
+        widget: Switch
+        editable: false
+        label: Write
+    - type: field
+      name: create_perm
+      properties:
+        widget: Switch
+        editable: false
+        label: Create
+    - type: field
+      name: delete_perm
+      properties:
+        widget: Switch
+        editable: false
+        label: Delete
+
+# Inline (embedded in the Model form) — no Model column.
+- data_type: UiView
+  name: dev_access_inline_list
+  identifier: dev_access_inline_list
+  type: List
+  model: ModelAccess
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+    - type: field
+      name: group
+    - type: field
+      name: read_perm
+      properties:
+        widget: Switch
+        editable: false
+        label: Read
+    - type: field
+      name: write_perm
+      properties:
+        widget: Switch
+        editable: false
+        label: Write
+    - type: field
+      name: create_perm
+      properties:
+        widget: Switch
+        editable: false
+        label: Create
+    - type: field
+      name: delete_perm
+      properties:
+        widget: Switch
+        editable: false
+        label: Delete
+
+- data_type: UiView
+  name: dev_access_form_view
+  identifier: dev_access_form_view
+  type: Form
+  model: ModelAccess
+  arch:
+  - type: row
+    properties:
+      readonly: true
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: name
+        properties:
+          size: lg
+          label: Access Right
+  - type: row
+    properties:
+      readonly: true
+    content:
+    - type: column
+      span: 6
+      title: Target
+      anchor: target
+      content:
+      - type: field
+        name: model
+      - type: field
+        name: group
+      - type: field
+        name: module
+    - type: column
+      span: 6
+      title: Permissions
+      anchor: permissions
+      content:
+      - type: field
+        name: read_perm
+        properties:
+          label: Read
+      - type: field
+        name: write_perm
+        properties:
+          label: Write
+      - type: field
+        name: create_perm
+        properties:
+          label: Create
+      - type: field
+        name: delete_perm
+        properties:
+          label: Delete
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Record Rules (RecordRule)
+# ─────────────────────────────────────────────────────────────────────────────
+- data_type: UiView
+  name: dev_record_rule_list_view
+  identifier: dev_record_rule_list_view
+  type: List
+  model: RecordRule
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+    - type: field
+      name: model
+      properties:
+        widget: Text
+    - type: field
+      name: read_perm
+      properties:
+        widget: Switch
+        editable: false
+        label: Read
+    - type: field
+      name: write_perm
+      properties:
+        widget: Switch
+        editable: false
+        label: Write
+    - type: field
+      name: create_perm
+      properties:
+        widget: Switch
+        editable: false
+        label: Create
+    - type: field
+      name: delete_perm
+      properties:
+        widget: Switch
+        editable: false
+        label: Delete
+    - type: field
+      name: module
+      properties:
+        widget: Text
+
+- data_type: UiView
+  name: dev_record_rule_search_view
+  identifier: dev_record_rule_search_view
+  type: Search
+  model: RecordRule
+  arch:
+  - type: group
+    identifier: core_dev_record_rule_group_model
+    name: model
+    description: Model
+  - type: group
+    identifier: core_dev_record_rule_group_module
+    name: module
+    description: Module
+  - type: browsepanel
+    name: groups
+    description: Groups
+
+- data_type: UiView
+  name: dev_record_rule_form_view
+  identifier: dev_record_rule_form_view
+  # Not the model's default form — the developer tool's variant; the group-facing form is the model's face. Lowest priority wins.
+  priority: 10
+  type: Form
+  model: RecordRule
+  arch:
+  - type: row
+    properties:
+      readonly: true
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: name
+        properties:
+          size: lg
+          label: Record Rule
+  - type: row
+    properties:
+      readonly: true
+    content:
+    - type: column
+      span: 6
+      title: Target
+      anchor: target
+      content:
+      - type: field
+        name: model
+      - type: field
+        name: module
+    - type: column
+      span: 6
+      title: Permissions
+      anchor: permissions
+      content:
+      - type: field
+        name: read_perm
+        properties:
+          label: Read
+      - type: field
+        name: write_perm
+        properties:
+          label: Write
+      - type: field
+        name: create_perm
+        properties:
+          label: Create
+      - type: field
+        name: delete_perm
+        properties:
+          label: Delete
+  - type: row
+    properties:
+      readonly: true
+    content:
+    - type: column
+      span: 12
+      title: Groups
+      anchor: groups
+      content:
+      - type: field
+        name: groups
+        properties:
+          nolabel: true
+  - type: row
+    properties:
+      readonly: true
+    content:
+    - type: column
+      span: 12
+      title: Filter
+      anchor: filter
+      content:
+      - type: field
+        name: rule
+        properties:
+          nolabel: true
+          rows: 4
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Background Jobs (CronJob) — inline for the Model form (standalone reuses cron_job_action)
+# ─────────────────────────────────────────────────────────────────────────────
+- data_type: UiView
+  name: dev_cron_inline_list
+  identifier: dev_cron_inline_list
+  type: List
+  model: CronJob
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+    - type: field
+      name: method
+      properties:
+        widget: Text
+    - type: field
+      name: frequency
+      properties:
+        widget: Text
+    - type: field
+      name: frequency_unit
+      properties:
+        widget: Text
+    - type: field
+      name: status
+      properties:
+        widget: Badge
+    - type: field
+      name: active
+      properties:
+        widget: Switch
+        editable: false
+
+# ─────────────────────────────────────────────────────────────────────────────
+# System Parameters (Params)
+# ─────────────────────────────────────────────────────────────────────────────
+- data_type: UiView
+  name: dev_params_list_view
+  identifier: dev_params_list_view
+  type: List
+  model: Params
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+    - type: field
+      name: value
+      properties:
+        widget: Text
+
+- data_type: UiView
+  name: dev_params_form_view
+  identifier: dev_params_form_view
+  type: Form
+  model: Params
+  arch:
+  - type: row
+    properties:
+      readonly: true
+    content:
+    - type: column
+      span: 6
+      title: Key
+      anchor: key
+      content:
+      - type: field
+        name: name
+        properties:
+          nolabel: true
+    - type: column
+      span: 6
+      title: Value
+      anchor: value
+      content:
+      - type: field
+        name: value
+        properties:
+          nolabel: true
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Sequences (Sequence) — period counters embedded from sequence_values
+# ─────────────────────────────────────────────────────────────────────────────
+- data_type: UiView
+  name: dev_sequence_list_view
+  identifier: dev_sequence_list_view
+  type: List
+  model: Sequence
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+    - type: field
+      name: model
+    - type: field
+      name: prefix
+      properties:
+        widget: Text
+    - type: field
+      name: suffix
+      properties:
+        widget: Text
+    - type: field
+      name: next_number
+      properties:
+        widget: Text
+    - type: field
+      name: reset_frequency
+      properties:
+        widget: Badge
+
+- data_type: UiView
+  name: dev_sequence_value_inline_list
+  identifier: dev_sequence_value_inline_list
+  type: List
+  model: SequenceValue
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: date_key
+      properties:
+        widget: Text
+    - type: field
+      name: next_number
+      properties:
+        widget: Text
+
+- data_type: UiView
+  name: dev_sequence_form_view
+  identifier: dev_sequence_form_view
+  type: Form
+  model: Sequence
+  arch:
+  - type: propertiesPanel
+    content:
+    - type: field
+      name: name
+      properties:
+        size: lg
+        label: Sequence
+        nolabel: true
+    - type: column
+      title: Format
+      anchor: format
+      content:
+      - type: field
+        name: prefix
+      - type: field
+        name: suffix
+      - type: field
+        name: size
+        properties:
+          label: Padded Size
+    - type: column
+      title: State
+      anchor: state
+      content:
+      - type: field
+        name: next_number
+      - type: field
+        name: reset_frequency
+      - type: field
+        name: model
+  - type: tabs
+    content:
+    - type: tab
+      title: Period Counters
+      anchor: period_counters
+      properties:
+        icon: Gauge
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: sequence_values
+            properties:
+              opensRecord: false
+              create: false
+              delete: false
+              editable: false
+              view: dev_sequence_value_inline_list
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Attachments (Attachment) — the file store (base64 blob deliberately omitted)
+# ─────────────────────────────────────────────────────────────────────────────
+- data_type: UiView
+  name: dev_attachment_list_view
+  identifier: dev_attachment_list_view
+  type: List
+  model: Attachment
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+    - type: field
+      name: mimetype
+      properties:
+        widget: Text
+    - type: field
+      name: file_size
+      properties:
+        widget: Text
+    - type: field
+      name: model
+      properties:
+        widget: Text
+    - type: field
+      name: record
+      properties:
+        widget: Text
+    - type: field
+      name: is_public
+      properties:
+        widget: Switch
+        editable: false
+        label: Public
+
+- data_type: UiView
+  name: dev_attachment_search_view
+  identifier: dev_attachment_search_view
+  type: Search
+  model: Attachment
+  arch:
+  - type: filter
+    identifier: core_dev_attachment_public
+    description: Public
+    filter: (Q(is_public=True))
+  - type: group
+    identifier: core_dev_attachment_group_model
+    name: model
+    description: Model
+  - type: group
+    identifier: core_dev_attachment_group_mimetype
+    name: mimetype
+    description: File Type
+
+- data_type: UiView
+  name: dev_attachment_form_view
+  identifier: dev_attachment_form_view
+  type: Form
+  model: Attachment
+  arch:
+  - type: row
+    properties:
+      readonly: true
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: name
+        properties:
+          size: lg
+          label: Attachment
+  - type: row
+    properties:
+      readonly: true
+    content:
+    - type: column
+      span: 6
+      title: File
+      anchor: file
+      content:
+      - type: field
+        name: mimetype
+        properties:
+          label: MIME Type
+      - type: field
+        name: file_size
+        properties:
+          label: Size (bytes)
+      - type: field
+        name: checksum
+      - type: field
+        name: is_public
+        properties:
+          label: Public
+    - type: column
+      span: 6
+      title: Linked Record
+      anchor: linked_record
+      content:
+      - type: field
+        name: model
+      - type: field
+        name: record
+        properties:
+          label: Record Id
+      - type: field
+        name: field
+      - type: field
+        name: filepath
+        properties:
+          label: Filestore Path

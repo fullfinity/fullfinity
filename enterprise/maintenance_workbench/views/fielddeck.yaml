@@ -1,0 +1,63 @@
+# The Maintenance Workbench, authored as a declarative FieldDeck — a Form-shaped worksheet
+# over the technician's queue of assigned requests, driven by the generic kiosk_bootstrap /
+# kiosk_sync BFF. Steps: Work → Sign Off (signature last). Offline-capable.
+- data_type: UiView
+  name: maintenance_workbench_fielddeck
+  identifier: maintenance_workbench_fielddeck
+  type: FieldDeck
+  model: MaintenanceRequest
+  arch:
+  - type: fielddeck
+    offline: true
+    # The job-list card — plain field nodes, direct field names. A M2O (stage, equipment)
+    # serialises to {id, display_name}; the widget renders the display name (like List cells).
+    card:
+    - { type: field, name: name }
+    - { type: field, name: stage, properties: { widget: Badge } }
+    - { type: field, name: equipment }
+    - { type: field, name: scheduled_date }
+    content:
+    - type: step
+      title: Work
+      content:
+      - type: field
+        name: instructions
+        properties: { widget: TextArea, readonly: true, label: Instructions }
+      - type: timer
+        start_field: work_started
+        end_field: work_ended
+        label: Work time
+      - type: meter
+        unit_field: meter_unit
+        current_field: meter_current
+        label: Meter Reading
+      - type: field
+        name: work_performed
+        properties: { widget: TextArea, label: Work Performed }
+      # Spare parts — generic `type: list` repeated-capture (see the workbench parts bridge's
+      # `_fielddeck_lists`). Whole node hides unless the parts bridge shipped its catalog.
+      - type: list
+        name: parts
+        title: Parts Used
+        add_label: Add Part
+        empty_text: No parts recorded yet
+        label_field: description
+        fields:
+        - { type: field, name: product_variant, properties: { widget: CatalogCombo, catalog: products, required: true, placeholder: Search parts to add } }
+        - { type: field, name: lot, properties: { widget: CatalogCombo, catalog: lots, filter_by: product_variant, placeholder: Select lot / serial, visible_setting: "Q(inventory_use_lots=True)" } }
+        - { type: field, name: quantity, properties: { widget: NumberInput, default: 1 } }
+        row:
+        - { type: field, name: description }
+        - { type: text, text: "× {quantity}" }
+    - type: step
+      title: Sign Off
+      final: true
+      content:
+      - type: field
+        name: photos
+        properties: { widget: PhotoCapture, label: Proof Photos }
+      - type: field
+        name: signature
+        properties: { widget: Signature, signer_field: signed_by, label: Technician Signature }
+      - { type: actionButton, anchor: complete, label: Mark Repaired, set: { stage: '@done' }, color: green }
+      - { type: actionButton, anchor: scrap, label: Scrap Equipment, set: { stage: '@scrap' }, color: red, variant: light }

@@ -1,0 +1,623 @@
+# =============================================================================
+# Repair Order — Kanban (pipeline by status)
+# =============================================================================
+- data_type: UiView
+  name: repair_order_kanban_view
+  identifier: repair_order_kanban_view
+  type: Kanban
+  model: RepairOrder
+  arch:
+  # No drag_fields: finishing a repair CONSUMES the spare parts through stock and
+  # cancelling REVERSES those moves (action_end_repair / action_cancel). A drag would
+  # set the state and leave the parts unconsumed — the board's buttons do the work.
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: group
+        properties:
+          justify: space-between
+          wrap: false
+        content:
+        - type: field
+          name: name
+          properties:
+            widget: Text
+            size: sm
+            fw: '600'
+        - type: field
+          name: total
+          properties:
+            widget: Monetary
+            size: sm
+            fw: '600'
+      - type: field
+        name: contact
+        properties:
+          widget: Text
+          size: xs
+          c: dimmed
+      - type: field
+        name: product
+        properties:
+          widget: Text
+          size: xs
+          c: dimmed
+          visible: Q(repair_kind='For Sold Product')
+      - type: field
+        name: product_description
+        properties:
+          widget: Text
+          size: xs
+          c: dimmed
+          visible: Q(repair_kind='Job Work')
+      - type: group
+        properties:
+          justify: space-between
+          style:
+            marginTop: 4px
+        content:
+        - type: group
+          properties:
+            gap: 6
+          content:
+          - type: field
+            name: repair_kind
+            properties:
+              widget: Badge
+              size: xs
+              colors:
+                For Sold Product: blue
+                Job Work: grape
+          - type: field
+            name: priority
+            properties:
+              widget: Badge
+              size: xs
+              colors:
+                Low: gray
+                Normal: blue
+                High: orange
+                Urgent: red
+        - type: field
+          name: user
+          properties:
+            widget: Avatar
+            size: 1.5rem
+            radius: xl
+
+# =============================================================================
+# Repair Order — List
+# =============================================================================
+- data_type: UiView
+  name: repair_order_list_view
+  identifier: repair_order_list_view
+  type: List
+  model: RepairOrder
+  arch:
+  - group_aggregates:
+    - field: total
+      type: sum
+    content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+        fw: 600
+    - type: field
+      name: contact
+    - type: field
+      name: product
+    - type: field
+      name: repair_kind
+      properties:
+        widget: Badge
+        label: Type
+        colors:
+          For Sold Product: blue
+          Job Work: grape
+    - type: field
+      name: schedule_date
+      properties:
+        widget: DatePickerInput
+        label: Scheduled
+    - type: field
+      name: user
+    - type: activities
+    - type: field
+      name: total
+      properties:
+        fw: 600
+    - type: field
+      name: currency
+      properties:
+        visible: false
+    - type: field
+      name: company
+      properties:
+        visible: false
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        colors:
+          Draft: gray
+          Confirmed: blue
+          Under Repair: orange
+          Repaired: teal
+          Done: green
+          Cancelled: red
+    - type: field
+      name: invoice_status
+      properties:
+        widget: Badge
+        variant: outline
+        label: Invoice
+        colors:
+          Nothing to Invoice: gray
+          To Invoice: orange
+          Fully Invoiced: green
+          No Charge: gray
+        visible: Q(state__in=['Repaired', 'Done'])
+
+# =============================================================================
+# Repair Order — Form
+# =============================================================================
+- data_type: UiView
+  name: repair_order_form_view
+  identifier: repair_order_form_view
+  type: Form
+  model: RepairOrder
+  arch:
+  - type: actionButton
+    anchor: action_confirm
+    properties:
+      icon: Check
+      method: action_confirm
+      hint: Click on Confirm to schedule this repair and open it for work.
+      visible: Q(state='Draft')
+      primary: true
+  - type: actionButton
+    anchor: action_start_repair
+    properties:
+      icon: Play
+      method: action_start_repair
+      hint: Click on Start Repair to begin work on this repair.
+      visible: Q(state='Confirmed')
+      primary: true
+  - type: actionButton
+    anchor: action_end_repair
+    properties:
+      icon: CheckCircle
+      method: action_end_repair
+      hint: Click on End Repair to consume the spare parts from stock and mark the repair finished.
+      visible: Q(state='Under Repair')
+      primary: true
+  - type: actionButton
+    anchor: action_create_invoice
+    properties:
+      icon: FileText
+      method: action_create_invoice
+      hint: Click on Create Invoice to bill the customer for billable parts and labor.
+      visible: Q(state__in=['Repaired', 'Done']) & Q(invoice_status__in=['To Invoice', 'Nothing to Invoice'])
+      primary: true
+  - type: actionButton
+    anchor: action_done
+    properties:
+      label: Mark as Done
+      icon: Flag
+      method: action_done
+      hint: Click on Mark as Done to close this repair.
+      visible: Q(state='Repaired')
+  - type: actionButton
+    anchor: action_view_sale_order
+    properties:
+      icon: ShoppingCart
+      method: action_view_sale_order
+      hint: Click on View Sale Order to open the sale this item was sold on.
+      visible: Q(sale_order__isnull=False)
+  - type: actionButton
+    anchor: action_cancel
+    properties:
+      icon: X
+      color: red
+      method: action_cancel
+      hint: Click on Cancel to void this repair and return any consumed parts to stock.
+      visible: Q(state__nin=['Done', 'Cancelled']) & Q(invoice_status__nin=['Fully Invoiced'])
+  - type: actionButton
+    anchor: action_reset_draft
+    properties:
+      label: Reset to Draft
+      icon: RotateCcw
+      method: action_reset_draft
+      hint: Click on Reset to Draft to reopen this cancelled repair.
+      visible: Q(state='Cancelled')
+      primary: true
+  - type: linkButton
+    name: invoices_count
+    properties:
+      label: Invoices
+      icon: FileText
+      method: action_view_invoices
+      groups:
+      - invoicing_user
+      visible: Q(invoices_count__gt=0)
+  - type: statusbar
+    name: state
+    properties:
+      colors:
+        Draft: gray
+        Confirmed: blue
+        Under Repair: orange
+        Repaired: teal
+        Done: green
+        Cancelled: red
+  - type: statusbar
+    name: invoice_status
+    properties:
+      visible: Q(state__in=['Repaired', 'Done'])
+      colors:
+        Nothing to Invoice: gray
+        To Invoice: orange
+        Fully Invoiced: green
+        No Charge: gray
+  - type: propertiesPanel
+    content:
+    - type: field
+      name: repair_kind
+      properties:
+        widget: Radio
+    - type: column
+      content:
+      - type: field
+        name: contact
+        properties:
+          description_field: formatted_address
+          filter: Q(is_customer=True) & Q(parent__isnull=True)
+          required: true
+          ctx:
+            default_is_customer: true
+    - type: field
+      name: product_variant
+      properties:
+        visible: Q(repair_kind='For Sold Product')
+    - type: field
+      name: lot
+      properties:
+        label: Serial / Lot
+        visible: Q(repair_kind='For Sold Product') & Q(product_variant__isnull=False)
+        visible_setting: Q(inventory_use_lots=True)
+    - type: field
+      name: sale_order
+      properties:
+        visible: Q(repair_kind='For Sold Product')
+    - type: field
+      name: product_description
+      properties:
+        visible: Q(repair_kind='Job Work')
+    - type: field
+      name: under_warranty
+    - type: field
+      name: priority
+    - type: field
+      name: user
+    - type: field
+      name: schedule_date
+      properties:
+        widget: DatePickerInput
+    - type: field
+      name: tags
+    - type: field
+      name: currency
+      properties:
+        visible: false
+  - type: tabs
+    content:
+    - type: tab
+      title: Parts & Labor
+      anchor: lines
+      properties:
+        icon: Wrench
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: lines
+            properties:
+              editable: true
+              create: true
+              view: repair_order_line_list_view
+              ctx:
+                form_identifier: repair_order_line_form_view
+      - type: row
+        content:
+        - type: column
+          variant: summary
+          content:
+          - type: field
+            name: untaxed_amount
+          - type: field
+            name: tax_amount
+          - type: divider
+            properties:
+              my: 4px
+          - type: field
+            name: total
+            properties:
+              emphasis: true
+    - type: tab
+      title: Item & Details
+      anchor: details
+      properties:
+        icon: Package
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          title: Fault
+          anchor: fault
+          content:
+          - type: field
+            name: complaint
+        - type: column
+          span: 6
+          title: Stock & Invoicing
+          anchor: stock_invoicing
+          content:
+          - type: field
+            name: warehouse
+            properties:
+              visible_setting: Q(inventory_use_multi_warehouses=True)
+          - type: field
+            name: source_location
+            properties:
+              visible_setting: Q(inventory_use_multi_locations=True)
+          - type: field
+            name: invoice_address
+            properties:
+              description_field: formatted_address
+              visible_setting: Q(separate_document_addresses=True)
+          - type: field
+            name: payment_terms
+          - type: field
+            name: tax_rule
+          - type: field
+            name: company
+    - type: tab
+      title: Notes
+      anchor: notes
+      properties:
+        icon: StickyNote
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: internal_notes
+
+# =============================================================================
+# Repair Order Line — embedded editable list
+# =============================================================================
+- data_type: UiView
+  name: repair_order_line_list_view
+  identifier: repair_order_line_list_view
+  type: List
+  model: RepairOrderLine
+  arch:
+  - editable: true
+    reorderable: sequence
+    sectionAndNote: description
+    content:
+    # Part or Labor — the one thing that decides whether a line moves stock. Hidden, every
+    # line added in the grid was a Part and there was no way to add labor at all.
+    - type: field
+      name: display_type
+    - type: field
+      name: sequence
+      properties:
+        visible: false
+    - type: field
+      name: operation
+      properties:
+        widget: SelectCombo
+        label: Op
+        visible: Q(display_type='Part')
+    - type: field
+      name: product_variant
+    # Under the product, as prose — not a column of its own. As a column it was clipped
+    # to an ellipsis; as the product's sub-line it wraps under the name it describes, and
+    # is left out at rest when it only restates that name (hide_if_same_as).
+    - type: field
+      name: description
+      properties:
+        widget: TextArea
+        under: product_variant
+        required: true
+        autosize: true
+        minRows: 1
+        hide_if_same_as: product_variant
+    - type: field
+      name: quantity
+      properties:
+        suffix_field: false
+        required: true
+    - type: field
+      name: product_uom_category
+      properties:
+        visible: false
+    - type: field
+      name: qty_invoiced
+      properties:
+        visible: false
+    - type: field
+      name: uom
+      properties:
+        label: UoM
+    - type: field
+      name: lot
+      properties:
+        label: Serial / Lot
+        visible: Q(display_type='Part')
+        visible_setting: Q(inventory_use_lots=True)
+    - type: field
+      name: unit_price
+      properties:
+        readonly: Q(qty_invoiced__gt=0)
+    - type: field
+      name: discount
+      properties:
+        readonly: Q(qty_invoiced__gt=0)
+    - type: field
+      name: taxes
+      properties:
+        widget: MultiCombo
+        readonly: Q(qty_invoiced__gt=0)
+    - type: field
+      name: billable
+    - type: field
+      name: subtotal
+      properties:
+        readonly: true
+
+# =============================================================================
+# Repair Order Line — dialog form (opened from the embedded list)
+# =============================================================================
+- data_type: UiView
+  name: repair_order_line_form_view
+  identifier: repair_order_line_form_view
+  type: Form
+  model: RepairOrderLine
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Line
+      anchor: line
+      content:
+      - type: field
+        name: display_type
+      - type: field
+        name: operation
+        properties:
+          widget: Radio
+          visible: Q(display_type='Part')
+      - type: field
+        name: product_variant
+      - type: field
+        name: description
+      - type: field
+        name: billable
+    - type: column
+      span: 6
+      title: Amounts
+      anchor: amounts
+      content:
+      - type: field
+        name: quantity
+        properties:
+          suffix_field: false
+          label: Quantity
+      - type: field
+        name: uom
+        properties:
+          label: UoM
+      - type: field
+        name: lot
+        properties:
+          label: Serial / Lot
+          visible: Q(display_type='Part')
+          visible_setting: Q(inventory_use_lots=True)
+      - type: field
+        name: unit_price
+      - type: field
+        name: discount
+        properties:
+          label: Discount %
+      - type: field
+        name: taxes
+      - type: field
+        name: subtotal
+        properties:
+          readonly: true
+      - type: field
+        name: currency
+        properties:
+          visible: false
+
+# =============================================================================
+# Repair Order — Search
+# =============================================================================
+- data_type: UiView
+  name: repair_order_search_view
+  identifier: repair_order_search_view
+  type: Search
+  model: RepairOrder
+  arch:
+  - type: filter
+    identifier: repair_my
+    description: My Repairs
+    filter: Q(user__id=uid)
+  - type: filter
+    identifier: repair_to_invoice
+    description: To Invoice
+    filter: Q(invoice_status='To Invoice')
+  - type: filter
+    identifier: repair_under_warranty
+    description: Under Warranty
+    filter: Q(under_warranty=True)
+  - type: filter
+    identifier: repair_open
+    description: Open
+    filter: Q(state__in=['Draft', 'Confirmed', 'Under Repair'])
+  - type: group
+    identifier: repair_group_state
+    name: state
+    description: Status
+  - type: group
+    identifier: repair_group_kind
+    name: repair_kind
+    description: Repair Type
+  - type: group
+    identifier: repair_group_technician
+    name: user
+    description: Technician
+  - type: group
+    identifier: repair_group_customer
+    name: contact
+    description: Customer
+  - type: browsepanel
+    name: state
+    description: Status
+  - type: browsepanel
+    name: repair_kind
+    description: Repair Type
+  - type: browsepanel
+    name: user
+    description: Technician
+
+# =============================================================================
+# Repair Order — Pivot
+# =============================================================================
+- data_type: UiView
+  name: repair_order_pivot_view
+  identifier: repair_order_pivot_view
+  type: Pivot
+  model: RepairOrder
+  arch:
+  - row_fields:
+    - field: state
+    column_fields:
+    - field: schedule_date
+      interval: month
+    measures:
+    - Sum_of_total
+    - Count
+    heatmap: false

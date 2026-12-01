@@ -7,8 +7,23 @@
   name: 'Sale Order: Team Orders'
   model: SaleOrder
   groups:
-  - sales_user_group
+  - - set
+    - - sales_user_group
   rule: Q(team__members__id__eq=uid)
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+# `team` is added to SaleOrder by this bridge, so the team-scoped rule for the
+# child lines lives here too, ORing with the base "own orders" line rule in sales.
+- data_type: RecordRule
+  identifier: sale_order_line_team_orders_rule
+  name: 'Sale Order Line: Team Orders'
+  model: SaleOrderLine
+  groups:
+  - - set
+    - - sales_user_group
+  rule: Q(order__team__members__id__eq=uid)
   read_perm: true
   write_perm: true
   create_perm: true

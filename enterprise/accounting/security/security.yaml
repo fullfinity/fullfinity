@@ -1,0 +1,343 @@
+- data_type: ModelAccess
+  identifier: financial_report_access_admin
+  name: Financial Report Access (Admin)
+  model: FinancialReport
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: invoicing_admin
+- data_type: ModelAccess
+  identifier: financial_report_access_user
+  name: Financial Report Access (User)
+  model: FinancialReport
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: invoicing_user
+- data_type: ModelAccess
+  identifier: financial_report_line_access_admin
+  name: Financial Report Line Access (Admin)
+  model: FinancialReportLine
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: invoicing_admin
+- data_type: ModelAccess
+  identifier: financial_report_line_access_user
+  name: Financial Report Line Access (User)
+  model: FinancialReportLine
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: invoicing_user
+- data_type: ModelAccess
+  identifier: account_group_access_admin
+  name: Account Group Access (Admin)
+  model: AccountGroup
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: invoicing_admin
+- data_type: ModelAccess
+  identifier: account_group_access_user
+  name: Account Group Access (User)
+  model: AccountGroup
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: invoicing_user
+- data_type: ModelAccess
+  name: Bank Statement Access
+  identifier: bank_statement_access
+  model: BankStatement
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: invoicing_admin
+- data_type: ModelAccess
+  name: Bank Statement Line Access
+  identifier: bank_statement_line_access
+  model: BankStatementLine
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: invoicing_admin
+- data_type: ModelAccess
+  identifier: commission_plan_access_user
+  name: Commission Plan Access (User)
+  model: CommissionPlan
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: invoicing_user
+- data_type: ModelAccess
+  identifier: commission_plan_access_admin
+  name: Commission Plan Access (Admin)
+  model: CommissionPlan
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: invoicing_admin
+- data_type: ModelAccess
+  identifier: commission_rule_access_user
+  name: Commission Rule Access (User)
+  model: CommissionRule
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: invoicing_user
+- data_type: ModelAccess
+  identifier: commission_rule_access_admin
+  name: Commission Rule Access (Admin)
+  model: CommissionRule
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: invoicing_admin
+- data_type: ModelAccess
+  identifier: commission_access_user
+  name: Commission Access (User)
+  model: Commission
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: invoicing_user
+- data_type: ModelAccess
+  identifier: commission_access_admin
+  name: Commission Access (Admin)
+  model: Commission
+  read_perm: true
+  write_perm: true
+  # No create_perm: commissions are generated only by the invoice trigger (under
+  # elevate), never hand-created. Managers correct the payable amount with the
+  # Adjust Commission wizard (write), not by creating rows.
+  create_perm: false
+  delete_perm: true
+  group: invoicing_admin
+- data_type: RecordRule
+  identifier: commission_own_commissions_rule
+  name: 'Commission: Own Commissions'
+  model: Commission
+  groups:
+  - - set
+    - - invoicing_user
+  rule: Q(user__id__eq=uid)
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+- data_type: RecordRule
+  identifier: commission_all_company_commissions_rule
+  name: 'Commission: All Company Commissions'
+  model: Commission
+  groups:
+  - - set
+    - - invoicing_admin
+  rule: Q(company__id__in=cids)
+  read_perm: true
+  write_perm: true
+  create_perm: false
+  delete_perm: true
+# CustomerStatementData / FinancialReportData are _transient (in-memory, no DB table),
+# so ModelAccess on them is dead config — removed. (These entries were dormant in the
+# old security.json, which the transient-access gate did not scan; converting to YAML
+# surfaced them.)
+- data_type: ModelAccess
+  identifier: followup_level_access_user
+  name: Follow-Up Level Access (User)
+  model: FollowUpLevel
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: invoicing_user
+- data_type: ModelAccess
+  identifier: followup_level_access_admin
+  name: Follow-Up Level Access (Admin)
+  model: FollowUpLevel
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: invoicing_admin
+- data_type: ModelAccess
+  identifier: followup_status_access_bookkeeper
+  name: Follow-Up Status Access (Bookkeeper)
+  model: FollowUpStatus
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: invoicing_bookkeeper
+- data_type: ModelAccess
+  identifier: followup_status_access_admin
+  name: Follow-Up Status Access (Admin)
+  model: FollowUpStatus
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: invoicing_admin
+- data_type: ModelAccess
+  name: Currency Revaluation Access
+  identifier: currency_revaluation_admin_access
+  model: CurrencyRevaluation
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: invoicing_admin
+
+# === Bookkeeper: bank reconciliation + currency revaluation (Administrator already has all) ===
+# invoicing_bookkeeper performs bank rec and revaluation as part of full accounting ops.
+- data_type: ModelAccess
+  identifier: bank_statement_access_bookkeeper
+  name: Bank Statement Access (Bookkeeper)
+  model: BankStatement
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: invoicing_bookkeeper
+- data_type: ModelAccess
+  identifier: bank_statement_line_access_bookkeeper
+  name: Bank Statement Line Access (Bookkeeper)
+  model: BankStatementLine
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: invoicing_bookkeeper
+- data_type: ModelAccess
+  identifier: currency_revaluation_access_bookkeeper
+  name: Currency Revaluation Access (Bookkeeper)
+  model: CurrencyRevaluation
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: invoicing_bookkeeper
+- data_type: ModelAccess
+  name: BankReconciliationData Access (invoicing_bookkeeper)
+  identifier: bank_reconciliation_data_read_access
+  model: BankReconciliationData
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: invoicing_bookkeeper
+- data_type: ModelAccess
+  name: PaymentMatchingData Access (invoicing_bookkeeper)
+  identifier: payment_matching_data_read_access
+  model: PaymentMatchingData
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: invoicing_bookkeeper
+- data_type: ModelAccess
+  name: CustomerStatementData Access (invoicing_bookkeeper)
+  identifier: customer_statement_data_read_access
+  model: CustomerStatementData
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: invoicing_bookkeeper
+- data_type: ModelAccess
+  name: FinancialReportData Access (invoicing_bookkeeper)
+  identifier: financial_report_data_read_access
+  model: FinancialReportData
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: invoicing_bookkeeper
+# Bank accounts. Reading one shows a bank, a routing number and the last four digits; the
+# account number itself is encrypted and never leaves the server. Changing where a vendor
+# is paid is the bookkeeper's job, not every billing user's.
+- data_type: ModelAccess
+  name: Bank Account Access (User)
+  identifier: bank_account_user_access
+  model: BankAccount
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: invoicing_user
+- data_type: ModelAccess
+  name: Bank Account Access (Bookkeeper)
+  identifier: bank_account_bookkeeper_access
+  model: BankAccount
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: invoicing_bookkeeper
+- data_type: ModelAccess
+  name: Bank Account Access (Admin)
+  identifier: bank_account_admin_access
+  model: BankAccount
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: invoicing_admin
+- data_type: ModelAccess
+  name: Payment Method Access (User)
+  identifier: payment_method_user_access
+  model: PaymentMethod
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: invoicing_user
+- data_type: ModelAccess
+  name: Payment Method Access (Admin)
+  identifier: payment_method_admin_access
+  model: PaymentMethod
+  read_perm: true
+  write_perm: true
+  create_perm: false
+  delete_perm: false
+  group: invoicing_admin
+- data_type: ModelAccess
+  name: Payment Batch Access (User)
+  identifier: payment_batch_user_access
+  model: PaymentBatch
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: invoicing_user
+- data_type: ModelAccess
+  name: Payment Batch Access (Bookkeeper)
+  identifier: payment_batch_bookkeeper_access
+  model: PaymentBatch
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: false
+  group: invoicing_bookkeeper
+- data_type: ModelAccess
+  name: Payment Batch Access (Admin)
+  identifier: payment_batch_admin_access
+  model: PaymentBatch
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: invoicing_admin

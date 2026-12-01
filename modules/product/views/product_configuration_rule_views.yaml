@@ -1,0 +1,39 @@
+# Configuration rules — which combinations of a product's options can actually be built.
+# Authored inline on the product; the placement lives with the rest of the variants UI.
+- data_type: UiView
+  name: product_configuration_rule_list_view
+  identifier: product_configuration_rule_list_view
+  type: List
+  model: ProductConfigurationRule
+  arch:
+  - editable: true
+    reorderable: sequence
+    content:
+    - type: field
+      name: sequence
+      properties:
+        visible: false
+    # Reads left to right as the sentence the rule expresses:
+    #   "When [Carbon Frame] [Requires] one of [Wheelset A, Wheelset B]"
+    - type: field
+      name: condition_values
+      properties:
+        widget: MultiCombo
+        # Only values belonging to an attribute this product actually uses — the whole
+        # catalogue of every attribute value would be unusable, and a rule naming a value
+        # the product does not offer can never fire.
+        placeholder: Always
+    - type: field
+      name: rule_type
+      properties:
+        widget: SelectCombo
+        required: true
+    - type: field
+      name: target_values
+      properties:
+        widget: MultiCombo
+    - type: field
+      name: name
+      properties:
+        label: Message
+        placeholder: Shown when this rule blocks a choice…

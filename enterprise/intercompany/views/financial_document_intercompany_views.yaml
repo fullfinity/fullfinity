@@ -1,0 +1,33 @@
+# An invoice shows the bill it created in the other company, and the bill the invoice it came
+# from; the button opens it.
+- data_type: UiView
+  name: financial_document_form_view_intercompany
+  identifier: financial_document_form_view_intercompany
+  type: Form
+  model: FinancialDocument
+  inherited_view: financial_document_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        linkButton: entry
+      position: after
+      value:
+        type: linkButton
+        anchor: open_intercompany_document
+        properties:
+          label: Inter-Company
+          icon: ArrowLeftRight
+          method: action_open_intercompany_document
+          visible: Q(intercompany_document__isnull=False)
+    - action: add
+      target:
+        field: company
+      position: after
+      value:
+        type: field
+        name: intercompany_document
+        properties:
+          widget: Text
+          readonly: true
+          visible: Q(intercompany_document__isnull=False)

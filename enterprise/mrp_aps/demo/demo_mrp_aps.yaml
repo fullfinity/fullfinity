@@ -1,0 +1,184 @@
+# Advanced Scheduling (APS) demo — confirmed manufacturing orders, their explicit
+# work orders, and two what-if scheduling scenarios (one Draft, one already Solved
+# with a proposed schedule on its lines) so the scenario list, the metrics, and the
+# proposal Gantt all look alive. Kit variant↔kit BoM pairs and work centers come from
+# the mrp module demo. Confirmed MOs do not auto-create work orders via the loader,
+# so every WorkOrder below is authored explicitly.
+
+# ── Confirmed MO: 7 workstation kits ─────────────────────────────────────────
+- data_type: ManufacturingOrder
+  identifier: demo_aps_mo_workstation
+  product_variant: demo_variant_workstation_kit
+  bom: demo_bom_workstation_kit
+  quantity: 7.0
+  uom: uom_unit
+  warehouse: demo_warehouse_main
+  priority: 2
+  state: Confirmed
+  scheduled_start: "2026-07-06T08:00:00"
+  scheduled_end: "2026-07-07T12:00:00"
+  origin: "SO-DEMO-APS-WS"
+  apply_once: true
+
+- data_type: WorkOrder
+  identifier: demo_aps_wo_ws_assemble
+  manufacturing_order: demo_aps_mo_workstation
+  name: Assemble workstation components
+  sequence: 10
+  work_center: demo_wc_assembly
+  bom_operation: demo_bomop_ws_assemble
+  quantity: 7.0
+  expected_duration: 330.0
+  state: Ready
+  scheduled_start: "2026-07-06T08:00:00"
+  scheduled_end: "2026-07-06T13:30:00"
+  apply_once: true
+
+- data_type: WorkOrder
+  identifier: demo_aps_wo_ws_quality
+  manufacturing_order: demo_aps_mo_workstation
+  name: Quality inspection
+  sequence: 20
+  work_center: demo_wc_quality
+  bom_operation: demo_bomop_ws_quality
+  quantity: 7.0
+  expected_duration: 110.0
+  state: Pending
+  scheduled_start: "2026-07-06T13:30:00"
+  scheduled_end: "2026-07-06T15:20:00"
+  apply_once: true
+
+- data_type: WorkOrder
+  identifier: demo_aps_wo_ws_package
+  manufacturing_order: demo_aps_mo_workstation
+  name: Package for delivery
+  sequence: 30
+  work_center: demo_wc_packaging
+  bom_operation: demo_bomop_ws_package
+  quantity: 7.0
+  expected_duration: 155.0
+  state: Pending
+  scheduled_start: "2026-07-07T08:00:00"
+  scheduled_end: "2026-07-07T10:35:00"
+  apply_once: true
+
+# ── Confirmed MO: 9 IT desk kits (competes for the quality + packaging centers) ─
+- data_type: ManufacturingOrder
+  identifier: demo_aps_mo_it_desk
+  product_variant: demo_variant_it_desk_kit
+  bom: demo_bom_it_desk_kit
+  quantity: 9.0
+  uom: uom_unit
+  warehouse: demo_warehouse_main
+  priority: 0
+  state: Confirmed
+  scheduled_start: "2026-07-06T08:00:00"
+  scheduled_end: "2026-07-07T16:00:00"
+  origin: "SO-DEMO-APS-IT"
+  apply_once: true
+
+- data_type: WorkOrder
+  identifier: demo_aps_wo_it_build
+  manufacturing_order: demo_aps_mo_it_desk
+  name: Build & configure desk setup
+  sequence: 10
+  work_center: demo_wc_electronics_bench
+  quantity: 9.0
+  expected_duration: 320.0
+  state: Ready
+  scheduled_start: "2026-07-06T08:00:00"
+  scheduled_end: "2026-07-06T13:20:00"
+  apply_once: true
+
+- data_type: WorkOrder
+  identifier: demo_aps_wo_it_quality
+  manufacturing_order: demo_aps_mo_it_desk
+  name: Functional test
+  sequence: 20
+  work_center: demo_wc_quality
+  quantity: 9.0
+  expected_duration: 135.0
+  state: Pending
+  scheduled_start: "2026-07-06T15:30:00"
+  scheduled_end: "2026-07-06T17:45:00"
+  apply_once: true
+
+- data_type: WorkOrder
+  identifier: demo_aps_wo_it_package
+  manufacturing_order: demo_aps_mo_it_desk
+  name: Package for delivery
+  sequence: 30
+  work_center: demo_wc_packaging
+  quantity: 9.0
+  expected_duration: 180.0
+  state: Pending
+  scheduled_start: "2026-07-07T11:00:00"
+  scheduled_end: "2026-07-07T14:00:00"
+  apply_once: true
+
+# ── Scenario #1: a fresh Draft scenario (not yet solved) ─────────────────────
+- data_type: SchedulingScenario
+  identifier: demo_aps_scenario_draft
+  reference: "Weekend catch-up run"
+  state: Draft
+  frozen_window_days: 0
+  apply_once: true
+
+# ── Scenario #2: a Solved scenario with a proposed schedule on its lines ──────
+- data_type: SchedulingScenario
+  identifier: demo_aps_scenario_solved
+  reference: "Rush replan — level shared centers"
+  state: Solved
+  frozen_window_days: 1
+  solver_used: Heuristic
+  total_lateness: 95.0
+  makespan_hours: 32.5
+  scheduled_count: 4
+  apply_once: true
+
+# Proposed placements — workstation kit (high priority) pulled earlier, IT desk
+# work pushed later off the shared quality/packaging centers. shift_minutes drives
+# the computed Earlier/Later badge, so it is set; shift_state/label are calculated.
+- data_type: SchedulingScenarioLine
+  identifier: demo_aps_line_ws_assemble
+  scenario: demo_aps_scenario_solved
+  work_order: demo_aps_wo_ws_assemble
+  current_start: "2026-07-06T08:00:00"
+  current_end: "2026-07-06T13:30:00"
+  proposed_start: "2026-07-06T08:00:00"
+  proposed_end: "2026-07-06T13:30:00"
+  shift_minutes: 0.0
+  apply_once: true
+
+- data_type: SchedulingScenarioLine
+  identifier: demo_aps_line_ws_quality
+  scenario: demo_aps_scenario_solved
+  work_order: demo_aps_wo_ws_quality
+  current_start: "2026-07-06T13:30:00"
+  current_end: "2026-07-06T15:20:00"
+  proposed_start: "2026-07-06T13:30:00"
+  proposed_end: "2026-07-06T15:20:00"
+  shift_minutes: 0.0
+  apply_once: true
+
+- data_type: SchedulingScenarioLine
+  identifier: demo_aps_line_it_quality
+  scenario: demo_aps_scenario_solved
+  work_order: demo_aps_wo_it_quality
+  current_start: "2026-07-06T15:30:00"
+  current_end: "2026-07-06T17:45:00"
+  proposed_start: "2026-07-07T08:00:00"
+  proposed_end: "2026-07-07T10:15:00"
+  shift_minutes: 990.0
+  apply_once: true
+
+- data_type: SchedulingScenarioLine
+  identifier: demo_aps_line_it_package
+  scenario: demo_aps_scenario_solved
+  work_order: demo_aps_wo_it_package
+  current_start: "2026-07-07T11:00:00"
+  current_end: "2026-07-07T14:00:00"
+  proposed_start: "2026-07-07T10:30:00"
+  proposed_end: "2026-07-07T13:30:00"
+  shift_minutes: -30.0
+  apply_once: true

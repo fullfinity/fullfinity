@@ -1,0 +1,40 @@
+# Qatar annual leave — Labour Law No. 14 of 2004, Art. 79: "not less than three weeks for
+# the employment of less than five years, and four weeks for the employment of five years
+# or more", fractions of a year in proportion. The law counts in WEEKS; it is read here as
+# 21 and 28 days, the common reading. A company whose time off counts working days on a
+# shorter week sets the rate to match (the plan is seeded once and is theirs to change).
+# Leave is paid on the basic wage (Art. 72); payroll's Qatar package values it that way.
+- data_type: AccrualPlan
+  identifier: l10n_qa_accrual_annual
+  apply_once: true   # user-editable configuration: seed it, never overwrite it
+  name: Qatar Annual Accrual
+  accrual_method: Worked Day
+- data_type: AccrualLevel
+  identifier: l10n_qa_accrual_annual_base
+  apply_once: true   # user-editable configuration: seed it, never overwrite it
+  plan: l10n_qa_accrual_annual
+  start_after_months: 0
+  rate: 21
+  rate_period: Year
+  sequence: 10
+- data_type: AccrualLevel
+  identifier: l10n_qa_accrual_annual_senior
+  apply_once: true   # user-editable configuration: seed it, never overwrite it
+  plan: l10n_qa_accrual_annual
+  start_after_months: 60
+  rate: 28
+  rate_period: Year
+  sequence: 20
+- data_type: TimeOffType
+  identifier: l10n_qa_leave_annual
+  apply_once: true   # user-editable configuration: seed it, never overwrite it
+  name: Annual
+  unit: Day
+  is_paid: true
+  # Accumulating paid leave: the untaken balance is owed (paid out on leaving, Art. 81),
+  # and carried as a liability.
+  accrue_liability: true
+  requires_approval: true
+  accrual_plan: l10n_qa_accrual_annual
+  # The statutory policy stands in for the generic Annual type hr_timeoff ships.
+  replaces: hr_timeoff_type_annual

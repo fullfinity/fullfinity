@@ -1,3 +1,5 @@
+# Copyright (C) 2026 Fullfinity Inc. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 from fullfinity.engine.base import *
 
 
@@ -15,6 +17,7 @@ class FollowUpLevel(Model):
         max_length=255,
         required=True,
         description="Level Name",
+        translate=True,
     )
     sequence = Integer(
         required=True,
@@ -34,6 +37,11 @@ class FollowUpLevel(Model):
         related_name="followup_levels",
         description="Email Template",
         on_delete="SET NULL",
+        # A reminder is rendered against the contact's follow-up standing — the overdue
+        # total and the worst overdue age come off that record. The shipped
+        # `followup_default_template` is written against it; a template aimed at anything
+        # else resolves none of those placeholders.
+        filter="Q(model__model='FollowUpStatus')",
     )
     send_email = Boolean(
         default=True,
@@ -56,6 +64,7 @@ class FollowUpLevel(Model):
     join_invoices = Boolean(
         default=True,
         description="Include All Overdue Invoices",
+        hint="On: the reminder lists every overdue invoice. Off: only the invoices overdue long enough to have reached this level.",
     )
     company = ManyToOne(
         "Company",

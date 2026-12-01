@@ -1,0 +1,171 @@
+# Coupons handed to customers. Never authored here — an "Earned by Ordering" promotion
+# mints them at order confirmation, so this is a log, not a form you fill in.
+- data_type: UiView
+  name: issued_coupon_list_view
+  identifier: issued_coupon_list_view
+  type: List
+  model: IssuedCoupon
+  arch:
+  - content:
+    - type: field
+      name: code
+      properties:
+        widget: Text
+        fw: 600
+    - type: field
+      name: status
+      properties:
+        widget: Badge
+        colors:
+          Unused: green
+          Used: gray
+          Expired: red
+    - type: field
+      name: contact
+    - type: field
+      name: promotion
+    - type: field
+      name: source_order
+    - type: field
+      name: valid_until
+- data_type: UiView
+  name: issued_coupon_form_view
+  identifier: issued_coupon_form_view
+  type: Form
+  model: IssuedCoupon
+  arch:
+  - type: statusbar
+    name: status
+    properties:
+      colors:
+        Unused: green
+        Used: gray
+        Expired: red
+  - type: propertiesPanel
+    content:
+    - type: field
+      name: contact
+      properties:
+        readonly: true
+    - type: field
+      name: company
+      properties:
+        readonly: true
+    - type: column
+      title: Validity
+      anchor: validity
+      content:
+      - type: field
+        name: issued_on
+        properties:
+          readonly: true
+      - type: field
+        name: valid_until
+        properties:
+          readonly: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Grants
+      anchor: grants
+      content:
+      - type: field
+        name: promotion
+        properties:
+          label: Discount
+          readonly: true
+      - type: field
+        name: issued_from
+        properties:
+          readonly: true
+    - type: column
+      span: 6
+      title: Redemption
+      anchor: redemption
+      content:
+      - type: field
+        name: source_order
+        properties:
+          readonly: true
+      - type: field
+        name: used_on
+        properties:
+          readonly: true
+      - type: field
+        name: used_order
+        properties:
+          readonly: true
+- data_type: UiView
+  name: issued_coupon_search_view
+  identifier: issued_coupon_search_view
+  type: Search
+  model: IssuedCoupon
+  arch:
+  - type: filter
+    identifier: issued_unused
+    description: Unused
+    filter: Q(used_on__isnull=True)
+  - type: filter
+    identifier: issued_used
+    description: Used
+    filter: Q(used_on__isnotnull=True)
+  - type: group
+    identifier: issued_group_contact
+    name: contact
+    description: Customer
+
+# A chip on the customer: "which coupons does this person hold?" is the question support
+# is asked, and it had no answer anywhere in the product.
+- data_type: UiView
+  name: contact_form_view_promotions
+  identifier: contact_form_view_promotions
+  inherited_view: contact_form_view
+  type: Form
+  model: Contact
+  arch:
+    operations:
+    - action: add
+      target:
+        root: true
+      position: first
+      value:
+        type: linkButton
+        name: issued_coupon_count
+        properties:
+          label: Coupons
+          icon: Ticket
+          method: action_view_issued_coupons
+          groups:
+          - sales_user_group
+          visible: Q(issued_coupon_count__gt=0)
+    - action: add
+      target:
+        root: true
+      position: first
+      value:
+        type: linkButton
+        name: held_gift_card_count
+        properties:
+          label: Gift Cards
+          icon: Gift
+          method: action_view_gift_cards
+          groups:
+          - sales_user_group
+          visible: Q(held_gift_card_count__gt=0)
+    # The balance the customer can spend — its company's card for a person under one.
+    - action: add
+      target:
+        root: true
+      position: first
+      value:
+        type: linkButton
+        name: loyalty_points
+        properties:
+          label: Loyalty Points
+          icon: Star
+          method: action_view_loyalty_card
+          groups:
+          - sales_user_group
+          visible: Q(loyalty_points__isnull=False)
+

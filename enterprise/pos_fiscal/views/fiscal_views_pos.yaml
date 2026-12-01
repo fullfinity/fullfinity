@@ -1,0 +1,49 @@
+# The register column, put back on the neutral fiscal views.
+#
+# `fiscal` knows nothing about tills, so its series and event views carry no register. This
+# adds it wherever it is useful — a shop with several registers wants to see which one a
+# series numbers and which one an event happened at.
+- data_type: UiView
+  name: pos_fiscal_series_list_view_pos
+  identifier: pos_fiscal_series_list_view_pos
+  inherited_view: pos_fiscal_series_list_view
+  model: FiscalSeries
+  arch:
+    operations:
+    - action: add
+      target:
+        field: document_type
+      position: after
+      value:
+        type: field
+        name: register
+
+- data_type: UiView
+  name: pos_fiscal_series_form_view_pos
+  identifier: pos_fiscal_series_form_view_pos
+  inherited_view: pos_fiscal_series_form_view
+  model: FiscalSeries
+  arch:
+    operations:
+    - action: add
+      target:
+        field: document_type
+      position: after
+      value:
+        type: field
+        name: register
+
+- data_type: UiView
+  name: pos_fiscal_event_list_view_pos
+  identifier: pos_fiscal_event_list_view_pos
+  inherited_view: pos_fiscal_event_list_view
+  model: FiscalEvent
+  arch:
+    operations:
+    - action: add
+      target:
+        field: detail
+      position: after
+      value:
+        type: field
+        name: register

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """
 Tests for the sandboxed formula evaluator (engine/safe_eval.py).
 

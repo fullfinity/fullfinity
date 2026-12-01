@@ -1,0 +1,157 @@
+# MRP x Quality bridge demo data
+# Manufacturing-bound quality control points: instead of an inventory control
+# location, these fire on a work center when a work order starts. They reuse the
+# quality teams from the quality module demo, so this file depends on it.
+#
+# Note on bindings: BOM operations, BOMs and manufacturing orders are created in
+# mrp's post_install (which runs AFTER all demo YAML loads), so they have no
+# identifiers available here. These points therefore bind by WORK CENTER (which
+# do have demo identifiers) plus product/category, which is the durable
+# configuration the bridge's work-order gate matches against at run time.
+
+# ══════════════════════════════════════════════════════════════════════
+# Work-center-bound Control Points
+# ══════════════════════════════════════════════════════════════════════
+
+# Assembly station — workstation assembly visual/fit check (any furniture item)
+- data_type: QualityControlPoint
+  identifier: demo_quality_point_mrp_assembly_fit
+  name: Assembly Fit & Finish Check
+  applies_to: Work Orders
+  work_center: demo_wc_assembly
+  product_categories: [[set, [demo_category_office_furniture]]]
+  check_type: Instruction
+  instruction: >-
+    Verify all fasteners are torqued, panels are flush, and no cosmetic damage is
+    present after assembly. Acknowledge once the unit passes visual inspection.
+  frequency: Every
+  is_mandatory: true
+  gate_policy: Block
+  team: demo_quality_team_furniture
+  responsible: core_system_user
+  active: true
+  apply_once: true
+
+# Quality station — standing desk height-mechanism functional test
+- data_type: QualityControlPoint
+  identifier: demo_quality_point_mrp_desk_function
+  name: Standing Desk Mechanism Function Test
+  applies_to: Work Orders
+  work_center: demo_wc_quality
+  products: [[set, [demo_product_standing_desk]]]
+  check_type: Measure
+  tolerance_min: 60.0
+  tolerance_max: 125.0
+  uom: uom_cm
+  frequency: Every
+  is_mandatory: true
+  gate_policy: Block
+  team: demo_quality_team_furniture
+  responsible: core_system_user
+  active: true
+  apply_once: true
+
+# Quality station — ergo chair adjustment acknowledgement
+- data_type: QualityControlPoint
+  identifier: demo_quality_point_mrp_chair_adjust
+  name: Ergo Chair Adjustment (In-Line)
+  applies_to: Work Orders
+  work_center: demo_wc_quality
+  products: [[set, [demo_product_ergo_chair]]]
+  check_type: Instruction
+  instruction: >-
+    Cycle the seat-height, tilt, lumbar and armrest adjustments. Confirm each
+    locks securely before the unit moves to packaging.
+  frequency: Every
+  is_mandatory: false
+  gate_policy: Warn
+  team: demo_quality_team_furniture
+  responsible: core_system_user
+  active: true
+  apply_once: true
+
+# Electronics bench — ultrabook power-on / functional test during build
+- data_type: QualityControlPoint
+  identifier: demo_quality_point_mrp_laptop_burnin
+  name: Ultrabook Burn-In Test (Bench)
+  applies_to: Work Orders
+  work_center: demo_wc_electronics_bench
+  products: [[set, [demo_product_ultrabook]]]
+  check_type: Pass-Fail
+  frequency: Every
+  is_mandatory: true
+  gate_policy: Block
+  team: demo_quality_team_electronics
+  responsible: core_system_user
+  active: true
+  apply_once: true
+
+# Electronics bench — dock station port functional test (sampled)
+- data_type: QualityControlPoint
+  identifier: demo_quality_point_mrp_dock_ports
+  name: Dock Station Port Function Test
+  applies_to: Work Orders
+  work_center: demo_wc_electronics_bench
+  products: [[set, [demo_product_docking_station]]]
+  check_type: Measure
+  tolerance_min: 0.0
+  tolerance_max: 0.5
+  uom: uom_unit
+  frequency: Periodic
+  frequency_value: 5
+  is_mandatory: true
+  gate_policy: Block
+  team: demo_quality_team_electronics
+  responsible: core_system_user
+  active: true
+  apply_once: true
+
+# Finishing & paint — surface finish conformance on furniture frames
+- data_type: QualityControlPoint
+  identifier: demo_quality_point_mrp_finish_coat
+  name: Surface Finish Conformance
+  applies_to: Work Orders
+  work_center: demo_wc_finishing
+  product_categories: [[set, [demo_category_office_furniture]]]
+  check_type: Pass-Fail
+  frequency: Periodic
+  frequency_value: 3
+  is_mandatory: false
+  gate_policy: Warn
+  team: demo_quality_team_furniture
+  responsible: core_system_user
+  active: true
+  apply_once: true
+
+# ══════════════════════════════════════════════════════════════════════
+# Manufacturing non-conformance alerts (raised from in-line inspection)
+# ══════════════════════════════════════════════════════════════════════
+
+- data_type: QualityAlert
+  identifier: demo_quality_alert_mrp_desk_mechanism
+  title: Standing desk mechanism stalls mid-travel (in-line)
+  state: In Progress
+  severity: High
+  product: demo_product_standing_desk
+  team: demo_quality_team_furniture
+  responsible: core_system_user
+  root_cause: >-
+    Two assembled units stalled around 95 cm during the in-line function test.
+    Traced to an over-torqued lifting-column bolt binding the actuator.
+  corrective_action: >-
+    Rework the affected units, add a torque-spec callout to the assembly work
+    instruction, and re-test the full batch at the quality station.
+  apply_once: true
+
+- data_type: QualityAlert
+  identifier: demo_quality_alert_mrp_dock_port
+  title: Dock station — intermittent USB-C port on bench test
+  state: New
+  severity: Medium
+  product: demo_product_docking_station
+  team: demo_quality_team_electronics
+  responsible: core_system_user
+  root_cause: >-
+    One in twenty units showed an intermittent downstream USB-C port during the
+    bench function test.
+  apply_once: true

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 
 
@@ -5,6 +6,7 @@ class RecentlyViewedProduct(Model):
     """Tracks products viewed by visitors for 'recently viewed' sections."""
 
     _verbose_name = "Recently Viewed Product"
+    _name_field = "product"
     _order_by = ["viewed_at DESC"]
 
     session_id = Char(
@@ -27,7 +29,7 @@ class RecentlyViewedProduct(Model):
     )
     viewed_at = Datetime(
         description="Viewed At",
-        default=lambda self: __import__("datetime").datetime.now(),
+        default=lambda self: utc_now(),
     )
     website = ManyToOne(
         "Website",
@@ -48,12 +50,12 @@ class RecentlyViewedProduct(Model):
 
         existing = await cls.filter(**filters).first()
         if existing:
-            await existing.update(viewed_at=__import__("datetime").datetime.now())
+            await existing.update(viewed_at=utc_now())
             return existing
 
         vals = {
             "product": product_id,
-            "viewed_at": __import__("datetime").datetime.now(),
+            "viewed_at": utc_now(),
         }
         if session_id:
             vals["session_id"] = session_id

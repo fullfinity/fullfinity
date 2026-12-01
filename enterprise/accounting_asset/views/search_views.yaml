@@ -1,0 +1,54 @@
+# Search presets for this module's lists. Generated from each model's own fields
+# and restricted to fields this module can see (its own plus its dependencies), so a
+# view can never name a column another module contributes. Reference/lookup tables
+# with nothing to filter or group on are deliberately left without one.
+- data_type: UiView
+  name: asset_search_view
+  identifier: asset_search_view
+  type: Search
+  model: Asset
+  arch:
+  - type: filter
+    identifier: asset_draft
+    description: Draft
+    filter: (Q(state='Draft'))
+  - type: filter
+    identifier: asset_running
+    description: Running
+    filter: (Q(state='Running'))
+  - type: filter
+    identifier: asset_closed
+    description: Closed
+    filter: (Q(state='Closed'))
+  - type: filter
+    identifier: asset_this_month
+    description: This Month
+    filter: (Q(acquisition_date__gte=D('start_of_month', 0)) & Q(acquisition_date__lt=D('start_of_month', 1)))
+  - type: filter
+    identifier: asset_this_year
+    description: This Year
+    filter: (Q(acquisition_date__gte=D('start_of_year', 0)) & Q(acquisition_date__lt=D('start_of_year', 1)))
+  - type: group
+    identifier: group_asset_state
+    name: state
+    description: Status
+  - type: group
+    identifier: group_asset_method
+    name: method
+    description: Method
+  - type: group
+    identifier: group_asset_journal
+    name: journal
+    description: Depreciation Journal
+  - type: group
+    identifier: group_asset_asset_account
+    name: asset_account
+    description: Fixed Asset Account
+  - type: group
+    identifier: group_asset_depreciation_account
+    name: depreciation_account
+    description: Accumulated Depreciation Account
+  - type: group
+    identifier: group_asset_acquisition_date
+    name: acquisition_date
+    description: Acquisition Date

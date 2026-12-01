@@ -2,42 +2,62 @@
   name: Helpdesk Setup
   identifier: configuration_helpdesk_setup_action
   model: Configuration
-  default_view: configuration_form_view
   modes: Form
   action_ctx:
     default_tab: helpdesk
   views:
-  - - R
+  - - set
     - - configuration_form_view
+- depends: helpdesk_overview_views
+  data_type: WindowAction
+  name: Overview
+  identifier: helpdesk_overview_action
+  model: HelpdeskOverview
+  help_icon: LayoutDashboard
+  help_message: >-
+    Your support desk at a glance. Track the open ticket pipeline, the unassigned queue
+    and recent throughput — and jump straight into a new ticket.
+  modes: Form
+  action_ctx:
+    editable: false
+    pagination: false
+  views:
+  - - set
+    - - helpdesk_overview_form_view
 - depends: helpdesk_ticket_views
   data_type: WindowAction
   name: Tickets
   identifier: helpdesk_ticket_action
   model: HelpdeskTicket
-  default_view: helpdesk_ticket_kanban_view
+  help_icon: LifeBuoy
+  help_message: >-
+    Track and resolve customer support requests. Open a ticket, assign it to a
+    team and an agent, then move it across stages until it's closed.
   modes: Kanban, List, Form
   action_ctx:
-    form_identifier: helpdesk_ticket_form_view
-    default_groups:
-    - helpdesk_group_stage
+    view:
+      groups:
+      - helpdesk_group_stage
   search_view: helpdesk_ticket_search_view
   views:
-  - - R
+  - - set
     - - helpdesk_ticket_kanban_view
       - helpdesk_ticket_list_view
       - helpdesk_ticket_form_view
 
-- depends: helpdesk_config_views
+- depends: [helpdesk_config_views, search_views]
   data_type: WindowAction
   name: Teams
   identifier: helpdesk_team_action
+  search_view: helpdesk_team_search_view
   model: HelpdeskTeam
-  default_view: helpdesk_team_list_view
+  help_icon: Users
+  help_message: >-
+    Organize your support agents into teams. Set up a team, add members and
+    choose how new tickets are routed to them.
   modes: List, Form
-  action_ctx:
-    form_identifier: helpdesk_team_form_view
   views:
-  - - R
+  - - set
     - - helpdesk_team_list_view
       - helpdesk_team_form_view
 
@@ -46,10 +66,13 @@
   name: Ticket Analysis
   identifier: helpdesk_ticket_report_action
   model: HelpdeskTicket
-  default_view: helpdesk_ticket_pivot_view
+  help_icon: BarChart3
+  help_message: >-
+    Analyze your support activity. Break tickets down by team, stage or priority
+    to spot bottlenecks and see how your teams are performing.
   modes: Pivot, Chart
   views:
-  - - R
+  - - set
     - - helpdesk_ticket_pivot_view
       - helpdesk_ticket_chart_view
   search_view: helpdesk_reports_search_view
@@ -59,12 +82,9 @@
   name: Stages
   identifier: helpdesk_stage_action
   model: HelpdeskStage
-  default_view: helpdesk_stage_list_view
   modes: List, Form
-  action_ctx:
-    form_identifier: helpdesk_stage_form_view
   views:
-  - - R
+  - - set
     - - helpdesk_stage_list_view
       - helpdesk_stage_form_view
 
@@ -73,12 +93,9 @@
   name: Ticket Types
   identifier: helpdesk_ticket_type_action
   model: HelpdeskTicketType
-  default_view: helpdesk_ticket_type_list_view
   modes: List, Form
-  action_ctx:
-    form_identifier: helpdesk_ticket_type_form_view
   views:
-  - - R
+  - - set
     - - helpdesk_ticket_type_list_view
       - helpdesk_ticket_type_form_view
 
@@ -87,11 +104,8 @@
   name: Tags
   identifier: helpdesk_tag_action
   model: HelpdeskTag
-  default_view: helpdesk_tag_list_view
   modes: List, Form
-  action_ctx:
-    form_identifier: helpdesk_tag_form_view
   views:
-  - - R
+  - - set
     - - helpdesk_tag_list_view
       - helpdesk_tag_form_view

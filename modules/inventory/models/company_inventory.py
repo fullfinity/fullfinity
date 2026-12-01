@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 
 
@@ -17,9 +18,11 @@ class CompanyInventory(Model):
 
             if inventory_module:
                 Warehouse = get_model("Warehouse")
+                # Let the code default derive from the name (e.g. "Acme Corp
+                # Warehouse" -> "ACW"), so each company gets a distinct short
+                # code instead of a shared generic one.
                 await Warehouse.create(
                     name=f"{company.name} Warehouse",
-                    code="WH",
                     company=company,
                 )
 

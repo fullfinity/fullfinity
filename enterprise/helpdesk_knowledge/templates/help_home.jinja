@@ -1,0 +1,44 @@
+{% import "_help_shell.jinja" as hc %}
+{{ hc.head() }}
+
+<div class="hc">
+  <section class="hc-hero">
+    <h1>{{ t('How can we help?') }}</h1>
+    <p>{{ t('Search our knowledge base or browse by topic to find the answers you need.') }}</p>
+    {{ hc.searchbar() }}
+  </section>
+
+  <div class="hc-body">
+    <div class="hc-container">
+      {% if collections %}
+        <p class="hc-eyebrow">{{ t('Browse by topic') }}</p>
+        <div class="hc-grid">
+          {% for c in collections %}
+          <a class="hc-card" href="{{ c.url }}">
+            <div class="hc-chip"><i class="bi {{ c.icon }}"></i></div>
+            <div>
+              <h3>{{ c.name }}</h3>
+              {% if c.description %}<p>{{ c.description }}</p>{% endif %}
+              <div class="hc-count">{{ t('{count} article', count=c.count) if c.count == 1 else t('{count} articles', count=c.count) }} &rsaquo;</div>
+            </div>
+          </a>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="hc-empty">
+          <i class="bi bi-journal-text"></i>
+          {{ t('No published articles yet. Check back soon.') }}
+        </div>
+      {% endif %}
+
+      {% if popular %}
+        <p class="hc-eyebrow" style="margin-top:44px;">{{ t('Popular articles') }}</p>
+        <div class="hc-rows">
+          {% for a in popular %}{{ hc.article_row(a) }}{% endfor %}
+        </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+{{ hc.scripts() }}

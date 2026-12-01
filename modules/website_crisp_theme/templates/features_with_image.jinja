@@ -1,57 +1,42 @@
-{#- Crisp Theme: Features with Image -#}
-{%- set tv = theme_variables or {} -%}
-{%- set primary = tv.primary or '#0a2540' -%}
-{%- set secondary = tv.secondary or '#635bff' -%}
-{%- set text_color = tv.text_color or '#425466' -%}
+{#- Crisp: features as a ledger beside a pinned shot.
 
-{%- set image_position = settings.image_position or 'right' -%}
-{%- set image_first = image_position == 'left' -%}
+    Reused `crisp-hero-split` before this — the pack's own hero geometry, which also matched
+    business's and obsidian's version of the same section. Three packs, one shape.
 
-<section class="section-features section-features-image">
-    <div class="container">
-        <div class="row align-items-center g-5">
-            <div class="col-lg-6{% if image_first %} order-lg-2{% endif %}">
-                <div data-animate>
-                    {% if settings.eyebrow %}
-                    <div class="section-eyebrow" style="justify-content: flex-start;">
-                        {{ settings.eyebrow }}
+    The image pins while the list scrolls past it (the shell's `ff-sticky` primitive, so it
+    clears the site header without this file knowing how tall it is), and the features are a
+    ruled ledger rather than icon cards.
+
+    Vocabulary unchanged: features[].title/description/icon, eyebrow, image, image_alt,
+    image_position, heading, subheading. -#}
+{%- set image_left = settings.image_position == 'left' -%}
+<section class="section-features py-5">
+    <div class="container py-4">
+        <div class="row g-4 g-lg-5 align-items-start{% if image_left %} flex-row-reverse{% endif %}">
+            <div class="col-lg-6">
+                {% if settings.eyebrow %}<div class="section-eyebrow" data-animate>{{ t(settings.eyebrow) }}</div>{% endif %}
+                {% if settings.heading %}<h2 class="mb-3" data-animate>{{ t(settings.heading) }}</h2>{% endif %}
+                {% if settings.subheading %}<p class="lead mb-4" data-animate>{{ t(settings.subheading) }}</p>{% endif %}
+
+                <dl class="crisp-ledger mb-0">
+                    {% for feature in settings.features or [] %}
+                    <div class="crisp-ledger-row" data-animate data-animate-delay="{{ loop.index0 * 60 }}">
+                        <dt>
+                            {% if feature.icon %}<i class="bi bi-{{ feature.icon }}"></i>{% endif %}
+                            {{ t(feature.title or '') }}
+                        </dt>
+                        {% if feature.description %}<dd>{{ t(feature.description) }}</dd>{% endif %}
                     </div>
-                    {% endif %}
-
-                    {% if settings.heading %}
-                    <h2 class="display-5 fw-bold mb-3" style="color: {{ primary }};">
-                        {{ settings.heading }}
-                    </h2>
-                    {% endif %}
-
-                    {% if settings.subheading %}
-                    <p class="lead mb-4" style="color: {{ text_color }};">
-                        {{ settings.subheading }}
-                    </p>
-                    {% endif %}
-
-                    <div class="feature-list">
-                        {% for feature in settings.features or [] %}
-                        <div class="feature-item" data-animate data-animate-delay="{{ loop.index0 * 100 }}">
-                            <div class="feature-icon" style="background: linear-gradient(135deg, rgba(99, 91, 255, 0.1) 0%, rgba(0, 212, 255, 0.1) 100%); color: {{ secondary }};">
-                                <i class="bi bi-{{ feature.icon or 'check2' }}"></i>
-                            </div>
-                            <div>
-                                <h5 class="feature-title mb-1">{{ feature.title }}</h5>
-                                <p class="feature-description mb-0">{{ feature.description }}</p>
-                            </div>
-                        </div>
-                        {% endfor %}
-                    </div>
-                </div>
+                    {% endfor %}
+                </dl>
             </div>
 
-            <div class="col-lg-6{% if image_first %} order-lg-1{% endif %}">
-                <div class="feature-image" data-animate data-animate-delay="200">
-                    {% if settings.image %}
-                    <img src="{{ settings.image }}" alt="{{ settings.image_alt or 'Feature image' }}" class="img-fluid">
-                    {% endif %}
+            <div class="col-lg-6">
+                {% if settings.image %}
+                <div class="crisp-panel crisp-pinned ff-sticky">
+                    <img src="{{ settings.image }}" alt="{{ t(settings.image_alt or settings.heading or '') }}">
                 </div>
+                {% endif %}
             </div>
         </div>
     </div>

@@ -1,0 +1,19 @@
+- data_type: ReportTemplate
+  identifier: rental_order_template
+  name: Rental Agreement
+  content: rental_order.jinja
+  template_type: Report
+  module: rental
+- data_type: ReportAction
+  identifier: rental_order_print
+  name: Print Rental Agreement
+  model: RentalOrder
+  template: rental_order_template
+  paper_format: paper_a4
+  report_type: PDF
+  filename_pattern: "Rental Agreement {{ name }}"
+  module: rental
+  # Supplies `report.portal_url` for the "scan to view online" QR — the record itself
+  # carries no portal URL, because minting the magic-link token is a write and so cannot
+  # live in a computed field that every read would trigger.
+  data_method: report_portal_qr

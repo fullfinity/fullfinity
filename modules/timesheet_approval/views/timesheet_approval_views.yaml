@@ -1,0 +1,223 @@
+# Approval layered onto the shared Timesheet views. Everything targets a model-bound field
+# name (`date`, `hours`) — stable handles that survive the base views being restructured.
+
+# ── Form: state ribbon + the workflow buttons ──
+- data_type: UiView
+  name: timesheet_form_approval
+  identifier: timesheet_form_approval
+  inherited_view: timesheet_form_view
+  type: Form
+  model: Timesheet
+  arch:
+    operations:
+    - action: add
+      target:
+        field: date
+      position: before
+      value:
+        type: statusbar
+        name: approval_state
+    - action: add
+      target:
+        root: true
+      position: first
+      value:
+        type: actionButton
+        anchor: timesheet_submit
+        properties:
+          icon: Send
+          method: action_submit
+          primary: true
+          visible: Q(approval_state__in=['Draft', 'Rejected'])
+          hint: Click on Submit to send this time to a timesheet manager for approval.
+    - action: add
+      target:
+        root: true
+      position: first
+      value:
+        type: actionButton
+        anchor: timesheet_approve
+        properties:
+          icon: Check
+          method: action_approve
+          primary: true
+          visible: Q(approval_state__eq='Submitted')
+          hint: Click on Approve to approve this time — approved time is what can be billed.
+          groups:
+          - timesheet_manager_group
+    - action: add
+      target:
+        root: true
+      position: first
+      value:
+        type: actionButton
+        anchor: timesheet_reject
+        properties:
+          label: Send Back
+          icon: Undo2
+          method: action_reject
+          visible: Q(approval_state__eq='Submitted')
+          hint: Click on Send Back to return this time to be corrected and resubmitted.
+          groups:
+          - timesheet_manager_group
+    - action: add
+      target:
+        root: true
+      position: first
+      value:
+        type: actionButton
+        anchor: timesheet_reopen
+        properties:
+          icon: LockOpen
+          method: action_reopen
+          visible: Q(approval_state__eq='Approved')
+          hint: Click on Reopen to undo the sign-off so this time can be corrected.
+          groups:
+          - timesheet_manager_group
+    # Why it came back. Typed by the manager while the time is waiting (the form saves before
+    # Send Back runs, so the reason travels with it) and read by whoever logged it once it is
+    # back. It used to be display-only and shown only on Rejected — so nothing anywhere could
+    # write it, and the "send it back with a note" the queue promises had no note to send.
+    - action: add
+      target:
+        anchor: timesheet_user_col
+        field: description
+      position: after
+      value:
+        type: field
+        name: rejection_reason
+        properties:
+          visible: Q(approval_state__in=['Submitted', 'Rejected'])
+          readonly: Q(approval_state__eq='Rejected')
+
+# ── List: the approval column, so a manager can see state at a glance ──
+# …and the toolbar that sends time for approval. Time is logged cell by cell (a task's
+# Timesheets tab, the weekly grid), so submitting is a list gesture: the ticked entries, or
+# everything of mine not yet submitted. Without these, time logged anywhere but the single
+# timesheet form had no way to reach a manager at all.
+- data_type: UiView
+  name: timesheet_list_approval
+  identifier: timesheet_list_approval
+  inherited_view: timesheet_list_view
+  type: List
+  model: Timesheet
+  arch:
+    operations:
+    - action: add
+      target:
+        root: true
+      position: first
+      value:
+        type: actionButton
+        anchor: timesheet_submit_selected
+        properties:
+          label: Submit
+          icon: Send
+          method: action_submit_selected
+          instance: true
+          auto_refetch: true
+    - action: add
+      target:
+        root: true
+      position: first
+      value:
+        type: actionButton
+        anchor: timesheet_submit_my_time
+        properties:
+          icon: Send
+          method: action_submit_my_time
+          auto_refetch: true
+          hint: Sends every entry of yours that has not been submitted yet.
+    - action: add
+      target:
+        field: hours
+      position: after
+      value:
+        type: field
+        name: approval_state
+        properties:
+          widget: Badge
+
+# ── Pending queue: what a manager actually works from ──
+- data_type: UiView
+  name: timesheet_pending_list_view
+  identifier: timesheet_pending_list_view
+  type: List
+  model: Timesheet
+  arch:
+  # A week of a team's time is dozens of rows; approving them one row-menu at a time is the
+  # queue working against its reader. Tick them and approve together.
+  - type: actionButton
+    anchor: pending_approve_selected
+    properties:
+      label: Approve
+      icon: Check
+      primary: true
+      method: action_approve_selected
+      instance: true
+      auto_refetch: true
+      groups:
+      - timesheet_manager_group
+  - content:
+    - type: field
+      name: date
+    - type: field
+      name: user
+    # What the hours were for (a task, a ticket) — the first thing an approver asks.
+    - type: field
+      name: work
+    - type: field
+      name: description
+      properties: {widget: Text}
+    - type: field
+      name: hours
+    - type: field
+      name: approval_state
+      properties: {widget: Badge}
+    - type: inlineButton
+      anchor: pending_approve
+      properties:
+        icon: Check
+        method: action_approve
+        auto_refetch: true
+        visible: Q(approval_state__eq='Submitted')
+        groups:
+        - timesheet_manager_group
+    - type: inlineButton
+      anchor: pending_reject
+      properties:
+        label: Send Back
+        icon: Undo2
+        color: red
+        method: action_reject
+        auto_refetch: true
+        visible: Q(approval_state__eq='Submitted')
+        groups:
+        - timesheet_manager_group
+
+- data_type: WindowAction
+  depends: search_views
+  name: Pending Approval
+  identifier: timesheet_pending_action
+  search_view: timesheet_timesheet_approval_search_view
+  model: Timesheet
+  modes: List, Form
+  global_filter: (Q(approval_state__eq='Submitted'))
+  help_icon: CheckCheck
+  help_message: >-
+    Time your team submits for approval lands here — approve it to make it billable, or send
+    it back with a note.
+  views:
+  - - set
+    - - timesheet_pending_list_view
+      - timesheet_form_view
+
+- data_type: UiMenu
+  name: Pending Approval
+  identifier: timesheet_pending_menu
+  parent: timesheet_root_menu
+  action: timesheet_pending_action
+  sequence: 30
+  groups:
+  - - link
+    - timesheet_manager_group

@@ -1,0 +1,24 @@
+# schema_changes.yaml — this module's append-only, ordered ledger of sanctioned
+# breaking schema changes. Appended by `fullfinity-server resolve`. DO NOT
+# reorder entries or reuse/edit ids — ids are the replay clock, monotonic within this
+# module. Replayed by `-u all` against each DB's per-module high-water mark.
+changes:
+- id: 1
+  module: mrp_plm
+  model: EngineeringChangeOrder
+  action: rename_anchor
+  from: changes
+  to: component_changes
+- id: 2
+  module: mrp_plm
+  model: EngineeringChangeOrder
+  action: remove_anchor
+  anchor: result
+  rehome_to: null
+- id: 3
+  module: mrp_plm
+  model: Bom
+  action: rename_selection
+  field: revision_state
+  from: Draft
+  to: Active

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """
 Portal Action Model
 
@@ -50,6 +51,14 @@ class PortalAction(Model):
         description="Contact Field",
         hint="Field used to filter records by logged-in contact",
     )
+    audience = Selection(
+        ["Company", "Person"],
+        default="Company",
+        required=True,
+        description="Visible To",
+        hint="Company: a customer sees these records for their whole company (orders, invoices). "
+        "Person: only the records naming the signed-in person themselves (their own training).",
+    )
     global_filter = Text(
         description="Global Filter",
         hint="Q expression to filter records (e.g., Q(type__eq='Quote'))",
@@ -74,6 +83,22 @@ class PortalAction(Model):
         through="FkPortalActionGroup",
         description="Access Groups",
     )
+    create_url = Char(
+        max_length=255,
+        description="Raise New URL",
+        hint=(
+            "Address of the page where a customer raises a new document of this type "
+            "(e.g. /portal/tickets/new). When set, the portal list page and its empty "
+            "state offer a button to it. Blank — the default — means this document type "
+            "is read-only in the portal: an invoice or a delivery is raised by the "
+            "business, never by its customer."
+        ),
+    )
+    create_label = Char(
+        max_length=100,
+        description="Raise New Label",
+        hint="Caption on that button. Defaults to 'New'.",
+    )
     allowed_actions = JSON(
         default=lambda self: [],
         description="Portal-callable Actions",
@@ -84,10 +109,33 @@ class PortalAction(Model):
             "methods are not silently exposed (safe-by-default)."
         ),
     )
+    always_visible = Boolean(
+        default=False,
+        description="Always Show",
+        hint=(
+            "Keep this entry in the portal navigation even when the customer has "
+            "nothing of this type yet. Off by default: a card reading '0 documents' "
+            "tells a customer nothing and buries the types that do have something. "
+            "Turn it on for a type the customer is meant to START rather than "
+            "receive — support requests being the case it exists for."
+        ),
+    )
     active = Boolean(
         default=True,
         description="Active",
     )
+
+    async def create(cls, records):
+        result = await super().create(records)
+        from fullfinity.engine.reference_surfaces import check_references_on_save
+        await check_references_on_save(result)
+        return result
+
+    async def update(cls, records, **vals):
+        result = await super().update(records, **vals)
+        from fullfinity.engine.reference_surfaces import check_references_on_save
+        await check_references_on_save(records, only_fields=set(vals))
+        return result
 
 
 class FkPortalActionGroup(Model):

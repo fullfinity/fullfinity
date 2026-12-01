@@ -1,0 +1,216 @@
+- data_type: UiView
+  name: deferred_entry_list_view
+  identifier: deferred_entry_list_view
+  type: List
+  model: DeferredEntry
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties: {widget: Text, fw: 600}
+    - type: field
+      name: deferral_type
+      properties:
+        widget: Badge
+        colors:
+          Revenue: teal
+          Expense: orange
+    - type: field
+      name: start_date
+      properties: {label: Start}
+    - type: field
+      name: total_amount
+      properties: {label: Amount}
+    - type: field
+      name: recognized_amount
+    - type: field
+      name: deferred_balance
+      properties: {label: Remaining}
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        colors:
+          Draft: gray
+          Running: blue
+          Closed: green
+          Cancelled: red
+
+- data_type: UiView
+  name: deferred_recognition_line_list_view
+  identifier: deferred_recognition_line_list_view
+  type: List
+  model: DeferredRecognitionLine
+  arch:
+  - content:
+    - type: field
+      name: recognition_date
+    - type: field
+      name: amount
+    - type: field
+      name: cumulative
+    - type: field
+      name: remaining
+    - type: field
+      name: journal_entry
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        colors:
+          Draft: gray
+          Posted: green
+
+- data_type: UiView
+  name: deferred_entry_form_view
+  identifier: deferred_entry_form_view
+  type: Form
+  model: DeferredEntry
+  arch:
+  - type: actionButton
+    anchor: action_confirm
+    properties:
+      icon: Check
+      method: action_confirm
+      visible: Q(state='Draft')
+      primary: true
+      hint: Click on Confirm to lock in this deferral and build its recognition schedule.
+  - type: actionButton
+    anchor: action_compute_schedule
+    properties:
+      icon: Calculator
+      method: action_compute_schedule
+      visible: Q(state='Draft')
+      hint: Click on Compute Schedule to rebuild the schedule from the amount, dates and period count you set.
+  - type: actionButton
+    anchor: action_recognize
+    properties:
+      icon: BookCheck
+      method: action_recognize
+      visible: Q(state='Running')
+      primary: true
+      hint: Click on Recognize to book every period that's now due, moving it from the balance sheet into income or expense.
+  - type: actionButton
+    anchor: action_close
+    properties:
+      icon: Archive
+      method: action_close
+      visible: Q(state__in=['Running'])
+      hint: Click on Close to stop recognizing this entry once it's fully earned or written off.
+  - type: statusbar
+    name: state
+    properties:
+      colors:
+        Draft: gray
+        Running: green
+        Closed: teal
+        Cancelled: red
+  - type: propertiesPanel
+    content:
+    - type: field
+      name: name
+      properties: {size: lg, nolabel: true, placeholder: Description, readonly: "Q(state__neq='Draft')"}
+    - type: field
+      name: deferral_type
+      properties: {readonly: "Q(state__neq='Draft') | Q(source_document__isnull=False)"}
+    - type: field
+      name: start_date
+      properties: {readonly: "Q(state__neq='Draft')"}
+    - type: field
+      name: total_amount
+      properties: {readonly: "Q(state__neq='Draft')"}
+    - type: column
+      title: Recognition
+      anchor: recognition
+      content:
+      - type: field
+        name: method_period
+        properties: {readonly: "Q(state__neq='Draft')"}
+      - type: field
+        name: method_number
+        properties: {readonly: "Q(state__neq='Draft') | Q(method_period='By Day')"}
+      - type: field
+        name: end_date
+        properties:
+          readonly: "Q(state__neq='Draft')"
+          visible: "Q(method_period='By Day')"
+    - type: column
+      title: Accounting
+      anchor: accounting
+      content:
+      - type: field
+        name: journal
+      - type: field
+        name: deferred_account
+      - type: field
+        name: recognition_account
+      - type: field
+        name: source_document
+        properties: {readonly: true}
+      - type: field
+        name: reclass_entry
+        properties: {readonly: true, visible: "Q(reclass_entry__isnull=False)"}
+    - type: column
+      title: Values
+      anchor: values
+      content:
+      - type: field
+        name: recognized_amount
+        properties: {readonly: true}
+      - type: field
+        name: deferred_balance
+        properties: {readonly: true}
+    - type: field
+      name: currency
+      properties:
+        visible: false
+  - type: tabs
+    content:
+    - type: tab
+      title: Recognition Schedule
+      anchor: recognition_schedule
+      properties:
+        icon: CalendarClock
+      content:
+      - type: text
+        properties:
+          text: Confirm or Compute Schedule builds the schedule from the amount, dates and period count. Its rows are never typed in.
+          size: xs
+          c: dimmed
+          visible: Q(state='Draft')
+      - type: field
+        name: lines
+        properties:
+          opensRecord: false
+          view: deferred_recognition_line_list_view
+          # The schedule is generated by Compute Schedule and posted by Recognize; a row
+          # typed in by hand would be a recognition no schedule produced.
+          create: false
+          delete: false
+          editable: false
+
+- data_type: WindowAction
+  depends:
+  - search_views
+  - deferred_views
+  name: Deferred Revenue & Expense
+  identifier: deferred_entry_action
+  search_view: deferred_entry_search_view
+  model: DeferredEntry
+  modes: List, Form
+  help_icon: CalendarClock
+  help_message: >-
+    Spread invoiced revenue or a prepaid expense across future periods. Add an entry, set
+    how many periods to recognize it over, confirm to build the schedule, and post each
+    period as it comes due.
+  views:
+  - - set
+    - - deferred_entry_list_view
+      - deferred_entry_form_view
+
+- data_type: UiMenu
+  name: Deferred Revenue & Expense
+  identifier: accounting_deferred_menu
+  parent: invoicing_menu
+  action: deferred_entry_action
+  sequence: 65

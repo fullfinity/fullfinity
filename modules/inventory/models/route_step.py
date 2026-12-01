@@ -1,5 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
-from datetime import date
 
 
 class RouteStep(Model):
@@ -14,22 +14,37 @@ class RouteStep(Model):
         description="Route",
     )
     sequence = Integer(default=10, description="Sequence")
-    name = Char(max_length=255, description="Step Name")
+    name = Char(max_length=255, description="Step Name", translate=True)
 
     # Action type - determines how transfers are created
     action = Selection(
         choices=[
             "Pull",  # Create transfer TO this location (demand-driven)
             "Push",  # Create transfer FROM this location (supply-driven)
+            # Supply this warehouse from another one of ours. Owned by base inventory
+            # because it moves stock between our own locations and needs nothing that
+            # purchase or manufacturing provide — the demand-driven counterpart of
+            # ReplenishmentRule's "Transfer" method, which already resupplies on stock
+            # level rather than on order.
+            "Transfer",
             # Supply actions are owned by the modules that implement them, added via
-            # `_selection_add`: purchase_inventory → "Buy", mrp → "Manufacture",
-            # sale_purchase → "Dropship". Base inventory only knows Pull/Push.
+            # `_selection_add`: purchase_inventory → "Buy", mrp → "Manufacture". Base
+            # inventory only knows Pull/Push.
+            #
+            # A supply action earns a place here only if some module EXECUTES it — every
+            # one above has a handler that fires when the step is walked. Dropship had a
+            # choice here and never had a handler: its step was never reached, so the
+            # action was vocabulary for a route that did nothing. Dropship is a sourcing
+            # mode on the product/line (Procurement), not a route.
         ],
         required=True,
         default="Pull",
         max_length=20,
         description="Action",
-        hint="Pull: Create transfer to destination (demand-driven). Push: Create transfer from source when goods arrive (supply-driven).",
+        hint=(
+            "Pull: Create transfer to destination (demand-driven).\n"
+            "Push: Create transfer from source when goods arrive (supply-driven)."
+        ),
     )
 
     # When this step fires reactively in response to other transfers.
@@ -53,12 +68,14 @@ class RouteStep(Model):
         related_name="route_steps_from",
         description="Source Location",
         on_delete="SET NULL",
+        filter="Q(location_type__neq='Group')",
     )
     dest_location = ManyToOne(
         "Location",
         related_name="route_steps_to",
         description="Destination Location",
         on_delete="SET NULL",
+        filter="Q(location_type__neq='Group')",
     )
 
     # Transfer type to use when creating transfers
@@ -75,6 +92,67 @@ class RouteStep(Model):
         description="Delay (Days)",
         hint="Days to wait before creating the transfer",
     )
+
+    @Model.validate("action", "route")
+    async def validate_action_matches_route_type(self):
+        """A supply action belongs on a Supply route, and nowhere else.
+
+        Procurement only ever looks at routes with ``route_type == "Supply"`` (six call
+        sites in product/transfer), so a Buy or Manufacture step parked on a Reception or
+        Internal route is dead configuration: it reads as set up and is never dispatched.
+        The reverse is just as misleading — a Supply route made only of stock moves resolves
+        nothing when a product asks it to supply.
+
+        Keyed on the step rather than the route because a route is created before its steps
+        exist; validating "a Supply route has a supply step" on Route would fail every
+        route at creation time, when it legitimately has none yet.
+        """
+        if self.action in ("Pull", "Push"):
+            return
+        await self.fetch_related("route")
+        if self.route and self.route.route_type != "Supply":
+            raise ValidationError(
+                t(
+                    "'{action}' is a supply action, so it can only sit on a Supply route. "
+                    "'{route}' is a {kind} route — procurement never looks at it, so this "
+                    "step would never run.",
+                    action=self.action,
+                    route=self.route.name,
+                    kind=self.route.route_type,
+                )
+            )
+
+    def describe_action(self):
+        """One human sentence for what this step does, for the route preview.
+
+        Pull/Push move stock, so they read as a location arrow. Every other action is a
+        SUPPLY action contributed by the module that implements it (Buy, Manufacture,
+        Dropship) — those raise a document and move nothing, so printing source and
+        destination for them produced "? -> ?": a location arrow for a step that has no
+        locations by design. The owning module overrides this to name its document.
+        """
+        if self.action in ("Pull", "Push"):
+            source = self.source_location.complete_name if self.source_location else None
+            dest = self.dest_location.complete_name if self.dest_location else None
+            if not source or not dest:
+                return t(
+                    "moves stock, but its {which} location is not set",
+                    which=t("source") if not source else t("destination"),
+                )
+            transfer_type = f" [{self.transfer_type.name}]" if self.transfer_type else ""
+            return t(
+                "moves stock {source} → {dest}{transfer_type}",
+                source=source,
+                dest=dest,
+                transfer_type=transfer_type,
+            )
+        if self.action == "Transfer":
+            source = self.source_location.complete_name if self.source_location else None
+            return (
+                t("resupplies from {source}", source=source) if source
+                else t("resupplies from another warehouse, but no source location is set")
+            )
+        return t("raises a {action} order", action=self.action.lower())
 
     # Behavior flags
     auto_confirm = Boolean(
@@ -196,11 +274,18 @@ class RouteStep(Model):
 
         # Weekdays (ISO: 1=Mon ... 7=Sun)
         if self.cond_weekdays:
-            today_weekday = date.today().isoweekday()
+            today_weekday = (await self._company_today()).isoweekday()
             if today_weekday not in self.cond_weekdays:
                 return False
 
         return True
+
+    async def _company_today(self):
+        """The day of the warehouse the route serves — what a weekday condition means. A route
+        bound to no warehouse runs for the company being acted for."""
+        await self.fetch_related("route", "route__warehouse")
+        warehouse = self.route.warehouse if self.route else None
+        return await company_today(warehouse.company_id if warehouse else None)
 
     async def _category_matches(self, category, target_category):
         """Check if category matches target or is a child of target.
@@ -253,14 +338,19 @@ class RouteStep(Model):
             if not current.origin_transfer:
                 break
             if current.origin_transfer.id in visited:
-                raise UserError(f"Circular trigger chain detected at transfer {transfer.name}.")
+                raise UserError(t("Circular trigger chain detected at transfer {transfer}.", transfer=transfer.name))
             visited.add(current.origin_transfer.id)
             current = current.origin_transfer
             depth += 1
         if depth >= cls.MAX_CHAIN_DEPTH:
             raise UserError(
-                f"{event} trigger chain exceeded max depth ({cls.MAX_CHAIN_DEPTH}) "
-                f"at transfer {transfer.name}. Check for misconfigured triggers."
+                t(
+                    "{event} trigger chain exceeded max depth ({max_depth}) "
+                    "at transfer {transfer}. Check for misconfigured triggers.",
+                    event=event,
+                    max_depth=cls.MAX_CHAIN_DEPTH,
+                    transfer=transfer.name,
+                )
             )
 
         # Match by location: Push fires from source, Pull fires from dest
@@ -310,13 +400,18 @@ class RouteStep(Model):
                             "planned_qty": qty,
                             "uom": line.uom,
                             "lot": line.lot,
+                            # The ordered wording and the pack travel the route chain with
+                            # the goods — every leg is handled by someone who has to read them.
+                            "description": line.description,
+                            "packaging": line.packaging_id,
+                            "packaging_qty": await line.packs_for(qty),
                         }
                     )
         else:  # "Pull"
             await source_transfer.fetch_related("plans")
             for plan in source_transfer.plans or []:
                 await plan.fetch_related("product_variant", "lot", "uom")
-                if not plan.product_variant or (plan.quantity or 0) <= 0:
+                if not plan.product_variant or (plan.quantity) <= 0:
                     continue
                 if not await self._matches_product_variant(plan.product_variant):
                     continue
@@ -326,6 +421,9 @@ class RouteStep(Model):
                         "planned_qty": plan.quantity,
                         "uom": plan.uom,
                         "lot": plan.lot,
+                        "description": plan.description,
+                        "packaging": plan.packaging_id,
+                        "packaging_qty": await plan.packs_for(plan.quantity),
                     }
                 )
 
@@ -401,13 +499,47 @@ class RouteStep(Model):
         scheduled_date=None,
         merge=True,
         procurement_trace=None,
+        origin=None,
+        source_location_override=None,
+        dest_location_override=None,
     ):
-        """Create or merge a transfer based on this step configuration."""
+        """Create or merge a transfer based on this step configuration.
+
+        `origin` names the source document (SO/MO/replenishment reason) on the created
+        transfer. Chained legs normally inherit it from `origin_transfer`, so only the
+        head of a chain needs to pass it explicitly.
+
+        The two location overrides let a caller re-point one end of an otherwise
+        ordinary leg at a place the route cannot know in advance — the site of the
+        particular subcontractor an order was given to. The step still decides the
+        shape of the chain (how many hops, which staging areas, transfer type, delays);
+        only that one endpoint moves, which is exactly what sending work outside
+        changes.
+        """
         Transfer = get_model("Transfer")
         TransferPlan = get_model("TransferPlan")
         TransferType = get_model("TransferType")
 
         await self.fetch_related("source_location", "dest_location", "transfer_type", "route")
+
+        # A step with a missing side produces a transfer that reserves stock happily and
+        # only fails at Mark Done, by which point its lines are readonly and there is
+        # nowhere left to type the location. Refuse at creation, naming the step to fix.
+        # (Routes generated from a warehouse preset hit this when the preset was raised to
+        # two/three steps while the matching Input/QC/Output/Packing location was missing.)
+        source_location = source_location_override or self.source_location
+        dest_location = dest_location_override or self.dest_location
+
+        if not source_location or not dest_location:
+            raise UserError(
+                t(
+                    "Route step '{step}' has no {side} location — set it on the step, or "
+                    "re-save the warehouse to regenerate its routes.",
+                    step=self.name,
+                    side=t("source") if not source_location else t("destination"),
+                    preposition=t("from") if not source_location else t("to"),
+                )
+            )
 
         # Determine scheduled date
         effective_date = scheduled_date
@@ -417,7 +549,9 @@ class RouteStep(Model):
         if self.delay_days:
             from datetime import timedelta
 
-            base_date = effective_date or date.today()
+            # No date to carry: the leg is due that many days from now (an instant — the
+            # scheduled date is a Datetime).
+            base_date = effective_date or utc_now()
             effective_date = base_date + timedelta(days=self.delay_days)
 
         # Create the transfer
@@ -440,8 +574,8 @@ class RouteStep(Model):
             transfer = await Transfer.get_merge_target(
                 transfer_type=transfer_type,
                 warehouse=warehouse,
-                source_location=self.source_location,
-                dest_location=self.dest_location,
+                source_location=source_location,
+                dest_location=dest_location,
                 scheduled_date=effective_date,
                 contact=origin_transfer.contact if origin_transfer else None,
                 origin_transfer=origin_transfer,
@@ -453,10 +587,16 @@ class RouteStep(Model):
             create_vals = {
                 "transfer_type": transfer_type,
                 "warehouse": warehouse,
-                "source_location": self.source_location,
-                "dest_location": self.dest_location,
+                "source_location": source_location,
+                "dest_location": dest_location,
                 "scheduled_date": effective_date,
                 "origin_transfer": origin_transfer,
+                # Carry the true source document (SO/MO/replenishment reason)
+                # down the supply chain, exactly like the warehouse-chain leg
+                # and backorders do. Without this a pull/push supply transfer
+                # loses its origin, and any PO it later raises falls back to
+                # showing this transfer's own internal name as "Source".
+                "origin": origin or (origin_transfer.origin if origin_transfer else None),
                 "chain_state": "Pending" if origin_transfer else None,
                 "route": self.route,
                 "route_step": self,

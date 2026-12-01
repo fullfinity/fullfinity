@@ -1,20 +1,24 @@
-- data_type: UiMenu
-  name: Contracts
-  identifier: hr_contract_root_menu
-  icon: FileSignature
-  sequence: 56
-  category: Operations
-- data_type: UiMenu
+# Contracts are not a separate app — they live under the Employees app, gated to
+# Contract Manager (a plain HR user/manager doesn't see them). `depends` on security
+# so the contract_manager group exists before these menus resolve it.
+- depends:
+  - ../security/security.yaml
+  data_type: UiMenu
   name: Contracts
   identifier: hr_contracts_menu
   action: hr_contract_action
-  sequence: 10
-  parent: hr_contract_root_menu
-- data_type: UiMenu
-  name: Setup
-  identifier: hr_contract_config_menu
-  sequence: 100
-  parent: hr_contract_root_menu
-  action: configuration_hr_contract_setup_action
+  parent: hr_root_menu
+  sequence: 30
   groups:
-  - hr_manager
+  - - set
+    - - contract_manager
+# The Employees app has ONE Setup menu; salary structures are a link on its screen. A
+# Contract Manager who isn't an HR Manager must still reach it, so this module adds its
+# group to the menu (a fragment of hr's record: `link` adds, it never replaces).
+- depends:
+  - ../security/security.yaml
+  data_type: UiMenu
+  identifier: hr_config_menu
+  groups:
+  - - link
+    - - contract_manager

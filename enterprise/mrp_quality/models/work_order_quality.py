@@ -1,3 +1,5 @@
+# Copyright (C) 2026 Fullfinity Inc. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 from fullfinity.engine.base import *
 from fullfinity.engine.Q import Q
 from fullfinity.engine.context import env_ctx
@@ -25,7 +27,7 @@ class WorkOrderQuality(Model):
         return result
 
     async def action_done(self):
-        if await self._mrp_quality_enabled() and not (self._ctx or {}).get("quality_checks_done"):
+        if await self._mrp_quality_enabled() and not self.ctx.get("quality_checks_done"):
             QC = get_model("QualityCheck")
             todo = await QC.filter(
                 work_order=self.id, is_mandatory=True, overridden=False, state="To Do"
@@ -83,7 +85,12 @@ class WorkOrderQuality(Model):
 
         QCP = get_model("QualityControlPoint")
         QC = get_model("QualityCheck")
-        points = await QCP.filter(active=True).filter(conditions).all()
+        points = await (
+            QCP.filter(active=True)
+            .filter(conditions)
+            .prefetch_related("products", "product_categories", "transfer_types")
+            .all()
+        )
         if not points:
             return
 
@@ -99,13 +106,19 @@ class WorkOrderQuality(Model):
                     product_id = pv.product.id
                     category_id = pv.product.category_id
 
+        # Symmetrically: an Inventory point that still carries a leftover operation must
+        # not fire on work orders.
+        points = [p for p in points if p.matches_binding("Work Orders")]
         for point in points:
-            if not point.matches_product(product_id, category_id):
-                continue
-            if not point.should_generate(0):
+            # A work order has no transfer type — the operation binding already scoped it.
+            if not point.matches_line(product_id, category_id):
                 continue
             exists = await QC.filter(control_point=point.id, work_order=self.id).exists()
             if exists:
+                continue
+            # Sample across occasions, not from 0 every time — a constant made Periodic
+            # fire on every work order and pinned Random to one verdict forever.
+            if not (await point.sample())[0]:
                 continue
             await QC.create([{
                 "control_point": point.id,

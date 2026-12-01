@@ -1,0 +1,33 @@
+# Delivery lead time on the PRODUCT form. Kept in step with the variant form's identical
+# section (`product_variant_views.yaml`) — the two forms answer the same questions, and a
+# setting that exists on only one of them is a setting users cannot find.
+#
+# On the Sales tab rather than Inventory: it is a promise, not a stock setting, and the
+# Inventory tab is hidden on a kit — which would have buried a field a kit genuinely uses
+# (the commitment date walks the order's LINES, and a kit line names the bundle's own
+# variant, explosion happening further down).
+#
+# Its own row, deliberately: nothing else on the tab is the same concern, and filing it
+# beside Invoicing would pair a delivery promise with a billing rule to fill a row.
+- data_type: UiView
+  name: Product Form (Delivery Lead Time)
+  identifier: product_form_view_sale_inventory_ext
+  type: Form
+  model: Product
+  inherited_view: product_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: sales_description
+      position: before
+      value:
+        type: row
+        content:
+        - type: column
+          span: 6
+          title: Delivery
+          anchor: sales_lead_times
+          content:
+          - type: field
+            name: customer_lead_time

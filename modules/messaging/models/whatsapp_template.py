@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 
 
@@ -13,6 +14,10 @@ class WhatsAppTemplate(Model):
 
     _verbose_name = "WhatsApp Template"
     _name_field = "display_name"
+    # Nothing locks: the status mirrors the provider's approval, and the provider is the
+    # source of truth — each sync rewrites the row (body, variables, status) from what it
+    # holds, approved templates included.
+    _controlled_edits = []
 
     display_name = Char(max_length=200, required=True, description="Name")
     name = Char(max_length=200, required=True, description="Template Key", hint="The provider/Meta template name, e.g. order_receipt")
@@ -60,7 +65,7 @@ class WhatsAppTemplate(Model):
                 "name": t.name,
                 "language": t.language,
                 "body": t.body,
-                "variable_count": t.variable_count or 0,
+                "variable_count": t.variable_count,
             }
             for t in rows
         ]

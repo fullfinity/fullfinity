@@ -19,25 +19,45 @@
     --theme-warning: #f5a623;
     --theme-danger: #e25950;
     --theme-text: #425466;
-    --theme-text_muted: #8898aa;
+    --theme-text_muted: color-mix(in srgb, var(--theme-text) 72%, var(--theme-background));
     --theme-heading_color: #0a2540;
-    --theme-subheading_color: #425466;
+    /* The palette's own tones, not fixed blue-greys: a preset that moves text and
+       headings (Forest is olive-on-green, Midnight is crimson) used to leave these
+       four reading as the default navy theme underneath it. */
+    --theme-subheading_color: var(--theme-text);
 
     /* Backgrounds */
     --theme-border: #e6ebf1;
-    --theme-border-hover: #cfd7df;
+    --theme-border-hover: color-mix(in srgb, var(--theme-border) 85%, black);
     --theme-background: #ffffff;
-    --theme-surface: #f6f9fc;
-    --theme-surface-hover: #edf2f7;
+    /* surface = the RAISED card (what .card actually fills with); band = the tinted
+       section strip. These were swapped: --theme-surface held the tint, so any consumer
+       that trusts "surface = elevated" (the portal) drew cards darker than the page. */
+    --theme-surface: #ffffff;
+    --theme-band: #f6f9fc;
+    --theme-hover: color-mix(in srgb, var(--theme-surface) 85%, black);
 
-    /* Navbar */
-    --theme-navbar_bg: #ffffff;
-    --theme-navbar_text: #0a2540;
+    /* Navbar. The shell draws the header from these roles; this pack sets only what differs
+       from the defaults. Its character is the frosted bar and the pill-shaped links.
+
+       The bar is MIXED from `surface`, not a literal: it was `rgba(255,255,255,.7)` in a
+       `.navbar` rule that also overrode `--theme-navbar_bg` — so a site that picked a colour
+       got a header ignoring it, and a dark palette got a white bar. */
+    --theme-navbar_bg: color-mix(in srgb, var(--theme-surface) 70%, transparent);
+    --theme-navbar_scrolled_bg: color-mix(in srgb, var(--theme-surface) 92%, transparent);
+    --theme-navbar_text: var(--theme-heading_color);
+    --theme-navbar_border: 1px solid color-mix(in srgb, var(--theme-surface) 30%, transparent);
+    --theme-navbar_backdrop: saturate(180%) blur(20px);
+    --theme-navbar_scrolled_shadow: 0 1px 0 var(--theme-border), var(--theme-shadow-sm);
+    --theme-navbar_link_hover_color: var(--theme-heading_color);
+    --theme-navbar_link_hover_bg: color-mix(in srgb, var(--theme-primary) 6%, transparent);
+    --theme-navbar_link_radius: var(--theme-radius-full);
+    --theme-navbar_logo_height: 28px;
 
     /* Footer */
     --theme-footer_bg: #0a2540;
     --theme-footer_text: #adbdcc;
-    --theme-footer_text_muted: #8898aa;
+    --theme-footer_text_muted: color-mix(in srgb, var(--theme-footer_text) 74%, var(--theme-footer_bg));
 
     /* Gradients */
     --theme-gradient: linear-gradient(135deg, var(--theme-secondary) 0%, var(--theme-accent) 100%);
@@ -54,12 +74,18 @@
     --theme-shadow-colored: 0 4px 14px color-mix(in srgb, var(--theme-secondary) 25%, transparent);
 
     /* Border Radius */
-    --theme-radius-sm: 4px;
-    --theme-radius: 6px;
-    --theme-radius-lg: 8px;
-    --theme-radius-xl: 12px;
-    --theme-radius-2xl: 16px;
-    --theme-radius-full: 100px;
+    /* The whole scale derives from --theme-border_radius, which is what the Border Radius
+       control writes. Before this, the ladder was six fixed values and the control moved a
+       variable this theme never read: the setting rendered, saved, and did nothing. The
+       ratios below are this theme's own proportions, preserved exactly at the default. */
+    --theme-border_radius: 6px;
+    --theme-radius-sm: calc(var(--theme-border_radius) * 0.667);
+    --theme-radius: var(--theme-border_radius);
+    --theme-radius-lg: calc(var(--theme-border_radius) * 1.333);
+    --theme-radius-xl: calc(var(--theme-border_radius) * 2);
+    --theme-radius-2xl: calc(var(--theme-border_radius) * 2.667);
+    --theme-radius-3xl: calc(var(--theme-border_radius) * 4);
+    --theme-radius-full: calc(var(--theme-border_radius) * 16.667);
 
     /* Transitions */
     --theme-transition-fast: 0.1s ease;
@@ -75,12 +101,11 @@
     --theme-btn-secondary-bg: #ffffff;
     --theme-btn-secondary-text: var(--theme-text);
     --theme-btn-secondary-border: var(--theme-border);
-    --theme-btn-secondary-hover-bg: var(--theme-surface);
+    --theme-btn-secondary-hover-bg: var(--theme-band);
 
     /* Utility */
     --theme-primary-foreground: #ffffff;
     --theme-icon-filter: none;
-    --theme-login-logo-filter: none;
 }
 
 /* ============================================
@@ -171,62 +196,6 @@ header {
     z-index: 1030;
 }
 
-.navbar {
-    padding: 1rem 0;
-    background: rgba(255, 255, 255, 0.7) !important; /* Override Bootstrap bg-white */
-    backdrop-filter: saturate(180%) blur(20px);
-    -webkit-backdrop-filter: saturate(180%) blur(20px);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.3);
-    transition: var(--theme-transition-smooth);
-}
-
-.navbar.scrolled {
-    background: rgba(255, 255, 255, 0.92) !important;
-    box-shadow: 0 1px 0 var(--theme-border), var(--theme-shadow-sm);
-    border-bottom-color: var(--theme-border);
-    padding: 0.625rem 0;
-}
-
-.navbar-brand {
-    font-weight: 700;
-    font-size: 1.25rem;
-    color: var(--theme-navbar_text) !important;
-    letter-spacing: -0.025em;
-    transition: opacity var(--theme-transition);
-}
-
-.navbar-brand:hover {
-    opacity: 0.8;
-}
-
-.navbar-brand img {
-    height: 28px;
-    width: auto;
-}
-
-.nav-link {
-    font-size: 0.9375rem;
-    font-weight: 500;
-    color: var(--theme-text) !important;
-    padding: 0.5rem 0.875rem !important;
-    border-radius: var(--theme-radius-full);
-    transition: var(--theme-transition);
-}
-
-.nav-link:hover {
-    color: var(--theme-heading_color) !important;
-    background: color-mix(in srgb, var(--theme-primary) 6%, transparent);
-}
-
-.navbar-toggler {
-    border: none;
-    padding: 0.5rem;
-}
-
-.navbar-toggler:focus {
-    box-shadow: none;
-}
-
 /* Navbar CTA button */
 .navbar .btn-primary {
     padding: 0.5rem 1rem;
@@ -272,17 +241,14 @@ header {
     background-color: var(--theme-primary) !important;
     border-color: var(--theme-primary) !important;
     color: white !important;
-    box-shadow: 0 1px 2px color-mix(in srgb, var(--theme-primary) 30%, transparent),
-                0 1px 3px rgba(0, 0, 0, 0.08),
-                inset 0 1px 0 color-mix(in srgb, white 15%, transparent);
+    box-shadow: var(--theme-shadow-colored);
 }
 
 .btn-primary:hover {
     background: var(--theme-primary-hover) !important;
     background-color: var(--theme-primary-hover) !important;
     border-color: var(--theme-primary-hover) !important;
-    box-shadow: 0 4px 12px color-mix(in srgb, var(--theme-primary) 35%, transparent),
-                0 2px 4px rgba(0, 0, 0, 0.08);
+    box-shadow: var(--theme-shadow-colored);
     transform: translateY(-1px);
 }
 
@@ -292,7 +258,7 @@ header {
     background-color: var(--theme-primary) !important;
     border-color: var(--theme-primary) !important;
     transform: translateY(0);
-    box-shadow: 0 1px 2px color-mix(in srgb, var(--theme-primary) 25%, transparent);
+    box-shadow: var(--theme-shadow-colored);
 }
 
 /* Outline Primary */
@@ -323,8 +289,7 @@ header {
     background-color: var(--theme-heading_color) !important;
     color: white !important;
     border-color: var(--theme-heading_color) !important;
-    box-shadow: 0 1px 2px color-mix(in srgb, var(--theme-heading_color) 30%, transparent),
-                0 1px 3px rgba(0, 0, 0, 0.1);
+    box-shadow: var(--theme-shadow-xs);
 }
 
 .btn-dark:hover {
@@ -332,7 +297,7 @@ header {
     background-color: color-mix(in srgb, var(--theme-heading_color) 85%, white) !important;
     border-color: color-mix(in srgb, var(--theme-heading_color) 85%, white) !important;
     transform: translateY(-1px);
-    box-shadow: 0 4px 12px color-mix(in srgb, var(--theme-heading_color) 30%, transparent);
+    box-shadow: var(--theme-shadow);
 }
 
 /* Light/Secondary Button - subtle with border */
@@ -352,8 +317,8 @@ header {
 
 .btn-light:hover,
 .btn-secondary:hover {
-    background: var(--theme-surface) !important;
-    background-color: var(--theme-surface) !important;
+    background: var(--theme-band) !important;
+    background-color: var(--theme-band) !important;
     border-color: color-mix(in srgb, var(--theme-border) 80%, var(--theme-primary)) !important;
     box-shadow: var(--theme-shadow-sm);
 }
@@ -370,9 +335,9 @@ header {
 }
 
 .btn-white:hover {
-    background: var(--theme-surface) !important;
-    background-color: var(--theme-surface) !important;
-    border-color: var(--theme-surface) !important;
+    background: var(--theme-band) !important;
+    background-color: var(--theme-band) !important;
+    border-color: var(--theme-band) !important;
     box-shadow: var(--theme-shadow);
     transform: translateY(-1px);
 }
@@ -413,7 +378,7 @@ header {
    CARDS - Stripe's clean, hoverable cards
    ============================================ */
 .card {
-    background: var(--theme-background);
+    background: var(--theme-surface);
     border: 1px solid var(--theme-border);
     border-radius: var(--theme-radius-lg);
     box-shadow: none;
@@ -440,7 +405,7 @@ section {
 
 section.section-surface,
 section.bg-light {
-    background: var(--theme-surface);
+    background: var(--theme-band);
 }
 
 section.section-dark {
@@ -483,15 +448,21 @@ section.section-dark .lead {
    HERO SECTION - Modern compact hero with navbar overlap
    ============================================ */
 
-/* When hero is the first section, pull it under the transparent navbar */
-main > [data-section-id]:first-child > .section-hero {
-    margin-top: -73px;
-    padding-top: calc(73px + 6rem); /* navbar height + original top padding */
+/* A first hero HOSTS an overlay header: the nav floats over its background and the hero
+   gives its content the extra room to clear it.
+
+   No negative margin. A fixed header is out of flow, so the hero already starts at the top
+   of the page — pulling it up again slid it under an IN-FLOW header (every header style but
+   the transparent one) and clipped its first line. And no hardcoded 73px: the shell
+   measures what is actually pinned, which varies with the brand logo and the chosen header.
+   Scoped to pages that carry an overlay header, so the other four styles are untouched. */
+body:has(> header .fixed-top) main > .ff-overlay-host:first-child > .section-hero {
+    padding-top: calc(var(--theme-header_height, 73px) + 6rem); /* header height + original top padding */
 }
 
 /* Hero with background image has more padding */
-main > [data-section-id]:first-child > .section-hero.hero-with-bg {
-    padding-top: calc(73px + 8rem); /* navbar height + original top padding for bg variant */
+body:has(> header .fixed-top) main > .ff-overlay-host:first-child > .section-hero.hero-with-bg {
+    padding-top: calc(var(--theme-header_height, 73px) + 8rem);
 }
 
 .section-hero {
@@ -667,7 +638,7 @@ main > [data-section-id]:first-child > .section-hero.hero-with-bg {
     align-items: center;
     gap: 0.5rem;
     padding: 0.75rem 1rem;
-    background: var(--theme-surface);
+    background: var(--theme-band);
     border-bottom: 1px solid var(--theme-border);
 }
 
@@ -783,7 +754,7 @@ main > [data-section-id]:first-child > .section-hero.hero-with-bg {
    TESTIMONIALS SECTION
    ============================================ */
 .section-testimonials {
-    background: var(--theme-surface);
+    background: var(--theme-band);
 }
 
 .section-testimonials .testimonial-card {
@@ -845,7 +816,7 @@ main > [data-section-id]:first-child > .section-hero.hero-with-bg {
    ============================================ */
 .section-logos {
     padding: 4rem 0;
-    background: var(--theme-surface);
+    background: var(--theme-band);
     border-top: 1px solid var(--theme-border);
     border-bottom: 1px solid var(--theme-border);
 }
@@ -1102,7 +1073,7 @@ main > [data-section-id]:first-child > .section-hero.hero-with-bg {
     align-items: center;
     justify-content: center;
     border-radius: 50%;
-    background: var(--theme-surface);
+    background: var(--theme-band);
     color: var(--theme-text_muted);
     transition: var(--theme-transition);
 }
@@ -1116,7 +1087,7 @@ main > [data-section-id]:first-child > .section-hero.hero-with-bg {
    FAQ SECTION
    ============================================ */
 .section-faq {
-    background: var(--theme-surface);
+    background: var(--theme-band);
 }
 
 .section-faq .faq-container {
@@ -1170,7 +1141,7 @@ main > [data-section-id]:first-child > .section-hero.hero-with-bg {
    CONTACT SECTION
    ============================================ */
 .section-contact {
-    background: var(--theme-surface);
+    background: var(--theme-band);
 }
 
 .section-contact .contact-card {
@@ -1369,13 +1340,13 @@ main > [data-section-id]:first-child > .section-hero.hero-with-bg {
 }
 
 .form-select {
-    padding-right: 2.25rem;
+    padding-inline-end: 2.25rem;
 }
 
 .form-control:focus,
 .form-select:focus {
     border-color: var(--theme-primary);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--theme-primary) 12%, transparent);
+    box-shadow: var(--theme-shadow-colored);
     outline: none;
 }
 
@@ -1426,8 +1397,8 @@ textarea.form-control {
 
 .bg-primary { background-color: var(--theme-primary) !important; }
 .bg-secondary { background-color: var(--theme-secondary) !important; }
-.bg-surface { background-color: var(--theme-surface) !important; }
-.bg-light { background-color: var(--theme-surface) !important; }
+.bg-surface { background-color: var(--theme-band) !important; }
+.bg-light { background-color: var(--theme-band) !important; }
 
 .shadow-sm { box-shadow: var(--theme-shadow-sm) !important; }
 .shadow { box-shadow: var(--theme-shadow) !important; }
@@ -1571,7 +1542,7 @@ textarea.form-control {
     animation: none;
     opacity: 1;
     transform: translateY(0);
-    transition: opacity 0.6s ease-out, transform 0.6s ease-out;
+    transition: opacity var(--theme-transition-slow), transform var(--theme-transition-slow);
 }
 
 /* Staggered animation delays */
@@ -1679,7 +1650,7 @@ textarea.form-control {
    TIMELINE SECTION - Crisp modern timeline
    ============================================ */
 section:has(.position-absolute.bg-primary[style*="width: 2px"]) {
-    background: var(--theme-surface);
+    background: var(--theme-band);
 }
 
 /* Timeline line */
@@ -1691,7 +1662,7 @@ section:has(.position-absolute.bg-primary[style*="width: 2px"]) {
 /* Timeline dots */
 .position-absolute.rounded-circle.bg-primary {
     background: var(--theme-gradient) !important;
-    box-shadow: 0 0 0 4px var(--theme-surface), var(--theme-shadow-colored);
+    box-shadow: var(--theme-shadow-xs);
     transition: var(--theme-transition-smooth);
 }
 
@@ -1755,7 +1726,7 @@ section:has(.position-absolute[style*="width: 2px"]) .card:hover {
 }
 
 .table thead th {
-    background: var(--theme-surface);
+    background: var(--theme-band);
     color: var(--theme-heading_color);
     font-weight: 600;
 }
@@ -1848,7 +1819,7 @@ section .card:has([alt*="badge"]):hover {
    BLOG SECTION - Crisp blog cards (for blog module)
    ============================================ */
 .section-blog {
-    background: var(--theme-surface);
+    background: var(--theme-band);
 }
 
 .section-blog-title {
@@ -1940,4 +1911,382 @@ section .card:has([alt*="badge"]):hover {
     .section-cta::before {
         display: none;
     }
+}
+
+/* ============================================
+   CONTACT — details beside one soft panel
+   ============================================ */
+.crisp-form-panel {
+    background: var(--theme-surface);
+    border: 1px solid var(--theme-border);
+    border-radius: var(--theme-radius-xl);
+    box-shadow: var(--theme-shadow-md);
+    padding: 1.75rem;
+}
+.crisp-channels { display: grid; gap: 0.875rem; }
+.crisp-channel { display: grid; grid-template-columns: 5.5rem 1fr; gap: 1rem; align-items: start; }
+.crisp-channel a { text-decoration: none; }
+.crisp-channel a:hover { text-decoration: underline; }
+.crisp-channel-label {
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--theme-text_muted);
+    padding-top: 0.125rem;
+}
+@media (max-width: 575.98px) {
+    .crisp-channel { grid-template-columns: 1fr; gap: 0.125rem; }
+}
+
+/* ============================================================================
+   SECTION LAYOUTS
+
+   This pack's own arrangements rather than a restyle of the base module's. Four
+   devices recur, and they are deliberately the inverse of the Boxy pack's ruled
+   editorial grid — separation here comes from SPACE, not from rules:
+
+     SPOTLIGHT  asymmetric section; a narrow column of copy holds its place while
+                the wide content column scrolls past it
+     HAIRLINE   items separated by a 1px line and generous vertical rhythm, no card
+                and no border around anything — one continuous surface
+     PANEL      the single soft raised surface in a section, large radius and diffuse
+                shadow, reserved for the thing you act on
+     METRICS    figures and logos in one open row with NO dividers at all
+
+   Cards are kept only where a thing is genuinely separable (a service you buy, a
+   gallery plate). Everything read rather than clicked loses its box.
+   ============================================================================ */
+
+/* --- Spotlight ------------------------------------------------------------ */
+.crisp-spotlight { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 4rem; }
+.crisp-spotlight-wide { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); }
+.crisp-aside-title { font-size: clamp(1.75rem, 3vw, 2.5rem); font-weight: 700; letter-spacing: -0.02em; color: var(--theme-heading_color); margin-bottom: 1rem; }
+.crisp-aside-text { color: var(--theme-text_muted); font-size: 1.0625rem; line-height: 1.7; margin-bottom: 1.5rem; }
+.crisp-aside-link { display: inline-flex; align-items: center; gap: 0.5rem; color: var(--theme-primary); font-weight: 500; text-decoration: none; }
+.crisp-aside-link:hover { gap: 0.75rem; }
+
+@media (min-width: 992px) {
+    .crisp-aside { position: sticky; top: 6rem; align-self: start; }
+}
+@media (max-width: 991.98px) {
+    .crisp-spotlight, .crisp-spotlight-wide { grid-template-columns: 1fr; gap: 2.5rem; }
+    .crisp-aside { position: static; }
+}
+
+/* --- Eyebrow pill: this pack's section marker ----------------------------- */
+.crisp-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    background: color-mix(in srgb, var(--theme-primary) 8%, transparent);
+    border: 1px solid color-mix(in srgb, var(--theme-primary) 15%, transparent);
+    border-radius: var(--theme-radius-full);
+    padding: 0.375rem 1rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--theme-primary);
+    margin-bottom: 1rem;
+}
+.crisp-eyebrow::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+
+/* --- Hairline list -------------------------------------------------------- */
+/* One continuous surface: the separator is between items, never around them, so a
+   long list does not become a wall of boxes. */
+.crisp-hairlines { display: grid; }
+.crisp-hairline { display: grid; grid-template-columns: 2.5rem 1fr; gap: 1.25rem; padding: 1.5rem 0; border-top: 1px solid var(--theme-border); }
+.crisp-hairline:last-child { border-bottom: 1px solid var(--theme-border); }
+.crisp-hairline-two { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 3rem; }
+.crisp-hairline-mark { display: flex; align-items: flex-start; justify-content: center; color: var(--theme-primary); font-size: 1.125rem; padding-top: 0.125rem; }
+.crisp-hairline-index { font-size: 0.875rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.crisp-hairline-title { font-size: 1.0625rem; font-weight: 600; color: var(--theme-heading_color); margin: 0 0 0.375rem; letter-spacing: -0.01em; }
+.crisp-hairline-text { margin: 0; color: var(--theme-text_muted); font-size: 0.9375rem; line-height: 1.65; }
+
+/* --- Panel: the one raised surface in a section --------------------------- */
+.crisp-panel {
+    background: var(--theme-surface);
+    border: 1px solid var(--theme-border);
+    border-radius: var(--theme-radius-xl);
+    box-shadow: var(--theme-shadow-md);
+}
+
+/* --- Metrics: an open row, no dividers ------------------------------------ */
+.crisp-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 2.5rem 3rem; }
+.crisp-metric-value {
+    font-size: clamp(2.25rem, 5vw, 3.25rem);
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: -0.03em;
+    color: var(--theme-heading_color);
+    font-variant-numeric: tabular-nums;
+}
+.crisp-metric-label { margin-top: 0.625rem; color: var(--theme-text_muted); font-size: 0.9375rem; }
+
+.crisp-marks { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2.5rem 3.5rem; }
+.crisp-mark img { max-height: 1.75rem; width: auto; opacity: 0.55; filter: grayscale(1); transition: opacity var(--theme-transition), filter var(--theme-transition); }
+.crisp-mark:hover img { opacity: 1; filter: none; }
+
+/* --- Story: one testimonial carrying the weight --------------------------- */
+.crisp-story { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 3rem; align-items: center; }
+.crisp-story-quote { font-size: clamp(1.25rem, 2.5vw, 1.75rem); font-weight: 500; line-height: 1.45; letter-spacing: -0.01em; color: var(--theme-heading_color); margin: 0 0 1.5rem; }
+.crisp-attrib { display: flex; align-items: center; gap: 0.875rem; }
+.crisp-attrib img { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; }
+.crisp-attrib-name { font-weight: 600; color: var(--theme-heading_color); font-size: 0.9375rem; }
+.crisp-attrib-role { color: var(--theme-text_muted); font-size: 0.875rem; }
+.crisp-quotes { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 2rem; }
+.crisp-quote-text { color: var(--theme-text); font-size: 0.9375rem; line-height: 1.7; margin: 0 0 1rem; }
+.crisp-rating { color: var(--theme-warning); font-size: 0.875rem; letter-spacing: 0.1em; margin-bottom: 0.75rem; }
+
+@media (max-width: 991.98px) { .crisp-story { grid-template-columns: 1fr; gap: 2rem; } }
+
+/* --- Plans: one row sharing a rail, the featured one raised --------------- */
+.crisp-plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1.5rem; align-items: stretch; }
+.crisp-plan { display: flex; flex-direction: column; padding: 1.75rem; border: 1px solid var(--theme-border); border-radius: var(--theme-radius-xl); background: var(--theme-surface); }
+.crisp-plan-featured { box-shadow: var(--theme-shadow-lg); border-color: color-mix(in srgb, var(--theme-primary) 30%, transparent); }
+.crisp-plan-name { font-size: 1rem; font-weight: 600; color: var(--theme-heading_color); margin: 0; }
+.crisp-plan-flag { font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--theme-primary); background: color-mix(in srgb, var(--theme-primary) 10%, transparent); border-radius: var(--theme-radius-full); padding: 0.25rem 0.625rem; }
+.crisp-plan-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 1.25rem; }
+.crisp-plan-price { display: flex; align-items: baseline; gap: 0.25rem; }
+.crisp-plan-amount { font-size: 2.25rem; font-weight: 700; letter-spacing: -0.03em; line-height: 1; color: var(--theme-heading_color); }
+.crisp-plan-period, .crisp-plan-alt { color: var(--theme-text_muted); font-size: 0.9375rem; }
+.crisp-plan-alt { margin-top: 0.375rem; font-size: 0.8125rem; }
+.crisp-plan-desc { margin: 1rem 0 0; color: var(--theme-text_muted); font-size: 0.9375rem; }
+.crisp-plan-list { list-style: none; padding: 0; margin: 1.25rem 0; display: grid; gap: 0.625rem; }
+.crisp-plan-list li { display: flex; gap: 0.5rem; font-size: 0.9375rem; color: var(--theme-text); }
+.crisp-plan-list i { color: var(--theme-success); }
+.crisp-plan-cta { margin-top: auto; width: 100%; }
+
+/* --- Roster: people on the open grid, no cards ---------------------------- */
+.crisp-roster { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 2.5rem 2rem; }
+.crisp-roster-photo { width: 100%; aspect-ratio: 1/1; object-fit: cover; border-radius: var(--theme-radius-xl); margin-bottom: 1rem; }
+.crisp-roster-name { font-size: 1rem; font-weight: 600; color: var(--theme-heading_color); margin: 0; }
+.crisp-roster-role { color: var(--theme-primary); font-size: 0.875rem; margin-top: 0.125rem; }
+.crisp-roster-bio { color: var(--theme-text_muted); font-size: 0.875rem; line-height: 1.6; margin: 0.5rem 0 0; }
+.crisp-roster-links { display: flex; gap: 0.75rem; margin-top: 0.75rem; }
+.crisp-roster-links a { color: var(--theme-text_muted); }
+.crisp-roster-links a:hover { color: var(--theme-primary); }
+
+/* --- Hairline list: two-column variant, FAQ rows, log rows ---------------- */
+@media (min-width: 992px) {
+    .crisp-hairline-two-wrap { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 3rem; }
+}
+/* The bottom edge is dropped in the two-column variant: with items flowing across, only one
+   of the last pair is genuinely last, so the rule would close one column and not the other. */
+.crisp-hairline-two-wrap .crisp-hairline:last-child { border-bottom: 0; }
+
+.crisp-faq-row { display: block; padding: 0; }
+.crisp-faq-q {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    width: 100%;
+    padding: 1.25rem 0;
+    background: none;
+    border: 0;
+    text-align: start;
+    font-size: 1.0625rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--theme-heading_color);
+}
+.crisp-faq-q:hover { color: var(--theme-primary); }
+.crisp-faq-chevron { flex: 0 0 auto; color: var(--theme-text_muted); transition: transform var(--theme-transition); }
+.crisp-faq-q:not(.collapsed) .crisp-faq-chevron { transform: rotate(180deg); }
+.crisp-faq-a { padding-bottom: 1.25rem; max-width: 62ch; }
+
+/* `show_connectors: false` — the steps stop being one continuous list. */
+.crisp-loose { gap: 1rem; }
+.crisp-loose .crisp-hairline { border-top: 0; border-bottom: 0; padding: 0; }
+.crisp-loose .crisp-hairline:last-child { border-bottom: 0; }
+
+.crisp-steps-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 2.5rem 2rem; }
+.crisp-step-mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: var(--theme-radius-full);
+    background: color-mix(in srgb, var(--theme-primary) 8%, transparent);
+    color: var(--theme-primary);
+    margin-bottom: 0.875rem;
+}
+.crisp-log { grid-template-columns: 8rem 1fr; }
+.crisp-log-date { font-size: 0.875rem; font-weight: 600; color: var(--theme-primary); font-variant-numeric: tabular-nums; padding-top: 0.125rem; }
+@media (max-width: 575.98px) {
+    .crisp-log { grid-template-columns: 1fr; gap: 0.375rem; }
+}
+
+/* --- Split: copy at a measure, picture on the panel ----------------------- */
+.crisp-hero-split { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 3.5rem; align-items: center; }
+.crisp-hero-flip > *:first-child { order: 2; }
+.crisp-hero-title { font-size: clamp(2.25rem, 5vw, 3.5rem); font-weight: 700; letter-spacing: -0.03em; line-height: 1.1; color: var(--theme-heading_color); margin-bottom: 1.25rem; }
+.crisp-hero-sub { font-size: 1.125rem; line-height: 1.7; color: var(--theme-text_muted); max-width: 34rem; margin-bottom: 2rem; }
+.crisp-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.crisp-actions-center { justify-content: center; }
+.crisp-hero-figure { overflow: hidden; padding: 0; }
+.crisp-hero-figure img { width: 100%; height: auto; display: block; }
+
+@media (max-width: 991.98px) {
+    .crisp-hero-split { grid-template-columns: 1fr; gap: 2.5rem; }
+    .crisp-hero-flip > *:first-child { order: 0; }
+}
+
+/* --- Masthead: the centred hero, carried by proportion -------------------- */
+.crisp-masthead { position: relative; padding: 5rem 0; background-size: cover; background-position: center; }
+.crisp-masthead-image { background-color: var(--theme-band); }
+/* Black, not a palette role: this veil buys contrast for white text over a photograph. */
+.crisp-veil { position: absolute; inset: 0; background: #000; }
+.crisp-masthead-inner { position: relative; }
+.crisp-masthead-block { max-width: 44rem; margin: 0 auto; text-align: center; }
+.crisp-masthead-title { font-size: clamp(2.5rem, 6vw, 4rem); font-weight: 700; letter-spacing: -0.03em; line-height: 1.08; color: var(--theme-heading_color); margin-bottom: 1.25rem; }
+.crisp-masthead-sub { font-size: 1.125rem; line-height: 1.7; color: var(--theme-text_muted); max-width: 36rem; margin: 0 auto 2rem; }
+.crisp-masthead-image .crisp-masthead-title { color: #fff; }
+.crisp-masthead-image .crisp-masthead-sub { color: rgba(255, 255, 255, 0.85); }
+.crisp-masthead-image .crisp-eyebrow { background: rgba(255, 255, 255, 0.14); border-color: rgba(255, 255, 255, 0.28); color: #fff; }
+
+/* --- Measure + prose ------------------------------------------------------ */
+.crisp-measure { max-width: 46rem; margin: 0 auto; }
+.crisp-prose { color: var(--theme-text); line-height: 1.75; }
+.crisp-prose > :last-child { margin-bottom: 0; }
+
+/* --- CTA panel ------------------------------------------------------------ */
+.crisp-cta-panel { padding: 3rem 2rem; text-align: center; }
+.crisp-cta-title { font-size: clamp(1.75rem, 3.5vw, 2.5rem); font-weight: 700; letter-spacing: -0.02em; color: var(--theme-heading_color); margin-bottom: 0.875rem; }
+.crisp-cta-sub { color: var(--theme-text_muted); font-size: 1.0625rem; line-height: 1.7; max-width: 36rem; margin: 0 auto 1.75rem; }
+.crisp-cta-split { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 6fr); align-items: center; overflow: hidden; }
+.crisp-cta-copy { padding: 2.5rem; }
+.crisp-cta-copy .crisp-cta-sub { margin-inline-start: 0; }
+.crisp-cta-figure { align-self: stretch; min-height: 16rem; }
+.crisp-cta-figure img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.crisp-cta-split .crisp-cta-title, .crisp-cta-split .crisp-cta-sub { text-align: start; }
+
+@media (max-width: 991.98px) {
+    .crisp-cta-split { grid-template-columns: 1fr; }
+    .crisp-cta-copy { padding: 2rem 1.5rem; }
+}
+
+/* --- Badges --------------------------------------------------------------- */
+.crisp-badge-grid { display: grid; grid-template-columns: repeat(var(--crisp-cols, 4), minmax(0, 1fr)); gap: 2rem; }
+.crisp-badge { text-align: start; }
+.crisp-badge-raised { padding: 1.5rem; }
+.crisp-badge-image { max-width: 100%; object-fit: contain; margin-bottom: 1rem; display: block; }
+.crisp-badge-icon { font-size: 1.75rem; color: var(--theme-primary); display: block; margin-bottom: 0.75rem; }
+.crisp-badge-icon-muted { color: var(--theme-text_muted); }
+.crisp-muted { filter: grayscale(1); opacity: 0.7; }
+/* grayscale:false has to switch the shared mark styling back off. */
+.crisp-mark img.crisp-mark-plain { filter: none; opacity: 1; }
+
+@media (max-width: 991.98px) { .crisp-badge-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 575.98px) { .crisp-badge-grid { grid-template-columns: 1fr; } }
+
+/* --- Offers: the one card section, on the soft panel ---------------------- */
+.crisp-offers { display: grid; grid-template-columns: repeat(var(--crisp-cols, 3), minmax(0, 1fr)); gap: 1.5rem; }
+.crisp-offer { display: flex; flex-direction: column; overflow: hidden; }
+.crisp-offer-image { width: 100%; height: 10rem; object-fit: cover; display: block; }
+.crisp-offer-body { display: flex; flex-direction: column; flex: 1; padding: 1.5rem; }
+.crisp-offer-price { font-size: 1.25rem; font-weight: 700; color: var(--theme-heading_color); margin-bottom: 0.5rem; }
+.crisp-offer-cta { margin-top: auto; align-self: flex-start; }
+.crisp-offer-featured { box-shadow: var(--theme-shadow-lg); border-color: color-mix(in srgb, var(--theme-primary) 30%, transparent); }
+.crisp-offer-hover { transition: box-shadow var(--theme-transition), transform var(--theme-transition); }
+.crisp-offer-hover:hover { box-shadow: var(--theme-shadow-lg); transform: translateY(-2px); }
+
+@media (max-width: 991.98px) { .crisp-offers { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 575.98px) { .crisp-offers { grid-template-columns: 1fr; } }
+
+/* --- Comparison: hairline rows, no filled column -------------------------- */
+.crisp-compare { width: 100%; border-collapse: collapse; }
+.crisp-compare th, .crisp-compare td { padding: 1rem; text-align: center; border-bottom: 1px solid var(--theme-border); }
+.crisp-compare th:first-child, .crisp-compare td:first-child { text-align: start; }
+.crisp-compare tfoot td { border-bottom: 0; }
+.crisp-compare-featured { background: color-mix(in srgb, var(--theme-primary) 4%, transparent); }
+.crisp-compare-plan { font-weight: 600; font-size: 1.0625rem; color: var(--theme-heading_color); }
+.crisp-compare-price { font-size: 0.875rem; color: var(--theme-text_muted); margin-top: 0.125rem; }
+.crisp-compare-plan + .crisp-compare-price + .crisp-plan-flag { margin-top: 0.5rem; display: inline-block; }
+.crisp-compare-name { font-weight: 500; color: var(--theme-heading_color); }
+.crisp-compare-hint { color: var(--theme-text_muted); margin-inline-start: 0.375rem; }
+.crisp-compare-yes { color: var(--theme-success); font-size: 1.125rem; }
+.crisp-compare-no { color: var(--theme-text_muted); }
+
+/* --- Plate: gallery tile with the caption underneath ---------------------- */
+.crisp-plate { margin: 0; }
+.crisp-plate-frame { display: block; position: relative; overflow: hidden; border-radius: var(--theme-radius-lg); }
+.crisp-plate-image { width: 100%; height: 100%; object-fit: cover; display: block; }
+.crisp-plate-caption { padding-top: 0.625rem; font-size: 0.8125rem; color: var(--theme-text_muted); }
+
+/* ============================================
+   LEDGER — features as ruled rows beside a pinned shot
+   ============================================ */
+.crisp-ledger { margin: 0; }
+.crisp-ledger-row { padding: 1.25rem 0; border-top: 1px solid var(--theme-border); }
+.crisp-ledger-row:last-child { border-bottom: 1px solid var(--theme-border); }
+.crisp-ledger dt {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    font-family: var(--theme-heading_font);
+    font-weight: 600;
+    color: var(--theme-heading_color);
+    margin-bottom: 0.375rem;
+}
+.crisp-ledger dt i { color: var(--theme-primary); }
+.crisp-ledger dd { color: var(--theme-text_muted); margin: 0; }
+.crisp-pinned { padding: 0; overflow: hidden; }
+.crisp-pinned img { width: 100%; display: block; }
+
+/* ============================================
+   CLOSE — the narrow closing column, on this pack's dark CTA band
+   ============================================ */
+.crisp-close { max-width: 38rem; margin: 0 auto; }
+.crisp-close-title { font-size: clamp(1.875rem, 4vw, 2.75rem); margin-bottom: 1rem; color: white; }
+.crisp-close-sub { font-size: 1.125rem; color: rgba(255, 255, 255, 0.86); }
+.crisp-close-actions { display: flex; flex-direction: column; gap: 0.75rem; margin-top: 2rem; }
+@media (min-width: 576px) {
+    .crisp-close-actions { flex-direction: row; justify-content: center; }
+}
+
+/* ============================================
+   LIST — services on hairlines
+   ============================================ */
+.crisp-list { border-top: 1px solid var(--theme-border); }
+@media (min-width: 992px) {
+    .crisp-list { column-count: var(--crisp-list-columns, 1); column-gap: 3rem; }
+    .crisp-list-row { break-inside: avoid; }
+}
+.crisp-list-row {
+    display: grid;
+    grid-template-columns: auto 1fr auto auto;
+    align-items: center;
+    gap: 1.25rem;
+    padding: 1.5rem 0.5rem;
+    border-bottom: 1px solid var(--theme-border);
+    color: inherit;
+    text-decoration: none;
+    transition: var(--theme-transition);
+}
+.crisp-list-row:hover { background: var(--theme-hover); color: inherit; }
+.crisp-list-mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: var(--theme-radius);
+    background: var(--theme-band);
+    color: var(--theme-primary);
+    font-family: var(--theme-heading_font);
+    font-weight: 600;
+}
+.crisp-list-featured .crisp-list-mark { background: var(--theme-primary); color: var(--theme-primary-foreground); }
+.crisp-list-title { display: block; font-family: var(--theme-heading_font); font-weight: 600; color: var(--theme-heading_color); }
+.crisp-list-note { display: block; color: var(--theme-text_muted); font-size: 0.9375rem; }
+.crisp-list-price { font-family: var(--theme-heading_font); font-weight: 600; color: var(--theme-heading_color); }
+.crisp-list-go { color: var(--theme-text_muted); transition: var(--theme-transition); }
+.crisp-list-lift .crisp-list-row:hover .crisp-list-go { color: var(--theme-primary); transform: translateX(0.25rem); }
+
+@media (max-width: 767.98px) {
+    .crisp-list-row { grid-template-columns: auto 1fr; row-gap: 0.5rem; }
+    .crisp-list-price { grid-column: 2; }
+    .crisp-list-go { display: none; }
 }

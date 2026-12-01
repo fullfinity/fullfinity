@@ -1,0 +1,914 @@
+- data_type: UiView
+  name: rental_order_list_view
+  identifier: rental_order_list_view
+  type: List
+  model: RentalOrder
+  arch:
+  - group_aggregates:
+    - field: total
+      type: sum
+    content:
+    - type: field
+      name: name
+      properties:
+        widget: Text
+        label: Number
+        fw: 600
+    - type: field
+      name: contact
+    - type: field
+      name: rental_start
+      properties:
+        label: Start
+    - type: field
+      name: rental_end
+      properties:
+        label: End
+        placeholder: Open-ended
+    - type: field
+      name: user
+      properties:
+        label: Agent
+    - type: activities
+    - type: field
+      name: total
+      properties:
+        fw: 600
+    - type: field
+      name: currency
+      properties:
+        visible: false
+    - type: field
+      name: company
+      properties:
+        visible: false
+    - type: field
+      name: overdue_label
+      properties:
+        widget: Badge
+        colors:
+          Overdue: red
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        colors:
+          Quote: gray
+          Sent: blue
+          Confirmed: green
+          Picked Up: indigo
+          Returned: teal
+          Done: teal
+          Cancelled: red
+    - type: field
+      name: invoice_status
+      properties:
+        widget: Badge
+        variant: outline
+        label: Invoice
+        colors:
+          Nothing to Invoice: gray
+          To Invoice: orange
+          Invoiced to Date: blue
+          Fully Invoiced: green
+        visible: Q(state__in=['Confirmed','Picked Up','Returned','Done'])
+- data_type: UiView
+  name: rental_order_form_view
+  identifier: rental_order_form_view
+  type: Form
+  model: RentalOrder
+  arch:
+  - type: actionButton
+    anchor: action_send
+    properties:
+      icon: Send
+      method: action_send
+      hint: Click on Send to email this rental agreement to your customer.
+      visible: Q(state__in=['Quote','Sent','Confirmed'])
+  - type: actionButton
+    anchor: action_confirm
+    properties:
+      icon: Check
+      method: action_confirm
+      hint: Click on Confirm to reserve the goods for the rental window.
+      visible: Q(state__in=['Quote','Sent'])
+      primary: true
+  - type: actionButton
+    anchor: action_pickup
+    properties:
+      label: Pick Up
+      icon: PackageCheck
+      method: action_pickup
+      hint: Click on Pick Up to hand everything still to collect to the customer.
+      visible: Q(state__in=['Confirmed','Picked Up']) & Q(pickup_pending=True)
+      primary: Q(state='Confirmed')
+  - type: actionButton
+    anchor: action_partial_pickup
+    properties:
+      icon: PackageOpen
+      method: action_partial_pickup
+      hint: Click on Partial Pickup to hand over only part of the order now and the rest later.
+      visible: Q(state__in=['Confirmed','Picked Up']) & Q(pickup_pending=True)
+  - type: actionButton
+    anchor: action_set_return_date
+    properties:
+      icon: CalendarCheck
+      method: action_set_return_date
+      hint: Click on Set Return Date when the customer tells you when the goods will come back.
+      visible: Q(is_open_ended=True) & Q(state__in=['Confirmed','Picked Up'])
+  - type: actionButton
+    anchor: action_collect_deposit
+    properties:
+      icon: ShieldCheck
+      method: action_collect_deposit
+      hint: Click on Collect Deposit to charge the refundable security deposit.
+      visible: Q(state__in=['Confirmed','Picked Up']) & Q(deposit_total__gt=0) & Q(deposit_status='Not Collected')
+  - type: actionButton
+    anchor: action_refund_deposit
+    properties:
+      icon: ShieldCheck
+      method: action_refund_deposit
+      hint: Click on Refund Deposit to give the security deposit back with a credit note.
+      visible: Q(state__in=['Returned','Done','Cancelled']) & Q(deposit_status='Held')
+  - type: actionButton
+    anchor: action_return
+    properties:
+      label: Return Items
+      icon: Undo2
+      method: action_return
+      hint: Click on Return Items to record returned goods, their condition and any damage.
+      visible: Q(state='Picked Up')
+      primary: true
+  - type: actionButton
+    anchor: action_create_invoice
+    properties:
+      icon: FileText
+      method: action_create_invoice
+      hint: Click on Create Invoice to bill the rental, damages and any late fees.
+      visible: Q(state__in=['Confirmed','Picked Up','Returned']) & Q(invoice_status__nin=['Fully Invoiced','Invoiced to Date'])
+      primary: Q(invoice_status='To Invoice')
+  - type: actionButton
+    anchor: action_mark_done
+    properties:
+      label: Mark as Done
+      icon: CheckCircle
+      method: action_mark_done
+      hint: Click on Mark as Done to close the rental once returned and invoiced.
+      visible: Q(state='Returned') & Q(invoice_status='Fully Invoiced')
+      primary: true
+  - type: actionButton
+    anchor: action_cancel
+    properties:
+      icon: X
+      color: red
+      method: action_cancel
+      hint: Click on Cancel to void this rental and release the reserved goods.
+      visible: Q(state__nin=['Picked Up','Returned','Done','Cancelled'])
+  - type: actionButton
+    anchor: action_reset_draft
+    properties:
+      label: Reset to Draft
+      icon: RotateCcw
+      method: action_reset_draft
+      hint: Click on Reset to Draft to reopen this cancelled rental as an editable quote.
+      visible: Q(state='Cancelled')
+      primary: true
+  - type: linkButton
+    name: invoices_count
+    properties:
+      label: Invoices
+      icon: FileText
+      method: action_view_invoices
+      groups:
+      - invoicing_user
+      visible: Q(invoices_count__gt=0)
+  - type: statusbar
+    name: state
+    properties:
+      colors:
+        Quote: gray
+        Sent: blue
+        Confirmed: green
+        Picked Up: indigo
+        Returned: teal
+        Done: teal
+        Cancelled: red
+  - type: statusbar
+    name: invoice_status
+    properties:
+      visible: Q(state__in=['Confirmed','Picked Up','Returned','Done'])
+      colors:
+        Nothing to Invoice: gray
+        To Invoice: orange
+        Invoiced to Date: blue
+        Fully Invoiced: green
+  # Where the security deposit stands, once there is one to stand anywhere. The "not
+  # collected" case is surfaced as the Alert on the Rental Lines tab — the button to
+  # collect it is there — so no lone grey chip sits in the ribbon before it is taken.
+  - type: statusbar
+    name: deposit_status
+    properties:
+      visible: Q(deposit_total__gt=0) & Q(deposit_status__neq='Not Collected')
+      colors:
+        Held: blue
+        Refunded: green
+  - type: propertiesPanel
+    content:
+    - type: column
+      content:
+      - type: field
+        name: contact
+        properties:
+          description_field: formatted_address
+          required: true
+          ctx:
+            default_is_customer: true
+    - type: field
+      name: invoice_address
+      properties:
+        description_field: formatted_address
+        filter: (Q(parent=contact) & (Q(is_billing=True) | Q(entity_type='Person'))) | Q(id=contact)
+        visible_setting: Q(separate_document_addresses=True)
+    - type: field
+      name: delivery_address
+      properties:
+        description_field: formatted_address
+        filter: (Q(parent=contact) & (Q(is_shipping=True) | Q(entity_type='Person'))) | Q(id=contact)
+        visible_setting: Q(separate_document_addresses=True)
+    - type: field
+      name: rental_start
+      properties:
+        required: true
+    - type: field
+      name: is_open_ended
+    - type: field
+      name: rental_end
+      properties:
+        required: Q(is_open_ended=False)
+        placeholder: Not known yet
+    - type: field
+      name: duration_display
+      properties:
+        widget: Text
+        readonly: true
+    - type: field
+      name: payment_terms
+    - type: field
+      name: currency
+      properties:
+        visible: false
+    - type: column
+      title: Billing
+      anchor: billing
+      content:
+      - type: field
+        name: billing_cycle
+      - type: field
+        name: billing_interval_days
+        properties:
+          visible: Q(billing_cycle='Every N Days')
+      - type: field
+        name: billing_timing
+        properties:
+          visible: Q(is_periodic=True)
+      - type: field
+        name: charging_calendar
+      - type: field
+        name: work_schedule
+        properties:
+          visible: Q(charging_calendar='Working Days')
+      - type: field
+        name: is_periodic
+        properties:
+          visible: false
+      - type: field
+        name: pickup_pending
+        properties:
+          visible: false
+      - type: field
+        name: billed_through
+        properties:
+          readonly: true
+          visible: Q(is_periodic=True) & Q(billed_through__isnull=False)
+      - type: field
+        name: next_billing_date
+        properties:
+          readonly: true
+          visible: Q(is_periodic=True) & Q(next_billing_date__isnull=False)
+  - type: tabs
+    content:
+    - type: tab
+      title: Rental Lines
+      anchor: rental_lines
+      properties:
+        icon: List
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: deposit_notice
+            properties:
+              widget: Alert
+              title: Security deposit due
+              color: orange
+              variant: light
+              icon: ShieldAlert
+              mb: sm
+          - type: field
+            name: lines
+            properties:
+              editable: true
+              create: true
+              view: rental_order_line_list_view
+              ctx:
+                form_identifier: rental_order_line_form_view
+      - type: row
+        content:
+        - type: column
+          variant: summary
+          content:
+          - type: field
+            name: rental_subtotal
+            properties:
+              visible: Q(is_periodic=False)
+          # Billed by the period, the line prices are a period's charge each.
+          - type: field
+            name: rental_subtotal
+            properties:
+              label: Rental Charges per Period
+              visible: Q(is_periodic=True)
+          - type: field
+            name: damage_total
+            properties:
+              visible: Q(damage_total__gt=0)
+          - type: field
+            name: late_fee_amount
+            properties:
+              visible: Q(late_fee_amount__gt=0)
+          - type: field
+            name: total_tax
+          - type: divider
+            properties:
+              my: 4px
+          - type: field
+            name: total
+            properties:
+              emphasis: true
+          - type: divider
+            properties:
+              my: 4px
+          - type: field
+            name: deposit_total
+            properties:
+              visible: Q(deposit_total__gt=0)
+    - type: tab
+      title: Handovers
+      anchor: handovers
+      properties:
+        icon: ArrowLeftRight
+        visible: Q(state__in=['Picked Up','Returned','Done'])
+      content:
+      - type: field
+        name: movements
+        properties:
+          readonly: true
+          opensRecord: false
+          view: rental_movement_list_view
+    - type: tab
+      title: Rate Changes
+      anchor: rate_changes
+      properties:
+        icon: TrendingUp
+        visible: Q(is_periodic=True) & Q(state__in=['Picked Up','Returned','Done'])
+      content:
+      - type: field
+        name: rate_revisions
+        properties:
+          readonly: true
+          opensRecord: false
+          view: rental_rate_revision_list_view
+    - type: tab
+      title: Details
+      anchor: details
+      properties:
+        icon: Info
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          title: Rental
+          anchor: rental
+          content:
+          - type: field
+            name: user
+          - type: field
+            name: date
+          - type: field
+            name: origin
+            properties:
+              readonly: true
+        - type: column
+          span: 6
+          title: Invoicing
+          anchor: invoicing
+          content:
+          - type: field
+            name: tax_rule
+          - type: field
+            name: company
+      - type: row
+        content:
+        - type: column
+          span: 12
+          title: Terms & Conditions
+          anchor: terms_conditions
+          content:
+          - type: field
+            name: terms_conditions
+            properties:
+              widget: RichTextEditor
+              hint: Displayed on the printed rental agreement
+- data_type: UiView
+  name: rental_order_line_list_view
+  identifier: rental_order_line_list_view
+  type: List
+  model: RentalOrderLine
+  arch:
+  - editable: true
+    reorderable: sequence
+    sectionAndNote: description
+    card:
+    - type: row
+      content:
+      - type: column
+        anchor: card_description
+        span: 12
+        content:
+        - type: field
+          name: description
+          properties:
+            widget: Text
+            size: sm
+            fw: '700'
+            visible: Q(display_type__eq='Section')
+        - type: field
+          name: description
+          properties:
+            widget: Text
+            size: xs
+            fs: italic
+            c: dimmed
+            visible: Q(display_type__eq='Note')
+        - type: group
+          anchor: card_product_variant
+          properties:
+            justify: space-between
+            wrap: false
+            visible: Q(display_type__eq='Product')
+          content:
+          - type: field
+            name: product_variant
+            properties:
+              widget: Text
+              size: sm
+              fw: '600'
+          - type: field
+            name: subtotal
+            properties:
+              widget: Monetary
+              size: sm
+              fw: '700'
+        - type: group
+          anchor: card_quantity
+          properties:
+            gap: 6
+            visible: Q(display_type__eq='Product')
+          content:
+          - type: field
+            name: quantity
+            properties:
+              suffix_field: false
+              widget: Text
+              size: xs
+              c: dimmed
+          - type: text
+            properties:
+              text: '×'
+              size: xs
+              c: dimmed
+          - type: field
+            name: unit_price
+            properties:
+              widget: Monetary
+              size: xs
+              c: dimmed
+          - type: field
+            name: taxes
+            properties:
+              widget: MultiCombo
+              size: xs
+    content:
+    - type: field
+      name: display_type
+      properties:
+        visible: false
+    - type: field
+      name: sequence
+      properties:
+        visible: false
+    - type: field
+      name: product_variant
+    # Under the product, as prose — not a column of its own. As a column it was clipped
+    # to an ellipsis; as the product's sub-line it wraps under the name it describes, and
+    # is left out at rest when it only restates that name (hide_if_same_as).
+    - type: field
+      name: description
+      properties:
+        widget: TextArea
+        under: product_variant
+        required: true
+        autosize: true
+        minRows: 1
+        hide_if_same_as: product_variant
+    - type: field
+      name: quantity
+      properties:
+        suffix_field: false
+        label: Qty
+        required: true
+        readonly: Q(_parent.state__in=['Picked Up','Returned','Done','Cancelled'])
+    - type: field
+      name: product_uom_category
+      properties:
+        visible: false
+    - type: field
+      name: uom
+      properties:
+        label: UoM
+    - type: field
+      name: unit_price
+      properties:
+        required: true
+        readonly: Q(qty_invoiced__gt=0)
+    - type: field
+      name: discount
+      properties:
+        label: Disc %
+        readonly: Q(qty_invoiced__gt=0)
+    - type: field
+      name: taxes
+      properties:
+        widget: MultiCombo
+        readonly: Q(qty_invoiced__gt=0)
+    - type: field
+      name: subtotal
+      properties:
+        readonly: true
+    # Billed by the period, a line is invoiced in unit-periods, which says nothing as a
+    # column; its invoices are on the Invoices button.
+    - type: field
+      name: qty_invoiced
+      properties:
+        suffix_field: false
+        readonly: true
+        visible: Q(_parent.state__in=['Confirmed','Picked Up','Returned','Done']) & Q(_parent.is_periodic=False)
+    - type: field
+      name: qty_out
+      properties:
+        suffix_field: false
+        readonly: true
+        visible: Q(_parent.state='Picked Up')
+    - type: field
+      name: qty_returned
+      properties:
+        suffix_field: false
+        readonly: true
+        visible: Q(_parent.state__in=['Picked Up','Returned','Done'])
+    - type: field
+      name: qty_lost
+      properties:
+        suffix_field: false
+        readonly: true
+        visible: Q(qty_lost__gt=0)
+    - type: field
+      name: return_condition
+      properties:
+        widget: Badge
+        colors:
+          Good: green
+          Damaged: orange
+          Lost: red
+        visible: Q(_parent.state__in=['Returned','Done'])
+    - type: field
+      name: damage_charge
+      properties:
+        label: Damage
+        readonly: true
+        visible: Q(damage_charge__gt=0)
+    - type: inlineButton
+      anchor: line_swap
+      properties:
+        icon: Repeat
+        method: action_swap
+        requires_saved: true
+        hint: Swap a unit the customer has for another — a faulty one for a working one.
+        visible: Q(_parent.state='Picked Up') & Q(qty_out__gt=0)
+    - type: inlineButton
+      anchor: line_change_rate
+      properties:
+        icon: TrendingUp
+        method: action_change_rate
+        requires_saved: true
+        hint: Change this line's rate from a given date on.
+        visible: Q(_parent.is_periodic=True) & Q(_parent.state__in=['Confirmed','Picked Up']) & Q(display_type='Product')
+- data_type: UiView
+  name: rental_order_line_form_view
+  identifier: rental_order_line_form_view
+  type: Form
+  model: RentalOrderLine
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Product
+      anchor: product
+      content:
+      - type: field
+        name: product_variant
+        properties:
+          required: true
+      - type: field
+        name: description
+        properties:
+          widget: TextInput
+          required: true
+      - type: field
+        name: quantity
+        properties:
+          suffix_field: false
+          required: true
+      - type: field
+        name: product_uom_category
+        properties:
+          visible: false
+      - type: field
+        name: uom
+        properties:
+          label: UoM
+    - type: column
+      span: 6
+      title: Pricing
+      anchor: pricing
+      content:
+      - type: field
+        name: unit_price
+        properties:
+          required: true
+      - type: field
+        name: discount
+      - type: field
+        name: taxes
+      - type: field
+        name: deposit_unit
+      - type: field
+        name: subtotal
+        properties:
+          readonly: true
+      - type: field
+        name: currency
+        properties:
+          visible: false
+  - type: row
+    properties:
+      visible: Q(_parent.state__in=['Picked Up','Returned','Done'])
+    content:
+    - type: column
+      span: 6
+      title: Return
+      anchor: return
+      content:
+      - type: field
+        name: qty_picked_up
+        properties:
+          suffix_field: false
+          readonly: true
+      - type: field
+        name: qty_out
+        properties:
+          suffix_field: false
+          readonly: true
+      - type: field
+        name: qty_returned
+        properties:
+          suffix_field: false
+          readonly: true
+      - type: field
+        name: qty_lost
+        properties:
+          suffix_field: false
+          readonly: true
+          visible: Q(qty_lost__gt=0)
+      - type: field
+        name: return_condition
+        properties:
+          readonly: true
+      - type: field
+        name: damage_charge
+        properties:
+          readonly: true
+- data_type: UiView
+  name: rental_order_kanban_view
+  identifier: rental_order_kanban_view
+  type: Kanban
+  model: RentalOrder
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 12
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: Text
+          size: sm
+          fw: '600'
+      - type: field
+        name: contact
+        properties:
+          widget: Text
+          size: xs
+          c: dimmed
+      - type: field
+        name: rental_end
+        properties:
+          widget: Text
+          size: xs
+          c: dimmed
+      - type: field
+        name: total
+        properties:
+          widget: Monetary
+          size: sm
+          fw: '600'
+      - type: field
+        name: currency
+        properties:
+          visible: false
+      - type: activities
+- data_type: UiView
+  name: rental_order_calendar_view
+  identifier: rental_order_calendar_view
+  type: Calendar
+  model: RentalOrder
+  arch:
+  # An open-ended rental has no end yet: it is drawn running on, not as a single day.
+  - open_ended: true
+    content:
+    - type: field
+      name: contact
+      display_mode: title
+    - type: field
+      name: rental_start
+      display_mode: start
+    - type: field
+      name: rental_end
+      display_mode: end
+    - type: PopOver
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: Text
+      - type: field
+        name: duration_display
+        properties:
+          widget: Text
+      - type: field
+        name: total
+        properties:
+          widget: Monetary
+      - type: field
+        name: currency
+        properties:
+          visible: false
+      - type: field
+        name: state
+        properties:
+          widget: Badge
+          colors:
+            Quote: gray
+            Sent: blue
+            Confirmed: green
+            Picked Up: indigo
+            Returned: teal
+            Done: teal
+            Cancelled: red
+- data_type: UiView
+  name: rental_order_search_view
+  identifier: rental_order_search_view
+  type: Search
+  model: RentalOrder
+  arch:
+  - type: filter
+    identifier: my_rentals
+    description: My Rentals
+    filter: Q(user=_user)
+  - type: filter
+    identifier: overdue
+    description: Overdue
+    filter: Q(is_overdue=True)
+  - type: filter
+    identifier: out_on_rent
+    description: Out on Rent
+    filter: Q(state='Picked Up')
+  - type: filter
+    identifier: to_invoice
+    description: To Invoice
+    filter: Q(invoice_status='To Invoice')
+  - type: group
+    identifier: group_state
+    name: state
+    description: Status
+  - type: group
+    identifier: group_customer
+    name: contact
+    description: Customer
+  - type: group
+    identifier: group_agent
+    name: user
+    description: Agent
+  - type: browsepanel
+    name: state
+    description: Status
+  - type: browsepanel
+    name: user
+    description: Agent
+- data_type: UiView
+  name: rental_movement_list_view
+  identifier: rental_movement_list_view
+  type: List
+  model: RentalMovement
+  arch:
+  - content:
+    - type: field
+      name: moved_at
+    - type: field
+      name: product_variant
+    - type: field
+      name: kind
+      properties:
+        widget: Badge
+        colors:
+          Pickup: indigo
+          Return: teal
+          Loss: red
+    - type: field
+      name: quantity
+    - type: field
+      name: condition
+      properties:
+        widget: Badge
+        colors:
+          Good: green
+          Damaged: orange
+          Lost: red
+    - type: field
+      name: swap
+      properties:
+        widget: Badge
+        labels:
+          'true': Swap
+          'false': ''
+        colors:
+          'true': violet
+    - type: field
+      name: note
+- data_type: UiView
+  name: rental_rate_revision_list_view
+  identifier: rental_rate_revision_list_view
+  type: List
+  model: RentalRateRevision
+  arch:
+  - content:
+    - type: field
+      name: effective_from
+    - type: field
+      name: rental_line
+    - type: field
+      name: previous_price
+    - type: field
+      name: unit_price
+    - type: field
+      name: user
+    - type: field
+      name: note
+    - type: field
+      name: currency
+      properties:
+        visible: false

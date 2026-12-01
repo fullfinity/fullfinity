@@ -8,12 +8,8 @@
     content:
     - type: field
       name: name
-      properties:
-        label: Job Title
     - type: field
       name: department
-      properties:
-        label: Department
     - type: field
       name: expected_count
       properties:
@@ -24,10 +20,22 @@
         label: Current
     - type: field
       name: company
-      properties:
-        label: Company
-        groups:
-        - core_multi_company
+
+- data_type: UiView
+  name: job_position_search_view
+  identifier: job_position_search_view
+  type: Search
+  model: JobPosition
+  arch:
+  - type: browsepanel
+    name: department
+    description: Department
+    properties:
+      tree: true
+  - type: group
+    identifier: hr_job_position_group_department
+    name: department
+    description: Department
 
 - data_type: UiView
   name: job_position_form_view
@@ -38,67 +46,55 @@
   - type: statusbar
     name: active
     properties:
-      widget: Badge
-      variant: dot
       colors:
         'true': green
         'false': red
-  - type: row
+  # The position's identity sits in the Properties rail; the canvas is the job
+  # description, requirements and (with Recruitment) the hiring setup.
+  - type: propertiesPanel
     content:
+    - type: field
+      name: name
+      properties:
+        size: lg
+        nolabel: true
+        placeholder: Job Title
+        required: true
     - type: column
-      span: 8
-      content:
-      - type: field
-        name: name
-        properties:
-          widget: TextInput
-          size: lg
-          placeholder: Job Title
-          required: true
-  - type: row
-    content:
-    - type: column
-      span: 6
       title: Role
+      anchor: role
       content:
       - type: field
         name: department
-        properties:
-          widget: DataCombo
-          label: Department
       - type: field
         name: expected_count
-        properties:
-          widget: NumberInput
-          label: Target Headcount
     - type: column
-      span: 6
       title: Settings
+      anchor: settings
       content:
       - type: field
         name: company
-        properties:
-          widget: DataCombo
-          label: Company
-          groups:
-          - core_multi_company
   - type: tabs
     content:
     - type: tab
       title: Job Description
+      anchor: job_description
+      properties:
+        icon: FileText
       content:
       - type: field
         name: description
         properties:
-          widget: TextArea
           nolabel: true
           placeholder: Describe the role…
     - type: tab
       title: Requirements
+      anchor: requirements
+      properties:
+        icon: ListChecks
       content:
       - type: field
         name: requirements
         properties:
-          widget: TextArea
           nolabel: true
           placeholder: Skills, experience, qualifications…

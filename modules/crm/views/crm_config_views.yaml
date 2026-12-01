@@ -8,8 +8,6 @@
     content:
     - type: field
       name: name
-      properties:
-        widget: TextInput
 - data_type: UiView
   name: crm_source_form_view
   identifier: crm_source_form_view
@@ -24,7 +22,6 @@
       - type: field
         name: name
         properties:
-          widget: TextInput
           size: lg
           placeholder: Source Name
 - data_type: UiView
@@ -37,8 +34,6 @@
     content:
     - type: field
       name: name
-      properties:
-        widget: TextInput
 - data_type: UiView
   name: crm_campaign_form_view
   identifier: crm_campaign_form_view
@@ -53,7 +48,6 @@
       - type: field
         name: name
         properties:
-          widget: TextInput
           size: lg
           placeholder: Campaign Name
 - data_type: UiView
@@ -66,8 +60,6 @@
     content:
     - type: field
       name: name
-      properties:
-        widget: TextInput
 - data_type: UiView
   name: lost_reason_form_view
   identifier: lost_reason_form_view
@@ -82,7 +74,6 @@
       - type: field
         name: name
         properties:
-          widget: TextInput
           size: lg
           placeholder: Lost Reason
 - data_type: UiView
@@ -98,14 +89,24 @@
         widget: Text
     - type: field
       name: team_leader
-      properties:
-        widget: Text
+    - type: field
+      name: members
+    - type: field
+      name: lead_count
 - data_type: UiView
   name: sales_team_form_view
   identifier: sales_team_form_view
   type: Form
   model: SalesTeam
   arch:
+  # The team's own pipeline — its stages, its opportunities. Stays inside CRM, so it
+  # declares no groups.
+  - type: linkButton
+    name: lead_count
+    properties:
+      label: Pipeline
+      icon: Sparkles
+      method: action_view_pipeline
   - type: row
     content:
     - type: column
@@ -119,7 +120,6 @@
           - type: field
             name: name
             properties:
-              widget: TextInput
               size: lg
               placeholder: Team Name
       - type: row
@@ -129,12 +129,48 @@
           content:
           - type: field
             name: team_leader
+          - type: field
+            name: email_alias
             properties:
-              widget: DataCombo
+              placeholder: e.g. sales
         - type: column
           span: 6
           content:
           - type: field
             name: members
-            properties:
-              widget: MultiCombo
+- data_type: UiView
+  name: crm_tag_list_view
+  identifier: crm_tag_list_view
+  type: List
+  model: CrmTag
+  arch:
+  - editable: true
+    content:
+    - type: field
+      name: name
+    - type: field
+      name: color
+      properties:
+        widget: ColorInput
+        swatches: true
+- data_type: UiView
+  name: crm_tag_form_view
+  identifier: crm_tag_form_view
+  type: Form
+  model: CrmTag
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: name
+        properties:
+          size: lg
+          placeholder: Tag Name
+      - type: field
+        name: color
+        properties:
+          widget: ColorInput
+          swatches: true

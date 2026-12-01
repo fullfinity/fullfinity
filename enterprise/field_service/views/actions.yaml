@@ -1,0 +1,102 @@
+- data_type: WindowAction
+  name: Field Service Setup
+  identifier: configuration_field_service_setup_action
+  model: Configuration
+  modes: Form
+  action_ctx:
+    default_tab: field_service
+  views:
+  - - set
+    - - configuration_form_view
+
+- depends: field_service_overview_views
+  data_type: WindowAction
+  name: Overview
+  identifier: field_service_overview_action
+  model: FieldServiceOverview
+  help_icon: LayoutDashboard
+  help_message: >-
+    Your field service operation at a glance. Track what's scheduled, on the road and
+    overdue — and jump straight to the dispatch map or a new job.
+  modes: Form
+  action_ctx:
+    editable: false
+    pagination: false
+  views:
+  - - set
+    - - field_service_overview_form_view
+
+- depends: field_service_order_views
+  data_type: WindowAction
+  name: Field Service Orders
+  identifier: field_service_order_action
+  model: FieldServiceOrder
+  help_icon: MapPin
+  help_message: >-
+    Dispatch a technician to a customer site. Schedule the job, run the on-site
+    worksheet — timer, spare parts and a customer signature — then finish and bill it.
+  modes: List, Kanban, Calendar, ResourceTimeline, Map, Form
+  search_view: field_service_order_search_view
+  views:
+  - - set
+    - - field_service_order_kanban_view
+      - field_service_order_list_view
+      - field_service_order_calendar_view
+      - field_service_order_board_view
+      - field_service_order_map_view
+      - field_service_order_form_view
+
+- depends: fielddeck
+  data_type: WindowAction
+  name: On-Site
+  identifier: field_service_onsite_action
+  model: FieldServiceOrder
+  # Explicit type/client_action so an existing DB (where this was a Client action for the
+  # retired FieldServiceOnsite component) fully converts on re-import — the importer merges
+  # provided fields, so omitting these would leave the stale Client action in place.
+  type: Window
+  client_action: ''
+  modes: FieldDeck
+  action_ctx:
+    title: On-Site
+  views:
+  - - set
+    - - field_service_onsite_fielddeck
+
+- depends: field_service_order_views
+  data_type: WindowAction
+  name: Job Analysis
+  identifier: field_service_order_report_action
+  model: FieldServiceOrder
+  help_icon: BarChart3
+  help_message: >-
+    Analyze field service activity — break jobs down by status, technician, team or tag
+    to see throughput and billable value.
+  modes: Pivot, List
+  views:
+  - - set
+    - - field_service_order_pivot_view
+      - field_service_order_list_view
+  search_view: field_service_order_search_view
+
+- depends: field_service_config_views
+  data_type: WindowAction
+  name: Field Service Teams
+  identifier: field_service_team_action
+  model: FieldServiceTeam
+  modes: List, Form
+  views:
+  - - set
+    - - field_service_team_list_view
+      - field_service_team_form_view
+
+- depends: field_service_config_views
+  data_type: WindowAction
+  name: Field Service Tags
+  identifier: field_service_tag_action
+  model: FieldServiceTag
+  modes: List, Form
+  views:
+  - - set
+    - - field_service_tag_list_view
+      - field_service_tag_form_view

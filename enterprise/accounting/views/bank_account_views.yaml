@@ -1,0 +1,278 @@
+- data_type: UiView
+  name: bank_account_list_view
+  identifier: bank_account_list_view
+  type: List
+  model: BankAccount
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties: {fw: 600}
+    - type: field
+      name: contact
+    - type: field
+      name: account_holder
+    - type: field
+      name: routing_number
+    - type: field
+      name: account_type
+      properties: {widget: Badge}
+    - type: field
+      name: currency
+
+# The accounts on a contact's Invoicing tab.
+- data_type: UiView
+  name: bank_account_contact_list_view
+  identifier: bank_account_contact_list_view
+  type: List
+  model: BankAccount
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties: {fw: 600}
+    - type: field
+      name: account_holder
+    - type: field
+      name: routing_number
+    - type: field
+      name: account_type
+      properties: {widget: Badge}
+    - type: field
+      name: currency
+
+- data_type: UiView
+  name: bank_account_form_view
+  identifier: bank_account_form_view
+  type: Form
+  model: BankAccount
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Account
+      anchor: account
+      content:
+      - type: field
+        name: bank_name
+      - type: field
+        name: bank_country
+      - type: field
+        name: account_holder
+      - type: field
+        name: account_type
+      - type: field
+        name: currency
+    - type: column
+      span: 6
+      title: Owner
+      anchor: owner
+      content:
+      - type: field
+        name: contact
+        properties: {label: Contact (Vendor / Customer)}
+      - type: field
+        name: company
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Domestic
+      anchor: domestic
+      content:
+      - type: field
+        name: routing_number
+        properties: {placeholder: e.g. 021000021}
+      - type: field
+        name: account_number
+      - type: field
+        name: account_last4
+        properties: {readonly: true, visible: Q(account_last4__isnull=False)}
+    - type: column
+      span: 6
+      title: International (IBAN)
+      anchor: account_iban
+      content:
+      - type: field
+        name: iban
+        properties: {placeholder: e.g. DE89370400440532013000}
+      - type: field
+        name: bic
+
+- data_type: UiView
+  name: bank_account_search_view
+  identifier: bank_account_search_view
+  type: Search
+  model: BankAccount
+  arch:
+  - type: filter
+    identifier: bank_account_company_accounts
+    description: Company Accounts
+    filter: (Q(contact__isnull=True))
+  - type: filter
+    identifier: bank_account_contact_accounts
+    description: Contact Accounts
+    filter: (Q(contact__isnull=False))
+  - type: browsepanel
+    name: currency
+    description: Currency
+  - type: group
+    identifier: bank_account_group_contact
+    name: contact
+    description: Contact
+  - type: group
+    identifier: bank_account_group_currency
+    name: currency
+    description: Currency
+  - type: group
+    identifier: bank_account_group_company
+    name: company
+    description: Company
+
+- data_type: WindowAction
+  name: Bank Accounts
+  identifier: bank_account_action
+  model: BankAccount
+  modes: List, Form
+  help_icon: Landmark
+  help_message: >-
+    Store your vendors' and your own bank accounts. A vendor's account is where bank-file
+    payments are sent; the account on a bank journal is the one payments are drawn on.
+  depends: bank_account_views
+  views:
+  - - set
+    - - bank_account_list_view
+      - bank_account_form_view
+  search_view: bank_account_search_view
+
+- data_type: UiMenu
+  name: Bank Accounts
+  identifier: accounting_bank_accounts_menu
+  parent: invoicing_banking_menu
+  action: bank_account_action
+  sequence: 50
+
+# How a payment is made, and the payee account it goes to.
+- data_type: UiView
+  name: payment_form_bank_payments
+  identifier: payment_form_bank_payments
+  inherited_view: payment_form_view
+  type: Form
+  model: Payment
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: payment_type_col
+        field: journal
+      position: after
+      value:
+        type: field
+        name: payment_method
+        properties:
+          visible: Q(type='Send')
+    - action: add
+      target:
+        anchor: payment_type_col
+        field: payment_method
+      position: after
+      value:
+        type: field
+        name: bank_account
+        properties:
+          visible: Q(type='Send')
+    - action: add
+      target:
+        anchor: payment_type_col
+        field: bank_account
+      position: after
+      value:
+        type: field
+        name: payment_batch
+        properties:
+          readonly: true
+          visible: Q(payment_batch__isnull=False)
+    - action: add
+      target:
+        anchor: payment_type_col
+        field: payment_batch
+      position: after
+      value:
+        type: field
+        name: payment_method_code
+        properties:
+          visible: false
+
+# The company account a bank journal pays from, and how it pays by default.
+- data_type: UiView
+  name: journal_form_vendor_payments
+  identifier: journal_form_vendor_payments
+  inherited_view: journal_form_view
+  type: Form
+  model: Journal
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: accounts
+      position: after
+      value:
+        type: tab
+        title: Vendor Payments
+        anchor: vendor_payments
+        properties:
+          icon: Send
+          visible: Q(type='Bank')
+        content:
+        - type: row
+          content:
+          - type: column
+            span: 6
+            title: Paying From
+            anchor: paying_from
+            content:
+            - type: field
+              name: bank_account
+            - type: field
+              name: outbound_payment_method
+
+# A vendor's payment preference and bank accounts, on the contact's Invoicing tab.
+- data_type: UiView
+  name: contact_form_view_bank_accounts
+  identifier: contact_form_view_bank_accounts
+  inherited_view: contact_form_view_invoicing
+  model: Contact
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: vendor
+      position: inside
+      value:
+        type: field
+        name: vendor_payment_method
+    - action: add
+      target:
+        anchor: invoicing
+      position: inside
+      value:
+        type: row
+        properties:
+          visible: Q(parent__isnull=True)
+        content:
+        - type: column
+          span: 12
+          title: Bank Accounts
+          anchor: contact_bank_accounts
+          content:
+          - type: field
+            name: bank_accounts
+            properties:
+              nolabel: true
+              view: bank_account_contact_list_view
+              create: true
+              delete: true
+              editable: modal
+              ctx:
+                form_identifier: bank_account_form_view

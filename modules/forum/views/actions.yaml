@@ -1,0 +1,131 @@
+- depends: forum_post_views
+  data_type: WindowAction
+  name: Moderation
+  identifier: forum_moderation_action
+  model: ForumPost
+  help_icon: ShieldCheck
+  help_message: >-
+    Posts waiting for a moderator — from new members, from forums that review every post,
+    and posts members have reported. Approve one to publish it and notify its followers,
+    or reject it to take it down.
+  modes: List, Form
+  action_ctx:
+    # A post is written on the website, inside its topic — the backend reviews posts, it
+    # never starts one (a post here has no topic to belong to).
+    create: false
+    view:
+      filters:
+      - forum_post_filter_pending
+  views:
+  - - set
+    - - forum_post_list_view
+      - forum_post_form_view
+  search_view: forum_post_search_view
+
+- depends: forum_views
+  data_type: WindowAction
+  name: Topics
+  identifier: forum_topic_action
+  model: ForumTopic
+  help_icon: MessagesSquare
+  help_message: >-
+    Every conversation members have started on your forums. Close a topic to stop new
+    replies, pin it to keep it at the top, or open it on the website to join in.
+  modes: List, Form
+  views:
+  - - set
+    - - forum_topic_list_view
+      - forum_topic_form_view
+  # A topic IS its opening post, which members write on the website. One created here would
+  # have no opening post, so no status: saved, listed, and shown nowhere on the site.
+  action_ctx:
+    create: false
+  search_view: forum_topic_search_view
+
+- depends: forum_views
+  data_type: WindowAction
+  name: Forums
+  identifier: forum_action
+  model: Forum
+  help_icon: MessagesSquare
+  help_message: >-
+    Create a forum for each kind of conversation — a support Q&A, an open community board,
+    an announcements channel — and choose who can read it, who can start topics and how
+    closely new posts are reviewed.
+  modes: List, Form
+  views:
+  - - set
+    - - forum_list_view
+      - forum_form_view
+  search_view: forum_search_view
+
+- depends: forum_post_views
+  data_type: WindowAction
+  name: Reports
+  identifier: forum_flag_action
+  model: ForumFlag
+  help_icon: Flag
+  help_message: >-
+    Posts members have reported as spam, abusive or off-topic. Open a report to review the
+    post: approving it dismisses the reports, rejecting it upholds them.
+  modes: List, Form
+  action_ctx:
+    # Members report posts on the website; a moderator rules on them here.
+    create: false
+    view:
+      filters:
+      - forum_flag_filter_open
+  views:
+  - - set
+    - - forum_flag_list_view
+      - forum_flag_form_view
+  search_view: forum_flag_search_view
+
+- depends: forum_setup_views
+  data_type: WindowAction
+  name: Forum Tags
+  identifier: forum_tag_action
+  model: ForumTag
+  modes: List
+  views:
+  - - set
+    - - forum_tag_list_view
+
+- depends: forum_setup_views
+  data_type: WindowAction
+  name: Barred Members
+  identifier: forum_ban_action
+  model: ForumBan
+  help_icon: UserX
+  help_message: >-
+    Members who can't post in the forums. Their existing posts stay as they are; archive a
+    ban to lift it.
+  modes: List, Form
+  views:
+  - - set
+    - - forum_ban_list_view
+      - forum_ban_form_view
+  search_view: forum_ban_search_view
+
+- data_type: WindowAction
+  name: Forum Setup
+  identifier: configuration_forum_setup_action
+  model: Configuration
+  modes: Form
+  action_ctx:
+    default_tab: forum
+  views:
+  - - set
+    - - configuration_form_view
+
+- data_type: WindowAction
+  name: Forum Notification Email
+  identifier: forum_email_template_action
+  model: EmailTemplate
+  search_view: email_template_search_view
+  global_filter: (Q(module='forum'))
+  modes: List, Form
+  views:
+  - - set
+    - - email_template_list_view
+      - email_template_form_view

@@ -5,22 +5,21 @@
   model: TaxBracket
   arch:
   - editable: true
+    reorderable: sequence
     content:
     - type: field
       name: sequence
-      properties: {label: Seq}
+      properties: {visible: false}
     - type: field
       name: from_amount
-      properties: {widget: NumberInput, label: From}
     - type: field
       name: to_amount
-      properties: {widget: NumberInput, label: To (0=∞)}
+      properties: {label: To (0=∞)}
     - type: field
       name: rate
-      properties: {widget: NumberInput, label: Rate %}
     - type: field
       name: formula
-      properties: {widget: TextInput, label: Formula (Piecewise)}
+      properties: {label: Formula (Piecewise)}
 
 - data_type: UiView
   name: tax_bracket_table_list_view
@@ -32,10 +31,10 @@
     content:
     - type: field
       name: name
-      properties: {label: Table}
     - type: field
       name: code
-      properties: {label: Code}
+    - type: field
+      name: mode
 
 - data_type: UiView
   name: tax_bracket_table_form_view
@@ -45,32 +44,47 @@
   arch:
   - type: statusbar
     name: active
-    properties: {widget: Badge, variant: dot, colors: {'true': green, 'false': red}}
+    properties: {colors: {'true': green, 'false': red}}
+  - type: statusbar
+    name: is_system
+    properties:
+      visible: Q(is_system=True)
+      labels: {'true': Standard}
+      colors: {'true': blue}
+  - type: alert
+    properties:
+      visible: Q(is_system=True)
+      color: blue
+      variant: light
+      icon: Info
+      text: These rates are set by law and kept up to date by your payroll localization, so they can't be edited. To use different rates, duplicate the table from the ⋯ menu and call the copy's code in your formula.
   - type: row
     content:
     - type: column
-      span: 8
+      span: 6
       content:
       - type: field
         name: name
-        properties: {widget: TextInput, size: lg, placeholder: e.g. UK PAYE 2024, required: true}
+        properties: {size: lg, placeholder: e.g. UK PAYE 2024, required: true}
     - type: column
       span: 4
       content:
       - type: field
         name: code
-        properties: {widget: TextInput, label: Code, required: true}
+        properties: {required: true}
       - type: field
         name: mode
-        properties: {widget: SelectCombo, label: Mode}
   - type: tabs
     content:
     - type: tab
       title: Brackets
+      anchor: brackets
+      properties:
+        icon: Layers
       content:
       - type: field
         name: brackets
-        properties: {widget: List, view: tax_bracket_list_view, create: true}
+        properties: {view: tax_bracket_list_view, create: true}
 
 - data_type: UiView
   name: configuration_form_view_hr_payroll_loc
@@ -88,9 +102,10 @@
         type: tab
         name: hr_payroll
         title: Payroll
+        anchor: payroll
         properties:
           icon: Wallet
-          groups: [hr_manager]
+          groups: [payroll_manager]
         content:
         - type: settingsPanel
           properties:
@@ -102,10 +117,26 @@
             - type: field
               name: payroll_localization
               properties:
-                widget: DataCombo
-                filter: "Q(category__identifier='module_category_localization') & Q(identifier__icontains='payroll')"
-                nolabel: true
+                create: false
+                edit: false
+                placeholder: "Set automatically from the company's country"
+        # Which leave is paid before it starts is set on each time off type; this is who
+        # hears about it when it is.
         - type: settingsPanel
+          anchor: payroll_leave_advances
+          properties:
+            title: Leave Salary Advances
+          content:
+          - type: settingsRow
+            properties: {label: Handled By, description: Gets a to-do due before the leave starts whenever approved time off is paid in advance}
+            content:
+            - type: field
+              name: payroll_leave_advance_user
+              properties:
+                create: false
+                placeholder: Leave blank to list them on the payroll overview only
+        - type: settingsPanel
+          anchor: payroll_setup
           properties:
             title: Setup
           content:
@@ -114,3 +145,8 @@
               label: Tax Bracket Tables
               description: Configure income-tax bracket tables
               action: hr_tax_bracket_table_action
+          - type: settingsLink
+            properties:
+              label: Payslip Input Types
+              description: One-off amounts a payslip can carry, such as a bonus or commission
+              action: hr_payslip_input_type_action

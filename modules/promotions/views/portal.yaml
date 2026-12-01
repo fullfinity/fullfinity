@@ -1,0 +1,247 @@
+# Promotions Portal
+#
+# What a customer holds — coupons they earned and gift cards they hold a balance on —
+# shown through the portal's own record system (PortalAction + PortalList/PortalDetail),
+# so both get the sidebar entry, the counts, the ACL and the record-rule scoping every
+# other portal document type gets, rather than a bespoke page bolted onto the account
+# screen.
+
+# =============================================================================
+# Coupons the customer has been issued
+# =============================================================================
+- data_type: UiView
+  name: issued_coupon_portal_list
+  identifier: issued_coupon_portal_list
+  type: PortalList
+  model: IssuedCoupon
+  arch:
+  - content:
+    - type: field
+      name: code
+      properties: {widget: Text, label: Code, fw: 600}
+    - type: field
+      name: promotion__display_label
+      properties: {widget: Text, label: Offer}
+    - type: field
+      name: valid_until
+      properties: {widget: Date, label: Valid Until}
+    - type: field
+      name: status
+      properties:
+        widget: Badge
+        label: Status
+        colors: {Unused: green, Used: gray, Expired: red, Revoked: red}
+
+- data_type: UiView
+  name: issued_coupon_portal_detail
+  identifier: issued_coupon_portal_detail
+  type: PortalDetail
+  model: IssuedCoupon
+  arch:
+  - type: field
+    name: valid_until
+    properties:
+      display_mode: info_panel
+      label: Valid Until
+      widget: Date
+
+  # The code, large — this page exists to be read off and typed in.
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: code
+        properties:
+          widget: Text
+          size: xl
+          fw: 700
+          nolabel: true
+    - type: column
+      span: 4
+      properties:
+        style: "text-align: right;"
+      content:
+      - type: field
+        name: status
+        properties:
+          widget: Badge
+          nolabel: true
+          colors: {Unused: green, Used: gray, Expired: red, Revoked: red}
+
+  - type: card
+    title: Your Offer
+    icon: bi-ticket-perforated
+    content:
+    - type: row
+      content:
+      - type: column
+        span: 6
+        content:
+        - type: field
+          name: promotion__display_label
+          properties: {widget: Text, label: Offer, fw: 600}
+        - type: field
+          name: issued_on
+          properties: {widget: Date, label: Issued}
+      - type: column
+        span: 6
+        content:
+        - type: field
+          name: source_order__name
+          properties: {widget: Text, label: Earned On Order}
+        - type: field
+          name: used_order__name
+          properties:
+            widget: Text
+            label: Spent On Order
+            visible: Q(status='Used')
+
+  # The conditions the customer agreed to. Shown on the page they read the code
+  # from, so "why didn't it apply" is answered before they call.
+  - type: card
+    title: Terms & Conditions
+    icon: bi-file-text
+    content:
+    - type: field
+      name: promotion__terms_conditions
+      properties:
+        widget: Html
+        nolabel: true
+
+- data_type: PortalAction
+  identifier: portal_coupons
+  name: Coupons
+  model: IssuedCoupon
+  module: promotions
+  icon: bi-ticket-perforated
+  sequence: 40
+  contact_field: contact
+  # A revoked coupon is one we took back — a return dropped the order below the
+  # threshold that earned it. Listing it invites a call about a code that will never
+  # work; the record stays for the business to explain it if asked.
+  global_filter: "Q(revoked_on=None)"
+  list_view: issued_coupon_portal_list
+  detail_view: issued_coupon_portal_detail
+  active: true
+
+# =============================================================================
+# Gift cards the customer holds
+# =============================================================================
+- data_type: UiView
+  name: gift_card_portal_list
+  identifier: gift_card_portal_list
+  type: PortalList
+  model: GiftCard
+  arch:
+  - content:
+    - type: field
+      name: code
+      properties: {widget: Text, label: Code, fw: 600}
+    - type: field
+      name: current_balance
+      properties: {widget: Monetary, label: Balance, fw: 600}
+    - type: field
+      name: date_end
+      properties: {widget: Date, label: Valid Until}
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        label: Status
+        colors: {Active: green, Depleted: gray, Expired: red, Cancelled: red, Draft: gray}
+
+- data_type: UiView
+  name: gift_card_portal_detail
+  identifier: gift_card_portal_detail
+  type: PortalDetail
+  model: GiftCard
+  arch:
+  # The balance is the one number this page is opened for, so it sits beside the
+  # actions rather than being hunted for in a section.
+  - type: field
+    name: current_balance
+    properties:
+      display_mode: info_panel
+      label: Balance
+      widget: Monetary
+
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: field
+        name: code
+        properties:
+          widget: Text
+          size: xl
+          fw: 700
+          nolabel: true
+    - type: column
+      span: 4
+      properties:
+        style: "text-align: right;"
+      content:
+      - type: field
+        name: state
+        properties:
+          widget: Badge
+          nolabel: true
+          colors: {Active: green, Depleted: gray, Expired: red, Cancelled: red, Draft: gray}
+
+  - type: card
+    title: Card Details
+    icon: bi-credit-card
+    content:
+    - type: row
+      content:
+      - type: column
+        span: 6
+        content:
+        - type: field
+          name: initial_balance
+          properties: {widget: Monetary, label: Original Value}
+        - type: field
+          name: date_start
+          properties: {widget: Date, label: Valid From}
+      - type: column
+        span: 6
+        content:
+        - type: field
+          name: date_end
+          properties: {widget: Date, label: Valid Until}
+        - type: field
+          name: source_order__name
+          properties: {widget: Text, label: Bought On Order}
+
+  # Only drawn when someone actually wrote one — an empty "Gift Message" heading on
+  # a card bought for oneself is furniture.
+  - type: card
+    title: Gift Message
+    icon: bi-envelope-heart
+    properties:
+      visible: Q(recipient_message__neq=None)
+    content:
+    - type: field
+      name: recipient_message
+      properties:
+        widget: Text
+        nolabel: true
+
+- data_type: PortalAction
+  identifier: portal_gift_cards
+  name: Gift Cards
+  model: GiftCard
+  module: promotions
+  icon: bi-gift
+  sequence: 45
+  # Whose card this is — the recipient when one was named, otherwise the buyer.
+  # See GiftCard.holder for why neither field alone answers it.
+  contact_field: holder
+  # A card that is not live yet, or that we cancelled, is not the customer's to see.
+  global_filter: "Q(state__in=['Active', 'Depleted', 'Expired'])"
+  list_view: gift_card_portal_list
+  detail_view: gift_card_portal_detail
+  active: true

@@ -6,6 +6,23 @@
   model: JobPosition
   arch:
     operations:
+    # Smart button in the Overview rail: count of applicants for this position.
+    # Replaces a dead read-only count input in the form body.
+    - action: add
+      target:
+        field: name
+      position: after
+      value:
+        type: linkButton
+        name: applicant_count
+        properties:
+          label: Applicants
+          icon: Users
+          method: action_view_applicants
+          groups:
+          - hr_assistant
+          - hr_manager
+          visible: Q(applicant_count__gt=0)
     - action: add
       target:
         type: tabs
@@ -14,40 +31,31 @@
         type: tab
         name: recruitment
         title: Recruitment
+        anchor: recruitment
+        properties:
+          icon: UserSearch
         content:
         - type: row
           content:
           - type: column
             span: 6
             title: Hiring
+            anchor: hiring
             content:
-            - type: field
-              name: is_published
-              properties:
-                widget: Switch
-                label: Published
+            # `is_published` is deliberately not offered: it promised "show on the careers
+            # page", and there is no careers page — a switch that does nothing.
             - type: field
               name: recruiter
-              properties:
-                widget: DataCombo
-                label: Recruiter
-            - type: field
-              name: applicant_count
-              properties:
-                widget: NumberInput
-                label: Applicants
-                readonly: true
             - type: field
               name: interview_template
+            - type: field
+              name: email_alias
               properties:
-                widget: DataCombo
-                label: Interview Scorecard
+                placeholder: e.g. careers
           - type: column
             span: 6
             title: Interview Panel
+            anchor: interview_panel
             content:
             - type: field
               name: interviewers
-              properties:
-                widget: MultiCombo
-                label: Interviewers

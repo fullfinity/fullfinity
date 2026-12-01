@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 
 
@@ -49,14 +50,18 @@ class Warehouse(Model):
         default="Direct",
         max_length=20,
         description="Reception Steps",
-        hint="Direct: Receive to stock. Two-Step: Receive to input, then move to stock. Three-Step: Receive to input, QC, then stock.",
+        hint=(
+            "Direct: Receive to stock.\n"
+            "Two-Step: Receive to input, then move to stock.\n"
+            "Three-Step: Receive to input, QC, then stock."
+        ),
     )
     delivery_steps = Selection(
         choices=["Direct", "Two-Step", "Three-Step"],
         default="Direct",
         max_length=20,
         description="Delivery Steps",
-        hint="Direct: Ship from stock. Two-Step: Pick to output, then ship. Three-Step: Pick, pack, then ship.",
+        hint="Direct: Ship from stock.\nTwo-Step: Pick to output, then ship.\nThree-Step: Pick, pack, then ship.",
     )
 
     # Default Locations (auto-created and linked)
@@ -72,30 +77,49 @@ class Warehouse(Model):
         related_name="warehouses_as_stock",
         description="Stock Location",
         on_delete="SET NULL",
+        filter="Q(location_type='Storage')",
     )
     location_input = ManyToOne(
         "Location",
         related_name="warehouses_as_input",
         description="Input Location",
         on_delete="SET NULL",
+        filter="Q(location_type='Storage')",
     )
     location_output = ManyToOne(
         "Location",
         related_name="warehouses_as_output",
         description="Output Location",
         on_delete="SET NULL",
+        filter="Q(location_type='Storage')",
     )
     location_quality = ManyToOne(
         "Location",
         related_name="warehouses_as_quality",
         description="Quality Control Location",
         on_delete="SET NULL",
+        filter="Q(location_type='Storage')",
     )
+    # Which of our other warehouses can supply this one. Warehouse configuration that
+    # GENERATES routes, exactly like reception_steps and delivery_steps do — ticking a
+    # warehouse here creates a system Supply route whose Transfer step draws from that
+    # warehouse's stock, which a product or a sale line can then select.
+    resupply_from = ManyToMany(
+        "Warehouse",
+        through="FkWarehouseResupply",
+        through_fields=("warehouse", "source_warehouse"),
+        related_name="resupplies_to",
+        description="Resupply From",
+        hint="Other warehouses that can supply this one. Each gets a route moving stock from its "
+        "stock location to this warehouse's, which products and order lines can then use.",
+    )
+
     location_packing = ManyToOne(
         "Location",
         related_name="warehouses_as_packing",
         description="Packing Location",
         on_delete="SET NULL",
+        filter="Q(location_type='Storage')",
     )
 
     # Route overrides (advanced users can set custom routes)
@@ -104,22 +128,62 @@ class Warehouse(Model):
         related_name="reception_warehouses",
         description="Reception Route",
         on_delete="SET NULL",
-        hint="Custom route for receiving goods. Leave empty to use preset.",
+        filter="Q(route_type='Reception')",
+        hint="The route goods are received along. Starts as the route built from Incoming "
+        "Shipments, which changing those steps keeps up to date; choose another route to use your own.",
     )
     delivery_route = ManyToOne(
         "Route",
         related_name="delivery_warehouses",
         description="Delivery Route",
         on_delete="SET NULL",
-        hint="Custom route for shipping goods. Leave empty to use preset.",
+        filter="Q(route_type='Delivery')",
+        hint="The route goods are shipped along. Starts as the route built from Outgoing "
+        "Shipments, which changing those steps keeps up to date; choose another route to use your own.",
     )
     internal_route = ManyToOne(
         "Route",
         related_name="internal_warehouses",
         description="Internal Route",
         on_delete="SET NULL",
-        hint="Custom route for internal transfers. Leave empty to use preset.",
+        filter="Q(route_type='Internal')",
+        hint="The route internal transfers follow. Starts as the warehouse's own internal "
+        "route; choose another route to use your own.",
     )
+
+    async def main_for_company(cls, company_id):
+        """The company's main warehouse — the one answer to "which warehouse, by default?".
+
+        Lowest `sequence` first, and on a tie the OLDEST (the warehouse the company was set
+        up with). `sequence` alone left a tie to the database, and the model's own
+        name-ordered tiebreak is no better: a second warehouse called "East" sorts ahead of
+        the original "Main", which is how a new internal transfer opened in the wrong one.
+        Read under `as_company` so a company outside the user's current selection still
+        resolves its own warehouse — and elevated: which warehouse is the company's main one
+        is configuration, asked by people who need not hold Inventory (a repair, a field
+        visit, a rental, a maintenance request all default one, and a New form opened by such
+        a user was refused reading it).
+        """
+        if not company_id:
+            return None
+        with as_company(company_id), elevate():
+            return await cls.filter(company=company_id).order_by("sequence ASC", "id ASC").first()
+
+    async def default_for(cls, company_id, setting=None):
+        """The warehouse an app's new record defaults to: the app's configured warehouse
+        (`setting`, a Configuration key) when one is set and still exists, else the
+        company's main warehouse. One answer for every app that defaults a warehouse — the
+        copies each app kept broke ties differently and read as the user."""
+        if not company_id:
+            return None
+        if setting:
+            configured = await get_model("Configuration").get_config(setting, company_id)
+            if configured:
+                with as_company(company_id), elevate():
+                    found = await cls.filter(id=configured).first()
+                if found:
+                    return found
+        return await cls.main_for_company(company_id)
 
     async def create(cls, records):
         """Create warehouse and auto-generate default locations and transfer types."""
@@ -136,6 +200,15 @@ class Warehouse(Model):
     async def _create_default_locations(self):
         """Create default locations for this warehouse based on steps configuration."""
         Location = get_model("Location")
+
+        # Resolve the location relations first. On the create path they are already real
+        # records, but this also runs from update() when the step presets change — there
+        # `self.location_root` is still an unfetched relation, and handing that to
+        # `Location.create(parent=...)` hands the new location a parent it cannot read.
+        await self.fetch_related(
+            "location_root", "location_stock", "location_input", "location_quality",
+            "location_output", "location_packing",
+        )
 
         # Create root location for warehouse (named after warehouse code)
         if not self.location_root:
@@ -218,6 +291,21 @@ class Warehouse(Model):
             await record._create_default_locations()
             await record._create_default_routes()
 
+        # Resupply routes are generated from `resupply_from`, so a change to that list
+        # adds the routes for newly named warehouses and removes the ones dropped.
+        if "resupply_from" in vals:
+            Route = get_model("Route")
+            RouteStep = get_model("RouteStep")
+            TransferType = get_model("TransferType")
+            rebuilt = {record.id for record in steps_changed_records}
+            for record in records:
+                if record.id in rebuilt:
+                    continue  # _create_default_routes already rebuilt them
+                internal_type = await TransferType.filter(
+                    code=f"{record.code}-INT", warehouse__id__eq=record.id
+                ).first()
+                await record._create_resupply_routes(Route, RouteStep, internal_type)
+
         return result
 
     def get_reception_locations(self):
@@ -279,7 +367,10 @@ class Warehouse(Model):
                 warehouse=self,
                 default_source_location=supplier_loc,
                 default_dest_location=self.location_stock,
-                create_backorder=True,
+                backorder_policy="Ask",
+                # A receipt takes nothing from stock, so there is nothing to reserve —
+                # stated outright rather than left to a default that reads as a rule.
+                reservation_policy="None",
                 color="#22C55E",
             )
 
@@ -296,7 +387,11 @@ class Warehouse(Model):
                 warehouse=self,
                 default_source_location=self.location_stock,
                 default_dest_location=customer_loc,
-                create_backorder=True,
+                backorder_policy="Ask",
+                # Ship what is on hand and backorder the balance — the pairing the
+                # backorder policy above assumes. A warehouse that must never ship an
+                # incomplete order switches this to Strict deliberately.
+                reservation_policy="Partial",
                 color="#3B82F6",
             )
 
@@ -313,7 +408,16 @@ class Warehouse(Model):
                 warehouse=self,
                 default_source_location=self.location_stock,
                 default_dest_location=self.location_stock,
-                create_backorder=False,
+                # Same as receipts/deliveries: a half-moved internal transfer leaves real
+                # demand behind (a pick that fed a delivery, a replenishment between bins),
+                # and dropping it silently loses the remainder. "Never" is only right where
+                # the shortfall is tracked on another document — dropship, whose remainder
+                # stays on the purchase order.
+                backorder_policy="Ask",
+                # This is also the type manufacturing uses for component pickings, which
+                # legitimately consume short (deferred material policy, negative-stock
+                # products) — Strict here would block production outright.
+                reservation_policy="Partial",
                 color="#8B5CF6",
             )
 
@@ -353,17 +457,72 @@ class Warehouse(Model):
         # Create Internal Route
         await self._create_internal_route(Route, RouteStep, internal_type)
 
+        await self._create_resupply_routes(Route, RouteStep, internal_type)
+
+    async def _create_resupply_routes(self, Route, RouteStep, internal_type):
+        """One Supply route per warehouse that resupplies this one.
+
+        Regenerated wholesale, mirroring how the reception/delivery routes are refreshed
+        when their preset changes, so unticking a warehouse removes its route rather than
+        leaving a stale one that still resolves.
+        """
+        await self.fetch_related("resupply_from", "location_stock")
+        sources = list(self.resupply_from or [])
+
+        # Drop routes for warehouses no longer named — including all of them when the
+        # list is emptied.
+        keep_codes = {f"{self.code}-RESUPPLY-{w.code}" for w in sources}
+        for stale in await Route.filter(
+            warehouse=self.id, route_type="Supply", is_system=True
+        ).all():
+            if stale.code and stale.code.startswith(f"{self.code}-RESUPPLY-") and stale.code not in keep_codes:
+                await RouteStep.filter(route=stale.id).delete()
+                await stale.with_ctx(allow_system_delete=True).delete()
+
+        for source in sources:
+            if source.id == self.id:
+                continue  # a warehouse cannot resupply itself
+            await source.fetch_related("location_stock")
+            if not source.location_stock or not self.location_stock:
+                continue
+
+            code = f"{self.code}-RESUPPLY-{source.code}"
+            route = await Route.filter(code=code, warehouse=self.id).first()
+            if not route:
+                route = await Route.create(
+                    name=f"{self.code}: Resupply from {source.code}",
+                    code=code,
+                    route_type="Supply",
+                    applies_to_product=True,
+                    is_system=True,
+                    warehouse=self,
+                )
+            else:
+                await RouteStep.filter(route=route.id).delete()
+
+            await RouteStep.create(
+                route=route,
+                sequence=10,
+                name=f"Resupply from {source.name}",
+                action="Transfer",
+                source_location=source.location_stock,
+                dest_location=self.location_stock,
+                transfer_type=internal_type,
+            )
+
     async def _create_reception_route(self, Route, RouteStep, supplier_loc, receipt_type, internal_type):
         """Create reception route based on reception_steps preset."""
         route_code = f"{self.code}-RECV"
 
         # Check if route already exists
-        existing = await Route.filter(code=route_code).first()
+        existing = await Route.filter(code=route_code, warehouse=self.id).first()
         if existing:
             # Update existing route steps if preset changed
             await self._update_reception_steps(existing, RouteStep, supplier_loc, receipt_type, internal_type)
-            self.reception_route = existing
-            await self.save()
+            # Keep a route the user chose instead of the generated one.
+            if self.reception_route_id in (None, existing.id):
+                self.reception_route = existing
+                await self.save()
             return
 
         # Create new reception route
@@ -371,7 +530,6 @@ class Warehouse(Model):
             name=f"{self.code}: Reception",
             code=route_code,
             route_type="Reception",
-            applies_to_warehouse=True,
             is_system=True,
             warehouse=self,
         )
@@ -379,8 +537,9 @@ class Warehouse(Model):
         # Create steps based on preset
         await self._create_reception_steps(route, RouteStep, supplier_loc, receipt_type, internal_type)
 
-        self.reception_route = route
-        await self.save()
+        if not self.reception_route_id:
+            self.reception_route = route
+            await self.save()
 
     async def _create_reception_steps(self, route, RouteStep, supplier_loc, receipt_type, internal_type):
         """Create route steps for reception based on preset."""
@@ -461,11 +620,13 @@ class Warehouse(Model):
         route_code = f"{self.code}-DELV"
 
         # Check if route already exists
-        existing = await Route.filter(code=route_code).first()
+        existing = await Route.filter(code=route_code, warehouse=self.id).first()
         if existing:
             await self._update_delivery_steps(existing, RouteStep, customer_loc, delivery_type, internal_type)
-            self.delivery_route = existing
-            await self.save()
+            # Keep a route the user chose instead of the generated one.
+            if self.delivery_route_id in (None, existing.id):
+                self.delivery_route = existing
+                await self.save()
             return
 
         # Create new delivery route
@@ -473,7 +634,6 @@ class Warehouse(Model):
             name=f"{self.code}: Delivery",
             code=route_code,
             route_type="Delivery",
-            applies_to_warehouse=True,
             is_system=True,
             warehouse=self,
         )
@@ -481,8 +641,9 @@ class Warehouse(Model):
         # Create steps based on preset
         await self._create_delivery_steps(route, RouteStep, customer_loc, delivery_type, internal_type)
 
-        self.delivery_route = route
-        await self.save()
+        if not self.delivery_route_id:
+            self.delivery_route = route
+            await self.save()
 
     async def _create_delivery_steps(self, route, RouteStep, customer_loc, delivery_type, internal_type):
         """Create route steps for delivery based on preset."""
@@ -563,10 +724,12 @@ class Warehouse(Model):
         route_code = f"{self.code}-INT"
 
         # Check if route already exists
-        existing = await Route.filter(code=route_code).first()
+        existing = await Route.filter(code=route_code, warehouse=self.id).first()
         if existing:
-            self.internal_route = existing
-            await self.save()
+            # Keep a route the user chose instead of the generated one.
+            if self.internal_route_id in (None, existing.id):
+                self.internal_route = existing
+                await self.save()
             return
 
         # Create new internal route
@@ -574,7 +737,6 @@ class Warehouse(Model):
             name=f"{self.code}: Internal",
             code=route_code,
             route_type="Internal",
-            applies_to_warehouse=True,
             is_system=True,
             warehouse=self,
         )
@@ -590,8 +752,9 @@ class Warehouse(Model):
             transfer_type=internal_type,
         )
 
-        self.internal_route = route
-        await self.save()
+        if not self.internal_route_id:
+            self.internal_route = route
+            await self.save()
 
     async def get_reception_route(self):
         """Get the active reception route for this warehouse."""
@@ -631,3 +794,17 @@ class Warehouse(Model):
             route_type="Internal",
             is_system=True,
         ).first()
+
+
+
+class FkWarehouseResupply(Model):
+    """Junction for Warehouse.resupply_from — which warehouses supply which."""
+
+    _verbose_name = "Warehouse Resupply Link"
+
+    warehouse = ManyToOne(
+        "Warehouse", related_name="resupply_source_links", on_delete="CASCADE", required=True
+    )
+    source_warehouse = ManyToOne(
+        "Warehouse", related_name="resupply_target_links", on_delete="CASCADE", required=True
+    )

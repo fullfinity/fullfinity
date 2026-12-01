@@ -1,0 +1,76 @@
+# Search presets for this module's lists. Generated from each model's own fields
+# and restricted to fields this module can see (its own plus its dependencies), so a
+# view can never name a column another module contributes. Reference/lookup tables
+# with nothing to filter or group on are deliberately left without one.
+- data_type: UiView
+  name: automation_search_view
+  identifier: automation_search_view
+  type: Search
+  model: Automation
+  arch:
+  - type: filter
+    identifier: automation_draft
+    description: Draft
+    filter: (Q(state='Draft'))
+  - type: filter
+    identifier: automation_running
+    description: Running
+    filter: (Q(state='Running'))
+  - type: filter
+    identifier: automation_stopped
+    description: Stopped
+    filter: (Q(state='Stopped'))
+  - type: group
+    identifier: group_automation_state
+    name: state
+    description: Status
+  - type: group
+    identifier: group_automation_enrol_mode
+    name: enrol_mode
+    description: Enrolment
+  - type: group
+    identifier: group_automation_target_model
+    name: target_model
+    description: Target Model
+- data_type: UiView
+  name: automation_participant_search_view
+  identifier: automation_participant_search_view
+  type: Search
+  model: AutomationParticipant
+  arch:
+  - type: filter
+    identifier: automation_participant_running
+    description: Running
+    filter: (Q(state='Running'))
+  - type: filter
+    identifier: automation_participant_completed
+    description: Completed
+    filter: (Q(state='Completed'))
+  - type: filter
+    identifier: automation_participant_unlinked
+    description: Unlinked
+    filter: (Q(state='Unlinked'))
+  - type: filter
+    identifier: automation_participant_this_month
+    description: This Month
+    filter: (Q(enrolled_at__gte=D('start_of_month', 0)) & Q(enrolled_at__lt=D('start_of_month', 1)))
+  - type: filter
+    identifier: automation_participant_this_year
+    description: This Year
+    filter: (Q(enrolled_at__gte=D('start_of_year', 0)) & Q(enrolled_at__lt=D('start_of_year', 1)))
+  - type: group
+    identifier: group_automation_participant_state
+    name: state
+    description: Status
+  - type: group
+    identifier: group_automation_participant_automation
+    name: automation
+    description: Automation
+  - type: group
+    identifier: group_automation_participant_contact
+    name: contact
+    description: Contact
+  - type: group
+    identifier: group_automation_participant_enrolled_at
+    name: enrolled_at
+    description: Enrolled At

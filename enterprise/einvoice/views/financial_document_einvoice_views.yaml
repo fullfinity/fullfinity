@@ -1,0 +1,146 @@
+- data_type: UiView
+  name: financial_document_form_view_einvoice
+  identifier: financial_document_form_view_einvoice
+  type: Form
+  model: FinancialDocument
+  inherited_view: financial_document_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: action_send_invoice
+      position: after
+      value:
+        type: actionButton
+        anchor: action_generate_einvoice
+        properties:
+          label: Generate E-Invoice
+          icon: FileCode
+          method: action_generate_einvoice
+          hint: Click on Generate E-Invoice to build the Peppol BIS (EN 16931) e-invoice XML for this document.
+          visible: Q(state='Posted') & Q(type__in=['Customer Invoice', 'Credit Note']) & Q(einvoice_state__nin=['Sent', 'Delivered'])
+    - action: add
+      target:
+        anchor: action_generate_einvoice
+      position: after
+      value:
+        type: actionButton
+        anchor: action_send_einvoice
+        properties:
+          label: Send E-Invoice
+          icon: Share2
+          method: action_send_einvoice
+          hint: Click on Send E-Invoice to transmit the e-invoice through the configured Access Point provider.
+          visible: Q(state='Posted') & Q(type__in=['Customer Invoice', 'Credit Note']) & Q(einvoice_state__nin=['Sent', 'Delivered']) & Q(einvoice_can_send=True)
+    # A hybrid profile (Factur-X, ZUGFeRD) is delivered as a PDF with the XML inside it.
+    - action: add
+      target:
+        anchor: action_send_einvoice
+      position: after
+      value:
+        type: actionButton
+        anchor: action_download_einvoice_pdf
+        properties:
+          label: Download E-Invoice PDF
+          icon: FileText
+          method: action_download_einvoice_pdf
+          hint: Click on Download E-Invoice PDF to download the invoice PDF with its e-invoice data embedded (Factur-X / ZUGFeRD).
+          visible: Q(state='Posted') & Q(type__in=['Customer Invoice', 'Credit Note']) & Q(einvoice_hybrid=True)
+    # Where the e-invoice has got to is a status, so it rides the document's own ribbon
+    # beside Draft/Posted and Paid — not a badge inside the tab, which reads as a value
+    # and renders without its label. Gated to the document types that get one, the same
+    # condition the tab itself carries.
+    - action: add
+      target:
+        anchor: action_generate_einvoice
+      position: before
+      value:
+        type: statusbar
+        name: einvoice_state
+        properties:
+          visible: Q(type__in=['Customer Invoice', 'Credit Note'])
+          colors:
+            Not Generated: gray
+            Generated: blue
+            Sent: orange
+            Delivered: green
+            Rejected: red
+    - action: add
+      target:
+        anchor: details
+      position: after
+      value:
+        type: tab
+        title: E-Invoicing
+        anchor: einvoice
+        properties:
+          icon: FileCheck
+          visible: Q(type__in=['Customer Invoice', 'Credit Note'])
+        content:
+        - type: row
+          content:
+          - type: column
+            span: 6
+            title: Status
+            anchor: status
+            content:
+            - type: field
+              name: einvoice_profile
+              properties:
+                label: Profile
+            - type: field
+              name: einvoice_format
+              properties:
+                label: Format
+                readonly: true
+            - type: field
+              name: einvoice_message_id
+              properties:
+                readonly: true
+                visible: Q(einvoice_message_id__isnull=False)
+            - type: field
+              name: einvoice_sent_date
+              properties:
+                label: Sent On
+                readonly: true
+                visible: Q(einvoice_sent_date__isnull=False)
+            - type: field
+              name: einvoice_provider
+              properties:
+                readonly: true
+                visible: Q(einvoice_provider__isnull=False)
+            # Drives Download E-Invoice PDF's visibility (a hybrid PDF profile).
+            - type: field
+              name: einvoice_hybrid
+              properties:
+                visible: false
+            # Drives Send E-Invoice's visibility (shown only when an Access Point is enabled).
+            - type: field
+              name: einvoice_can_send
+              properties:
+                visible: false
+          - type: column
+            span: 6
+            title: Validation
+            anchor: validation
+            content:
+            - type: field
+              name: einvoice_error
+              properties:
+                label: Errors
+                readonly: true
+                visible: Q(einvoice_error__isnull=False)
+        - type: row
+          content:
+          - type: column
+            span: 12
+            title: E-Invoice Document
+            anchor: ubl_document
+            content:
+            - type: field
+              name: einvoice_xml
+              properties:
+                label: XML
+                readonly: true
+                rows: 16
+                visible: Q(einvoice_xml__isnull=False)

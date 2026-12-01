@@ -1,0 +1,101 @@
+# Payroll is worked one run at a time: what is still open, and whose slip is in question.
+- data_type: UiView
+  name: payslip_search_view
+  identifier: payslip_search_view
+  type: Search
+  model: Payslip
+  arch:
+  - type: filter
+    identifier: payslip_open
+    description: Not Locked
+    filter: (Q(state__in=['Draft', 'Computed']))
+  - type: filter
+    identifier: payslip_locked
+    description: Locked
+    filter: (Q(state='Locked'))
+  # The question a partly-paid run raises: who is still owed? Scoped to locked slips,
+  # because an unlocked one isn't payable yet and would swamp the list.
+  - type: filter
+    identifier: payslip_awaiting_payment
+    description: Awaiting Payment
+    filter: (Q(state='Locked') & Q(payment_status__in=['Unpaid', 'Partially Paid']))
+  - type: filter
+    identifier: payslip_paid
+    description: Paid
+    filter: (Q(payment_status='Paid'))
+  # Terminations and encashments are the exceptions checked by hand every run.
+  - type: filter
+    identifier: payslip_exceptions
+    description: Terminations & Encashments
+    filter: (Q(settlement_type__in=['Termination', 'Leave Encashment']))
+  # Salary owed before time off starts: due by a date, not with a run.
+  - type: filter
+    identifier: payslip_leave_advances
+    description: Leave Advances
+    filter: (Q(settlement_type='Leave Advance'))
+  - type: filter
+    identifier: payslip_this_month
+    description: This Month
+    filter: (Q(date_from__gte=D('start_of_month', 0)) & Q(date_from__lt=D('start_of_month', 1)))
+  - type: group
+    identifier: group_payslip_state
+    name: state
+    description: Status
+  - type: group
+    identifier: group_payslip_payment_status
+    name: payment_status
+    description: Payment Status
+  - type: group
+    identifier: group_payslip_run
+    name: run
+    description: Payslip Run
+  - type: group
+    identifier: group_payslip_employee
+    name: employee
+    description: Employee
+  - type: group
+    identifier: group_payslip_structure
+    name: salary_structure
+    description: Salary Structure
+
+- data_type: UiView
+  name: payslip_run_search_view
+  identifier: payslip_run_search_view
+  type: Search
+  model: PayslipRun
+  arch:
+  - type: filter
+    identifier: payslip_run_open
+    description: Not Locked
+    filter: (Q(state__in=['Draft', 'Computed']))
+  - type: filter
+    identifier: payslip_run_outstanding
+    description: Money Still Owed
+    filter: (Q(payslips__state='Locked') & Q(payslips__payment_status__in=['Unpaid', 'Partially Paid']))
+  - type: filter
+    identifier: payslip_run_this_year
+    description: This Year
+    filter: (Q(date_from__gte=D('start_of_year', 0)) & Q(date_from__lt=D('start_of_year', 1)))
+  - type: group
+    identifier: group_payslip_run_state
+    name: state
+    description: Status
+
+- data_type: UiView
+  name: tax_bracket_table_search_view
+  identifier: tax_bracket_table_search_view
+  type: Search
+  model: TaxBracketTable
+  arch:
+  - type: filter
+    identifier: tax_bracket_table_progressive
+    description: Progressive
+    filter: (Q(mode='Progressive'))
+  - type: filter
+    identifier: tax_bracket_table_piecewise
+    description: Piecewise
+    filter: (Q(mode='Piecewise'))
+  - type: group
+    identifier: group_tax_bracket_table_mode
+    name: mode
+    description: Mode

@@ -1,0 +1,52 @@
+{#- Boxy: Centred hero — a ruled masthead band.
+
+    Still centred (the section is called Hero Centered and a site owner picking it should get
+    what the name says), but built as a masthead rather than floating text on padding: a 2px
+    rule closes the block top and bottom, the kicker sits on the upper rule, and the heading
+    runs at masthead scale in the heading face. The rules are what make it read as the top of
+    a printed page instead of a slide.
+
+    Vocabulary is the base module's: eyebrow, heading, subheading, background_image,
+    overlay_opacity, show_buttons, primary/secondary button text+link. -#}
+{%- set bg_video = settings.get('video_url')|video -%}
+{#- A video is media too: the pack's image classes, scrim and light type all key on
+    `has_bg`, so a hero with a video and no poster must not be styled as if bare. -#}
+{%- set has_bg = settings.background_image or bg_video -%}
+{%- set overlay = settings.overlay_opacity if settings.overlay_opacity is not none else 0.5 -%}
+
+<section class="position-relative overflow-hidden section-hero bx-masthead{% if has_bg %} bx-masthead-image{% endif %}"
+         {% if settings.background_image and not bg_video %}style="background-image: url('{{ settings.background_image }}');"{% endif %}>
+    {{ background_video(settings, scrim=0) }}
+    {% if has_bg %}
+    <div class="bx-masthead-veil" style="opacity: {{ overlay }};"></div>
+    {% endif %}
+
+    <div class="container bx-masthead-inner">
+        <div class="bx-masthead-block">
+            {# The block's own rules close the masthead, so the kicker drops the rule that
+               `.section-eyebrow` normally carries rather than stacking a second one. #}
+            {% if settings.eyebrow %}
+            <div class="section-eyebrow bx-masthead-kicker">{{ t(settings.eyebrow) }}</div>
+            {% endif %}
+
+            {% if settings.heading %}
+            <h1 class="bx-masthead-heading">{{ t(settings.heading) }}</h1>
+            {% endif %}
+
+            {% if settings.subheading %}
+            <p class="bx-masthead-sub">{{ t(settings.subheading) }}</p>
+            {% endif %}
+
+            {% if settings.show_buttons and (settings.primary_button_text or settings.secondary_button_text) %}
+            <div class="bx-masthead-actions">
+                {% if settings.primary_button_text %}
+                <a href="{{ settings.primary_button_link or '#' }}" class="btn btn-primary btn-lg">{{ t(settings.primary_button_text) }}</a>
+                {% endif %}
+                {% if settings.secondary_button_text %}
+                <a href="{{ settings.secondary_button_link or '#' }}" class="btn btn-secondary btn-lg">{{ t(settings.secondary_button_text) }}</a>
+                {% endif %}
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</section>

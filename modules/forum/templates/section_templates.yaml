@@ -1,0 +1,33 @@
+# The forum index's dynamic core. Locked, and placed on the "Forum Page" template page by the
+# template-page registry: it is what makes /forum the forum, so it cannot be deleted — but
+# everything the owner puts above and below it on that page is ordinary sections.
+- data_type: WebsiteSectionTemplate
+  identifier: forum_index
+  name: Forum List
+  # Locked, so it never appears in the palette — the category is bookkeeping only.
+  category: Content
+  icon: IconMessages
+  sequence: 1
+  locked: true
+  # Dynamic section: its content is the forums, not its settings. The provider gives the
+  # builder's live preview the same shape the /forum route feeds it.
+  context_provider: fullfinity.modules.forum.routes.forum:build_forum_index_preview_context
+  template: ../templates/sections/forum_index.jinja
+  schema:
+  - type: switch
+    id: show_header
+    label: Show Title
+    default: true
+  - type: text
+    id: heading
+    label: Heading
+    default: Community Forum
+  - type: textarea
+    id: subheading
+    label: Subheading
+    default: Ask questions, share what you know and join the conversation.
+  - type: switch
+    id: show_latest
+    label: Show Latest Topic
+    info: The most recently active topic beside each forum
+    default: true

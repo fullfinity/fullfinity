@@ -2,23 +2,40 @@
   name: Manufacturing Setup
   identifier: configuration_mrp_setup_action
   model: Configuration
-  default_view: configuration_form_view
   modes: Form
   action_ctx:
     default_tab: manufacturing
   views:
-  - - R
+  - - set
     - - configuration_form_view
+- depends: mrp_overview_views
+  data_type: WindowAction
+  name: Overview
+  identifier: mrp_overview_action
+  model: MrpOverview
+  help_icon: LayoutDashboard
+  help_message: >-
+    Your manufacturing operation at a glance. Track the production pipeline, late and
+    open orders and work-order load — and jump straight into a new order.
+  modes: Form
+  action_ctx:
+    editable: false
+    pagination: false
+  views:
+  - - set
+    - - mrp_overview_form_view
 - depends: manufacturing_order_views
   data_type: WindowAction
   name: Manufacturing Orders
   identifier: manufacturing_order_action
   model: ManufacturingOrder
-  default_view: manufacturing_order_list_view
+  help_icon: Factory
+  help_message: >-
+    Plan and track what you're building. Create a manufacturing order, confirm it
+    to reserve components, then start production and record the finished quantity.
   modes: List, Kanban, Form
   search_view: manufacturing_order_search_view
   action_ctx:
-    form_identifier: manufacturing_order_form_view
     stats:
     - type: stat
       name: cycle_days
@@ -28,7 +45,7 @@
         aggregate: avg
         date_field: actual_end
         filter: Q(state='Done')
-        suffix: days
+        suffix: ' days'
     - type: stat
       properties:
         widget: progress
@@ -44,7 +61,7 @@
         aggregate: avg
         date_field: actual_end
         filter: Q(state='Done')
-        suffix: days
+        suffix: ' days'
     - type: stat
       properties:
         widget: progress
@@ -53,7 +70,7 @@
         filter: Q(state='Done') & Q(scrap_count__gt=0)
         color: red
   views:
-  - - R
+  - - set
     - - manufacturing_order_list_view
       - manufacturing_order_kanban_view
       - manufacturing_order_form_view
@@ -62,27 +79,52 @@
   name: Work Orders
   identifier: work_order_action
   model: WorkOrder
-  default_view: work_order_list_view
-  modes: List, Kanban, Form
+  help_icon: HardHat
+  help_message: >-
+    Follow the individual operations that make up your manufacturing orders. Start,
+    pause and complete each step at its work center.
+  modes: Kanban, List, Form
   search_view: work_order_search_view
+  # A Draft work order is the routing a manufacturing order is still planning — it
+  # belongs to the order's form, not to the shop's board. It becomes real work
+  # (Pending) when the order is confirmed.
+  global_filter: (Q(state__neq='Draft'))
   action_ctx:
-    form_identifier: work_order_form_view
+    # A work order exists because an operation on a confirmed order's routing put it
+    # there — there is no such thing as a hand-made one, and a duplicate would be an
+    # operation the routing never asked for. So no New, no Duplicate, and (since
+    # importing is bulk creation) no Import. Operators still edit and run the orders
+    # they are given; deleting stays with the manager ACL.
+    create: false
+    clone: false
+    # Work orders are worked, not audited — the board a shop lives on is the one
+    # showing what is Ready, running and done, so it opens on Kanban grouped by
+    # status. (The capacity add-on's timeline defaults to Manufacturing Order
+    # instead; a schedule is read per order, not per state.)
+    view:
+      groups:
+      - group_wo_state
+      # Open work, plus what finished or was cancelled this past week — see `current_wo`.
+      filters:
+      - current_wo
   views:
-  - - R
-    - - work_order_list_view
-      - work_order_kanban_view
+  - - set
+    - - work_order_kanban_view
+      - work_order_list_view
       - work_order_form_view
-- depends: work_center_views
+- depends: [work_center_views, search_views]
   data_type: WindowAction
   name: Work Centers
   identifier: work_center_action
+  search_view: work_center_search_view
   model: WorkCenter
-  default_view: work_center_list_view
+  help_icon: Wrench
+  help_message: >-
+    Set up the stations where production happens. Add a work center with its
+    capacity and costs so orders can be scheduled against it.
   modes: List, Form
-  action_ctx:
-    form_identifier: work_center_form_view
   views:
-  - - R
+  - - set
     - - work_center_list_view
       - work_center_form_view
 - depends: unbuild_order_views
@@ -90,25 +132,58 @@
   name: Unbuild Orders
   identifier: unbuild_order_action
   model: UnbuildOrder
-  default_view: unbuild_order_list_view
+  help_icon: Hammer
+  help_message: >-
+    Take a finished product back apart. Create an unbuild order to return its
+    components to stock.
   modes: List, Form
   search_view: unbuild_order_search_view
-  action_ctx:
-    form_identifier: unbuild_order_form_view
   views:
-  - - R
+  - - set
     - - unbuild_order_list_view
       - unbuild_order_form_view
 - data_type: WindowAction
   name: Bills of Materials
   identifier: mrp_bom_action
   model: Bom
-  default_view: bom_list_view
+  help_icon: ClipboardList
+  help_message: >-
+    Define what goes into each product you make. List the components and quantities
+    so manufacturing orders know what to consume.
   modes: List, Form
   search_view: bom_search_view
-  action_ctx:
-    form_identifier: bom_form_view
   views:
-  - - R
+  - - set
     - - bom_list_view
       - bom_form_view
+
+- depends: work_center_downtime_views
+  data_type: WindowAction
+  name: Downtime
+  identifier: work_center_downtime_action
+  search_view: work_center_downtime_search_view
+  model: WorkCenterDowntime
+  help_icon: OctagonPause
+  help_message: >-
+    Record the time a work center could not run. Stops keep production off a
+    machine that is down, and they are what availability is measured against.
+  modes: List, Form
+  views:
+  - - set
+    - - work_center_downtime_list_view
+      - work_center_downtime_form_view
+
+- depends: work_center_downtime_views
+  data_type: WindowAction
+  name: Downtime Reasons
+  identifier: work_center_downtime_reason_action
+  model: WorkCenterDowntimeReason
+  help_icon: Tag
+  help_message: >-
+    The shared list of reasons a work center stops. Keeping it short is what makes
+    downtime addable up across the shop.
+  modes: List, Form
+  views:
+  - - set
+    - - work_center_downtime_reason_list_view
+      - work_center_downtime_reason_form_view

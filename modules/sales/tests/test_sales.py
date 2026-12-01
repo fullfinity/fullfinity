@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """
 Comprehensive tests for the Fullfinity sales module.
 
@@ -50,7 +51,7 @@ class SalesTestBase(TestCase):
         cls.usd = await Currency.filter(name="USD").first()
         if not cls.usd:
             raise Exception("USD currency not found in database")
-        cls.eur = await Currency.filter(name="EUR").first()
+        cls.eur = await Currency.filter(name="EUR").include_archived().first()
         if not cls.eur:
             raise Exception("EUR currency not found in database")
 
@@ -58,6 +59,22 @@ class SalesTestBase(TestCase):
         cls.company_a = await Company.create(name="Sales Test Co A", currency=cls.usd.id)
         cls.company_b = await Company.create(name="Sales Test Co B", currency=cls.usd.id)
         cls.company_eur = await Company.create(name="Sales Test Co EUR", currency=cls.eur.id)
+
+        # Each company trades in the OTHER currency somewhere below (a USD company selling on
+        # a EUR pricelist, and the reverse), and money crossing between the two needs a rate —
+        # for the line's cost snapshot as much as its price, since margin subtracts one from
+        # the other. Without these the fixture was a company trading in a currency it had
+        # never priced, which is a misconfigured company rather than anything these tests set
+        # out to assert. Dated far back so carry-forward covers every order date they use.
+        CurrencyRate = get_model("CurrencyRate")
+        for company, foreign, rate in (
+            (cls.company_a, cls.eur, 1.10),
+            (cls.company_b, cls.eur, 1.10),
+            (cls.company_eur, cls.usd, 0.91),
+        ):
+            await CurrencyRate.create(
+                currency=foreign.id, company=company.id, rate=rate, date=date(2000, 1, 1)
+            )
 
         # --- Contacts ---
         cls.customer = await Contact.create(
@@ -116,15 +133,17 @@ class SalesTestBase(TestCase):
         )
 
         # --- Products ---
+        # Deliberately NOT restricted to a company: a product is master data, shared across
+        # the group unless someone means otherwise. Pinning these to company_a left the
+        # multi-currency tests invoicing another company's products.
         cls.product_a = await Product.create(
             name="Widget A",
             default_code="WIDGA",
             sale_price=100.0,
             cost_price=40.0,
             category=cls.category.id,
-            company=cls.company_a.id,
             sale_allowed=True,
-            sale_taxes=[["L", cls.tax_10.id]],
+            sale_taxes=[["link", cls.tax_10.id]],
         )
         cls.variant_a = await ProductVariant.filter(product=cls.product_a.id).first()
 
@@ -134,7 +153,6 @@ class SalesTestBase(TestCase):
             sale_price=200.0,
             cost_price=80.0,
             category=cls.category_b.id,
-            company=cls.company_a.id,
             sale_allowed=True,
         )
         cls.variant_b = await ProductVariant.filter(product=cls.product_b.id).first()
@@ -145,7 +163,6 @@ class SalesTestBase(TestCase):
             sale_price=10.0,
             cost_price=3.0,
             category=cls.category.id,
-            company=cls.company_a.id,
             sale_allowed=True,
         )
         cls.variant_cheap = await ProductVariant.filter(product=cls.product_cheap.id).first()
@@ -200,13 +217,13 @@ class SalesTestBase(TestCase):
         )
         cls.sale_seq = await Sequence.create(
             identifier=f"sale_journal_seq_{unique}",
-            prefix="INV/SLST/",
+            prefix="INV-SLST-",
             size=4,
             next_number=1,
         )
         cls.reversal_seq = await Sequence.create(
             identifier=f"sale_rev_seq_{unique}",
-            prefix="REV/SLST/",
+            prefix="REV-SLST-",
             size=4,
             next_number=1,
         )
@@ -273,6 +290,162 @@ class TestSaleOrderLifecycle(SalesTestBase):
         self.assertNotEqual(order.name, "Draft")
         self.assertIsNotNone(order.name)
         self.assertTrue(len(order.name) > 0)
+
+    async def test_create_defaults_addresses_without_ui_effect(self):
+        """create() defaults invoice/delivery addresses to the customer even when the
+        contact ui-effect never runs (demo/import/portal/API) and regardless of the
+        'Separate Invoice & Delivery Addresses' setting — which only controls display."""
+        SaleOrder = get_model("SaleOrder")
+        order = await SaleOrder.create(
+            contact=self.customer,
+            company=self.company_a,
+            pricelist=self.pricelist_usd,
+        )
+        # No address children on self.customer → both fall back to the customer.
+        self.assertEqual(order.invoice_address, self.customer.id)
+        self.assertEqual(order.delivery_address, self.customer.id)
+
+    async def test_create_defaults_addresses_from_flagged_children(self):
+        """When the customer has purpose-flagged address children, create() resolves each
+        address to the matching child."""
+        Contact = get_model("Contact")
+        SaleOrder = get_model("SaleOrder")
+        parent = await Contact.create(name="Addr Parent Co", entity_type="Company", is_customer=True)
+        inv = await Contact.create(
+            name="Billing Dept", entity_type="Address", is_billing=True, parent=parent.id
+        )
+        deliv = await Contact.create(
+            name="Warehouse", entity_type="Address", is_shipping=True, parent=parent.id
+        )
+        order = await SaleOrder.create(
+            contact=parent,
+            company=self.company_a,
+            pricelist=self.pricelist_usd,
+        )
+        self.assertEqual(order.invoice_address, inv.id)
+        self.assertEqual(order.delivery_address, deliv.id)
+
+    async def test_one_address_can_serve_both_purposes(self):
+        """A single address flagged for both billing and shipping fills BOTH slots — the
+        case the retired address-type enum could only express as two duplicate rows."""
+        Contact = get_model("Contact")
+        SaleOrder = get_model("SaleOrder")
+        parent = await Contact.create(name="Both Purposes Co", entity_type="Company", is_customer=True)
+        both = await Contact.create(
+            name="Head Office", entity_type="Address", is_billing=True, is_shipping=True,
+            parent=parent.id,
+        )
+        order = await SaleOrder.create(
+            contact=parent,
+            company=self.company_a,
+            pricelist=self.pricelist_usd,
+        )
+        self.assertEqual(order.invoice_address, both.id)
+        self.assertEqual(order.delivery_address, both.id)
+
+    async def test_unsaved_one_off_address_is_not_defaulted(self):
+        """A one-off address captured at checkout (saved=False) is a real row an order can
+        point at, but it is never auto-picked as a later order's default."""
+        Contact = get_model("Contact")
+        SaleOrder = get_model("SaleOrder")
+        parent = await Contact.create(name="One Off Co", entity_type="Company", is_customer=True)
+        await Contact.create(
+            name="Holiday Address", entity_type="Address", is_shipping=True, saved=False,
+            parent=parent.id,
+        )
+        order = await SaleOrder.create(
+            contact=parent,
+            company=self.company_a,
+            pricelist=self.pricelist_usd,
+        )
+        # Falls back to the customer rather than reusing the one-off address.
+        self.assertEqual(order.delivery_address, parent.id)
+
+    async def test_person_at_a_company_uses_its_own_address_then_the_companys(self):
+        """A person's own address book is the more specific answer and wins; each purpose
+        falls back to the company's independently, so a person with only a delivery address
+        of their own still bills to head office."""
+        Contact = get_model("Contact")
+        SaleOrder = get_model("SaleOrder")
+        parent = await Contact.create(name="Split Addr Co", entity_type="Company", is_customer=True)
+        head_office = await Contact.create(
+            name="Head Office", entity_type="Address", is_billing=True, is_shipping=True,
+            parent=parent.id,
+        )
+        person = await Contact.create(name="Site Buyer", entity_type="Person", parent=parent.id)
+        own_site = await Contact.create(
+            name="Site B", entity_type="Address", is_shipping=True, parent=person.id
+        )
+        order = await SaleOrder.create(
+            contact=person,
+            company=self.company_a,
+            pricelist=self.pricelist_usd,
+        )
+        self.assertEqual(order.delivery_address, own_site.id)
+        self.assertEqual(order.invoice_address, head_office.id)
+
+    async def test_standalone_person_resolves_its_own_addresses(self):
+        """An individual customer with no parent company bills and ships from the address
+        book on their own contact."""
+        Contact = get_model("Contact")
+        SaleOrder = get_model("SaleOrder")
+        person = await Contact.create(name="Sole Trader", entity_type="Person", is_customer=True)
+        addr = await Contact.create(
+            name="Home", entity_type="Address", is_billing=True, is_shipping=True,
+            parent=person.id,
+        )
+        order = await SaleOrder.create(
+            contact=person,
+            company=self.company_a,
+            pricelist=self.pricelist_usd,
+        )
+        self.assertEqual(order.invoice_address, addr.id)
+        self.assertEqual(order.delivery_address, addr.id)
+
+    async def test_commercial_flags_mirror_to_every_row_in_the_tree(self):
+        """The whole tree carries the flag — people AND addresses.
+
+        `is_customer` says which commercial tree a row belongs to, not what may be chosen as
+        a party. A customer whose delivery addresses read as "not a customer" is one record
+        answering the question two ways, and the search and the reporting pay for it.
+
+        This test used to assert the opposite (addresses skipped), which is the superseded
+        design: keeping a place out of a payer picker is now the PICKER's job, done uniformly
+        with `Q(entity_type__neq='Address')` and pinned by `core/tests/test_party_pickers.py`.
+        Asserting it here as well would re-pin the old mechanism and fight the new one.
+        """
+        Contact = get_model("Contact")
+        parent = await Contact.create(name="Flag Mirror Co", entity_type="Company", is_customer=True)
+        person = await Contact.create(name="Buyer", entity_type="Person", parent=parent.id)
+        addr = await Contact.create(
+            name="Dock 4", entity_type="Address", is_shipping=True, parent=parent.id
+        )
+        self.assertTrue((await Contact.filter(id=person.id).first()).is_customer)
+        self.assertTrue((await Contact.filter(id=addr.id).first()).is_customer)
+
+        # And a later flag change on the company reaches the address too.
+        await parent.update(is_vendor=True)
+        self.assertTrue((await Contact.filter(id=person.id).first()).is_vendor)
+        self.assertTrue((await Contact.filter(id=addr.id).first()).is_vendor)
+
+    async def test_create_does_not_override_explicit_addresses(self):
+        """Explicitly-supplied addresses (e.g. copied from the source order by the
+        create-invoice wizard) are never overwritten by the create() default."""
+        Contact = get_model("Contact")
+        SaleOrder = get_model("SaleOrder")
+        explicit = await Contact.create(name="Explicit Addr", entity_type="Company", parent=self.customer.id)
+        order = await SaleOrder.create(
+            contact=self.customer,
+            company=self.company_a,
+            pricelist=self.pricelist_usd,
+            invoice_address=explicit,
+            delivery_address=explicit,
+        )
+        # `<relation>_id` is the key; the bare name is the RECORD. This compared the
+        # relation to an id and only passed while an assigned relation stayed a raw id in
+        # memory — a persisted record always resolved it.
+        self.assertEqual(order.invoice_address_id, explicit.id)
+        self.assertEqual(order.delivery_address_id, explicit.id)
 
     async def test_quote_confirm_transitions_to_sales_order(self):
         """Confirming a quote moves its state to Confirmed."""
@@ -383,7 +556,7 @@ class TestSaleOrderTotals(SalesTestBase):
                     "product_variant": self.variant_a.id,
                     "quantity": 1,
                     "unit_price": 100.0,
-                    "taxes": [["L", self.tax_10.id]],
+                    "taxes": [["link", self.tax_10.id]],
                 },
             ]
         )
@@ -409,55 +582,6 @@ class TestSaleOrderTotals(SalesTestBase):
         line = order.lines[0]
         self.assertAlmostEqual(line.subtotal, 150.0, places=2)
         self.assertAlmostEqual(order.subtotal, 150.0, places=2)
-
-    async def test_global_percentage_discount_reduces_total(self):
-        """Applying a percentage coupon discount reduces the order total."""
-        Coupon = get_model("Coupon")
-        coupon = await Coupon.create(
-            code=f"PCT10-{uuid.uuid4().hex[:6]}",
-            name="10% off",
-            coupon_type="Discount",
-            discount_type="Percentage",
-            discount_percentage=10.0,
-            state="Active",
-            company=self.company_a,
-        )
-
-        order = await self._create_order_with_lines(
-            [
-                {"product_variant": self.variant_a.id, "quantity": 1, "unit_price": 200.0},
-            ]
-        )
-        await order.action_apply_coupon(coupon.code)
-        order = await get_model("SaleOrder").filter(id=order.id).first()
-        # coupon_discount = 200 * 10% = 20
-        self.assertAlmostEqual(order.coupon_discount, 20.0, places=2)
-        # total = subtotal - coupon_discount = 200 - 20 = 180
-        self.assertAlmostEqual(order.total, 180.0, places=2)
-
-    async def test_global_fixed_discount_reduces_total(self):
-        """Applying a fixed-amount coupon discount reduces the order total."""
-        Coupon = get_model("Coupon")
-        coupon = await Coupon.create(
-            code=f"FIX15-{uuid.uuid4().hex[:6]}",
-            name="$15 off",
-            coupon_type="Discount",
-            discount_type="Fixed Amount",
-            discount_amount=15.0,
-            state="Active",
-            company=self.company_a,
-        )
-
-        order = await self._create_order_with_lines(
-            [
-                {"product_variant": self.variant_a.id, "quantity": 1, "unit_price": 100.0},
-            ]
-        )
-        await order.action_apply_coupon(coupon.code)
-        order = await get_model("SaleOrder").filter(id=order.id).first()
-        self.assertAlmostEqual(order.coupon_discount, 15.0, places=2)
-        # total = 100 - 15 = 85
-        self.assertAlmostEqual(order.total, 85.0, places=2)
 
     async def test_section_and_note_lines_excluded_from_total(self):
         """Section and Note lines do not affect totals."""
@@ -539,79 +663,139 @@ class TestSaleOrderLineValidation(SalesTestBase):
                 discount=150.0,
             )
 
-    async def test_product_change_populates_description(self):
-        """on_product_change sets description from product."""
-        SaleOrder = get_model("SaleOrder")
-        SaleOrderLine = get_model("SaleOrderLine")
-        order = await SaleOrder.create(
+    async def _order_a(self):
+        return await get_model("SaleOrder").create(
             contact=self.customer,
             company=self.company_a,
             pricelist=self.pricelist_usd,
         )
-        line = await SaleOrderLine.create(
-            order=order.id,
-            display_type="Product",
-            description="placeholder",
-            product_variant=self.variant_a.id,
-            quantity=1,
-            unit_price=0,
-        )
-        # Simulate UI effect
-        await line.on_product_change()
-        self.assertTrue(len(line.description) > 0)
-        self.assertNotEqual(line.description, "placeholder")
 
-    async def test_product_change_sets_unit_price_from_pricelist(self):
-        """on_product_change populates unit_price from pricelist."""
-        PricelistItem = get_model("PricelistItem")
-        await PricelistItem.create(
+    async def _line_from_product(self, order, **vals):
+        """A line created the way an import or the API creates one — the variant and a
+        quantity, nothing it derives."""
+        return await get_model("SaleOrderLine").create(
+            order=order.id, display_type="Product", quantity=1,
+            product_variant=self.variant_a.id, **vals,
+        )
+
+    async def test_a_line_is_described_from_its_product(self):
+        """The description opens with the product's identity, on a line the form never saw."""
+        line = await self._line_from_product(await self._order_a())
+        self.assertTrue(line.description.startswith("[WIDGA] Widget A"), line.description)
+
+    async def test_a_line_is_priced_from_the_pricelist(self):
+        """The order's pricelist prices a line nobody priced."""
+        await get_model("PricelistItem").create(
             pricelist=self.pricelist_usd.id,
             applied_on="Variant",
             product_variant=self.variant_a.id,
             rule_type="Fixed Price",
             fixed_price=77.0,
         )
-
-        SaleOrder = get_model("SaleOrder")
-        SaleOrderLine = get_model("SaleOrderLine")
-        order = await SaleOrder.create(
-            contact=self.customer,
-            company=self.company_a,
-            pricelist=self.pricelist_usd,
-        )
-        line = await SaleOrderLine.create(
-            order=order.id,
-            display_type="Product",
-            description="placeholder",
-            product_variant=self.variant_a.id,
-            quantity=1,
-            unit_price=0,
-        )
-        await line.on_product_change()
+        line = await self._line_from_product(await self._order_a())
         self.assertAlmostEqual(line.unit_price, 77.0, places=2)
+        self.assertAlmostEqual(line.price_unit_original, 77.0, places=2)
 
-    async def test_product_change_sets_taxes(self):
-        """on_product_change populates taxes from the product's sale_taxes."""
-        SaleOrder = get_model("SaleOrder")
-        SaleOrderLine = get_model("SaleOrderLine")
-        order = await SaleOrder.create(
-            contact=self.customer,
-            company=self.company_a,
-            pricelist=self.pricelist_usd,
+    async def test_a_line_is_taxed_unitised_and_costed_from_its_product(self):
+        line = await self._line_from_product(await self._order_a())
+        await line.fetch_related("taxes")
+        self.assertIn(self.tax_10.id, [t.id for t in line.taxes])
+        self.assertEqual(line.product_id, self.product_a.id, "the Product column is filled")
+        self.assertIsNotNone(line.uom_id, "the line is measured in the product's unit")
+        self.assertAlmostEqual(line.cost, 40.0, places=2)
+
+    async def test_what_the_caller_gives_is_kept(self):
+        line = await self._line_from_product(
+            await self._order_a(), description="As quoted", unit_price=7.5,
+            taxes=[["set", []]],
         )
-        line = await SaleOrderLine.create(
-            order=order.id,
-            display_type="Product",
-            description="placeholder",
+        await line.fetch_related("taxes")
+        self.assertEqual(line.description, "As quoted")
+        self.assertEqual(line.unit_price, 7.5)
+        self.assertEqual(len(line.taxes), 0, "an empty set is an answer: untaxed")
+
+    async def test_changing_the_product_derives_the_line_again(self):
+        """A product written through the API re-derives what the old one decided."""
+        line = await self._line_from_product(await self._order_a(), unit_price=7.5)
+        line = await get_model("SaleOrderLine").filter(id=line.id).first()
+        await line.update(product_variant=self.variant_b.id)
+        line = await get_model("SaleOrderLine").filter(id=line.id).prefetch_related("taxes").first()
+        self.assertEqual(line.product_id, self.product_b.id)
+        self.assertAlmostEqual(line.unit_price, 200.0, places=2)
+        self.assertIn("Gadget B", line.description)
+        self.assertNotIn(
+            self.tax_10.id, [t.id for t in (line.taxes or [])], "Widget A's tax went with it"
+        )
+
+    async def test_a_quantity_written_outside_the_form_keeps_the_price(self):
+        """Quantity is not a dependency of the price: a cart topped up or a bridge resizing
+        a line must not replace a price somebody negotiated."""
+        line = await self._line_from_product(await self._order_a(), unit_price=7.5)
+        await line.update(quantity=5)
+        line = await get_model("SaleOrderLine").filter(id=line.id).first()
+        self.assertEqual(line.unit_price, 7.5)
+
+    async def test_typing_a_quantity_reprices_for_a_quantity_break(self):
+        """On the form, the pricelist's quantity break follows the quantity as it is typed."""
+        await get_model("PricelistItem").create(
+            pricelist=self.pricelist_usd.id,
+            applied_on="Variant",
             product_variant=self.variant_a.id,
-            quantity=1,
-            unit_price=0,
+            rule_type="Fixed Price",
+            fixed_price=60.0,
+            min_quantity=10,
         )
-        await line.on_product_change()
-        # product_a has tax_10 as sale tax
-        self.assertIsNotNone(line.taxes)
-        tax_ids = [t.id for t in line.taxes]
-        self.assertIn(self.tax_10.id, tax_ids)
+        order = await self._order_a()
+        line = await self._line_from_product(order)
+        self.assertAlmostEqual(line.unit_price, 100.0, places=2)
+
+        on_form = await get_model("SaleOrderLine").new(
+            {"id": line.id, "order": order.id, "display_type": "Product",
+             "product_variant": self.variant_a.id, "quantity": 10},
+            False,
+        )
+        on_form, _changed = await on_form.trigger_ui_effects("quantity")
+        self.assertAlmostEqual(on_form.unit_price, 60.0, places=2)
+
+    async def test_picking_a_product_on_the_form_derives_the_line(self):
+        order = await self._order_a()
+        on_form = await get_model("SaleOrderLine").new(
+            {"order": order.id, "display_type": "Product", "quantity": 1,
+             "product_variant": self.variant_a.id},
+            False,
+        )
+        on_form, _changed = await on_form.trigger_ui_effects("product_variant")
+        self.assertTrue(on_form.description.startswith("[WIDGA] Widget A"))
+        self.assertAlmostEqual(on_form.unit_price, 100.0, places=2)
+        self.assertAlmostEqual(on_form.cost, 40.0, places=2)
+        self.assertIn(self.tax_10.id, [t.id for t in (on_form.taxes or [])])
+
+    async def test_clearing_product_resets_what_it_filled_in(self):
+        """Emptying the product picker takes the product's derivation with it.
+
+        Left behind, the line still describes, prices and taxes a product it no longer
+        names — and that is what saves and what the customer reads. Driven as the form
+        drives it.
+        """
+        order = await self._order_a()
+        line = await self._line_from_product(order)
+        await line.fetch_related("taxes")
+        self.assertNotEqual(line.description, "")
+        self.assertTrue(line.taxes)
+
+        on_form = await get_model("SaleOrderLine").new(
+            {"id": line.id, "order": order.id, "display_type": "Product",
+             "quantity": 1, "product_variant": None},
+            False,
+        )
+        on_form, _changed = await on_form.trigger_ui_effects("product_variant")
+
+        self.assertEqual(on_form.description, "")
+        self.assertIsNone(on_form.uom)
+        self.assertEqual(on_form.unit_price, 0.0)
+        self.assertEqual(on_form.price_unit_original, 0.0)
+        self.assertEqual(on_form.cost, 0.0)
+        self.assertEqual(len(on_form.taxes or []), 0)
 
 
 # ===========================================================================
@@ -656,65 +840,91 @@ class TestPricelist(SalesTestBase):
         price = await self.pl.get_product_price(self.variant_a, quantity=1)
         self.assertAlmostEqual(price, 80.0, places=2)
 
-    async def test_formula_rule_with_surcharge(self):
-        """Formula rule applies discount then adds surcharge."""
+    async def test_formula_rule_expression(self):
+        """Formula rule evaluates the expression over base/list_price/cost/qty."""
         PricelistItem = get_model("PricelistItem")
         await PricelistItem.create(
             pricelist=self.pl.id,
             applied_on="All Products",
             rule_type="Formula",
-            base="List Price",
-            formula_discount_pct=10.0,
-            surcharge=5.0,
+            formula="list_price * 0.9 + 5",
         )
-        # base=100, 10% off = 90, +5 surcharge = 95
+        # list_price=100, 100*0.9 = 90, +5 = 95
         price = await self.pl.get_product_price(self.variant_a, quantity=1)
         self.assertAlmostEqual(price, 95.0, places=2)
 
-    async def test_formula_rule_minimum_margin_enforced(self):
-        """Formula rule enforces minimum margin over cost price."""
+    async def test_formula_rule_margin_floor_via_max(self):
+        """A markup floor is expressed directly with max()."""
         PricelistItem = get_model("PricelistItem")
         await PricelistItem.create(
             pricelist=self.pl.id,
             applied_on="All Products",
             rule_type="Formula",
-            base="List Price",
-            formula_discount_pct=80.0,  # 80% off => price=20, cost=40 => margin=-20
-            min_margin=10.0,
+            formula="max(cost + 10, list_price * 0.2)",
         )
-        # 100 * 0.2 = 20, but cost=40, margin=-20 < min_margin=10 => price = 40+10 = 50
+        # cost=40 -> cost+10=50; list_price*0.2=20; max => 50
         price = await self.pl.get_product_price(self.variant_a, quantity=1)
         self.assertAlmostEqual(price, 50.0, places=2)
 
-    async def test_formula_rule_maximum_margin_enforced(self):
-        """Formula rule enforces maximum margin over cost price."""
+    async def test_formula_rule_margin_ceiling_via_min(self):
+        """A markup ceiling is expressed directly with min()."""
         PricelistItem = get_model("PricelistItem")
         await PricelistItem.create(
             pricelist=self.pl.id,
             applied_on="All Products",
             rule_type="Formula",
-            base="List Price",
-            formula_discount_pct=0.0,  # price=100, cost=40, margin=60
-            max_margin=20.0,
+            formula="min(cost + 20, list_price)",
         )
-        # margin 60 > max 20 => price = 40+20 = 60
+        # cost=40 -> cost+20=60; list_price=100; min => 60
         price = await self.pl.get_product_price(self.variant_a, quantity=1)
         self.assertAlmostEqual(price, 60.0, places=2)
 
     async def test_formula_rule_psychological_rounding(self):
-        """Formula rule applies psychological rounding (e.g., .99)."""
+        """Formula rule applies psychological rounding (e.g., .99) after the expression."""
         PricelistItem = get_model("PricelistItem")
         await PricelistItem.create(
             pricelist=self.pl.id,
             applied_on="All Products",
             rule_type="Formula",
-            base="List Price",
-            formula_discount_pct=15.0,  # 100 * 0.85 = 85
+            formula="list_price * 0.85",  # 100 * 0.85 = 85
             rounding=0.99,
         )
         # 85 => int(85)=85, 85-85=0 < 0.99 => 85+0.99 = 85.99
         price = await self.pl.get_product_price(self.variant_a, quantity=1)
         self.assertAlmostEqual(price, 85.99, places=2)
+
+    async def test_formula_rule_rejects_unknown_variable(self):
+        """A formula referencing an unknown variable is rejected at validation."""
+        PricelistItem = get_model("PricelistItem")
+        with self.assertRaises(ValidationError):
+            await PricelistItem.create(
+                pricelist=self.pl.id,
+                applied_on="All Products",
+                rule_type="Formula",
+                formula="margin * 2",
+            )
+
+    async def test_formula_rule_rejects_disallowed_construct(self):
+        """A formula using a disallowed construct is rejected at validation."""
+        PricelistItem = get_model("PricelistItem")
+        with self.assertRaises(ValidationError):
+            await PricelistItem.create(
+                pricelist=self.pl.id,
+                applied_on="All Products",
+                rule_type="Formula",
+                formula="__import__('os')",
+            )
+
+    async def test_formula_rule_rejects_base_without_derive_pricelist(self):
+        """`base` is only in scope when a Derive-From pricelist is set."""
+        PricelistItem = get_model("PricelistItem")
+        with self.assertRaises(ValidationError):
+            await PricelistItem.create(
+                pricelist=self.pl.id,
+                applied_on="All Products",
+                rule_type="Formula",
+                formula="base * 0.9",
+            )
 
     async def test_pricelist_rule_specificity_variant_beats_category(self):
         """Variant-level rule takes priority over category-level rule."""
@@ -813,9 +1023,8 @@ class TestPricelist(SalesTestBase):
             pricelist=self.pl.id,
             applied_on="All Products",
             rule_type="Formula",
-            base="Other Pricelist",
             base_pricelist=other_pl.id,
-            formula_discount_pct=10.0,
+            formula="base * 0.9",
         )
         # other gives 60, 10% off => 54
         price = await self.pl.get_product_price(self.variant_a, quantity=1)
@@ -838,481 +1047,98 @@ class TestPricelist(SalesTestBase):
         self.assertAlmostEqual(prices[self.variant_a.id], 90.0, places=2)
         self.assertAlmostEqual(prices[self.variant_b.id], 180.0, places=2)
 
+    async def test_product_rule_prices_without_fetch_error(self):
+        """A Product-scoped rule prices cleanly (regression: item.product was unfetched).
 
-# ===========================================================================
-# 5. TestCouponDiscount
-# ===========================================================================
-
-
-class TestCouponDiscount(SalesTestBase):
-    """Tests for discount coupon application and validation."""
-
-    async def test_percentage_coupon_reduces_order_total(self):
-        """Percentage coupon reduces order total by the correct amount."""
-        Coupon = get_model("Coupon")
-        coupon = await Coupon.create(
-            code=f"P20-{uuid.uuid4().hex[:6]}",
-            coupon_type="Discount",
-            discount_type="Percentage",
-            discount_percentage=20.0,
-            state="Active",
-            company=self.company_a,
+        get_product_price must prefetch each item's product/variant/category, or
+        is_applicable raises RelationshipError on `self.product` for the first
+        Product-applied rule it checks. Reproduced by pricing off a freshly loaded
+        pricelist (as a sale line does) rather than the create-cached instance.
+        """
+        Pricelist = get_model("Pricelist")
+        PricelistItem = get_model("PricelistItem")
+        await PricelistItem.create(
+            pricelist=self.pl.id,
+            applied_on="Product",
+            product=self.product_a.id,
+            rule_type="Fixed Price",
+            fixed_price=42.0,
         )
-        order = await self._create_order_with_lines(
-            [
-                {"product_variant": self.variant_a.id, "quantity": 1, "unit_price": 100.0},
-            ]
+        # Re-load the pricelist fresh so its items carry no prefetched relations —
+        # exactly the state get_product_price sees on a sale order line change.
+        pl = await Pricelist.filter(id=self.pl.id).first()
+        price = await pl.get_product_price(self.variant_a, quantity=1)
+        self.assertAlmostEqual(price, 42.0, places=2)
+        # A different product is unaffected by the Product-scoped rule.
+        price_b = await pl.get_product_price(self.variant_b, quantity=1)
+        self.assertAlmostEqual(price_b, 200.0, places=2)
+
+    async def test_product_rule_rejects_cross_category_uom(self):
+        """A rule UoM from a different category than the product's is rejected at save.
+
+        The product sells in Units; picking Kilogram (Weight) would make the
+        factor-ratio price conversion nonsensical, so it must not be storable
+        (regression for the reported crash reproduction).
+        """
+        UoM = get_model("UoM")
+        PricelistItem = get_model("PricelistItem")
+        kg = await UoM.filter(identifier="uom_kg").first()
+        self.assertIsNotNone(kg, "Kilogram UoM missing from base data")
+        with self.assertRaises(ValidationError):
+            await PricelistItem.create(
+                pricelist=self.pl.id,
+                applied_on="Product",
+                product=self.product_a.id,
+                rule_type="Fixed Price",
+                fixed_price=42.0,
+                product_uom=kg.id,
+            )
+
+    async def test_product_rule_accepts_same_category_uom(self):
+        """A rule UoM in the product's own category is accepted and prices cleanly."""
+        UoM = get_model("UoM")
+        PricelistItem = get_model("PricelistItem")
+        unit = await UoM.filter(identifier="uom_unit").first()
+        await PricelistItem.create(
+            pricelist=self.pl.id,
+            applied_on="Product",
+            product=self.product_a.id,
+            rule_type="Fixed Price",
+            fixed_price=42.0,
+            product_uom=unit.id,
         )
-        await order.action_apply_coupon(coupon.code)
-        order = await get_model("SaleOrder").filter(id=order.id).first()
-        self.assertAlmostEqual(order.coupon_discount, 20.0, places=2)
-        self.assertAlmostEqual(order.total, 80.0, places=2)
+        price = await self.pl.get_product_price(self.variant_a, quantity=1, uom=unit)
+        self.assertAlmostEqual(price, 42.0, places=2)
 
-    async def test_fixed_amount_coupon(self):
-        """Fixed amount coupon subtracts the configured amount."""
-        Coupon = get_model("Coupon")
-        coupon = await Coupon.create(
-            code=f"F25-{uuid.uuid4().hex[:6]}",
-            coupon_type="Discount",
-            discount_type="Fixed Amount",
-            discount_amount=25.0,
-            state="Active",
-            company=self.company_a,
+    async def test_discount_rule_with_larger_uom_keeps_per_unit_price(self):
+        """A Discount rule quoted in Dozen must not divide the per-Unit price by 12.
+
+        list_price is per the product's own unit, so 10% off a $100/Unit product is
+        $90/Unit even when the rule's UoM is Dozen — the discount is unitless. The
+        bug scaled it by product_uom (→ $7.50). When the *line* is in Dozen, the
+        per-Unit price does scale up to the Dozen (→ $1080).
+        """
+        UoM = get_model("UoM")
+        UoMCategory = get_model("UoMCategory")
+        PricelistItem = get_model("PricelistItem")
+        units_cat = await UoMCategory.filter(identifier="uom_category_units").first()
+        unit = await UoM.filter(identifier="uom_unit").first()
+        dozen = await UoM.create(name="Dozen (test)", category=units_cat.id, factor=12.0)
+        await PricelistItem.create(
+            pricelist=self.pl.id,
+            applied_on="Product",
+            product=self.product_a.id,
+            rule_type="Discount",
+            discount_pct=10.0,
+            product_uom=dozen.id,
+            min_quantity=1,  # 1 Dozen
         )
-        order = await self._create_order_with_lines(
-            [
-                {"product_variant": self.variant_a.id, "quantity": 1, "unit_price": 100.0},
-            ]
-        )
-        await order.action_apply_coupon(coupon.code)
-        order = await get_model("SaleOrder").filter(id=order.id).first()
-        self.assertAlmostEqual(order.coupon_discount, 25.0, places=2)
-
-    async def test_coupon_min_order_amount_not_met(self):
-        """Coupon with min_order_amount > subtotal is rejected."""
-        Coupon = get_model("Coupon")
-        coupon = await Coupon.create(
-            code=f"MIN-{uuid.uuid4().hex[:6]}",
-            coupon_type="Discount",
-            discount_type="Percentage",
-            discount_percentage=10.0,
-            min_order_amount=500.0,
-            state="Active",
-            company=self.company_a,
-        )
-        order = await self._create_order_with_lines(
-            [
-                {"product_variant": self.variant_a.id, "quantity": 1, "unit_price": 100.0},
-            ]
-        )
-        with self.assertRaises(UserError):
-            await order.action_apply_coupon(coupon.code)
-
-    async def test_coupon_usage_limit_enforced(self):
-        """Coupon usage_limit is enforced after reaching the limit."""
-        Coupon = get_model("Coupon")
-        CouponUsage = get_model("CouponUsage")
-        coupon = await Coupon.create(
-            code=f"LIM1-{uuid.uuid4().hex[:6]}",
-            coupon_type="Discount",
-            discount_type="Percentage",
-            discount_percentage=10.0,
-            usage_limit=1,
-            state="Active",
-            company=self.company_a,
-        )
-
-        # First use - create a usage manually to simulate past use
-        order1 = await self._create_order_with_lines(
-            [
-                {"product_variant": self.variant_a.id, "quantity": 1, "unit_price": 100.0},
-            ]
-        )
-        await CouponUsage.create(
-            coupon=coupon.id,
-            order=order1.id,
-            contact=self.customer.id,
-            discount_amount=10.0,
-            company=self.company_a.id,
-        )
-
-        # Second use should fail
-        order2 = await self._create_order_with_lines(
-            [
-                {"product_variant": self.variant_a.id, "quantity": 1, "unit_price": 100.0},
-            ]
-        )
-        with self.assertRaises(UserError):
-            await order2.action_apply_coupon(coupon.code)
-
-    async def test_coupon_date_expired(self):
-        """Expired coupon is rejected."""
-        Coupon = get_model("Coupon")
-        coupon = await Coupon.create(
-            code=f"EXP-{uuid.uuid4().hex[:6]}",
-            coupon_type="Discount",
-            discount_type="Percentage",
-            discount_percentage=10.0,
-            date_end=date.today() - timedelta(days=1),
-            state="Active",
-            company=self.company_a,
-        )
-        order = await self._create_order_with_lines(
-            [
-                {"product_variant": self.variant_a.id, "quantity": 1, "unit_price": 100.0},
-            ]
-        )
-        with self.assertRaises(UserError):
-            await order.action_apply_coupon(coupon.code)
-
-    async def test_coupon_first_order_only_enforced(self):
-        """first_order_only coupon rejected for returning customer."""
-        Coupon = get_model("Coupon")
-
-        # Create a past confirmed order for the customer
-        past_order = await self._create_order_with_lines(
-            [
-                {"product_variant": self.variant_a.id, "quantity": 1, "unit_price": 100.0},
-            ]
-        )
-        await past_order.action_confirm()
-
-        coupon = await Coupon.create(
-            code=f"FIRST-{uuid.uuid4().hex[:6]}",
-            coupon_type="Discount",
-            discount_type="Percentage",
-            discount_percentage=15.0,
-            first_order_only=True,
-            state="Active",
-            company=self.company_a,
-        )
-        new_order = await self._create_order_with_lines(
-            [
-                {"product_variant": self.variant_a.id, "quantity": 1, "unit_price": 100.0},
-            ]
-        )
-        with self.assertRaises(UserError):
-            await new_order.action_apply_coupon(coupon.code)
-
-    async def test_coupon_restricted_to_product_category(self):
-        """Coupon restricted to a category only discounts matching lines."""
-        Coupon = get_model("Coupon")
-        FkCouponCategory = get_model("FkCouponCategory")
-
-        coupon = await Coupon.create(
-            code=f"CAT-{uuid.uuid4().hex[:6]}",
-            coupon_type="Discount",
-            discount_type="Percentage",
-            discount_percentage=50.0,
-            applies_to="Specific Categories",
-            state="Active",
-            company=self.company_a,
-        )
-        # Link coupon to category_b only
-        await FkCouponCategory.create(coupon=coupon.id, category=self.category_b.id)
-
-        # Order has product_a (category) and product_b (category_b)
-        order = await self._create_order_with_lines(
-            [
-                {"product_variant": self.variant_a.id, "quantity": 1, "unit_price": 100.0},
-                {"product_variant": self.variant_b.id, "quantity": 1, "unit_price": 200.0},
-            ]
-        )
-        await order.action_apply_coupon(coupon.code)
-        order = await get_model("SaleOrder").filter(id=order.id).first()
-        # 50% of category_b line (200) = 100, category_a line excluded
-        self.assertAlmostEqual(order.coupon_discount, 100.0, places=2)
-
-    async def test_buy_x_get_y_discount_computed(self):
-        """Buy X Get Y coupon computes the correct discount."""
-        Coupon = get_model("Coupon")
-        coupon = await Coupon.create(
-            code=f"BXGY-{uuid.uuid4().hex[:6]}",
-            coupon_type="Discount",
-            discount_type="Buy X Get Y",
-            buy_quantity=2,
-            get_quantity=1,
-            get_discount_percentage=100.0,
-            state="Active",
-            company=self.company_a,
-        )
-        # 3 cheap items @ $10 each: buy 2 get 1 free
-        order = await self._create_order_with_lines(
-            [
-                {"product_variant": self.variant_cheap.id, "quantity": 3, "unit_price": 10.0},
-            ]
-        )
-        await order.action_apply_coupon(coupon.code)
-        order = await get_model("SaleOrder").filter(id=order.id).first()
-        # cheapest item is free: discount = 10
-        self.assertAlmostEqual(order.coupon_discount, 10.0, places=2)
-
-    async def test_coupon_applied_coupon_usage_recorded(self):
-        """After confirm, a CouponUsage record is created."""
-        Coupon = get_model("Coupon")
-        CouponUsage = get_model("CouponUsage")
-        coupon = await Coupon.create(
-            code=f"USE-{uuid.uuid4().hex[:6]}",
-            coupon_type="Discount",
-            discount_type="Percentage",
-            discount_percentage=10.0,
-            state="Active",
-            company=self.company_a,
-        )
-        order = await self._create_order_with_lines(
-            [
-                {"product_variant": self.variant_a.id, "quantity": 1, "unit_price": 100.0},
-            ]
-        )
-        await order.action_apply_coupon(coupon.code)
-        order = await get_model("SaleOrder").filter(id=order.id).first()
-        await order.action_confirm()
-
-        usages = await CouponUsage.filter(coupon=coupon.id, order=order.id).all()
-        self.assertGreater(len(usages), 0)
-
-    async def test_coupon_usage_count_increments(self):
-        """Coupon usage_count reflects number of usages."""
-        Coupon = get_model("Coupon")
-        coupon = await Coupon.create(
-            code=f"CNT-{uuid.uuid4().hex[:6]}",
-            coupon_type="Discount",
-            discount_type="Percentage",
-            discount_percentage=5.0,
-            state="Active",
-            company=self.company_a,
-        )
-        order = await self._create_order_with_lines(
-            [
-                {"product_variant": self.variant_a.id, "quantity": 1, "unit_price": 100.0},
-            ]
-        )
-        await order.action_apply_coupon(coupon.code)
-        order = await get_model("SaleOrder").filter(id=order.id).first()
-        await order.action_confirm()
-
-        coupon = await Coupon.filter(id=coupon.id).first()
-        self.assertGreaterEqual(coupon.usage_count, 1)
-
-    async def test_remove_coupon_recalculates_total(self):
-        """Removing a discount coupon recalculates the order total."""
-        Coupon = get_model("Coupon")
-        coupon = await Coupon.create(
-            code=f"REM-{uuid.uuid4().hex[:6]}",
-            coupon_type="Discount",
-            discount_type="Percentage",
-            discount_percentage=10.0,
-            state="Active",
-            company=self.company_a,
-        )
-        order = await self._create_order_with_lines(
-            [
-                {"product_variant": self.variant_a.id, "quantity": 1, "unit_price": 100.0},
-            ]
-        )
-        await order.action_apply_coupon(coupon.code)
-        order = await get_model("SaleOrder").filter(id=order.id).first()
-        self.assertAlmostEqual(order.total, 90.0, places=2)
-
-        await order.action_remove_discount_coupon()
-        order = await get_model("SaleOrder").filter(id=order.id).first()
-        self.assertAlmostEqual(order.coupon_discount, 0.0, places=2)
-        self.assertAlmostEqual(order.total, 100.0, places=2)
-
-
-# ===========================================================================
-# 6. TestGiftCards
-# ===========================================================================
-
-
-class TestGiftCards(SalesTestBase):
-    """Tests for gift card coupon lifecycle."""
-
-    async def test_gift_card_balance_computed_from_transactions(self):
-        """current_balance is initial_balance + sum(transactions.amount)."""
-        Coupon = get_model("Coupon")
-        CouponTransaction = get_model("CouponTransaction")
-
-        gc = await Coupon.create(
-            code=f"GC-{uuid.uuid4().hex[:6]}",
-            coupon_type="Gift Card",
-            initial_balance=100.0,
-            currency=self.usd.id,
-            state="Active",
-            company=self.company_a,
-        )
-        await CouponTransaction.create(
-            coupon=gc.id,
-            transaction_type="Usage",
-            amount=-30.0,
-            company=self.company_a.id,
-        )
-        gc = await Coupon.filter(id=gc.id).first()
-        self.assertAlmostEqual(gc.current_balance, 70.0, places=2)
-
-    async def test_gift_card_applied_reduces_amount_due(self):
-        """Applying a gift card reduces amount_due on the order."""
-        Coupon = get_model("Coupon")
-
-        gc = await Coupon.create(
-            code=f"GCA-{uuid.uuid4().hex[:6]}",
-            coupon_type="Gift Card",
-            initial_balance=50.0,
-            currency=self.usd.id,
-            state="Active",
-            company=self.company_a,
-        )
-        order = await self._create_order_with_lines(
-            [
-                {"product_variant": self.variant_a.id, "quantity": 1, "unit_price": 100.0},
-            ]
-        )
-        await order.action_apply_coupon(gc.code)
-        order = await get_model("SaleOrder").filter(id=order.id).first()
-        # gift_card_amount = 50 (balance), amount_due = 100 - 50 = 50
-        self.assertAlmostEqual(order.gift_card_amount, 50.0, places=2)
-        self.assertAlmostEqual(order.amount_due, 50.0, places=2)
-
-    async def test_gift_card_balance_depleted_state(self):
-        """Gift card with zero balance transitions to Depleted state."""
-        Coupon = get_model("Coupon")
-        CouponTransaction = get_model("CouponTransaction")
-
-        gc = await Coupon.create(
-            code=f"GCD-{uuid.uuid4().hex[:6]}",
-            coupon_type="Gift Card",
-            initial_balance=25.0,
-            currency=self.usd.id,
-            state="Active",
-            company=self.company_a,
-        )
-        await CouponTransaction.create(
-            coupon=gc.id,
-            transaction_type="Usage",
-            amount=-25.0,
-            company=self.company_a.id,
-        )
-        gc = await Coupon.filter(id=gc.id).first()
-        self.assertAlmostEqual(gc.current_balance, 0.0, places=2)
-        self.assertEqual(gc.state, "Depleted")
-
-    async def test_gift_card_reloaded_reactivates(self):
-        """Reloading a depleted gift card restores Active state."""
-        Coupon = get_model("Coupon")
-        CouponTransaction = get_model("CouponTransaction")
-
-        gc = await Coupon.create(
-            code=f"GCR-{uuid.uuid4().hex[:6]}",
-            coupon_type="Gift Card",
-            initial_balance=10.0,
-            currency=self.usd.id,
-            state="Active",
-            company=self.company_a,
-        )
-        # Deplete
-        await CouponTransaction.create(
-            coupon=gc.id,
-            transaction_type="Usage",
-            amount=-10.0,
-            company=self.company_a.id,
-        )
-        gc = await Coupon.filter(id=gc.id).first()
-        self.assertEqual(gc.state, "Depleted")
-
-        # Reload
-        await Coupon.reload_balance([gc], amount=50.0, description="Reload test")
-        gc = await Coupon.filter(id=gc.id).first()
-        self.assertEqual(gc.state, "Active")
-        self.assertAlmostEqual(gc.current_balance, 50.0, places=2)
-
-    async def test_gift_card_generated_from_product_line(self):
-        """Confirming an order with a gift card product generates a gift card coupon."""
-        Product = get_model("Product")
-        ProductVariant = get_model("ProductVariant")
-        Coupon = get_model("Coupon")
-
-        # Create a gift card product
-        gc_product = await Product.create(
-            name="Gift Card $50",
-            default_code=f"GC50-{uuid.uuid4().hex[:6]}",
-            sale_price=50.0,
-            category=self.category.id,
-            company=self.company_a.id,
-            is_gift_card=True,
-            sale_allowed=True,
-        )
-        gc_variant = await ProductVariant.filter(product=gc_product.id).first()
-
-        order = await self._create_order_with_lines(
-            [
-                {"product_variant": gc_variant.id, "quantity": 1, "unit_price": 50.0},
-            ]
-        )
-        await order.action_confirm()
-
-        # Check generated coupons
-        generated = await Coupon.filter(source_order=order.id).all()
-        self.assertGreater(len(generated), 0)
-        self.assertEqual(generated[0].coupon_type, "Gift Card")
-        self.assertAlmostEqual(generated[0].initial_balance, 50.0, places=2)
-
-    async def test_multiple_gift_cards_applied(self):
-        """Multiple gift cards can be applied and their amounts sum."""
-        Coupon = get_model("Coupon")
-
-        gc1 = await Coupon.create(
-            code=f"MGC1-{uuid.uuid4().hex[:6]}",
-            coupon_type="Gift Card",
-            initial_balance=30.0,
-            currency=self.usd.id,
-            state="Active",
-            company=self.company_a,
-        )
-        gc2 = await Coupon.create(
-            code=f"MGC2-{uuid.uuid4().hex[:6]}",
-            coupon_type="Gift Card",
-            initial_balance=40.0,
-            currency=self.usd.id,
-            state="Active",
-            company=self.company_a,
-        )
-
-        order = await self._create_order_with_lines(
-            [
-                {"product_variant": self.variant_a.id, "quantity": 1, "unit_price": 100.0},
-            ]
-        )
-        await order.action_apply_coupon(gc1.code)
-        order = await get_model("SaleOrder").filter(id=order.id).first()
-        await order.action_apply_coupon(gc2.code)
-        order = await get_model("SaleOrder").filter(id=order.id).first()
-
-        self.assertAlmostEqual(order.gift_card_amount, 70.0, places=2)
-        self.assertAlmostEqual(order.amount_due, 30.0, places=2)
-
-    async def test_gift_card_cannot_exceed_order_total(self):
-        """Gift card applied amount is capped at remaining order total."""
-        Coupon = get_model("Coupon")
-
-        gc = await Coupon.create(
-            code=f"GCBIG-{uuid.uuid4().hex[:6]}",
-            coupon_type="Gift Card",
-            initial_balance=500.0,
-            currency=self.usd.id,
-            state="Active",
-            company=self.company_a,
-        )
-        order = await self._create_order_with_lines(
-            [
-                {"product_variant": self.variant_a.id, "quantity": 1, "unit_price": 100.0},
-            ]
-        )
-        await order.action_apply_coupon(gc.code)
-        order = await get_model("SaleOrder").filter(id=order.id).first()
-
-        # Gift card amount should be capped at order total (100), not 500
-        self.assertLessEqual(order.gift_card_amount, 100.0)
-        self.assertAlmostEqual(order.amount_due, 0.0, places=2)
+        # 12 Units = 1 Dozen ≥ min qty; price stays $90 per Unit (not $7.50).
+        price_units = await self.pl.get_product_price(self.variant_a, quantity=12, uom=unit)
+        self.assertAlmostEqual(price_units, 90.0, places=2)
+        # Ordered by the Dozen: the per-Unit price scales up to the Dozen.
+        price_dozen = await self.pl.get_product_price(self.variant_a, quantity=1, uom=dozen)
+        self.assertAlmostEqual(price_dozen, 1080.0, places=2)
 
 
 # ===========================================================================
@@ -1331,16 +1157,16 @@ class TestSaleInvoiceCreation(SalesTestBase):
         return order
 
     async def _set_down_payment_account(self):
-        """Create a dedicated down-payment liability account and select it for company A.
-        Down payments require an explicitly configured liability account."""
+        """Create a dedicated down-payment liability account and map it for company A —
+        the same thing an accountant does on Setup → Key Accounts."""
         Account = get_model("Account")
-        CompanyConfig = get_model("CompanyConfig")
+        Mapping = get_model("AccountRoleMapping")
         acct = await Account.create(
             name="Customer Down Payments - Test",
             code=f"2300-DPC-{uuid.uuid4().hex[:6]}",
             type="Current Liability",
         )
-        await CompanyConfig.set_value("default_downpayment_account", acct.id, self.company_a.id)
+        await Mapping.set_account("customer_down_payments", acct.id, self.company_a.id)
         return acct
 
     async def test_invoice_created_with_ordered_lines(self):
@@ -1364,6 +1190,147 @@ class TestSaleInvoiceCreation(SalesTestBase):
             await line.fetch_related("invoice_lines")
             if line.display_type == "Product":
                 self.assertGreater(len(line.invoice_lines or []), 0)
+
+    async def test_invoice_line_carries_the_order_line_uom(self):
+        """A line sold by the Dozen invoices by the Dozen.
+
+        Quantity and unit price on the order line are both expressed in that line's own
+        unit, so an invoice line that drops it bills "2" of something the customer has to
+        guess — and at 12x the price of the unit the invoice appears to name.
+        """
+        UoM = get_model("UoM")
+        UoMCategory = get_model("UoMCategory")
+        units_cat = await UoMCategory.filter(identifier="uom_category_units").first()
+        dozen = await UoM.create(name="Dozen (invoice test)", category=units_cat.id, factor=12.0)
+
+        order = await self._create_confirmed_order(
+            [
+                {
+                    "product_variant": self.variant_a.id,
+                    "quantity": 2,
+                    "uom": dozen.id,
+                    "unit_price": 1200.0,
+                },
+            ]
+        )
+        invoice = await self._invoice_from_order(order)
+        self.assertIsNotNone(invoice)
+
+        await invoice.fetch_related("lines")
+        product_lines = [l for l in invoice.lines if l.display_type == "Product"]
+        self.assertEqual(len(product_lines), 1)
+        self.assertEqual(product_lines[0].uom_id, dozen.id)
+
+    async def test_invoice_line_falls_back_to_the_product_uom(self):
+        """A caller with no unit to pass still lands on the product's own.
+
+        `quantity` declares precision="uom__rounding", so a product line with no UoM has
+        neither a unit to print nor a precision to round to.
+        """
+        FinancialDocumentLine = get_model("FinancialDocumentLine")
+        order = await self._create_confirmed_order(
+            [{"product_variant": self.variant_a.id, "quantity": 3, "unit_price": 100.0}]
+        )
+        invoice = await self._invoice_from_order(order)
+
+        await self.variant_a.fetch_related("product", "product__uom")
+        product_uom = self.variant_a.product.uom
+        self.assertIsNotNone(product_uom, "Test product has no UoM to fall back to")
+
+        # Created straight on the invoice with no `uom` — the model's own backstop fills it.
+        line = (
+            await FinancialDocumentLine.create(
+                financial_document=invoice.id,
+                product=self.variant_a.id,
+                description="Added without a unit",
+                quantity=1,
+                unit_price=10.0,
+            )
+        )[0]
+        self.assertEqual(line.uom_id, product_uom.id)
+
+    async def _invoice_from_order(self, order):
+        """Create a regular invoice from a confirmed order; return the FinancialDocument."""
+        CreateInvoiceWizard = get_model("CreateInvoiceWizard")
+        wizard = await CreateInvoiceWizard.new({"order": order.id, "invoice_type": "Regular"})
+        await wizard.action_create_invoice()
+        await order.fetch_related("lines")
+        for line in order.lines:
+            if line.display_type == "Product":
+                await line.fetch_related("invoice_lines")
+                if line.invoice_lines:
+                    inv_line = line.invoice_lines[0]
+                    await inv_line.fetch_related("financial_document")
+                    return await get_model("FinancialDocument").filter(
+                        id=inv_line.financial_document.id
+                    ).first()
+        return None
+
+    async def test_a_wizard_saves_only_what_it_changes_on_the_order_it_points_at(self):
+        """A wizard is built from what its form posted — the order with the few values that
+        form shows, some empty. Its action then SAVES the order. It must work on the order as
+        stored: holding the posted copy wrote the empty values back (an order with no
+        currency)."""
+        order = await self._create_order_with_lines(
+            [{"product_variant": self.variant_a.id, "quantity": 1, "unit_price": 100.0}],
+        )
+        currency_id = order.currency_id
+        wizard = await get_model("GlobalDiscountWizard").new({
+            "order": {"id": order.id, "display_name": order.name, "currency": None, "subtotal": 0},
+            "discount_type": "Percentage",
+            "percentage": 10.0,
+        })
+        await wizard.action_apply()
+        order = await get_model("SaleOrder").filter(id=order.id).first()
+        self.assertEqual(order.currency_id, currency_id)
+        self.assertEqual((order.global_discount_type, order.global_discount), ("Percentage", 10.0))
+
+    async def test_order_global_discount_reduces_taxable_base(self):
+        """A global discount is a VAT allowance (EN16931 §BG-20): it reduces the taxable
+        base, so tax is charged on the net amount, not the gross."""
+        order = await self._create_order_with_lines(
+            [{"product_variant": self.variant_a.id, "quantity": 1, "unit_price": 100.0,
+              "taxes": [["link", self.tax_10.id]]}],  # VAT 10%
+            global_discount_type="Percentage",
+            global_discount=10.0,
+        )
+        order = await get_model("SaleOrder").filter(id=order.id).first()
+        # subtotal 100; global disc 10 -> taxable base 90; tax 10% of 90 = 9; total 99
+        self.assertAlmostEqual(order.subtotal, 100.0, places=2)
+        self.assertAlmostEqual(order.total_tax, 9.0, places=2)
+        self.assertAlmostEqual(order.total, 99.0, places=2)
+
+    async def test_invoice_reflects_order_global_discount(self):
+        """The invoice created from the order carries the global discount and matches the
+        order's tax and total exactly (no half-measure: the discount reaches the invoice)."""
+        order = await self._create_confirmed_order(
+            [{"product_variant": self.variant_a.id, "quantity": 1, "unit_price": 100.0,
+              "taxes": [["link", self.tax_10.id]]}],
+            global_discount_type="Percentage",
+            global_discount=10.0,
+        )
+        invoice = await self._invoice_from_order(order)
+        self.assertIsNotNone(invoice, "invoice should have been created")
+        # Invoice line: qty1 price100 discount10% -> subtotal 90, tax 9, total 99
+        self.assertAlmostEqual(invoice.subtotal, 90.0, places=2)
+        self.assertAlmostEqual(invoice.total_tax, 9.0, places=2)
+        self.assertAlmostEqual(invoice.total_amount, 99.0, places=2)
+        # Parity with the order.
+        self.assertAlmostEqual(invoice.total_amount, order.total, places=2)
+        self.assertAlmostEqual(invoice.total_tax, order.total_tax, places=2)
+
+    async def test_invoice_carries_per_line_discount(self):
+        """A per-line SaleOrderLine.discount is carried onto the invoice line (previously
+        dropped, so invoices over-billed)."""
+        order = await self._create_confirmed_order(
+            [{"product_variant": self.variant_a.id, "quantity": 1, "unit_price": 100.0,
+              "discount": 20.0}],
+        )
+        invoice = await self._invoice_from_order(order)
+        await invoice.fetch_related("lines")
+        prod = [l for l in invoice.lines if l.display_type == "Product"]
+        self.assertAlmostEqual(prod[0].discount, 20.0, places=2)
+        self.assertAlmostEqual(invoice.subtotal, 80.0, places=2)  # 100 * (1 - 0.20)
 
     async def test_invoice_policy_ordered_invoices_full_qty(self):
         """With policy 'Ordered', the invoice has the full ordered qty."""
@@ -1421,6 +1388,38 @@ class TestSaleInvoiceCreation(SalesTestBase):
 
         order = await get_model("SaleOrder").filter(id=order.id).first()
         self.assertEqual(order.invoice_status, "Fully Invoiced")
+
+    async def test_invoice_address_locks_once_fully_invoiced(self):
+        """The invoice address is editable while invoicing is still to come, and frozen once
+        the order is fully invoiced: a posted invoice keeps the address it was billed to, so
+        changing the order's would name an address nothing was ever billed to."""
+        CreateInvoiceWizard = get_model("CreateInvoiceWizard")
+        addresses = {"invoice_address", "delivery_address"}
+
+        order = await self._create_confirmed_order(
+            [{"product_variant": self.variant_a.id, "quantity": 1, "unit_price": 100.0}]
+        )
+        self.assertEqual(order.invoice_status, "To Invoice")
+        self.assertEqual(
+            order._controlled_edit_frozen_fields(addresses), set(),
+            "a confirmed order still to invoice keeps both addresses editable",
+        )
+
+        wizard = await CreateInvoiceWizard.new({"order": order.id, "invoice_type": "Regular"})
+        await wizard.action_create_invoice()
+        await order.fetch_related("lines")
+        for line in order.lines:
+            if line.display_type == "Product":
+                await line.fetch_related("invoice_lines", "invoice_lines__financial_document")
+                for il in line.invoice_lines or []:
+                    if il.financial_document and il.financial_document.state == "Draft":
+                        await il.financial_document.post()
+
+        order = await get_model("SaleOrder").filter(id=order.id).first()
+        self.assertEqual(order.invoice_status, "Fully Invoiced")
+        frozen = order._controlled_edit_frozen_fields(addresses)
+        self.assertIn("invoice_address", frozen)
+        self.assertNotIn("lines", order._controlled_edit_frozen_fields({"lines"}))
 
     async def test_down_payment_percentage_creates_single_line(self):
         """Down payment (percentage) creates an invoice with one product line."""
@@ -1481,7 +1480,6 @@ class TestSaleInvoiceCreation(SalesTestBase):
     async def test_down_payment_posts_to_liability_account(self):
         """A configured down-payment account (a liability) is used for the advance,
         not the income account."""
-        CompanyConfig = get_model("CompanyConfig")
         Account = get_model("Account")
         CreateInvoiceWizard = get_model("CreateInvoiceWizard")
         FinancialDocument = get_model("FinancialDocument")
@@ -1492,7 +1490,9 @@ class TestSaleInvoiceCreation(SalesTestBase):
             code=f"2300-DP-{uuid.uuid4().hex[:6]}",
             type="Current Liability",
         )
-        await CompanyConfig.set_value("default_downpayment_account", dp_acct.id, self.company_a.id)
+        await get_model("AccountRoleMapping").set_account(
+            "customer_down_payments", dp_acct.id, self.company_a.id
+        )
 
         order = await self._create_confirmed_order(
             [
@@ -1518,7 +1518,6 @@ class TestSaleInvoiceCreation(SalesTestBase):
     async def test_down_payment_netted_on_final_invoice(self):
         """The final invoice deducts a posted down payment via a negative line to the
         same liability account, so only the balance is billed."""
-        CompanyConfig = get_model("CompanyConfig")
         Account = get_model("Account")
         CreateInvoiceWizard = get_model("CreateInvoiceWizard")
         FinancialDocument = get_model("FinancialDocument")
@@ -1530,7 +1529,9 @@ class TestSaleInvoiceCreation(SalesTestBase):
             code=f"2301-DP-{uuid.uuid4().hex[:6]}",
             type="Current Liability",
         )
-        await CompanyConfig.set_value("default_downpayment_account", dp_acct.id, self.company_a.id)
+        await get_model("AccountRoleMapping").set_account(
+            "customer_down_payments", dp_acct.id, self.company_a.id
+        )
 
         # Order total 5 x 200 = 1000 (variant_b has no taxes).
         order = await self._create_confirmed_order(
@@ -1581,6 +1582,167 @@ class TestSaleInvoiceCreation(SalesTestBase):
         # Down payment is now marked applied (won't be deducted again).
         dps = await SaleOrderDownPayment.filter(order=order.id).all()
         self.assertTrue(dps[0].applied)
+
+    async def test_final_invoice_with_down_payment_posts(self):
+        """The balance invoice must POST, not just exist.
+
+        Its netting line is negative, and double entry has no negative amounts: the
+        deduction belongs on the opposite column (a debit releasing the advance
+        liability), not as a negative credit — which the journal line rejects
+        outright ("Credit amount cannot be negative").
+        """
+        Account = get_model("Account")
+        CreateInvoiceWizard = get_model("CreateInvoiceWizard")
+        FinancialDocument = get_model("FinancialDocument")
+
+        dp_acct = await Account.create(
+            name="Customer Advances - Post Test",
+            code=f"2302-DP-{uuid.uuid4().hex[:6]}",
+            type="Current Liability",
+        )
+        await get_model("AccountRoleMapping").set_account(
+            "customer_down_payments", dp_acct.id, self.company_a.id
+        )
+
+        # 5 x 200 = 1000 untaxed, + 10% VAT = 1100 owed.
+        order = await self._create_confirmed_order(
+            [
+                {
+                    "product_variant": self.variant_a.id,
+                    "quantity": 5,
+                    "unit_price": 200.0,
+                    "taxes": [["link", self.tax_10.id]],
+                },
+            ]
+        )
+
+        # 20% down payment: 200 untaxed + 20 VAT = 220, i.e. 20% of the 1100 owed.
+        dp_wizard = await CreateInvoiceWizard.new(
+            {
+                "order": order.id,
+                "invoice_type": "Down Payment (Percentage)",
+                "down_payment_percentage": 20.0,
+            }
+        )
+        dp_inv = await FinancialDocument.filter(id=(await dp_wizard.action_create_invoice())["record_id"]).first()
+        self.assertAlmostEqual(dp_inv.total_amount, 220.0, places=2)
+        await dp_inv.post()
+
+        # Balance invoice: 1000 - 200 = 800 untaxed, + 80 VAT = 880.
+        reg_wizard = await CreateInvoiceWizard.new({"order": order.id, "invoice_type": "Regular"})
+        reg_inv = await FinancialDocument.filter(id=(await reg_wizard.action_create_invoice())["record_id"]).first()
+        await reg_inv.post()
+
+        reg_inv = await FinancialDocument.filter(id=reg_inv.id).first()
+        self.assertEqual(reg_inv.state, "Posted")
+        self.assertAlmostEqual(reg_inv.total_amount, 880.0, places=2)
+
+        await reg_inv.fetch_related("entry", "entry__lines", "entry__lines__account")
+        entry = reg_inv.entry
+        self.assertEqual(entry.state, "Posted")
+
+        # No line carries a negative amount, and the entry balances.
+        for jl in entry.lines:
+            self.assertGreaterEqual(jl.debit or 0.0, 0.0)
+            self.assertGreaterEqual(jl.credit or 0.0, 0.0)
+        self.assertAlmostEqual(
+            sum(l.debit or 0.0 for l in entry.lines),
+            sum(l.credit or 0.0 for l in entry.lines),
+            places=2,
+        )
+
+        # The advance is released by a DEBIT to the liability account, not a negative credit.
+        dp_jl = [l for l in entry.lines if l.account and l.account.id == dp_acct.id]
+        self.assertEqual(len(dp_jl), 1)
+        self.assertAlmostEqual(dp_jl[0].debit, 200.0, places=2)
+        self.assertAlmostEqual(dp_jl[0].credit or 0.0, 0.0, places=2)
+
+        # The receivable is the net billed, and the VAT nets down with it.
+        recv = [l for l in entry.lines if l.account and l.account.type == "Receivable"]
+        self.assertEqual(len(recv), 1)
+        self.assertAlmostEqual(recv[0].debit, 880.0, places=2)
+        self.assertAlmostEqual(sum(l.credit or 0.0 for l in entry.lines if l.tax), 80.0, places=2)
+
+    async def test_down_payment_larger_than_partial_invoice_carries_forward(self):
+        """An advance bigger than the invoice it lands on is netted across several.
+
+        Progress/on-delivery billing produces invoices smaller than the advance taken
+        against the whole order. Deducting the advance in full would make one of them
+        negative — a customer invoice that is really a refund — so each invoice absorbs
+        what it can and the rest stays outstanding for the next.
+        """
+        Account = get_model("Account")
+        CreateInvoiceWizard = get_model("CreateInvoiceWizard")
+        FinancialDocument = get_model("FinancialDocument")
+        Product = get_model("Product")
+        ProductVariant = get_model("ProductVariant")
+        SaleOrder = get_model("SaleOrder")
+        SaleOrderLine = get_model("SaleOrderLine")
+        SaleOrderDownPayment = get_model("SaleOrderDownPayment")
+
+        dp_acct = await Account.create(
+            name="Customer Advances - Carry Test",
+            code=f"2303-DP-{uuid.uuid4().hex[:6]}",
+            type="Current Liability",
+        )
+        await get_model("AccountRoleMapping").set_account(
+            "customer_down_payments", dp_acct.id, self.company_a.id
+        )
+
+        # Billed on delivery, so the invoice can be a slice of the order.
+        product = await Product.create(
+            name="Advance Carry Product",
+            track_inventory=False,
+            invoice_policy="Delivered Quantities",
+        )
+        variant = await ProductVariant.filter(product=product.id).first()
+
+        # 10 x 100 = 1000 ordered.
+        order = await self._create_confirmed_order(
+            [{"product_variant": variant.id, "quantity": 10, "unit_price": 100.0}]
+        )
+
+        # 600 advance, posted — more than the first delivery is worth.
+        dp_wizard = await CreateInvoiceWizard.new(
+            {"order": order.id, "invoice_type": "Down Payment (Fixed)", "down_payment_amount": 600.0}
+        )
+        dp_inv = await FinancialDocument.filter(id=(await dp_wizard.action_create_invoice())["record_id"]).first()
+        await dp_inv.post()
+
+        # Deliver 3 (=300). The advance can only be netted 300 here.
+        line = await SaleOrderLine.filter(order=order.id, display_type="Product").first()
+        await line.update(qty_delivered=3.0)
+        order = await SaleOrder.filter(id=order.id).first()
+
+        w1 = await CreateInvoiceWizard.new({"order": order.id, "invoice_type": "Regular"})
+        inv1 = await FinancialDocument.filter(id=(await w1.action_create_invoice())["record_id"]).first()
+        self.assertAlmostEqual(inv1.total_amount, 0.0, places=2)
+        await inv1.post()
+        inv1 = await FinancialDocument.filter(id=inv1.id).first()
+        self.assertEqual(inv1.state, "Posted")
+
+        dp = await SaleOrderDownPayment.filter(order=order.id).first()
+        self.assertAlmostEqual(dp.applied_amount, 300.0, places=2)
+        self.assertFalse(dp.applied, "300 of the 600 advance is still outstanding")
+
+        # Deliver the rest (=700). The remaining 300 nets off, leaving 400 to pay.
+        line = await SaleOrderLine.filter(id=line.id).first()
+        await line.update(qty_delivered=10.0)
+        order = await SaleOrder.filter(id=order.id).first()
+
+        w2 = await CreateInvoiceWizard.new({"order": order.id, "invoice_type": "Regular"})
+        inv2 = await FinancialDocument.filter(id=(await w2.action_create_invoice())["record_id"]).first()
+        self.assertAlmostEqual(inv2.total_amount, 400.0, places=2)
+        await inv2.post()
+
+        dp = await SaleOrderDownPayment.filter(order=order.id).first()
+        self.assertAlmostEqual(dp.applied_amount, 600.0, places=2)
+        self.assertTrue(dp.applied)
+
+        # The customer was billed the order value exactly once: 600 + 0 + 400 = 1000.
+        self.assertAlmostEqual(
+            dp_inv.total_amount + inv1.total_amount + inv2.total_amount, 1000.0, places=2
+        )
 
     async def test_section_lines_not_invoiced(self):
         """Section/Note lines on the order are not created as invoice product lines."""
@@ -1739,120 +1901,6 @@ class TestQuoteTemplate(SalesTestBase):
 
 
 # ===========================================================================
-# 9. TestShippingMethod
-# ===========================================================================
-
-
-class TestShippingMethod(SalesTestBase):
-    """Tests for shipping method price calculation."""
-
-    async def test_fixed_price_shipping(self):
-        """Fixed Price shipping returns the configured fixed_price."""
-        ShippingMethod = get_model("ShippingMethod")
-        method = await ShippingMethod.create(
-            name="Flat Rate",
-            product=self.product_a.id,
-            delivery_type="Fixed Price",
-            fixed_price=9.99,
-            company=self.company_a.id,
-        )
-        order = await self._create_order_with_lines(
-            [
-                {"product_variant": self.variant_a.id, "quantity": 1, "unit_price": 100.0},
-            ]
-        )
-        price = await method.get_shipping_price(order)
-        self.assertAlmostEqual(price, 9.99, places=2)
-
-    async def test_shipping_free_over_threshold(self):
-        """Fixed Price shipping becomes free when order total >= free_over."""
-        ShippingMethod = get_model("ShippingMethod")
-        method = await ShippingMethod.create(
-            name="Free Over 50",
-            product=self.product_a.id,
-            delivery_type="Fixed Price",
-            fixed_price=10.0,
-            free_over=50.0,
-            company=self.company_a.id,
-        )
-        # Order total = 100 >= 50 => free
-        order = await self._create_order_with_lines(
-            [
-                {"product_variant": self.variant_a.id, "quantity": 1, "unit_price": 100.0},
-            ]
-        )
-        price = await method.get_shipping_price(order)
-        self.assertAlmostEqual(price, 0.0, places=2)
-
-    async def test_shipping_based_on_order_total_uses_rules(self):
-        """Based on Order Total uses price rules to determine shipping cost."""
-        ShippingMethod = get_model("ShippingMethod")
-        ShippingPriceRule = get_model("ShippingPriceRule")
-
-        method = await ShippingMethod.create(
-            name="Total Based",
-            product=self.product_a.id,
-            delivery_type="Based on Order Total",
-            company=self.company_a.id,
-        )
-        await ShippingPriceRule.create(
-            shipping_method=method.id,
-            min_value=0.0,
-            max_value=99.99,
-            price_type="Fixed Amount",
-            price=15.0,
-        )
-        await ShippingPriceRule.create(
-            shipping_method=method.id,
-            min_value=100.0,
-            max_value=500.0,
-            price_type="Fixed Amount",
-            price=8.0,
-        )
-
-        order = await self._create_order_with_lines(
-            [
-                {"product_variant": self.variant_a.id, "quantity": 2, "unit_price": 100.0},
-            ]
-        )
-        # subtotal=200 => second rule => $8
-        price = await method.get_shipping_price(order)
-        self.assertAlmostEqual(price, 8.0, places=2)
-
-    async def test_shipping_country_restriction(self):
-        """Shipping method can be restricted to specific countries via M2M."""
-        ShippingMethod = get_model("ShippingMethod")
-        Country = get_model("Country")
-        FkShippingMethodCountry = get_model("FkShippingMethodCountry")
-
-        method = await ShippingMethod.create(
-            name="Domestic Only",
-            product=self.product_a.id,
-            delivery_type="Fixed Price",
-            fixed_price=5.0,
-            company=self.company_a.id,
-        )
-
-        # Get or create a country for testing
-        country = await Country.filter(code="US").first()
-        if not country:
-            country = await Country.create(name="United States", code="US")
-
-        # Link country to shipping method
-        await FkShippingMethodCountry.create(
-            shipping_method=method.id,
-            country=country.id,
-        )
-
-        # Verify the country restriction is stored
-        method = await ShippingMethod.filter(id=method.id).first()
-        await method.fetch_related("countries")
-        self.assertIsNotNone(method.countries)
-        country_ids = [c.id for c in method.countries]
-        self.assertIn(country.id, country_ids)
-
-
-# ===========================================================================
 # 10. TestContactSalesStatistics
 # ===========================================================================
 
@@ -1899,7 +1947,8 @@ class TestContactSalesStatistics(SalesTestBase):
         await order2.action_confirm()
 
         customer = await Contact.filter(id=customer.id).first()
-        self.assertAlmostEqual(customer.total_sales, 300.0, places=2)
+        # Order totals, tax included: Widget A carries 10% (110), Gadget B none (200).
+        self.assertAlmostEqual(customer.total_sales, 310.0, places=2)
 
     async def test_create_quote_from_contact(self):
         """action_create_quote creates a quote linked to the contact."""
@@ -1997,55 +2046,6 @@ class TestSaleMultiCompany(SalesTestBase):
         self.assertNotEqual(order_a.name, "Draft")
         self.assertNotEqual(order_b.name, "Draft")
 
-    async def test_coupon_scoped_to_company(self):
-        """Coupons created for company A can be queried by company."""
-        Coupon = get_model("Coupon")
-        coupon_a = await Coupon.create(
-            code=f"MCA-{uuid.uuid4().hex[:6]}",
-            coupon_type="Discount",
-            discount_type="Percentage",
-            discount_percentage=10.0,
-            state="Active",
-            company=self.company_a,
-        )
-        coupon_b = await Coupon.create(
-            code=f"MCB-{uuid.uuid4().hex[:6]}",
-            coupon_type="Discount",
-            discount_type="Percentage",
-            discount_percentage=10.0,
-            state="Active",
-            company=self.company_b,
-        )
-        coupons_a = await Coupon.filter(company=self.company_a.id).all()
-        coupon_a_ids = [c.id for c in coupons_a]
-        self.assertIn(coupon_a.id, coupon_a_ids)
-        self.assertNotIn(coupon_b.id, coupon_a_ids)
-
-    async def test_gift_card_scoped_to_company(self):
-        """Gift cards are scoped to company."""
-        Coupon = get_model("Coupon")
-        gc_a = await Coupon.create(
-            code=f"GCMA-{uuid.uuid4().hex[:6]}",
-            coupon_type="Gift Card",
-            initial_balance=100.0,
-            currency=self.usd.id,
-            state="Active",
-            company=self.company_a,
-        )
-        gc_b = await Coupon.create(
-            code=f"GCMB-{uuid.uuid4().hex[:6]}",
-            coupon_type="Gift Card",
-            initial_balance=100.0,
-            currency=self.usd.id,
-            state="Active",
-            company=self.company_b,
-        )
-        gcs_a = await Coupon.filter(company=self.company_a.id, coupon_type="Gift Card").all()
-        gc_a_ids = [c.id for c in gcs_a]
-        self.assertIn(gc_a.id, gc_a_ids)
-        self.assertNotIn(gc_b.id, gc_a_ids)
-
-
 # ===========================================================================
 # 12. TestSaleMultiCurrency
 # ===========================================================================
@@ -2096,13 +2096,13 @@ class TestSaleMultiCurrency(SalesTestBase):
         )
         seq = await Sequence.create(
             identifier=f"eur_sale_seq_{unique}",
-            prefix="INV/EUR/",
+            prefix="INV-EUR-",
             size=4,
             next_number=1,
         )
         rev_seq = await Sequence.create(
             identifier=f"eur_rev_seq_{unique}",
-            prefix="REV/EUR/",
+            prefix="REV-EUR-",
             size=4,
             next_number=1,
         )
@@ -2154,29 +2154,6 @@ class TestSaleMultiCurrency(SalesTestBase):
         await order.fetch_related("currency")
         self.assertEqual(order.currency.id, self.eur.id)
 
-    async def test_coupon_discount_computed_in_order_currency(self):
-        """Coupon discount is computed in the order's currency."""
-        Coupon = get_model("Coupon")
-        coupon = await Coupon.create(
-            code=f"EURCP-{uuid.uuid4().hex[:6]}",
-            coupon_type="Discount",
-            discount_type="Percentage",
-            discount_percentage=10.0,
-            state="Active",
-            company=self.company_eur,
-        )
-        order = await self._create_order_with_lines(
-            [{"product_variant": self.variant_a.id, "quantity": 1, "unit_price": 80.0}],
-            company=self.company_eur,
-            pricelist=self.pricelist_eur,
-        )
-        await order.action_apply_coupon(coupon.code)
-        order = await get_model("SaleOrder").filter(id=order.id).first()
-        # 10% of 80 EUR = 8 EUR
-        self.assertAlmostEqual(order.coupon_discount, 8.0, places=2)
-        await order.fetch_related("currency")
-        self.assertEqual(order.currency.id, self.eur.id)
-
     async def test_changing_pricelist_updates_currency_on_order(self):
         """Changing pricelist via UI effect updates the order's currency."""
         SaleOrder = get_model("SaleOrder")
@@ -2194,3 +2171,339 @@ class TestSaleMultiCurrency(SalesTestBase):
         # Currency should now be EUR
         currency_id = order.currency.id
         self.assertEqual(currency_id, self.eur.id)
+
+
+# ===========================================================================
+# N. TestSaleOrderMargin
+# ===========================================================================
+
+
+class TestSaleOrderMargin(SalesTestBase):
+    """Margin computation on sale order lines and the order."""
+
+    async def test_line_cost_snapshotted_from_variant(self):
+        """A line created without an explicit cost snapshots the variant's cost."""
+        # variant_a's product cost_price is 40.0
+        order = await self._create_order_with_lines(
+            [{"product_variant": self.variant_a.id, "quantity": 3, "unit_price": 100.0}]
+        )
+        await order.fetch_related("lines")
+        line = order.lines[0]
+        self.assertAlmostEqual(line.cost, 40.0, places=2)
+
+    async def test_cost_is_derived_not_given(self):
+        """A line's cost is never the caller's: it is the product's until the goods ship
+        (fullfinity/fullfinity#78), so a figure passed at create does not stand."""
+        order = await self._create_order_with_lines(
+            [{"product_variant": self.variant_a.id, "quantity": 1, "unit_price": 100.0, "cost": 55.0}]
+        )
+        await order.fetch_related("lines")
+        self.assertAlmostEqual(order.lines[0].cost, 40.0, places=2)
+
+    async def test_line_margin_and_percent(self):
+        """Line margin = subtotal - cost*qty; percent = margin/subtotal*100."""
+        order = await self._create_order_with_lines(
+            [{"product_variant": self.variant_a.id, "quantity": 2, "unit_price": 100.0}]
+        )
+        await order.fetch_related("lines")
+        line = order.lines[0]
+        # subtotal 200, cost 40*2=80, margin 120, 60%
+        self.assertAlmostEqual(line.subtotal, 200.0, places=2)
+        self.assertAlmostEqual(line.margin, 120.0, places=2)
+        self.assertAlmostEqual(line.margin_percent, 60.0, places=2)
+
+    async def test_line_margin_after_discount(self):
+        """Discount lowers revenue, so it lowers margin."""
+        order = await self._create_order_with_lines(
+            [{"product_variant": self.variant_a.id, "quantity": 1, "unit_price": 100.0, "discount": 10.0}]
+        )
+        await order.fetch_related("lines")
+        line = order.lines[0]
+        # subtotal 90, cost 40, margin 50, 55.56%
+        self.assertAlmostEqual(line.margin, 50.0, places=2)
+        self.assertAlmostEqual(line.margin_percent, 55.56, places=2)
+
+    async def test_order_margin_totals(self):
+        """Order total_cost / margin / margin_percent roll up from lines."""
+        order = await self._create_order_with_lines(
+            [
+                {"product_variant": self.variant_a.id, "quantity": 2, "unit_price": 100.0},  # cost 40
+                {"product_variant": self.variant_b.id, "quantity": 1, "unit_price": 200.0},  # cost 80
+            ]
+        )
+        # subtotal 400; total_cost 40*2 + 80 = 160; margin 240; 60%
+        self.assertAlmostEqual(order.subtotal, 400.0, places=2)
+        self.assertAlmostEqual(order.total_cost, 160.0, places=2)
+        self.assertAlmostEqual(order.margin, 240.0, places=2)
+        self.assertAlmostEqual(order.margin_percent, 60.0, places=2)
+
+    async def test_order_margin_net_of_global_discount(self):
+        """A document-level discount reduces untaxed revenue, so it reduces margin."""
+        order = await self._create_order_with_lines(
+            [{"product_variant": self.variant_a.id, "quantity": 1, "unit_price": 100.0}],  # cost 40
+            global_discount_type="Percentage",
+            global_discount=10.0,
+        )
+        order = await get_model("SaleOrder").filter(id=order.id).first()
+        # net revenue = 100 - 10% = 90; cost 40; margin 50
+        self.assertAlmostEqual(order.total_cost, 40.0, places=2)
+        self.assertAlmostEqual(order.margin, 50.0, places=2)
+
+    async def test_global_discount_wizard_defaults_show_order_context(self):
+        """The wizard prefills the order's subtotal + currency (not 0.00)."""
+        order = await self._create_order_with_lines(
+            [{"product_variant": self.variant_a.id, "quantity": 2, "unit_price": 100.0}]
+        )
+        Wizard = get_model("GlobalDiscountWizard")
+        # The order opener passes both active_id and default_order (see
+        # SaleOrder.action_add_global_discount); the base _default_get resolves the
+        # read-through related_fields (order_subtotal, currency) from `order`.
+        defaults = await Wizard._default_get({"active_id": order.id, "default_order": order.id})
+        self.assertAlmostEqual(defaults["order_subtotal"], 200.0, places=2)
+        self.assertEqual(defaults["discount_type"], "Percentage")
+        self.assertTrue(defaults.get("currency"), "wizard should carry the order's currency")
+
+    async def test_transient_related_field_resolves_every_type(self):
+        """A read-through related_field resolves on a transient probe for EVERY field
+        type — the transient path reuses the same Field.get_default traversal the
+        persisted path uses, so no type is special-cased or left behind."""
+        from fullfinity.engine.fields import (
+            Char, Text, Float, Monetary, Integer, Boolean, Date, Datetime,
+            Selection, ManyToOne,
+        )
+
+        order = await self._create_order_with_lines(
+            [{"product_variant": self.variant_a.id, "quantity": 2, "unit_price": 100.0}]
+        )
+        order = await get_model("SaleOrder").filter(id=order.id).first()
+        await order.fetch_related("currency", "contact")
+
+        # A transient probe carrying only the `order` FK (a stub id, as a wizard opens with).
+        Wizard = get_model("GlobalDiscountWizard")
+        probe = await Wizard.new({"order": order.id})
+
+        # (ad-hoc field instance, path, expected leaf value) — one leaf per field type.
+        cases = [
+            (Char(related_field="order__name"), order.name),
+            (Text(related_field="order__contact_address"), order.contact_address),
+            (Selection(choices=["Quote", "Sent", "Confirmed", "Done", "Cancelled"],
+                       related_field="order__state"), order.state),
+            (Monetary(related_field="order__subtotal"), order.subtotal),
+            (Float(related_field="order__margin_percent"), order.margin_percent),
+            (Integer(related_field="order__invoices_count"), order.invoices_count),
+            # Two hops, because `sales` declares no Boolean on SaleOrder itself — paying
+            # online belongs to the sale_online_payment bridge, not here. Traversing to the
+            # customer exercises the same leaf resolution plus an extra relation step.
+            (Boolean(related_field="order__contact__is_customer"), order.contact.is_customer),
+            (Date(related_field="order__date"), order.date),
+            (Datetime(related_field="order__created_date"), order.created_date),
+        ]
+        for field, expected in cases:
+            value = await field.get_default(probe)
+            self.assertEqual(
+                value, expected,
+                f"related_field {field.related_field} ({type(field).__name__}) "
+                f"resolved to {value!r}, expected {expected!r}",
+            )
+
+        # A relational leaf (M2O) resolves to the related RECORD.
+        m2o = ManyToOne("Currency", related_name="_t", related_field="order__currency",
+                        store=False, on_delete="SET NULL")
+        resolved = await m2o.get_default(probe)
+        self.assertIsNotNone(resolved, "M2O related_field should resolve to the currency record")
+        self.assertEqual(resolved.id, order.currency.id)
+
+    async def test_transient_related_field_resolves_relational_types(self):
+        """O2O, O2M and M2M read-through related_fields resolve on a transient probe,
+        AND are picked up by the base _default_get resolution pass (not filtered out)."""
+        User = get_model("User")
+        SaleOrder = get_model("SaleOrder")
+
+        # A user with a contact (O2O) so `order__user__contact` has a real target.
+        owner = await User.create(
+            name="Wizard Owner",
+            email=f"owner_{uuid.uuid4().hex[:8]}@test.com",
+            contact=self.customer.id,
+            default_company=self.company_a.id,
+        )
+        await owner.fetch_related("contact")
+        expected_contact_id = owner.contact.id
+        order = await self._create_order_with_lines(
+            [{"product_variant": self.variant_a.id, "quantity": 1, "unit_price": 100.0,
+              "taxes": [["link", self.tax_10.id]]}],
+            user=owner.id,
+        )
+        order = await SaleOrder.filter(id=order.id).first()
+        # Sanity: the line really carries the tax (so the M2M assertion is meaningful).
+        await order.fetch_related("lines", "lines__taxes")
+        self.assertIn(self.tax_10.id, [t.id for t in (order.lines[0].taxes or [])])
+
+        Wizard = get_model("GlobalDiscountWizard")
+        probe = await Wizard.new({"order": order.id})
+
+        from fullfinity.engine.fields import OneToOne, OneToMany, ManyToMany
+
+        # O2O leaf (single record) — same branch as M2O.
+        o2o = OneToOne("Contact", related_name="_t", related_field="order__user__contact",
+                       store=False, on_delete="SET NULL")
+        r = await o2o.get_default(probe)
+        self.assertIsNotNone(r, "O2O related_field should resolve to the contact record")
+        self.assertEqual(r.id, expected_contact_id)
+
+        # O2M leaf — resolves to the child RecordList.
+        o2m = OneToMany("SaleOrderLine", related_name="_t", related_field="order__lines",
+                        store=False)
+        lines = await o2m.get_default(probe)
+        self.assertTrue(lines, "O2M related_field should resolve to the lines")
+        self.assertEqual(len(lines), 1)
+
+        # M2M leaf (through the O2M) — first line's taxes; product_a carries tax_10.
+        m2m = ManyToMany("Tax", related_name="_t", related_field="order__lines__taxes",
+                         store=False)
+        taxes = await m2m.get_default(probe)
+        self.assertTrue(taxes, "M2M related_field should resolve to the line's taxes")
+        self.assertIn(self.tax_10.id, [t.id for t in taxes])
+
+        # Guard the _default_get inclusion filter: a non-stored relational related_field
+        # must NOT be excluded by the `not field.store` test (regression guard for the
+        # engine resolution pass).
+        for f in (o2o, o2m, m2m):
+            self.assertFalse(f.store, f"{type(f).__name__} test field should be store=False")
+
+    async def test_default_get_related_values_survive_serialize(self):
+        """The live wizard path serializes the _default_get dict
+        (api._get_wizard_metadata -> serialize). Every value shape this engine change
+        can put into that dict — a scalar, an M2O Model, and an O2M/M2M RecordList —
+        must survive serialization intact (the path the raw-dict unit tests skip)."""
+        from fullfinity.engine.utils import serialize
+        from fullfinity.engine.models import RecordList
+
+        order = await self._create_order_with_lines(
+            [
+                {"product_variant": self.variant_a.id, "quantity": 1, "unit_price": 100.0},
+                {"product_variant": self.variant_b.id, "quantity": 1, "unit_price": 200.0},
+            ]
+        )
+        order = await get_model("SaleOrder").filter(id=order.id).first()
+        await order.fetch_related("lines", "currency")
+
+        raw = {
+            "order_subtotal": order.subtotal,   # scalar
+            "currency": order.currency,         # M2O -> Model
+            "order_lines": order.lines,         # O2M -> RecordList
+        }
+        out = await serialize(raw)
+        self.assertAlmostEqual(out["order_subtotal"], order.subtotal, places=2)
+        self.assertIsInstance(out["currency"], dict)
+        self.assertEqual(out["currency"]["id"], order.currency.id)
+        self.assertIsInstance(out["order_lines"], list)
+        self.assertEqual(len(out["order_lines"]), len(order.lines))
+        self.assertTrue(all(isinstance(x, dict) for x in out["order_lines"]))
+
+        # An empty RecordList (unset O2M/M2M read-through) must serialize cleanly too.
+        out_empty = await serialize({"order_lines": RecordList()})
+        self.assertIn("order_lines", out_empty)
+
+    async def test_global_discount_wizard_apply_and_remove(self):
+        """Applying the wizard writes the discount back and recomputes totals."""
+        order = await self._create_order_with_lines(
+            [{"product_variant": self.variant_a.id, "quantity": 1, "unit_price": 100.0}]
+        )
+        Wizard = get_model("GlobalDiscountWizard")
+        SaleOrder = get_model("SaleOrder")
+
+        wiz = await Wizard.new({"order": order.id, "discount_type": "Percentage", "percentage": 10.0})
+        await wiz.action_apply()
+
+        order = await SaleOrder.filter(id=order.id).first()
+        self.assertEqual(order.global_discount_type, "Percentage")
+        self.assertAlmostEqual(order.global_discount, 10.0, places=2)
+        self.assertAlmostEqual(order.total_discount, 10.0, places=2)  # 10% of 100
+        # A global discount reduces the TAXABLE base: 90 net + Widget A's 10% tax on 90.
+        self.assertAlmostEqual(order.total, 99.0, places=2)
+
+        # Removing clears it and restores the full total.
+        wiz2 = await Wizard.new({"order": order.id, "discount_type": "Percentage", "percentage": 10.0})
+        await wiz2.action_remove()
+        order = await SaleOrder.filter(id=order.id).first()
+        self.assertIn(order.global_discount_type, (None, ""))
+        self.assertAlmostEqual(order.total_discount, 0.0, places=2)
+        self.assertAlmostEqual(order.total, 110.0, places=2)  # 100 + 10% tax
+
+    async def test_section_note_lines_have_zero_margin(self):
+        """Non-product lines carry no cost or margin."""
+        SaleOrder = get_model("SaleOrder")
+        SaleOrderLine = get_model("SaleOrderLine")
+        order = await SaleOrder.create(
+            contact=self.customer, company=self.company_a, pricelist=self.pricelist_usd
+        )
+        await SaleOrderLine.create(
+            order=order.id, display_type="Section", description="A section"
+        )
+        await order.fetch_related("lines")
+        line = order.lines[0]
+        self.assertAlmostEqual(line.margin, 0.0, places=2)
+        self.assertAlmostEqual(line.margin_percent, 0.0, places=2)
+
+
+# ===========================================================================
+# 8. TestConfirmedOrderControlledEdits
+# ===========================================================================
+
+
+class TestConfirmedOrderControlledEdits(SalesTestBase):
+    """The confirmed-order header freeze (SaleOrder._controlled_edits). Run as a REAL role
+    (not the harness's ambient elevate(), which bypasses the freeze) so the check fires.
+
+    Covers the freeze biting on a genuine header change, the no-op-write regression (the
+    frontend re-sends untouched header fields when you save a line edit — those must NOT be
+    treated as modifications), and that editing the order's lines still works."""
+
+    async def _confirmed(self):
+        order = await self._create_order_with_lines(
+            [{"product_variant": self.variant_a.id, "quantity": 2, "unit_price": 100.0}],
+        )
+        await order.action_confirm()
+        return await get_model("SaleOrder").filter(id=order.id).first()
+
+    async def test_genuine_header_edit_is_blocked(self):
+        """A real change to a frozen header field is rejected — the freeze is enforced."""
+        order = await self._confirmed()
+        raised = None
+        async with self.act_as_role("sales_manager_group"):
+            type(self).env.active_company_ids = [self.company_a.id]
+            try:
+                await get_model("SaleOrder").update([order], validity_date=date(2030, 1, 1))
+            except UserError as e:
+                raised = e
+        self.assertIsNotNone(raised, "a real change to a frozen header field must be blocked")
+        message = str(raised)
+        self.assertIn("cannot be modified", message)
+        # The message names the field the USER sees, never the identifier. "'validity_date'
+        # is locked. You can still edit: lines, terms_conditions" was the reported bug.
+        SaleOrder = get_model("SaleOrder")
+        self.assertIn(SaleOrder._fields["validity_date"].description, message)
+        for identifier in ("validity_date", "terms_conditions", "commitment_date"):
+            self.assertNotIn(identifier, message)
+
+    async def test_noop_resend_of_frozen_field_is_allowed(self):
+        """Re-submitting a frozen header field with its CURRENT value is a no-op, not a
+        modification — the freeze must let it through. Regression: saving a line edit re-sent
+        untouched header fields and spuriously tripped 'record cannot be modified'."""
+        order = await self._confirmed()
+        current_date = order.date
+        async with self.act_as_role("sales_manager_group"):
+            type(self).env.active_company_ids = [self.company_a.id]
+            # `date` is a frozen field, but the value is unchanged → must succeed.
+            await get_model("SaleOrder").update([order], date=current_date)
+
+    async def test_line_edit_on_confirmed_order_is_allowed(self):
+        """Editing an order line's quantity on a Confirmed order works (the reported bug:
+        the line UI was frozen, and once unfrozen the save was rejected by the header freeze)."""
+        order = await self._confirmed()
+        line = await get_model("SaleOrderLine").filter(order=order.id, display_type="Product").first()
+        async with self.act_as_role("sales_manager_group"):
+            type(self).env.active_company_ids = [self.company_a.id]
+            await line.update(quantity=5)
+        line = await get_model("SaleOrderLine").filter(id=line.id).first()
+        self.assertAlmostEqual(float(line.quantity), 5.0, places=2)

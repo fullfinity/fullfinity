@@ -31,6 +31,33 @@
   inherited_view: sale_order_form_view
   arch:
     operations:
+    # Part-shipped: the address is still editable, but only the deliveries that have not
+    # gone will follow it. Said before the edit, beside the field, rather than after it.
+    - action: add
+      target:
+        field: delivery_address
+      position: after
+      value:
+        type: alert
+        properties:
+          color: blue
+          variant: light
+          icon: Info
+          text: A new address applies only to deliveries not yet shipped. Shipped ones keep the address they went to.
+          visible: Q(state='Confirmed') & Q(delivery_status='Partially Delivered')
+          visible_setting: Q(separate_document_addresses=True)
+    # Read by the notice above AND by the `sale_delivery_address_open` lock: the form
+    # evaluates a freeze against the record it fetched, so a condition field that no node
+    # binds reads as blank and the address would draw locked on an order still to ship.
+    - action: add
+      target:
+        field: delivery_address
+      position: after
+      value:
+        type: field
+        name: delivery_status
+        properties:
+          visible: false
     - action: add
       target:
         linkButton: invoices_count
@@ -42,17 +69,24 @@
           label: Deliveries
           icon: Truck
           method: action_view_deliveries
+          groups:
+          - inventory_user_group
           visible: Q(deliveries_count__gt=0)
+    # Scoped by the Shipping column's anchor, not by `incoterm` alone. A bare {field: incoterm}
+    # means "next to that field wherever it lives" — move incoterm to another section and this
+    # field silently follows it there, resolving cleanly the whole way. Anchoring the search to
+    # the shipping column makes the intent ("in the Shipping section, above Incoterm") the thing
+    # that's checked: if incoterm leaves the column, the target stops resolving and R4 reports it.
     - action: add
       target:
+        anchor: shipping
         field: incoterm
       position: before
       value:
         type: field
         name: warehouse
         properties:
-          widget: DataCombo
-          label: Warehouse
+          visible_setting: Q(inventory_use_multi_warehouses=True)
 - data_type: UiView
   name: Sale Order Line List (Delivery)
   identifier: sale_order_line_list_view_delivery_ext
@@ -61,18 +95,179 @@
   inherited_view: sale_order_line_list_view
   arch:
     operations:
+    # Delivered quantity is no longer a grid column — it's entered on the line
+    # form, where base already keys its readonly rule off delivery_source (stock
+    # lines are marked "Stock" on confirmation), so nothing to override here.
     - action: add
       target:
-        field: qty_invoiced
+        field: product_uom_category
       position: before
       value:
         type: field
-        name: qty_delivered
+        name: delivery_auto_tracked
         properties:
-          widget: NumberInput
-          label: Delivered
+          visible: false
+    # Quote-time stock preview: availability of the chosen product at the order's
+    # warehouse, and — when short — when incoming supply is expected. Shown only
+    # while quoting (pre-confirmation); once confirmed the line reserves its own
+    # stock and the fulfillment indicator (after Subtotal) reports it instead.
+    # Blank for non-stocked lines.
+    # One compact indicator instead of separate qty/ETA columns: a colored icon
+    # (tinted by status) that opens a popover with the full breakdown. The widget
+    # renders nothing for non-stocked lines, so the column stays quiet.
+    # Directly after the unit, so it sits with the quantity it answers ("can we
+    # supply this many of these?") rather than out among the money columns — the
+    # same place the line form gives it.
+    - action: add
+      target:
+        field: uom
+      position: after
+      value:
+        type: field
+        name: stock_summary
+        properties:
+          widget: SummaryIndicator
+          nolabel: true
+          icon: PackageSearch
           readonly: true
-          visible: Q(_parent.state__eq='Confirmed')
+          visible: Q(_parent.state__in=['Quote', 'Sent'])
+    # Ordering in packs. Shown whenever Product Packaging is enabled: turning that setting on
+    # IS the opt-in, so these are never additionally hidden behind the column picker.
+    # Quantity is derived while a pack is selected: you order either in packs (pick the
+    # pack, enter how many) or in units (leave the pack blank and type). Letting both be
+    # typed is what produces a line reading "1.2 cases" — a quantity nobody orders.
+    # Clearing the pack hands the quantity back, keeping its current value. The existing
+    # state/timesheet rule is preserved, not replaced.
+    # A pack level is defined as a count of the product's OWN unit ("Box of 12" = 12
+    # each), so the unit is not free while a pack drives the quantity: switching to a
+    # Dozen would leave 12 packs meaning 144. Frozen with the quantity, and handed back
+    # when the pack is cleared. The existing invoiced-freeze rule is preserved.
+    # Quantity is derived while a pack is selected: you order either in packs (pick the
+    # pack, enter how many) or in units (leave the pack blank and type). Letting both be
+    # typed is what produces a line reading "1.2 cases" — a quantity nobody orders.
+    # Clearing the pack hands the quantity back, keeping its current value. The existing
+    # state/timesheet rule is preserved, not replaced.
+    # A pack level is defined as a count of the product's OWN unit ("Box of 12" = 12
+    # each), so the unit is not free while a pack drives the quantity: switching to a
+    # Dozen would leave 12 packs meaning 144. Frozen with the quantity, and handed back
+    # when the pack is cleared. The existing invoiced-freeze rule is preserved.
+    - action: modify
+      target:
+        field: uom
+      value:
+        properties:
+          readonly: Q(qty_invoiced__gt=0) | Q(packaging__isnull=False)
+    - action: modify
+      target:
+        field: quantity
+      value:
+        properties:
+          readonly: (Q(_parent.state__in=['Done', 'Cancelled']) & Q(delivery_source__neq='Timesheets')) | Q(packaging__isnull=False)
+    - action: add
+      target:
+        field: quantity
+      position: before
+      value:
+        type: field
+        name: has_packagings
+        properties:
+          visible: false
+    - action: add
+      target:
+        field: quantity
+      position: before
+      value:
+        type: field
+        name: packaging
+        properties:
+          # This product's packs, minus any pinned to a different variant.
+          not_applicable: Q(has_packagings=False)
+          na_reason: This product has no packaging defined
+          visible_setting: Q(inventory_use_packaging=True)
+    - action: add
+      target:
+        field: quantity
+      position: before
+      value:
+        type: field
+        name: packaging_qty
+        properties:
+          # A pack count with no pack named is not an entry the user forgot — there is
+          # nothing to enter until the packaging cell beside it is filled.
+          not_applicable: Q(packaging__isnull=True)
+          na_reason: Choose a packaging first
+          visible_setting: Q(inventory_use_packaging=True)
+    # Per-line route override and procurement — in the line's PANEL, not as columns. They are
+    # occasional (most lines take the product's own answer) and they are decisions rather than
+    # figures: nobody scans a column of them down the page the way they scan quantity and
+    # price. Two more columns for them is what squeezed every other column to an ellipsis.
+    # Procurement (WHEN to supply) sits beside Route (HOW) there, because they are separate
+    # decisions and putting them together is what makes that legible.
+    - action: add
+      target:
+        field: quantity
+      position: before
+      value:
+        type: field
+        name: has_line_routes
+        properties:
+          visible: false
+    # Drives the route/procurement applicability below: true only when this line is actually
+    # fulfilled through inventory (a stocked product or a kit). A service, a non-tracked
+    # product, a Section/Note or a line with no product yet creates no move at all, so there
+    # is nothing to route and nothing to procure.
+    - action: add
+      target:
+        field: quantity
+      position: before
+      value:
+        type: field
+        name: delivery_auto_tracked
+        properties:
+          visible: false
+    - action: add
+      target:
+        field: quantity
+      position: before
+      value:
+        type: field
+        name: route
+        properties:
+          detail: true
+          visible_setting: Q(inventory_use_routes=True)
+          # Hidden unless something is actually selectable — no route carries the flag out of
+          # the box, so this would otherwise be an empty picker on every line. As a COLUMN
+          # this rule did nothing (a column hides only on a literal `false`, never on a Q);
+          # in the panel it is evaluated against the ROW, which is the granularity it was
+          # written at.
+          visible: Q(has_line_routes=True)
+          # A route says HOW to supply goods, so it only means something on a line that
+          # supplies goods: a stocked product or a kit. A service, a non-tracked product, a
+          # Section/Note and a line with no product yet produce no move for a route to steer.
+          not_applicable: Q(delivery_auto_tracked=False)
+          na_reason: Only stocked products are supplied through a route
+          readonly: Q(_parent.state__in=['Done', 'Cancelled'])
+    - action: add
+      target:
+        field: quantity
+      position: before
+      value:
+        type: field
+        name: procurement
+        properties:
+          detail: true
+          widget: SelectCombo
+          placeholder: Product default
+          # Deliberately NOT gated on inventory_use_routes: sourcing a line from stock, on
+          # demand, or by dropship is unrelated to whether multi-step routes are on. The
+          # CHOICES already self-gate — "On Demand" appears only with a module that can
+          # procure (purchase_inventory / mrp) and "Dropship" only with sale_purchase — so
+          # the field never offers something nothing can fulfil.
+          # Same applicability as Route: procurement decides WHEN to supply goods, and a
+          # line that is not fulfilled from inventory supplies none.
+          not_applicable: Q(delivery_auto_tracked=False)
+          na_reason: Only stocked products are procured
+          readonly: Q(_parent.state__in=['Done', 'Cancelled'])
 - data_type: UiView
   name: Sale Order Line Form (Route Override)
   identifier: sale_order_line_form_view_route_ext
@@ -81,8 +276,69 @@
   inherited_view: sale_order_line_form_view
   arch:
     operations:
+    # Packs sit directly above Quantity, which they drive.
+    # Quantity is derived while a pack is selected: you order either in packs (pick the
+    # pack, enter how many) or in units (leave the pack blank and type). Letting both be
+    # typed is what produces a line reading "1.2 cases" — a quantity nobody orders.
+    # Clearing the pack hands the quantity back, keeping its current value. The existing
+    # state/timesheet rule is preserved, not replaced.
+    # A pack level is defined as a count of the product's OWN unit ("Box of 12" = 12
+    # each), so the unit is not free while a pack drives the quantity: switching to a
+    # Dozen would leave 12 packs meaning 144. Frozen with the quantity, and handed back
+    # when the pack is cleared. The existing invoiced-freeze rule is preserved.
+    - action: modify
+      target:
+        field: uom
+      value:
+        properties:
+          readonly: Q(qty_invoiced__gt=0) | Q(packaging__isnull=False)
+    - action: modify
+      target:
+        field: quantity
+      value:
+        properties:
+          readonly: (Q(_parent.state__in=['Done', 'Cancelled']) & Q(delivery_source__neq='Timesheets')) | Q(packaging__isnull=False)
     - action: add
       target:
+        anchor: product_information
+        field: quantity
+      position: before
+      value:
+        type: field
+        name: has_packagings
+        properties:
+          visible: false
+    - action: add
+      target:
+        anchor: product_information
+        field: quantity
+      position: before
+      value:
+        type: field
+        name: packaging
+        properties:
+          # This product's packs, minus any pinned to a different variant.
+          # A form has no shared column to hold open, so a product with no packs simply
+          # doesn't show the field (the grid dashes the cell instead — same question,
+          # different answer, because a column serves every row).
+          visible: Q(has_packagings=True)
+          visible_setting: Q(inventory_use_packaging=True)
+          readonly: Q(_parent.state__in=['Done', 'Cancelled'])
+    - action: add
+      target:
+        anchor: product_information
+        field: quantity
+      position: before
+      value:
+        type: field
+        name: packaging_qty
+        properties:
+          visible: Q(packaging__isnull=False)
+          visible_setting: Q(inventory_use_packaging=True)
+          readonly: Q(_parent.state__in=['Done', 'Cancelled'])
+    - action: add
+      target:
+        anchor: pricing
         field: taxes
       position: after
       value:
@@ -90,8 +346,39 @@
         name: route
         properties:
           label: Route Override
-          widget: DataCombo
-          filter: Q(active=True)
+          visible_setting: Q(inventory_use_routes=True)
+    # Procurement belongs on the FORM as well as in the grid's panel, and the two are not a
+    # duplication: the list says "this is not a column, put it in the row's panel", the form
+    # says "on a form it sits here, beside Route". They are different surfaces answering
+    # different questions — and the form is the ONLY one of the two a phone has, because a
+    # tablet-width lines field renders as cards whose tap opens this view. A panel-only field
+    # is invisible there.
+    - action: add
+      target:
+        anchor: pricing
+        field: taxes
+      position: after
+      value:
+        type: field
+        name: procurement
+        properties:
+          placeholder: Product default
+    # Availability indicator under Product Information, quote-time only. The icon
+    # opens the same on-hand / reserved / incoming / ETA popover as the list.
+    - action: add
+      target:
+        anchor: product_information
+        field: uom
+      position: after
+      value:
+        type: field
+        name: stock_summary
+        properties:
+          widget: SummaryIndicator
+          label: Availability
+          icon: PackageSearch
+          readonly: true
+          visible: Q(_parent.state__in=['Quote', 'Sent'])
 - data_type: UiView
   name: Sale Order Search (Delivery)
   identifier: sale_order_search_view_delivery_ext
@@ -103,7 +390,7 @@
     - action: add
       target:
         type: filter
-        identifier: to_invoice
+        identifier: my_orders
       position: after
       value:
         type: filter
@@ -120,3 +407,4 @@
         identifier: late
         description: Late
         filter: Q(commitment_date__lt=D('today')) & Q(state='Confirmed') & Q(delivery_status__neq='Fully Delivered')
+

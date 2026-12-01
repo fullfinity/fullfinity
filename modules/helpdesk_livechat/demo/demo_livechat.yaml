@@ -1,0 +1,124 @@
+# Live chat demo — extra website chat widgets plus a handful of visitor sessions.
+# References the seeded default widget (livechat_channel_default), the demo helpdesk
+# teams (demo_helpdesk_team_*) and demo customers from modules/core/demo.
+# Each session is backed by its own Chat-channel HelpdeskTicket (channel: Chat),
+# mirroring how LiveChatSession._open() creates the ticket — some still Active,
+# some Closed (converted/resolved to a solved ticket).
+
+# ── Extra chat widgets (the default "Website chat" widget is already seeded) ──
+
+- data_type: LiveChatChannel
+  identifier: demo_livechat_channel_technical
+  name: Product Support Chat
+  team: demo_helpdesk_team_technical
+  welcome_message: "Hi! 👋 Having a technical issue? Tell us what's going on and we'll jump in."
+  button_text: "Talk to support"
+  color: "#2563eb"
+  published: true
+  active: true
+  apply_once: true
+
+- data_type: LiveChatChannel
+  identifier: demo_livechat_channel_sales
+  name: Pre-Sales Chat
+  team: demo_helpdesk_team_onboarding
+  welcome_message: "Hello! Questions about plans or getting set up? Let's chat."
+  button_text: "Chat with us"
+  color: "#16a34a"
+  published: false
+  active: true
+  apply_once: true
+
+# ── Backing Chat-channel tickets for the visitor sessions ──
+
+- data_type: HelpdeskTicket
+  identifier: demo_ticket_chat_filters
+  name: Live chat with Ava (Northwind)
+  description: "Visitor asked how to save a custom filter view on the dashboard."
+  contact: demo_customer_northwind_traders
+  email: ava@northwind-traders.com
+  team: demo_helpdesk_team_technical
+  stage: helpdesk_stage_in_progress
+  priority: Low
+  channel: Chat
+  apply_once: true
+
+- data_type: HelpdeskTicket
+  identifier: demo_ticket_chat_pricing
+  name: Live chat with a visitor
+  description: "Visitor comparing the Pro and Enterprise plans before signing up."
+  team: demo_helpdesk_team_onboarding
+  stage: helpdesk_stage_new
+  priority: Medium
+  channel: Chat
+  apply_once: true
+
+- data_type: HelpdeskTicket
+  identifier: demo_ticket_chat_2fa
+  name: Live chat with Sophie (Aurora)
+  description: "Visitor needed help enabling two-factor authentication. Resolved on the chat."
+  contact: demo_customer_aurora_consulting
+  email: s.laurent@aurora-consulting.co.uk
+  team: demo_helpdesk_team_technical
+  stage: helpdesk_stage_solved
+  priority: Low
+  channel: Chat
+  closed_at: "2026-06-26T14:50:00"
+  apply_once: true
+
+- data_type: HelpdeskTicket
+  identifier: demo_ticket_chat_invoice
+  name: Live chat with Priya (Greenleaf)
+  description: "Visitor asked where to download past invoices. Pointed them to the portal."
+  contact: demo_customer_greenleaf_organics
+  email: priya@greenleaf-organics.com.au
+  team: demo_helpdesk_team_onboarding
+  stage: helpdesk_stage_solved
+  priority: Low
+  channel: Chat
+  closed_at: "2026-06-20T11:15:00"
+  apply_once: true
+
+# ── Visitor chat sessions ──
+
+- data_type: LiveChatSession
+  identifier: demo_livechat_session_filters
+  token: demo-lc-token-filters-7f3a9c
+  livechat_channel: demo_livechat_channel_technical
+  ticket: demo_ticket_chat_filters
+  visitor_name: Ava Bennett
+  visitor_email: ava@northwind-traders.com
+  status: Active
+  apply_once: true
+
+- data_type: LiveChatSession
+  identifier: demo_livechat_session_pricing
+  token: demo-lc-token-pricing-b21e4d
+  livechat_channel: demo_livechat_channel_sales
+  ticket: demo_ticket_chat_pricing
+  visitor_name: Tomas Vidal
+  visitor_email: t.vidal@brightpath.io
+  status: Active
+  apply_once: true
+
+- data_type: LiveChatSession
+  identifier: demo_livechat_session_2fa
+  token: demo-lc-token-2fa-c98f12
+  livechat_channel: demo_livechat_channel_technical
+  ticket: demo_ticket_chat_2fa
+  visitor_name: Sophie Laurent
+  visitor_email: s.laurent@aurora-consulting.co.uk
+  status: Closed
+  last_seen: "2026-06-26T14:50:00"
+  apply_once: true
+
+- data_type: LiveChatSession
+  identifier: demo_livechat_session_invoice
+  token: demo-lc-token-invoice-4a6b88
+  livechat_channel: livechat_channel_default
+  ticket: demo_ticket_chat_invoice
+  visitor_name: Priya Nair
+  visitor_email: priya@greenleaf-organics.com.au
+  status: Closed
+  last_seen: "2026-06-20T11:15:00"
+  apply_once: true

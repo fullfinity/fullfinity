@@ -2,40 +2,59 @@
   name: HR Setup
   identifier: configuration_hr_setup_action
   model: Configuration
-  default_view: configuration_form_view
   modes: Form
   action_ctx:
     default_tab: hr
   views:
-  - - R
+  - - set
     - - configuration_form_view
+- depends: hr_overview_views
+  data_type: WindowAction
+  name: Overview
+  identifier: hr_overview_action
+  model: HrOverview
+  help_icon: LayoutDashboard
+  help_message: >-
+    Your workforce at a glance. Track headcount, recent joiners and the employees whose
+    status needs attention — and jump straight into adding a new employee.
+  modes: Form
+  action_ctx:
+    editable: false
+    pagination: false
+  views:
+  - - set
+    - - hr_overview_form_view
 - depends: employee_views
   data_type: WindowAction
   name: Employees
   identifier: hr_employee_action
   model: Employee
-  default_view: employee_list_view
-  modes: List, OrgChart, Form, Pivot
-  action_ctx:
-    form_identifier: employee_form_view
+  help_icon: Users
+  help_message: >-
+    Keep your team's records in one place. Add an employee, fill in their job,
+    department and contact details, and track their skills.
+  modes: Kanban, List, OrgChart, Form, Pivot
   views:
-  - - R
-    - - employee_list_view
+  - - set
+    - - employee_kanban_view
+      - employee_list_view
       - employee_orgchart_view
       - employee_form_view
   search_view: employee_search_view
 
-- depends: department_views
+- depends: [department_views, search_views]
   data_type: WindowAction
   name: Departments
   identifier: hr_department_action
+  search_view: department_search_view
   model: Department
-  default_view: department_list_view
+  help_icon: Building2
+  help_message: >-
+    Organize your company into departments. Create a department, set its
+    manager and parent, and see who works in it.
   modes: List, Form
-  action_ctx:
-    form_identifier: department_form_view
   views:
-  - - R
+  - - set
     - - department_list_view
       - department_form_view
 
@@ -44,12 +63,10 @@
   name: Job Positions
   identifier: hr_job_position_action
   model: JobPosition
-  default_view: job_position_list_view
+  search_view: job_position_search_view
   modes: List, Form
-  action_ctx:
-    form_identifier: job_position_form_view
   views:
-  - - R
+  - - set
     - - job_position_list_view
       - job_position_form_view
 
@@ -58,12 +75,9 @@
   name: Skill Types
   identifier: hr_skill_type_action
   model: SkillType
-  default_view: skill_type_list_view
   modes: List, Form
-  action_ctx:
-    form_identifier: skill_type_form_view
   views:
-  - - R
+  - - set
     - - skill_type_list_view
       - skill_type_form_view
 
@@ -72,11 +86,8 @@
   name: Evaluation Templates
   identifier: hr_evaluation_template_action
   model: EvaluationTemplate
-  default_view: evaluation_template_list_view
   modes: List, Form
-  action_ctx:
-    form_identifier: evaluation_template_form_view
   views:
-  - - R
+  - - set
     - - evaluation_template_list_view
       - evaluation_template_form_view

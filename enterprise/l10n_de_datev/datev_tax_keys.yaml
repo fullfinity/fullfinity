@@ -1,0 +1,122 @@
+# The DATEV tax key (BU-Schlüssel) of each tax Germany's localization ships, from DATEV's
+# tax key table for SKR 03 / SKR 04 (Steuerschlüssel-Tabelle, Dok.-Nr. 0907049). Read by
+# this module's install and update hooks — not seeded as records — and written onto a
+# shipped tax only while its key is blank, so a key the user changed stays.
+#
+# `untaxed: true` marks a tax DATEV books without a key: the lines it taxes go without one, and
+# its own tax lines go as postings to their accounts — for a supply DATEV must not tax, and for
+# the return corrections DATEV books on a function account of the chart (Kz 39, 62, 63, 64, 65,
+# 69).
+#
+# `no_key:` says why a tax has neither: DATEV's SKR 03 / SKR 04 key table for the standard
+# taxation has no key for it, and no account of those charts carries its UStVA line, so it
+# can be booked neither way. Nothing is written onto the tax, so an export of a period that
+# used it stops and names it (an export without the key would reach the adviser's VAT return
+# on the wrong line, or on none); the key the adviser's DATEV client uses for it — a client
+# set up for § 24 flat-rate taxation has its own — is then entered on the tax.
+- tax: de_mwst_19                  # Umsatzsteuer 19 % — UStVA 81
+  key: '3'
+- tax: de_mwst_7                   # Umsatzsteuer 7 % — UStVA 86
+  key: '2'
+- tax: de_mwst_0                   # Umsatzsteuer, rate chosen per posting (0 %, § 12 Abs. 3) — UStVA 87
+  key: '100'
+- tax: de_input_mwst_19            # Vorsteuer 19 % — UStVA 66
+  key: '9'
+- tax: de_input_mwst_7             # Vorsteuer 7 % — UStVA 66
+  key: '8'
+- tax: de_kleinunternehmer         # § 19 UStG: no VAT, no UStVA line
+  untaxed: true
+- tax: de_mwst_ig_lieferung        # steuerfreie innergem. Lieferung § 4 Nr. 1b — UStVA 41, ZM
+  key: '11'
+- tax: de_mwst_eu_leistung         # nicht steuerbare sonstige Leistung § 18b — UStVA 21, ZM
+  key: '47'
+- tax: de_mwst_ausfuhr             # steuerfrei mit Vorsteuerabzug § 4 Nr. 1a — UStVA 43
+  key: '173'
+- tax: de_mwst_nicht_steuerbar     # nicht steuerbare Leistung, Drittland — UStVA 45
+  key: '191'
+- tax: de_input_ig_erwerb_19       # steuerpflichtiger innergem. Erwerb 19 % — UStVA 89/61
+  key: '19'
+- tax: de_input_ig_erwerb_7        # steuerpflichtiger innergem. Erwerb 7 % — UStVA 93/61
+  key: '18'
+- tax: de_input_13b_eu_19          # sonstige EU-Leistung § 13b Abs. 1, 19 % — UStVA 46/47/67
+  key: '506'
+- tax: de_input_13b_eu_7           # sonstige EU-Leistung § 13b Abs. 1, 7 % — UStVA 46/47/67
+  key: '507'
+- tax: de_input_13b_drittland_19   # Leistungen ausländischer Unternehmer § 13b Abs. 2 Nr. 1, 19 % — UStVA 84/85/67
+  key: '511'
+- tax: de_input_13b_drittland_7    # Leistungen ausländischer Unternehmer § 13b Abs. 2 Nr. 1, 7 % — UStVA 84/85/67
+  key: '512'
+- tax: de_mwst_steuerfrei          # umsatzsteuerfrei ohne Vorsteuerabzug § 4 Nr. 8 ff. — UStVA 48
+  key: '181'
+- tax: de_mwst_steuerfrei_vermietung   # umsatzsteuerfrei ohne Vorsteuerabzug § 4 Nr. 12 — UStVA 48
+  key: '184'
+- tax: de_mwst_steuerfrei_heilbehandlung   # § 4 Nr. 14 is one of § 4 Nr. 8 ff. — UStVA 48
+  key: '181'
+- tax: de_mwst_steuerfrei_mit_vst  # umsatzsteuerfrei mit Vorsteuerabzug § 4 Nr. 2-7 — UStVA 43
+  key: '1'
+- tax: de_mwst_13b_leistung        # erbrachte Leistung § 13b Abs. 5, übrige Umsätze — UStVA 60
+  key: '202'
+- tax: de_mwst_dreieck             # innergem. Dreiecksgeschäft § 25b Abs. 2 — UStVA 42, ZM
+  key: '233'
+- tax: de_mwst_ig_neufahrzeug      # steuerfreie innergem. Lieferung ohne USt-IdNr., Neufahrzeuge — UStVA 44
+  key: '232'
+- tax: de_mwst_uneinbringlich_19   # Buchungsschlüssel 5 (Minderung § 17, Kz 50) with Umsatzsteuer 19 % (3)
+  key: '5003'
+- tax: de_mwst_uneinbringlich_7    # Buchungsschlüssel 5 with Umsatzsteuer 7 % (2)
+  key: '5002'
+- tax: de_input_uneinbringlich_19  # Buchungsschlüssel 5 (Minderung abziehbare Vorsteuer, Kz 37) with Vorsteuer 19 % (9)
+  key: '5009'
+- tax: de_input_uneinbringlich_7   # Buchungsschlüssel 5 with Vorsteuer 7 % (8)
+  key: '5008'
+- tax: de_mwst_14c                 # no key: posted to 1783 / 3851 "… unrichtig oder unberechtigt ausgewiesene Steuerbeträge, UStVA Kz. 69"
+  untaxed: true
+- tax: de_mwst_nachsteuer          # no key: posted to 1782 / 3832 "Nachsteuer, UStVA Kz. 65"
+  untaxed: true
+- tax: de_ustva_sondervorauszahlung   # no key: posted to 1781 / 3830 "Umsatzsteuer-Vorauszahlungen 1/11" (Kz 39)
+  untaxed: true
+- tax: de_input_berichtigung_15a   # no key: posted to the § 15a accounts 1556-1559 / 1396-1399 (Kz 64)
+  untaxed: true
+- tax: de_input_eust_19            # no key: posted to 1588 / 1433 "Entstandene Einfuhrumsatzsteuer" (Kz 62)
+  untaxed: true
+- tax: de_input_eust_7
+  untaxed: true
+- tax: de_input_ig_erwerb_0        # steuerpflichtiger innergem. Erwerb, rate chosen per posting (0 %) — UStVA 90
+  key: '700'
+- tax: de_input_ig_erwerb_steuerfrei   # steuerfreier innergem. Erwerb §§ 4b, 25c — UStVA 91
+  key: '781'
+- tax: de_input_ig_neufahrzeug_19  # steuerpflichtiger innergem. Erwerb Neufahrzeuge § 1b, 19 % — UStVA 94/96/61
+  key: '721'
+- tax: de_input_13b_inland_19      # Bauleistungen § 13b Abs. 2 Nr. 4, 19 % — UStVA 84/85/67 (the § 13b Abs. 2 cases report alike)
+  key: '526'
+- tax: de_input_13b_grest_19       # Umsätze Grunderwerbsteuergesetz § 13b Abs. 2 Nr. 3, 19 % — UStVA 73/74/67
+  key: '521'
+- tax: de_input_dreieck_19         # innergem. Dreiecksgeschäft § 25b, letzter Abnehmer, 19 % — UStVA 66/69
+  key: '731'
+- tax: de_mwst_16                  # Umsatzsteuer 16 % — UStVA 35/36
+  key: '5'
+- tax: de_mwst_5                   # Umsatzsteuer 5 % — UStVA 35/36
+  key: '4'
+- tax: de_input_mwst_16            # Vorsteuer 16 % — UStVA 66
+  key: '7'
+- tax: de_input_mwst_5             # Vorsteuer 5 % — UStVA 66
+  key: '6'
+- tax: de_input_ig_erwerb_16       # steuerpflichtiger innergem. Erwerb 16 % — UStVA 95/98/61
+  key: '17'
+- tax: de_input_ig_erwerb_5        # steuerpflichtiger innergem. Erwerb 5 % — UStVA 95/98/61
+  key: '16'
+- tax: de_input_pauschal_23a       # no key: posted to 1587 / 1484 "Vorsteuer nach allgemeinen Durchschnittssätzen" (function 41000, Kz 63)
+  untaxed: true
+- tax: de_mwst_24_nr2
+  no_key: Pauschalierung nach § 24 UStG (Kz 76/80) — keys only under DATEV's taxation type for § 24, not in the SKR 03/04 standard table
+- tax: de_mwst_24_nr3
+  no_key: Pauschalierung nach § 24 UStG — keys only under DATEV's taxation type for § 24
+- tax: de_mwst_24_nr1
+  no_key: Pauschalierung nach § 24 UStG — keys only under DATEV's taxation type for § 24
+- tax: de_mwst_24_ig
+  no_key: Pauschalierung nach § 24 UStG (Kz 77) — keys only under DATEV's taxation type for § 24
+- tax: de_mwst_24_ig_forst
+  no_key: Pauschalierung nach § 24 UStG (Kz 77) — keys only under DATEV's taxation type for § 24
+- tax: de_mwst_ig_neufahrzeug_2a
+  no_key: Fahrzeuglieferer § 2a UStG (Kz 49) — no key and no function account in SKR 03/04
+- tax: de_input_fahrzeuglieferer_15_4a
+  no_key: Vorsteuerabzug § 15 Abs. 4a UStG (Kz 59) — no key and no function account in SKR 03/04

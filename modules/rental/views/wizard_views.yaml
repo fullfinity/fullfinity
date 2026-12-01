@@ -1,0 +1,238 @@
+# === Return wizard: line grid + form ===
+- data_type: UiView
+  name: rental_return_wizard_line_list_view
+  identifier: rental_return_wizard_line_list_view
+  type: List
+  model: RentalReturnWizardLine
+  arch:
+  - editable: true
+    content:
+    - type: field
+      name: description
+      properties: {widget: Text, fw: 600, readonly: true}
+    - type: field
+      name: quantity_out
+      properties: {readonly: true}
+    - type: field
+      name: qty_returned
+    - type: field
+      name: return_condition
+      properties: {widget: SelectCombo}
+    - type: field
+      name: damage_charge
+    - type: field
+      name: rental_line
+      properties: {visible: false}
+    - type: field
+      name: product_variant
+      properties: {visible: false}
+    # The order's currency, backing the amount column above.
+    - type: field
+      name: currency
+      properties: {visible: false}
+
+- data_type: UiView
+  name: rental_return_wizard_form_view
+  identifier: rental_return_wizard_form_view
+  type: Wizard
+  model: RentalReturnWizard
+  arch:
+  - type: field
+    name: order
+    properties: {visible: false}
+  # The order's currency — the lines' amounts are in it.
+  - type: field
+    name: currency
+    properties: {visible: false}
+  - type: field
+    name: lines
+    properties:
+      editable: true
+      create: false
+      view: rental_return_wizard_line_list_view
+  - type: field
+    name: has_uncollected
+    properties: {visible: false}
+  - type: field
+    name: release_remaining
+    properties:
+      visible: Q(has_uncollected=True)
+  - type: footer
+    buttons:
+    - label: Confirm Return
+      method: action_confirm_return
+      variant: filled
+      icon: Undo2
+
+# === Invoice wizard ===
+- data_type: UiView
+  name: rental_invoice_wizard_form_view
+  identifier: rental_invoice_wizard_form_view
+  type: Wizard
+  model: RentalInvoiceWizard
+  arch:
+  - type: field
+    name: order
+    properties: {visible: false}
+  - type: field
+    name: invoice_date
+  - type: field
+    name: include_damage
+    properties: {label: Bill damage charges}
+  - type: field
+    name: include_late_fees
+    properties: {label: Bill late fees}
+  - type: footer
+    buttons:
+    - label: Create Invoice
+      method: action_create_invoice
+      variant: filled
+      icon: FileText
+
+# === Pickup wizard (part of an order now, the rest later) ===
+- data_type: UiView
+  name: rental_pickup_wizard_line_list_view
+  identifier: rental_pickup_wizard_line_list_view
+  type: List
+  model: RentalPickupWizardLine
+  arch:
+  - editable: true
+    content:
+    - type: field
+      name: description
+      properties: {widget: Text, fw: 600, readonly: true}
+    - type: field
+      name: quantity_left
+      properties: {readonly: true}
+    - type: field
+      name: quantity
+    - type: field
+      name: rental_line
+      properties: {visible: false}
+    - type: field
+      name: product_variant
+      properties: {visible: false}
+
+- data_type: UiView
+  name: rental_pickup_wizard_form_view
+  identifier: rental_pickup_wizard_form_view
+  type: Wizard
+  model: RentalPickupWizard
+  arch:
+  - type: field
+    name: order
+    properties: {visible: false}
+  - type: field
+    name: lines
+    properties:
+      editable: true
+      create: false
+      view: rental_pickup_wizard_line_list_view
+  - type: footer
+    buttons:
+    - label: Confirm Pickup
+      method: action_confirm_pickup
+      variant: filled
+      icon: PackageCheck
+
+# === Swap wizard ===
+- data_type: UiView
+  name: rental_swap_wizard_form_view
+  identifier: rental_swap_wizard_form_view
+  type: Wizard
+  model: RentalSwapWizard
+  arch:
+  - type: field
+    name: rental_line
+    properties: {visible: false}
+  - type: field
+    name: currency
+    properties: {visible: false}
+  - type: row
+    content:
+    - type: column
+      span: 6
+      anchor: swap_units
+      content:
+      - type: field
+        name: product_variant
+        properties: {readonly: true}
+      - type: field
+        name: quantity_out
+        properties: {readonly: true}
+      - type: field
+        name: quantity
+    - type: column
+      span: 6
+      anchor: swap_condition
+      content:
+      - type: field
+        name: return_condition
+      - type: field
+        name: damage_charge
+  - type: field
+    name: note
+  - type: footer
+    buttons:
+    - label: Confirm Swap
+      method: action_confirm_swap
+      variant: filled
+      icon: Repeat
+
+# === Change rate wizard ===
+- data_type: UiView
+  name: rental_rate_wizard_form_view
+  identifier: rental_rate_wizard_form_view
+  type: Wizard
+  model: RentalRateWizard
+  arch:
+  - type: field
+    name: rental_line
+    properties: {visible: false}
+  - type: field
+    name: currency
+    properties: {visible: false}
+  - type: row
+    content:
+    - type: column
+      span: 6
+      anchor: rate_prices
+      content:
+      - type: field
+        name: current_price
+        properties: {readonly: true}
+      - type: field
+        name: unit_price
+    - type: column
+      span: 6
+      anchor: rate_when
+      content:
+      - type: field
+        name: effective_from
+  - type: field
+    name: note
+  - type: footer
+    buttons:
+    - label: Change Rate
+      method: action_confirm_rate
+      variant: filled
+      icon: TrendingUp
+
+# === Return date wizard (open-ended rentals) ===
+- data_type: UiView
+  name: rental_return_date_wizard_form_view
+  identifier: rental_return_date_wizard_form_view
+  type: Wizard
+  model: RentalReturnDateWizard
+  arch:
+  - type: field
+    name: order
+    properties: {visible: false}
+  - type: field
+    name: rental_end
+  - type: footer
+    buttons:
+    - label: Save Return Date
+      method: action_confirm_return_date
+      variant: filled
+      icon: CalendarCheck

@@ -90,6 +90,8 @@
               measure: total
               format: currency
               filter: (Q(state__in=['Confirmed','Done']))
+              # The company's own target, from Sales settings; no line while it is blank.
+              targetSetting: sale_monthly_target
         - type: column
           span: 6
           content:
@@ -100,10 +102,28 @@
             properties:
               title: Revenue by Salesperson
               model: SaleOrder
-              chartType: bar
+              chartType: ranking
               groupBy:
                 field: user
               mode: sum
               measure: total
               format: currency
+              filter: (Q(state__in=['Confirmed','Done']))
+        - type: column
+          span: 6
+          content:
+          - type: widget
+            widget: Chart
+            groups:
+            - sales_user_group
+            properties:
+              title: Top Customers
+              model: SaleOrder
+              chartType: ranking
+              groupBy:
+                field: contact
+              mode: sum
+              measure: total
+              format: currency
+              limit: 8
               filter: (Q(state__in=['Confirmed','Done']))

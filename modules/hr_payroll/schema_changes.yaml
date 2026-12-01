@@ -1,0 +1,38 @@
+# schema_changes.yaml — this module's append-only, ordered ledger of sanctioned
+# breaking schema changes. Appended by `fullfinity-server resolve`. DO NOT
+# reorder entries or reuse/edit ids — ids are the replay clock, monotonic within this
+# module. Replayed by `-u all` against each DB's per-module high-water mark.
+changes:
+- id: 1
+  module: hr_payroll
+  model: Payslip
+  action: rename
+  from: leave_days
+  to: time_off_days
+- id: 2
+  module: hr_payroll
+  model: Payslip
+  action: rename
+  from: leave_request
+  to: time_off_request
+- id: 3
+  module: hr_payroll
+  model: Payslip
+  action: rename
+  from: leave_type
+  to: time_off_type
+# Payslip inputs became a declared vocabulary (Payslip Input Types). Inputs entered before
+# carry a free-form code and no type; declare one per code so their formulas keep saving.
+- id: 4
+  module: hr_payroll
+  action: data
+  hook: fullfinity.modules.hr_payroll.migrations:declare_existing_payslip_input_codes
+  fixture: fullfinity/modules/hr_payroll/tests/test_payslip_input_codes_migration.py
+# A leave salary advance pays the leave's salary early, so it is valued as that salary
+# (`leave_advance_pay`) rather than days × wage/30. The update's data reload delivers it;
+# this hook only backstops a database still on the old shipped formula.
+- id: 5
+  module: hr_payroll
+  action: data
+  hook: fullfinity.modules.hr_payroll.migrations:value_leave_advance_as_salary
+  fixture: fullfinity/modules/hr_payroll/tests/test_leave_advance_formula_migration.py

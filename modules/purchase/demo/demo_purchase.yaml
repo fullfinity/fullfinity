@@ -11,7 +11,6 @@
   identifier: demo_rfq_ironbark_001
   state: RFQ
   vendor: demo_vendor_ironbark_supply
-  currency: USD
   vendor_reference: "IB-Q-2026-340"
   apply_once: true
 
@@ -57,7 +56,6 @@
   identifier: demo_rfq_pacific_001
   state: RFQ
   vendor: demo_vendor_pacific_paper
-  currency: USD
   vendor_reference: "PP-Q-2026-155"
   apply_once: true
 
@@ -91,7 +89,6 @@
   identifier: demo_rfq_alpine_001
   state: RFQ
   vendor: demo_vendor_alpine_logistics
-  currency: USD
   vendor_reference: "ALP-RFQ-2026-042"
   apply_once: true
 
@@ -138,7 +135,6 @@
   identifier: demo_rfq_shenzhen_001
   state: Sent
   vendor: demo_vendor_shenzhen_components
-  currency: USD
   vendor_reference: "SZ-EXP-2026-891"
   apply_once: true
 
@@ -186,7 +182,6 @@
   identifier: demo_po_nexgen_001
   state: RFQ
   vendor: demo_vendor_nexgen_tech
-  currency: USD
   vendor_reference: "NXT-PO-2026-087"
   apply_once: true
 
@@ -244,7 +239,6 @@
   identifier: demo_po_nexgen_002
   state: RFQ
   vendor: demo_vendor_nexgen_tech
-  currency: USD
   vendor_reference: "NXT-PO-2026-112"
   apply_once: true
 
@@ -278,7 +272,6 @@
   identifier: demo_po_ironbark_002
   state: RFQ
   vendor: demo_vendor_ironbark_supply
-  currency: USD
   vendor_reference: "IB-PO-2026-401"
   apply_once: true
 
@@ -342,14 +335,87 @@
   uom: uom_unit
   apply_once: true
 
+# ══════════════════════════════════════════════════════════════════════
+# Blanket agreements
+# ══════════════════════════════════════════════════════════════════════
+
+# ── Running: a year of office consumables from Pacific Paper. The recurring
+#    consumables order below is a call-off against it. ──
+
+- data_type: PurchaseAgreement
+  identifier: demo_agreement_pacific_consumables
+  name: "PP-BA-2026-01"
+  vendor: demo_vendor_pacific_paper
+  state: Confirmed
+  date_start: "@today-60d"
+  date_end: "@today+305d"
+  notes: "<p>Annual consumables agreement. Prices fixed for the term; call-offs delivered within 5 working days.</p>"
+  apply_once: true
+
+- data_type: PurchaseAgreementLine
+  identifier: demo_agreement_pacific_paper
+  agreement: demo_agreement_pacific_consumables
+  sequence: 10
+  product_variant: demo_variant_copy_paper
+  quantity: 600
+  unit_price: 17.50
+  apply_once: true
+
+- data_type: PurchaseAgreementLine
+  identifier: demo_agreement_pacific_toner
+  agreement: demo_agreement_pacific_consumables
+  sequence: 20
+  product_variant: demo_variant_toner_cartridge
+  quantity: 200
+  unit_price: 33.00
+  apply_once: true
+
+- data_type: PurchaseAgreementLine
+  identifier: demo_agreement_pacific_pen
+  agreement: demo_agreement_pacific_consumables
+  sequence: 30
+  product_variant: demo_variant_fineline_pen
+  quantity: 1000
+  unit_price: 3.00
+  apply_once: true
+
+# ── Closed: last year's furniture framework with Ironbark Supply, run out. ──
+
+- data_type: PurchaseAgreement
+  identifier: demo_agreement_ironbark_furniture
+  name: "IB-BA-2025-03"
+  vendor: demo_vendor_ironbark_supply
+  state: Closed
+  date_start: "@today-1y"
+  date_end: "@today-30d"
+  apply_once: true
+
+- data_type: PurchaseAgreementLine
+  identifier: demo_agreement_ironbark_desk
+  agreement: demo_agreement_ironbark_furniture
+  sequence: 10
+  product_variant: demo_variant_standing_desk
+  quantity: 40
+  unit_price: 265.00
+  apply_once: true
+
+- data_type: PurchaseAgreementLine
+  identifier: demo_agreement_ironbark_chair
+  agreement: demo_agreement_ironbark_furniture
+  sequence: 20
+  product_variant: demo_variant_ergo_chair
+  quantity: 40
+  unit_price: 172.00
+  apply_once: true
+
 # ── PO: Pacific Paper - recurring consumables ──
 
 - data_type: PurchaseOrder
   identifier: demo_po_pacific_002
   state: RFQ
   vendor: demo_vendor_pacific_paper
-  currency: USD
   vendor_reference: "PP-PO-2026-203"
+  agreement: demo_agreement_pacific_consumables
   apply_once: true
 
 - data_type: PurchaseOrderLine
@@ -360,7 +426,8 @@
   product_variant: demo_variant_copy_paper
   description: "EcoBright A4 Paper - pallet of 100 boxes"
   quantity: 100
-  unit_price: 18.00
+  unit_price: 17.50
+  agreement_line: demo_agreement_pacific_paper
   uom: uom_unit
   apply_once: true
 
@@ -372,7 +439,8 @@
   product_variant: demo_variant_toner_cartridge
   description: "UltraPrint Toner Cartridge - Black, High Yield"
   quantity: 50
-  unit_price: 35.00
+  unit_price: 33.00
+  agreement_line: demo_agreement_pacific_toner
   uom: uom_unit
   apply_once: true
 
@@ -384,6 +452,7 @@
   product_variant: demo_variant_fineline_pen
   description: "FineLine Pro Pen Pack - wholesale (12 pens per pack)"
   quantity: 200
-  unit_price: 3.20
+  unit_price: 3.00
+  agreement_line: demo_agreement_pacific_pen
   uom: uom_unit
   apply_once: true

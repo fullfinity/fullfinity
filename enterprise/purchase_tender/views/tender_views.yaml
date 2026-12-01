@@ -1,0 +1,284 @@
+# ---------------------------------------------------------------------------
+# List
+# ---------------------------------------------------------------------------
+- data_type: UiView
+  name: tender_list_view
+  identifier: tender_list_view
+  type: List
+  model: Tender
+  arch:
+  - content:
+    - type: field
+      name: name
+      properties: {widget: Text, fw: 600}
+    - type: field
+      name: deadline
+      properties: {widget: DatePickerInput, label: Deadline}
+    - type: field
+      name: buyer
+    - type: field
+      name: currency
+      properties: {visible_setting: Q(enable_multi_currency=True)}
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+
+# ---------------------------------------------------------------------------
+# Embedded line grids
+# ---------------------------------------------------------------------------
+- data_type: UiView
+  name: tender_line_list_view
+  identifier: tender_line_list_view
+  type: List
+  model: TenderLine
+  arch:
+  - reorderable: sequence
+    content:
+    - type: field
+      name: product_variant
+    # Under the Product, as prose — not a column of its own. It is the requirement text the
+    # vendors quote against, so it can legitimately run long; as a column it clipped. Seeded
+    # from the product's name (on_product_change), so `hide_if_same_as` leaves the sub-line
+    # out at rest when it only restates the name above it; it is drawn while editing.
+    - type: field
+      name: description
+      properties:
+        widget: TextArea
+        under: product_variant
+        autosize: true
+        minRows: 1
+        hide_if_same_as: product_variant
+    - type: field
+      name: quantity
+      properties: {suffix_field: false}
+    - type: field
+      name: uom
+    - type: field
+      name: target_price
+      properties: {label: Target}
+    - type: field
+      name: awarded_vendor
+      properties:
+        filter: Q(tender=tender)
+
+- data_type: UiView
+  name: tender_vendor_list_view
+  identifier: tender_vendor_list_view
+  type: List
+  model: TenderVendor
+  arch:
+  - content:
+    - type: field
+      name: vendor
+    - type: field
+      name: rfq
+      properties: {readonly: true}
+    - type: field
+      name: quoted_total
+    - type: field
+      name: lead_time_days
+    - type: field
+      name: status
+      properties:
+        widget: Badge
+        colors:
+          Invited: gray
+          Sent: blue
+          Quoted: cyan
+          Revised: yellow
+          Awarded: green
+          Declined: orange
+          Lost: red
+    - type: inlineButton
+      anchor: tender_vendor_decline
+      properties:
+        label: Mark Declined
+        icon: X
+        color: red
+        method: action_decline
+        requires_saved: true
+        visible: Q(status__in=['Invited', 'Sent', 'Quoted', 'Revised'])
+
+# ---------------------------------------------------------------------------
+# Form
+# ---------------------------------------------------------------------------
+- data_type: UiView
+  name: tender_form_view
+  identifier: tender_form_view
+  type: Form
+  model: Tender
+  arch:
+  - type: statusbar
+    name: state
+  - type: actionButton
+    anchor: action_send
+    properties:
+      label: Send to Vendors
+      icon: Send
+      # Once sent, the hero is Award; sending again reaches newly invited vendors and the
+      # ones holding a requirement that has changed since — until then, Send leads.
+      primary: Q(state='Draft') | Q(revised_count__gt=0)
+      method: action_send
+      visible: Q(state__in=['Draft', 'Sent'])
+  - type: actionButton
+    anchor: action_award
+    properties:
+      icon: Gavel
+      primary: Q(revised_count=0)
+      method: action_award
+      visible: Q(state='Sent')
+  - type: linkButton
+    name: rfq_count
+    properties:
+      label: RFQs
+      icon: FileText
+      method: action_view_rfqs
+      visible: Q(rfq_count__gt=0)
+  - type: linkButton
+    name: agreement_count
+    properties:
+      label: Agreements
+      icon: Handshake
+      method: action_view_agreements
+      visible: Q(agreement_count__gt=0)
+  - type: actionButton
+    anchor: action_cancel
+    properties:
+      icon: X
+      method: action_cancel
+      visible: Q(state__in=['Draft', 'Sent'])
+  - type: alert
+    properties:
+      color: orange
+      variant: light
+      icon: TriangleAlert
+      text: The requirement changed after it was sent, and the vendors marked Revised have not seen it. Click Send to Vendors to send them the changed requirement before you award.
+      visible: Q(state='Sent') & Q(revised_count__gt=0)
+  # Sourcing and award terms sit in the Properties rail; the canvas is the requirement
+  # lines, the invited vendors and the notes. The tender's number is in the header.
+  - type: propertiesPanel
+    content:
+    - type: column
+      title: Sourcing
+      anchor: sourcing
+      content:
+      - type: field
+        name: buyer
+      - type: field
+        name: deadline
+        properties: {widget: DatePickerInput}
+      - type: field
+        name: requisition
+        properties: {visible_setting: Q(purchase_use_requisitions=True)}
+      # Hidden: drives the revision warning and which button leads.
+      - type: field
+        name: revised_count
+        properties: {visible: false}
+    - type: column
+      title: Terms
+      anchor: terms
+      content:
+      - type: field
+        name: currency
+        properties: {label: Comparison Currency, visible_setting: Q(enable_multi_currency=True)}
+      - type: field
+        name: award_as
+        properties: {readonly: "Q(state__in=['Awarded', 'Cancelled'])"}
+      - type: field
+        name: agreement_valid_to
+        properties:
+          visible: Q(award_as='Blanket Agreement')
+          readonly: "Q(state__in=['Awarded', 'Cancelled'])"
+  - type: tabs
+    content:
+    - type: tab
+      title: Requirement
+      anchor: requirement
+      properties:
+        icon: ClipboardList
+      content:
+      - type: field
+        name: lines
+        properties:
+          editable: true
+          create: true
+          view: tender_line_list_view
+    - type: tab
+      title: Vendors
+      anchor: vendors
+      properties:
+        icon: Building2
+      content:
+      - type: field
+        name: vendors
+        properties:
+          editable: true
+          create: true
+          view: tender_vendor_list_view
+    - type: tab
+      title: Notes
+      anchor: notes
+      properties:
+        icon: StickyNote
+      content:
+      - type: field
+        name: award_reason
+      - type: field
+        name: notes
+
+- data_type: UiView
+  name: tender_search_view
+  identifier: tender_search_view
+  type: Search
+  model: Tender
+  # A tender list is worked by where each one is in its lifecycle — what still needs
+  # sending, what is out with vendors awaiting quotes, what has been awarded — plus the
+  # deadline pressure that decides the order to work them in.
+  arch:
+  - type: filter
+    identifier: tender_draft
+    description: Draft
+    filter: (Q(state='Draft'))
+  - type: filter
+    identifier: tender_sent
+    description: Awaiting Quotes
+    filter: (Q(state='Sent'))
+  - type: filter
+    identifier: tender_awarded
+    description: Awarded
+    filter: (Q(state='Awarded'))
+  - type: filter
+    identifier: tender_deadline_passed
+    description: Deadline Passed
+    filter: (Q(deadline__lt=D('today')) & Q(state='Sent'))
+  - type: group
+    identifier: group_tender_state
+    name: state
+    description: Status
+  - type: group
+    identifier: group_tender_buyer
+    name: buyer
+    description: Buyer
+
+# ---------------------------------------------------------------------------
+# Action + menu
+# ---------------------------------------------------------------------------
+- data_type: WindowAction
+  depends: search_views
+  name: Tenders
+  identifier: purchase_tender_action
+  search_view: tender_purchase_tender_search_view
+  model: Tender
+  modes: List, Form
+  views:
+  - - set
+    - - tender_list_view
+      - tender_form_view
+
+- data_type: UiMenu
+  name: Tenders
+  identifier: purchase_tenders_menu
+  parent: purchase_menu
+  action: purchase_tender_action
+  sequence: 25

@@ -1,0 +1,269 @@
+# Demo campaign data — loaded only for a demo DB. Gives the Campaigns app a live look on
+# first run: a public newsletter list with subscribers, one Sent campaign built from blocks
+# with realistic open/click/bounce stats, and a Draft ready to edit.
+
+# ---------------------------------------------------------------- audience list
+- data_type: AudienceList
+  identifier: demo_list_newsletter
+  apply_once: true
+  name: Newsletter Subscribers
+  description: Customers who opted in to product news and offers.
+  is_public: true
+
+- data_type: AudienceList
+  identifier: demo_list_vip
+  apply_once: true
+  name: VIP Customers
+  description: Top accounts for early access and exclusive offers.
+  is_public: false
+
+# ---------------------------------------------------------------- subscriptions
+- data_type: ListSubscription
+  identifier: demo_sub_pinnacle
+  apply_once: true
+  audience_list: demo_list_newsletter
+  contact: demo_customer_pinnacle_design
+  opt_in_state: Confirmed
+- data_type: ListSubscription
+  identifier: demo_sub_northwind
+  apply_once: true
+  audience_list: demo_list_newsletter
+  contact: demo_customer_northwind_traders
+  opt_in_state: Confirmed
+- data_type: ListSubscription
+  identifier: demo_sub_summit
+  apply_once: true
+  audience_list: demo_list_newsletter
+  contact: demo_customer_summit_works
+  opt_in_state: Confirmed
+- data_type: ListSubscription
+  identifier: demo_sub_clearview
+  apply_once: true
+  audience_list: demo_list_newsletter
+  contact: demo_customer_clearview_studio
+  opt_in_state: Confirmed
+- data_type: ListSubscription
+  identifier: demo_sub_aurora
+  apply_once: true
+  audience_list: demo_list_newsletter
+  contact: demo_customer_aurora_consulting
+  opt_in_state: Confirmed
+- data_type: ListSubscription
+  identifier: demo_sub_tanaka
+  apply_once: true
+  audience_list: demo_list_newsletter
+  contact: demo_customer_tanaka_electronics
+  opt_in_state: Confirmed
+- data_type: ListSubscription
+  identifier: demo_sub_greenleaf
+  apply_once: true
+  audience_list: demo_list_newsletter
+  contact: demo_customer_greenleaf_organics
+  opt_in_state: Confirmed
+- data_type: ListSubscription
+  identifier: demo_sub_nova
+  apply_once: true
+  audience_list: demo_list_newsletter
+  contact: demo_customer_nova_tech
+  opt_in_state: Confirmed
+- data_type: ListSubscription
+  identifier: demo_sub_vip_pinnacle
+  apply_once: true
+  audience_list: demo_list_vip
+  contact: demo_customer_pinnacle_design
+  opt_in_state: Confirmed
+- data_type: ListSubscription
+  identifier: demo_sub_vip_nova
+  apply_once: true
+  audience_list: demo_list_vip
+  contact: demo_customer_nova_tech
+  opt_in_state: Confirmed
+
+# ---------------------------------------------------------------- sent campaign (with stats)
+- data_type: Campaign
+  identifier: demo_campaign_spring
+  apply_once: true
+  name: Spring Product Launch
+  subject: 'Meet the new lineup, {{ contact.name }}'
+  preview_text: Fresh designs, in stock now — see what's new this season.
+  from_name: Acme Studio
+  from_email: news@acme-studio.example.com
+  reply_to: hello@acme-studio.example.com
+  channel: Email
+  state: Sent
+  audience_mode: Audience Lists
+  audience_lists:
+  - - set
+    - - demo_list_newsletter
+  body_arch:
+  - template_identifier: email_block_header
+    settings_data:
+      brand_name: Acme Studio
+      align: center
+  - template_identifier: email_block_hero
+    settings_data:
+      eyebrow: Spring Collection
+      heading: The new lineup is here
+      subheading: Thoughtfully designed pieces, ready to ship today.
+  - template_identifier: email_block_text
+    settings_data:
+      body: 'Hi {{ contact.name }}, we spent the winter refining every detail. Take a look at what launched this week.'
+  - template_identifier: email_block_button
+    settings_data:
+      text: Shop the collection
+      url: https://acme-studio.example.com/new
+  - template_identifier: email_block_footer
+    settings_data:
+      company_name: Acme Studio
+      address: 100 Market Street, Springfield
+      tagline: You're receiving this because you subscribed to our newsletter.
+
+- data_type: Campaign
+  identifier: demo_campaign_summer
+  apply_once: true
+  name: Summer Sale Teaser
+  subject: 'Something big is coming ☀️'
+  preview_text: Our biggest sale of the year starts soon.
+  from_name: Acme Studio
+  from_email: news@acme-studio.example.com
+  channel: Email
+  state: Draft
+  audience_mode: Audience Lists
+  audience_lists:
+  - - set
+    - - demo_list_newsletter
+  body_arch:
+  - template_identifier: email_block_hero
+    settings_data:
+      eyebrow: Save the date
+      heading: Summer Sale
+      subheading: Early access for subscribers starts next week.
+  - template_identifier: email_block_text
+    settings_data:
+      body: 'Hi {{ contact.name }}, as a subscriber you get 24 hours early access before everyone else.'
+
+# ---------------------------------------------------------------- recipients (drive the stats)
+- data_type: CampaignRecipient
+  identifier: demo_rcpt_spring_1
+  apply_once: true
+  campaign: demo_campaign_spring
+  contact: demo_customer_pinnacle_design
+  email: pinnacle@example.com
+  state: Clicked
+  opened: true
+  clicked: true
+- data_type: CampaignRecipient
+  identifier: demo_rcpt_spring_2
+  apply_once: true
+  campaign: demo_campaign_spring
+  contact: demo_customer_northwind_traders
+  email: northwind@example.com
+  state: Opened
+  opened: true
+- data_type: CampaignRecipient
+  identifier: demo_rcpt_spring_3
+  apply_once: true
+  campaign: demo_campaign_spring
+  contact: demo_customer_summit_works
+  email: summit@example.com
+  state: Clicked
+  opened: true
+  clicked: true
+- data_type: CampaignRecipient
+  identifier: demo_rcpt_spring_4
+  apply_once: true
+  campaign: demo_campaign_spring
+  contact: demo_customer_clearview_studio
+  email: clearview@example.com
+  state: Opened
+  opened: true
+- data_type: CampaignRecipient
+  identifier: demo_rcpt_spring_5
+  apply_once: true
+  campaign: demo_campaign_spring
+  contact: demo_customer_aurora_consulting
+  email: aurora@example.com
+  state: Delivered
+- data_type: CampaignRecipient
+  identifier: demo_rcpt_spring_6
+  apply_once: true
+  campaign: demo_campaign_spring
+  contact: demo_customer_tanaka_electronics
+  email: tanaka@example.com
+  state: Opened
+  opened: true
+- data_type: CampaignRecipient
+  identifier: demo_rcpt_spring_7
+  apply_once: true
+  campaign: demo_campaign_spring
+  contact: demo_customer_greenleaf_organics
+  email: greenleaf@example.com
+  state: Bounced
+  bounced: true
+- data_type: CampaignRecipient
+  identifier: demo_rcpt_spring_8
+  apply_once: true
+  campaign: demo_campaign_spring
+  contact: demo_customer_nova_tech
+  email: nova@example.com
+  state: Delivered
+
+# ---------------------------------------------------------------- scheduled campaign
+# Drafted here and scheduled by `post_install` through Schedule, as a marketer would.
+- data_type: Campaign
+  identifier: demo_campaign_autumn
+  apply_once: true
+  name: Autumn Range Preview
+  subject: 'First look at the autumn range, {{ contact.name }}'
+  preview_text: Warmer finishes and new storage, arriving next week.
+  from_name: Acme Studio
+  from_email: news@acme-studio.example.com
+  channel: Email
+  scheduled_at: "@now+7d"
+  audience_mode: Audience Lists
+  audience_lists:
+  - - set
+    - - demo_list_newsletter
+  body_arch:
+  - template_identifier: email_block_hero
+    settings_data:
+      eyebrow: Coming next week
+      heading: The autumn range
+      subheading: Warmer finishes, smarter storage.
+
+# ---------------------------------------------------------------- A/B test in progress
+# Sent by `post_install` through Send Now: the two subject lines go to a sample of the list,
+# and the rest waits for the winner.
+- data_type: Campaign
+  identifier: demo_campaign_subject_test
+  apply_once: true
+  name: Free Delivery Weekend
+  subject: Free delivery this weekend
+  from_name: Acme Studio
+  from_email: news@acme-studio.example.com
+  channel: Email
+  ab_testing: true
+  ab_sample_percentage: 50
+  audience_mode: Audience Lists
+  audience_lists:
+  - - set
+    - - demo_list_newsletter
+  body_arch:
+  - template_identifier: email_block_text
+    settings_data:
+      body: 'Hi {{ contact.name }}, every order this weekend ships free — no minimum.'
+
+- data_type: CampaignVariant
+  identifier: demo_variant_subject_plain
+  apply_once: true
+  campaign: demo_campaign_subject_test
+  name: Plain
+  subject: Free delivery this weekend
+  sequence: 10
+- data_type: CampaignVariant
+  identifier: demo_variant_subject_urgent
+  apply_once: true
+  campaign: demo_campaign_subject_test
+  name: Urgent
+  subject: 'Ends Sunday: free delivery on everything'
+  sequence: 20

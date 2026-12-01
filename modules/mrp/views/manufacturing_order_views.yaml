@@ -12,16 +12,18 @@
         fw: 600
     - type: field
       name: product_variant
-      properties:
-        label: Product
+    # One column, not two. "1 Unit" beside "0 Unit" makes a reader hold two numbers and
+    # work out the relationship between them; "0/15 Unit" IS the relationship, which is
+    # the only thing a list of orders is scanned for. Same value and the same unit
+    # precision the form's rail shows, so the two surfaces cannot disagree.
     - type: field
-      name: quantity
-    - type: field
-      name: qty_produced
+      name: production_summary
     - type: field
       name: scheduled_start
-      properties:
-        widget: DateTimePicker
+    # What the order is owed by. Blank on one raised by hand — that is not a gap in the
+    # data, it is an order nobody is waiting on.
+    - type: field
+      name: date_deadline
     - type: field
       name: origin
     - type: activities
@@ -31,8 +33,8 @@
         widget: Badge
         colors:
           Available: green
-          Partial: orange
-          Waiting: red
+          Partially Available: orange
+          Awaiting Stock: red
     - type: field
       name: state
       properties:
@@ -51,8 +53,7 @@
   type: Kanban
   model: ManufacturingOrder
   arch:
-  - group_by: state
-    type: row
+  - type: row
     content:
     - type: column
       span: 12
@@ -87,8 +88,8 @@
           size: xs
           colors:
             Available: green
-            Partial: orange
-            Waiting: red
+            Partially Available: orange
+            Awaiting Stock: red
       - type: activities
 
 # Manufacturing Order - Form View
@@ -100,54 +101,83 @@
   model: ManufacturingOrder
   arch:
   - type: actionButton
+    anchor: action_confirm
     properties:
-      label: Confirm
       icon: Check
-      variant: primary
       method: action_confirm
       visible: Q(state='Draft')
+      primary: true
+      hint: Click on Confirm to reserve the components this order needs.
   - type: actionButton
+    anchor: action_reserve_stock
+    properties:
+      icon: Lock
+      method: action_reserve_stock
+      visible: Q(state__in=['Confirmed','In Progress']) & Q(availability__in=['Awaiting Stock','Partially Available'])
+      hint: Click on Reserve Stock to set aside on-hand components for this order once stock arrives.
+  - type: actionButton
+    anchor: action_unreserve_stock
+    properties:
+      label: Unreserve
+      icon: Unlock
+      method: action_unreserve_stock
+      visible: Q(state__in=['Confirmed','In Progress']) & Q(availability__in=['Available','Partially Available'])
+      hint: Click on Unreserve to release the components held for this order back to available stock.
+  - type: actionButton
+    anchor: action_start
     properties:
       label: Start Production
       icon: Play
-      variant: primary
       method: action_start
       visible: Q(state='Confirmed')
+      primary: true
+      hint: Click on Start Production to begin building and consuming components.
   - type: actionButton
+    anchor: action_produce
     properties:
-      label: Produce
       icon: CircleCheck
-      variant: primary
       method: action_produce
       visible: Q(state='In Progress') & Q(components_ready=True)
+      primary: true
+      hint: Click on Produce to record the finished quantity, add it to stock, and complete this order.
   - type: actionButton
+    anchor: action_cancel
     properties:
-      label: Cancel
       icon: X
-      variant: default
       method: action_cancel
       visible: Q(state__nin=['Done','Cancelled'])
+      hint: Click on Cancel to void this order and release any reserved components.
   - type: actionButton
+    anchor: action_draft
     properties:
       label: Set to Draft
-      icon: ArrowBack
-      variant: default
+      icon: Undo2
       method: action_draft
       visible: Q(state='Cancelled')
+      primary: true
+      hint: Click on Set to Draft to reopen this order for editing and reuse.
   - type: actionButton
+    anchor: action_scrap
     properties:
-      label: Scrap
       icon: Trash
-      variant: default
       method: action_scrap
-      visible: Q(state__in=['Confirmed','In Progress'])
+      visible: Q(state__in=['Confirmed','In Progress','Done'])
+      hint: Click on Scrap to remove damaged components or output from stock.
   - type: actionButton
+    anchor: action_unbuild
     properties:
-      label: Split
+      icon: Hammer
+      method: action_unbuild
+      visible: Q(state='Done')
+      visible_setting: Q(mrp_use_unbuild=True)
+      hint: Click on Unbuild to take what this order produced back apart into its components.
+  - type: actionButton
+    anchor: action_split
+    properties:
       icon: Split
-      variant: default
       method: action_split
       visible: Q(state__in=['Confirmed','In Progress'])
+      hint: Click on Split to break this order into smaller batches you can finish separately.
   - type: field
     name: components_ready
     properties:
@@ -166,13 +196,15 @@
       label: Component Picking
       icon: Package
       method: action_view_picking
+      groups:
+      - inventory_user_group
       visible: Q(picking_transfer__isnotnull=True)
   - type: field
     name: child_mo_count
     properties:
       visible: false
   - type: linkButton
-    name: child_mos_link
+    name: child_mo_count
     properties:
       label: Child MOs
       icon: GitBranch
@@ -183,179 +215,311 @@
     properties:
       visible: false
   - type: linkButton
-    name: scrap_link
+    name: scrap_count
     properties:
       label: Scraps
       icon: Trash
       method: action_view_scraps
+      groups:
+      - inventory_user_group
       visible: Q(scrap_count__gt=0)
-  - type: stepflow
+  - type: field
+    name: unbuild_count
+    properties:
+      visible: false
+  - type: linkButton
+    name: unbuild_count
+    properties:
+      label: Unbuilds
+      icon: Hammer
+      method: action_view_unbuilds
+      visible: Q(unbuild_count__gt=0)
+  - type: statusbar
     name: state
     properties:
-      hideInactive:
-      - Cancelled
-  - type: row
+      colors:
+        Draft: gray
+        Confirmed: green
+        In Progress: orange
+        Done: teal
+        Cancelled: red
+  # Material availability is a STATUS of the order, not a property of it — it rides the
+  # ribbon beside the workflow state rather than sitting as an unlabelled badge in the
+  # rail. Only while the order is live: a draft has no demand yet, and a finished or
+  # cancelled one has nothing left to reserve (the field itself reads empty there).
+  - type: statusbar
+    name: availability
+    properties:
+      visible: Q(state__in=['Confirmed','In Progress'])
+      colors:
+        Available: green
+        Partially Available: orange
+        Awaiting Stock: red
+  # The rail answers "what is being built, how much, and is it ready" — nothing else.
+  # Scheduling, locations and provenance are read occasionally, so they live in the
+  # Details tab where the 12-column grid can pair them; stacking all of it in a ~340px
+  # strip made the rail a scroll while the canvas sat empty. The rail itself stacks in one
+  # column: a half-width pair in a ~340px strip truncated the unit to "U…".
+  - type: propertiesPanel
     content:
     - type: column
-      span: 6
-      title:
       content:
+      # Only what can actually be manufactured: the product needs a live bill (there is
+      # nothing to build from otherwise) and must not be a kit (a kit explodes into its
+      # components when it moves — it is never produced into stock). Without this the
+      # picker offered the whole catalogue, rentals included.
       - type: field
         name: product_variant
         properties:
-          widget: DataCombo
-          label: Product
           placeholder: Select Product
+          filter: Q(product__boms__active=True) & Q(product__is_kit=False)
           readonly: Q(state__neq='Draft')
+      # Scoped to the chosen product — `validate_bom_product_match` already refuses a
+      # bill belonging to another product, so offering one is offering a save that fails.
       - type: field
         name: bom
         properties:
-          widget: DataCombo
+          filter: Q(active=True) & Q(product=product_variant__product)
           readonly: Q(state__neq='Draft')
       - type: field
         name: subcontractor
         properties:
-          widget: DataCombo
-          label: Subcontractor
           filter: Q(is_vendor=True)
           visible: Q(subcontractor__isnull=False)
+          ctx:
+            default_is_vendor: true
           readonly: Q(state__neq='Draft')
+      # DRAFT: the quantity and its unit are both still decisions, so both get a control —
+      # and the number drops its unit suffix (`suffix_field: false`) because the picker
+      # below it already states one. This is the only state where the unit is editable.
       - type: field
         name: quantity
         properties:
-          widget: NumberInput
-          readonly: Q(state__neq='Draft')
+          suffix_field: false
+          label: To Produce
+          visible: Q(state='Draft')
       - type: field
         name: uom
         properties:
+          label: Unit
+          # Only UoMs in the product's own category are interchangeable with it.
+          visible: Q(state='Draft')
+      # ONCE CONFIRMED: the unit is settled, so it stops being a field of its own and rides
+      # the number as its suffix — "5 Unit" reads as one fact where a value and a separate
+      # caption read as two. Same field, a second node: the two are never on screen together.
+      - type: field
+        name: quantity
+        properties:
+          label: To Produce
+          readonly: true
+          visible: Q(state__nin=['Draft', 'Done'])
+      - type: field
+        name: qty_produced
+        properties:
+          label: Produced
+          readonly: true
+          visible: Q(state__nin=['Draft', 'Done']) & Q(qty_produced__gt=0)
+      # DONE: "1/1 Unit" in one line — see `production_summary`.
+      - type: field
+        name: production_summary
+        properties:
+          widget: Text
+          readonly: true
+          visible: Q(state='Done')
+      # Production cost — components consumed at cost plus work-centre time at rate.
+      # Manager-only: this `groups:` is the UI half (the client hides the widget);
+      # the enforcing half is `groups=` on the field itself. Work-order cost, the
+      # work centre's rate and the dashboard's cost chart carry the same gate.
+      - type: field
+        name: total_cost
+        properties:
+          readonly: true
+          visible: Q(total_cost__gt=0)
+          groups: [mrp_manager_group]
+      - type: field
+        name: product_uom_category
+        properties:
           visible: false
-    - type: column
-      span: 6
-      title:
-      content:
       - type: field
-        name: scheduled_start
+        name: currency
         properties:
-          widget: DateTimePicker
-          readonly: Q(state__neq='Draft')
-          visible: Q(state__neq='Done')
-      - type: field
-        name: scheduled_end
-        properties:
-          widget: DateTimePicker
-          readonly: true
-          visible: Q(state__neq='Done')
-      - type: field
-        name: actual_start
-        properties:
-          widget: DateTimePicker
-          readonly: true
-          visible: Q(actual_start__isnotnull=True)
-      - type: field
-        name: actual_end
-        properties:
-          widget: DateTimePicker
-          readonly: true
-          visible: Q(actual_end__isnotnull=True)
-      - type: field
-        name: lot
-        properties:
-          widget: DataCombo
-          readonly: true
-          visible: Q(lot__isnotnull=True)
-      - type: field
-        name: origin
-        properties:
-          widget: TextInput
-          readonly: Q(state__neq='Draft')
+          visible: false
   - type: tabs
     content:
     - type: tab
       title: Components
+      anchor: components
+      properties:
+        icon: Package
       content:
+      # Two field-bound Alerts, each self-hiding when its field is empty. An Alert's
+      # title/colour/icon are static view properties, so the two kinds of message need
+      # two fields: "act on this" (orange) vs. "supply is already coming" (blue).
+      # _component_message picks exactly one, so they never both show. This is the same
+      # pair the component picking shows, on the screen the work is actually done from —
+      # the availability badge says WHAT, these say why and what to do next.
+      - type: field
+        name: incoming_component_notice
+        properties:
+          widget: Alert
+          title: Supply is on the way
+          color: blue
+          variant: light
+          icon: Info
+          mb: sm
+      - type: field
+        name: component_notice
+        properties:
+          widget: Alert
+          title: Components short
+          color: orange
+          variant: light
+          icon: AlertTriangle
+          mb: sm
       - type: field
         name: lines
         properties:
-          widget: List
           editable: true
           view: manufacturing_order_line_list_view
           visible: Q(state='Draft')
+      # The demand a confirmed order is working to — produced by confirming it, changed only
+      # through Reserve Stock and Produce. `editable: false` alone still offered "Add an item"
+      # and a per-row delete, both of which would edit the order's component picking behind
+      # the buttons that own it.
       - type: field
-        name: component_lines
+        name: component_plans
         properties:
-          widget: List
-          editable: Q(state__nin=['Done','Cancelled'])
-          view: mo_component_transfer_line_view
+          editable: false
+          create: false
+          delete: false
+          view: mo_component_plan_view
           visible: Q(state__neq='Draft')
     - type: tab
       title: Work Orders
+      anchor: work_orders
       properties:
+        icon: Cog
         visible_setting: Q(mrp_use_work_orders=True)
       content:
+      # Work orders come from the bill's operations (planned on a draft, made real on
+      # confirm) — never hand-added or removed here; the Work Orders action refuses New
+      # for the same reason. A step that should not run is cancelled on its own form.
       - type: field
         name: work_orders
         properties:
-          widget: List
           editable: false
+          create: false
+          delete: false
           view: work_order_inline_list_view
     - type: tab
-      title: Additional Info
+      title: Details
+      anchor: details
+      properties:
+        icon: Info
       content:
+      # What the order this was raised for actually asked for, in its own words — the
+      # engraving, the finish, the spec. Nothing else on the MO can say it (the product is
+      # the catalogue entry, the components come from the BoM), so it leads the tab rather
+      # than sitting among the reference links. Hidden when the demand carried none.
+      - type: row
+        content:
+        - type: column
+          span: 12
+          title: What Was Ordered
+          anchor: ordered_description
+          content:
+          - type: field
+            name: description
+            properties:
+              nolabel: true
+              minRows: 2
+              visible: Q(description__isnotnull=True)
       - type: row
         content:
         - type: column
           span: 6
+          title: Scheduling
+          anchor: scheduling
+          content:
+          # First, because it is the only date here that is a commitment rather than a
+          # plan — everything below is derived from it.
+          - type: field
+            name: date_deadline
+            properties:
+              readonly: Q(state__nin=['Draft', 'Confirmed'])
+              placeholder: Not owed to a specific date
+          - type: field
+            name: scheduled_start
+            properties:
+              readonly: Q(state__neq='Draft')
+              visible: Q(state__neq='Done')
+          - type: field
+            name: scheduled_end
+            properties:
+              readonly: true
+              visible: Q(state__neq='Done')
+          - type: field
+            name: actual_start
+            properties:
+              readonly: true
+              visible: Q(actual_start__isnotnull=True)
+          - type: field
+            name: actual_end
+            properties:
+              readonly: true
+              visible: Q(actual_end__isnotnull=True)
+        - type: column
+          span: 6
+          title: Inventory
+          anchor: inventory
           content:
           - type: field
             name: warehouse
             properties:
-              widget: DataCombo
               readonly: Q(state__neq='Draft')
+              visible_setting: Q(inventory_use_multi_warehouses=True)
           - type: field
             name: production_location
             properties:
-              widget: DataCombo
               readonly: Q(state__neq='Draft')
+              visible_setting: Q(inventory_use_multi_locations=True)
           - type: field
             name: source_location
             properties:
-              widget: DataCombo
               readonly: Q(state__neq='Draft')
+              visible_setting: Q(inventory_use_multi_locations=True)
           - type: field
             name: dest_location
             properties:
-              widget: DataCombo
               readonly: Q(state__neq='Draft')
+              visible_setting: Q(inventory_use_multi_locations=True)
+      - type: row
+        content:
         - type: column
           span: 6
+          title: References
+          anchor: references
           content:
           - type: field
-            name: qty_produced
+            name: origin
             properties:
-              widget: NumberInput
               readonly: true
           - type: field
-            name: total_cost
+            name: lot
             properties:
-              widget: NumberInput
               readonly: true
-              groups: [core_admin]
+              visible: Q(lot__isnotnull=True)
+              visible_setting: Q(inventory_use_lots=True)
           - type: field
             name: backorder_of
             properties:
-              widget: DataCombo
               readonly: true
               visible: Q(backorder_of__isnotnull=True)
           - type: field
             name: parent_manufacturing_order
             properties:
-              widget: DataCombo
               readonly: true
               visible: Q(parent_manufacturing_order__isnotnull=True)
-      - type: field
-        name: note
-        properties:
-          widget: TextArea
 
 # Manufacturing Order Line - Draft Preview
 - data_type: UiView
@@ -367,68 +531,84 @@
   - content:
     - type: field
       name: product_variant
+    # Hidden, but requested so the row hydrates its UoM — the `quantity` and
+    # `available_qty` cells read it to render their unit suffix (a suffix has no
+    # option list to fall back on, so the UoM must be serialized onto the row).
+    - type: field
+      name: uom
       properties:
-        widget: DataCombo
+        visible: false
     - type: field
       name: quantity
-      properties:
-        widget: NumberInput
-        label: Required Qty
     - type: field
       name: available_qty
       properties:
         readonly: true
         label: Available
     - type: field
+      name: has_component_routes
+      properties:
+        visible: false
+    - type: field
       name: route
       properties:
-        widget: DataCombo
-        label: Route
-        filter: Q(active=True)
+        # Only routes that can SUPPLY a component: Buy, Manufacture, or transfer from
+        # another warehouse. Q(active=True) alone offered Reception and Delivery routes
+        # too, and resolve_route discards a route whose type does not match — so picking
+        # one silently did nothing.
+        filter: Q(active=True) & Q(route_type='Supply')
+        # ...and hidden entirely when none exists, rather than showing an empty picker.
+        visible: Q(has_component_routes=True)
+        visible_setting: Q(inventory_use_routes=True)
 
-# Manufacturing Order - Component Transfer Lines (after confirm)
+# Manufacturing Order - Component demand (after confirm).
+# Bound to the picking transfer's PLANS (one per component, always present) rather
+# than the reservation lines — so unreservable components stay visible with a
+# Awaiting Stock status instead of vanishing. Read-only: reservation/consumption is driven
+# by the picking transfer (see the "Component Picking" button) and the Produce wizard.
 - data_type: UiView
-  name: mo_component_transfer_line_view
-  identifier: mo_component_transfer_line_view
+  name: mo_component_plan_view
+  identifier: mo_component_plan_view
   type: List
-  model: TransferLine
+  model: TransferPlan
   arch:
   - content:
     - type: field
       name: product_variant
       properties:
-        widget: DataCombo
-        readonly: Q(_parent.state__in=['Done','Cancelled'])
+        label: Component
+        readonly: true
     - type: field
-      name: product
+      name: quantity
       properties:
-        visible: false
+        label: Required Qty
+        readonly: true
+    # What is HELD for this component, not what has an operation row. Every unit carries a
+    # row now, held or not, so `exploded_quantity` — which this column used to show under
+    # the label "Reserved" — would report a component fully reserved while nothing had been
+    # secured, directly contradicting the Availability badge beside it.
     - type: field
-      name: lot
+      name: reserved_quantity
       properties:
-        widget: DataCombo
-        visible_setting: Q(inventory_use_lots=True)
-        readonly: Q(_parent.state__in=['Done','Cancelled'])
-        filter: Q(product=product_variant__product)
-        create: true
-        ctx:
-          default_product: product
+        readonly: true
+        visible: Q(_parent.state__nin=['Done','Cancelled'])
     - type: field
-      name: reservation_status
+      name: availability
       properties:
         widget: Badge
-        label: Availability
         color: orange
         colors:
           Available: green
-          Waiting: red
+          Partially Available: orange
+          Awaiting Stock: red
+          # Not a problem to fix: the supply for this component is on order for this
+          # order, and the banner above says so. Red would read as "go and find stock".
+          On Order: blue
         visible: Q(_parent.state__nin=['Done','Cancelled'])
     - type: field
       name: done_qty
       properties:
-        widget: NumberInput
-        label: Done
-        readonly: Q(_parent.state__in=['Done','Cancelled'])
+        readonly: true
 
 # Manufacturing Order - Search View
 - data_type: UiView
@@ -468,3 +648,36 @@
     identifier: group_mo_product
     name: product_variant
     description: Product
+
+# A component's demand row, opened from the order's Components list: which order and work
+# order it feeds, set by the order — never picked here.
+- data_type: UiView
+  name: transfer_plan_form_view_mrp
+  identifier: transfer_plan_form_view_mrp
+  type: Form
+  model: TransferPlan
+  inherited_view: transfer_plan_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: demand
+        field: transfer
+      position: after
+      value:
+        type: field
+        name: manufacturing_order
+        properties:
+          readonly: true
+          visible: Q(manufacturing_order__isnull=False)
+    - action: add
+      target:
+        anchor: demand
+        field: manufacturing_order
+      position: after
+      value:
+        type: field
+        name: work_order
+        properties:
+          readonly: true
+          visible: Q(work_order__isnull=False)

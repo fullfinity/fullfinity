@@ -25,8 +25,6 @@
         visible_setting: Q(inventory_use_multi_locations=True) | Q(inventory_use_multi_warehouses=True)
     - type: field
       name: needs_replenishment
-      properties:
-        widget: Checkbox
     - type: field
       name: active
       properties:
@@ -38,12 +36,13 @@
   model: ReplenishmentRule
   arch:
   - type: actionButton
+    anchor: action_run_replenishment
     properties:
-      label: Run Replenishment
       icon: RefreshCw
-      variant: primary
+      hint: Click on Run Replenishment to raise the orders that bring this product back up to its minimum.
       method: action_run_replenishment
-      visible: Q(needs_replenishment=True) & Q(replenish_method__isnull=False)
+      visible: Q(needs_replenishment=True)
+      primary: true
   - type: linkButton
     name: current_qty
     properties:
@@ -63,8 +62,6 @@
   - type: statusbar
     name: active
     properties:
-      widget: Badge
-      variant: dot
       colors:
         'true': green
         'false': red
@@ -75,26 +72,27 @@
       content:
       - type: field
         name: product_variant
+      # A choice wherever more than one method is installed (Buy with Purchasing,
+      # Manufacture with Manufacturing) — see ReplenishmentRule.available_replenish_methods.
+      - type: field
+        name: replenish_method
         properties:
-          widget: DataCombo
-    - type: column
-      span: 6
-      content:
+          visible: Q(show_replenishment_method=True)
       - type: field
         name: source_location
         properties:
-          widget: DataCombo
+          visible: Q(replenish_method='Transfer')
           visible_setting: Q(inventory_use_multi_locations=True) | Q(inventory_use_multi_warehouses=True)
-          filter: Q(location_type='Storage')
-  - type: row
-    content:
     - type: column
       span: 6
       content:
       - type: field
         name: lead_days
+      # Why the last run placed nothing — the scheduled job's reason, kept on the rule.
+      - type: field
+        name: replenishment_issue
         properties:
-          widget: NumberInput
+          visible: Q(replenishment_issue__isnull=False) & Q(replenishment_issue__neq='')
   - type: row
     properties:
       visible_setting: Q(inventory_use_multi_locations=True)
@@ -104,16 +102,12 @@
       content:
       - type: field
         name: location
-        properties:
-          widget: DataCombo
-          filter: Q(location_type='Storage')
     - type: column
       span: 6
       content:
       - type: field
         name: warehouse
         properties:
-          widget: DataCombo
           readonly: true
           visible_setting: Q(inventory_use_multi_warehouses=True)
   - type: field
@@ -121,7 +115,7 @@
     properties:
       visible: false
   - type: field
-    name: replenish_method
+    name: show_replenishment_method
     properties:
       visible: false
   - type: row
@@ -129,23 +123,19 @@
     - type: column
       span: 6
       title: Reorder Thresholds
+      anchor: reorder_thresholds
       content:
       - type: field
         name: minimum_qty
-        properties:
-          widget: NumberInput
       - type: field
         name: maximum_qty
-        properties:
-          widget: NumberInput
     - type: column
       span: 6
       title: Order Multiple
+      anchor: order_multiple
       content:
       - type: field
         name: quantity_multiple
-        properties:
-          widget: NumberInput
 - data_type: UiView
   name: replenishment_rule_search_view
   identifier: replenishment_rule_search_view
@@ -164,4 +154,5 @@
     identifier: group_location
     name: location
     description: Location
-    visible_setting: Q(inventory_use_multi_locations=True)
+    properties:
+      visible_setting: Q(inventory_use_multi_locations=True)

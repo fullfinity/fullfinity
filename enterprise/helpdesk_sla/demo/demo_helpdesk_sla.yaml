@@ -1,0 +1,174 @@
+# Helpdesk SLA demo — policies per team/priority plus stamped per-ticket SLA status
+# rows (a realistic mix of Reached, Breached and Ongoing).
+# References the demo teams (demo_helpdesk_team_*), seeded ticket types
+# (helpdesk_type_*), the solved stage (helpdesk_stage_solved) and demo tickets
+# (demo_ticket_*). work_schedule is left empty (counts against wall-clock 24/7) so
+# this add-on stays independent of the HR work-schedule demo.
+# ── SLA policies ──
+
+- data_type: HelpdeskSLA
+  identifier: demo_sla_tech_urgent_response
+  name: Technical — Urgent First Response (1h)
+  team: demo_helpdesk_team_technical
+  priority: Urgent
+  target_kind: First Response
+  time_hours: 1.0
+  sequence: 10
+  active: true
+  apply_once: true
+
+- data_type: HelpdeskSLA
+  identifier: demo_sla_tech_high_response
+  name: Technical — High First Response (4h)
+  team: demo_helpdesk_team_technical
+  priority: High
+  target_kind: First Response
+  time_hours: 4.0
+  sequence: 20
+  active: true
+  apply_once: true
+
+- data_type: HelpdeskSLA
+  identifier: demo_sla_tech_urgent_resolution
+  name: Technical — Urgent Resolution (8h)
+  team: demo_helpdesk_team_technical
+  priority: Urgent
+  target_kind: Resolution
+  target_stage: helpdesk_stage_solved
+  time_hours: 8.0
+  sequence: 30
+  active: true
+  apply_once: true
+
+- data_type: HelpdeskSLA
+  identifier: demo_sla_tech_default_resolution
+  name: Technical — Standard Resolution (24h)
+  team: demo_helpdesk_team_technical
+  target_kind: Resolution
+  time_hours: 24.0
+  sequence: 40
+  active: true
+  apply_once: true
+
+- data_type: HelpdeskSLA
+  identifier: demo_sla_billing_response
+  name: Billing — First Response (8h)
+  team: demo_helpdesk_team_billing
+  target_kind: First Response
+  time_hours: 8.0
+  sequence: 10
+  active: true
+  apply_once: true
+
+- data_type: HelpdeskSLA
+  identifier: demo_sla_billing_resolution
+  name: Billing — Resolution (48h)
+  team: demo_helpdesk_team_billing
+  target_kind: Resolution
+  time_hours: 48.0
+  sequence: 20
+  active: true
+  apply_once: true
+
+# ── Stamped per-ticket SLA status rows ──
+
+# Urgent technical ticket (api_500), in progress — response Reached, resolution Breached.
+- data_type: HelpdeskSLAStatus
+  identifier: demo_sla_status_api_response
+  ticket: demo_ticket_api_500
+  sla: demo_sla_tech_urgent_response
+  target_kind: First Response
+  deadline: "2026-06-24T10:00:00"
+  reached_at: "2026-06-24T09:35:00"
+  status: Reached
+  apply_once: true
+
+- data_type: HelpdeskSLAStatus
+  identifier: demo_sla_status_api_resolution
+  ticket: demo_ticket_api_500
+  sla: demo_sla_tech_urgent_resolution
+  target_kind: Resolution
+  deadline: "2026-06-24T17:00:00"
+  status: Breached
+  apply_once: true
+
+# High-priority technical (slow_reports), in progress — response Reached, resolution Ongoing.
+- data_type: HelpdeskSLAStatus
+  identifier: demo_sla_status_reports_response
+  ticket: demo_ticket_slow_reports
+  sla: demo_sla_tech_high_response
+  target_kind: First Response
+  deadline: "2026-06-28T13:00:00"
+  reached_at: "2026-06-28T11:20:00"
+  status: Reached
+  apply_once: true
+
+- data_type: HelpdeskSLAStatus
+  identifier: demo_sla_status_reports_resolution
+  ticket: demo_ticket_slow_reports
+  sla: demo_sla_tech_default_resolution
+  target_kind: Resolution
+  deadline: "2026-07-02T11:00:00"
+  status: Ongoing
+  apply_once: true
+
+# High-priority technical, new (login_loop) — response Ongoing (no reply yet).
+- data_type: HelpdeskSLAStatus
+  identifier: demo_sla_status_login_response
+  ticket: demo_ticket_login_loop
+  sla: demo_sla_tech_high_response
+  target_kind: First Response
+  deadline: "2026-07-01T14:00:00"
+  status: Ongoing
+  apply_once: true
+
+# Solved technical ticket (outage) — both response and resolution Reached.
+- data_type: HelpdeskSLAStatus
+  identifier: demo_sla_status_outage_response
+  ticket: demo_ticket_outage_followup
+  sla: demo_sla_tech_urgent_response
+  target_kind: First Response
+  deadline: "2026-06-25T10:00:00"
+  reached_at: "2026-06-25T09:15:00"
+  status: Reached
+  apply_once: true
+
+- data_type: HelpdeskSLAStatus
+  identifier: demo_sla_status_outage_resolution
+  ticket: demo_ticket_outage_followup
+  sla: demo_sla_tech_urgent_resolution
+  target_kind: Resolution
+  deadline: "2026-06-25T17:00:00"
+  reached_at: "2026-06-25T11:30:00"
+  status: Reached
+  apply_once: true
+
+# Billing refund (solved) — response Reached, resolution Breached (slow to resolve).
+- data_type: HelpdeskSLAStatus
+  identifier: demo_sla_status_refund_response
+  ticket: demo_ticket_refund_request
+  sla: demo_sla_billing_response
+  target_kind: First Response
+  deadline: "2026-06-10T16:00:00"
+  reached_at: "2026-06-10T14:10:00"
+  status: Reached
+  apply_once: true
+
+- data_type: HelpdeskSLAStatus
+  identifier: demo_sla_status_refund_resolution
+  ticket: demo_ticket_refund_request
+  sla: demo_sla_billing_resolution
+  target_kind: Resolution
+  deadline: "2026-06-11T16:00:00"
+  status: Breached
+  apply_once: true
+
+# Billing invoice query (new) — response Ongoing.
+- data_type: HelpdeskSLAStatus
+  identifier: demo_sla_status_invoice_response
+  ticket: demo_ticket_invoice_mismatch
+  sla: demo_sla_billing_response
+  target_kind: First Response
+  deadline: "2026-07-01T09:00:00"
+  status: Ongoing
+  apply_once: true

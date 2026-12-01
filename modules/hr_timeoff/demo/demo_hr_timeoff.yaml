@@ -1,0 +1,78 @@
+# Time Off demo data — types, an accrual plan, per-employee allocations
+# (positive ledger entries) and requests across the workflow states.
+# References employees seeded in hr/demo/demo_hr.yaml.
+
+# ── Accrual plan (continuous annual entitlement) ──
+
+- data_type: AccrualPlan
+  identifier: demo_hr_timeoff_accrual_annual
+  name: Standard Annual Accrual
+  accrual_method: Worked Day
+  cap: 60
+  apply_once: true
+
+- data_type: AccrualLevel
+  identifier: demo_hr_timeoff_accrual_annual_partial
+  plan: demo_hr_timeoff_accrual_annual
+  start_after_months: 6
+  rate: 1.66
+  rate_period: Month
+  sequence: 10
+  apply_once: true
+
+- data_type: AccrualLevel
+  identifier: demo_hr_timeoff_accrual_annual_full
+  plan: demo_hr_timeoff_accrual_annual
+  start_after_months: 12
+  rate: 25
+  rate_period: Year
+  sequence: 20
+  apply_once: true
+
+# ── Time off types ──
+
+- data_type: TimeOffType
+  identifier: demo_hr_timeoff_type_annual
+  name: Annual
+  color: "#0EA5E9"
+  unit: Day
+  requires_approval: true
+  is_paid: true
+  accrue_liability: true
+  allow_negative: false
+  accrual_plan: demo_hr_timeoff_accrual_annual
+  replaces: hr_timeoff_type_annual
+  apply_once: true
+
+- data_type: TimeOffType
+  identifier: demo_hr_timeoff_type_sick
+  replaces: hr_timeoff_type_sick
+  name: Sick
+  color: "#EF4444"
+  unit: Day
+  requires_approval: true
+  is_paid: true
+  allow_negative: true
+  apply_once: true
+
+- data_type: TimeOffType
+  identifier: demo_hr_timeoff_type_unpaid
+  replaces: hr_timeoff_type_unpaid
+  name: Unpaid
+  color: "#6B7280"
+  unit: Day
+  requires_approval: true
+  is_paid: false
+  allow_negative: true
+  apply_once: true
+
+- data_type: TimeOffType
+  identifier: demo_hr_timeoff_type_parental
+  name: Parental
+  color: "#A855F7"
+  unit: Day
+  requires_approval: true
+  requires_hr_approval: true
+  is_paid: true
+  allow_negative: true
+  apply_once: true

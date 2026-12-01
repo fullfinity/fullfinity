@@ -1,0 +1,92 @@
+# "Event Ticket" is a product-type flag — it sits in the Properties rail beside Can be
+# Sold / Purchased / Rented, and it drives a dedicated Event tab (which event, which ticket).
+# The event link belongs on its own tab, not buried inside the Ecommerce tab.
+- data_type: UiView
+  name: product_form_view_events
+  identifier: product_form_view_events
+  inherited_view: product_form_view
+  type: Form
+  model: Product
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: type_flags
+        field: purchase_allowed
+      position: after
+      value:
+        type: field
+        name: is_event_ticket
+        properties:
+          widget: Checkbox
+    - action: add
+      target:
+        anchor: details
+      position: after
+      value:
+        type: tab
+        title: Event
+        anchor: event
+        properties:
+          icon: CalendarDays
+          visible: Q(is_event_ticket=True)
+        content:
+        - type: row
+          content:
+          - type: column
+            span: 6
+            title: Event Ticket
+            anchor: event_ticket
+            content:
+            - type: field
+              name: event
+            - type: field
+              name: event_ticket
+              properties:
+                hint: Confirming an order for this product registers the customer for this ticket.
+
+# The same link on the variant form — ticket tiers are commonly variants, so this is the
+# form an order line opens. Writes through to the product.
+- data_type: UiView
+  name: product_variant_form_view_events
+  identifier: product_variant_form_view_events
+  inherited_view: product_variant_form_view
+  type: Form
+  model: ProductVariant
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: type_flags
+        field: purchase_allowed
+      position: after
+      value:
+        type: field
+        name: is_event_ticket
+        properties:
+          widget: Checkbox
+    - action: add
+      target:
+        anchor: details
+      position: after
+      value:
+        type: tab
+        title: Event
+        anchor: event
+        properties:
+          icon: CalendarDays
+          visible: Q(is_event_ticket=True)
+        content:
+        - type: row
+          content:
+          - type: column
+            span: 6
+            title: Event Ticket
+            anchor: event_ticket
+            content:
+            - type: field
+              name: event
+            - type: field
+              name: event_ticket
+              properties:
+                hint: Confirming an order for this product registers the customer for this ticket.

@@ -1,0 +1,22 @@
+# schema_changes.yaml — this module's append-only, ordered ledger of sanctioned
+# breaking schema changes. Appended by `fullfinity-server resolve`. DO NOT
+# reorder entries or reuse/edit ids — ids are the replay clock, monotonic within this
+# module. Replayed by `-u all` against each DB's per-module high-water mark.
+changes:
+- id: 1
+  module: marketing
+  model: Automation
+  action: rename
+  from: audience_domain
+  to: audience_filter
+- id: 2
+  module: marketing
+  model: AutomationStep
+  action: rename
+  from: domain
+  to: extra_filter
+- id: 3
+  module: marketing
+  action: data
+  hook: fullfinity.enterprise.marketing.migrations:settle_automation_targets
+  fixture: fullfinity/enterprise/marketing/tests/test_schema_replay.py

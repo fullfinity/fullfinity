@@ -1,0 +1,160 @@
+- data_type: UiView
+  name: helpdesk_overview_form_view
+  identifier: helpdesk_overview_form_view
+  type: Form
+  model: HelpdeskOverview
+  arch:
+  - type: row
+    content:
+    - type: column
+      span: 4
+      content:
+      - type: field
+        name: team
+        properties:
+          label: Filter by Team
+          placeholder: All Teams
+          hint: Select a team to filter all metrics
+    - type: column
+      span: 4
+      content:
+      - type: field
+        name: period
+  - type: actionButton
+    anchor: action_new_ticket
+    properties:
+      icon: Plus
+      hint: Click on New Ticket to log a new support request.
+      method: action_new_ticket
+      primary: true
+  # --- Queue KPI row ---
+  - type: row
+    content:
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: open_tickets
+        properties:
+          widget: Card
+          icon: Inbox
+          color: blue
+          format: integer
+          method: action_view_open
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: unassigned
+        properties:
+          widget: Card
+          icon: UserX
+          color: orange
+          format: integer
+          method: action_view_unassigned
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: urgent_open
+        properties:
+          widget: Card
+          icon: TriangleAlert
+          color: red
+          format: integer
+          method: action_view_urgent
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: solved
+        properties:
+          widget: Card
+          compareField: solved_before
+          compareLabel: the period before
+          icon: CircleCheck
+          color: teal
+          format: integer
+          method: action_view_solved
+  # --- Charts ---
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: paper
+        title: Tickets Created
+        anchor: tickets_created_30_days
+        content:
+        - type: field
+          name: tickets_trend
+          properties:
+            widget: AreaChart
+            dataKey: day
+            h: 250
+            nolabel: true
+    - type: column
+      span: 4
+      content:
+      - type: paper
+        title: Open by Stage
+        anchor: open_by_stage
+        content:
+        - type: field
+          name: tickets_by_stage
+          properties:
+            widget: BarChart
+            dataKey: stage
+            h: 250
+            nolabel: true
+  # --- Lists ---
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: paper
+        title: Unassigned Tickets
+        anchor: unassigned_tickets
+        content:
+        - type: field
+          name: unassigned_tickets
+          properties:
+            widget: CompactList
+            method: action_open_ticket
+            nolabel: true
+            columns:
+            - field: name
+              label: Subject
+              flex: 2
+              bold: true
+            - field: customer
+              label: Customer
+              flex: 2
+            - field: priority
+              label: Priority
+              align: right
+    - type: column
+      span: 6
+      content:
+      - type: paper
+        title: Oldest Open Tickets
+        anchor: oldest_open_tickets
+        content:
+        - type: field
+          name: oldest_open
+          properties:
+            widget: CompactList
+            method: action_open_ticket
+            nolabel: true
+            columns:
+            - field: name
+              label: Subject
+              flex: 2
+              bold: true
+            - field: customer
+              label: Customer
+              flex: 2
+            - field: priority
+              label: Priority
+              align: right

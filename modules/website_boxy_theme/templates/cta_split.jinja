@@ -1,0 +1,45 @@
+{#- Boxy: Split CTA — the ruled asymmetric split, on the band.
+
+    Shares its construction with the split hero and the content split: seven columns of copy,
+    five of picture, a 2px rule between them. Set on the band tint so it separates from the
+    sections above and below without needing a card to sit in.
+
+    Note `image_position` lists left before right here (the base schema orders it that way for
+    this section but the other way round for the hero), so the default is image-left and the
+    test is against 'right'.
+    Vocabulary is the base module's: heading, subheading, image, image_alt, image_position,
+    show_buttons, primary/secondary button text+link. -#}
+{%- set image_left = settings.image_position != 'right' -%}
+
+<section class="section-cta bx-band">
+    <div class="container">
+        <div class="row g-0 bx-split-row{% if not image_left %} flex-lg-row-reverse{% endif %}">
+            <div class="col-lg-5 bx-split-figure">
+                {% if settings.image %}
+                <img src="{{ settings.image }}" alt="{{ t(settings.image_alt or settings.heading or '') }}" class="bx-split-image">
+                {% endif %}
+            </div>
+
+            <div class="col-lg-7 bx-split-copy{% if image_left %} bx-split-copy-right{% endif %}">
+                {% if settings.heading %}
+                <h2 class="bx-split-heading bx-split-heading-sm">{{ t(settings.heading) }}</h2>
+                {% endif %}
+
+                {% if settings.subheading %}
+                <p class="bx-split-sub">{{ t(settings.subheading) }}</p>
+                {% endif %}
+
+                {% if settings.show_buttons and (settings.primary_button_text or settings.secondary_button_text) %}
+                <div class="bx-split-actions">
+                    {% if settings.primary_button_text %}
+                    <a href="{{ settings.primary_button_link or '#' }}" class="btn btn-primary btn-lg">{{ t(settings.primary_button_text) }}</a>
+                    {% endif %}
+                    {% if settings.secondary_button_text %}
+                    <a href="{{ settings.secondary_button_link or '#' }}" class="btn btn-secondary btn-lg">{{ t(settings.secondary_button_text) }}</a>
+                    {% endif %}
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</section>

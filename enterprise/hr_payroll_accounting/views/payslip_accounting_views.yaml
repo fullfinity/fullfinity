@@ -1,0 +1,53 @@
+# The two ledger entries behind a payslip: the accrual raised when the run posted, and the
+# bank movement recorded when the salary was actually paid. Both open another app, so both
+# declare that app's group — without it the count field is fetched for every payroll reader
+# and the record itself becomes unopenable for anyone without accounting access.
+- data_type: UiView
+  name: payslip_form_view_accounting
+  identifier: payslip_form_view_accounting
+  inherited_view: payslip_form_view
+  type: Form
+  model: Payslip
+  arch:
+    operations:
+    # Both anchor on the same button and insert immediately after it, so the LAST one
+    # written ends up FIRST on screen — which is why payment is declared before the
+    # accrual it settles, and the pair reads in the order the money actually moves.
+    - action: add
+      target:
+        anchor: action_mark_paid
+      position: after
+      value:
+        type: linkButton
+        name: payment_entry
+        properties:
+          label: Payment
+          icon: Banknote
+          method: action_view_payment_entry
+          visible: Q(payment_entry__isnull=False)
+          groups:
+          - invoicing_user
+    - action: add
+      target:
+        anchor: action_mark_paid
+      position: after
+      value:
+        type: linkButton
+        name: journal_entry
+        properties:
+          label: Journal Entry
+          icon: BookText
+          method: action_view_journal_entry
+          visible: Q(journal_entry__isnull=False)
+          groups:
+          - invoicing_user
+    # With the ledger installed, paying does more than mark the payslip — say so, because
+    # it also raises the accrual if nobody has posted the run yet. `hint` is a scalar the
+    # bridge is deliberately overwriting, not a shared list, so `modify` is the right verb.
+    - action: modify
+      target:
+        anchor: action_mark_paid
+      value:
+        properties:
+          hint: Click on Mark Paid to record that this payslip has actually been paid
+            out, and to book the payment against the salary payable in the ledger.

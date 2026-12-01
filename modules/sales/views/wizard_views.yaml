@@ -12,24 +12,16 @@
     name: invoice_type
     properties:
       widget: Radio
-      label: Invoice Type
   - type: field
     name: down_payment_percentage
     properties:
-      widget: NumberInput
-      label: Down Payment %
       visible: Q(invoice_type='Down Payment (Percentage)')
   - type: field
     name: down_payment_amount
     properties:
-      widget: Monetary
-      label: Down Payment Amount
       visible: Q(invoice_type='Down Payment (Fixed)')
   - type: field
     name: invoice_date
-    properties:
-      widget: DatePickerInput
-      label: Invoice Date
   - type: footer
     buttons:
     - label: Create Invoice
@@ -38,35 +30,276 @@
       icon: FileText
 
 - data_type: UiView
-  name: Add Shipping
-  identifier: add_shipping_wizard_form_view
+  name: global_discount_wizard_form_view
+  identifier: global_discount_wizard_form_view
   type: Wizard
-  model: AddShippingWizard
+  model: GlobalDiscountWizard
   arch:
   - type: field
     name: order
     properties:
       visible: false
   - type: field
-    name: shipping_method
-    properties:
-      widget: Radio
-      orientation: vertical
-      label: Shipping Method
-      filter: Q(active=True)
-  - type: field
-    name: shipping_price
-    properties:
-      widget: Monetary
-      label: Shipping Cost
-      readonly: true
-      currency_field: currency
-  - type: field
     name: currency
     properties:
       visible: false
+  - type: field
+    name: order_subtotal
+    properties:
+      currency_field: currency
+      readonly: true
+  - type: field
+    name: discount_type
+    properties:
+      widget: Radio
+  - type: field
+    name: percentage
+    properties:
+      visible: Q(discount_type='Percentage')
+  - type: field
+    name: amount
+    properties:
+      currency_field: currency
+      visible: Q(discount_type='Fixed')
   - type: footer
     buttons:
-    - label: Apply
-      method: action_confirm
+    - label: Remove Discount
+      method: action_remove
+      variant: outline
+      icon: Trash2
+    - label: Apply Discount
+      method: action_apply
       variant: filled
+      icon: Percent
+
+# Not rendered any more — the OptionGroups selector on the form below draws the choices —
+# but still LOAD-BEARING: the configurator's `config_lines` field points at this view, and
+# view composition derives the relation's nested fetch paths from its columns. Deleting it,
+# or dropping the `view:` that references it, strips the rows of their answers on every
+# recomputation. The columns here are the fields the selector needs.
+- data_type: UiView
+  name: product_configurator_line_list_view
+  identifier: product_configurator_line_list_view
+  type: List
+  model: ProductConfiguratorLine
+  arch:
+  - editable: true
+    content:
+    - type: field
+      name: attribute
+      properties: {readonly: true, fw: 600}
+    - type: field
+      name: value
+      properties:
+        label: Choice
+        required: true
+        filter: Q(attribute=attribute) & Q(product_lines__product=_parent.product)
+    - type: field
+      name: custom_value
+      properties: {label: Your Text, visible: Q(is_custom=True), placeholder: 'Enter text…'}
+    - type: field
+      name: price_extra
+      properties: {readonly: true}
+    - type: field
+      name: attribute_line
+      properties: {visible: false}
+    - type: field
+      name: is_custom
+      properties: {visible: false}
+    - type: field
+      name: create_variant
+      properties: {widget: SelectCombo, visible: false}
+    # Currency backing the Monetary above — must be present so the widget can
+    # resolve currency_field=currency (else the widget renders a divergent path).
+    - type: field
+      name: currency
+      properties: {visible: false}
+
+- data_type: UiView
+  name: product_configurator_form_view
+  identifier: product_configurator_form_view
+  type: Wizard
+  model: ProductConfigurator
+  arch:
+  # The pricing context the preview prices against — handed over by the row that opened
+  # this, and carried through every recomputation, so it must be in the payload.
+  - type: field
+    name: pricelist
+    properties: {visible: false}
+  - type: field
+    name: contact
+    properties: {visible: false}
+  - type: field
+    name: date
+    properties: {visible: false}
+  # Currency backing the unit_price Monetary — must be fetched for the widget.
+  - type: field
+    name: currency
+    properties: {visible: false}
+  # WHAT is being configured, not a question. The product was chosen on the line before
+  # this opened, so a picker here would be a second place to change it — and a second thing
+  # to keep in step with the row that is waiting on the answer. Shown with its picture and
+  # its sales description, which is what the buyer is actually looking at while choosing.
+  # Still fetched and still submitted — it is what the answers resolve against — but not
+  # drawn: the heading below says what is being configured, and a picker would be a second
+  # place to change it.
+  - type: field
+    name: product
+    properties: {visible: false}
+  # A compact identity strip, laid out like the contact card's: a small contained image
+  # beside the name and its blurb, centred against each other. A large image with one short
+  # line of text stranded at the top of the column beside it reads as two unrelated things
+  # rather than as one heading.
+  # WHAT is being configured. A `group`, not a `row`: a row is the 12-column form grid and
+  # carries the standard form gutter, which is right between two columns of fields and
+  # wrong between a product's picture and its name — 72px of it put them at opposite ends
+  # of the drawer. A group lays them out as the one thing they are.
+  - type: group
+    properties:
+      gap: md
+      align: center
+      wrap: false
+    content:
+    - type: field
+      name: image
+      properties:
+        widget: Image
+        nolabel: true
+        readonly: true
+        h: 64
+        w: 64
+        fit: contain
+    - type: column
+      content:
+      - type: field
+        name: product_name
+        properties:
+          widget: Text
+          nolabel: true
+          readonly: true
+          size: lg
+          fw: '600'
+      - type: field
+        name: product_description
+        properties:
+          widget: Text
+          nolabel: true
+          readonly: true
+          size: sm
+          c: dimmed
+  # Drives the selector below — the payload it draws (labels, options, swatches, which
+  # options are still reachable) is computed on the model and refreshed on every change.
+  - type: field
+    name: selection_schema
+    properties: {visible: false}
+  # Gates the submit button below; must be fetched for its Q to evaluate.
+  - type: field
+    name: is_complete
+    properties: {visible: false}
+  # One labelled group per attribute with its options visible, in place of a table with a
+  # dropdown per row. Five attributes were five closed dropdowns you had to open one at a
+  # time to discover what was in them, with a colour shown as text and an unbuildable
+  # combination indistinguishable from a buildable one until you submitted.
+  - type: field
+    name: config_lines
+    properties:
+      widget: OptionGroups
+      nolabel: true
+      # The embedded view is what declares this relation's fetch surface: view composition
+      # derives the nested paths (config_lines__value, …) from it, and serialization returns
+      # a relation as {id, name} unless a path beneath it was asked for. Without it the rows
+      # come back stripped of the answers they hold. It is NOT rendered — OptionGroups draws
+      # the groups — but removing it silently empties every row on the next recomputation.
+      view: product_configurator_line_list_view
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: quantity
+    - type: column
+      span: 6
+      content:
+      # The one price on screen. A per-option surcharge is deliberately NOT shown: it is
+      # master data outside the pricelist, so it is not what the line will cost once a
+      # quantity break or a currency is in play — and for a variant-defining value it is
+      # already inside the base price. One figure, computed the way the saved line is.
+      - type: field
+        name: unit_price
+        properties: {readonly: true}
+  - type: footer
+    buttons:
+    # One button: the drawer answers the question the line grid asked, and hands the answer
+    # back to the row that asked it. There is no "and another" — another line is another
+    # row, added the way every other row is.
+    - label: Done
+      method: action_add
+      variant: filled
+      icon: Check
+      # Refused before the round trip rather than by an error after it. The server-side
+      # checks in action_add stay regardless — this is an affordance, not the validation.
+      disabled: Q(is_complete=False)
+
+- data_type: UiView
+  name: sale_return_wizard_line_list_view
+  identifier: sale_return_wizard_line_list_view
+  type: List
+  model: SaleReturnWizardLine
+  arch:
+  - editable: true
+    content:
+    - type: field
+      name: description
+      properties: {widget: Text, fw: 600, readonly: true}
+    - type: field
+      name: returnable
+      properties: {readonly: true}
+    - type: field
+      name: quantity
+    - type: field
+      name: unit_price
+      properties: {readonly: true}
+    - type: field
+      name: product_variant
+      properties: {visible: false}
+    - type: field
+      name: sale_order_line
+      properties: {visible: false}
+    # The order's currency, backing the amount column above.
+    - type: field
+      name: currency
+      properties: {visible: false}
+
+- data_type: UiView
+  name: sale_return_wizard_form_view
+  identifier: sale_return_wizard_form_view
+  type: Wizard
+  model: SaleReturnWizard
+  arch:
+  - type: field
+    name: order
+    properties: {visible: false}
+  # The order's currency — the lines' amounts are in it.
+  - type: field
+    name: currency
+    properties: {visible: false}
+  - type: field
+    name: lines
+    properties:
+      editable: true
+      create: false
+      view: sale_return_wizard_line_list_view
+  - type: field
+    name: reason
+    properties: {placeholder: 'Why are these items being returned?'}
+  - type: footer
+    buttons:
+    - label: Save Draft
+      method: action_create_draft
+      variant: outline
+      icon: FileText
+    - label: Create & Confirm
+      method: action_create_confirm
+      variant: filled
+      icon: Check

@@ -5,11 +5,15 @@
 {%- set heading_color = settings.heading_color or tv.heading_color or '#1f2937' -%}
 {%- set subheading_color = settings.subheading_color or tv.text_color or '#4b5563' -%}
 
-{%- set has_bg = settings.background_image -%}
+{%- set bg_video = settings.get('video_url')|video -%}
+{#- A video is media too: the pack's image classes, scrim and light type all key on
+    `has_bg`, so a hero with a video and no poster must not be styled as if bare. -#}
+{%- set has_bg = settings.background_image or bg_video -%}
 {%- set overlay_opacity = settings.overlay_opacity if settings.overlay_opacity is defined else 0.75 -%}
 {%- set overlay_opacity = overlay_opacity|float -%}
 
-<section class="section-hero hero-centered{% if has_bg %} hero-with-bg{% endif %}" {% if has_bg %}style="background-image: url('{{ settings.background_image }}'); background-size: cover; background-position: center;"{% endif %}>
+<section class="position-relative overflow-hidden section-hero hero-centered{% if has_bg %} hero-with-bg{% endif %}" {% if settings.background_image and not bg_video %}style="background-image: url('{{ settings.background_image }}'); background-size: cover; background-position: center;"{% endif %}>
+    {{ background_video(settings, scrim=0) }}
     {# Dark gradient overlay for background images #}
     {% if has_bg and overlay_opacity != 0 %}
     <div class="hero-overlay" style="position: absolute; inset: 0; background: linear-gradient(135deg, rgba(15,23,42,{{ overlay_opacity }}) 0%, color-mix(in srgb, {{ primary }} {{ (overlay_opacity * 80) | int }}%, transparent) 100%); z-index: 1;"></div>
@@ -39,23 +43,23 @@
                 <div class="hero-content" data-animate>
                     {# Eyebrow badge - corporate style #}
                     {% if settings.eyebrow %}
-                    <div class="hero-eyebrow d-inline-flex align-items-center gap-2 mb-4" style="background: linear-gradient(135deg, color-mix(in srgb, {{ primary }} 10%, transparent), color-mix(in srgb, {{ secondary }} 10%, transparent)); border: 1px solid color-mix(in srgb, {{ primary }} 20%, transparent); border-radius: 8px; padding: 0.5rem 1.25rem; font-size: 0.875rem; font-weight: 600; {% if has_bg %}color: rgba(255,255,255,0.95); background: rgba(255,255,255,0.1); border-color: rgba(255,255,255,0.2);{% else %}color: {{ primary }};{% endif %} box-shadow: 0 2px 8px color-mix(in srgb, {{ primary }} 10%, transparent);">
+                    <div class="hero-eyebrow d-inline-flex align-items-center gap-2 mb-4" style="background: linear-gradient(135deg, color-mix(in srgb, {{ primary }} 10%, transparent), color-mix(in srgb, {{ secondary }} 10%, transparent)); border: 1px solid color-mix(in srgb, {{ primary }} 20%, transparent); border-radius: var(--theme-radius-lg); padding: 0.5rem 1.25rem; font-size: 0.875rem; font-weight: 600; {% if has_bg %}color: rgba(255,255,255,0.95); background: rgba(255,255,255,0.1); border-color: rgba(255,255,255,0.2);{% else %}color: {{ primary }};{% endif %} box-shadow: var(--theme-shadow-colored)}} 10%, transparent);">
                         <span style="display: inline-flex; align-items: center; justify-content: center; width: 8px; height: 8px; background: linear-gradient(135deg, {{ primary }}, {{ secondary }}); border-radius: 50%; {% if has_bg %}background: white;{% endif %}"></span>
-                        {{ settings.eyebrow }}
+                        {{ t(settings.eyebrow) }}
                     </div>
                     {% endif %}
 
                     {# Main heading - gradient text effect for Business theme #}
                     {% if settings.heading %}
                     <h1 class="hero-title display-3 fw-bold mb-4" style="letter-spacing: -0.02em; line-height: 1.15; {% if has_bg %}color: white; text-shadow: 0 4px 20px rgba(0,0,0,0.3);{% else %}background: linear-gradient(135deg, {{ heading_color }} 0%, {{ primary }} 50%, {{ secondary }} 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;{% endif %}">
-                        {{ settings.heading }}
+                        {{ t(settings.heading) }}
                     </h1>
                     {% endif %}
 
                     {# Subheading with generous spacing #}
                     {% if settings.subheading %}
                     <p class="hero-description lead mb-5 mx-auto" style="max-width: 650px; font-size: 1.25rem; line-height: 1.75; {% if has_bg %}color: rgba(255,255,255,0.9);{% else %}color: {{ subheading_color }};{% endif %}">
-                        {{ settings.subheading }}
+                        {{ t(settings.subheading) }}
                     </p>
                     {% endif %}
 
@@ -63,16 +67,16 @@
                     {% if settings.show_buttons %}
                     <div class="hero-actions d-flex gap-3 justify-content-center flex-wrap mb-5">
                         {% if settings.primary_button_text %}
-                        <a href="{{ settings.primary_button_link or '#' }}" class="btn btn-lg px-5 py-3" style="{% if has_bg %}background: white; color: {{ primary }};{% else %}background: linear-gradient(135deg, {{ primary }} 0%, {{ secondary }} 100%); color: white;{% endif %} border: none; border-radius: 12px; font-weight: 600; font-size: 1rem; box-shadow: 0 4px 15px color-mix(in srgb, {{ primary }} 30%, transparent), 0 1px 3px rgba(0,0,0,0.1); transition: all 0.3s ease;">
-                            {{ settings.primary_button_text }}
+                        <a href="{{ settings.primary_button_link or '#' }}" class="btn btn-lg px-5 py-3" style="{% if has_bg %}background: white; color: {{ primary }};{% else %}background: linear-gradient(135deg, {{ primary }} 0%, {{ secondary }} 100%); color: white;{% endif %} border: none; border-radius: var(--theme-radius-xl); font-weight: 600; font-size: 1rem; box-shadow: var(--theme-shadow-colored)}} 30%, transparent), 0 1px 3px rgba(0,0,0,0.1); transition: all var(--theme-transition-slow);">
+                            {{ t(settings.primary_button_text) }}
                             <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" viewBox="0 0 16 16" class="ms-2" style="vertical-align: -0.125em;">
                                 <path fill-rule="evenodd" d="M1 8a.5.5 0 0 1 .5-.5h11.793l-3.147-3.146a.5.5 0 0 1 .708-.708l4 4a.5.5 0 0 1 0 .708l-4 4a.5.5 0 0 1-.708-.708L13.293 8.5H1.5A.5.5 0 0 1 1 8z"/>
                             </svg>
                         </a>
                         {% endif %}
                         {% if settings.secondary_button_text %}
-                        <a href="{{ settings.secondary_button_link or '#' }}" class="btn btn-lg px-5 py-3" style="{% if has_bg %}background: transparent; color: white; border: 2px solid rgba(255,255,255,0.4);{% else %}background: transparent; color: {{ heading_color }}; border: 2px solid color-mix(in srgb, {{ heading_color }} 25%, transparent);{% endif %} border-radius: 12px; font-weight: 600; font-size: 1rem; transition: all 0.3s ease;">
-                            {{ settings.secondary_button_text }}
+                        <a href="{{ settings.secondary_button_link or '#' }}" class="btn btn-lg px-5 py-3" style="{% if has_bg %}background: transparent; color: white; border: 2px solid rgba(255,255,255,0.4);{% else %}background: transparent; color: {{ heading_color }}; border: 2px solid color-mix(in srgb, {{ heading_color }} 25%, transparent);{% endif %} border-radius: var(--theme-radius-xl); font-weight: 600; font-size: 1rem; transition: all var(--theme-transition-slow);">
+                            {{ t(settings.secondary_button_text) }}
                         </a>
                         {% endif %}
                     </div>
@@ -82,13 +86,13 @@
                     {% if settings.show_trust_indicators is not defined or settings.show_trust_indicators %}
                     {% if not has_bg %}
                     <div class="hero-trust mt-4 pt-4" data-animate data-animate-delay="200">
-                        <p class="small mb-3 fw-medium" style="color: {{ subheading_color }}; letter-spacing: 0.05em; text-transform: uppercase; font-size: 0.75rem;">Trusted by industry leaders</p>
+                        <p class="small mb-3 fw-medium" style="color: {{ subheading_color }}; letter-spacing: 0.05em; text-transform: uppercase; font-size: 0.75rem;">{{ t('Trusted by industry leaders') }}</p>
                         <div class="d-flex justify-content-center align-items-center gap-4 flex-wrap" style="opacity: 0.5;">
                             {# Placeholder company logos - can be replaced with actual logos #}
-                            <div style="width: 100px; height: 32px; background: linear-gradient(90deg, color-mix(in srgb, {{ heading_color }} 30%, transparent), color-mix(in srgb, {{ heading_color }} 15%, transparent)); border-radius: 4px;"></div>
-                            <div style="width: 90px; height: 32px; background: linear-gradient(90deg, color-mix(in srgb, {{ heading_color }} 30%, transparent), color-mix(in srgb, {{ heading_color }} 15%, transparent)); border-radius: 4px;"></div>
-                            <div style="width: 110px; height: 32px; background: linear-gradient(90deg, color-mix(in srgb, {{ heading_color }} 30%, transparent), color-mix(in srgb, {{ heading_color }} 15%, transparent)); border-radius: 4px;"></div>
-                            <div style="width: 85px; height: 32px; background: linear-gradient(90deg, color-mix(in srgb, {{ heading_color }} 30%, transparent), color-mix(in srgb, {{ heading_color }} 15%, transparent)); border-radius: 4px;"></div>
+                            <div style="width: 100px; height: 32px; background: linear-gradient(90deg, color-mix(in srgb, {{ heading_color }} 30%, transparent), color-mix(in srgb, {{ heading_color }} 15%, transparent)); border-radius: var(--theme-radius-sm);"></div>
+                            <div style="width: 90px; height: 32px; background: linear-gradient(90deg, color-mix(in srgb, {{ heading_color }} 30%, transparent), color-mix(in srgb, {{ heading_color }} 15%, transparent)); border-radius: var(--theme-radius-sm);"></div>
+                            <div style="width: 110px; height: 32px; background: linear-gradient(90deg, color-mix(in srgb, {{ heading_color }} 30%, transparent), color-mix(in srgb, {{ heading_color }} 15%, transparent)); border-radius: var(--theme-radius-sm);"></div>
+                            <div style="width: 85px; height: 32px; background: linear-gradient(90deg, color-mix(in srgb, {{ heading_color }} 30%, transparent), color-mix(in srgb, {{ heading_color }} 15%, transparent)); border-radius: var(--theme-radius-sm);"></div>
                         </div>
                     </div>
                     {% endif %}

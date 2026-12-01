@@ -1,0 +1,25 @@
+# How long to keep the activity log, on the Integration form. There is no credential to put
+# here — an assistant authenticates with an ordinary API key — so retention is the only
+# thing this integration has to configure.
+- data_type: UiView
+  name: MCP Integration Form Extension
+  identifier: mcp_integration_form_extension
+  type: Form
+  model: Integration
+  inherited_view: integration_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: integration_description_col
+        field: description
+      position: after
+      value:
+        type: field
+        name: mcp_retention_days
+        properties:
+          label: Keep Activity For (Days)
+          hint: Every call an assistant makes is recorded. Older entries are removed nightly. Set 0 to keep everything.
+          # Gated on the record's OWN identifier: an M2O serializes as {id, display_name},
+          # so a dotted clause through `module` never reaches the client and reads false.
+          visible: Q(identifier='mcp') & Q(state__neq='Not Installed')

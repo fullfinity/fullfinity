@@ -1,0 +1,56 @@
+# schema_changes.yaml — this module's append-only, ordered ledger of sanctioned
+# breaking schema changes. Appended by `fullfinity-server resolve`. DO NOT
+# reorder entries or reuse/edit ids — ids are the replay clock, monotonic within this
+# module. Replayed by `-u all` against each DB's per-module high-water mark.
+changes:
+- id: 1
+  module: cost_center
+  model: AnalyticTag
+  action: rename_model
+  from_table: costcenter
+  to_table: analytictag
+- id: 2
+  module: cost_center
+  model: CostEntry
+  action: delete_model
+  table: costentry
+- id: 3
+  module: cost_center
+  model: JournalEntryLine
+  action: remove_anchor
+  anchor: analytic_distribution
+  rehome_to: null
+- id: 4
+  module: cost_center
+  model: Dimension
+  action: rename_model
+  from_table: analyticdimension
+  to_table: dimension
+- id: 5
+  module: cost_center
+  model: DimensionSplit
+  action: rename_model
+  from_table: analyticdistribution
+  to_table: dimensionsplit
+- id: 6
+  module: cost_center
+  model: DimensionValue
+  action: rename_model
+  from_table: analytictag
+  to_table: dimensionvalue
+- id: 7
+  module: cost_center
+  model: DimensionSplit
+  action: rename
+  from: analytic_tag
+  to: dimension_value
+- id: 8
+  module: cost_center
+  action: data
+  hook: fullfinity.modules.cost_center.migrations:drop_the_analytic_screens
+  fixture: fullfinity/modules/cost_center/tests/test_schema_replay.py
+- id: 9
+  module: cost_center
+  action: data
+  hook: fullfinity.modules.cost_center.migrations:drop_the_dimension_config_menus
+  fixture: fullfinity/modules/cost_center/tests/test_schema_replay.py

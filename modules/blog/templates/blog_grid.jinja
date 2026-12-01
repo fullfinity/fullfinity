@@ -1,20 +1,22 @@
-{# Blog Grid Section - Auto-fetches from BlogPost model #}
-{# Uses semantic CSS classes for theme styling #}
+{# Blog Grid — the site's latest published posts, chosen by the section's settings.
+   `posts` comes from the template's `data_provider` (build_blog_grid_context): BlogPost records
+   with category and author fetched, the same records the blog listing draws. #}
+{% set columns = settings.columns|int or 3 %}
 <section class="section-blog py-5">
   <div class="container">
     {% if settings.heading or settings.subheading %}
     <div class="section-blog-header {% if settings.show_view_all %}d-flex justify-content-between align-items-end{% else %}text-center{% endif %} mb-5">
       <div>
         {% if settings.heading %}
-        <h2 class="section-blog-title display-5 fw-bold mb-3">{{ settings.heading }}</h2>
+        <h2 class="section-blog-title display-5 fw-bold mb-3">{{ t(settings.heading) }}</h2>
         {% endif %}
         {% if settings.subheading %}
-        <p class="section-blog-subtitle lead text-muted mb-0">{{ settings.subheading }}</p>
+        <p class="section-blog-subtitle lead text-muted mb-0">{{ t(settings.subheading) }}</p>
         {% endif %}
       </div>
       {% if settings.show_view_all and settings.view_all_link %}
       <a href="{{ settings.view_all_link }}" class="section-blog-view-all btn btn-outline-primary">
-        {{ settings.view_all_text or 'View All' }}
+        {{ t(settings.view_all_text or 'View All') }}
         <i class="bi bi-arrow-right ms-1"></i>
       </a>
       {% endif %}
@@ -22,20 +24,23 @@
     {% endif %}
 
     <div class="section-blog-grid row g-4">
-      {% for post in posts %}
-      <div class="col-md-6 col-lg-{{ 12 // (settings.columns|int or 3) }}">
+      {% for post in posts or [] %}
+      <div class="col-md-6 col-lg-{{ 12 // columns }}">
         <article class="blog-card card h-100 border-0 shadow-sm overflow-hidden">
           {% if post.featured_image %}
           <a href="/blog/{{ post.slug }}" class="blog-card-image-link d-block overflow-hidden" style="height: 200px;">
-            <img src="{{ post.featured_image }}"
+            <img src="{{ post.featured_image|image(512) }}"
+                 srcset="{{ post.featured_image|image_srcset(256, 512, 1024) }}"
+                 sizes="(max-width: 767px) 100vw, (max-width: 991px) 50vw, {{ (100 // columns) }}vw"
                  alt="{{ post.title }}"
+                 loading="lazy"
                  class="blog-card-image w-100 h-100 object-fit-cover">
           </a>
           {% endif %}
 
           <div class="blog-card-body card-body p-4">
-            {% if settings.show_category and post.category_name %}
-            <span class="blog-card-category badge bg-primary-subtle text-primary mb-2">{{ post.category_name }}</span>
+            {% if settings.show_category and post.category %}
+            <a href="/blog/category/{{ post.category.slug }}" class="blog-card-category badge bg-primary-subtle text-primary text-decoration-none mb-2">{{ post.category.name }}</a>
             {% endif %}
 
             <h5 class="blog-card-title card-title fw-semibold mb-2">
@@ -49,19 +54,15 @@
             {% endif %}
 
             <div class="blog-card-meta d-flex align-items-center text-muted small">
-              {% if settings.show_author and post.author_image %}
-              <img src="{{ post.author_image }}"
-                   alt="{{ post.author_name }}"
-                   class="blog-card-author-image rounded-circle me-2"
-                   style="width: 32px; height: 32px; object-fit: cover;">
-              {% endif %}
-              {% if settings.show_author and post.author_name %}
-              <span class="blog-card-author me-3">{{ post.author_name }}</span>
+              {# A user's photo is not a public file, so a visitor sees the name only — as on the
+                 blog listing. #}
+              {% if settings.show_author and post.author %}
+              <span class="blog-card-author me-3"><i class="bi bi-person me-1"></i>{{ post.author.name }}</span>
               {% endif %}
               {% if settings.show_date and post.published_date %}
               <span class="blog-card-date">
                 <i class="bi bi-calendar3 me-1"></i>
-                {{ post.published_date }}
+                {{ post.published_date|date }}
               </span>
               {% endif %}
             </div>
@@ -70,7 +71,7 @@
       </div>
       {% else %}
       <div class="col-12 text-center py-5">
-        <p class="text-muted">No blog posts found.</p>
+        <p class="text-muted">{{ t('No blog posts found.') }}</p>
       </div>
       {% endfor %}
     </div>

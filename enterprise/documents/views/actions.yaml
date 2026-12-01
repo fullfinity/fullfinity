@@ -1,0 +1,92 @@
+# The Documents hub. DocumentBrowser is a first-class VIEW MODE (like Map/Calendar)
+# — a folder-tree rail + facet filters, a file grid with drag-drop upload, and a
+# detail pane — so it renders inside the standard shell chrome (title bar, search,
+# New, view switcher) and reads the action's filtered records via the standard
+# query. List and Form are the other modes.
+- depends: document_views
+  data_type: WindowAction
+  name: Documents
+  identifier: document_action
+  model: Document
+  # Explicit so an upgrade from the earlier client-action version of this action
+  # overwrites the stale type/client_action (omitted keys aren't reset on upgrade).
+  type: Window
+  client_action: ''
+  help_icon: FolderOpen
+  help_message: >-
+    Your central document hub. Drop in files, organize them into folders, tag
+    them, keep every version, and drive them through review — then share them
+    internally or with customers.
+  modes: DocumentBrowser, List, Form
+  search_view: document_search_view
+  views:
+  - - set
+    - - document_browser_view
+      - document_list_view
+      - document_form_view
+
+- depends: [document_folder_views, search_views]
+  data_type: WindowAction
+  name: Folders
+  identifier: document_folder_action
+  search_view: document_folder_search_view
+  model: DocumentFolder
+  help_icon: Folder
+  help_message: >-
+    Organize documents into a folder tree. Restrict a folder to specific groups,
+    auto-apply tags to everything filed in it, and set a retention window.
+  modes: List, Form
+  views:
+  - - set
+    - - document_folder_list_view
+      - document_folder_form_view
+
+- depends: [document_views, search_views]
+  data_type: WindowAction
+  name: Versions
+  identifier: document_version_action
+  search_view: document_version_search_view
+  model: DocumentVersion
+  modes: List, Form
+  views:
+  - - set
+    - - document_version_list_view
+      - document_version_form_view
+
+- depends: document_tag_views
+  data_type: WindowAction
+  name: Tags
+  identifier: document_tag_action
+  model: DocumentTag
+  help_icon: Tag
+  help_message: Labels for classifying documents, optionally grouped into facets.
+  modes: List, Form
+  views:
+  - - set
+    - - document_tag_list_view
+      - document_tag_form_view
+  search_view: document_tag_search_view
+
+- depends: document_tag_views
+  data_type: WindowAction
+  name: Tag Facets
+  identifier: document_tag_category_action
+  model: DocumentTagCategory
+  help_icon: Layers
+  help_message: Groups of related tags (e.g. Department, Confidentiality) for grouped filtering.
+  modes: List, Form
+  views:
+  - - set
+    - - document_tag_category_list_view
+      - document_tag_category_form_view
+
+- data_type: WindowAction
+  name: Documents Setup
+  identifier: configuration_documents_setup_action
+  model: Configuration
+  modes: Form
+  action_ctx:
+    default_tab: documents
+  views:
+  - - set
+    - - configuration_form_view

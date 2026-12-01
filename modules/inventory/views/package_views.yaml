@@ -38,12 +38,11 @@
   - type: row
     content:
     - type: column
-      span: 8
+      span: 6
       content:
       - type: field
         name: name
         properties:
-          widget: TextInput
           size: lg
           placeholder: Package Type Name
   - type: row
@@ -51,83 +50,55 @@
     - type: column
       span: 6
       title: Identification
+      anchor: identification
       content:
       - type: field
         name: barcode
-        properties:
-          widget: TextInput
       - type: field
         name: package_carrier_type
-        properties:
-          widget: SelectCombo
-      - type: field
-        name: sequence
-        properties:
-          widget: NumberInput
     - type: column
       span: 6
       title: Company
+      anchor: company
       content:
       - type: field
         name: company
-        properties:
-          widget: DataCombo
   - type: row
     content:
     - type: column
       span: 6
       title: Dimensions
+      anchor: dimensions
       content:
       - type: field
         name: length
-        properties:
-          widget: NumberInput
       - type: field
         name: width
-        properties:
-          widget: NumberInput
       - type: field
         name: height
-        properties:
-          widget: NumberInput
       - type: field
         name: dimension_uom
-        properties:
-          widget: DataCombo
     - type: column
       span: 6
       title: Weight & Volume
+      anchor: weight_volume
       content:
       - type: field
         name: base_weight
-        properties:
-          widget: NumberInput
       - type: field
         name: max_weight
-        properties:
-          widget: NumberInput
       - type: field
         name: weight_uom
-        properties:
-          widget: DataCombo
       - type: field
         name: max_volume
-        properties:
-          widget: NumberInput
       - type: field
         name: volume_uom
-        properties:
-          widget: DataCombo
 - data_type: UiView
   name: package_type_search_view
   identifier: package_type_search_view
   type: Search
   model: PackageType
   arch:
-  - type: filter
-    identifier: active_types
-    description: Active
-    filter: (Q(active=True))
   - type: group
     identifier: group_carrier_type
     name: package_carrier_type
@@ -158,20 +129,20 @@
   model: Package
   arch:
   - type: actionButton
+    anchor: action_unpack
     properties:
-      label: Unpack
       icon: PackageOpen
-      variant: default
+      hint: Click on Unpack to empty this package and return its contents to loose stock.
       method: action_unpack
+      primary: true
   - type: row
     content:
     - type: column
-      span: 8
+      span: 6
       content:
       - type: field
         name: name
         properties:
-          widget: TextInput
           size: lg
           placeholder: Package Reference
   - type: row
@@ -181,46 +152,41 @@
       content:
       - type: field
         name: package_type
-        properties:
-          widget: DataCombo
       - type: field
         name: location
         properties:
-          widget: DataCombo
           visible_setting: Q(inventory_use_multi_locations=True)
     - type: column
       span: 6
       content:
       - type: field
         name: parent_package
-        properties:
-          widget: DataCombo
       - type: field
         name: shipping_weight
         properties:
-          widget: NumberInput
           readonly: true
   - type: tabs
     content:
     - type: tab
       title: Contents
+      anchor: contents
       properties:
         icon: Package
       content:
       - type: field
         name: stock_levels
         properties:
-          widget: List
+          opensRecord: false
           editable: false
     - type: tab
       title: Child Packages
+      anchor: child_packages
       properties:
         icon: Boxes
       content:
       - type: field
         name: child_packages
         properties:
-          widget: List
           editable: false
 - data_type: UiView
   name: package_search_view
@@ -236,4 +202,5 @@
     identifier: group_location
     name: location
     description: Location
-    visible_setting: Q(inventory_use_multi_locations=True)
+    properties:
+      visible_setting: Q(inventory_use_multi_locations=True)

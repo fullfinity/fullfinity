@@ -1,0 +1,29 @@
+# schema_changes.yaml — this module's append-only, ordered ledger of sanctioned
+# breaking schema changes. Appended by `fullfinity-server resolve`. DO NOT
+# reorder entries or reuse/edit ids — ids are the replay clock, monotonic within this
+# module. Replayed by `-u all` against each DB's per-module high-water mark.
+changes:
+- id: 1
+  module: quality
+  model: QualityControlPoint
+  action: complex
+  field: product
+  hook: fullfinity.enterprise.quality.migrations:carry_scope_to_multiselect
+  fixture: fullfinity/enterprise/quality/tests/test_scope_migration.py
+- id: 2
+  module: quality
+  model: QualityControlPoint
+  action: complex
+  field: product_category
+  hook: fullfinity.enterprise.quality.migrations:carry_scope_to_multiselect
+  fixture: fullfinity/enterprise/quality/tests/test_scope_migration.py
+- id: 3
+  module: quality
+  action: data
+  hook: fullfinity.enterprise.quality.migrations:date_recorded_results
+  fixture: fullfinity/enterprise/quality/tests/test_result_dates.py
+- id: 4
+  module: quality
+  action: data
+  hook: fullfinity.enterprise.quality.migrations:number_unnamed_references
+  fixture: fullfinity/enterprise/quality/tests/test_references.py

@@ -1,0 +1,105 @@
+- data_type: WindowAction
+  name: Fleet Overview
+  identifier: fleet_overview_action
+  model: FleetOverview
+  modes: Form
+  action_ctx:
+    editable: false
+    pagination: false
+  views:
+  - - set
+    - - fleet_overview_form_view
+
+- depends: vehicle_views
+  data_type: WindowAction
+  name: Vehicles
+  identifier: fleet_vehicle_action
+  model: Equipment
+  help_icon: Truck
+  help_message: >-
+    Register the vehicles you run — vans, trucks, cars and machines on wheels. Track their
+    odometer, driver, fuel and renewals; servicing flows through Maintenance.
+  global_filter: Q(is_vehicle=True)
+  modes: Kanban, List, Form
+  search_view: fleet_vehicle_search_view
+  action_ctx:
+    default_is_vehicle: true
+  views:
+  - - set
+    - - fleet_vehicle_kanban_view
+      - fleet_vehicle_list_view
+      - fleet_vehicle_form_view
+
+- depends: [fuel_log_views, search_views]
+  data_type: WindowAction
+  name: Fuel Logs
+  identifier: fleet_fuel_log_action
+  search_view: fuel_log_search_view
+  model: FuelLog
+  help_icon: Fuel
+  help_message: >-
+    Log every refuel or charge. Entries feed fuel-spend and cost-per-distance analytics and
+    keep each vehicle's odometer current.
+  modes: List, Form
+  views:
+  - - set
+    - - fleet_fuel_log_list_view
+      - fleet_fuel_log_form_view
+
+- depends: [vehicle_contract_views, search_views]
+  data_type: WindowAction
+  name: Contracts & Renewals
+  identifier: fleet_contract_action
+  search_view: vehicle_contract_search_view
+  model: VehicleContract
+  help_icon: FileText
+  help_message: >-
+    Track leases, loans, insurance, registration and inspections. Each carries a renewal date;
+    the reminder fires ahead of expiry.
+  modes: List, Form
+  views:
+  - - set
+    - - fleet_contract_list_view
+      - fleet_contract_form_view
+
+- depends: fleet_reports_views
+  data_type: WindowAction
+  name: Fuel Cost Analysis
+  identifier: fleet_fuel_report_action
+  model: FuelLog
+  modes: Pivot, Chart, List
+  search_view: fleet_fuel_reports_search_view
+  views:
+  - - set
+    - - fleet_fuel_pivot_view
+      - fleet_fuel_chart_view
+      - fleet_fuel_log_list_view
+
+- depends: [vehicle_model_views, search_views]
+  data_type: WindowAction
+  name: Vehicle Models
+  identifier: fleet_vehicle_model_action
+  search_view: vehicle_model_search_view
+  model: VehicleModel
+  modes: List, Form
+  views:
+  - - set
+    - - fleet_vehicle_model_list_view
+      - fleet_vehicle_model_form_view
+
+- data_type: WindowAction
+  name: Fleet Setup
+  identifier: configuration_fleet_setup_action
+  model: Configuration
+  modes: Form
+  action_ctx:
+    default_tab: fleet
+  views:
+  - - set
+    - - configuration_form_view
+
+# Keep vehicles out of the Maintenance app's Equipment screen — they live in Fleet.
+# Partial override, merged onto maintenance's equipment_action by identifier.
+- data_type: WindowAction
+  identifier: equipment_action
+  global_filter: Q(is_vehicle=False)

@@ -1,0 +1,25 @@
+<style>
+  .bkp { max-width: 860px; margin: 0 auto; padding: 40px 16px 72px; color: var(--theme-text, #1a1a1a); }
+  .bkp-head h1 { font-size: 28px; font-weight: 700; margin: 0 0 6px; }
+  .bkp-head .meta { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 14px; opacity: .72; margin: 0 0 12px; }
+  .bkp-head .pill { font-weight: 600; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--theme-border,#ddd); opacity: 1; }
+  .bkp-desc { line-height: 1.6; font-size: 15px; opacity: .85; white-space: pre-line; margin: 0 0 24px; }
+  .bkp-widget { margin-top: 20px; }
+</style>
+
+<div class="bkp">
+  <div class="bkp-head">
+    <h1>{{ service.name }}</h1>
+    <div class="bkp-meta meta">
+      <span class="pill">{{ service.duration }} {{ t('min') }}</span>
+      <span>{{ t(service.location_type) }}</span>
+      {% if service.price and service.price > 0 %}<span class="pill">{{ service.price_label }}</span>{% endif %}
+    </div>
+    {% if service.description %}<div class="bkp-desc">{{ service.description }}</div>{% endif %}
+  </div>
+
+  <div class="bkp-widget">
+    <div data-component="BookingWidget" data-props='{{ book_config | tojson }}'></div>
+    <noscript><p>{{ t('Enable JavaScript to book an appointment.') }}</p></noscript>
+  </div>
+</div>

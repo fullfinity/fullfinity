@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """GS1 element-string *mechanics* — pure functions, no ORM, no interpretation.
 
 This module does only what the GS1 standard fixes and nobody customises: split a
@@ -33,6 +34,29 @@ _AI_VARIABLE = {"10", "21", "30", "37"}
 # Measure families (4-digit AI, fixed 6-digit content, 4th digit = implied decimals):
 # 31xx weight/length/area/volume (metric), 32xx (imperial), 33xx-36xx logistic measures.
 _MEASURE_PREFIXES = {"31", "32", "33", "34", "35", "36"}
+
+
+# AIs whose value carries a trailing GS1 mod-10 check digit (GTIN-8/12/13/14, SSCC-18).
+_CHECK_DIGIT_AIS = {"00", "01", "02"}
+
+
+def mod10_check_digit(digits):
+    """Return the GS1 standard mod-10 check digit for a numeric string (excl. the check digit).
+
+    Weights alternate 3,1 from the rightmost data digit. Works for GTIN-8/12/13/14 and
+    SSCC-18 (the length only determines how many digits are weighted).
+    """
+    total = 0
+    for i, ch in enumerate(reversed(digits)):
+        total += int(ch) * (3 if i % 2 == 0 else 1)
+    return (10 - (total % 10)) % 10
+
+
+def is_check_digit_valid(code):
+    """True if `code` is all-digits and its last digit is a valid GS1 mod-10 check digit."""
+    if not code or not code.isdigit() or len(code) < 2:
+        return False
+    return mod10_check_digit(code[:-1]) == int(code[-1])
 
 
 def strip_symbology(raw):
@@ -103,5 +127,9 @@ def tokenize_gs1(raw):
         value = raw_value
         if decimals is not None and raw_value.isdigit():
             value = int(raw_value) / (10**decimals) if decimals else float(int(raw_value))
-        out.append({"ai": ai, "value": value, "raw_value": raw_value})
+        segment = {"ai": ai, "value": value, "raw_value": raw_value}
+        # GTIN/SSCC carry a mod-10 check digit; flag misreads so the resolver can reject them.
+        if ai in _CHECK_DIGIT_AIS:
+            segment["check_digit_valid"] = is_check_digit_valid(raw_value)
+        out.append(segment)
     return out

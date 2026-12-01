@@ -1,0 +1,56 @@
+- data_type: WindowAction
+  depends:
+  - timesheet_views
+  name: My Timesheets
+  identifier: my_timesheets_action
+  model: Timesheet
+  help_icon: Clock
+  help_message: >-
+    Log the hours you spend across your work. Record time against a day and note what you
+    did — entries from Projects and Helpdesk all show up here.
+  modes: List, Form
+  views:
+  - - set
+    - - timesheet_list_view
+      - timesheet_form_view
+  search_view: timesheet_search_view
+  action_ctx:
+    view:
+      filters:
+      - my_timesheets_filter
+      # No default grouping — this view is already scoped to the current user, so a
+      # "group by user" would just wrap everything in a single pointless band.
+
+- data_type: WindowAction
+  depends:
+  - timesheet_views
+  name: All Timesheets
+  identifier: all_timesheets_action
+  model: Timesheet
+  help_icon: Clock
+  help_message: >-
+    Every logged timesheet across the company. Group by person or day to review effort and
+    reconcile hours.
+  modes: List, Form
+  views:
+  - - set
+    - - timesheet_list_view
+      - timesheet_form_view
+  search_view: timesheet_search_view
+  action_ctx:
+    view:
+      groups:
+      - user
+
+# Opens the Configuration form straight to the Timesheets tab (the single Setup leaf —
+# config models never get their own menus).
+- data_type: WindowAction
+  name: Timesheet Setup
+  identifier: configuration_timesheet_setup_action
+  model: Configuration
+  modes: Form
+  action_ctx:
+    default_tab: timesheet
+  views:
+  - - set
+    - - configuration_form_view

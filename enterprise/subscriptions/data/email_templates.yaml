@@ -1,0 +1,44 @@
+# The email a customer receives when an automatic subscription payment fails. Rendered in code
+# against the invoice, with the payment link's URL assembled from the install's base_url — hence
+# `system: true` and no bound model: it is not composable from the message picker.
+- data_type: EmailTemplate
+  identifier: subscription_payment_failed_template
+  name: Subscription Payment Failed
+  subject: "{{ t('Action needed: your payment for {document} did not go through', document=document_number)|trim }}"
+  content: ../templates/email_payment_failed.jinja
+  module: subscriptions
+  system: true
+  apply_once: true
+
+# Sent to a trial with no card on file, a week and two days before it ends. Rendered in code with
+# the portal's card link assembled from base_url — `system: true`, no bound model.
+- data_type: EmailTemplate
+  identifier: subscription_trial_add_card_template
+  name: Trial Add a Card Reminder
+  subject: "{{ t('Your trial ends on {date}: add a card to keep going', date=trial_end|date)|trim }}"
+  content: ../templates/email_trial_add_card.jinja
+  module: subscriptions
+  system: true
+  apply_once: true
+
+# Sent to a trial WITH a card a few days before it ends: when the card will be charged, how much
+# and which card, while there is still time to cancel. Rendered in code — `system: true`.
+- data_type: EmailTemplate
+  identifier: subscription_trial_charge_template
+  name: Trial Ending Charge Reminder
+  subject: "{{ t('Your trial ends on {date}: your card will be charged then', date=trial_end|date)|trim }}"
+  content: ../templates/email_trial_charge.jinja
+  module: subscriptions
+  system: true
+  apply_once: true
+
+# Sent once, a week before a subscription churned for non-payment is closed: the date, and that
+# paying what is owed keeps it. Rendered in code — `system: true`, no bound model.
+- data_type: EmailTemplate
+  identifier: subscription_unpaid_closing_template
+  name: Unpaid Subscription Closing
+  subject: "{{ t('Your subscription {code} closes on {date} unless it is paid', code=subscription_code, date=close_date|date)|trim }}"
+  content: ../templates/email_unpaid_closing.jinja
+  module: subscriptions
+  system: true
+  apply_once: true

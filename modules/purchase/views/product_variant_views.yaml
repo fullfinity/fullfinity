@@ -9,27 +9,70 @@
   inherited_view: product_variant_form_view
   arch:
     operations:
+    # Purchases of this variant — confirmed orders only. Opens Purchase from a product screen,
+    # so it names Purchase's group: its count is fetched for every reader otherwise.
     - action: add
       target:
-        tab: Details
+        field: currency
+      position: before
+      value:
+        type: linkButton
+        name: purchase_count
+        properties:
+          label: Purchase Orders
+          icon: Truck
+          method: action_view_purchases
+          groups:
+          - purchase_user_group
+          visible: Q(purchase_count__gt=0)
+    - action: add
+      target:
+        field: currency
+      position: before
+      value:
+        type: linkButton
+        name: total_qty_purchased
+        properties:
+          label: Qty Purchased
+          icon: PackagePlus
+          method: action_view_purchases
+          groups:
+          - purchase_user_group
+          visible: Q(purchase_count__gt=0)
+    - action: add
+      target:
+        anchor: details
       position: after
       value:
         type: tab
         title: Purchase
         anchor: purchase
         properties:
+          icon: Truck
           visible: Q(purchase_allowed=True)
         content:
         - type: row
           content:
           - type: column
+            span: 6
+            title: Billing
+            anchor: billing
+            content:
+            - type: field
+              name: bill_policy
+              properties:
+                widget: Radio
+                orientation: vertical
+        - type: row
+          content:
+          - type: column
             span: 12
             title: Vendor Pricelists
+            anchor: vendor_pricelists
             content:
             - type: field
               name: vendor_pricelists
               properties:
-                widget: List
                 editable: true
                 create: true
                 view: product_vendor_inline_list_view
@@ -38,10 +81,10 @@
           - type: column
             span: 12
             title: Purchase Description
+            anchor: purchase_description
             content:
             - type: field
               name: purchase_description
               properties:
-                widget: TextArea
                 nolabel: true
                 minRows: 3

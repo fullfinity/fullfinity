@@ -1,6 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
 """
 Tests for the messaging rails — SMS / WhatsApp folded onto the core `Message` table so a
-single timeline (the chatter) holds email + SMS + WhatsApp. There is no separate per-channel
+single timeline (the collaboration) holds email + SMS + WhatsApp. There is no separate per-channel
 store: a sent/received phone message IS a `Message` row, threaded by model + document.
 
 Network-free: the provider's send_message is faked, so this exercises the queue → send →
@@ -36,8 +37,8 @@ class MessagingTestBase(TestCase):
         cls.module = await Module.filter(identifier="messaging").first()
         cls.integration = await Integration.create(
             name="Test SMS Gateway",
-            integration_category="Messaging",
-            company=cls.company.id,
+            integration_category="Communication",
+            provides=await get_model("Integration").provides_commands("messaging"),
             module=cls.module.id if cls.module else None,
         )
 
@@ -57,7 +58,7 @@ class TestQueueAndSend(MessagingTestBase):
         self.assertEqual(msg.to_number, "+15551234567")
 
     async def test_queue_threads_onto_record(self):
-        # A phone message anchored to a host record shows up in that record's chatter.
+        # A phone message anchored to a host record shows up in that record's collaboration.
         msg = await self._queue(model="SaleOrder", document=42)
         fresh = await get_model("Message").filter(id=msg.id).first()
         self.assertEqual(fresh.model, "SaleOrder")
@@ -111,7 +112,7 @@ class TestStatusAndInbound(MessagingTestBase):
         self.assertEqual(inbound.direction, "Inbound")
         self.assertEqual(inbound.send_state, "Received")
         self.assertEqual(inbound.content, "reply")
-        # Threaded onto the matched contact's chatter.
+        # Threaded onto the matched contact's collaboration.
         self.assertEqual(inbound.model, "Contact")
         self.assertEqual(inbound.document, c.id)
 
@@ -135,3 +136,68 @@ class TestBaseHooks(MessagingTestBase):
         # A plain integration with no provider reports no messaging support.
         self.assertFalse(await self.integration.supports_messaging())
         self.assertEqual(await self.integration.messaging_channels(), [])
+
+
+class _WebhookRequest:
+    """Stand-in for the provider's POST: what the webhook route reads (body + headers)."""
+
+    def __init__(self, body: bytes, headers=None):
+        self._body = body
+        self.headers = dict(headers or {})
+
+    async def body(self):
+        return self._body
+
+
+async def _forged_inbound(self, payload, headers=None):
+    # What a provider's parser returns for an inbound message — the forgery's payload.
+    return {"kind": "inbound", "from_number": payload.get("From"), "body": payload.get("Body"),
+            "channel": "SMS", "provider_message_id": payload.get("MessageSid")}
+
+
+async def _cannot_verify(self, body, signature, headers=None):
+    # A provider missing a setting it needs to verify (Twilio without its Webhook Base URL).
+    raise NotImplementedError
+
+
+async def _verified(self, body, signature, headers=None):
+    return True
+
+
+class TestWebhookFailsClosed(MessagingTestBase):
+    """The webhook files inbound messages AS the contact owning the `From` number and moves
+    delivery statuses. An integration that cannot verify a callback must REFUSE it — it used to
+    log and accept, so anyone who knew an integration id could forge both."""
+
+    def _ctrl(self):
+        from fullfinity.modules.messaging.routes.webhook import MessagingWebhookController
+        return MessagingWebhookController()
+
+    async def test_unverifiable_callback_is_refused_and_files_nothing(self):
+        Integration = get_model("Integration")
+        Contact = get_model("Contact")
+        Message = get_model("Message")
+        victim = await Contact.create(name="Real Customer", phone="+15557770000")
+        body = b"From=%2B15557770000&Body=send+me+the+invoice&MessageSid=SM_FORGED_1"
+        with patch.object(Integration, "verify_message_webhook_signature", _cannot_verify), \
+             patch.object(Integration, "process_message_webhook", _forged_inbound):
+            resp = await self._ctrl().handle_webhook(_WebhookRequest(body), self.integration.id)
+        self.assertEqual(resp.status_code, 401)
+        self.assertIsNone(await Message.filter(provider_message_id="SM_FORGED_1").first())
+        self.assertIsNone(await Message.filter(model="Contact", document=victim.id, direction="Inbound").first())
+
+    async def test_base_integration_without_verification_is_refused(self):
+        # No override at all — the base hook raises NotImplementedError.
+        resp = await self._ctrl().handle_webhook(_WebhookRequest(b"{}"), self.integration.id)
+        self.assertEqual(resp.status_code, 401)
+
+    async def test_verified_callback_is_processed(self):
+        Integration = get_model("Integration")
+        Message = get_model("Message")
+        await get_model("Contact").create(name="Verified Sender", phone="+15557771111")
+        body = b"From=%2B15557771111&Body=hello&MessageSid=SM_REAL_1"
+        with patch.object(Integration, "verify_message_webhook_signature", _verified), \
+             patch.object(Integration, "process_message_webhook", _forged_inbound):
+            resp = await self._ctrl().handle_webhook(_WebhookRequest(body), self.integration.id)
+        self.assertEqual(resp.status_code, 200)
+        self.assertIsNotNone(await Message.filter(provider_message_id="SM_REAL_1").first())

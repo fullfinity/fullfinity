@@ -1,0 +1,376 @@
+# Equipment - List View
+- data_type: UiView
+  name: equipment_list_view
+  identifier: equipment_list_view
+  type: List
+  model: Equipment
+  arch:
+  - content:
+    - type: field
+      name: image
+      properties:
+        widget: Image
+        initials_field: name
+    - type: field
+      name: name
+    - type: field
+      name: category
+    - type: field
+      name: serial_number
+    - type: field
+      name: location
+    - type: field
+      name: assigned_user
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        colors:
+          Operational: green
+          Under Maintenance: orange
+          Scrapped: red
+    - type: field
+      name: open_request_count
+      properties:
+        widget: Text
+        label: Open
+
+# Equipment - Kanban
+- data_type: UiView
+  name: equipment_kanban_view
+  identifier: equipment_kanban_view
+  type: Kanban
+  model: Equipment
+  arch:
+  - type: row
+    content:
+    - type: field
+      name: image
+      span: 3
+      properties:
+        widget: Image
+        h: 70
+        w: 70
+        fit: cover
+        radius: 5
+    - type: column
+      span: 9
+      content:
+      - type: field
+        name: name
+        properties:
+          widget: Text
+          size: sm
+          fw: '600'
+      - type: field
+        name: category
+        properties:
+          widget: Text
+          size: xs
+          c: dimmed
+      - type: field
+        name: state
+        properties:
+          widget: Badge
+          size: xs
+          colors:
+            Operational: green
+            Under Maintenance: orange
+            Scrapped: red
+      - type: group
+        properties:
+          justify: space-between
+          wrap: false
+          style:
+            marginTop: 4px
+        content:
+        - type: field
+          name: location
+          properties:
+            widget: Text
+            size: xs
+            c: dimmed
+        - type: field
+          name: open_request_count
+          properties:
+            widget: Text
+            size: xs
+            c: dimmed
+            suffix: ' open'
+
+# Equipment - Form View
+- data_type: UiView
+  name: equipment_form_view
+  identifier: equipment_form_view
+  type: Form
+  model: Equipment
+  arch:
+  - type: statusbar
+    name: state
+    properties:
+      colors:
+        Operational: green
+        Under Maintenance: orange
+        Scrapped: red
+  # Identity + custody live in the right-hand Properties rail so the canvas stays
+  # on the details, history and meter tabs.
+  - type: propertiesPanel
+    content:
+    - type: field
+      name: image
+      properties:
+        widget: ImageInput
+        nolabel: true
+    - type: field
+      name: name
+      properties:
+        size: lg
+        nolabel: true
+        placeholder: e.g. CNC Milling Machine #1
+    - type: field
+      name: category
+    - type: field
+      name: location
+    - type: column
+      title: Custody
+      anchor: custody
+      content:
+      - type: field
+        name: assigned_user
+      - type: field
+        name: team
+      - type: field
+        name: technician
+  - type: tabs
+    content:
+    - type: tab
+      name: details_tab
+      title: Details
+      anchor: details_tab
+      properties:
+        icon: Info
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          title: Identification
+          anchor: identification
+          content:
+          - type: field
+            name: serial_number
+          - type: field
+            name: model_number
+          - type: field
+            name: vendor
+          - type: field
+            name: company
+        - type: column
+          span: 6
+          title: Warranty & Cost
+          anchor: warranty_cost
+          content:
+          - type: field
+            name: purchase_date
+          - type: field
+            name: commission_date
+          - type: field
+            name: warranty_expiration
+          - type: field
+            name: cost
+      - type: row
+        content:
+        - type: column
+          span: 6
+          title: Meter
+          anchor: meter
+          properties:
+            visible_setting: Q(maintenance_meter_tracking=True)
+          content:
+          - type: field
+            name: meter_unit
+          - type: field
+            name: meter_reading
+            properties:
+              readonly: true
+        - type: column
+          span: 6
+          title: Preventive
+          anchor: preventive
+          content:
+          - type: field
+            name: next_preventive_date
+            properties:
+              readonly: true
+    - type: tab
+      name: history_tab
+      title: Maintenance History
+      anchor: history_tab
+      properties:
+        icon: Wrench
+      content:
+      - type: field
+        name: requests
+        properties:
+          view: equipment_request_line_list_view
+    - type: tab
+      name: meter_tab
+      title: Meter Readings
+      anchor: meter_tab
+      properties:
+        icon: Gauge
+        visible_setting: Q(maintenance_meter_tracking=True)
+      content:
+      - type: field
+        name: meter_readings
+        properties:
+          view: equipment_meter_reading_list_view
+          create: true
+    - type: tab
+      name: plans_tab
+      title: Preventive Plans
+      anchor: plans_tab
+      properties:
+        icon: CalendarClock
+      content:
+      - type: field
+        name: plan_lines
+        properties:
+          editable: true
+          create: true
+          view: equipment_plan_line_list_view
+    - type: tab
+      name: notes_tab
+      title: Notes
+      anchor: notes_tab
+      properties:
+        icon: FileText
+      content:
+      - type: field
+        name: note
+        properties:
+          nolabel: true
+      - type: field
+        name: currency
+        properties:
+          visible: false
+
+# Equipment - Search
+- data_type: UiView
+  name: equipment_search_view
+  identifier: equipment_search_view
+  type: Search
+  model: Equipment
+  arch:
+  - type: filter
+    identifier: equipment_operational_filter
+    description: Operational
+    filter: (Q(state='Operational'))
+  - type: filter
+    identifier: equipment_under_maintenance_filter
+    description: Under Maintenance
+    filter: (Q(state='Under Maintenance'))
+  - type: filter
+    identifier: equipment_mine_filter
+    description: Assigned to Me
+    filter: (Q(assigned_user__id=uid))
+  - name: category
+    description: Category
+    identifier: equipment_group_category
+    type: group
+  - name: state
+    description: Status
+    identifier: equipment_group_state
+    type: group
+  - name: team
+    description: Team
+    identifier: equipment_group_team
+    type: group
+
+# Embedded: request history line (read-only, opens the full request form)
+- data_type: UiView
+  name: equipment_request_line_list_view
+  identifier: equipment_request_line_list_view
+  type: List
+  model: MaintenanceRequest
+  arch:
+  - content:
+    - type: field
+      name: name
+    - type: field
+      name: maintenance_type
+      properties:
+        widget: Badge
+        colors:
+          Corrective: orange
+          Preventive: blue
+    - type: field
+      name: scheduled_date
+    - type: field
+      name: technician
+    - type: field
+      name: stage
+      properties:
+        widget: Badge
+
+# Embedded: meter reading line (inline create)
+- data_type: UiView
+  name: equipment_meter_reading_list_view
+  identifier: equipment_meter_reading_list_view
+  type: List
+  model: EquipmentMeterReading
+  arch:
+  - editable: true
+    content:
+    - type: field
+      name: date
+    - type: field
+      name: value
+    - type: field
+      name: user
+      properties:
+        readonly: true
+
+# Embedded: this equipment's schedules — one row per preventive plan covering it, with the
+# unit's own next due date / meter baseline. Put the unit on another plan from here; open the
+# routine itself from the row menu.
+- data_type: UiView
+  name: equipment_plan_line_list_view
+  identifier: equipment_plan_line_list_view
+  type: List
+  model: MaintenancePlanLine
+  arch:
+  - editable: true
+    content:
+    - type: field
+      name: plan
+    - type: field
+      name: trigger
+      properties:
+        widget: Badge
+        readonly: true
+        colors:
+          Calendar: blue
+          Meter: violet
+    - type: field
+      name: next_due_date
+    - type: field
+      name: last_meter_service
+      properties:
+        visible_setting: Q(maintenance_meter_tracking=True)
+    - type: field
+      name: meter_due_at
+      properties:
+        readonly: true
+        visible_setting: Q(maintenance_meter_tracking=True)
+    - type: field
+      name: current_meter
+      properties:
+        readonly: true
+        visible_setting: Q(maintenance_meter_tracking=True)
+    - type: inlineButton
+      anchor: plan_line_open_plan
+      properties:
+        icon: CalendarClock
+        method: action_open_plan
+        requires_saved: true

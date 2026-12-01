@@ -9,32 +9,23 @@
     operations:
     - action: add
       target:
-        type: pageTabs
-      position: inside
+        anchor: payroll_setup
+      position: before
       value:
-        type: tab
-        name: wps
-        title: WPS
+        type: settingsPanel
         properties:
-          icon: FileDown
-          groups: [hr_manager]
+          title: UAE Wage Protection System
         content:
-        - type: settingsPanel
-          properties:
-            title: UAE Wage Protection System
+        - type: settingsRow
+          properties: {label: Employer ID, description: The establishment number MOHRE gave the company}
           content:
-          - type: settingsRow
-            properties: {label: Employer ID, description: MOL establishment / employer ID for the SIF header}
-            content:
-            - type: field
-              name: wps_employer_id
-              properties: {widget: TextInput, nolabel: true}
-          - type: settingsRow
-            properties: {label: Bank Routing, description: Employer bank / agent routing code}
-            content:
-            - type: field
-              name: wps_bank_routing
-              properties: {widget: TextInput, nolabel: true}
+          - type: field
+            name: wps_employer_id
+        - type: settingsRow
+          properties: {label: Bank Routing, description: The WPS routing code of the bank the salaries are paid from}
+          content:
+          - type: field
+            name: wps_bank_routing
 
 
 - data_type: UiView
@@ -47,15 +38,17 @@
     operations:
     - action: add
       target:
-        type: statusbar
-      position: before
+        anchor: action_mark_paid
+      position: after
       value:
         type: actionButton
+        anchor: action_generate_wps
         properties:
           label: Generate WPS File
           icon: FileDown
-          variant: secondary
           method: action_generate_wps
+          hint: Click on Generate WPS File to file this batch's salaries with the bank —
+            the payslips it covers are recorded as paid.
           visible: Q(state='Locked')
 
 - data_type: UiView
@@ -68,25 +61,28 @@
     operations:
     - action: add
       target:
+        anchor: emergency_sensitive
         field: bank_account
       position: after
       value:
         type: field
         name: iban
-        properties: {widget: TextInput, label: IBAN, groups: [hr_manager]}
+        properties: {groups: [hr_manager]}
     - action: add
       target:
+        anchor: emergency_sensitive
         field: iban
       position: after
       value:
         type: field
         name: wps_personal_id
-        properties: {widget: TextInput, label: WPS Personal ID, groups: [hr_manager]}
+        properties: {groups: [hr_manager]}
     - action: add
       target:
+        anchor: emergency_sensitive
         field: wps_personal_id
       position: after
       value:
         type: field
         name: wps_routing_code
-        properties: {widget: TextInput, label: Bank Routing Code, groups: [hr_manager]}
+        properties: {groups: [hr_manager]}

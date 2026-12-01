@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 
 
@@ -33,6 +34,7 @@ class StorageRule(Model):
         required=True,
         on_delete="CASCADE",
         hint="Location where goods arrive (e.g., Input, Receiving Dock).",
+        filter="Q(location_type='Storage')",
     )
 
     # Destination: where goods should be stored
@@ -43,6 +45,7 @@ class StorageRule(Model):
         required=True,
         on_delete="CASCADE",
         hint="Location where matching products should be stored.",
+        filter="Q(location_type='Storage')",
     )
 
     # Matching criteria (all optional - if none set, matches everything)
@@ -67,7 +70,11 @@ class StorageRule(Model):
         default="Fixed",
         max_length=20,
         description="Storage Method",
-        hint="Fixed: Always use storage location. Closest: Find nearest available. Empty: Find empty child location.",
+        hint=(
+            "Fixed: Always use storage location.\n"
+            "Closest: Find nearest available.\n"
+            "Empty: Find empty child location."
+        ),
     )
 
     # Capacity check
@@ -214,7 +221,7 @@ class StorageRule(Model):
             # Sort by distance from origin (0,0,0)
             # In real warehouse, would use current picker location
             def distance(loc):
-                return ((loc.posx or 0) ** 2 + (loc.posy or 0) ** 2 + (loc.posz or 0) ** 2) ** 0.5
+                return (loc.posx ** 2 + loc.posy ** 2 + loc.posz ** 2) ** 0.5
 
             sorted_locs = sorted(child_locations, key=distance)
 
@@ -243,7 +250,7 @@ class StorageRule(Model):
             True if location has capacity
         """
         await location.fetch_related("capacity_qty")
-        capacity = location.capacity_qty or 0
+        capacity = location.capacity_qty
         if capacity <= 0:
             return True
 

@@ -42,120 +42,149 @@
   arch:
   # Three-step flow, left to right: Optimize -> (review the proposal) -> Apply.
   - type: actionButton
+    anchor: action_solve
     properties:
       label: Optimize Schedule
       icon: Workflow
-      variant: primary
       method: action_solve
       visible: Q(state__in=['Draft', 'Solved'])
+      primary: Q(state='Draft')
+      hint: Click on Optimize Schedule to build a leveled, finite-capacity plan across your confirmed manufacturing orders.
   - type: linkButton
-    name: review_gantt
     properties:
       label: Review on Gantt
       icon: GanttChart
       method: action_review_schedule
       visible: Q(state__in=['Solved', 'Applied'])
   - type: actionButton
+    anchor: action_apply_schedule
     properties:
       label: Apply to Work Orders
       icon: Check
-      variant: primary
       method: action_apply_schedule
       visible: Q(state='Solved')
+      primary: true
+      hint: Click on Apply to Work Orders to write the proposed times onto your work orders and make the plan real.
   - type: actionButton
+    anchor: action_draft
     properties:
       label: Discard Proposal
       icon: RotateCcw
       method: action_draft
       visible: Q(state__in=['Solved', 'Applied'])
+      hint: Click on Discard Proposal to clear these proposed moves and start over from a clean draft.
   - type: statusbar
     name: state
     properties:
-      widget: Badge
-      variant: dot
       colors:
         Draft: gray
         Solved: blue
         Applied: green
-  # Editable title — gives the scenario a human name; the auto id (APS/00001) sits
-  # under it and in the title bar.
+  # Three inputs and, after a solve, a result band and a proposal table. Not a rail form:
+  # a rail earns its pane when the canvas is dominant, and in Draft this canvas is empty —
+  # three fields beside a blank pane read as a broken screen. So the ordinary two-column
+  # layout: the editable name as the title (the auto id APS-00001 is in the header), the
+  # two knobs side by side, and the results flowing full-width underneath once they exist.
   - type: row
     content:
     - type: column
-      span: 8
+      span: 6
       content:
-      # Just the editable name — the auto id (APS/00001) already shows in the title bar.
       - type: field
         name: reference
         properties:
-          widget: TextInput
           size: lg
           nolabel: true
           placeholder: Name this scenario…
           fw: 600
   - type: row
     content:
-    # Single setting — no group chrome (the field speaks for itself).
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: direction
+        properties:
+          hint: >-
+            As Soon As Possible fills the earliest free capacity. Just In Time works back
+            from each order's deadline, so production finishes shortly before the goods
+            are needed instead of sitting on the floor. An order with no deadline, or one
+            that cannot be finished in time, is placed as soon as possible either way.
     - type: column
       span: 6
       content:
       - type: field
         name: frozen_window_days
         properties:
-          widget: NumberInput
           label: "Don't move work starting within (days)"
           hint: >-
             Work orders already scheduled to start within this many days from now are
             left where they are; only later work is re-planned. 0 = re-plan everything.
-    # Metrics only exist after a solve — hide the whole panel until then.
+  # Result summary — one horizontal band of stat tiles (metrics only exist after a
+  # solve, so the whole band is hidden until then).
+  - type: row
+    content:
     - type: column
-      span: 6
+      span: 12
       title: Result
+      anchor: result
       properties:
         visible: Q(state__neq='Draft')
       content:
-      - type: field
-        name: scheduled_count
-        properties:
-          readonly: true
-          label: Work Orders Scheduled
-      - type: field
-        name: makespan_label
-        properties:
-          readonly: true
-          label: Schedule Length
-          hint: From the first operation's start to the last operation's finish.
-      - type: field
-        name: lateness_label
-        properties:
-          readonly: true
-          label: Total Lateness
-          hint: >-
-            Combined time work orders finish after their order's due date. Lower is
-            better — "On time" means nothing is late.
-      - type: field
-        name: solver_used
-        properties:
-          readonly: true
-          label: Method
-          widget: Badge
-          colors:
-            Heuristic: gray
-            CP-SAT: green
-          hint: "Heuristic = fast built-in scheduler; CP-SAT = exact optimizer when available."
+      - type: row
+        content:
+        - type: column
+          span: 3
+          content:
+          - type: field
+            name: scheduled_count
+            properties:
+              readonly: true
+              label: Work Orders Scheduled
+        - type: column
+          span: 3
+          content:
+          - type: field
+            name: makespan_label
+            properties:
+              readonly: true
+              hint: From the first operation's start to the last operation's finish.
+        - type: column
+          span: 3
+          content:
+          - type: field
+            name: lateness_label
+            properties:
+              readonly: true
+              hint: >-
+                Combined time work orders finish after their order's due date. Lower is
+                better — "On time" means nothing is late.
+        - type: column
+          span: 3
+          content:
+          - type: field
+            name: solver_used
+            properties:
+              readonly: true
+              widget: Badge
+              colors:
+                Heuristic: gray
+                CP-SAT: green
+              hint: "Heuristic = fast built-in scheduler; CP-SAT = exact optimizer when available."
   # The proposal table is empty until a solve produces lines — hide until then.
   - type: row
     content:
     - type: column
       span: 12
       title: Proposed Schedule (current → proposed)
+      anchor: proposed_schedule_current_proposed
       properties:
         visible: Q(state__neq='Draft')
       content:
       - type: field
         name: lines
         properties:
-          widget: List
+          opensRecord: false
           view: scenario_line_inline_list_view
 
 - data_type: UiView
@@ -167,14 +196,10 @@
   - content:
     - type: field
       name: manufacturing_order
-      properties:
-        widget: DataCombo
     - type: field
       name: wo_name
     - type: field
       name: work_center
-      properties:
-        widget: DataCombo
     - type: field
       name: current_start
     - type: field
@@ -224,14 +249,13 @@
   type: Search
   model: SchedulingScenarioLine
   arch:
+  # `manufacturing_order` and `work_center` are both non-stored passthroughs of
+  # work_order__*, so neither has a column to GROUP BY — grouping on either failed at
+  # query time. The stored work order they both derive from carries the same information.
   - type: group
     identifier: group_sl_mo
-    name: manufacturing_order
-    description: Manufacturing Order
-  - type: group
-    identifier: group_sl_work_center
-    name: work_center
-    description: Work Center
+    name: work_order
+    description: Work Order
 
 # Menu-less action — reached only via the scenario's "Review on Gantt" button,
 # which scopes it to that scenario. Defaults to MO -> Work Center grouping.
@@ -240,42 +264,41 @@
   name: Proposed Schedule
   identifier: scheduling_line_gantt_action
   model: SchedulingScenarioLine
-  default_view: scenario_line_gantt_view
   modes: Gantt, List
   search_view: scheduling_line_search_view
   action_ctx:
     # Default to Manufacturing Order only — work-center subgroups under an MO are
     # mostly singletons (one operation per center). Work Center stays an optional
     # "Organize By" for a resource view.
-    default_groups:
+    view:
+      groups:
       - group_sl_mo
   views:
-  - - R
+  - - set
     - - scenario_line_gantt_view
       - scenario_line_inline_list_view
 
 # =============================================================================
-# Action + menu (gated by mrp_use_aps)
+# Action + menu (present whenever this module is installed)
 # =============================================================================
-- depends: mrp_aps_views
+- depends:
+  - mrp_aps_views
+  - search_views
   data_type: WindowAction
   name: Scheduling Scenarios
   identifier: scheduling_scenario_action
   model: SchedulingScenario
-  default_view: scheduling_scenario_list_view
   modes: List, Form
   help_icon: Workflow
-  help_title: No scheduling scenarios yet
   help_message: >-
     Create a scenario and click Optimize Schedule to generate a leveled,
     finite-capacity proposal across your confirmed manufacturing orders. Review
     the proposed moves, then Apply to write them to the work orders.
-  action_ctx:
-    form_identifier: scheduling_scenario_form_view
   views:
-  - - R
+  - - set
     - - scheduling_scenario_list_view
       - scheduling_scenario_form_view
+  search_view: scheduling_scenario_search_view
 
 - data_type: UiMenu
   name: Scheduling Scenarios
@@ -284,36 +307,3 @@
   icon: Workflow
   sequence: 23
   parent: mrp_menu
-  visible_setting: Q(mrp_use_aps=True)
-
-# =============================================================================
-# Feature toggle (under the existing Manufacturing settings tab)
-# =============================================================================
-- data_type: UiView
-  name: configuration_form_view_mrp_aps
-  identifier: configuration_form_view_mrp_aps
-  inherited_view: configuration_form_view
-  type: Form
-  model: Configuration
-  arch:
-    operations:
-    - action: add
-      target:
-        type: tab
-        name: manufacturing
-      position: inside
-      value:
-        type: settingsPanel
-        properties:
-          title: Advanced Scheduling
-        content:
-        - type: settingsRow
-          properties:
-            label: Advanced Scheduling
-            description: Optimize and propose a leveled finite-capacity schedule (planner applies)
-          content:
-          - type: field
-            name: mrp_use_aps
-            properties:
-              widget: Switch
-              nolabel: true

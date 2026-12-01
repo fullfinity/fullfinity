@@ -1,0 +1,135 @@
+<!-- Document Header -->
+<div class="d-flex justify-content-between align-items-start mb-4" data-anchor="exp_header">
+  <div data-anchor="hr_expense_div">
+    <h1 class="h1 mb-1">{{ t('Expense Report') }}</h1>
+    <p class="h5 mb-0"># {{ report_ref or name or '-' }}</p>
+    {% if name and report_ref %}<p class="text-muted mb-0">{{ name }}</p>{% endif %}
+    {% if report_ref %}
+    <img data-anchor="hr_expense_img" src="{{ report_ref | barcode('code128') }}" style="height: 12mm; max-width: 55mm; object-fit: contain;" alt="{{ report_ref }}" class="mt-2">
+    {% endif %}
+  </div>
+  <div data-anchor="hr_expense_div_2" class="text-end">
+    <table style="margin-left: auto;" data-anchor="exp_meta">
+      <tr data-anchor="hr_expense_tr">
+        <td class="text-muted pe-3">{{ t('Date') }}:</td>
+        <td class="fw-semibold text-end">{{ date | date }}</td>
+      </tr>
+      {% if state %}
+      <tr data-anchor="hr_expense_tr_2">
+        <td class="text-muted pe-3">{{ t('Status') }}:</td>
+        <td class="fw-semibold text-end">{{ t(state) }}</td>
+      </tr>
+      {% endif %}
+      {% if manager and manager.display_name %}
+      <tr data-anchor="hr_expense_tr_3">
+        <td class="text-muted pe-3">{{ t('Approver') }}:</td>
+        <td class="fw-semibold text-end">{{ manager.display_name }}</td>
+      </tr>
+      {% endif %}
+    </table>
+  </div>
+</div>
+
+<!-- Employee -->
+<div class="mb-4" data-anchor="exp_employee">
+  <h6 class="section-heading">{{ t('Employee') }}</h6>
+  {% if employee %}
+  <p class="fw-semibold mb-1">{{ employee.display_name }}</p>
+  {% if employee.job_position and employee.job_position.display_name %}<p class="small mb-0">{{ employee.job_position.display_name }}</p>{% endif %}
+  {% if employee.department and employee.department.display_name %}<p class="small text-muted mb-0">{{ employee.department.display_name }}</p>{% endif %}
+  {% if employee.work_contact and employee.work_contact.email %}<p class="small text-muted mb-0">{{ employee.work_contact.email }}</p>{% endif %}
+  {% else %}
+  <p data-anchor="hr_expense_p" class="text-muted mb-0">-</p>
+  {% endif %}
+</div>
+
+<!-- Expense Lines -->
+<table class="table table-striped" data-anchor="exp_lines_table">
+  <thead data-anchor="hr_expense_thead">
+    <tr data-anchor="exp_lines_head">
+      <th style="width: 12%;" data-anchor="exp_col_date">{{ t('Date') }}</th>
+      <th style="width: 33%;" data-anchor="exp_col_description">{{ t('Description') }}</th>
+      <th style="width: 20%;" data-anchor="exp_col_category">{{ t('Category') }}</th>
+      <th style="width: 15%;" data-anchor="exp_col_paid_by">{{ t('Paid By') }}</th>
+      <th class="text-end" style="width: 10%;" data-anchor="exp_col_tax">{{ t('Tax') }}</th>
+      <th class="text-end" style="width: 10%;" data-anchor="exp_col_amount">{{ t('Amount') }}</th>
+    </tr>
+  </thead>
+  <tbody data-anchor="exp_lines_body">
+    {% if expense_lines %}
+    {% for line in expense_lines %}
+    <tr data-anchor="hr_expense_tr_4">
+      <td>{{ line.date | date }}</td>
+      <td class="fw-semibold">{{ line.description or '-' }}</td>
+      <td>{% if line.category and line.category.display_name %}{{ line.category.display_name }}{% else %}-{% endif %}</td>
+      <td>{% if line.payment_mode == 'Company' %}{{ t('Company') }}{% else %}{{ t('Employee') }}{% endif %}</td>
+      <td class="text-end">{% if line.tax_amount %}{{ line.tax_amount | money }}{% else %}-{% endif %}</td>
+      <td class="text-end">{{ line.amount | money }}</td>
+    </tr>
+    {% endfor %}
+    {% else %}
+    <tr data-anchor="hr_expense_tr_5"><td colspan="6" class="text-center text-muted p-4">{{ t('No expenses recorded') }}</td></tr>
+    {% endif %}
+  </tbody>
+</table>
+
+<!-- Totals -->
+<div data-anchor="exp_totals_calc">
+{% set ns = namespace(reimburse_net=0.0, reimburse_tax=0.0, company_net=0.0, company_tax=0.0) %}
+{% for line in expense_lines %}
+  {% if line.payment_mode == 'Company' %}
+    {% set ns.company_net = ns.company_net + (line.amount or 0.0) %}
+    {% set ns.company_tax = ns.company_tax + (line.tax_amount or 0.0) %}
+  {% else %}
+    {% set ns.reimburse_net = ns.reimburse_net + (line.amount or 0.0) %}
+    {% set ns.reimburse_tax = ns.reimburse_tax + (line.tax_amount or 0.0) %}
+  {% endif %}
+{% endfor %}
+{% set reimburse_total = ns.reimburse_net + ns.reimburse_tax %}
+{% set company_total = ns.company_net + ns.company_tax %}
+</div>
+
+<div class="d-flex justify-content-end mt-3" data-anchor="exp_totals">
+  <div data-anchor="hr_expense_div_3" style="width: 300px;">
+    <div data-anchor="hr_expense_div_4" class="d-flex justify-content-between py-1">
+      <span class="text-muted">{{ t('Subtotal') }}</span>
+      <span class="fw-semibold">{{ untaxed_total | money }}</span>
+    </div>
+    <div data-anchor="hr_expense_div_5" class="d-flex justify-content-between py-1">
+      <span class="text-muted">{{ t('Tax') }}</span>
+      <span class="fw-semibold">{{ tax_total | money }}</span>
+    </div>
+    <div data-anchor="hr_expense_div_6" class="d-flex justify-content-between py-2 border-top border-2 mt-1" style="background: #f8f9fa; margin: 0 -8px; padding-left: 8px; padding-right: 8px;">
+      <span class="h5 mb-0 fw-bold">{{ t('Total') }}</span>
+      <span class="h5 mb-0 fw-bold">{{ total | money }}</span>
+    </div>
+    {% if company_total > 0 %}
+    <div data-anchor="hr_expense_div_7" class="d-flex justify-content-between py-1 mt-2">
+      <span class="text-muted">{{ t('Company-paid') }}</span>
+      <span class="fw-semibold">{{ company_total | money }}</span>
+    </div>
+    <div data-anchor="hr_expense_div_8" class="d-flex justify-content-between py-2 border-top" style="margin: 0 -8px; padding-left: 8px; padding-right: 8px;">
+      <span class="fw-semibold">{{ t('To Reimburse') }}</span>
+      <span class="fw-semibold">{{ reimburse_total | money }}</span>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Signatures -->
+<div class="d-flex gap-5 mt-5 pt-4 border-top" data-anchor="exp_signatures">
+  <div data-anchor="hr_expense_div_9" style="flex: 1;">
+    <div data-anchor="hr_expense_div_10" class="border-top pt-1" style="margin-top: 40px;">
+      <p class="small fw-semibold mb-0">{{ t('Submitted by') }}</p>
+      <p class="small mb-0">{% if employee %}{{ employee.display_name }}{% endif %}</p>
+      <p class="small text-muted mb-0">{{ t('Date') }}: {% if date %}{{ date | date }}{% endif %}</p>
+    </div>
+  </div>
+  <div data-anchor="hr_expense_div_11" style="flex: 1;">
+    <div data-anchor="hr_expense_div_12" class="border-top pt-1" style="margin-top: 40px;">
+      <p class="small fw-semibold mb-0">{{ t('Approved by') }}</p>
+      <p class="small mb-0">{% if manager and manager.display_name %}{{ manager.display_name }}{% endif %}</p>
+      <p class="small text-muted mb-0">{{ t('Date') }}:</p>
+    </div>
+  </div>
+</div>

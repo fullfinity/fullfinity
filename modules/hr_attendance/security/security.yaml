@@ -25,7 +25,7 @@
   identifier: hr_attendance_own_rule
   name: 'Attendance: own and direct reports'
   model: Attendance
-  groups: [hr_user]
+  groups: [[set, [hr_user]]]
   rule: Q(employee__user__id__eq=uid) | Q(employee__manager__user__id__eq=uid)
   read_perm: true
   write_perm: true
@@ -34,7 +34,7 @@
   identifier: hr_attendance_all_rule
   name: 'Attendance: HR sees all'
   model: Attendance
-  groups: [hr_assistant]
+  groups: [[set, [hr_assistant]]]
   rule: Q(id__gte=0)
   read_perm: true
   write_perm: true
@@ -57,6 +57,18 @@
   read_perm: true
   write_perm: true
   create_perm: true
+  delete_perm: true
+  group: hr_manager
+
+# --- Attendance terminal devices (HR Manager reviews + revokes; the terminal itself pairs
+# them anonymously under elevate(), so no walk-up group needs access) ---
+- data_type: ModelAccess
+  name: Terminal Device Access (HR Manager)
+  identifier: hr_attendance_terminal_device_manager_access
+  model: AttendanceTerminalDevice
+  read_perm: true
+  write_perm: true
+  create_perm: false
   delete_perm: true
   group: hr_manager
 
@@ -85,7 +97,7 @@
   identifier: hr_overtime_own_rule
   name: 'Overtime: own and direct reports'
   model: Overtime
-  groups: [hr_user]
+  groups: [[set, [hr_user]]]
   rule: Q(employee__user__id__eq=uid) | Q(employee__manager__user__id__eq=uid)
   read_perm: true
   write_perm: true
@@ -94,7 +106,7 @@
   identifier: hr_overtime_all_rule
   name: 'Overtime: HR sees all'
   model: Overtime
-  groups: [hr_assistant]
+  groups: [[set, [hr_assistant]]]
   rule: Q(id__gte=0)
   read_perm: true
   write_perm: true

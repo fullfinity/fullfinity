@@ -1,0 +1,39 @@
+# The employee's first social insurance registration, beside the nationality it qualifies.
+- data_type: UiView
+  name: employee_form_view_payroll
+  identifier: employee_form_view_payroll
+  inherited_view: employee_form_view
+  type: Form
+  model: Employee
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: emergency_sensitive
+        field: nationality
+      position: after
+      value:
+        type: field
+        name: social_insurance_date
+        properties: {groups: [hr_manager]}
+
+# The wage registered with the social insurance authority, beside the contract's pay.
+- data_type: UiView
+  name: contract_form_view_payroll_social_insurance
+  identifier: contract_form_view_payroll_social_insurance
+  inherited_view: contract_form_view
+  type: Form
+  model: Contract
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: compensation
+        field: salary_structure
+      position: after
+      value:
+        type: field
+        name: social_insurance_wage
+        # Blank is a value of its own: contributions follow the contract's own figures.
+        properties:
+          placeholder: Uses this contract's pay

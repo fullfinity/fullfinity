@@ -1,0 +1,47 @@
+# Getting Started onboarding for Surveys — blank form to insight: build a survey, add
+# questions, send it to respondents, then review the completed responses.
+- data_type: OnboardingStep
+  identifier: onboarding_surveys_first_survey
+  apply_once: true
+  title: Create your first survey
+  description: Start a survey or quiz to collect answers from a group of people.
+  icon: ClipboardList
+  app: surveys_root_menu
+  action: surveys_action
+  sequence: 10
+  check_model: Survey
+
+- data_type: OnboardingStep
+  identifier: onboarding_surveys_add_questions
+  apply_once: true
+  title: Add your questions
+  description: Write the questions people will answer — an empty survey collects nothing.
+  icon: ListChecks
+  app: surveys_root_menu
+  action: surveys_action
+  sequence: 20
+  check_model: SurveyQuestion
+
+- data_type: OnboardingStep
+  identifier: onboarding_surveys_send
+  apply_once: true
+  title: Send it to respondents
+  description: Email an invite (or share the link) so people can start responding.
+  icon: Send
+  app: surveys_root_menu
+  action: survey_invites_action
+  sequence: 30
+  check_model: SurveyInvite
+  check_filter: Q(sent_at__isnull=False)
+
+- data_type: OnboardingStep
+  identifier: onboarding_surveys_review
+  apply_once: true
+  title: Review your responses
+  description: Read completed answers and analytics to see what respondents told you.
+  icon: BarChart3
+  app: surveys_root_menu
+  action: survey_results_action
+  sequence: 40
+  check_model: SurveyResponse
+  check_filter: Q(state="Completed")

@@ -1,9 +1,4 @@
-{#
-  Blog List Template - Content Only
-
-  This template renders only the blog listing content.
-  The website's base template provides navbar, footer, theme, etc.
-#}
+{# Blog List Template - Content Only. Renders only the blog listing content; the website's base template provides navbar, footer, theme, etc. #}
 
 <!-- Page Header -->
 <section class="py-5 bg-light">
@@ -12,8 +7,8 @@
       <div class="col-lg-8">
         <nav aria-label="breadcrumb">
           <ol class="breadcrumb mb-2">
-            <li class="breadcrumb-item"><a href="/">Home</a></li>
-            <li class="breadcrumb-item"><a href="/blog">Blog</a></li>
+            <li class="breadcrumb-item"><a href="/">{{ t('Home') }}</a></li>
+            <li class="breadcrumb-item"><a href="/blog">{{ t('Blog') }}</a></li>
             {% if current_category %}
             <li class="breadcrumb-item active">{{ current_category.name }}</li>
             {% endif %}
@@ -23,13 +18,13 @@
           {% if current_category %}
             {{ current_category.name }}
           {% else %}
-            Blog
+            {{ t('Blog') }}
           {% endif %}
         </h1>
         {% if current_category and current_category.description %}
         <p class="lead text-muted">{{ current_category.description }}</p>
         {% else %}
-        <p class="lead text-muted">Insights, news, and updates from our team.</p>
+        <p class="lead text-muted">{{ t('Insights, news, and updates from our team.') }}</p>
         {% endif %}
       </div>
     </div>
@@ -49,9 +44,12 @@
             <article class="card h-100 border-0 shadow-sm">
               {% if post.featured_image %}
               <a href="/blog/{{ post.slug }}">
-                <img src="/filestore/view/{{ post.featured_image }}"
+                <img src="{{ post.featured_image|image(512) }}"
+                     srcset="{{ post.featured_image|image_srcset(256, 512, 1024) }}"
+                     sizes="(max-width: 767px) 100vw, 33vw"
                      class="card-img-top"
                      alt="{{ post.title }}"
+                     loading="lazy" decoding="async"
                      style="height: 200px; object-fit: cover;">
               </a>
               {% endif %}
@@ -79,7 +77,7 @@
                   {% endif %}
                   {% if post.published_date %}
                   <span>
-                    <i class="bi bi-calendar3 me-1"></i>{{ post.published_date.strftime('%b %d, %Y') }}
+                    <i class="bi bi-calendar3 me-1"></i>{{ post.published_date|date }}
                   </span>
                   {% endif %}
                 </div>
@@ -95,17 +93,17 @@
           <ul class="pagination justify-content-center">
             <li class="page-item{% if not pagination.has_prev %} disabled{% endif %}">
               <a class="page-link" href="{{ pagination.prev_url or '#' }}" aria-label="Previous">
-                <i class="bi bi-chevron-left"></i> Previous
+                <i class="bi bi-chevron-left"></i> {{ t('Previous') }}
               </a>
             </li>
             <li class="page-item disabled">
               <span class="page-link">
-                Page {{ pagination.page }} of {{ pagination.total_pages }}
+                {{ t('Page {page} of {total}', page=pagination.page, total=pagination.total_pages) }}
               </span>
             </li>
             <li class="page-item{% if not pagination.has_next %} disabled{% endif %}">
               <a class="page-link" href="{{ pagination.next_url or '#' }}" aria-label="Next">
-                Next <i class="bi bi-chevron-right"></i>
+                {{ t('Next') }} <i class="bi bi-chevron-right"></i>
               </a>
             </li>
           </ul>
@@ -115,8 +113,8 @@
         {% else %}
         <div class="text-center py-5">
           <i class="bi bi-journal-text display-1 text-muted mb-3"></i>
-          <h3 class="text-muted">No posts yet</h3>
-          <p class="text-muted">Check back soon for new content.</p>
+          <h3 class="text-muted">{{ t('No posts yet') }}</h3>
+          <p class="text-muted">{{ t('Check back soon for new content.') }}</p>
         </div>
         {% endif %}
       </div>
@@ -127,7 +125,7 @@
         {% if categories %}
         <div class="card border-0 shadow-sm mb-4">
           <div class="card-body">
-            <h5 class="card-title fw-bold mb-3">Categories</h5>
+            <h5 class="card-title fw-bold mb-3">{{ t('Categories') }}</h5>
             <ul class="list-unstyled mb-0">
               {% for category in categories %}
               <li class="mb-2">
@@ -135,7 +133,7 @@
                    class="text-decoration-none d-flex justify-content-between align-items-center {% if current_category and current_category.id == category.id %}fw-bold text-primary{% else %}text-dark{% endif %}">
                   {{ category.name }}
                   {% if category.post_count %}
-                  <span class="badge bg-secondary-subtle text-secondary">{{ category.post_count }}</span>
+                  <span class="badge bg-secondary-subtle text-secondary-emphasis">{{ category.post_count }}</span>
                   {% endif %}
                 </a>
               </li>
@@ -149,7 +147,7 @@
         {% if recent_posts %}
         <div class="card border-0 shadow-sm">
           <div class="card-body">
-            <h5 class="card-title fw-bold mb-3">Recent Posts</h5>
+            <h5 class="card-title fw-bold mb-3">{{ t('Recent Posts') }}</h5>
             <ul class="list-unstyled mb-0">
               {% for post in recent_posts %}
               <li class="{% if not loop.last %}mb-3 pb-3 border-bottom{% endif %}">
@@ -158,7 +156,7 @@
                 </a>
                 {% if post.published_date %}
                 <small class="text-muted">
-                  <i class="bi bi-calendar3 me-1"></i>{{ post.published_date.strftime('%b %d, %Y') }}
+                  <i class="bi bi-calendar3 me-1"></i>{{ post.published_date|date }}
                 </small>
                 {% endif %}
               </li>

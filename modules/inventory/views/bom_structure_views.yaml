@@ -1,0 +1,42 @@
+# BoM Cost & Structure — a read-only tree-table List fed by a computed data_method.
+# The arch declares `hierarchy: parent` (rows indent into the explosion tree) and
+# `data_method: ui_structure` (rows come from BomStructureReport.ui_structure, given
+# the opening BoM's id via the action context). It reuses the ordinary List view type;
+# there is no configurable report definition, so it is NOT a generic drill-down.
+- data_type: UiView
+  name: bom_structure_report_list_view
+  identifier: bom_structure_report_list_view
+  type: List
+  model: BomStructureReport
+  arch:
+  - hierarchy: parent
+    data_method: ui_structure
+    content:
+    - type: field
+      name: name
+    - type: field
+      name: kind
+      properties:
+        widget: Badge
+    - type: field
+      name: quantity
+    - type: field
+      name: unit_cost
+    - type: field
+      name: cost
+    - type: field
+      name: cost_share
+
+# Single-mode List action on the transient report model. There are no records to
+# search/filter (the tree is computed), so the action mirrors `data_method` into
+# action_ctx — the shell drops the search bar + Browse panel for this computed board.
+- data_type: WindowAction
+  name: BoM Cost & Structure
+  identifier: bom_structure_report_action
+  model: BomStructureReport
+  modes: List
+  action_ctx:
+    data_method: ui_structure
+  views:
+  - - set
+    - - bom_structure_report_list_view

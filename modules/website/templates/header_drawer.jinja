@@ -1,0 +1,27 @@
+{# Header — Drawer: a minimal bar; navigation lives behind a menu button at every width.
+   Structurally distinct from the others — the nav is never inline, so the bar stays sparse
+   however many menu entries exist. Uses Bootstrap's offcanvas (already loaded on every
+   page) rather than custom open/close code. #}
+{# Ground comes from `--theme-navbar_bg` via the shell's `.navbar` rule — see header_classic. #}
+<nav class="navbar site-header site-header--drawer{% if settings.sticky %} sticky-top{% endif %}">
+  <div class="container d-flex align-items-center justify-content-between">
+    {{ chrome_brand() }}
+    <div class="d-flex align-items-center">
+      <ul class="navbar-nav flex-row align-items-center me-2">{{ chrome_actions() }}</ul>
+      <button class="btn btn-link p-2 text-reset" type="button" data-bs-toggle="offcanvas"
+              data-bs-target="#chromeDrawer" aria-controls="chromeDrawer" aria-label="{{ t('Open menu') }}">
+        <i class="bi bi-list fs-4"></i>
+      </button>
+    </div>
+  </div>
+</nav>
+<div class="offcanvas offcanvas-end" tabindex="-1" id="chromeDrawer" aria-labelledby="chromeDrawerLabel"
+     style="background: var(--theme-surface);">
+  <div class="offcanvas-header border-bottom">
+    <h5 class="offcanvas-title" id="chromeDrawerLabel">{{ t('Menu') }}</h5>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="{{ t('Close') }}"></button>
+  </div>
+  <div class="offcanvas-body">
+    <ul class="navbar-nav">{{ chrome_nav_items() }}</ul>
+  </div>
+</div>

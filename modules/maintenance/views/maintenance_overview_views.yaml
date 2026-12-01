@@ -1,0 +1,220 @@
+- data_type: UiView
+  name: maintenance_overview_form_view
+  identifier: maintenance_overview_form_view
+  type: Form
+  model: MaintenanceOverview
+  arch:
+  - type: field
+    name: currency
+    properties:
+      visible: false
+  - type: row
+    content:
+    - type: column
+      span: 4
+      content:
+      - type: field
+        name: team
+        properties:
+          label: Filter by Team
+          placeholder: All Teams
+          hint: Select a team to filter all metrics
+    - type: column
+      span: 4
+      content:
+      - type: field
+        name: period
+  - type: actionButton
+    anchor: action_new_request
+    properties:
+      icon: Wrench
+      hint: Click on New Request to log a corrective or preventive maintenance request.
+      method: action_new_request
+      primary: true
+  - type: actionButton
+    anchor: action_new_equipment
+    properties:
+      icon: HardDrive
+      hint: Click on New Equipment to register a new machine, vehicle or asset.
+      method: action_new_equipment
+  # --- Fleet KPI row ---
+  - type: row
+    content:
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: total_equipment
+        properties:
+          widget: Card
+          icon: HardDrive
+          color: blue
+          format: integer
+          method: action_new_equipment
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: operational_count
+        properties:
+          widget: Card
+          icon: CircleCheck
+          color: teal
+          format: integer
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: under_maintenance_count
+        properties:
+          widget: Card
+          icon: Wrench
+          color: orange
+          format: integer
+          method: action_view_under_maintenance
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: total_asset_value
+        properties:
+          widget: Card
+          icon: DollarSign
+          color: green
+          format: currency
+          currencyField: currency
+  # --- Pipeline KPI row ---
+  - type: row
+    content:
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: open_requests
+        properties:
+          widget: Card
+          icon: ClipboardList
+          color: violet
+          format: integer
+          method: action_view_open_requests
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: corrective_open
+        properties:
+          widget: Card
+          icon: TriangleAlert
+          color: red
+          format: integer
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: overdue_preventive
+        properties:
+          widget: Card
+          icon: CalendarClock
+          color: yellow
+          format: integer
+          method: action_view_overdue
+    - type: column
+      span: 3
+      content:
+      - type: field
+        name: requests
+        properties:
+          widget: Card
+          compareField: requests_before
+          compareLabel: the period before
+          icon: TrendingUp
+          color: gray
+          format: integer
+          method: action_view_requests
+  # --- Charts ---
+  - type: row
+    content:
+    - type: column
+      span: 8
+      content:
+      - type: paper
+        title: Requests Trend
+        anchor: requests_trend_30_days
+        content:
+        - type: field
+          name: requests_trend
+          properties:
+            widget: AreaChart
+            dataKey: day
+            h: 250
+            nolabel: true
+    - type: column
+      span: 4
+      content:
+      - type: paper
+        title: Requests by Stage
+        anchor: requests_by_stage
+        content:
+        - type: field
+          name: requests_by_stage
+          properties:
+            widget: BarChart
+            dataKey: stage
+            h: 250
+            nolabel: true
+  # --- Lists ---
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: paper
+        title: Equipment Needing Attention
+        anchor: equipment_needing_attention
+        content:
+        - type: field
+          name: attention_equipment
+          properties:
+            widget: CompactList
+            method: action_open_equipment
+            nolabel: true
+            columns:
+            - field: name
+              label: Equipment
+              flex: 2
+              bold: true
+            - field: location
+              label: Location
+              flex: 1
+            - field: open
+              label: Open
+              align: right
+              format: integer
+              color: orange
+              bold: true
+    - type: column
+      span: 6
+      content:
+      - type: paper
+        title: Upcoming Preventive
+        anchor: upcoming_preventive
+        content:
+        - type: field
+          name: upcoming_preventive
+          properties:
+            widget: CompactList
+            method: action_open_plan
+            nolabel: true
+            columns:
+            - field: plan
+              label: Plan
+              flex: 2
+              bold: true
+            - field: equipment
+              label: Equipment
+              flex: 2
+            - field: due
+              label: Due
+              align: right
+              color: blue
+              bold: true

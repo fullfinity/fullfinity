@@ -1,0 +1,138 @@
+# Sales' contribution to the contact form. Until this existed, `Contact.pricelist` and the
+# sales rollups were reachable only through the API: a customer's negotiated price list was
+# read by the order form, the storefront and cart creation, yet nothing could set it.
+- data_type: UiView
+  name: contact_form_view_sales
+  identifier: contact_form_view_sales
+  # Inherits the ROOT form, as every contribution to it does. Targeting invoicing's link
+  # buttons from here is fine: children are applied in module dependency order and sales
+  # depends on invoicing, so those buttons exist by the time these operations run.
+  inherited_view: contact_form_view
+  model: Contact
+  arch:
+    operations:
+    # Sales rollups sit with the financial ones, ahead of them: what they bought comes
+    # before what they were billed for.
+    - action: add
+      target:
+        linkButton: total_invoiced
+      position: before
+      value:
+        type: linkButton
+        name: sale_order_count
+        properties:
+          label: Orders
+          icon: ShoppingCart
+          method: action_view_sale_orders
+          groups:
+          - sales_user_group
+          visible: Q(is_customer=True) & Q(entity_type__neq='Address')
+    - action: add
+      target:
+        linkButton: sale_order_count
+      position: after
+      value:
+        type: linkButton
+        name: total_sales
+        properties:
+          label: Total Sales
+          icon: TrendingUp
+          # Same list as the Orders count beside it, because it is the same set of rows:
+          # both the count and this sum cover Confirmed/Done only. Without a method the
+          # button renders as a dead chip — a figure you cannot click through to the
+          # orders that produced it.
+          method: action_view_sale_orders
+          groups:
+          - sales_user_group
+          visible: Q(is_customer=True) & Q(entity_type__neq='Address')
+    # The quote button the model has always exposed; it was wired to no view, so the
+    # method was unreachable.
+    - action: add
+      target:
+        anchor: create_portal_account
+      position: after
+      value:
+        type: actionButton
+        anchor: create_quote
+        properties:
+          label: New Quote
+          icon: FileText
+          method: action_create_quote
+          groups: [sales_user_group]
+          visible: Q(is_customer=True) & Q(entity_type__neq='Address')
+    # Placed after Addresses so it lands ahead of the Invoicing tab: sell, then bill.
+    - action: add
+      target:
+        anchor: contact_addresses
+      position: after
+      value:
+        type: tab
+        title: Sales
+        anchor: sales
+        properties:
+          icon: ShoppingCart
+          # Both settings resolve from the related company for a child contact, so the tab
+          # would be inert there; the company is where they are edited.
+          visible: Q(is_customer=True) & Q(parent__isnull=True)
+        content:
+        - type: row
+          content:
+          - type: column
+            span: 6
+            title: Pricing
+            anchor: sales_pricing
+            content:
+            # No company filter is needed: Pricelist's own read isolation already limits
+            # the picker to this company's lists plus the shared ones.
+            - type: field
+              name: pricelist
+              properties:
+                hint: Negotiated price list for this customer. Leave empty to use the store or company default.
+          - type: column
+            span: 6
+            title: Account
+            anchor: sales_account
+            content:
+            - type: field
+              name: salesperson
+              properties:
+                hint: Rep who owns this account. New orders for this customer default to them.
+
+# Ownership that cannot be filtered on is only half of it — a rep needs their own accounts.
+# `uid` resolves to the current user.
+- data_type: UiView
+  name: contact_search_view_sales
+  identifier: contact_search_view_sales
+  inherited_view: contact_search_view
+  model: Contact
+  arch:
+    operations:
+    - action: add
+      target:
+        type: filter
+        identifier: vendor_filter
+      position: after
+      value:
+        type: filter
+        identifier: my_accounts_filter
+        description: My Accounts
+        filter: (Q(salesperson__id=uid))
+    - action: add
+      target:
+        type: browsepanel
+        name: country
+      position: after
+      value:
+        type: browsepanel
+        name: salesperson
+        description: Salesperson
+    - action: add
+      target:
+        type: group
+        identifier: core_contact_group_parent
+      position: after
+      value:
+        type: group
+        identifier: sales_contact_group_salesperson
+        name: salesperson
+        description: Salesperson

@@ -1,44 +1,258 @@
-# Indian GSTR-3B — core figures (Table 3.1(a) outward supplies + Table 4 ITC), owned
-# by the l10n_in fiscal localization.
-# NOTE: GSTR-3B reports Central tax (CGST) and State/UT tax (SGST) in SEPARATE columns.
-# Intra-state GST is modelled here as a single Central+State (CGST+SGST) figure because
-# the journal tax line records the combined intra-state tax amount (the CGST/SGST split
-# lives in the tax distribution accounts, not the tax-line aggregation this report sums).
-# IGST is separate. Reverse-charge, exempt/nil-rated and cess are out of scope.
+# India's GSTR-3B [See rule 61(5)], owned by the l10n_in fiscal localization — the tables a
+# return is filed from, with each tax head in its own box (Integrated, Central, State/UT), as
+# GSTN's GSTR-3B offline utility (V5.8) and its Save-GSTR3B API (v7.1) lay them out. Central
+# and State/UT tax come from the components of an intra-state GST (its CGST and SGST
+# distribution lines name their boxes); the taxable value from the tax's base box, once.
+#
+# Not reported here: Cess (no cess tax is shipped); 3.1.1 (supplies through an e-commerce
+# operator under section 9(5)); 4(A)(4) inward supplies from an ISD; 4(D); 5.1 interest and
+# late fee (worked out on the portal). Table 3.2 is a statement by place of supply, printed
+# with the return. Identifiers keep their meaning across versions: taxes refer to them.
 - data_type: TaxReportBox
   identifier: in_box_outbase
+  is_system: true
   localization: l10n_in
-  code: OUT
-  name: 3.1(a) Outward taxable supplies — taxable value
+  code: 31aTV
+  name: "3.1(a) Outward taxable supplies (other than zero rated, nil rated and exempted) — taxable value"
   sequence: 10
 - data_type: TaxReportBox
   identifier: in_box_outigst
+  is_system: true
   localization: l10n_in
-  code: OUTI
-  name: Integrated tax (IGST) on outward supplies
-  sequence: 12
+  code: 31aI
+  name: "3.1(a) Integrated tax"
+  sequence: 11
 - data_type: TaxReportBox
   identifier: in_box_outct
+  is_system: true
   localization: l10n_in
-  code: OUTC
-  name: Central + State/UT tax (CGST + SGST) on outward supplies
-  sequence: 14
+  code: 31aC
+  name: "3.1(a) Central tax"
+  sequence: 12
 - data_type: TaxReportBox
-  identifier: in_box_itcigst
+  identifier: in_box_31a_sgst
+  is_system: true
   localization: l10n_in
-  code: ITCI
-  name: ITC — Integrated tax (IGST)
+  code: 31aS
+  name: "3.1(a) State/UT tax"
+  sequence: 13
+- data_type: TaxReportBox
+  identifier: in_box_zerorated
+  is_system: true
+  localization: l10n_in
+  code: 31bTV
+  name: "3.1(b) Outward taxable supplies (zero rated) — taxable value"
   sequence: 20
 - data_type: TaxReportBox
-  identifier: in_box_itcct
+  identifier: in_box_31b_igst
+  is_system: true
   localization: l10n_in
-  code: ITCC
-  name: ITC — Central + State/UT tax (CGST + SGST)
-  sequence: 22
+  code: 31bI
+  name: "3.1(b) Integrated tax"
+  sequence: 21
+- data_type: TaxReportBox
+  identifier: in_box_nilexempt
+  is_system: true
+  localization: l10n_in
+  code: 31cTV
+  name: "3.1(c) Other outward supplies (nil rated, exempted) — taxable value"
+  sequence: 30
+- data_type: TaxReportBox
+  identifier: in_box_rcmbase
+  is_system: true
+  localization: l10n_in
+  code: 31dTV
+  name: "3.1(d) Inward supplies (liable to reverse charge) — taxable value"
+  sequence: 40
+- data_type: TaxReportBox
+  identifier: in_box_rcmigst
+  is_system: true
+  localization: l10n_in
+  code: 31dI
+  name: "3.1(d) Integrated tax"
+  sequence: 41
+- data_type: TaxReportBox
+  identifier: in_box_rcmct
+  is_system: true
+  localization: l10n_in
+  code: 31dC
+  name: "3.1(d) Central tax"
+  sequence: 42
+- data_type: TaxReportBox
+  identifier: in_box_31d_sgst
+  is_system: true
+  localization: l10n_in
+  code: 31dS
+  name: "3.1(d) State/UT tax"
+  sequence: 43
+- data_type: TaxReportBox
+  identifier: in_box_31e
+  is_system: true
+  localization: l10n_in
+  code: 31eTV
+  name: "3.1(e) Non-GST outward supplies — taxable value"
+  sequence: 50
+- data_type: TaxReportBox
+  identifier: in_box_4a1_igst
+  is_system: true
+  localization: l10n_in
+  code: 4A1I
+  name: "4(A)(1) ITC available — import of goods — integrated tax"
+  sequence: 60
+- data_type: TaxReportBox
+  identifier: in_box_4a2_igst
+  is_system: true
+  localization: l10n_in
+  code: 4A2I
+  name: "4(A)(2) ITC available — import of services — integrated tax"
+  sequence: 61
+- data_type: TaxReportBox
+  identifier: in_box_4a3_igst
+  is_system: true
+  localization: l10n_in
+  code: 4A3I
+  name: "4(A)(3) ITC available — inward supplies liable to reverse charge (other than 1 & 2) — integrated tax"
+  sequence: 62
+- data_type: TaxReportBox
+  identifier: in_box_4a3_cgst
+  is_system: true
+  localization: l10n_in
+  code: 4A3C
+  name: "4(A)(3) Central tax"
+  sequence: 63
+- data_type: TaxReportBox
+  identifier: in_box_4a3_sgst
+  is_system: true
+  localization: l10n_in
+  code: 4A3S
+  name: "4(A)(3) State/UT tax"
+  sequence: 64
+- data_type: TaxReportBox
+  identifier: in_box_itcigst
+  is_system: true
+  localization: l10n_in
+  code: 4A5I
+  name: "4(A)(5) ITC available — all other ITC — integrated tax"
+  sequence: 65
+- data_type: TaxReportBox
+  identifier: in_box_itcct
+  is_system: true
+  localization: l10n_in
+  code: 4A5C
+  name: "4(A)(5) Central tax"
+  sequence: 66
+- data_type: TaxReportBox
+  identifier: in_box_4a5_sgst
+  is_system: true
+  localization: l10n_in
+  code: 4A5S
+  name: "4(A)(5) State/UT tax"
+  sequence: 67
+- data_type: TaxReportBox
+  identifier: in_box_4b1_igst
+  is_system: true
+  localization: l10n_in
+  code: 4B1I
+  name: "4(B)(1) ITC reversed — as per rules 38, 42 & 43 of CGST Rules and section 17(5) — integrated tax"
+  sequence: 70
+  negate: true
+- data_type: TaxReportBox
+  identifier: in_box_4b1_cgst
+  is_system: true
+  localization: l10n_in
+  code: 4B1C
+  name: "4(B)(1) Central tax"
+  sequence: 71
+  negate: true
+- data_type: TaxReportBox
+  identifier: in_box_4b1_sgst
+  is_system: true
+  localization: l10n_in
+  code: 4B1S
+  name: "4(B)(1) State/UT tax"
+  sequence: 72
+  negate: true
+- data_type: TaxReportBox
+  identifier: in_box_4b2_igst
+  is_system: true
+  localization: l10n_in
+  code: 4B2I
+  name: "4(B)(2) ITC reversed — others — integrated tax"
+  sequence: 73
+  negate: true
+- data_type: TaxReportBox
+  identifier: in_box_4b2_cgst
+  is_system: true
+  localization: l10n_in
+  code: 4B2C
+  name: "4(B)(2) Central tax"
+  sequence: 74
+  negate: true
+- data_type: TaxReportBox
+  identifier: in_box_4b2_sgst
+  is_system: true
+  localization: l10n_in
+  code: 4B2S
+  name: "4(B)(2) State/UT tax"
+  sequence: 75
+  negate: true
+- data_type: TaxReportBox
+  identifier: in_box_4c_igst
+  is_system: true
+  localization: l10n_in
+  code: 4CI
+  name: "4(C) Net ITC available (A) − (B) — integrated tax"
+  sequence: 80
+  formula: "B4A1I + B4A2I + B4A3I + B4A5I - B4B1I - B4B2I"
+- data_type: TaxReportBox
+  identifier: in_box_4c_cgst
+  is_system: true
+  localization: l10n_in
+  code: 4CC
+  name: "4(C) Central tax"
+  sequence: 81
+  formula: "B4A3C + B4A5C - B4B1C - B4B2C"
+- data_type: TaxReportBox
+  identifier: in_box_4c_sgst
+  is_system: true
+  localization: l10n_in
+  code: 4CS
+  name: "4(C) State/UT tax"
+  sequence: 82
+  formula: "B4A3S + B4A5S - B4B1S - B4B2S"
+- data_type: TaxReportBox
+  identifier: in_box_5_exempt_inter
+  is_system: true
+  localization: l10n_in
+  code: 5EXI
+  name: "5. From a supplier under composition scheme, exempt and nil rated supply — inter-State"
+  sequence: 90
+- data_type: TaxReportBox
+  identifier: in_box_5_exempt_intra
+  is_system: true
+  localization: l10n_in
+  code: 5EXA
+  name: "5. From a supplier under composition scheme, exempt and nil rated supply — intra-State"
+  sequence: 91
+- data_type: TaxReportBox
+  identifier: in_box_5_nongst_inter
+  is_system: true
+  localization: l10n_in
+  code: 5NGI
+  name: "5. Non-GST supply — inter-State"
+  sequence: 92
+- data_type: TaxReportBox
+  identifier: in_box_5_nongst_intra
+  is_system: true
+  localization: l10n_in
+  code: 5NGA
+  name: "5. Non-GST supply — intra-State"
+  sequence: 93
 - data_type: TaxReportBox
   identifier: in_box_net
+  is_system: true
   localization: l10n_in
   code: NET
-  name: Net tax payable
-  sequence: 30
-  formula: "(BOUTI + BOUTC) - (BITCI + BITCC)"
+  name: "Tax payable before set-off: tax on 3.1(a), (b) and (d) less net ITC 4(C)"
+  sequence: 100
+  formula: "(B31aI + B31aC + B31aS + B31bI + B31dI + B31dC + B31dS) - (B4CI + B4CC + B4CS)"

@@ -1,0 +1,59 @@
+# Promotion performance — is a promotion worth running?
+#
+# Counting redemptions cannot answer that: ten redemptions of a 2% discount and ten of a
+# 40% one read identically. So the measures are what it COST and what it moved, sliced by
+# the rule, the customer and the period.
+
+- data_type: UiView
+  name: promotion_performance_pivot_view
+  identifier: promotion_performance_pivot_view
+  type: Pivot
+  model: PromotionUsage
+  arch:
+  - row_fields:
+    - field: promotion
+    measures:
+    - Sum_of_discount_amount
+    - Count
+    heatmap: true
+
+- data_type: UiView
+  name: promotion_performance_chart_view
+  identifier: promotion_performance_chart_view
+  type: Chart
+  model: PromotionUsage
+  arch: []
+
+- data_type: UiView
+  name: promotion_performance_search_view
+  identifier: promotion_performance_search_view
+  type: Search
+  model: PromotionUsage
+  arch:
+  - type: filter
+    identifier: promotion_performance_this_month
+    description: This Month
+    filter: (Q(used_on__gte=D('start_of_month', 0)) & Q(used_on__lt=D('start_of_month', 1)))
+  - type: filter
+    identifier: promotion_performance_this_quarter
+    description: This Quarter
+    filter: (Q(used_on__gte=D('start_of_quarter', 0)) & Q(used_on__lt=D('start_of_quarter', 1)))
+  - type: filter
+    identifier: promotion_performance_this_year
+    description: This Year
+    filter: (Q(used_on__gte=D('start_of_year', 0)) & Q(used_on__lt=D('start_of_year', 1)))
+  - type: browsepanel
+    name: promotion
+    description: Promotion
+  - type: group
+    name: promotion
+    description: Promotion
+    identifier: promotion_performance_by_promotion
+  - type: group
+    name: contact
+    description: Customer
+    identifier: promotion_performance_by_customer
+  - type: group
+    name: used_on
+    description: Redeemed
+    identifier: promotion_performance_by_date

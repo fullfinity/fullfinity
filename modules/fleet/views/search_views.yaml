@@ -1,0 +1,88 @@
+- data_type: UiView
+  name: fuel_log_search_view
+  identifier: fuel_log_search_view
+  type: Search
+  model: FuelLog
+  # Fuel is a cost line, read per vehicle and per period. No `reimbursed` filter here:
+  # that field is contributed by the fleet_hr bridge, which adds it back by inheritance.
+  arch:
+  - type: filter
+    identifier: fuel_log_this_month
+    description: This Month
+    filter: (Q(date__gte=D('start_of_month', 0)) & Q(date__lt=D('start_of_month', 1)))
+  - type: filter
+    identifier: fuel_log_this_year
+    description: This Year
+    filter: (Q(date__gte=D('start_of_year', 0)) & Q(date__lt=D('start_of_year', 1)))
+  - type: group
+    identifier: group_fuel_log_vehicle
+    name: vehicle
+    description: Vehicle
+  - type: group
+    identifier: group_fuel_log_driver
+    name: driver
+    description: Driver
+  - type: group
+    identifier: group_fuel_log_fuel_type
+    name: fuel_type
+    description: Fuel Type
+
+- data_type: UiView
+  name: vehicle_contract_search_view
+  identifier: vehicle_contract_search_view
+  type: Search
+  model: VehicleContract
+  arch:
+  - type: filter
+    identifier: vehicle_contract_active
+    description: Active
+    filter: (Q(state='Active'))
+  # Insurance and road tax that have lapsed without anyone noticing — the reason this
+  # list exists.
+  - type: filter
+    identifier: vehicle_contract_lapsed
+    description: Past End Date, Still Active
+    filter: (Q(end_date__lt=D('today')) & Q(state='Active'))
+  - type: filter
+    identifier: vehicle_contract_expiring
+    description: Expiring Within 30 Days
+    filter: (Q(end_date__gte=D('today')) & Q(end_date__lte=D('today', days=30)) & Q(state='Active'))
+  - type: group
+    identifier: group_vehicle_contract_type
+    name: contract_type
+    description: Contract Type
+  - type: group
+    identifier: group_vehicle_contract_vehicle
+    name: vehicle
+    description: Vehicle
+  - type: group
+    identifier: group_vehicle_contract_state
+    name: state
+    description: Status
+
+- data_type: UiView
+  name: vehicle_model_search_view
+  identifier: vehicle_model_search_view
+  type: Search
+  model: VehicleModel
+  arch:
+  - type: filter
+    identifier: vehicle_model_manual
+    description: Manual
+    filter: (Q(transmission='Manual'))
+  - type: filter
+    identifier: vehicle_model_automatic
+    description: Automatic
+    filter: (Q(transmission='Automatic'))
+  - type: group
+    identifier: group_vehicle_model_transmission
+    name: transmission
+    description: Transmission
+  - type: group
+    identifier: group_vehicle_model_fuel_type
+    name: fuel_type
+    description: Fuel Type
+  - type: group
+    identifier: group_vehicle_model_category
+    name: category
+    description: Default Category

@@ -1,32 +1,17 @@
-{#- Crisp Theme: Content Block -#}
-{%- set tv = theme_variables or {} -%}
-{%- set primary = tv.primary or '#0a2540' -%}
-{%- set text_color = tv.text_color or '#425466' -%}
+{#- Crisp Theme: Content block — one column, held to a reading measure.
 
-<section class="section-content">
-    <div class="container">
-        <div class="row justify-content-center">
-            <div class="col-lg-8">
-                <div data-animate>
-                    {% if settings.eyebrow %}
-                    <div class="section-eyebrow" style="justify-content: flex-start; margin-bottom: 1rem;">
-                        {{ settings.eyebrow }}
-                    </div>
-                    {% endif %}
+    The base template runs prose the full width of the container, which at desktop widths is
+    roughly 140 characters a line and unreadable as a paragraph. Here it is capped at a real
+    measure and centred in the container, with the heading sharing that measure so the block
+    reads as a page of text rather than a band.
 
-                    {% if settings.heading %}
-                    <h2 class="display-5 fw-bold mb-4" style="color: {{ primary }};">
-                        {{ settings.heading }}
-                    </h2>
-                    {% endif %}
-
-                    {% if settings.content %}
-                    <div class="content-body" style="color: {{ text_color }};">
-                        {{ settings.content | safe }}
-                    </div>
-                    {% endif %}
-                </div>
-            </div>
+    Vocabulary is the base module's plus this pack's `eyebrow`: heading, content. -#}
+<section class="section-content py-5" style="background: var(--theme-background);">
+    <div class="container py-4">
+        <div class="crisp-measure" data-animate>
+            {% if settings.eyebrow %}<div class="crisp-eyebrow">{{ t(settings.eyebrow) }}</div>{% endif %}
+            {% if settings.heading %}<h2 class="crisp-aside-title">{{ t(settings.heading) }}</h2>{% endif %}
+            {% if settings.content %}<div class="crisp-prose">{{ t(settings.content) | sanitize_html }}</div>{% endif %}
         </div>
     </div>
 </section>

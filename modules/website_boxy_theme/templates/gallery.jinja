@@ -1,0 +1,58 @@
+{#- Boxy: Gallery — captions on a ruled bar, not floating on the picture.
+
+    Base lays a dark gradient over the bottom of each photograph and sets the caption in white
+    on top of it. That is the soft-theme idiom: it needs a blur to be legible and it damages
+    the image to hold text. Here the caption sits below the picture on its own ruled bar, so
+    the photograph is never covered and the type is read at full contrast — which is also the
+    only way a caption stays legible over a light image.
+
+    The lightbox contract is preserved exactly (`.gallery-lightbox`, `data-image`,
+    `data-caption`, `#galleryModal-<section_id>`, `.gallery-modal-image`,
+    `.gallery-modal-caption`), because the script that drives it is not this theme's.
+    Vocabulary is the base module's: heading, subheading, columns, columns_tablet,
+    columns_mobile, aspect_ratio, gap, enable_lightbox, show_captions,
+    images -> image/alt/caption. -#}
+<section class="section-gallery">
+  <div class="container">
+    {% if settings.heading or settings.subheading %}
+    <div class="bx-slab-head">
+      {% if settings.heading %}<h2 class="bx-rail-heading">{{ t(settings.heading) }}</h2>{% endif %}
+      {% if settings.subheading %}<p class="bx-rail-sub">{{ t(settings.subheading) }}</p>{% endif %}
+    </div>
+    {% endif %}
+
+    <div class="row g-{{ settings.gap or '3' }}">
+      {% for image in settings.images or [] %}
+      <div class="col-{{ (settings.columns_mobile | int) or 6 }} col-md-{{ 12 // ((settings.columns_tablet | int) or 3) }} col-lg-{{ 12 // ((settings.columns | int) or 3) }}">
+        <figure class="bx-plate" data-animate data-animate-delay="{{ (loop.index0 % 4) * 50 }}">
+          <a href="{{ image.image }}"
+             class="bx-plate-frame gallery-item{% if settings.enable_lightbox %} gallery-lightbox{% endif %}"
+             {% if settings.enable_lightbox %}data-bs-toggle="modal" data-bs-target="#galleryModal-{{ section_id }}" data-image="{{ image.image }}" data-caption="{{ t(image.caption) }}"{% endif %}
+             style="aspect-ratio: {{ settings.aspect_ratio or '1/1' }};">
+            <img src="{{ image.image }}"
+                 alt="{{ t(image.alt or image.caption or 'Gallery image') }}"
+                 class="bx-plate-image">
+          </a>
+          {% if image.caption and settings.show_captions %}
+          <figcaption class="bx-plate-caption">{{ t(image.caption) }}</figcaption>
+          {% endif %}
+        </figure>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  {% if settings.enable_lightbox %}
+  <div class="modal fade" id="galleryModal-{{ section_id }}" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-xl">
+      <div class="modal-content bg-transparent border-0">
+        <div class="modal-body p-0 text-center">
+          <button type="button" class="btn-close btn-close-white position-absolute top-0 end-0 m-3" data-bs-dismiss="modal" aria-label="Close"></button>
+          <img src="" alt="" class="img-fluid gallery-modal-image">
+          <p class="text-white mt-3 gallery-modal-caption"></p>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+</section>

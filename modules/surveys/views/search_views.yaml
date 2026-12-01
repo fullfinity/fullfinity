@@ -1,0 +1,66 @@
+# Search presets for this module's lists. Generated from each model's own fields
+# and restricted to fields this module can see (its own plus its dependencies), so a
+# view can never name a column another module contributes. Reference/lookup tables
+# with nothing to filter or group on are deliberately left without one.
+- data_type: UiView
+  name: survey_response_search_view
+  identifier: survey_response_search_view
+  type: Search
+  model: SurveyResponse
+  arch:
+  - type: filter
+    identifier: survey_response_is_passed
+    description: Passed
+    filter: (Q(is_passed=True))
+  - type: filter
+    identifier: survey_response_this_month
+    description: This Month
+    filter: (Q(started_at__gte=D('start_of_month', 0)) & Q(started_at__lt=D('start_of_month', 1)))
+  - type: filter
+    identifier: survey_response_this_year
+    description: This Year
+    filter: (Q(started_at__gte=D('start_of_year', 0)) & Q(started_at__lt=D('start_of_year', 1)))
+  - type: group
+    identifier: group_survey_response_survey
+    name: survey
+    description: Survey
+  - type: group
+    identifier: group_survey_response_respondent
+    name: respondent
+    description: Respondent
+  - type: group
+    identifier: group_survey_response_invite
+    name: invite
+    description: Invitation
+  - type: group
+    identifier: group_survey_response_started_at
+    name: started_at
+    description: Started At
+- data_type: UiView
+  name: survey_invite_search_view
+  identifier: survey_invite_search_view
+  type: Search
+  model: SurveyInvite
+  arch:
+  # No "Is Active" filter: `active` is the archive flag, so unarchived-only is already the
+  # default and the archived filter is the way to see the rest.
+  - type: filter
+    identifier: survey_invite_this_month
+    description: This Month
+    filter: (Q(sent_at__gte=D('start_of_month', 0)) & Q(sent_at__lt=D('start_of_month', 1)))
+  - type: filter
+    identifier: survey_invite_this_year
+    description: This Year
+    filter: (Q(sent_at__gte=D('start_of_year', 0)) & Q(sent_at__lt=D('start_of_year', 1)))
+  - type: group
+    identifier: group_survey_invite_survey
+    name: survey
+    description: Survey
+  - type: group
+    identifier: group_survey_invite_contact
+    name: contact
+    description: Contact
+  - type: group
+    identifier: group_survey_invite_sent_at
+    name: sent_at
+    description: Sent At

@@ -1,0 +1,13 @@
+# schema_changes.yaml — this module's append-only, ordered ledger of sanctioned
+# breaking schema changes. Appended by `fullfinity-server resolve`. DO NOT
+# reorder entries or reuse/edit ids — ids are the replay clock, monotonic within this
+# module. Replayed by `-u all` against each DB's per-module high-water mark.
+changes:
+# Cost-of-goods-sold recognition entries posted before they carried a link to their sale
+# line: link each one the order and product identify, so its invoice's Cost of Goods Sold
+# button lists it and it can no longer be cancelled by hand.
+- id: 1
+  module: sale_inventory_accounting
+  action: data
+  hook: fullfinity.modules.sale_inventory_accounting.migrations:link_cogs_entries_to_sale_lines
+  fixture: fullfinity/modules/sale_inventory_accounting/tests/test_cogs_entry_link_migration.py

@@ -1,0 +1,283 @@
+- data_type: UiView
+  name: adjust_quantity_wizard_line_list_view
+  identifier: adjust_quantity_wizard_line_list_view
+  type: List
+  model: AdjustQuantityWizardLine
+  arch:
+  - editable: true
+    # Mobile/tablet card layout. Counting is the job people do on a phone in the aisle, so
+    # a narrow screen gets a real card instead of the auto-converted stack of labelled
+    # values: what the row counts on the left, the on-hand beside it, and the one input
+    # that matters below (a toggle for a serial, a number for anything else). The
+    # difference only appears once the row actually differs, so a walked-and-matching
+    # shelf stays quiet. Tapping a card opens the row to edit.
+    card:
+    - type: row
+      content:
+      - type: column
+        anchor: card_lot
+        span: 12
+        content:
+        - type: group
+          anchor: card_lot_2
+          properties:
+            justify: space-between
+            wrap: false
+          content:
+          # The lot names the card when the product is tracked (and lot tracking is
+          # switched on); otherwise the location does. Keyed on the same flag as the
+          # desktop columns so a card and a row never disagree about what names them.
+          - type: field
+            name: lot
+            properties:
+              widget: Text
+              size: sm
+              fw: '600'
+              visible: Q(show_lot=True)
+              visible_setting: Q(inventory_use_lots=True)
+          - type: field
+            name: location
+            properties: {widget: Text, size: sm, fw: '600', visible: Q(show_lot=False)}
+          - type: group
+            anchor: card_current_quantity
+            properties: {gap: 4, wrap: false}
+            content:
+            - type: text
+              properties: {text: On hand, size: xs, c: dimmed}
+            - type: field
+              name: current_quantity
+              properties: {widget: Text, size: xs, c: dimmed}
+        - type: group
+          anchor: card_in_stock
+          properties:
+            gap: 6
+          content:
+          - type: field
+            name: in_stock
+            properties: {widget: Switch, label: In stock, visible: Q(is_serial=True)}
+          - type: text
+            properties: {text: New qty, size: xs, c: dimmed, visible: Q(is_serial=False)}
+          - type: field
+            name: counted_quantity
+            properties: {widget: Text, size: xs, fw: '600', visible: Q(is_serial=False)}
+          - type: text
+            properties: {text: 'Difference', size: xs, c: dimmed, visible: Q(difference__neq=0)}
+          - type: field
+            name: difference
+            properties: {widget: Text, size: xs, fw: '600', visible: Q(difference__neq=0)}
+    content:
+    # The row's key. Locked on a row that came from the books — re-pointing it would leave
+    # "On Hand" and "Difference" measuring a quant the row no longer names — and open on a
+    # row the user adds for stock that isn't recorded yet.
+    #
+    # Shown whenever the location is worth naming: more than one to choose from, or no lot
+    # column to identify the row instead (see `show_location`). A grid of nothing but
+    # numbers has no subject.
+    - type: field
+      name: location
+      properties:
+        # Storage locations that belong to a warehouse. `Storage` alone also matches the
+        # warehouse-less Input/Output the base data ships, which no warehouse uses and
+        # whose stock would belong to no company — offering them as somewhere to count
+        # into is how a count ends up filed nowhere.
+        # Locked only on a row that came from the books: it is keyed to that quant, and
+        # stock moves between locations with an internal transfer, not by re-pointing a
+        # count. A row the user ADDS must name its own location — leaving it blank AND
+        # readonly is how a new row ends up stuck with nowhere to count into.
+        readonly: Q(is_existing=True)
+        visible: Q(_parent.show_location=True)
+    - type: field
+      name: lot
+      properties:
+        # Counting usually finds a number that isn't in the system yet, so creating one
+        # inline is the common case. Seed the product so the new lot is valid (product is
+        # required) and its type follows the product's tracking.
+        ctx:
+          default_product: product
+        readonly: Q(is_existing=True)
+        # `_parent` here, not the row's own flag: a Q-expression on a column hides the
+        # CELL per row, while the wizard counts one product whose answer is the same for
+        # every row — so the whole column should go, header and all.
+        visible: Q(_parent.show_lot=True)
+        visible_setting: Q(inventory_use_lots=True)
+    - type: field
+      name: current_quantity
+      properties:
+        readonly: true
+    # A serial is one physical unit: it is counted present or absent, never "how many".
+    # Each product uses exactly one of these two cells.
+    - type: field
+      name: in_stock
+      properties:
+        # A Switch, not a Checkbox: this cell IS the input for a serial row (present or
+        # absent), and an unfocused Checkbox cell renders as the word "Yes", which reads as
+        # a value someone else set rather than the control you are meant to flip.
+        widget: Switch
+        visible: Q(_parent.is_serial=True)
+    - type: field
+      name: counted_quantity
+      properties:
+        label: New Qty
+        visible: Q(_parent.is_serial=False)
+    - type: field
+      name: difference
+      properties:
+        readonly: true
+    # Per row, because each row records its own adjustment move: damaged in one bin and
+    # miscounted in another are two findings, not one. Blank uses the count's own reason.
+    - type: field
+      name: reason
+      properties:
+        placeholder: Same as count
+    # Carried on every row but never a column: `product` filters the lot picker (and seeds
+    # a lot created inline), the two flags drive which cells the row shows, and `uom` gives
+    # the numbers their rounding and unit.
+    - type: field
+      name: is_serial
+      properties: {visible: false}
+    - type: field
+      name: show_lot
+      properties: {visible: false}
+    - type: field
+      name: product
+      properties: {visible: false}
+    - type: field
+      name: is_existing
+      properties: {visible: false}
+    - type: field
+      name: is_added
+      properties: {visible: false}
+    - type: field
+      name: uom
+      properties: {visible: false}
+
+- data_type: UiView
+  name: Counted Row
+  identifier: adjust_quantity_wizard_line_form_view
+  type: Form
+  model: AdjustQuantityWizardLine
+  # What a card tap opens on mobile. Without an authored form the modal is built from the
+  # model registry, which surfaces every stored field — including the flags that only tell
+  # the grid how to draw itself ("Serial Row", "Existing Quant") and the unit carried for
+  # rounding. This is the counting form: what the row is, what the books say, what you
+  # found.
+  arch:
+  # Carried, never shown: what the row's cells key off (see the list view's own note).
+  - type: field
+    name: is_existing
+    properties: {visible: false}
+  - type: field
+    name: is_added
+    properties: {visible: false}
+  - type: field
+    name: is_serial
+    properties: {visible: false}
+  - type: field
+    name: show_lot
+    properties: {visible: false}
+  - type: field
+    name: product
+    properties: {visible: false}
+  - type: field
+    name: uom
+    properties: {visible: false}
+  - type: row
+    properties:
+      gutter: 16
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: location
+        properties:
+          readonly: Q(is_existing=True)
+      - type: field
+        name: lot
+        properties:
+          ctx:
+            default_product: product
+          readonly: Q(is_existing=True)
+          visible: Q(show_lot=True)
+          visible_setting: Q(inventory_use_lots=True)
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: current_quantity
+        properties:
+          readonly: true
+      - type: field
+        name: in_stock
+        properties:
+          hint: A serial is one physical unit — it is here or it is not.
+          visible: Q(is_serial=True)
+      - type: field
+        name: counted_quantity
+        properties:
+          label: New Qty
+          visible: Q(is_serial=False)
+      - type: field
+        name: difference
+        properties:
+          readonly: true
+      - type: field
+        name: reason
+        properties:
+          placeholder: Same as count
+
+- data_type: UiView
+  name: Adjust Quantity
+  identifier: adjust_quantity_wizard_view
+  type: Wizard
+  model: AdjustQuantityWizard
+  arch:
+  - type: field
+    name: product_variant
+    properties:
+      visible: false
+  - type: field
+    name: product
+    properties:
+      visible: false
+  - type: field
+    name: tracking
+    properties:
+      visible: false
+  - type: field
+    name: is_serial
+    properties:
+      visible: false
+  - type: field
+    name: show_lot
+    properties:
+      visible: false
+  - type: field
+    name: show_location
+    properties:
+      visible: false
+  - type: text
+    properties:
+      text: >-
+        Count each row against what is physically there. Only the rows you change are
+        adjusted.
+      size: sm
+      c: dimmed
+  - type: field
+    name: lines
+    properties:
+      editable: true
+      # Removable only if you added it during this count. Everything the wizard opened
+      # with stays: dropping a books row would read as "remove this stock" while doing
+      # nothing of the sort (an uncounted row is left alone — what not touching it already
+      # does), and dropping the scaffold row a stockless product opens on would leave
+      # nowhere to count into. Not `is_existing`: that answers whether a quant backs the
+      # row, which the scaffold row doesn't while still not being the user's to delete.
+      delete: Q(is_added=True)
+      view: adjust_quantity_wizard_line_list_view
+  - type: footer
+    buttons:
+    - label: Apply
+      method: action_confirm
+      variant: filled
+      icon: Check

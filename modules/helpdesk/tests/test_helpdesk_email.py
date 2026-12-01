@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """
 Helpdesk Phase 2 — email intake & outbound.
 
@@ -11,7 +12,7 @@ import uuid
 
 from fullfinity.engine.testing import TestCase
 from fullfinity.engine.base import get_model
-from fullfinity.engine.core.models.mail import is_auto_reply_email
+from fullfinity.modules.core.models.mail import is_auto_reply_email
 
 
 class HelpdeskEmailBase(TestCase):
@@ -33,7 +34,8 @@ class TestEmailAliasRoute(HelpdeskEmailBase):
         team = await self._team(email_alias=alias)
         route = await EmailRoute.filter(address=alias).first()
         self.assertIsNotNone(route)
-        self.assertEqual(route.target_model, "HelpdeskTicket")
+        await route.fetch_related("target_model")
+        self.assertEqual(route.target_model.name, "HelpdeskTicket")
         self.assertTrue(route.active)
         self.assertEqual((route.defaults or {}).get("team"), team.id)
         await team.fetch_related("email_route")
@@ -75,6 +77,22 @@ class TestInboundRouting(HelpdeskEmailBase):
         self.assertTrue(any(m.from_email == "customer@example.com" for m in inbound))
 
 
+    async def test_an_alias_written_as_a_full_address_takes_only_that_address(self):
+        """What tells two companies' teams apart when they share one mailbox."""
+        EmailRoute = get_model("EmailRoute")
+        local = f"help{uuid.uuid4().hex[:5]}"
+        team = await self._team(email_alias=f"{local}@acme.example")
+        route, record = await EmailRoute.route_inbound(
+            recipients=[f"{local}@acme.example"], sender_email="customer@example.com",
+            subject="Login fails", body="Since this morning.")
+        self.assertIsNotNone(record)
+        ticket = await get_model("HelpdeskTicket").filter(id=record.id).first()
+        self.assertEqual(ticket.team_id, team.id)
+        route, record = await EmailRoute.route_inbound(
+            recipients=[f"{local}@other.example"], sender_email="customer@example.com",
+            subject="Login fails", body="Since this morning.")
+        self.assertIsNone(record)
+
 class TestOutbound(HelpdeskEmailBase):
     async def _email_ticket(self, alias_team=None):
         Ticket = get_model("HelpdeskTicket")
@@ -98,7 +116,7 @@ class TestOutbound(HelpdeskEmailBase):
         self.assertIsNotNone(msg.tracking_identifier)
 
         queued = await EmailMessage.filter(
-            document=ticket.id, direction="Outbound", send_state="Queued"
+            model="HelpdeskTicket", document=ticket.id, direction="Outbound", send_state="Queued"
         ).all()
         self.assertTrue(queued)
         self.assertIn("cust@example.com", queued[0].recipients)
@@ -119,7 +137,7 @@ class TestAutoAcknowledge(HelpdeskEmailBase):
             )
         )[0]
         acks = await EmailMessage.filter(
-            document=ticket.id, direction="Outbound", send_state="Queued"
+            model="HelpdeskTicket", document=ticket.id, direction="Outbound", send_state="Queued"
         ).all()
         self.assertTrue(acks, "an email-channel ticket should get an auto-acknowledgement")
 
@@ -132,7 +150,7 @@ class TestAutoAcknowledge(HelpdeskEmailBase):
             )
         )[0]
         acks = await EmailMessage.filter(
-            document=ticket.id, direction="Outbound", send_state="Queued"
+            model="HelpdeskTicket", document=ticket.id, direction="Outbound", send_state="Queued"
         ).all()
         self.assertEqual(acks, [])
 

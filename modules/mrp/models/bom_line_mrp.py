@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 
 
@@ -19,6 +20,38 @@ class BomLineMrp(Model):
         description="By-Product",
         hint="Mark as a secondary output produced alongside the main product.",
     )
+
+    cost_share = Float(
+        default=0.0,
+        precision=2,
+        description="Cost Share (%)",
+        hint="Share of the build cost this by-product carries. The main product carries "
+             "whatever is left, so leaving every by-product at zero means the main "
+             "product absorbs the whole cost of the run.",
+        # A by-product is worth something — hides, offcuts, a second grade — and while
+        # this was absent every run charged 100% of its cost to the main product. That
+        # overstates its margin and prices the by-product at nothing, so it looks free
+        # to give away.
+    )
+
+    @Model.validate("cost_share")
+    async def validate_cost_share(self):
+        if not self.is_byproduct:
+            return
+        share = self.cost_share
+        if share < 0 or share > 100:
+            raise ValidationError(t("A cost share is a percentage between 0 and 100."))
+
+        BomLine = self.__class__
+        siblings = await BomLine.filter(bom=self.bom_id, is_byproduct=True).all()
+        total = share + sum(
+            line.cost_share for line in siblings if line.id != self.id
+        )
+        if total > 100:
+            raise ValidationError(
+                t("The by-products of this bill would carry {total}% of its cost, which "
+                  "leaves nothing for the product itself.", total=round(total, 2))
+            )
 
     # =========================================================================
     # VALIDATION OVERRIDES
