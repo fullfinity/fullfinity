@@ -284,3 +284,40 @@ class TestPluralAnswersAreAcceptedWhole(TestCase):
 
         self.assertIn('"index": "0"', prompts[0])
         self.assertIn('"index": "1"', prompts[0])
+
+
+class TestOneScanPerRun(TestCase):
+    """A run asks each module once per language; the module's strings are scanned once."""
+
+    async def test_aliases_are_copied_not_translated(self):
+        from fullfinity.engine.translation import _catalog_languages
+        self.assertEqual(_catalog_languages(["de", "en-AU", "en-GB", "en-CA", "fr"]),
+                         ["de", "en-GB", "fr"])
+
+    async def test_a_module_is_scanned_once_for_every_language(self):
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+        import fullfinity.engine.translation as tr
+
+        scans = []
+
+        def scan(path):
+            scans.append(path)
+            return {"Hello": "Hello"}
+
+        async def translate(items, *args, **kwargs):
+            return {k: k for k in items}
+
+        with tempfile.TemporaryDirectory() as root, \
+                mock.patch.object(tr, "extract_module_strings", scan), \
+                mock.patch.object(tr, "module_plural_pairs", lambda path: {}), \
+                mock.patch.object(tr, "translate_strings_with_ai", translate), \
+                mock.patch.object(tr, "get_modules_in_path",
+                                  lambda path: [("demo", Path(root) / "demo")]):
+            (Path(root) / "demo").mkdir()
+            results, untranslated = await tr.translate_path(Path(root), ["de", "fr", "en-AU"])
+            self.assertEqual(len(scans), 1)
+            self.assertEqual(sorted(results), ["de", "fr"])
+            self.assertEqual(untranslated, 0)
+            self.assertTrue((Path(root) / "demo" / "i18n" / "fr.json").exists())

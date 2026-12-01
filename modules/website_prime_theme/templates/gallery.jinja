@@ -28,7 +28,7 @@
       {% for image in settings.images or [] %}
       <figure class="prime-shot" style="--prime-shot-ratio: {{ settings.aspect_ratio or '4 / 3' }};">
           {% if settings.enable_lightbox %}<a href="{{ image.image }}" target="_blank" rel="noopener">{% endif %}
-          <img src="{{ image.image }}" alt="{{ t(image.alt or image.caption or '') }}">
+          <img src="{{ image.image|image(512) }}" srcset="{{ image.image|image_srcset(256, 512, 1024) }}" sizes="(max-width: 767px) 50vw, 33vw" alt="{{ t(image.alt or image.caption or '') }}">
           {% if settings.enable_lightbox %}</a>{% endif %}
           {% if settings.show_captions and image.caption %}
           <figcaption>{{ t(image.caption) }}</figcaption>

@@ -13,7 +13,7 @@
         <a href="{{ image.image }}" class="d-block position-relative overflow-hidden{% if settings.enable_lightbox %} gallery-lightbox{% endif %}"
            {% if settings.enable_lightbox %}data-bs-toggle="modal" data-bs-target="#galleryModal-{{ section_id }}" data-image="{{ image.image }}" data-caption="{{ t(image.caption) }}"{% endif %}
            style="aspect-ratio: {{ settings.aspect_ratio or '1/1' }}; border-radius: var(--theme-radius, 8px); border: 1px solid var(--theme-border);">
-          <img src="{{ image.image }}" alt="{{ t(image.alt or image.caption or 'Gallery image') }}" class="w-100 h-100 object-fit-cover">
+          <img src="{{ image.image|image(512) }}" srcset="{{ image.image|image_srcset(256, 512, 1024) }}" sizes="(max-width: 767px) 50vw, 33vw" alt="{{ t(image.alt or image.caption or 'Gallery image') }}" class="w-100 h-100 object-fit-cover">
           {% if image.caption and settings.show_captions %}
           <div class="position-absolute bottom-0 start-0 end-0 p-3 text-white" style="background: linear-gradient(transparent, rgba(0,0,0,0.7));">
             <p class="mb-0 small">{{ t(image.caption) }}</p>

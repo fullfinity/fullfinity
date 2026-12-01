@@ -18,7 +18,7 @@
            class="d-block gallery-item position-relative overflow-hidden rounded{% if settings.enable_lightbox %} gallery-lightbox{% endif %}"
            {% if settings.enable_lightbox %}data-bs-toggle="modal" data-bs-target="#galleryModal-{{ section_id }}" data-image="{{ image.image }}" data-caption="{{ t(image.caption) }}"{% endif %}
            style="aspect-ratio: {{ settings.aspect_ratio or '1/1' }};">
-          <img src="{{ image.image }}"
+          <img src="{{ image.image|image(512) }}" srcset="{{ image.image|image_srcset(256, 512, 1024) }}" sizes="(max-width: 767px) 50vw, 33vw"
                alt="{{ t(image.alt or image.caption or 'Gallery image') }}"
                class="w-100 h-100 object-fit-cover">
           {% if image.caption and settings.show_captions %}

@@ -212,13 +212,17 @@ class TestAttachmentUrlCacheability(TestCase):
         builder and the route snap it up instead; only a size above the largest stays original."""
         from fullfinity.engine.utils import build_file_url, image_srcset, image_url, rendition_size
 
-        self.assertEqual([rendition_size(n) for n in (1, 32, 33, 300, 512, 640, 1024)],
-                         [32, 32, 64, 512, 512, 1024, 1024])
+        self.assertEqual([rendition_size(n) for n in (1, 32, 33, 300, 512, 640, 1024, 1600)],
+                         [32, 32, 64, 512, 512, 1024, 1024, 2048])
         self.assertIsNone(rendition_size(None))
-        self.assertIsNone(rendition_size(2000), "above the largest rendition is the original")
+        self.assertIsNone(rendition_size(3000), "above the largest rendition is the original")
 
         self.assertEqual(image_url(7, 640), "/filestore/view/7?s=1024")
-        self.assertEqual(image_url(7, 2000), "/filestore/view/7")
+        self.assertEqual(image_url(7, 3000), "/filestore/view/7")
+        # Only the filestore has renditions: any other address is returned exactly as given.
+        for other in ("https://cdn.example.com/a.jpg?w=800", "/static/img/hero.jpg", "data:image/png;base64,iVBO/Rw=="):
+            self.assertEqual(image_url(other, 512), other)
+            self.assertEqual(image_srcset(other, 512, 1024), "")
         self.assertIn("&s=512", build_file_url(7, size=300))
         # Each candidate named once, by the width actually delivered.
         self.assertEqual(image_srcset(7, 320, 640, 960),
@@ -232,7 +236,8 @@ class TestAttachmentUrlCacheability(TestCase):
         self.assertEqual(response.media_type, "image/webp", "an in-between size served the original")
 
     async def test_browser_image_sizes_match_the_server(self):
-        """`window.fullfinity.IMAGE_SIZES` is a copy (the islands run in the browser); a size
+        """`window.fullfinity.IMAGE_SIZES` and the app's `THUMB_SIZES` are copies (both run in the
+        browser); a size
         that drifted from the server's list would be snapped to a rendition that is not there."""
         import re
         from pathlib import Path
@@ -243,6 +248,13 @@ class TestAttachmentUrlCacheability(TestCase):
         found = re.search(r"const IMAGE_SIZES = \[([^\]]*)\]", framework.read_text())
         self.assertIsNotNone(found, "IMAGE_SIZES is no longer declared in framework.js")
         self.assertEqual(tuple(int(n) for n in found.group(1).split(",")), tuple(IMAGE_SIZES))
+
+        # And the back-office app's copy, where the repository carries its source.
+        app = Path(__file__).resolve().parents[4] / "app" / "src" / "data" / "useFileUrl.js"
+        if app.exists():
+            found = re.search(r"export const THUMB_SIZES = \[([^\]]*)\]", app.read_text())
+            self.assertIsNotNone(found, "THUMB_SIZES is no longer declared in useFileUrl.js")
+            self.assertEqual(tuple(int(n) for n in found.group(1).split(",")), tuple(IMAGE_SIZES))
 
     async def test_public_image_is_shared_cacheable(self):
         """A public attachment must not be marked `private` — that disables every CDN.

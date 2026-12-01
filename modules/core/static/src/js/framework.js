@@ -935,7 +935,7 @@ const api = {
  * Renditions the filestore will derive, smallest first. Pinned to IMAGE_SIZES on the
  * server by core/tests/test_attachment.py.
  */
-const IMAGE_SIZES = [32, 64, 128, 256, 512, 1024];
+const IMAGE_SIZES = [32, 64, 128, 256, 512, 1024, 2048];
 
 /**
  * The rendition that serves a request for `size` pixels: the smallest one at least that
@@ -960,7 +960,11 @@ function renditionSize(size) {
  */
 function imageUrl(attachmentId, size = null) {
   if (!attachmentId) return '';
-  const base = String(attachmentId).includes('/') ? String(attachmentId) : `/filestore/view/${attachmentId}`;
+  const raw = String(attachmentId);
+  const isUrl = raw.includes('/') || raw.includes(':');
+  // Only a filestore URL has renditions; an external, /static/ or data: address is left as is.
+  if (isUrl && !raw.includes('/filestore/')) return raw;
+  const base = isUrl ? raw : `/filestore/view/${raw}`;
   const rendition = renditionSize(size);
   if (!rendition) return base;
   return `${base}${base.includes('?') ? '&' : '?'}s=${rendition}`;
@@ -973,6 +977,9 @@ function imageUrl(attachmentId, size = null) {
  */
 function imageSrcset(attachmentId, ...sizes) {
   if (!attachmentId) return '';
+  // An address outside the filestore has no renditions: no candidates, the plain src is used.
+  const raw = String(attachmentId);
+  if ((raw.includes('/') || raw.includes(':')) && !raw.includes('/filestore/')) return '';
   // Each size named by the rendition that serves it, once, so `w` is the width delivered.
   const widths = [...new Set(sizes.map((s) => renditionSize(s) ?? Number(s)))].sort((a, b) => a - b);
   return widths.map((w) => `${imageUrl(attachmentId, w)} ${w}w`).join(', ');
