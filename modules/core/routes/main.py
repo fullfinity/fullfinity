@@ -843,6 +843,9 @@ class MainController(Controller):
         from fullfinity.engine.environment import not_live_reason
 
         config_state["_notLive"] = await not_live_reason()
+        # What fullfinity.com announces (a release, an event) that this person has not closed —
+        # drawn under the header, below any notice about the installation itself.
+        config_state["_announcement"] = await get_model("Announcement").shown_to(user_id)
         user_permission["_config"] = config_state
 
         # Signed shell identity (product name + logo geometry). The client renders its brand
@@ -916,6 +919,14 @@ class MainController(Controller):
         if reason is not None:
             await adopt(env.conn)
         return {"not_live": await not_live_reason()}
+
+    @route("/api/announcements/{announcement_id}/dismiss", methods=["POST"], auth="internal")
+    async def dismiss_announcement(self, request: Request, announcement_id: int):
+        """The × on an announcement: the signed-in person does not see it again."""
+        env = env_ctx.get()
+        user_id = env.user.id if env.user else env.user_id
+        await get_model("Announcement").dismiss_for(announcement_id, user_id)
+        return {"dismissed": True}
 
     # The licence lifecycle endpoints (/api/config/activate, /deactivate,
     # /enterprise_modules, /downgrade_to_free) moved to the compiled engine at

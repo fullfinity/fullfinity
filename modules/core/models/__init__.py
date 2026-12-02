@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from . import activity
+from . import announcement
 from . import api_docs_share
 from . import attachment
 from . import automation

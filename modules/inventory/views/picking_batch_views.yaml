@@ -209,65 +209,74 @@
   # pick-line grid. Narrow rail — fields stack in one column.
   - type: propertiesPanel
     content:
-    # `name` is deliberately absent: the batch reference already leads the form header and
-    # the breadcrumb, so repeating it here is the same string three times on one screen.
-    - type: field
-      name: batch_type
-      properties:
-        widget: Radio
-        readonly: Q(state__neq='Draft')
-    - type: field
-      name: warehouse
-      properties:
-        visible_setting: Q(inventory_use_multi_warehouses=True)
-        readonly: Q(state__neq='Draft')
-    - type: field
-      name: transfer_type
-      properties:
-        readonly: Q(state__neq='Draft')
-    # Unlike the scope fields above, these two stay editable for the whole working life of
-    # the batch — a wave can hand you the wrong picker, and a batch can slip a day. They
-    # lock at the end of it: rescheduling or reassigning a batch that is finished or called
-    # off changes nothing about the work, and an input that accepts a value it cannot act on
-    # reads as a live control on a dead record.
-    - type: field
-      name: scheduled_date
-      properties:
-        readonly: Q(state__in=['Done','Cancelled'])
-    - type: field
-      name: picker
-      properties:
-        readonly: Q(state__in=['Done','Cancelled'])
-    - type: field
-      name: zone
-      properties:
-        readonly: Q(state__neq='Draft')
-        # A zone is somewhere inside the warehouse you pick FROM — a bin or the group
-        # holding them. External locations (customer, supplier, transit, scrap) are not
-        # places a picker walks to.
-    - type: field
-      name: use_totes
-      properties:
-        readonly: Q(state__in=['Done','Cancelled'])
-    - type: field
-      name: current_tote
-      properties:
-        readonly: true
-        # Only meaningful mid-walk, and only when the batch sorts as it picks.
-        visible: Q(use_totes=True) & Q(state='In Progress')
-    # Two read-only stamps the batch writes itself. They had a whole tab to themselves,
-    # which put a permanently-half-empty page next to the two that do the work; here they
-    # sit with the rest of the record's facts and appear only once there is one to show.
-    - type: field
-      name: start_date
-      properties:
-        readonly: true
-        visible: Q(start_date__isnull=False)
-    - type: field
-      name: done_date
-      properties:
-        readonly: true
-        visible: Q(done_date__isnull=False)
+    - type: column
+      anchor: scope
+      content:
+      # `name` is deliberately absent: the batch reference already leads the form header and
+      # the breadcrumb, so repeating it here is the same string three times on one screen.
+      - type: field
+        name: batch_type
+        properties:
+          widget: Radio
+          readonly: Q(state__neq='Draft')
+      - type: field
+        name: warehouse
+        properties:
+          visible_setting: Q(inventory_use_multi_warehouses=True)
+          readonly: Q(state__neq='Draft')
+      - type: field
+        name: transfer_type
+        properties:
+          readonly: Q(state__neq='Draft')
+      - type: field
+        name: zone
+        properties:
+          readonly: Q(state__neq='Draft')
+          # A zone is somewhere inside the warehouse you pick FROM — a bin or the group
+          # holding them. External locations (customer, supplier, transit, scrap) are not
+          # places a picker walks to.
+    - type: column
+      anchor: scheduling
+      content:
+      # Unlike the scope fields above, these two stay editable for the whole working life of
+      # the batch — a wave can hand you the wrong picker, and a batch can slip a day. They
+      # lock at the end of it: rescheduling or reassigning a batch that is finished or called
+      # off changes nothing about the work, and an input that accepts a value it cannot act on
+      # reads as a live control on a dead record.
+      - type: field
+        name: scheduled_date
+        properties:
+          readonly: Q(state__in=['Done','Cancelled'])
+      - type: field
+        name: picker
+        properties:
+          readonly: Q(state__in=['Done','Cancelled'])
+      # Two read-only stamps the batch writes itself. They had a whole tab to themselves,
+      # which put a permanently-half-empty page next to the two that do the work; here they
+      # sit with the rest of the record's facts and appear only once there is one to show.
+      - type: field
+        name: start_date
+        properties:
+          readonly: true
+          visible: Q(start_date__isnull=False)
+      - type: field
+        name: done_date
+        properties:
+          readonly: true
+          visible: Q(done_date__isnull=False)
+    - type: column
+      anchor: totes
+      content:
+      - type: field
+        name: use_totes
+        properties:
+          readonly: Q(state__in=['Done','Cancelled'])
+      - type: field
+        name: current_tote
+        properties:
+          readonly: true
+          # Only meaningful mid-walk, and only when the batch sorts as it picks.
+          visible: Q(use_totes=True) & Q(state='In Progress')
   # Tab order follows the batch's life: you fill it with transfers, THEN it explodes into
   # a pick list. A new batch therefore opens on the step it is actually at, rather than on
   # an empty pick grid it cannot have rows in yet.

@@ -453,7 +453,11 @@ class WebController(Controller):
         """
         if not page:
             return ""
-        if page.meta_title:
+        # Only a route-drawn page (`DynamicPage`, no row, hence no id) can carry a typed title
+        # here: on a `WebPage` RECORD `meta_title` is a website field, absent until the Website
+        # app is installed — and with it installed, its override answers instead of this one.
+        # Reading it off a record crashed every core page, sign-in included, on a fresh install.
+        if page.id is None and page.meta_title:
             return page.translated("meta_title")
         return page.name or ""
 
@@ -524,8 +528,8 @@ class WebController(Controller):
         # somebody trying to reach their invoices. A module is not entitled to the whole site's
         # sign-in link by virtue of being present.
         login_url = "/login"
-        if "apps_store" in installed_modules and str(path or "").lstrip("/").startswith("apps"):
-            login_url = "/apps/signin"
+        if "apps_store" in installed_modules and str(path or "").lstrip("/").startswith("marketplace"):
+            login_url = "/marketplace/signin"
 
         chrome = await self.public_chrome_context()
         site_name = chrome["site_name"]

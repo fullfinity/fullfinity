@@ -26,7 +26,7 @@ docker compose up
 The `printf` line adds two freshly generated signing secrets; the server refuses to start without
 them. Open **http://localhost:8000** and create a database when prompted. This pulls one prebuilt
 image (engine, web app and every standard module) and starts it with PostgreSQL and Valkey.
-Upgrades, backups and production setup are covered in [deploy/README.md](deploy/README.md).
+Upgrades, backups and production setup are covered in [deploy/README.md](https://github.com/fullfinity/fullfinity/blob/main/deploy/README.md).
 
 **Security fixes and new versions:** get an email when one ships at
 [fullfinity.com/self-host](https://fullfinity.com/self-host?utm_source=github&utm_medium=readme).
@@ -58,7 +58,7 @@ own the same way.
 
 The engine, ORM and web app underneath are **not** open source. They ship free, as the compiled
 container image the quickstart pulls, and the free tier runs with no license key. Details in
-[LICENSING.md](LICENSING.md).
+[LICENSING.md](https://github.com/fullfinity/fullfinity/blob/main/LICENSING.md).
 
 ## Build on it
 
@@ -70,7 +70,7 @@ docker compose exec -w /app/modules fullfinity fullfinity -c /app/config.yaml ne
 ```
 
 Type stubs for editor autocomplete are in `deploy/typings/`, and
-[deploy/README.md](deploy/README.md#build-a-module) covers installing and testing a module. The
+[deploy/README.md](https://github.com/fullfinity/fullfinity/blob/main/deploy/README.md#build-a-module) covers installing and testing a module. The
 [developer docs](https://developer.fullfinity.com/?utm_source=github&utm_medium=readme) cover
 models, views, security, migrations and module packaging, and the apps in `modules/` are working
 examples of every pattern.
@@ -82,7 +82,7 @@ Building Fullfinity solutions for clients? See the
 
 This repository is a **read-only mirror**, synced from our development repository on each
 release, so pull requests can't be merged here. Please open an **Issue** instead: if we take a
-change, we port it and credit you. See [CONTRIBUTING.md](CONTRIBUTING.md).
+change, we make it upstream and thank you in that release's notes. See [CONTRIBUTING.md](https://github.com/fullfinity/fullfinity/blob/main/CONTRIBUTING.md).
 
 Use the bug report template (Version / Module / Steps / Expected / Actual). There's no SLA;
 issues are prioritized by severity, reproducibility and importance. GitHub is for community bug

@@ -79,24 +79,30 @@
         size: lg
         placeholder: Task Name
         nolabel: true
-    - type: field
-      name: project
-    - type: field
-      name: assigned_user
-    - type: field
-      name: priority
-    # Both belong to THIS task's project — a parent or a milestone from another project would
-    # put the task on a board and a target date it has nothing to do with.
-    - type: field
-      name: parent_task
-      properties:
-        filter: Q(project=project)
-        visible_setting: Q(projects_use_subtasks=True)
-    - type: field
-      name: milestone
-      properties:
-        filter: Q(project=project)
-        visible_setting: Q(projects_use_milestones=True)
+    - type: column
+      anchor: assignment
+      content:
+      - type: field
+        name: project
+      - type: field
+        name: assigned_user
+      - type: field
+        name: priority
+    - type: column
+      anchor: structure
+      content:
+      # Both belong to THIS task's project — a parent or a milestone from another project would
+      # put the task on a board and a target date it has nothing to do with.
+      - type: field
+        name: parent_task
+        properties:
+          filter: Q(project=project)
+          visible_setting: Q(projects_use_subtasks=True)
+      - type: field
+        name: milestone
+        properties:
+          filter: Q(project=project)
+          visible_setting: Q(projects_use_milestones=True)
   - type: tabs
     content:
     - type: tab

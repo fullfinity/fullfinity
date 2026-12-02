@@ -246,75 +246,84 @@
   # in a single column (no row/column grid).
   - type: propertiesPanel
     content:
-    - type: field
-      name: contact
-      properties:
-        label: Customer
-        description_field: formatted_address
-        filter: Q(is_customer=True) & Q(entity_type__neq='Address')
-        required: true
-        visible: Q(type__in=['Customer Invoice', 'Credit Note'])
-        ctx:
-          default_is_customer: true
-    - type: field
-      name: contact
-      properties:
-        label: Vendor
-        description_field: formatted_address
-        filter: Q(is_vendor=True) & Q(entity_type__neq='Address')
-        required: true
-        visible: Q(type__in=['Vendor Bill', 'Debit Note'])
-        ctx:
-          default_is_vendor: true
-    - type: field
-      name: invoice_address
-      properties:
-        description_field: formatted_address
-        filter: (Q(parent=contact) & (Q(is_billing=True) | Q(entity_type='Person'))) | Q(id=contact)
-        visible_setting: Q(separate_document_addresses=True)
-    - type: field
-      name: delivery_address
-      properties:
-        description_field: formatted_address
-        filter: (Q(parent=contact) & (Q(is_shipping=True) | Q(entity_type='Person'))) | Q(id=contact)
-        visible_setting: Q(separate_document_addresses=True)
-    - type: field
-      name: company
-      properties:
-        required: true
-    - type: field
-      name: journal
-      properties:
-        hint: Auto-selected based on document type
-    - type: field
-      name: date
-      properties:
-        required: true
-    - type: field
-      name: supply_date
-    - type: field
-      name: supply_end_date
-      properties:
-        visible: Q(supply_date__isnull=False)
-    - type: field
-      name: place_of_supply
-      properties:
-        visible: Q(place_of_supply__isnull=False)
-    - type: field
-      name: payment_terms
-    - type: field
-      name: due_date
-      properties:
-        readonly: Q(payment_terms__isnull=False)
-    - type: field
-      name: currency
-      properties:
-        visible_setting: Q(enable_multi_currency=True)
-    - type: field
-      name: exchange_rate
-      properties:
-        readonly: true
-        visible_setting: Q(enable_multi_currency=True)
+    - type: column
+      anchor: partner
+      content:
+      - type: field
+        name: contact
+        properties:
+          label: Customer
+          description_field: formatted_address
+          filter: Q(is_customer=True) & Q(entity_type__neq='Address')
+          required: true
+          visible: Q(type__in=['Customer Invoice', 'Credit Note'])
+          ctx:
+            default_is_customer: true
+      - type: field
+        name: contact
+        properties:
+          label: Vendor
+          description_field: formatted_address
+          filter: Q(is_vendor=True) & Q(entity_type__neq='Address')
+          required: true
+          visible: Q(type__in=['Vendor Bill', 'Debit Note'])
+          ctx:
+            default_is_vendor: true
+      - type: field
+        name: invoice_address
+        properties:
+          description_field: formatted_address
+          filter: (Q(parent=contact) & (Q(is_billing=True) | Q(entity_type='Person'))) | Q(id=contact)
+          visible_setting: Q(separate_document_addresses=True)
+      - type: field
+        name: delivery_address
+        properties:
+          description_field: formatted_address
+          filter: (Q(parent=contact) & (Q(is_shipping=True) | Q(entity_type='Person'))) | Q(id=contact)
+          visible_setting: Q(separate_document_addresses=True)
+    - type: column
+      anchor: booking
+      content:
+      - type: field
+        name: company
+        properties:
+          required: true
+      - type: field
+        name: journal
+        properties:
+          hint: Auto-selected based on document type
+      - type: field
+        name: currency
+        properties:
+          visible_setting: Q(enable_multi_currency=True)
+      - type: field
+        name: exchange_rate
+        properties:
+          readonly: true
+          visible_setting: Q(enable_multi_currency=True)
+    - type: column
+      anchor: dates_and_terms
+      content:
+      - type: field
+        name: date
+        properties:
+          required: true
+      - type: field
+        name: supply_date
+      - type: field
+        name: supply_end_date
+        properties:
+          visible: Q(supply_date__isnull=False)
+      - type: field
+        name: place_of_supply
+        properties:
+          visible: Q(place_of_supply__isnull=False)
+      - type: field
+        name: payment_terms
+      - type: field
+        name: due_date
+        properties:
+          readonly: Q(payment_terms__isnull=False)
   - type: tabs
     content:
     - type: tab

@@ -195,34 +195,43 @@
   # fields stack in one column.
   - type: propertiesPanel
     content:
-    - type: field
-      name: vendor
-      properties:
-        required: true
-        ctx:
-          default_is_vendor: true
-    - type: field
-      name: vendor_reference
-    # Set by the lines, never picked: an order is drawn against an agreement when its lines
-    # are priced from one (by the agreement's New Order, or by picking a covered product).
-    - type: field
-      name: agreement
-      properties:
-        label: Agreement
-        readonly: true
-        visible: Q(agreement__isnull=False)
-    - type: field
-      name: date
-      properties:
-        required: true
-    - type: field
-      name: expected_date
-    - type: field
-      name: currency
-      properties:
-        visible_setting: Q(enable_multi_currency=True)
-    - type: field
-      name: payment_terms
+    - type: column
+      anchor: vendor
+      content:
+      - type: field
+        name: vendor
+        properties:
+          required: true
+          ctx:
+            default_is_vendor: true
+      - type: field
+        name: vendor_reference
+      # Set by the lines, never picked: an order is drawn against an agreement when its lines
+      # are priced from one (by the agreement's New Order, or by picking a covered product).
+      - type: field
+        name: agreement
+        properties:
+          label: Agreement
+          readonly: true
+          visible: Q(agreement__isnull=False)
+    - type: column
+      anchor: dates
+      content:
+      - type: field
+        name: date
+        properties:
+          required: true
+      - type: field
+        name: expected_date
+    - type: column
+      anchor: terms
+      content:
+      - type: field
+        name: currency
+        properties:
+          visible_setting: Q(enable_multi_currency=True)
+      - type: field
+        name: payment_terms
   - type: tabs
     content:
     - type: tab

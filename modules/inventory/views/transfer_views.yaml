@@ -227,80 +227,89 @@
   # reservation & demand line grids. Narrow rail — fields stack in one column.
   - type: propertiesPanel
     content:
-    - type: field
-      name: contact
-      properties:
-        label: Ship To
-        visible: Q(transfer_type__move_type='Delivery')
-    - type: field
-      name: contact
-      properties:
-        label: Receive From
-        visible: Q(transfer_type__move_type='Receipt')
-    # Dropship moves goods supplier -> customer, so it has a counterparty to pick.
-    - type: field
-      name: contact
-      properties:
-        visible: Q(transfer_type__move_type='Dropship')
-    # An internal move has no counterparty of its own — nothing to choose here. It can
-    # still CARRY one, propagated from the document that spawned it (a pick feeding a
-    # customer delivery keeps that customer, and route resolution reads it), which is
-    # worth showing as context. So: visible only once it holds one, and never an input.
-    - type: field
-      name: contact
-      properties:
-        readonly: true
-        visible: Q(transfer_type__move_type='Internal') & Q(contact__isnotnull=True)
-    - type: field
-      name: contact
-      properties:
-        visible: Q(transfer_type__isnull=True)
-    - type: field
-      name: transfer_type
-      properties:
-        readonly: Q(state__neq='Draft')
-    - type: field
-      name: warehouse
-      properties:
-        readonly: true
-        visible_setting: Q(inventory_use_multi_warehouses=True)
-    - type: field
-      name: assigned_to
-    - type: field
-      name: scheduled_date
-    # When the goods actually moved, beside the planned date. Blank means "when it is
-    # validated"; paperwork entered late sets it so the stock and its value land in the
-    # period they belong to. Fixed once validated.
-    - type: field
-      name: effective_date
-      properties:
-        placeholder: When validated
-        readonly: Q(state__in=['Done', 'Cancelled'])
-        visible: Q(state__neq='Cancelled') | Q(effective_date__isnotnull=True)
-    - type: field
-      name: origin
-      properties:
-        readonly: true
-    # A return records its moves as Internal whichever way the goods travel, so both
-    # sides matter even where the plain direction hides one (a vendor return is a
-    # Delivery that still needs a destination).
-    # Every type but Group is a real place stock can sit — Storage for the warehouse's own
-    # bins, Supplier/Customer for the counterparty ends, Transit for multi-step, Production
-    # for manufacturing. Group is a container for other locations and holds nothing, so it
-    # is never a move endpoint.
-    # Gated on multi-warehouse as well as locations: the transfer type fixes which warehouse
-    # raised the move, so sending it to a *different* warehouse is only expressible here. With
-    # both settings off there is one warehouse and one bin, and the pair is pure noise.
-    - type: field
-      name: source_location
-      properties:
-        visible_setting: Q(inventory_use_multi_locations=True) | Q(inventory_use_multi_warehouses=True)
-        visible: Q(transfer_type__move_type__neq='Receipt') | Q(is_return=True)
-    - type: field
-      name: dest_location
-      properties:
-        visible_setting: Q(inventory_use_multi_locations=True) | Q(inventory_use_multi_warehouses=True)
-        visible: Q(transfer_type__move_type__neq='Delivery') | Q(is_return=True)
+    - type: column
+      anchor: partner
+      content:
+      - type: field
+        name: contact
+        properties:
+          label: Ship To
+          visible: Q(transfer_type__move_type='Delivery')
+      - type: field
+        name: contact
+        properties:
+          label: Receive From
+          visible: Q(transfer_type__move_type='Receipt')
+      # Dropship moves goods supplier -> customer, so it has a counterparty to pick.
+      - type: field
+        name: contact
+        properties:
+          visible: Q(transfer_type__move_type='Dropship')
+      # An internal move has no counterparty of its own — nothing to choose here. It can
+      # still CARRY one, propagated from the document that spawned it (a pick feeding a
+      # customer delivery keeps that customer, and route resolution reads it), which is
+      # worth showing as context. So: visible only once it holds one, and never an input.
+      - type: field
+        name: contact
+        properties:
+          readonly: true
+          visible: Q(transfer_type__move_type='Internal') & Q(contact__isnotnull=True)
+      - type: field
+        name: contact
+        properties:
+          visible: Q(transfer_type__isnull=True)
+    - type: column
+      anchor: operation
+      content:
+      - type: field
+        name: transfer_type
+        properties:
+          readonly: Q(state__neq='Draft')
+      - type: field
+        name: warehouse
+        properties:
+          readonly: true
+          visible_setting: Q(inventory_use_multi_warehouses=True)
+      # A return records its moves as Internal whichever way the goods travel, so both
+      # sides matter even where the plain direction hides one (a vendor return is a
+      # Delivery that still needs a destination).
+      # Every type but Group is a real place stock can sit — Storage for the warehouse's own
+      # bins, Supplier/Customer for the counterparty ends, Transit for multi-step, Production
+      # for manufacturing. Group is a container for other locations and holds nothing, so it
+      # is never a move endpoint.
+      # Gated on multi-warehouse as well as locations: the transfer type fixes which warehouse
+      # raised the move, so sending it to a *different* warehouse is only expressible here. With
+      # both settings off there is one warehouse and one bin, and the pair is pure noise.
+      - type: field
+        name: source_location
+        properties:
+          visible_setting: Q(inventory_use_multi_locations=True) | Q(inventory_use_multi_warehouses=True)
+          visible: Q(transfer_type__move_type__neq='Receipt') | Q(is_return=True)
+      - type: field
+        name: dest_location
+        properties:
+          visible_setting: Q(inventory_use_multi_locations=True) | Q(inventory_use_multi_warehouses=True)
+          visible: Q(transfer_type__move_type__neq='Delivery') | Q(is_return=True)
+    - type: column
+      anchor: scheduling
+      content:
+      - type: field
+        name: assigned_to
+      - type: field
+        name: scheduled_date
+      # When the goods actually moved, beside the planned date. Blank means "when it is
+      # validated"; paperwork entered late sets it so the stock and its value land in the
+      # period they belong to. Fixed once validated.
+      - type: field
+        name: effective_date
+        properties:
+          placeholder: When validated
+          readonly: Q(state__in=['Done', 'Cancelled'])
+          visible: Q(state__neq='Cancelled') | Q(effective_date__isnotnull=True)
+      - type: field
+        name: origin
+        properties:
+          readonly: true
   - type: tabs
     content:
     - type: tab

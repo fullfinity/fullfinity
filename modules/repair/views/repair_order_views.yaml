@@ -264,12 +264,13 @@
         No Charge: gray
   - type: propertiesPanel
     content:
-    - type: field
-      name: repair_kind
-      properties:
-        widget: Radio
     - type: column
+      anchor: request
       content:
+      - type: field
+        name: repair_kind
+        properties:
+          widget: Radio
       - type: field
         name: contact
         properties:
@@ -278,40 +279,46 @@
           required: true
           ctx:
             default_is_customer: true
-    - type: field
-      name: product_variant
-      properties:
-        visible: Q(repair_kind='For Sold Product')
-    - type: field
-      name: lot
-      properties:
-        label: Serial / Lot
-        visible: Q(repair_kind='For Sold Product') & Q(product_variant__isnull=False)
-        visible_setting: Q(inventory_use_lots=True)
-    - type: field
-      name: sale_order
-      properties:
-        visible: Q(repair_kind='For Sold Product')
-    - type: field
-      name: product_description
-      properties:
-        visible: Q(repair_kind='Job Work')
-    - type: field
-      name: under_warranty
-    - type: field
-      name: priority
-    - type: field
-      name: user
-    - type: field
-      name: schedule_date
-      properties:
-        widget: DatePickerInput
-    - type: field
-      name: tags
-    - type: field
-      name: currency
-      properties:
-        visible: false
+    - type: column
+      anchor: repaired_item
+      content:
+      - type: field
+        name: product_variant
+        properties:
+          visible: Q(repair_kind='For Sold Product')
+      - type: field
+        name: lot
+        properties:
+          label: Serial / Lot
+          visible: Q(repair_kind='For Sold Product') & Q(product_variant__isnull=False)
+          visible_setting: Q(inventory_use_lots=True)
+      - type: field
+        name: sale_order
+        properties:
+          visible: Q(repair_kind='For Sold Product')
+      - type: field
+        name: product_description
+        properties:
+          visible: Q(repair_kind='Job Work')
+      - type: field
+        name: under_warranty
+    - type: column
+      anchor: planning
+      content:
+      - type: field
+        name: priority
+      - type: field
+        name: user
+      - type: field
+        name: schedule_date
+        properties:
+          widget: DatePickerInput
+      - type: field
+        name: tags
+      - type: field
+        name: currency
+        properties:
+          visible: false
   - type: tabs
     content:
     - type: tab

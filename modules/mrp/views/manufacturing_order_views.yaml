@@ -264,86 +264,92 @@
     content:
     - type: column
       content:
-      # Only what can actually be manufactured: the product needs a live bill (there is
-      # nothing to build from otherwise) and must not be a kit (a kit explodes into its
-      # components when it moves — it is never produced into stock). Without this the
-      # picker offered the whole catalogue, rentals included.
-      - type: field
-        name: product_variant
-        properties:
-          placeholder: Select Product
-          filter: Q(product__boms__active=True) & Q(product__is_kit=False)
-          readonly: Q(state__neq='Draft')
-      # Scoped to the chosen product — `validate_bom_product_match` already refuses a
-      # bill belonging to another product, so offering one is offering a save that fails.
-      - type: field
-        name: bom
-        properties:
-          filter: Q(active=True) & Q(product=product_variant__product)
-          readonly: Q(state__neq='Draft')
-      - type: field
-        name: subcontractor
-        properties:
-          filter: Q(is_vendor=True)
-          visible: Q(subcontractor__isnull=False)
-          ctx:
-            default_is_vendor: true
-          readonly: Q(state__neq='Draft')
-      # DRAFT: the quantity and its unit are both still decisions, so both get a control —
-      # and the number drops its unit suffix (`suffix_field: false`) because the picker
-      # below it already states one. This is the only state where the unit is editable.
-      - type: field
-        name: quantity
-        properties:
-          suffix_field: false
-          label: To Produce
-          visible: Q(state='Draft')
-      - type: field
-        name: uom
-        properties:
-          label: Unit
-          # Only UoMs in the product's own category are interchangeable with it.
-          visible: Q(state='Draft')
-      # ONCE CONFIRMED: the unit is settled, so it stops being a field of its own and rides
-      # the number as its suffix — "5 Unit" reads as one fact where a value and a separate
-      # caption read as two. Same field, a second node: the two are never on screen together.
-      - type: field
-        name: quantity
-        properties:
-          label: To Produce
-          readonly: true
-          visible: Q(state__nin=['Draft', 'Done'])
-      - type: field
-        name: qty_produced
-        properties:
-          label: Produced
-          readonly: true
-          visible: Q(state__nin=['Draft', 'Done']) & Q(qty_produced__gt=0)
-      # DONE: "1/1 Unit" in one line — see `production_summary`.
-      - type: field
-        name: production_summary
-        properties:
-          widget: Text
-          readonly: true
-          visible: Q(state='Done')
-      # Production cost — components consumed at cost plus work-centre time at rate.
-      # Manager-only: this `groups:` is the UI half (the client hides the widget);
-      # the enforcing half is `groups=` on the field itself. Work-order cost, the
-      # work centre's rate and the dashboard's cost chart carry the same gate.
-      - type: field
-        name: total_cost
-        properties:
-          readonly: true
-          visible: Q(total_cost__gt=0)
-          groups: [mrp_manager_group]
-      - type: field
-        name: product_uom_category
-        properties:
-          visible: false
-      - type: field
-        name: currency
-        properties:
-          visible: false
+      - type: column
+        anchor: product_to_make
+        content:
+        # Only what can actually be manufactured: the product needs a live bill (there is
+        # nothing to build from otherwise) and must not be a kit (a kit explodes into its
+        # components when it moves — it is never produced into stock). Without this the
+        # picker offered the whole catalogue, rentals included.
+        - type: field
+          name: product_variant
+          properties:
+            placeholder: Select Product
+            filter: Q(product__boms__active=True) & Q(product__is_kit=False)
+            readonly: Q(state__neq='Draft')
+        # Scoped to the chosen product — `validate_bom_product_match` already refuses a
+        # bill belonging to another product, so offering one is offering a save that fails.
+        - type: field
+          name: bom
+          properties:
+            filter: Q(active=True) & Q(product=product_variant__product)
+            readonly: Q(state__neq='Draft')
+        - type: field
+          name: subcontractor
+          properties:
+            filter: Q(is_vendor=True)
+            visible: Q(subcontractor__isnull=False)
+            ctx:
+              default_is_vendor: true
+            readonly: Q(state__neq='Draft')
+      - type: column
+        anchor: production_quantity
+        content:
+        # DRAFT: the quantity and its unit are both still decisions, so both get a control —
+        # and the number drops its unit suffix (`suffix_field: false`) because the picker
+        # below it already states one. This is the only state where the unit is editable.
+        - type: field
+          name: quantity
+          properties:
+            suffix_field: false
+            label: To Produce
+            visible: Q(state='Draft')
+        - type: field
+          name: uom
+          properties:
+            label: Unit
+            # Only UoMs in the product's own category are interchangeable with it.
+            visible: Q(state='Draft')
+        # ONCE CONFIRMED: the unit is settled, so it stops being a field of its own and rides
+        # the number as its suffix — "5 Unit" reads as one fact where a value and a separate
+        # caption read as two. Same field, a second node: the two are never on screen together.
+        - type: field
+          name: quantity
+          properties:
+            label: To Produce
+            readonly: true
+            visible: Q(state__nin=['Draft', 'Done'])
+        - type: field
+          name: qty_produced
+          properties:
+            label: Produced
+            readonly: true
+            visible: Q(state__nin=['Draft', 'Done']) & Q(qty_produced__gt=0)
+        # DONE: "1/1 Unit" in one line — see `production_summary`.
+        - type: field
+          name: production_summary
+          properties:
+            widget: Text
+            readonly: true
+            visible: Q(state='Done')
+        # Production cost — components consumed at cost plus work-centre time at rate.
+        # Manager-only: this `groups:` is the UI half (the client hides the widget);
+        # the enforcing half is `groups=` on the field itself. Work-order cost, the
+        # work centre's rate and the dashboard's cost chart carry the same gate.
+        - type: field
+          name: total_cost
+          properties:
+            readonly: true
+            visible: Q(total_cost__gt=0)
+            groups: [mrp_manager_group]
+        - type: field
+          name: product_uom_category
+          properties:
+            visible: false
+        - type: field
+          name: currency
+          properties:
+            visible: false
   - type: tabs
     content:
     - type: tab

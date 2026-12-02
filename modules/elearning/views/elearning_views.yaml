@@ -124,31 +124,40 @@
     - type: field
       name: image
       properties: {widget: ImageInput, nolabel: true, height: 140}
-    - type: field
-      name: category
-    - type: field
-      name: tags
-    - type: field
-      name: access_mode
-    - type: field
-      name: allow_self_enroll
-      properties: {label: Allow self-enrollment}
-    - type: field
-      name: is_certification
-      properties: {label: Issues a certificate}
-    - type: field
-      name: max_attempts
-    - type: field
-      name: attempt_period_days
-      properties:
-        visible: Q(max_attempts__gt=0)
-        placeholder: Every attempt
-    - type: field
-      name: retake_wait_days
-    - type: field
-      name: author
-    - type: field
-      name: company
+    - type: column
+      anchor: classification
+      content:
+      - type: field
+        name: category
+      - type: field
+        name: tags
+      - type: field
+        name: author
+      - type: field
+        name: company
+    - type: column
+      anchor: access
+      content:
+      - type: field
+        name: access_mode
+      - type: field
+        name: allow_self_enroll
+        properties: {label: Allow self-enrollment}
+    - type: column
+      anchor: attempts
+      content:
+      - type: field
+        name: is_certification
+        properties: {label: Issues a certificate}
+      - type: field
+        name: max_attempts
+      - type: field
+        name: attempt_period_days
+        properties:
+          visible: Q(max_attempts__gt=0)
+          placeholder: Every attempt
+      - type: field
+        name: retake_wait_days
   - type: row
     content:
     - type: column
@@ -479,27 +488,36 @@
     properties: {colors: {Enrolled: gray, In Progress: blue, Completed: teal, Certified: green, Expired: red}}
   - type: propertiesPanel
     content:
-    - type: field
-      name: source
-    - type: field
-      name: progress_pct
-      properties: {readonly: true, suffix: '%'}
-    - type: field
-      name: enrolled_on
-      properties: {widget: DatePickerInput, readonly: true}
-    - type: field
-      name: completed_on
-      properties: {widget: DatePickerInput, readonly: true}
-    - type: field
-      name: certified_on
-      properties: {widget: DatePickerInput, readonly: true}
-    - type: field
-      name: certificate_expires_on
-      properties: {widget: DatePickerInput, readonly: true}
-    - type: field
-      name: renewal_reminded_on
-      properties:
-        visible: Q(renewal_reminded_on__isnull=False)
+    - type: column
+      anchor: enrollment_progress
+      content:
+      - type: field
+        name: source
+      - type: field
+        name: progress_pct
+        properties: {readonly: true, suffix: '%'}
+    - type: column
+      anchor: enrollment_dates
+      content:
+      - type: field
+        name: enrolled_on
+        properties: {widget: DatePickerInput, readonly: true}
+      - type: field
+        name: completed_on
+        properties: {widget: DatePickerInput, readonly: true}
+    - type: column
+      anchor: certificate
+      content:
+      - type: field
+        name: certified_on
+        properties: {widget: DatePickerInput, readonly: true}
+      - type: field
+        name: certificate_expires_on
+        properties: {widget: DatePickerInput, readonly: true}
+      - type: field
+        name: renewal_reminded_on
+        properties:
+          visible: Q(renewal_reminded_on__isnull=False)
   - type: tabs
     content:
     - type: tab

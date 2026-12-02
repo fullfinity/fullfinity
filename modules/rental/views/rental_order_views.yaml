@@ -215,6 +215,7 @@
   - type: propertiesPanel
     content:
     - type: column
+      anchor: partner
       content:
       - type: field
         name: contact
@@ -223,40 +224,46 @@
           required: true
           ctx:
             default_is_customer: true
-    - type: field
-      name: invoice_address
-      properties:
-        description_field: formatted_address
-        filter: (Q(parent=contact) & (Q(is_billing=True) | Q(entity_type='Person'))) | Q(id=contact)
-        visible_setting: Q(separate_document_addresses=True)
-    - type: field
-      name: delivery_address
-      properties:
-        description_field: formatted_address
-        filter: (Q(parent=contact) & (Q(is_shipping=True) | Q(entity_type='Person'))) | Q(id=contact)
-        visible_setting: Q(separate_document_addresses=True)
-    - type: field
-      name: rental_start
-      properties:
-        required: true
-    - type: field
-      name: is_open_ended
-    - type: field
-      name: rental_end
-      properties:
-        required: Q(is_open_ended=False)
-        placeholder: Not known yet
-    - type: field
-      name: duration_display
-      properties:
-        widget: Text
-        readonly: true
-    - type: field
-      name: payment_terms
-    - type: field
-      name: currency
-      properties:
-        visible: false
+      - type: field
+        name: invoice_address
+        properties:
+          description_field: formatted_address
+          filter: (Q(parent=contact) & (Q(is_billing=True) | Q(entity_type='Person'))) | Q(id=contact)
+          visible_setting: Q(separate_document_addresses=True)
+      - type: field
+        name: delivery_address
+        properties:
+          description_field: formatted_address
+          filter: (Q(parent=contact) & (Q(is_shipping=True) | Q(entity_type='Person'))) | Q(id=contact)
+          visible_setting: Q(separate_document_addresses=True)
+    - type: column
+      anchor: rental_period
+      content:
+      - type: field
+        name: rental_start
+        properties:
+          required: true
+      - type: field
+        name: is_open_ended
+      - type: field
+        name: rental_end
+        properties:
+          required: Q(is_open_ended=False)
+          placeholder: Not known yet
+      - type: field
+        name: duration_display
+        properties:
+          widget: Text
+          readonly: true
+    - type: column
+      anchor: terms
+      content:
+      - type: field
+        name: payment_terms
+      - type: field
+        name: currency
+        properties:
+          visible: false
     - type: column
       title: Billing
       anchor: billing

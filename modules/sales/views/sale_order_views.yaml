@@ -222,6 +222,7 @@
   - type: propertiesPanel
     content:
     - type: column
+      anchor: partner
       content:
       - type: field
         name: contact
@@ -230,50 +231,56 @@
           required: true
           ctx:
             default_is_customer: true
-    - type: field
-      name: invoice_address
-      properties:
-        description_field: formatted_address
-        filter: (Q(parent=contact) & (Q(is_billing=True) | Q(entity_type='Person'))) | Q(id=contact)
-        visible_setting: Q(separate_document_addresses=True)
-    - type: field
-      name: delivery_address
-      properties:
-        description_field: formatted_address
-        filter: (Q(parent=contact) & (Q(is_shipping=True) | Q(entity_type='Person'))) | Q(id=contact)
-        visible_setting: Q(separate_document_addresses=True)
-    - type: field
-      name: quote_template
-      properties:
-        placeholder: Start from a template…
-        visible: Q(state__in=['Quote', 'Sent'])
-        visible_setting: Q(enable_quote_templates=True)
-    - type: field
-      name: date
-      properties:
-        label: Quote Date
-        required: true
-        visible: Q(state__in=['Quote', 'Sent'])
-    - type: field
-      name: date
-      properties:
-        required: true
-        visible: Q(state__nin=['Quote', 'Sent'])
-    - type: field
-      name: validity_date
-      properties:
-        required: true
-        visible: Q(state__in=['Quote', 'Sent'])
-    - type: field
-      name: commitment_date
-    - type: field
-      name: pricelist
-    - type: field
-      name: payment_terms
-    - type: field
-      name: currency
-      properties:
-        visible: false
+      - type: field
+        name: invoice_address
+        properties:
+          description_field: formatted_address
+          filter: (Q(parent=contact) & (Q(is_billing=True) | Q(entity_type='Person'))) | Q(id=contact)
+          visible_setting: Q(separate_document_addresses=True)
+      - type: field
+        name: delivery_address
+        properties:
+          description_field: formatted_address
+          filter: (Q(parent=contact) & (Q(is_shipping=True) | Q(entity_type='Person'))) | Q(id=contact)
+          visible_setting: Q(separate_document_addresses=True)
+    - type: column
+      anchor: dates
+      content:
+      - type: field
+        name: quote_template
+        properties:
+          placeholder: Start from a template…
+          visible: Q(state__in=['Quote', 'Sent'])
+          visible_setting: Q(enable_quote_templates=True)
+      - type: field
+        name: date
+        properties:
+          label: Quote Date
+          required: true
+          visible: Q(state__in=['Quote', 'Sent'])
+      - type: field
+        name: date
+        properties:
+          required: true
+          visible: Q(state__nin=['Quote', 'Sent'])
+      - type: field
+        name: validity_date
+        properties:
+          required: true
+          visible: Q(state__in=['Quote', 'Sent'])
+      - type: field
+        name: commitment_date
+    - type: column
+      anchor: pricing
+      content:
+      - type: field
+        name: pricelist
+      - type: field
+        name: payment_terms
+      - type: field
+        name: currency
+        properties:
+          visible: false
   - type: tabs
     content:
     - type: tab

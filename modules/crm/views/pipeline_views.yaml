@@ -324,45 +324,54 @@
         nolabel: true
         placeholder: Opportunity Name
         required: true
-    - type: field
-      name: opportunity_amount
-      properties:
-        widget: NumberInput
-    - type: field
-      name: probability
-      properties:
-        suffix: '%'
-    # Amount x probability. Readonly comes from the model (computed, no setter).
-    # Captioned "Weighted Revenue" so it can't be confused with the amount above it;
-    # the dashboard KPI sums this same field.
-    - type: field
-      name: expected_revenue
-    - type: field
-      name: date_closed
-    - type: field
-      name: date_deadline
-      properties:
-        widget: DatePickerInput
-    - type: field
-      name: priority
-      properties:
-        widget: Rating
-    - type: field
-      name: lead_score
-      properties:
-        widget: ProgressBar
-        showValue: true
-        color: gray
-        colors:
-          75: red
-          50: orange
-          25: blue
-    # Only meaningful once the deal is lost; the mark-lost wizard writes it.
-    - type: field
-      name: lost_reason
-      properties:
-        readonly: true
-        visible: Q(stage__is_lost=True)
+    - type: column
+      anchor: deal_value
+      content:
+      - type: field
+        name: opportunity_amount
+        properties:
+          widget: NumberInput
+      - type: field
+        name: probability
+        properties:
+          suffix: '%'
+      # Amount x probability. Readonly comes from the model (computed, no setter).
+      # Captioned "Weighted Revenue" so it can't be confused with the amount above it;
+      # the dashboard KPI sums this same field.
+      - type: field
+        name: expected_revenue
+    - type: column
+      anchor: deal_dates
+      content:
+      - type: field
+        name: date_closed
+      - type: field
+        name: date_deadline
+        properties:
+          widget: DatePickerInput
+    - type: column
+      anchor: qualification
+      content:
+      - type: field
+        name: priority
+        properties:
+          widget: Rating
+      - type: field
+        name: lead_score
+        properties:
+          widget: ProgressBar
+          showValue: true
+          color: gray
+          colors:
+            75: red
+            50: orange
+            25: blue
+      # Only meaningful once the deal is lost; the mark-lost wizard writes it.
+      - type: field
+        name: lost_reason
+        properties:
+          readonly: true
+          visible: Q(stage__is_lost=True)
     - type: column
       title: Assignment
       anchor: assignment

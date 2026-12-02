@@ -9,8 +9,9 @@ happens upstream in a private monorepo and is synced here on each release. As a 
 
 - **Pull requests cannot be merged here** — the next sync would overwrite them. PRs opened
   against this repo are closed automatically with a pointer back to this page.
-- **Please open an Issue instead.** Describe the bug or the change you'd like; if we take it,
-  we port the fix upstream and credit you, and it lands here on the next release.
+- **Please open an Issue instead.** Describe the bug or the change you'd like. If we take it,
+  we make the fix upstream ourselves, it lands here on the next release, and that release's
+  notes thank you by your GitHub name.
 
 ## Reporting bugs
 

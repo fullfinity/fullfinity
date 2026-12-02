@@ -176,30 +176,39 @@
       colors: {Draft: gray, Open: green, Closed: red}
   - type: propertiesPanel
     content:
-    - type: field
-      name: access_mode
-    - type: field
-      name: one_response_per
-    - type: field
-      name: is_quiz
-      properties: {label: This is a quiz}
-    - type: field
-      name: is_certification
-      properties: {label: Issue certificate, visible: Q(is_quiz=True)}
-    - type: field
-      name: show_progress
-      properties: {label: Show progress bar}
-    - type: field
-      name: paginate_by_section
-    - type: field
-      name: randomize_questions
-      properties: {label: Randomize question order}
-    - type: field
-      name: results_shared
-      properties: {label: Share results publicly}
-    - type: field
-      name: time_limit
-      properties: {suffix: ' min'}
+    - type: column
+      anchor: access
+      content:
+      - type: field
+        name: access_mode
+      - type: field
+        name: one_response_per
+    - type: column
+      anchor: quiz
+      content:
+      - type: field
+        name: is_quiz
+        properties: {label: This is a quiz}
+      - type: field
+        name: is_certification
+        properties: {label: Issue certificate, visible: Q(is_quiz=True)}
+      - type: field
+        name: time_limit
+        properties: {suffix: ' min'}
+    - type: column
+      anchor: presentation
+      content:
+      - type: field
+        name: show_progress
+        properties: {label: Show progress bar}
+      - type: field
+        name: paginate_by_section
+      - type: field
+        name: randomize_questions
+        properties: {label: Randomize question order}
+      - type: field
+        name: results_shared
+        properties: {label: Share results publicly}
     - type: field
       name: question_count
       properties:
@@ -353,21 +362,27 @@
     - type: field
       name: description
       properties: {nolabel: true, rows: 1, placeholder: Optional supporting text…}
-    - type: field
-      name: survey_is_quiz
-      properties: {visible: false}
-    - type: field
-      name: question_type
-    - type: field
-      name: required
-    - type: field
-      name: randomize_choices
-      properties:
-        visible: Q(question_type__in=['Single Choice', 'Multiple Choice', 'Dropdown', 'Ranking', 'Matrix'])
-    - type: field
-      name: hint
-    - type: field
-      name: placeholder
+    - type: column
+      anchor: answering
+      content:
+      - type: field
+        name: survey_is_quiz
+        properties: {visible: false}
+      - type: field
+        name: question_type
+      - type: field
+        name: required
+      - type: field
+        name: randomize_choices
+        properties:
+          visible: Q(question_type__in=['Single Choice', 'Multiple Choice', 'Dropdown', 'Ranking', 'Matrix'])
+    - type: column
+      anchor: input_help
+      content:
+      - type: field
+        name: hint
+      - type: field
+        name: placeholder
   - type: tabs
     content:
     - type: tab
