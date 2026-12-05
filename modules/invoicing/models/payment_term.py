@@ -70,7 +70,7 @@ class PaymentTerm(Model):
             return document_date
         return max(line.due_date_for(document_date) for line in self.lines)
 
-    async def schedule(self, total: float, document_date, rounding: float = 0.01) -> list:
+    async def schedule(self, total: float, document_date, rounding: float = 0.01, *, exchange_rate: float) -> list:
         """The instalments a document of `total`, dated `document_date`, falls due in:
         [(due_date, amount)], amounts adding up to `total` exactly — THE answer posting
         splits the receivable/payable by.
@@ -81,6 +81,14 @@ class PaymentTerm(Model):
         refused. Each instalment falls due on its own line's date
         (`PaymentTermLine.due_date_for`). (Posting used to honour percentages only: "100 now,
         the rest in 30 days" posted 0 now.)
+
+        `total` is in the document's currency, and so is every instalment. A line's fixed
+        amount is in the company's (terms belong to no company, so they are read in the
+        currency of the company whose document they schedule), so it is put in the
+        document's at `exchange_rate` — the document's own (1 unit of the document's
+        currency = `exchange_rate` of the company's), the one its entry is booked at. "$100
+        now" on a euro invoice is €92 now, not €100. Required, so no caller can schedule
+        without saying what the document's money is worth.
         """
         await self.fetch_related("lines")
         lines = sorted(self.lines or [], key=lambda line: (line.sequence, line.id))
@@ -93,7 +101,7 @@ class PaymentTerm(Model):
             if index == len(lines) - 1:
                 amount = remaining
             elif line.fixed_amount:
-                amount = min(round_float(line.fixed_amount, rounding=rounding), remaining)
+                amount = min(round_float(line.fixed_amount / (exchange_rate or 1.0), rounding=rounding), remaining)
             elif line.percentage:
                 amount = min(round_float(abs(total) * line.percentage / 100, rounding=rounding), remaining)
             else:
@@ -134,9 +142,11 @@ class PaymentTermLine(Model):
         description="Fixed Amount to Pay",
         required=False,
         currency_field="currency",
+        hint="A document in another currency pays its equivalent at the document's exchange rate.",
     )
     # The currency the fixed amount is written in: a payment term belongs to no company, so
-    # it is read in the currency of the company reading it.
+    # it is read in the currency of the company reading it — and applied to a document in
+    # another currency at the document's exchange rate (`PaymentTerm.schedule`).
     currency = ManyToOne(
         "Currency",
         related_name="payment_term_lines_currency",

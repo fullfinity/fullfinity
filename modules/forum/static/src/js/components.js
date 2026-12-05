@@ -266,28 +266,24 @@ registry.component("ForumEditor", function (props) {
 
 
 // ForumReportDialog — one per topic page. Turns every post's "Report" link (which, without
-// JavaScript, opens a report page) into a dialog over the page. It submits the same form to
-// the same address, so the server's checks and the confirmation are unchanged.
+// JavaScript, opens a report page) into the shared Modal over the page. It submits the same
+// form to the same address, so the server's checks and the confirmation are unchanged.
 
+// The reason cards are this dialog's content; the dialog itself is the framework's Modal.
 const REPORT_STYLES = `
-.forum-report-dialog { border: 0; border-radius: var(--bs-border-radius-lg, .5rem); padding: 0; width: min(440px, calc(100vw - 32px));
-  background: var(--bs-body-bg); color: var(--bs-body-color); box-shadow: 0 1rem 3rem rgba(0,0,0,.25); }
-.forum-report-dialog::backdrop { background: rgba(0,0,0,.45); }
-.forum-report-dialog .frd-head { display: flex; align-items: center; justify-content: space-between; padding: 1rem 1.25rem .5rem; }
-.forum-report-dialog .frd-body { padding: .25rem 1.25rem 1rem; }
-.forum-report-dialog .frd-reason { display: flex; gap: .6rem; padding: .55rem .7rem; border: 1px solid var(--bs-border-color);
+.frd-reason { display: flex; gap: .6rem; padding: .55rem .7rem; border: 1px solid var(--bs-border-color);
   border-radius: .5rem; margin-bottom: .45rem; cursor: pointer; }
-.forum-report-dialog .frd-reason:has(input:checked) { border-color: var(--bs-danger); background: var(--bs-danger-bg-subtle); }
-.forum-report-dialog .frd-reason input { margin-top: .2rem; }
-.forum-report-dialog .frd-foot { display: flex; justify-content: flex-end; gap: .5rem; padding: .75rem 1.25rem 1.25rem; }
+.frd-reason:has(input:checked) { border-color: var(--bs-danger); background: var(--bs-danger-bg-subtle); }
+.frd-reason input { margin-top: .2rem; }
 `;
 
 let reportStylesInjected = false;
 
 registry.component("ForumReportDialog", function (props) {
   const { reasons = [], labels = {} } = props;
+  const { Modal } = window.fullfinity;
   const [postId, setPostId] = useState(null);
-  const dialogRef = useEditorRef(null);
+  const [open, setOpen] = useState(false);
 
   if (!reportStylesInjected) {
     const tag = document.createElement("style");
@@ -299,44 +295,35 @@ registry.component("ForumReportDialog", function (props) {
   useEditorEffect(() => {
     const onClick = (event) => {
       const link = event.target.closest && event.target.closest("[data-forum-report]");
-      if (!link || !dialogRef.current || typeof dialogRef.current.showModal !== "function") return;
+      if (!link) return;
       event.preventDefault();
       setPostId(link.getAttribute("data-forum-report"));
-      dialogRef.current.showModal();
+      setOpen(true);
     };
     document.addEventListener("click", onClick);
     return () => document.removeEventListener("click", onClick);
   }, []);
 
-  const close = () => dialogRef.current && dialogRef.current.close();
+  const close = () => setOpen(false);
 
   return html`
-    <dialog ref=${dialogRef} class="forum-report-dialog" aria-labelledby="frd-title"
-            onClick=${(e) => { if (e.target === dialogRef.current) close(); }}>
-      <form method="post" action=${postId ? `/forum/post/${postId}/report` : "#"}>
-        <div class="frd-head">
-          <h2 id="frd-title" class="h5 fw-bold mb-0">${labels.title}</h2>
-          <button type="button" class="btn-close" aria-label=${labels.close} onClick=${close}></button>
-        </div>
-        <div class="frd-body">
-          <div class="fw-semibold small mb-2">${labels.question}</div>
-          ${reasons.map((reason, index) => html`
-            <label class="frd-reason" key=${reason.value}>
-              <input class="form-check-input" type="radio" name="reason" value=${reason.value} checked=${index === 0} />
-              <span>
-                <span class="fw-semibold d-block">${reason.label}</span>
-                <span class="small text-body-secondary">${reason.hint}</span>
-              </span>
-            </label>`)}
-          <label class="form-label small fw-semibold mt-2 mb-1" for="frd-note">
-            ${labels.note} <span class="fw-normal text-body-secondary">${labels.optional}</span>
-          </label>
-          <textarea id="frd-note" name="note" rows="2" maxlength="2000" class="form-control"></textarea>
-        </div>
-        <div class="frd-foot">
-          <button type="button" class="btn btn-outline-secondary" onClick=${close}>${labels.cancel}</button>
-          <button type="submit" class="btn btn-danger">${labels.send}</button>
-        </div>
-      </form>
-    </dialog>`;
+    <${Modal} opened=${open} onClose=${close} title=${labels.title}
+              form=${{ method: "post", action: postId ? `/forum/post/${postId}/report` : "#" }}
+              footer=${html`
+                <button type="button" class="ff-modal-btn" onClick=${close}>${labels.cancel}</button>
+                <button type="submit" class="ff-modal-btn ff-modal-btn-danger">${labels.send}</button>`}>
+      <div class="fw-semibold small mb-2">${labels.question}</div>
+      ${reasons.map((reason, index) => html`
+        <label class="frd-reason" key=${reason.value}>
+          <input class="form-check-input" type="radio" name="reason" value=${reason.value} checked=${index === 0} />
+          <span>
+            <span class="fw-semibold d-block">${reason.label}</span>
+            <span class="small text-body-secondary">${reason.hint}</span>
+          </span>
+        </label>`)}
+      <label class="form-label small fw-semibold mt-2 mb-1" for="frd-note">
+        ${labels.note} <span class="fw-normal text-body-secondary">${labels.optional}</span>
+      </label>
+      <textarea id="frd-note" name="note" rows="2" maxlength="2000" class="form-control"></textarea>
+    <//>`;
 });

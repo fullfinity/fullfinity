@@ -51,6 +51,8 @@ class TransferPlan(Model):
         required=True,
         description="Transfer",
         on_delete="CASCADE",
+        # Allocation is searched by the order a row belongs to ("WH/OUT/41").
+        searchable=True,
     )
 
     # Related field for view conditions

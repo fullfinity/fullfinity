@@ -50,6 +50,7 @@ class TestUnpaidChurn(SubscriptionTestBase):
         for _ in range(2):
             await sub.update(last_dunning_date=None)
             await Subscription.cron_dunning_retry()
+            await self.run_jobs()
             sub = await Subscription.filter(id=sub.id).first()
         self.assertEqual((sub.state, sub.billing_status), ("Churned", "Suspended"))
         if days_ago:
@@ -64,12 +65,14 @@ class TestUnpaidChurn(SubscriptionTestBase):
         # The unpaid renewal's period runs on for weeks: it is not what decides any more.
         self.assertGreater(sub.current_period_end, sub.churn_date + timedelta(days=31))
         await get_model("Subscription").cron_close_churned()
+        await self.run_jobs()
         self.assertEqual(await self._state(sub), "Closed")
 
     async def test_unpaid_waits_out_its_days_even_once_the_period_has_ended(self):
         sub, _invoice = await self._churned_unpaid(days_ago=5)
         await sub.update(current_period_end=sub.churn_date)
         await get_model("Subscription").cron_close_churned()
+        await self.run_jobs()
         self.assertEqual(await self._state(sub), "Churned")
 
     async def test_a_cancellation_still_keeps_the_period_it_paid_for(self):
@@ -79,13 +82,16 @@ class TestUnpaidChurn(SubscriptionTestBase):
         sub = await get_model("Subscription").filter(id=sub.id).first()
         await sub.update(churn_date=sub.churn_date - timedelta(days=90))
         await get_model("Subscription").cron_close_churned()
+        await self.run_jobs()
         self.assertEqual(await self._state(sub), "Churned")
 
     async def test_the_customer_is_warned_once_a_week_before(self):
         sub, _invoice = await self._churned_unpaid(days_ago=24)
         Subscription = get_model("Subscription")
         await Subscription.cron_close_churned()
+        await self.run_jobs()
         await Subscription.cron_close_churned()
+        await self.run_jobs()
         notices = await get_model("Message").filter(
             model="Subscription", document=sub.id, delivery_channel="Email").all()
         self.assertEqual(len(notices), 1)

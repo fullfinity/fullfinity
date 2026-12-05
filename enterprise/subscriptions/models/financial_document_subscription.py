@@ -34,7 +34,6 @@ class FinancialDocumentSubscription(Model):
         if vals.get("payment_status") != "Paid":
             return result
         Subscription = get_model("Subscription")
-        FinancialDocument = get_model("FinancialDocument")
         # Elevated: the payment usually arrives in the payer's own request — a portal or guest
         # session that may not write subscriptions. Restoring standing is the system reacting to a
         # settled invoice, not something the payer edits.
@@ -43,11 +42,8 @@ class FinancialDocumentSubscription(Model):
                 sub = await Subscription.filter(id=sub_id).first()
                 if not sub or sub.billing_status not in ("Past Due", "Suspended"):
                     continue
-                still_owed = await FinancialDocument.filter(
-                    Q(subscription__id=sub_id) & Q(state="Posted") & ~Q(payment_status="Paid")
-                ).exists()
-                if still_owed:
-                    continue
+                if await sub._unpaid_invoices():
+                    continue   # an older invoice is still owed: dunning collects it
                 # Back in good standing — and, churned for non-payment but not yet closed,
                 # active again (Subscription._paid_up).
                 await sub._paid_up()

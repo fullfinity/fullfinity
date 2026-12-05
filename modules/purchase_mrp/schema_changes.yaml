@@ -1,0 +1,10 @@
+# schema_changes.yaml — this module's append-only, ordered ledger of sanctioned
+# breaking schema changes. Appended by `fullfinity-server resolve`. DO NOT
+# reorder entries or reuse/edit ids — ids are the replay clock, monotonic within this
+# module. Replayed by `-u all` against each DB's per-module high-water mark.
+changes:
+- id: 1
+  module: purchase_mrp
+  action: data
+  hook: fullfinity.modules.purchase_mrp.migrations:assign_purchases_to_the_production_they_serve
+  fixture: fullfinity/modules/purchase_mrp/tests/test_schema_replay.py

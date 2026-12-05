@@ -121,7 +121,7 @@ registry.component('HelpdeskTicketForm', function (props) {
       </div>
 
       <div class="mt-3 d-flex gap-2">
-        <button type="submit" class="portal-btn portal-btn-primary" disabled=${busy}>
+        <button type="submit" class="portal-btn portal-btn-primary" disabled=${busy} aria-busy=${busy}>
           ${busy ? labels.submitting : labels.submit}
         </button>
         <a href=${cancelUrl} class="portal-btn portal-btn-secondary">${labels.cancel}</a>

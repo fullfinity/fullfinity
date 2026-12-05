@@ -301,7 +301,7 @@ class PurchaseOrderLineInventory(Model):
         if not bom:
             return 0.0
 
-        components = await bom.get_flattened_components()
+        components = await bom.get_flattened_components(self.product_variant)
 
         if not components:
             return 0.0

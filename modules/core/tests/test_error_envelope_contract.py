@@ -40,8 +40,10 @@ class TestErrorEnvelopeContract(TestCase):
         """If the envelope ever changes shape, the client's precedence is wrong again — so
         this is asserted here rather than assumed by the test below."""
         source = _read(_MIDDLEWARE)
-        self.assertIn(
-            '"error": t("Error"), "details": _user_message(e)', source,
+        # The message may be built first (`message = _user_message(e)`) and handed to the one
+        # error answer, `error_response`; what is pinned is the envelope's shape.
+        self.assertTrue(re.search(
+            r'"error": t\("Error"\), "details": (_user_message\(e\)|message\b)', source),
             "the UserError envelope changed. `error` is a category label and `details` "
             "carries the message; if that has flipped, the storefront's precedence "
             "(details before error) must flip with it.",

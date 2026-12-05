@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from . import adjust_quantity_wizard
 from . import adjustment_reason
+from . import allocation
 from . import bom
 from . import bom_line
 from . import bom_structure_report
@@ -33,6 +34,7 @@ from . import stock_ledger
 from . import stock_level
 from . import stock_reservation
 from . import storage_rule
+from . import supply_assignment
 from . import transfer
 from . import transfer_backorder_wizard
 from . import transfer_group

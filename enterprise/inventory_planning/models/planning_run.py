@@ -297,7 +297,7 @@ class PlanningRun(Model):
             # Reuse the same component-line seam the cost/structure explosion reads from,
             # so "which components, how many per unit" is answered in one place.
             cached, comps = [], []
-            for component, qty_per_unit, _uom in await bom.get_component_lines():
+            for component, qty_per_unit, _uom in await bom.get_component_lines(variant):
                 await component.fetch_related("product")
                 if not is_planned(component.product):
                     continue  # a service or charge in a BOM has nothing to stock

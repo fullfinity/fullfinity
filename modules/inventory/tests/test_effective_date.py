@@ -80,7 +80,7 @@ class TestEffectiveDate(MultiStepFlowBase):
     async def test_a_return_cannot_precede_what_it_returns(self):
         warehouse = await self._warehouse("ED5")
         receipt = await self._validate_at(await self._transfer(warehouse, "ED5-IN", 5), self._ago(4))
-        returned = await receipt.action_create_return()
+        returned = await receipt.create_return_transfer()
         await returned.action_confirm()
         with self.assertRaises(UserError):
             await self._validate_at(returned, self._ago(6))

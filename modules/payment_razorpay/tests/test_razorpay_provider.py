@@ -123,18 +123,26 @@ class TestRazorpayProcessWebhook(RazorpayProviderTestBase):
             result = await integration.process_webhook(event_type, payload)
             self.assertEqual(result["status"], expected, msg=f"event {event_type}")
 
-    async def test_only_a_full_refund_is_reported_as_refunded(self):
-        """"refunded" reverses the whole sale — a partial Dashboard refund must not."""
+    async def test_a_processed_refund_reports_what_it_returned(self):
+        """A refund books exactly what it gave back — a partial Dashboard refund is that part,
+        never the whole sale — and `refund.created`, which has returned nothing yet, books
+        nothing."""
         integration = await self.get_integration()
-        for event_type in ("refund.processed", "refund.created"):
-            full = await integration.process_webhook(event_type, {"payload": {
-                "refund": {"entity": {"id": "rfnd_1", "payment_id": "pay_1"}},
-                "payment": {"entity": {"id": "pay_1", "refund_status": "full"}}}})
-            self.assertEqual(full["status"], "refunded")
-            partial = await integration.process_webhook(event_type, {"payload": {
-                "refund": {"entity": {"id": "rfnd_2", "payment_id": "pay_1"}},
-                "payment": {"entity": {"id": "pay_1", "refund_status": "partial"}}}})
-            self.assertEqual(partial["status"], "unhandled")
+        await get_model("PaymentTransaction").create(
+            integration=self.integration.id, amount=2000.0, currency=self.inr.id,
+            company=self.company.id, state="Captured", gateway_reference="pay_rfnd1",
+        )
+        processed = await integration.process_webhook("refund.processed", {"payload": {
+            "refund": {"entity": {"id": "rfnd_2", "payment_id": "pay_rfnd1", "amount": 50000}},
+            "payment": {"entity": {"id": "pay_rfnd1", "refund_status": "partial"}}}})
+        self.assertEqual(processed["status"], "refunded")
+        self.assertEqual(processed["transaction_reference"], "pay_rfnd1")
+        self.assertAlmostEqual(processed["refund_amount"], 500.0, places=2)
+        self.assertEqual(processed["refund_reference"], "rfnd_2")
+        created = await integration.process_webhook("refund.created", {"payload": {
+            "refund": {"entity": {"id": "rfnd_3", "payment_id": "pay_rfnd1", "amount": 100}},
+            "payment": {"entity": {"id": "pay_rfnd1"}}}})
+        self.assertEqual(created["status"], "unhandled")
 
     async def test_unknown_event_changes_nothing(self):
         """It used to default to "pending", which knocked a captured payment back."""

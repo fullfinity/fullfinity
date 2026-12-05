@@ -301,9 +301,13 @@ class PaypalIntegration(Model):
         # Extract payer and capture details
         payment_method_details = None
         payer = payload.get("payer", {}) or resource.get("payer", {})
-        capture_id = resource.get("id") if event_type.startswith("PAYMENT.CAPTURE") else None
+        # A refund or reversal event's resource is the REFUND, not the capture: its id is
+        # not the capture a later refund is made against, and it says nothing new about the
+        # payer — so it leaves the stored details as they are.
+        is_refund = status == "refunded"
+        capture_id = resource.get("id") if event_type.startswith("PAYMENT.CAPTURE") and not is_refund else None
 
-        if payer or capture_id:
+        if (payer or capture_id) and not is_refund:
             payment_method_details = {}
             if payer.get("email_address"):
                 payment_method_details["payer_email"] = payer["email_address"]
@@ -317,6 +321,15 @@ class PaypalIntegration(Model):
         if status == "failed":
             error_message = resource.get("status_details", {}).get("reason")
 
+        # A refund or reversal event's resource is the refund itself: what it returned, and
+        # its id — a partial refund must not read as the whole payment.
+        refund_amount = refund_reference = None
+        if status == "refunded":
+            money = resource.get("amount") or {}
+            if money.get("value") is not None:
+                refund_amount = _paypal_major(money["value"], money.get("currency_code"))
+            refund_reference = resource.get("id")
+
         return {
             "status": status,
             "transaction_reference": transaction_reference,
@@ -324,6 +337,8 @@ class PaypalIntegration(Model):
             "error_message": error_message,
             "payment_method_type": "paypal",
             "payment_method_details": payment_method_details,
+            "refund_amount": refund_amount,
+            "refund_reference": refund_reference,
         }
 
     async def process_return(self, request_data: dict, transaction=None) -> dict:
@@ -473,14 +488,14 @@ class PaypalIntegration(Model):
                     }
                 }
 
-            value = (refund_body.get("amount") or {}).get("value", "full")
             result = await self._paypal_request(
                 "POST",
                 f"/v2/payments/captures/{capture_id}/refund",
                 json=refund_body,
                 headers={"Prefer": "return=representation"},
-                # One refund per capture and amount: a retry returns the first refund.
-                request_id=f"{capture_id}-refund-{value}",
+                # One key per refund of the transaction: a retry returns the first refund,
+                # and the next refund — even one of the same amount — is a new one.
+                request_id=await transaction.refund_idempotency_key(),
             )
 
             # A 2xx can still carry a refund PayPal did not make.

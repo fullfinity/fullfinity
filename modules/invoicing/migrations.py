@@ -3,6 +3,8 @@
 import logging
 
 from fullfinity.engine.base import as_company, elevate, get_model
+from fullfinity.engine.Q import Q
+from fullfinity.engine.utils import money_is_zero
 from fullfinity.engine.migration_helpers import (
     promote_config_plaintext_to_html,
     promote_plaintext_to_html,
@@ -609,3 +611,62 @@ async def return_accounts_taken_by_another_adoption(env):
             with as_company(company_id):
                 await Fk.create([{"account": account_id, "company": company_id} for account_id in account_ids])
     logger.info("Returned %s account(s) to the companies that use them", len(rows))
+
+
+async def settle_open_full_reversals(env):
+    """Settle each invoice (or bill) that was reversed in full against its reversal.
+
+    Posting a reversal now sets it against what it reverses
+    (`FinancialDocument._settle_against_reversed`); before, both stayed open — the cancelled
+    invoice read as owed and its credit note as unused credit. This settles the pairs already
+    left that way, and ONLY exact full reversals: a Posted credit (debit) note naming a Posted
+    invoice (bill) of its company as its source, for the same contact, in the same currency,
+    for the same total, with neither touched by any payment or credit — and the only such note
+    for that invoice. Anything else (a partial reversal, a document already part-settled, two
+    candidate notes) is a judgement left to a person with the Apply Credit button.
+
+    Settled through the same credit application the button makes. Idempotent: a settled pair
+    is no longer wholly open, so a second run finds nothing.
+    """
+    FinancialDocument = get_model("FinancialDocument")
+    Wizard = get_model("ApplyCreditWizard")
+    source_type = {"Credit Note": "Customer Invoice", "Debit Note": "Vendor Bill"}
+
+    def wholly_open(doc):
+        return doc.total_due > 0 and money_is_zero(doc.total_due - doc.total_amount, doc.currency)
+
+    settled = 0
+    with elevate():
+        notes = await FinancialDocument.filter(
+            Q(type__in=list(source_type)) & Q(state="Posted") & Q(source_document__isnotnull=True)
+            & ~Q(source_document="") & ~Q(payment_status="Paid")
+        ).prefetch_related("currency").order_by("id ASC").all()
+        candidates = {}
+        for note in notes:
+            if wholly_open(note):
+                key = (note.company_id, source_type[note.type], note.source_document)
+                candidates.setdefault(key, []).append(note)
+        for (company_id, kind, number), group in candidates.items():
+            sources = await FinancialDocument.filter(
+                company=company_id, type=kind, number=number, state="Posted",
+            ).prefetch_related("currency").all()
+            if len(sources) != 1:
+                continue
+            source = sources[0]
+            matching = [n for n in group
+                        if n.contact_id == source.contact_id and n.currency_id == source.currency_id
+                        and money_is_zero(n.total_amount - source.total_amount, source.currency)]
+            if len(matching) != 1 or not wholly_open(source):
+                continue
+            note = matching[0]
+            with as_company(company_id):
+                wizard = await Wizard.new({
+                    "target_document": source.id,
+                    "credit_document": note.id,
+                    "amount": float(source.total_due),
+                    "currency": source.currency_id,
+                })
+                await wizard.action_confirm()
+            settled += 1
+    if settled:
+        logger.info("Settled %s fully reversed document(s) against their reversals", settled)

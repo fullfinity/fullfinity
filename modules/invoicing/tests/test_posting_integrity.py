@@ -141,23 +141,23 @@ class PostingIntegrityTest(InvoicingGapsTestBase):
 
         eom = (await Terms.create(name="30 EOM"))[0]
         await Line.create(payment_term=eom.id, days=30, due_date_computation="Days After End of Month")
-        self.assertEqual(await eom.schedule(100.0, date(2026, 1, 15)), [(date(2026, 3, 2), 100.0)])
+        self.assertEqual(await eom.schedule(100.0, date(2026, 1, 15), exchange_rate=1.0), [(date(2026, 3, 2), 100.0)])
         # December rolls into the next year.
-        self.assertEqual(await eom.schedule(100.0, date(2026, 12, 3)), [(date(2027, 1, 30), 100.0)])
+        self.assertEqual(await eom.schedule(100.0, date(2026, 12, 3), exchange_rate=1.0), [(date(2027, 1, 30), 100.0)])
 
         tenth = (await Terms.create(name="10th next month"))[0]
         await Line.create(
             payment_term=tenth.id, due_date_computation="Day of Following Month", day_of_month=10,
         )
-        self.assertEqual(await tenth.schedule(100.0, date(2026, 1, 31)), [(date(2026, 2, 10), 100.0)])
-        self.assertEqual(await tenth.schedule(100.0, date(2026, 12, 1)), [(date(2027, 1, 10), 100.0)])
+        self.assertEqual(await tenth.schedule(100.0, date(2026, 1, 31), exchange_rate=1.0), [(date(2026, 2, 10), 100.0)])
+        self.assertEqual(await tenth.schedule(100.0, date(2026, 12, 1), exchange_rate=1.0), [(date(2027, 1, 10), 100.0)])
 
         last_day = (await Terms.create(name="31st next month"))[0]
         await Line.create(
             payment_term=last_day.id, due_date_computation="Day of Following Month", day_of_month=31,
         )
         # February has no 31st: its last day.
-        self.assertEqual(await last_day.schedule(100.0, date(2026, 1, 20)), [(date(2026, 2, 28), 100.0)])
+        self.assertEqual(await last_day.schedule(100.0, date(2026, 1, 20), exchange_rate=1.0), [(date(2026, 2, 28), 100.0)])
 
         split = (await Terms.create(name="Half on the 10th, half 30 EOM"))[0]
         await Line.create(
@@ -168,7 +168,7 @@ class PostingIntegrityTest(InvoicingGapsTestBase):
             payment_term=split.id, sequence=2, days=30, due_date_computation="Days After End of Month",
         )
         self.assertEqual(
-            await split.schedule(1000.0, date(2026, 1, 15)),
+            await split.schedule(1000.0, date(2026, 1, 15), exchange_rate=1.0),
             [(date(2026, 2, 10), 500.0), (date(2026, 3, 2), 500.0)],
         )
         self.assertEqual(await split.final_due_date(date(2026, 1, 15)), date(2026, 3, 2))
@@ -206,5 +206,16 @@ class PostingIntegrityTest(InvoicingGapsTestBase):
         Line = get_model("PaymentTermLine")
         await Line.create(payment_term=terms.id, sequence=1, fixed_amount=100.0, days=0)
         await Line.create(payment_term=terms.id, sequence=2, days=30)
-        schedule = await terms.schedule(1000.0, date(2026, 1, 1))
+        schedule = await terms.schedule(1000.0, date(2026, 1, 1), exchange_rate=1.0)
         self.assertEqual(schedule, [(date(2026, 1, 1), 100.0), (date(2026, 1, 31), 900.0)])
+
+    async def test_a_fixed_instalment_is_converted_into_the_documents_currency(self):
+        """The fixed amount is in the company's currency; the schedule is in the document's.
+        "100 now" on a document whose unit is worth 2 of the company's is 50 of its own now —
+        it used to collect 100 of the document's currency, twice the amount."""
+        terms = (await get_model("PaymentTerm").create(name="100 now, rest in 30 (fx)"))[0]
+        Line = get_model("PaymentTermLine")
+        await Line.create(payment_term=terms.id, sequence=1, fixed_amount=100.0, days=0)
+        await Line.create(payment_term=terms.id, sequence=2, days=30)
+        schedule = await terms.schedule(1000.0, date(2026, 1, 1), exchange_rate=2.0)
+        self.assertEqual(schedule, [(date(2026, 1, 1), 50.0), (date(2026, 1, 31), 950.0)])

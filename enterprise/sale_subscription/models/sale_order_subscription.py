@@ -4,6 +4,8 @@ from itertools import groupby
 
 from fullfinity.engine.base import *
 from fullfinity.engine.context import env_ctx
+from fullfinity.engine.jinja_filters import ambient_number_locale
+from fullfinity.engine.template_compiler import format_number
 from fullfinity.engine.logging import setup_logger
 
 logger = setup_logger()
@@ -80,7 +82,7 @@ class SaleOrderSubscriptionConfirm(Model):
 
             # Instantiate from the plan — Subscription.create snapshots the plan's
             # lines when none are supplied. The order tells us WHICH plan and HOW
-            # MANY seats; the plan defines what's billed.
+            # MANY; the plan defines what's billed.
             sub = await Subscription.create(
                 contact=self.contact.id,
                 company=self.company.id if self.company else None,
@@ -95,12 +97,21 @@ class SaleOrderSubscriptionConfirm(Model):
             )
 
             await sub.fetch_related("lines")
+            unplaced = None
             if sub.lines:
-                # Set the seat quantity on the plan's primary recurring line.
-                for line in sorted(sub.lines, key=lambda l: (l.sequence, l.id)):
-                    if line.charge_type == "Recurring":
-                        await line.update(quantity=total_qty)
-                        break
+                # The quantity ordered is the subscription's quantity: its lines priced per unit
+                # take it, and fixed fees keep the plan's. A plan with no such line has nowhere
+                # to put more than one — billing one would quietly drop the rest of the order.
+                per_unit = sub.per_unit_lines()
+                if per_unit:
+                    await get_model("SubscriptionLine").update(per_unit, quantity=total_qty)
+                elif total_qty != 1:
+                    unplaced = t(
+                        "The {plan} plan has no line priced per unit, so the quantity ordered "
+                        "({quantity}) could not be put on its subscription. It is left in Draft "
+                        "for you to set its lines.",
+                        plan=plan.name, quantity=format_number(
+                            total_qty, locale=await ambient_number_locale()))
             else:
                 # Plan has no lines configured — fall back to the ordered lines.
                 await sub.update(
@@ -123,6 +134,12 @@ class SaleOrderSubscriptionConfirm(Model):
             # true: action_confirm saves the subscription Active and logs its MRR BEFORE it
             # invoices, so without it a failed first invoice left an Active subscription with no
             # invoice — and only a log line said so. The order's thread says so now.
+            if unplaced:
+                env = env_ctx.get()
+                await get_model("Message").create(
+                    content=unplaced, model="SaleOrder", document=self.id, message_type="Note",
+                    author=env.user.contact if env.user else None)
+                continue
             try:
                 async with savepoint():
                     await sub.action_confirm()

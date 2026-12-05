@@ -356,7 +356,7 @@ class SaleOrderLineInventory(Model):
             bom = await Bom.find_bom(product=product.id, product_variant=self.product_variant)
             if not bom:
                 return
-            components = await bom.get_flattened_components()
+            components = await bom.get_flattened_components(self.product_variant)
             # Flattened figures are per ONE kit in the kit product's own unit, so the added
             # increment reaches that unit before it multiplies them — see the same
             # conversion in `_create_additive_delivery`.
@@ -416,7 +416,7 @@ class SaleOrderLineInventory(Model):
         if product.is_kit:
             bom = await Bom.find_bom(product=product.id, product_variant=self.product_variant)
             if bom:
-                components = await bom.get_flattened_components()
+                components = await bom.get_flattened_components(self.product_variant)
                 # The flattened figures are per ONE kit in the kit product's own unit, so the
                 # shipped increment has to arrive in that unit before it multiplies them. A
                 # line sold by the dozen would otherwise explode by its face value and ship a
@@ -1143,7 +1143,7 @@ class SaleOrderLineInventory(Model):
         if not bom:
             return 0.0
 
-        components = await bom.get_flattened_components()
+        components = await bom.get_flattened_components(self.product_variant)
 
         if not components:
             return 0.0

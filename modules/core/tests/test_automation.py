@@ -637,3 +637,38 @@ class AddFollowersUserTest(TestCase):
         followers = {c.id for c in fresh.followers}
         self.assertIn(user.contact.id, followers)
         self.assertNotIn(user.id, followers - {user.contact.id}, "the user's id was linked as a contact")
+
+
+class TimeConditionRunsOneJobPerRecordTest(_DispatchCase):
+    """A time-condition rule's actions run as one background job per record: an action that
+    sends email or calls a webhook for one record must not be undone, or repeated, because
+    another record's failed."""
+
+    async def test_each_due_record_gets_its_own_job_and_the_window_moves_on(self):
+        from datetime import timedelta
+
+        from fullfinity.engine.utils import utc_now
+
+        model = await _model_registry("Contact")
+        rule = (await get_model("AutomationRule").create(
+            name="Stamp website a moment after creation", model=model.id, trigger="On Time Condition",
+            date_field="created_date", delay_number=0, delay_unit="Minutes", active=True,
+        ))[0]
+        await get_model("AutomationAction").create(
+            automation=rule.id, kind="Update Record",
+            field_values={"website": "https://time-condition.example"},
+        )
+        await rule.update(last_run=utc_now() - timedelta(days=1))
+        contacts = await get_model("Contact").create([{"name": "Due One"}, {"name": "Due Two"}])
+        await _activate(self.env)
+
+        queued = await get_model("AutomationRule").cron_process()
+        self.assertGreaterEqual(queued, 2)
+        self.assertEqual(await get_model("AutomationRule").cron_process(), 0,
+                         "the window did not move on, so the records were queued twice")
+        await self.run_jobs()
+        for contact in contacts:
+            fresh = await get_model("Contact").filter(id=contact.id).first()
+            self.assertEqual(fresh.website, "https://time-condition.example")
+        logs = await get_model("AutomationLog").filter(automation=rule.id).all()
+        self.assertGreaterEqual(len([log for log in logs if log.result == "Success"]), 2)

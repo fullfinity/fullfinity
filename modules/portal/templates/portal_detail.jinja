@@ -45,6 +45,7 @@
               {{ col.label }}
             </th>
             {% endfor %}
+            {% if ld.row_actions %}<th data-anchor="portal_th_row_actions" aria-label="{{ t('Actions') }}"></th>{% endif %}
           </tr>
         </thead>
         <tbody data-anchor="portal_tbody">
@@ -54,7 +55,7 @@
              table rather than printing empty money columns. Their text lives in the
              first (description) column, the same one the PDF prints. #}
           <tr data-anchor="portal_item_j247j" class="portal-item-{{ row.display_type|lower }}">
-            <td colspan="{{ ld.columns|length }}">{{ row.cells[ld.columns[0].name] }}</td>
+            <td colspan="{{ ld.columns|length + (1 if ld.row_actions else 0) }}">{{ row.cells[ld.columns[0].name] }}</td>
           </tr>
           {% else %}
           <tr data-anchor="portal_tr_2">
@@ -71,6 +72,16 @@
               {% endif %}
             </td>
             {% endfor %}
+            {% if ld.row_actions %}
+            {# The row's own buttons (`actionButton`s in the lines view), each a link. #}
+            <td data-anchor="portal_row_actions" class="text-end portal-row-actions">
+              {% for action in row.actions %}
+              <a href="{{ action.link }}" class="portal-btn portal-btn-secondary portal-btn-sm">
+                {% if action.icon %}<i class="bi {{ action.icon }}"></i>{% endif %}{{ action.label }}
+              </a>
+              {% endfor %}
+            </td>
+            {% endif %}
           </tr>
           {% endif %}
           {% endfor %}
@@ -477,14 +488,18 @@
    from the action also makes it correct for any other document type that offers signing. #}
 {% set has_signature_action = (vd.actions or []) | selectattr('properties.modal', 'equalto', 'signature') | list | length > 0 %}
 {% if has_signature_action %}
-<div id="sign-modal" class="portal-modal" style="display: none;">
-  <div data-anchor="portal_modal_backdrop" class="portal-modal-backdrop" onclick="closeSignModal()"></div>
-  <div data-anchor="portal_modal_content" class="portal-modal-content">
-    <div data-anchor="portal_modal_header" class="portal-modal-header">
-      <h3 class="portal-modal-title">{{ t('Accept & Sign') }}</h3>
-      <button data-anchor="portal_modal_close" type="button" class="portal-modal-close" onclick="closeSignModal()">&times;</button>
+{# The framework's shared modal (window.fullfinity.modal): its classes give the look, the
+   open/close animation, Escape, the backdrop and the focus trap. Rendered here rather than by
+   an island so other modules can patch it by data-anchor. #}
+<div id="sign-modal" class="ff-modal-root" hidden>
+  <div data-anchor="portal_modal_backdrop" class="ff-modal-overlay" data-ff-modal-dismiss></div>
+  <div data-anchor="portal_modal_content" class="ff-modal" role="dialog" aria-modal="true"
+       aria-labelledby="sign-modal-title" tabindex="-1" style="--ff-modal-size: 480px">
+    <div data-anchor="portal_modal_header" class="ff-modal-header">
+      <h2 class="ff-modal-title" id="sign-modal-title">{{ t('Accept & Sign') }}</h2>
+      <button data-anchor="portal_modal_close" type="button" class="ff-modal-close" data-ff-modal-dismiss aria-label="{{ t('Close') }}"></button>
     </div>
-    <div data-anchor="portal_modal_body" class="portal-modal-body">
+    <div data-anchor="portal_modal_body" class="ff-modal-body">
       <div data-anchor="portal_sign_document" class="portal-sign-document">
         <div class="portal-sign-doc-name">{{ doc.name or doc.number or t('Document') }}</div>
         {% if doc.total or doc.total_amount %}
@@ -524,8 +539,8 @@
         <div id="sign-error" class="portal-sign-error" style="display: none;"></div>
       </form>
     </div>
-    <div data-anchor="portal_modal_footer" class="portal-modal-footer">
-      <button type="button" class="portal-btn portal-btn-secondary" onclick="closeSignModal()">{{ t('Cancel') }}</button>
+    <div data-anchor="portal_modal_footer" class="ff-modal-footer">
+      <button type="button" class="portal-btn portal-btn-secondary" data-ff-modal-dismiss>{{ t('Cancel') }}</button>
       <button type="button" class="portal-btn portal-btn-success" id="submit-signature" onclick="submitSignature()">
         <i class="bi bi-check-lg"></i> {{ t('Accept & Sign') }}
       </button>
@@ -534,22 +549,8 @@
 </div>
 {% endif %}
 
-{# Modal + shared form styles — always emitted (not gated by the signature modal above), because the payment provider-picker island reuses .portal-modal-* / .portal-sign-error on Posted invoices too. #}
+{# Signature form styles — always emitted (not gated by the signature modal above), because the payment provider-picker island reuses .portal-sign-error on Posted invoices too. The dialog itself is the framework's modal and brings its own styles. #}
 <style data-anchor="portal_z_index_above">
-  /* z-index above the site header (sticky, z-index ~1030 in the themes) so the
-     backdrop dims the whole viewport, incl. the top nav; still below toasts. */
-  .portal-modal { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 2000; display: flex; align-items: center; justify-content: center; }
-  .portal-modal-backdrop { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); animation: portal-modal-fade 0.15s ease-out; }
-  .portal-modal-content { position: relative; background: var(--portal-surface); border-radius: var(--portal-radius); max-width: 480px; width: 90%; max-height: 90vh; overflow-y: auto; box-shadow: 0 10px 40px rgba(0,0,0,0.2); animation: portal-modal-pop 0.2s cubic-bezier(0.16, 1, 0.3, 1); }
-  @keyframes portal-modal-fade { from { opacity: 0; } to { opacity: 1; } }
-  @keyframes portal-modal-pop { from { opacity: 0; transform: translateY(10px) scale(0.98); } to { opacity: 1; transform: none; } }
-  @media (prefers-reduced-motion: reduce) { .portal-modal-backdrop, .portal-modal-content { animation: none; } }
-  .portal-modal-header { display: flex; justify-content: space-between; align-items: center; padding: 1.25rem 1.5rem 0.875rem; }
-  .portal-modal-title { margin: 0; font-size: 1.125rem; font-weight: 600; letter-spacing: -0.011em; color: var(--portal-heading); }
-  .portal-modal-close { background: none; border: none; font-size: 1.5rem; color: var(--portal-text-muted); cursor: pointer; padding: 0; line-height: 1; }
-  .portal-modal-close:hover { color: var(--portal-heading); }
-  .portal-modal-body { padding: 1.25rem; }
-  .portal-modal-footer { display: flex; justify-content: flex-end; gap: 0.75rem; padding: 1rem 1.25rem; border-top: 1px solid var(--portal-border); }
   .portal-sign-document { background: var(--portal-band); border-radius: 6px; padding: 1rem; margin-bottom: 1.25rem; display: flex; justify-content: space-between; align-items: center; }
   .portal-sign-doc-name { font-weight: 600; color: var(--portal-heading); }
   .portal-sign-doc-amount { font-size: 1.125rem; font-weight: 600; color: var(--portal-heading); }
@@ -694,6 +695,12 @@
 <script data-anchor="portal_document_addeventlistener_domcontentloaded">
 const PORTAL_DOC_BASE = {{ portal_base | tojson }};
 const PORTAL_PAY_INITIATE_URL = {{ portal_pay_initiate_url | tojson }};
+// A button's icon + its translated label, built as nodes so the label is never parsed as markup.
+function setIconLabel(button, iconClass, label) {
+  const icon = document.createElement('i');
+  icon.className = 'bi ' + iconClass;
+  button.replaceChildren(icon, document.createTextNode(' ' + label));
+}
 document.addEventListener('DOMContentLoaded', function() {
   // Message form handling
   const form = document.getElementById('portal-message-form');
@@ -709,7 +716,7 @@ document.addEventListener('DOMContentLoaded', function() {
       const submitBtn = form.querySelector('button[type="submit"]');
 
       submitBtn.disabled = true;
-      submitBtn.innerHTML = '<i class="bi bi-hourglass-split"></i> Sending...';
+      setIconLabel(submitBtn, 'bi-hourglass-split', {{ t('Sending...')|tojson }});
 
       try {
         const response = await fetch('/portal/message', {
@@ -719,17 +726,17 @@ document.addEventListener('DOMContentLoaded', function() {
         });
 
         if (response.ok) {
-          window.fullfinity?.toast?.success('Message sent successfully');
+          window.fullfinity?.toast?.success({{ t('Message sent successfully')|tojson }});
           window.location.reload();
         } else {
           const error = await response.json();
-          window.fullfinity?.toast?.error(error.details || error.detail || 'Failed to send message');
+          window.fullfinity?.toast?.error(error.details || error.detail || {{ t('Failed to send message')|tojson }});
         }
       } catch (err) {
-        window.fullfinity?.toast?.error('Failed to send message. Please try again.');
+        window.fullfinity?.toast?.error({{ t('Failed to send message. Please try again.')|tojson }});
       } finally {
         submitBtn.disabled = false;
-        submitBtn.innerHTML = '<i class="bi bi-send"></i> Send';
+        setIconLabel(submitBtn, 'bi-send', {{ t('Send')|tojson }});
       }
     });
   }
@@ -801,14 +808,14 @@ function openSignModal(method) {
   const methodInput = document.getElementById('sign-method');
   if (!modal || !methodInput) {
     if (window.fullfinity?.toast?.error) {
-      window.fullfinity.toast.error('Signing is not available for this document');
+      window.fullfinity.toast.error({{ t('Signing is not available for this document')|tojson }});
     } else {
-      alert('Signing is not available for this document. It may have already been signed or confirmed.');
+      alert({{ t('Signing is not available for this document. It may have already been signed or confirmed.')|tojson }});
     }
     return;
   }
   methodInput.value = method || 'action_confirm';
-  modal.style.display = 'flex';
+  window.fullfinity.modal.open(modal);
   // Resize canvas after modal is visible
   setTimeout(function() {
     const canvas = document.getElementById('signature-canvas');
@@ -828,7 +835,7 @@ function openSignModal(method) {
 
 function closeSignModal() {
   const modal = document.getElementById('sign-modal');
-  if (modal) modal.style.display = 'none';
+  if (modal) window.fullfinity.modal.close(modal);
 }
 
 function showSignError(message) {
@@ -853,15 +860,15 @@ async function submitSignature() {
 
   hideSignError();
 
-  if (!signedBy) { showSignError('Please enter your name'); return; }
-  if (!acceptTerms) { showSignError('Please accept the terms to continue'); return; }
+  if (!signedBy) { showSignError({{ t('Please enter your name')|tojson }}); return; }
+  if (!acceptTerms) { showSignError({{ t('Please accept the terms to continue')|tojson }}); return; }
 
   // Convert canvas to base64 in expected format: filename;data:mime;base64,data
   const dataUrl = canvas.toDataURL('image/png');
   const signature = 'signature.png;' + dataUrl;
 
   submitBtn.disabled = true;
-  submitBtn.innerHTML = '<i class="bi bi-hourglass-split"></i> Processing...';
+  setIconLabel(submitBtn, 'bi-hourglass-split', {{ t('Processing...')|tojson }});
 
   try {
     const signUrl = PORTAL_DOC_BASE + '/sign/confirm';
@@ -880,7 +887,7 @@ async function submitSignature() {
 
       // Handle payment redirect (from action_accept_and_pay)
       if (result.redirect_url) {
-        window.fullfinity?.toast?.success('Signature saved — taking you to payment...');
+        window.fullfinity?.toast?.success({{ t('Signature saved — taking you to payment...')|tojson }});
         window.location.href = result.redirect_url;
         return;
       }
@@ -898,11 +905,11 @@ async function submitSignature() {
           await acceptWithoutPaying(signed);
           return;
         }
-        window.fullfinity?.toast?.success('Signature saved — choose how you would like to pay');
+        window.fullfinity?.toast?.success({{ t('Signature saved — choose how you would like to pay')|tojson }});
         // The footer accepts instead of abandoning: they have already signed and agreed to
         // the terms, and paying online is an offer, not a condition of acceptance.
         open(result.payment_selection, {
-          footerLabel: 'Accept & Pay Later',
+          footerLabel: {{ t('Accept & Pay Later')|tojson }},
           initiateUrl: PORTAL_PAY_INITIATE_URL,
           onFooter: () => acceptWithoutPaying(signed),
           onClose: () => window.location.reload(),
@@ -911,17 +918,17 @@ async function submitSignature() {
       }
 
       // Standard success - just reload
-      window.fullfinity?.toast?.success('Document signed successfully');
+      window.fullfinity?.toast?.success({{ t('Document signed successfully')|tojson }});
       window.location.reload();
     } else {
-      showSignError(result.details || result.detail || 'Failed to sign document');
+      showSignError(result.details || result.detail || {{ t('Failed to sign document')|tojson }});
       submitBtn.disabled = false;
-      submitBtn.innerHTML = '<i class="bi bi-check-lg"></i> Accept & Sign';
+      setIconLabel(submitBtn, 'bi-check-lg', {{ t('Accept & Sign')|tojson }});
     }
   } catch (err) {
-    showSignError('Unable to connect. Please check your connection and try again.');
+    showSignError({{ t('Unable to connect. Please check your connection and try again.')|tojson }});
     submitBtn.disabled = false;
-    submitBtn.innerHTML = '<i class="bi bi-check-lg"></i> Accept & Sign';
+    setIconLabel(submitBtn, 'bi-check-lg', {{ t('Accept & Sign')|tojson }});
   }
 }
 
@@ -941,11 +948,11 @@ async function acceptWithoutPaying(signed) {
     });
     const result = await response.json();
     if (!result.success) {
-      throw new Error(result.details || result.detail || 'Unable to accept this document');
+      throw new Error(result.details || result.detail || {{ t('Unable to accept this document')|tojson }});
     }
-    window.fullfinity?.toast?.success('Accepted — no payment taken');
+    window.fullfinity?.toast?.success({{ t('Accepted — no payment taken')|tojson }});
   } catch (err) {
-    window.fullfinity?.toast?.error(err.message || 'Unable to accept this document');
+    window.fullfinity?.toast?.error(err.message || {{ t('Unable to accept this document')|tojson }});
   }
   window.location.reload();
 }

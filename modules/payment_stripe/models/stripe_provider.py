@@ -5,6 +5,7 @@ import asyncio
 import hashlib
 import hmac
 import httpx
+import re
 import logging
 import time
 from decimal import Decimal, ROUND_HALF_UP
@@ -292,12 +293,18 @@ class StripeIntegration(Model):
                 "metadata[transaction_ref]": metadata["transaction_ref"],
                 "metadata[transaction_id]": metadata["transaction_id"],
             }
-            if locked_methods:
+            if transaction.manual_capture:
+                # A hold: the card is authorised now and captured (or released) later.
+                intent_data["capture_method"] = "manual"
+                intent_data["allowed_payment_method_types[0]"] = "card"
+            elif locked_methods:
                 # Elements renders only the picked method — for us_bank_account that's the
                 # bank-account flow (Financial Connections) inline, not a card form.
                 intent_data["allowed_payment_method_types[0]"] = locked_methods[0]
             else:
                 intent_data["automatic_payment_methods[enabled]"] = "true"
+            if transaction.manual_capture and transaction.save_payment_method:
+                intent_data["setup_future_usage"] = "off_session"
 
             # Add customer email if available
             if transaction.contact:
@@ -342,10 +349,11 @@ class StripeIntegration(Model):
             # cards + ACH (ACH only when the merchant enabled it AND currency is USD).
             # ACH settles asynchronously → the session completes as processing (Settling)
             # and settles/returns via checkout.session.async_payment_* webhooks.
-            method_types = locked_methods or (
+            # A hold is a card authorisation: a bank debit cannot be held and taken later.
+            method_types = ["card"] if transaction.manual_capture else (locked_methods or (
                 ["card"]
                 + (["us_bank_account"] if (await self.supports_ach() and currency == "usd") else [])
-            )
+            ))
             for i, mt in enumerate(method_types):
                 session_data[f"allowed_payment_method_types[{i}]"] = mt
 
@@ -358,6 +366,23 @@ class StripeIntegration(Model):
             if transaction.save_payment_method:
                 session_data["payment_intent_data[setup_future_usage]"] = "off_session"
                 session_data["customer_creation"] = "always"
+
+            # A hold: Checkout authorises the card (with 3-D Secure when the bank asks) and
+            # leaves the PaymentIntent in `requires_capture`. The session says so in its own
+            # metadata, because its completion event reads "unpaid" — which on any other
+            # session means a bank debit still in flight.
+            if transaction.collect_billing_details:
+                # The payer's billing address — the place of supply tax is charged by — and
+                # their tax ID, typed on Stripe's page and read back by `billing_details`.
+                # Collecting a tax ID needs a Customer to hold it.
+                session_data["billing_address_collection"] = "required"
+                if transaction.save_payment_method:
+                    session_data["tax_id_collection[enabled]"] = "true"
+
+            if transaction.manual_capture:
+                session_data["payment_intent_data[capture_method]"] = "manual"
+                session_data["metadata[capture]"] = "manual"
+                session_data["payment_intent_data[metadata][transaction_ref]"] = metadata["transaction_ref"]
 
             session = await self._stripe_request(
                 "POST",
@@ -454,8 +479,15 @@ class StripeIntegration(Model):
         # payment in flight (a card completes "paid"). Key off payment_status, NOT
         # session.payment_method_types — that lists the OFFERED methods, so a card paid
         # through a card+ACH session would false-positive.
+        # A Checkout session opened to HOLD a card (metadata capture=manual) also completes
+        # "unpaid": its PaymentIntent is authorised and waits for capture.
+        is_hold = (data_obj.get("metadata") or {}).get("capture") == "manual"
+        if is_hold and event_type == "checkout.session.completed":
+            status = "authorized"
         checkout_async = (
-            event_type == "checkout.session.completed" and data_obj.get("payment_status") == "unpaid"
+            event_type == "checkout.session.completed"
+            and data_obj.get("payment_status") == "unpaid"
+            and not is_hold
         )
         # Reliable ACH signals only:
         #  - payment_method_details.type is the confirmed method (charge events);
@@ -508,8 +540,29 @@ class StripeIntegration(Model):
         if status == "failed":
             error_message = (data_obj.get("last_payment_error") or {}).get("message")
 
+        # How much a refund gave back. charge.refunded carries the charge, whose
+        # amount_refunded is everything refunded on it so far; charge.refund.updated carries
+        # one refund (and only a succeeded one has returned anything); a chargeback carries
+        # the disputed amount. Reported as "refunded" with no amount, a partial refund would
+        # be booked as the whole payment.
+        refund_amount = refund_reference = refunded_total = None
+        currency = data_obj.get("currency") or ""
+        if event_type == "charge.refunded":
+            refunded_total = _stripe_major(data_obj.get("amount_refunded"), currency)
+        elif event_type == "charge.refund.updated":
+            if data_obj.get("status") != "succeeded":
+                status = "pending"
+            refund_amount = _stripe_major(data_obj.get("amount"), currency)
+            refund_reference = data_obj.get("id")
+        elif is_dispute and status == "refunded":
+            refund_amount = _stripe_major(data_obj.get("amount"), currency)
+            refund_reference = data_obj.get("id")
+
         return {
             "status": status,
+            "refund_amount": refund_amount,
+            "refund_reference": refund_reference,
+            "refunded_total": refunded_total,
             "transaction_reference": self._stripe_txn_reference(event_type, data_obj),
             "gateway_status": event_type,
             "error_message": error_message,
@@ -701,6 +754,10 @@ class StripeIntegration(Model):
         # A bank debit confirms as `processing`: submitted, in-transit, not captured.
         if intent_status == "processing":
             return {**base, "status": "settling"}
+        # A hold: authorised, waiting to be captured (or cancelled) — until `capture_before`.
+        if intent_status == "requires_capture":
+            return {**base, "status": "authorized",
+                    "authorized_until": self._stripe_capture_before(intent)}
         if intent_status == "canceled":
             return {**base, "status": "failed", "error_message": "The payment was cancelled."}
         # Back to requires_payment_method WITH an error means the confirmation was declined.
@@ -714,6 +771,100 @@ class StripeIntegration(Model):
                 "error_message": last_error.get("message") or "The payment was declined.",
             }
         return {**base, "status": "pending"}
+
+    def _stripe_capture_before(self, intent: dict):
+        """When Stripe drops an uncaptured authorisation (the charge's
+        `payment_method_details.card.capture_before`), or None when the intent was not expanded
+        far enough to say."""
+        charge = intent.get("latest_charge")
+        if not isinstance(charge, dict):
+            return None
+        stamp = ((charge.get("payment_method_details") or {}).get("card") or {}).get("capture_before")
+        if not isinstance(stamp, (int, float)):
+            return None
+        from datetime import datetime, timezone
+        # Naive UTC, as every stored timestamp is.
+        return datetime.fromtimestamp(stamp, tz=timezone.utc).replace(tzinfo=None)
+
+    async def _stripe_intent_id(self, transaction) -> str | None:
+        """The PaymentIntent behind `transaction`: its stored reference when that is one, else
+        the intent of the Checkout session it stored."""
+        reference = transaction.gateway_reference or ""
+        if reference.startswith("cs_"):
+            session = await self._stripe_request("GET", f"/v1/checkout/sessions/{reference}")
+            intent = session.get("payment_intent")
+            return intent.get("id") if isinstance(intent, dict) else intent
+        return reference or None
+
+    async def supports_manual_capture(self) -> bool:
+        if await self._is_stripe():
+            return True
+        return await super().supports_manual_capture()
+
+    async def capture_authorization(self, transaction, amount: float) -> dict:
+        """Capture `amount` of the held PaymentIntent (Stripe releases the rest)."""
+        if not await self._is_stripe():
+            return await super().capture_authorization(transaction, amount)
+        if not self.stripe_secret_key:
+            raise UserError("Stripe secret key is not configured.")
+        intent_id = await self._stripe_intent_id(transaction)
+        if not intent_id:
+            return {"status": "failed", "gateway_reference": None,
+                    "error_message": t("No Stripe PaymentIntent found for this payment.")}
+        await transaction.fetch_related("currency")
+        currency = transaction.currency.name if transaction.currency else "usd"
+        minor = _stripe_minor(amount, currency)
+        try:
+            intent = await self._stripe_request(
+                "POST", f"/v1/payment_intents/{intent_id}/capture",
+                data={"amount_to_capture": minor, "expand[0]": "latest_charge.balance_transaction"},
+                # One capture per transaction and amount: a retry after a timeout gets the
+                # first answer back rather than an error, or a second capture.
+                idempotency_key=f"{transaction.reference}-capture-{minor}",
+            )
+        except httpx.HTTPStatusError as e:
+            return await self._stripe_hold_outcome(intent_id, e)
+        if intent.get("status") == "succeeded":
+            return {"status": "captured", "gateway_reference": intent.get("id"),
+                    "fee": self._stripe_fee_from_intent(intent), "error_message": None}
+        return {"status": "failed", "gateway_reference": intent.get("id"),
+                "error_message": t("Stripe did not capture the payment (it is {status}).",
+                                   status=intent.get("status"))}
+
+    async def void_authorization(self, transaction) -> dict:
+        """Cancel the held PaymentIntent, which releases the amount on the customer's card."""
+        if not await self._is_stripe():
+            return await super().void_authorization(transaction)
+        if not self.stripe_secret_key:
+            raise UserError("Stripe secret key is not configured.")
+        intent_id = await self._stripe_intent_id(transaction)
+        if not intent_id:
+            # The session never produced an intent: there is nothing held to release.
+            return {"status": "cancelled", "error_message": None}
+        try:
+            await self._stripe_request(
+                "POST", f"/v1/payment_intents/{intent_id}/cancel",
+                idempotency_key=f"{transaction.reference}-void",
+            )
+        except httpx.HTTPStatusError as e:
+            return await self._stripe_hold_outcome(intent_id, e)
+        return {"status": "cancelled", "error_message": None}
+
+    async def _stripe_hold_outcome(self, intent_id, error) -> dict:
+        """Stripe refused a capture or release. Read the intent back: it may already be
+        cancelled (the hold lapsed, or was released) or already captured, which are answers,
+        not failures."""
+        try:
+            intent = await self._stripe_request("GET", f"/v1/payment_intents/{intent_id}")
+        except httpx.HTTPError:
+            intent = {}
+        if intent.get("status") == "canceled":
+            return {"status": "cancelled", "gateway_reference": intent_id,
+                    "error_message": t("The hold had already been released.")}
+        if intent.get("status") == "succeeded":
+            return {"status": "captured", "gateway_reference": intent_id, "error_message": None}
+        return {"status": "failed", "gateway_reference": intent_id,
+                "error_message": _stripe_error_text(error)}
 
     async def fetch_transaction_status(self, transaction) -> dict:
         """Authoritative current state, by whichever reference the flow stored: a Checkout
@@ -739,13 +890,7 @@ class StripeIntegration(Model):
             # Stripe refunds key on the PaymentIntent (pi_). Embedded-flow
             # transactions already store the pi_ as the reference; Checkout-flow
             # transactions store the session id (cs_), so resolve its PaymentIntent.
-            payment_intent = transaction.gateway_reference
-            if payment_intent and payment_intent.startswith("cs_"):
-                session = await self._stripe_request(
-                    "GET",
-                    f"/v1/checkout/sessions/{payment_intent}",
-                )
-                payment_intent = session.get("payment_intent")
+            payment_intent = await self._stripe_intent_id(transaction)
             if not payment_intent:
                 return {
                     "success": False,
@@ -760,13 +905,14 @@ class StripeIntegration(Model):
                 minor = _stripe_minor(amount, currency)
                 refund_data["amount"] = minor
 
-            # One refund per transaction and amount: a retry after a timeout gets the first
-            # attempt's refund back rather than returning the money twice.
+            # One key per refund of the transaction: a retry after a timeout gets the first
+            # attempt's refund back rather than returning the money twice, and the next
+            # refund — even one of the same amount — is a new one.
             refund = await self._stripe_request(
                 "POST",
                 "/v1/refunds",
                 data=refund_data,
-                idempotency_key=f"{transaction.reference}-refund-{minor if minor is not None else 'full'}",
+                idempotency_key=await transaction.refund_idempotency_key(),
             )
 
             return {
@@ -838,11 +984,14 @@ class StripeIntegration(Model):
             },
         }
 
-    async def create_setup_session(self, contact, company, return_url: str, cancel_url: str = None) -> dict:
+    async def create_setup_session(self, contact, company, return_url: str, cancel_url: str = None,
+                                   collect_billing_details: bool = False) -> dict:
         """Open a Stripe Checkout session in setup mode — saves a card with no
         charge. Stripe hosts the card form, so no client-side JS is needed."""
         if not await self._is_stripe():
-            return await super().create_setup_session(contact, company, return_url, cancel_url)
+            extra = {"collect_billing_details": True} if collect_billing_details else {}
+            return await super().create_setup_session(contact, company, return_url, cancel_url,
+                                                      **extra)
         if not self.stripe_secret_key:
             raise UserError("Stripe secret key is not configured.")
 
@@ -858,42 +1007,116 @@ class StripeIntegration(Model):
         }
         if contact and contact.email:
             session_data["customer_email"] = contact.email
+        if collect_billing_details:
+            # Setup mode takes a billing address but not a tax ID (Checkout collects tax IDs
+            # only on a payment or subscription session).
+            session_data["billing_address_collection"] = "required"
 
         session = await self._stripe_request("POST", "/v1/checkout/sessions", data=session_data)
         return {"redirect_url": session["url"], "reference": session["id"]}
 
-    async def finalize_setup_session(self, session_reference: str, contact, company) -> dict:
-        """Resolve the saved card + customer from a completed setup Checkout
-        session so a PaymentToken can be created."""
+    async def billing_details(self, session_reference: str) -> dict:
+        """The billing address and tax IDs of the Stripe Customer behind a Checkout session
+        (`cs_…`) or a PaymentIntent (`pi_…`).
+
+        Read from the CUSTOMER, not the session: the customer is what keeps them — Checkout saves
+        what its page collected onto the customer it creates, and a change made later (in
+        Stripe, or by an API payment that never opened a page) is there too. A session whose
+        customer holds nothing falls back to what the session's page collected."""
         if not await self._is_stripe():
-            return await super().finalize_setup_session(session_reference, contact, company)
+            return await super().billing_details(session_reference)
         if not session_reference:
             return {}
-
-        session = await self._stripe_request("GET", f"/v1/checkout/sessions/{session_reference}")
-        setup_intent_id = session.get("setup_intent")
-        customer_id = session.get("customer")
-        if not setup_intent_id:
+        collected = {}
+        if session_reference.startswith("cs_"):
+            session = await self._stripe_request(
+                "GET", f"/v1/checkout/sessions/{session_reference}")
+            customer_id = session.get("customer")
+            collected = session.get("customer_details") or {}
+        elif session_reference.startswith("pi_"):
+            intent = await self._stripe_request("GET", f"/v1/payment_intents/{session_reference}")
+            customer_id = intent.get("customer")
+        else:
             return {}
-        si = await self._stripe_request("GET", f"/v1/setup_intents/{setup_intent_id}")
-        payment_method_id = si.get("payment_method")
-        customer_id = customer_id or si.get("customer")
-        if not payment_method_id or not customer_id:
+        if isinstance(customer_id, dict):
+            customer_id = customer_id.get("id")
+        customer = {}
+        if customer_id:
+            customer = await self._stripe_request(
+                "GET", f"/v1/customers/{customer_id}", params={"expand[]": "tax_ids"})
+        address = customer.get("address") or {}
+        tax_ids = (customer.get("tax_ids") or {}).get("data") or []
+        name = customer.get("name")
+        if not address and not tax_ids:
+            address = collected.get("address") or {}
+            tax_ids = collected.get("tax_ids") or []
+            name = collected.get("name")
+        if not address and not tax_ids:
             return {}
-
-        pm = await self._stripe_request("GET", f"/v1/payment_methods/{payment_method_id}")
-        card = pm.get("card") or {}
         return {
-            "token_reference": payment_method_id,
-            "payment_method_type": pm.get("type"),
-            "payment_method_details": {
-                "brand": card.get("brand"),
-                "last4": card.get("last4"),
-                "exp_month": card.get("exp_month"),
-                "exp_year": card.get("exp_year"),
-                "stripe_customer": customer_id,
-            },
+            "name": name or None,
+            "line1": address.get("line1") or None,
+            "line2": address.get("line2") or None,
+            "city": address.get("city") or None,
+            "state": address.get("state") or None,
+            "postal_code": address.get("postal_code") or None,
+            "country": (address.get("country") or "").upper() or None,
+            "tax_ids": [{"type": tax_id.get("type"), "value": tax_id.get("value"),
+                         "verification": (tax_id.get("verification") or {}).get("status")}
+                        for tax_id in tax_ids if tax_id.get("value")],
         }
+
+    async def set_customer_tax_id(self, customer_reference, tax_id_type: str, value: str,
+                                  contact=None) -> dict:
+        """Register the tax ID on the Stripe Customer, which checks it against the authority's
+        register (VIES for an EU VAT number, HMRC for a UK one) and reports the result on the
+        tax ID's `verification.status`. A number Stripe refuses outright (not a valid number of
+        that kind) is reported as `unverified`; an existing number whose check failed or could not be
+        made (`unverified`, `unavailable`) is registered again, which checks it again."""
+        if not await self._is_stripe():
+            return await super().set_customer_tax_id(customer_reference, tax_id_type, value,
+                                                     contact=contact)
+        if not self.stripe_secret_key:
+            raise UserError("Stripe secret key is not configured.")
+        wanted = re.sub(r"[\s.\-]", "", value or "").upper()
+        customer_id = customer_reference
+        if not customer_id:
+            data = {}
+            if contact is not None:
+                if contact.name:
+                    data["name"] = contact.name
+                if contact.email:
+                    data["email"] = contact.email
+            customer_id = (await self._stripe_request("POST", "/v1/customers", data=data))["id"]
+
+        held = None
+        listed = await self._stripe_request(
+            "GET", f"/v1/customers/{customer_id}/tax_ids", params={"limit": 100})
+        for tax_id in listed.get("data") or []:
+            same = (tax_id.get("type") == tax_id_type
+                    and re.sub(r"[\s.\-]", "", tax_id.get("value") or "").upper() == wanted)
+            status = (tax_id.get("verification") or {}).get("status")
+            if same and held is None and status not in ("unavailable", "unverified"):
+                held = tax_id
+                continue
+            await self._stripe_request(
+                "DELETE", f"/v1/customers/{customer_id}/tax_ids/{tax_id['id']}")
+        if held is None and wanted:
+            try:
+                held = await self._stripe_request(
+                    "POST", f"/v1/customers/{customer_id}/tax_ids",
+                    data={"type": tax_id_type, "value": wanted})
+            except httpx.HTTPStatusError as e:
+                if e.response is not None and e.response.status_code == 400:
+                    # Not a valid number of that kind: Stripe refuses to hold it at all.
+                    return {"customer": customer_id, "type": tax_id_type, "value": wanted,
+                            "verification": "unverified"}
+                raise
+        if held is None:
+            return {"customer": customer_id, "type": tax_id_type, "value": wanted,
+                    "verification": None}
+        return {"customer": customer_id, "type": held.get("type"), "value": held.get("value"),
+                "verification": (held.get("verification") or {}).get("status")}
 
     async def charge_saved_token(self, transaction, token, amount: float) -> dict:
         """Charge a saved Stripe payment method off-session (confirmed immediately)."""
@@ -924,7 +1147,7 @@ class StripeIntegration(Model):
         try:
             intent = await self._stripe_request(
                 "POST", "/v1/payment_intents", data=data,
-                idempotency_key=f"{transaction.reference}-charge",
+                idempotency_key=transaction.idempotency_key or f"{transaction.reference}-charge",
             )
         except httpx.TimeoutException as e:
             return {"status": "failed", "gateway_reference": None,
@@ -1124,7 +1347,7 @@ class StripeIntegration(Model):
         try:
             intent = await self._stripe_request(
                 "POST", "/v1/payment_intents", data=data,
-                idempotency_key=f"{transaction.reference}-ach",
+                idempotency_key=transaction.idempotency_key or f"{transaction.reference}-ach",
             )
         except httpx.HTTPError as e:
             return {"status": "failed", "gateway_reference": None,

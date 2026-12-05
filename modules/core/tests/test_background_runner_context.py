@@ -27,8 +27,10 @@ _ENGINE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."
 
 # (file, function) whose body must execute app code inside `system_context()`.
 _BACKGROUND_RUNNERS = [
-    ("scheduler.py", "_spawn_due_jobs"),      # sweeps for due jobs as the bot user
-    ("scheduler.py", "_run_single_job"),      # runs the job body — covers the job's own method
+    ("scheduler.py", "_queue_due_crons"),     # sweeps for due jobs as the bot user
+    # A queued job runs in the context it was queued in (engine/jobs.py `_flags`): a scheduled
+    # run is queued as the system (`queue_cron_run`), which test_background_jobs pins by running
+    # one and reading the context from inside its method.
     ("automation_dispatch.py", "_fire"),      # runs a rule's actions, optionally as System
 ]
 

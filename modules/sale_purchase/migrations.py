@@ -154,3 +154,32 @@ async def retire_the_dropship_route(env):
     await conn.execute("DELETE FROM routestep WHERE route_id = $1", dropship_id)
     await conn.execute("DELETE FROM route WHERE id = $1", dropship_id)
     logger.info("Dropship route retired (products carried onto Procurement: %s).", carried)
+
+
+async def assign_purchases_to_the_sales_they_serve(env):
+    """`data` hook: a purchase raised for a sale order becomes the supply ASSIGNED to it.
+
+    Receiving such a purchase used to release the sale order's deliveries by following the
+    document links (purchase order → sale order). That release now follows the supply
+    assignment procurement writes, so a purchase still open from before has none and its
+    goods would go to whoever is first in line instead of the order that bought them. Each
+    open purchase line is assigned to the sale order's waiting demand for its product, up to
+    what it still has to bring in. Idempotent: a demand that already has one is left alone.
+    """
+    PurchaseOrder = get_model("PurchaseOrder")
+    TransferPlan = get_model("TransferPlan")
+    SupplyAssignment = get_model("SupplyAssignment")
+    orders = await PurchaseOrder.filter(
+        sale_order__isnotnull=True, state__in=["RFQ", "Sent", "Purchase Order"],
+    ).prefetch_related("lines").all()
+    for order in orders:
+        for line in order.lines or []:
+            if line.display_type != "Product" or not line.product_variant_id:
+                continue
+            probe = await SupplyAssignment.new({"supply_purchase_line": line.id,
+                                                "product_variant": line.product_variant_id})
+            plans = await TransferPlan.filter(
+                TransferPlan.allocation_demand_q(), sale_line__order=order.sale_order_id,
+                product_variant=line.product_variant_id,
+            ).all()
+            await SupplyAssignment.adopt(plans, await probe._incoming_quantity(), supply_purchase_line=line.id)

@@ -15,6 +15,7 @@ from fullfinity.engine.base import get_model
 from fullfinity.engine.context import env_ctx
 
 from fullfinity.modules.sale_purchase.migrations import (
+    assign_purchases_to_the_sales_they_serve,
     move_dropship_from_route_to_procurement,
     retire_the_dropship_route,
     stop_auto_confirming_dropship_purchases,
@@ -262,3 +263,39 @@ class TestDropshipRouteRetirementReplay(TestCase):
             await Route.filter(code="DROPSHIP").include_archived().first(),
             "dropship is a sourcing mode, not a route",
         )
+
+
+class AssignPurchasesToTheSalesTheyServeTest(TestCase):
+    """`data` id=4: a purchase still open from before assignments existed is assigned to the
+    sale order it was raised for, so receiving it still serves that order first."""
+
+    async def test_an_open_purchase_is_assigned_to_its_sale_and_a_replay_changes_nothing(self):
+        Contact = get_model("Contact")
+        product = (await get_model("Product").create(name="Replay MTO", track_inventory=True, cost_price=0.0))[0]
+        vendor = (await Contact.create(name="Replay MTO Vendor", is_vendor=True))[0]
+        await get_model("ProductVendor").create(product=product.id, vendor=vendor.id, price=10.0, min_qty=0.0)
+        variant = await get_model("ProductVariant").filter(product=product.id).first()
+        currency = await get_model("Currency").filter().first()
+        pricelist = await get_model("Pricelist").filter(active=True).first() or (
+            await get_model("Pricelist").create(name="Replay", currency=currency.id))[0]
+        customer = (await Contact.create(name="Replay MTO Customer", is_customer=True))[0]
+        order = (await get_model("SaleOrder").create(contact=customer.id, pricelist=pricelist.id))[0]
+        await get_model("SaleOrderLine").create(
+            order=order.id, display_type="Product", product_variant=variant.id, description="Replay",
+            quantity=4, unit_price=100.0, procurement="To Order",
+        )
+        await order.action_confirm()
+
+        SupplyAssignment = get_model("SupplyAssignment")
+        written = await SupplyAssignment.filter(product_variant=variant.id).all()
+        self.assertTrue(written, "procurement itself must assign what it buys")
+        await SupplyAssignment.delete(written)  # the database as it was before the change
+
+        env = env_ctx.get()
+        await assign_purchases_to_the_sales_they_serve(env)
+        await assign_purchases_to_the_sales_they_serve(env)  # a replay changes nothing
+
+        rows = await SupplyAssignment.filter(product_variant=variant.id).all()
+        self.assertEqual([(row.basis, row.quantity) for row in rows], [("To Order", 4)])
+        self.assertIsNotNone(rows[0].supply_purchase_line_id)
+

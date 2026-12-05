@@ -100,6 +100,8 @@ class TransferPlanSales(Model):
         related_name="transfer_plans",
         description="Sales Order Line",
         on_delete="SET NULL",
+        # Allocation is searched by the sale order a row serves ("S00042").
+        searchable=["order__name"],
         hint="The sales order line that created this transfer plan",
         # Not carried onto a DUPLICATE (see TransferPlan.origin_model): the order resolves
         # its deliveries and `qty_delivered` through this FK, so a copy holding it would
@@ -206,10 +208,10 @@ class TransferSales(Model):
         """Resolve the originating sale order id from a list of transfer plans.
 
         Shared by the On-Demand supply bridges (Buy, Manufacture) so a procured
-        supply document (PO/MO) can be linked back to the sale order whose demand
-        triggered it — the link the make-to-order delivery release
-        (SaleOrder.reserve_pending_deliveries) resolves through. Returns the id of
-        the first plan's sale order, or None for non-sales-driven procurement.
+        supply document (PO/MO) names the sale order whose demand triggered it — a
+        reference people follow; handing the goods over follows the supply assignment.
+        Returns the id of the first plan's sale order, or None for non-sales-driven
+        procurement.
         """
         for plan in plans:
             await plan.fetch_related("sale_line")

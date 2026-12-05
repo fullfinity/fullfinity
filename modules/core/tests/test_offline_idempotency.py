@@ -154,3 +154,71 @@ class TestOfflineIdempotency(TestCase):
         self.assertEqual(ctx.exception.status_code, 409)
         row = await Params.filter(id=pid).first()
         self.assertEqual(row.value, "server_val", "real collision must reject, keeping server value")
+
+
+class TestLineConflicts(TestCase):
+    """A document's lines are their own rows: changing one elsewhere does not move the
+    document's version, so the document-level check never fired and a save edited the line
+    straight over the other change. Each edited line is now checked against the values the
+    client loaded it with — on every save, not only an offline replay."""
+
+    async def setUp(self):
+        await super().setUp()
+        admin = await self.ensure_admin_user()
+        self.act_as(admin)
+        with elevate():
+            parent = await create_record(
+                "Contact", {"name": "Line Conflict Co", "_fields": ["id", "updated_date"]}
+            )
+            self.parent_id = parent["id"]
+            self.version = parent["updated_date"]  # what the form loaded
+            child = await get_model("Contact").create(
+                name="Jo Line", email="orig@example.com", phone="1", parent=self.parent_id
+            )
+            self.child_id = child.id
+
+    async def _save(self, vals, base):
+        return await update_record(
+            "Contact",
+            self.parent_id,
+            {
+                "contacts": [["edit", self.child_id, vals]],
+                "_base_updated_date": self.version,
+                "_base_values": {"contacts": {str(self.child_id): base}},
+            },
+        )
+
+    async def test_the_same_line_field_changed_elsewhere_is_refused(self):
+        with elevate():
+            await get_model("Contact").filter(id=self.child_id).update(email="theirs@example.com")
+            with self.assertRaises(HTTPException) as ctx:
+                await self._save({"email": "mine@example.com"}, {"email": "orig@example.com"})
+        self.assertEqual(409, ctx.exception.status_code)
+        self.assertIn("Email", str(ctx.exception.detail))
+        row = await get_model("Contact").filter(id=self.child_id).first()
+        self.assertEqual("theirs@example.com", row.email, "the other change was overwritten")
+
+    async def test_a_different_field_of_the_line_applies(self):
+        with elevate():
+            await get_model("Contact").filter(id=self.child_id).update(phone="2")
+            await self._save({"email": "mine@example.com"}, {"email": "orig@example.com"})
+        row = await get_model("Contact").filter(id=self.child_id).first()
+        self.assertEqual(("mine@example.com", "2"), (row.email, row.phone))
+
+    async def test_making_the_same_change_is_not_a_clash(self):
+        with elevate():
+            await get_model("Contact").filter(id=self.child_id).update(email="same@example.com")
+            await self._save({"email": "same@example.com"}, {"email": "orig@example.com"})
+
+    async def test_a_line_deleted_elsewhere_is_refused(self):
+        with elevate():
+            await get_model("Contact").filter(id=self.child_id).delete()
+            with self.assertRaises(HTTPException) as ctx:
+                await self._save({"email": "mine@example.com"}, {"email": "orig@example.com"})
+        self.assertEqual(409, ctx.exception.status_code)
+
+    async def test_an_untouched_line_saves_as_before(self):
+        with elevate():
+            await self._save({"email": "mine@example.com"}, {"email": "orig@example.com"})
+        row = await get_model("Contact").filter(id=self.child_id).first()
+        self.assertEqual("mine@example.com", row.email)

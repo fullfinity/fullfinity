@@ -215,12 +215,18 @@ class AutomationRule(Model):
 
     async def cron_process(cls):
         """Cron entry point for time-condition automations. Scans active 'On Time
-        Condition' rules and applies each to the records whose `date_field` + delay has
-        elapsed and which still match the condition. Registered as a CronJob in
+        Condition' rules and queues one background job (`run_for_record`) for each record whose
+        `date_field` + delay has elapsed. Registered as a CronJob in
         core/data/automation_cron.yaml; runs elevated as the bot user via the scheduler."""
         from fullfinity.engine.automation_dispatch import run_time_condition_rules
 
         return await run_time_condition_rules()
+
+    async def run_for_record(self, record_id):
+        """One record's time-condition work — a background job queued by `cron_process`."""
+        from fullfinity.engine.automation_dispatch import run_time_condition_for
+
+        await run_time_condition_for(self, record_id)
 
 
 class AutomationAction(Model):

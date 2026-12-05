@@ -428,7 +428,7 @@ async def _kit_component_cost(po_line, product, company):
     bom = await Bom.find_bom(product=product.id, product_variant=po_line.product_variant)
     if not bom:
         return None, {}
-    components = await bom.get_flattened_components()
+    components = await bom.get_flattened_components(po_line.product_variant)
     if not components:
         return None, {}
 

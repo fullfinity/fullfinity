@@ -27,9 +27,11 @@ import {
   toast,
   bus,
   t,
+  tPlural,
   api as coreApi,
   imageUrl,
-  formatMoney
+  formatMoney,
+  Skeleton
 } from '/core/static/src/js/framework.js';
 
 
@@ -87,7 +89,7 @@ function lineThumb(line, small = false) {
 function priceLocked(signInUrl = '/login?next=/shop', large = false) {
   return html`
     <a class="price-locked${large ? ' price-locked-lg' : ''}" href=${signInUrl}>
-      <i class="bi bi-lock-fill"></i>Sign in to see price
+      <i class="bi bi-lock-fill"></i>${t('Sign in to see price')}
     </a>
   `;
 }
@@ -701,8 +703,8 @@ registry.component('WishlistButton', function WishlistButton({ productId, varian
 
   return html`
     <button class="btn-wishlist ${inWishlist ? 'active' : ''} ${showLabel ? '' : 'btn-wishlist-icon'}"
-            onClick=${toggle} disabled=${loading}
-            title=${inWishlist ? 'Remove from wishlist' : 'Add to wishlist'}>
+            onClick=${toggle} disabled=${loading} aria-busy=${loading}
+            title=${inWishlist ? t('Remove from wishlist') : t('Add to wishlist')}>
       <i class="bi ${inWishlist ? 'bi-heart-fill' : 'bi-heart'}"></i>
       ${showLabel && html`<span>${inWishlist ? t('In Wishlist') : t('Wishlist')}</span>`}
     </button>
@@ -766,11 +768,11 @@ registry.component('WishlistActions', function WishlistActions({ itemId, addLabe
 
   return html`
     <div ref=${rootRef} class="product-card-footer" style="display: flex; flex-direction: column; gap: 0.5rem;">
-      <button class="btn btn-primary btn-sm w-100" onClick=${moveToCart} disabled=${busy}>
+      <button class="btn btn-primary btn-sm w-100" onClick=${moveToCart} disabled=${busy} aria-busy=${busy}>
         <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 4px;"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>
         ${addLabel || t('Add to Cart')}
       </button>
-      <button class="btn btn-outline-danger btn-sm w-100" onClick=${remove} disabled=${busy}>
+      <button class="btn btn-outline-danger btn-sm w-100" onClick=${remove} disabled=${busy} aria-busy=${busy}>
         ${removeLabel || t('Remove')}
       </button>
     </div>
@@ -994,7 +996,7 @@ registry.component('AddToCart', function AddToCart({ productId, variants = [], a
       return html`<a class="btn btn-primary btn-sm" href="/shop/product/${productId}" aria-label=${t('Choose options')}><i class="bi bi-sliders" aria-hidden="true"></i></a>`;
     }
     return html`
-      <button class="btn btn-primary btn-sm" onClick=${addToCart} disabled=${loading || added || outOfStock}
+      <button class="btn btn-primary btn-sm" onClick=${addToCart} disabled=${loading || added || outOfStock} aria-busy=${loading}
         aria-label=${added ? t('Added to cart') : t('Add to cart')}>
         ${added
           ? html`<i class="bi bi-check-lg"></i>`
@@ -1065,7 +1067,7 @@ registry.component('AddToCart', function AddToCart({ productId, variants = [], a
       <div class="d-flex flex-column align-items-start gap-2">
         ${priceLocked(signInUrl, true)}
         <a class="btn btn-primary" href=${signInUrl}>
-          <i class="bi bi-box-arrow-in-right me-2"></i>Sign in to buy
+          <i class="bi bi-box-arrow-in-right me-2"></i>${t('Sign in to buy')}
         </a>
       </div>
     `;
@@ -1081,7 +1083,7 @@ registry.component('AddToCart', function AddToCart({ productId, variants = [], a
               ? html`
                 <select class="shop-form-input" value=${selectedValues[attr.id] || ''}
                         onChange=${e => pickValue(attr.id, Number(e.target.value))}>
-                  <option value="" disabled>Choose ${attr.name}…</option>
+                  <option value="" disabled>${t('Choose {name}…', { name: attr.name })}</option>
                   ${attr.values.map(v => {
                     // A native <option> carries no tooltip, so the reason goes in the label.
                     const why = blockedReason(attr.id, v.id);
@@ -1104,7 +1106,7 @@ registry.component('AddToCart', function AddToCart({ productId, variants = [], a
           <${registry.component('QuantitySelector')} value=${quantity} onChange=${setQuantity}
              max=${matchedVariant && matchedVariant.maxQty != null ? matchedVariant.maxQty : null} />
           <button type="button" class="btn-add-cart" onClick=${addToCart}
-                  disabled=${loading || added || !allChosen || !customComplete || configuredOutOfStock}>
+                  disabled=${loading || added || !allChosen || !customComplete || configuredOutOfStock} aria-busy=${loading}>
             ${configuredOutOfStock
               ? t('Out of Stock')
               : added
@@ -1116,7 +1118,7 @@ registry.component('AddToCart', function AddToCart({ productId, variants = [], a
           </button>
           ${!(configuredOutOfStock) && html`
             <button type="button" class="btn-shop-secondary" onClick=${buyNow}
-                    disabled=${loading || added || !allChosen || !customComplete || configuredOutOfStock}>
+                    disabled=${loading || added || !allChosen || !customComplete || configuredOutOfStock} aria-busy=${loading}>
               ${t('Buy now')}
             </button>
           `}
@@ -1155,7 +1157,7 @@ registry.component('AddToCart', function AddToCart({ productId, variants = [], a
 <div class="product-actions">
           ${!outOfStock && activeVariant && html`<${registry.component('QuantitySelector')} value=${quantity} onChange=${setQuantity} max=${maxQty} />`}
           <button type="button" class="btn-add-cart" onClick=${addToCart}
-                  disabled=${loading || added || outOfStock || (!selectedVariant && variants.length > 1)}>
+                  disabled=${loading || added || outOfStock || (!selectedVariant && variants.length > 1)} aria-busy=${loading}>
             ${outOfStock
               ? t('Out of Stock')
               : added
@@ -1167,7 +1169,7 @@ registry.component('AddToCart', function AddToCart({ productId, variants = [], a
           </button>
           ${!(outOfStock) && html`
             <button type="button" class="btn-shop-secondary" onClick=${buyNow}
-                    disabled=${loading || added || outOfStock || (!selectedVariant && variants.length > 1)}>
+                    disabled=${loading || added || outOfStock || (!selectedVariant && variants.length > 1)} aria-busy=${loading}>
               ${t('Buy now')}
             </button>
           `}
@@ -1365,7 +1367,7 @@ registry.component('CartWidget', function CartWidget() {
         <div class="cart-widget-dropdown">
           <div class="cart-widget-dropdown-header">
             <strong>${t('Cart')}</strong>
-            <span class="text-muted">${count} ${count === 1 ? 'item' : 'items'}</span>
+            <span class="text-muted">${tPlural('{count} item', '{count} items', count)}</span>
           </div>
           <div class="cart-widget-dropdown-items">
             ${items.slice(0, 5).map(item => html`
@@ -1379,7 +1381,7 @@ registry.component('CartWidget', function CartWidget() {
               </div>
             `)}
             ${items.length > 5 && html`
-              <div class="cart-widget-dropdown-more">+${items.length - 5} more items</div>
+              <div class="cart-widget-dropdown-more">${tPlural('+{count} more item', '+{count} more items', items.length - 5)}</div>
             `}
           </div>
           <div class="cart-widget-dropdown-actions">
@@ -1447,7 +1449,7 @@ registry.component('CartPage', function CartPage({ websiteId, currencySymbol = '
     if (result.error) {
       setCouponMessage(result.error);
     } else {
-      setCouponMessage('Coupon applied!');
+      setCouponMessage(t('Coupon applied!'));
       setCouponCode('');
       fetchCart();
     }
@@ -1478,9 +1480,7 @@ registry.component('CartPage', function CartPage({ websiteId, currencySymbol = '
 
   const cur = currency || cart?.currency || currencySymbol;
   const busy = updatingLines.size > 0;
-  const amount = (value, width = '3.5rem') => html`
-    <span class="skeleton" style=${`display:inline-block;width:${width};height:1em;vertical-align:middle`}></span>
-  `;
+  const amount = (width = '3.5rem') => html`<${Skeleton} inline width=${width} />`;
 
   return html`
     <div class="checkout-layout">
@@ -1641,7 +1641,7 @@ function AddressForm({ value, onChange, showSaveCheckbox = false, saveChecked = 
       </div>
       <div class="col-12">
         <label class="shop-form-label" for=${fid('street')}>${t('Street Address')}<span class="shop-form-required" aria-hidden="true">*</span></label>
-        <input id=${fid('street')} autocomplete="address-line1" aria-required="true" aria-invalid=${invalid.includes('street') ? 'true' : undefined} type="text" class="form-control${bad('street')}" placeholder="123 Main St"
+        <input id=${fid('street')} autocomplete="address-line1" aria-required="true" aria-invalid=${invalid.includes('street') ? 'true' : undefined} type="text" class="form-control${bad('street')}" placeholder=${t('123 Main St')}
                value=${value.street} onInput=${upd('street')} />
       </div>
       <div class="col-12">
@@ -1833,7 +1833,7 @@ registry.component('CheckoutForm', function CheckoutForm({
     api('/shop/api/cart', { quiet: true })
       .then(data => {
         if (!data || data.error) {
-          setLoadError(data?.error || 'We could not load your cart. Please refresh the page.');
+          setLoadError(data?.error || t('We could not load your cart. Please refresh the page.'));
         } else {
           setCart(data);
         }
@@ -1872,7 +1872,7 @@ registry.component('CheckoutForm', function CheckoutForm({
     setShippingBusy(false);
   }
 
-  const ADDRESS_LABELS = { name: 'Full Name', street: 'Street Address', city: 'City' };
+  const ADDRESS_LABELS = { name: t('Full Name'), street: t('Street Address'), city: t('City') };
 
   function missingAddressFields(addr) {
     return ['name', 'street', 'city'].filter(f => !String(addr[f] || '').trim());
@@ -1889,14 +1889,14 @@ registry.component('CheckoutForm', function CheckoutForm({
     setInvalidBilling(billMissing);
 
     if (shipMissing.length || billMissing.length) {
-      const which = shipMissing.length ? 'Shipping address' : 'Billing address';
       const fields = (shipMissing.length ? shipMissing : billMissing).map(f => ADDRESS_LABELS[f]);
-      toast.error(`Please fill in ${fields.join(', ')}.`, `${which} incomplete`);
+      toast.error(t('Please fill in {fields}.', { fields: fields.join(', ') }),
+                  shipMissing.length ? t('Shipping address incomplete') : t('Billing address incomplete'));
       return;
     }
     if (!isAuthenticated && guestCheckout && !email) {
-      toast.error('Please enter the email address your order confirmation should go to.',
-                  'Email address is required');
+      toast.error(t('Please enter the email address your order confirmation should go to.'),
+                  t('Email address is required'));
       return;
     }
 
@@ -1966,7 +1966,7 @@ registry.component('CheckoutForm', function CheckoutForm({
       }
       // Neither a destination nor a refusal: the button used to just un-press itself and
       // the buyer was left staring at a checkout that had silently done nothing.
-      toast.error('We could not start your order. Please try again.', 'Checkout failed');
+      toast.error(t('We could not start your order. Please try again.'), t('Checkout failed'));
     }
 
     setProcessing(false);
@@ -1982,7 +1982,7 @@ registry.component('CheckoutForm', function CheckoutForm({
         <div class="shop-empty">
           <i class="bi bi-exclamation-triangle d-block mb-3 text-muted" style="font-size:2rem;"></i>
           <h5 class="fw-bold mb-2">${t('We could not load your cart')}</h2>
-          <p class="text-muted mb-4">${loadError || 'Please try again in a moment.'}</p>
+          <p class="text-muted mb-4">${loadError || t('Please try again in a moment.')}</p>
           <button class="btn-add-cart" onClick=${() => window.location.reload()}>${t('Try again')}</button>
           <a class="btn-shop-secondary" href="/shop/cart">${t('Back to cart')}</a>
         </div>
@@ -2016,11 +2016,11 @@ registry.component('CheckoutForm', function CheckoutForm({
                 <a class="btn-shop-secondary" href=${signInUrl}>${t('Sign in')}</a>
               </div>
               ${guestCheckout ? html`
-                <div class="checkout-guest-divider"><span>or continue as a guest</span></div>
+                <div class="checkout-guest-divider"><span>${t('or continue as a guest')}</span></div>
                 <div class="row g-3">
                   <div class="col-12">
                     <label class="shop-form-label" for="checkout-guest-email">${t('Email')}<span class="shop-form-required" aria-hidden="true">*</span></label>
-                    <input id="checkout-guest-email" autocomplete="email" aria-required="true" type="email" class="shop-form-input" placeholder="you@example.com"
+                    <input id="checkout-guest-email" autocomplete="email" aria-required="true" type="email" class="shop-form-input" placeholder=${t('you@example.com')}
                            value=${email} onInput=${(e) => setEmail(e.target.value)} />
                   </div>
                   <div class="col-sm-6">
@@ -2119,7 +2119,7 @@ registry.component('CheckoutForm', function CheckoutForm({
                            onChange=${() => chooseShipping(method.id)} />
                     <span style="font-weight: 500;">${method.name}</span>
                   </span>
-                  <span style="font-weight: 600;">${method.price ? formatPrice(method.price, currency || cart?.currency || currencySymbol) : t('Free')}</span>
+                  <span style="font-weight: 600;">${method.price == null ? '' : method.price ? formatPrice(method.price, currency || cart?.currency || currencySymbol) : t('Free')}</span>
                 </label>
               `)}
             </div>
@@ -2174,7 +2174,7 @@ registry.component('CheckoutForm', function CheckoutForm({
 
             ${canCheckout ? html`
               <button class="btn-add-cart" style="width:100%" onClick=${handleConfirm}
-                      disabled=${processing}>
+                      disabled=${processing} aria-busy=${processing}>
                 ${processing
                   ? t('Processing…')
                   : html`<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>${t('Place Order')}`
@@ -2296,7 +2296,7 @@ registry.component('ReviewHelpful', function ReviewHelpful({ reviewId, count = 0
 
   return html`
     <button type="button" class="btn btn-outline-secondary btn-sm" style="font-size: 0.8rem;"
-            disabled=${spent || sending}
+            disabled=${spent || sending} aria-busy=${sending}
             title=${spent ? t('You already found this helpful') : null}
             onClick=${vote}>
       <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none"
@@ -2326,7 +2326,7 @@ registry.component('ReviewForm', function ReviewForm({ productId }) {
   async function handleSubmit(e) {
     e.preventDefault();
     if (!rating || !body.trim()) {
-      setError('Please provide a rating and review text.');
+      setError(t('Please provide a rating and review text.'));
       return;
     }
 
@@ -2345,10 +2345,10 @@ registry.component('ReviewForm', function ReviewForm({ productId }) {
         setError(result.error);
       } else {
         setSubmitted(true);
-        setMessage(result.message || 'Review submitted!');
+        setMessage(result.message || t('Review submitted!'));
       }
     } catch (e) {
-      setError('Failed to submit review.');
+      setError(t('Failed to submit review.'));
     }
     setSubmitting(false);
   }
@@ -2386,7 +2386,7 @@ registry.component('ReviewForm', function ReviewForm({ productId }) {
             <textarea id="review-body" class="shop-form-input" rows="4" placeholder=${t('Share your experience...')}
                       value=${body} onInput=${(e) => setBody(e.target.value)} required></textarea>
           </div>
-          <button type="submit" class="btn btn-primary" disabled=${submitting}>
+          <button type="submit" class="btn btn-primary" disabled=${submitting} aria-busy=${submitting}>
             ${submitting ? t('Submitting...') : t('Submit Review')}
           </button>
         </form>
@@ -2560,10 +2560,10 @@ registry.component('FeaturedProducts', function FeaturedProducts({ limit = 4, co
       <div class="shop-grid" style=${`--shop-cols: ${columns}`}>
         ${Array.from({ length: columns }).map((_, i) => html`
           <div key=${i} class="product-card">
-            <div class="skeleton skeleton-image"></div>
+            <${Skeleton} class="product-card-image-skeleton" />
             <div class="product-card-body">
-              <div class="skeleton skeleton-text" style="width: 70%"></div>
-              <div class="skeleton skeleton-text" style="width: 40%"></div>
+              <${Skeleton} class="ff-skeleton-text" width="70%" />
+              <${Skeleton} class="ff-skeleton-text" width="40%" />
             </div>
           </div>
         `)}

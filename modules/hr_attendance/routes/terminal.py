@@ -37,6 +37,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fullfinity.engine.base import elevate, env_ctx, get_model, initials_of
 from fullfinity.engine.controller import Controller, route
 from fullfinity.engine.base import client_ip
+from fullfinity.engine.module_registry import framework_script_tags, stamped_asset_url
 
 _TOKEN_KEY = "hr_attendance_terminal_token"
 _DEVICE_COOKIE = "hr_att_device"
@@ -218,7 +219,8 @@ class HrAttendanceTerminalController(Controller):
 
         # No token in the url → serve the page directly; it resolves via the device cookie.
         if not token:
-            return HTMLResponse(content=_TERMINAL_HTML)
+            return HTMLResponse(content=_TERMINAL_HTML.replace("__FRAMEWORK_SCRIPTS__", framework_script_tags())
+                                .replace("__TERMINAL_JS__", stamped_asset_url("/hr_attendance/static/src/js/components.js")))
 
         # A token is present. Pair this device if it isn't already, then redirect to the clean url
         # (token stripped). We redirect even when already paired — that's what removes a token a
@@ -471,6 +473,12 @@ _TERMINAL_HTML = r"""<!doctype html>
     background:linear-gradient(180deg,rgba(255,255,255,.12),rgba(255,255,255,.05));border:1px solid var(--line2);}
   .tile .nm{font-size:15px;font-weight:600;line-height:1.25;}
   .tile .dp{font-size:12px;color:var(--dim);}
+  /* Placeholders while the terminal's config or the roster loads (the framework's skeletons). */
+  .boot{display:flex;flex-direction:column;align-items:center;gap:14px;}
+  .boot .ff-skeleton-lines{width:min(220px,50vw);}
+  .tile.wait{cursor:default;pointer-events:none;}
+  .tile.wait .ff-skeleton-circle{width:62px;}
+  .tile.wait .ff-skeleton-lines{width:70%;}
 
   /* Confirm */
   .confirm{display:flex;flex-direction:column;align-items:center;gap:24px;}
@@ -532,8 +540,8 @@ _TERMINAL_HTML = r"""<!doctype html>
      pairing; the db is read from this page's URL for the X-DB-NAME header. framework.js loads
      the vendor bundle + exposes window.fullfinity and auto-hydrates [data-component]. -->
 <div data-component="AttendanceTerminal"></div>
-<script type="module" src="/core/static/src/js/framework.js"></script>
-<script type="module" src="/hr_attendance/static/src/js/components.js"></script>
+__FRAMEWORK_SCRIPTS__
+<script type="module" src="__TERMINAL_JS__"></script>
 </body>
 </html>
 """

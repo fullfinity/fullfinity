@@ -900,7 +900,6 @@ class ForumControllerWebsite(Controller):
                         "optional": t("(optional)"),
                         "cancel": t("Cancel"),
                         "send": t("Send report"),
-                        "close": t("Close"),
                     },
                 },
                 "login_url": f"/login?next={quote(path)}",

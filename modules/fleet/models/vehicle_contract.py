@@ -145,8 +145,9 @@ class VehicleContract(Model):
         raised = 0
         for contract in contracts:
             try:
-                if await contract._raise_reminder_if_due(await contract._company_today()):
-                    raised += 1
+                async with savepoint():
+                    if await contract._raise_reminder_if_due(await contract._company_today()):
+                        raised += 1
             except Exception:
                 _logger.exception("Renewal reminder failed for contract %s", contract.id)
                 continue

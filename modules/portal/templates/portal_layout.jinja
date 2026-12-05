@@ -1,45 +1,163 @@
-<div data-anchor="portal_page" class="portal-page">
-{# The page header (brand + account menu + logout) is rendered once by the shared web_base_template (website nav when installed, else the minimal built-in header), so portal never draws its own and there is never a double header. #}
-
-<div data-anchor="portal_container" class="portal-container container">
-  {# The portal saying whose account this is.
-
-     The page deliberately sits inside the site's own header — this IS the customer's
-     supplier's website, and that nav belongs to them — but nothing in the frame then told
-     the customer that everything below it was *their* account: the surface never announced
-     itself. A quiet band does that without competing with the site nav above it.
-
-     Only on the signed-in surface. A magic-link or payment-link visitor has no account to
-     be shown one of, which is the same condition the sidebar keys on. #}
-  {% if portal_documents %}
-  <div data-anchor="portal_account_bar" class="portal-account-bar">
-    <span class="portal-account-name">{{ contact.name if contact else user_display_name }}</span>
-    <a href="/portal/account" class="portal-account-link">{{ t('Account settings') }}</a>
+<div data-anchor="portal_page" class="portal-page{% if portal_app_frame %} portal-frame-app{% endif %}{% if not portal_signed_in %} portal-page-public{% endif %}">
+{# The portal is an app the customer works in, not a page of the marketing site: the site's
+   menu and footer are not drawn around it (the controller renders it `standalone`), and this
+   compact header takes their place — the site header's own brand and colours, so it is
+   still plainly the same business (its logo leads back to the website), with search, help, and
+   the site header's own language picker, theme switch and account menu. #}
+{% if portal_app_frame %}
+<header data-anchor="portal_app_header" class="portal-app-header sticky-top">
+  <div data-anchor="portal_app_header_start" class="portal-app-header-start">
+    {% if portal_signed_in %}
+    {# Phones only: the menu is a drawer, and this opens it. #}
+    <button data-anchor="portal_icon_btn" type="button" class="portal-icon-btn portal-menu-btn" data-portal-menu-toggle
+            aria-controls="portal-sidebar" aria-expanded="false" aria-label="{{ t('Menu') }}">
+      <i class="bi bi-list" aria-hidden="true"></i>
+    </button>
+    {% endif %}
+    {# The site header's own brand (`chrome_brand`: the same logo, its dark-mode twin and its
+       size), leading to the website's home as it does there — it is the way back to the site. #}
+    <div data-anchor="portal_app_brand" class="portal-app-brand">{{ portal_header_chrome.brand }}</div>
   </div>
-  {% endif %}
+
+  <div data-anchor="portal_app_header_actions" class="portal-app-header-end">
+    {% if portal_signed_in %}
+    {# A tool among the header's tools, not a banner beside the logo: compact, at the head of
+       the right-hand group, widening while it is in use. It is THE portal search — the search
+       page draws no box of its own under this frame — so it holds the query. On a phone it is
+       an icon that opens the same box as a full-width row under the bar (PortalAppSearch). #}
+    <form data-anchor="portal_app_search" id="portal-app-search" class="portal-app-search" action="/portal/search" method="get" role="search">
+      <i class="bi bi-search" aria-hidden="true"></i>
+      <input type="search" name="q" value="{{ portal_search_text or '' }}" placeholder="{{ t('Search your documents') }}" aria-label="{{ t('Search your documents') }}">
+    </form>
+    <button data-anchor="portal_app_search_toggle" type="button" class="portal-icon-btn portal-app-search-toggle" data-portal-search-toggle
+            aria-controls="portal-app-search" aria-expanded="false" aria-label="{{ t('Search your documents') }}" title="{{ t('Search your documents') }}">
+      <i class="bi bi-search" aria-hidden="true"></i>
+    </button>
+    {% endif %}
+    {% if portal_help_url %}
+    <a data-anchor="portal_app_help" class="portal-icon-btn portal-app-help" href="{{ portal_help_url }}" aria-label="{{ t('Help') }}" title="{{ t('Help') }}">
+      <i class="bi bi-question-circle" aria-hidden="true"></i>
+    </a>
+    {% endif %}
+    {# Module-contributed controls (the shop's cart), from the same data every site header draws. #}
+    {% for action in navbar_actions | default([]) %}
+    {% if action.component %}<div data-component="{{ action.component }}"{% if action.props %} data-props='{{ action.props | tojson }}'{% endif %}>{% endif %}
+      <a class="portal-icon-btn chrome-action" href="{{ action.url }}" aria-label="{{ t(action.label) }}" title="{{ t(action.label) }}">
+        {{ lucide(action.icon or 'Box', size=18) }}
+        {%- if action.text %}<span class="chrome-action-text">{{ action.text }}</span>{% endif %}
+      </a>
+    {% if action.component %}</div>{% endif %}
+    {% endfor %}
+    {# The language picker, the mode switch and the account menu are the SITE header's own
+       controls (`portal_header_chrome`, answered by the module that draws that header), so
+       they look and behave the same here as there. This header owns only where they sit. #}
+    <ul data-anchor="portal_app_controls" class="portal-app-controls">{{ portal_header_chrome.controls }}</ul>
+  </div>
+  {% if portal_signed_in %}<div data-anchor="portal_app_search_controller" data-component="PortalAppSearch" data-headless></div>{% endif %}
+</header>
+{% elif portal_signed_in %}
+{# Under the site's own header the menu button has nowhere else to live on a phone. #}
+<div data-anchor="portal_menu_bar" class="portal-menu-bar">
+  <button data-anchor="portal_icon_btn_2" type="button" class="portal-icon-btn portal-menu-btn" data-portal-menu-toggle
+          aria-controls="portal-sidebar" aria-expanded="false">
+    <i class="bi bi-list" aria-hidden="true"></i><span>{{ t('My account') }}</span>
+  </button>
+</div>
+{% endif %}
+
+{# Under the Website frame the portal sits in the site's own column (Bootstrap's .container, which
+   the site header and footer use), so it lines up with them; the App frame takes the full width. #}
+<div data-anchor="portal_container" class="portal-container{% if not portal_app_frame %} container{% endif %}">
   <div data-anchor="portal_layout" class="portal-layout">
-    <aside data-anchor="portal_sidebar" class="portal-sidebar ff-sticky">
-      <nav data-anchor="portal_nav" class="portal-nav">
-        <div class="portal-nav-header">{{ t('My Documents') }}</div>
-        <a data-anchor="portal_nav_item" href="/portal" class="portal-nav-item {% if not current_template and not current_section %}active{% endif %}">
+    {% if portal_signed_in %}
+    {# The menu's fold, settled before the menu is drawn so a page never opens one way and
+       snaps the other (and a cross-fade between pages keeps the menu still). The customer's
+       choice, remembered in this browser, decides it — except while the content cannot sit
+       beside the OPEN menu (a narrow window): then it folds, and that is never saved, so
+       widening the window gives them their own choice back. One answer for both this first
+       paint and the PortalSidebar island, which keeps it true as the window changes. #}
+    <script data-anchor="portal_rail_boot">
+      window.ffPortalRail = (function () {
+        var KEY = 'ff_portal_rail';
+        var drawer = window.matchMedia('(max-width: 991px)');
+        function px(el, name) {
+          var v = getComputedStyle(el).getPropertyValue(name).trim();
+          var n = parseFloat(v) || 0;
+          return /rem$/.test(v) ? n * parseFloat(getComputedStyle(document.documentElement).fontSize) : n;
+        }
+        return {
+          preferred: function () { try { return window.localStorage.getItem(KEY) === '1'; } catch (e) { return false; } },
+          remember: function (on) { try { window.localStorage.setItem(KEY, on ? '1' : '0'); } catch (e) { /* private mode */ } },
+          /* Whether the content has room beside the open menu: the layout's width less the
+             menu and its gap, against the content's minimum (`--portal-main-min`) or what it
+             was measured to need. On a phone the menu is a drawer and takes no width. */
+          fits: function (layout, needed) {
+            if (drawer.matches) return true;
+            var room = layout.clientWidth - px(layout, '--portal-menu-width') - px(layout, '--portal-menu-gap');
+            return room >= Math.max(px(layout, '--portal-main-min'), needed || 0);
+          },
+        };
+      })();
+      (function (layout) {
+        var folded = window.ffPortalRail.preferred() || !window.ffPortalRail.fits(layout);
+        layout.closest('.portal-page').classList.toggle('portal-rail', folded);
+      })(document.currentScript.parentElement);
+    </script>
+    {# The menu is GROUPS of sections, drawn from the same declarations as the home page's
+       cards (`portal_sections` in the portal controller) — a module adds a section or a group
+       there, never here. With one group the menu is a plain list under "My account"; the
+       group headings appear once there are two or more, which is when they say something.
+       On a wide screen the menu folds to an icon rail (the toggle in its top corner, shown when
+       there is a menu to fold, remembered per browser; it folds by itself only while the
+       content has no room beside it); on a phone it is a drawer the menu button opens. #}
+    {% set nav_groups = portal_nav_groups or [] %}
+    <aside id="portal-sidebar" data-anchor="portal_sidebar" class="portal-sidebar ff-sticky">
+      <nav data-anchor="portal_nav" class="portal-nav" aria-label="{{ t('My account') }}">
+        {% if nav_groups %}
+        <button data-anchor="portal_rail_toggle" type="button" class="portal-rail-toggle" data-portal-rail-toggle aria-controls="portal-sidebar"
+                aria-label="{{ t('Collapse menu') }}" title="{{ t('Collapse menu') }}"
+                data-label-collapse="{{ t('Collapse menu') }}" data-label-expand="{{ t('Expand menu') }}">
+          <i class="bi bi-layout-sidebar" aria-hidden="true"></i><span>{{ t('Collapse menu') }}</span>
+        </button>
+        {% endif %}
+        <a data-anchor="portal_nav_item" href="/portal" title="{{ t('Home') }}" class="portal-nav-item {% if not current_template and not current_section %}active{% endif %}">
           <i class="bi bi-house"></i><span>{{ t('Home') }}</span>
         </a>
-        {% for slug, tpl in portal_documents.items() %}
-        <a data-anchor="portal_nav_item_2" href="/portal/{{ slug }}" class="portal-nav-item {% if current_template and current_template.identifier == slug %}active{% endif %}">
-          <i class="bi {{ tpl.icon or 'bi-file-text' }}"></i><span>{{ tpl.name }}</span>
-        </a>
+        {% if nav_groups | length == 1 %}<div class="portal-nav-header">{{ t('My account') }}</div>{% endif %}
+        {% for group in nav_groups %}
+        <div data-anchor="portal_nav_group" data-group="{{ group.key }}" class="portal-nav-group">
+          {% if nav_groups | length > 1 %}<div class="portal-nav-header">{{ group.label }}</div>{% endif %}
+          {% for section in group.sections %}
+          <a data-anchor="portal_nav_item_2" href="{{ section.url }}" title="{{ t(section.label) }}" data-section="{{ section.key }}" class="portal-nav-item {% if section.active %}active{% endif %}"{% if section.active %} aria-current="page"{% endif %}>
+            <i class="bi {{ section.icon }}"></i><span>{{ t(section.label) }}</span>
+          </a>
+          {% endfor %}
+        </div>
         {% endfor %}
+        {# Their own details are not a section of things they have: always last, never a group,
+           so a customer with one kind of record still reads one plain list. #}
+        <a data-anchor="portal_nav_item_profile" href="/portal/account" title="{{ t('Account details') }}" class="portal-nav-item portal-nav-item-profile {% if current_section == 'profile' %}active{% endif %}">
+          <i class="bi bi-person"></i><span>{{ t('Account details') }}</span>
+        </a>
+        {% if portal_app_frame %}
+        {# On a phone the app header keeps only the logo, search, the site's actions and the
+           account, so help is listed here — and the way back to the website, which the logo
+           also is, is said in words. #}
+        <div data-anchor="portal_nav_app_links" class="portal-nav-app-links">
+          <a data-anchor="portal_nav_website" href="/" class="portal-nav-item"><i class="bi bi-box-arrow-up-left"></i><span>{{ t('Back to website') }}</span></a>
+          {% if portal_help_url %}
+          <a data-anchor="portal_nav_help" href="{{ portal_help_url }}" class="portal-nav-item"><i class="bi bi-question-circle"></i><span>{{ t('Help') }}</span></a>
+          {% endif %}
+        </div>
+        {% endif %}
       </nav>
-
-      {# The rail is NAVIGATION only.
-
-         The document's amount, its actions and its facts used to live here, in a second
-         card under the nav — so the one decision the page exists for (accept this quote)
-         sat in a side column while the document itself filled the page. They now render in
-         the document header, beside the number and the status, which is where the eye
-         lands and where the customer is deciding. See `portal_detail.jinja`. #}
-      {% set vd = view_data or {} %}
+      {% if portal_app_frame and show_attribution %}
+      {# Free-edition attribution — the site footer carries it under the Website frame. #}
+      <p class="portal-attribution">{{ t('Powered by') }} <a data-anchor="portal_fullfinity" href="https://fullfinity.com" target="_blank" rel="noopener nofollow">Fullfinity</a></p>
+      {% endif %}
     </aside>
+    <div data-anchor="portal_scrim" class="portal-scrim" data-portal-menu-close hidden></div>
+    {% endif %}
     <main class="portal-main">
       {% if current_template %}
       <nav data-anchor="portal_breadcrumb" class="portal-breadcrumb">
@@ -48,13 +166,16 @@
         {% if doc %}
         <a href="/portal/{{ current_template.identifier }}">{{ current_template.name }}</a>
         <span data-anchor="portal_breadcrumb_separator_2" class="portal-breadcrumb-separator">/</span>
-        <span class="portal-breadcrumb-current">{{ doc[current_template.name_field or 'name'] or t('Document') }}</span>
+        <span class="portal-breadcrumb-current">{{ doc['name'] or doc_label or t('Document') }}</span>
         {% else %}
         <span class="portal-breadcrumb-current">{{ current_template.name }}</span>
         {% endif %}
       </nav>
       {% endif %}
       {{ content }}
+      {% if portal_app_frame and not portal_signed_in and show_attribution %}
+      <p class="portal-attribution">{{ t('Powered by') }} <a data-anchor="portal_fullfinity_2" href="https://fullfinity.com" target="_blank" rel="noopener nofollow">Fullfinity</a></p>
+      {% endif %}
     </main>
   </div>
 </div>
@@ -65,6 +186,7 @@
    payment_selection to `payments.open()`. Keying on action_pay_online alone left quote
    pages (whose button is action_accept_and_pay) without the island or the provider mounts,
    so an embedded gateway had nothing to mount into. #}
+{% set vd = view_data or {} %}
 {% set payment_methods = ['action_pay_online', 'action_accept_and_pay'] %}
 {% set has_payment_action = vd and vd.actions and vd.actions | selectattr('method', 'in', payment_methods) | list | length > 0 %}
 {% if has_payment_action or is_payment_link %}
@@ -77,6 +199,9 @@
 {% endif %}
 
 {# Async, server-initiated notifications -> window.fullfinity.toast, for authenticated portal pages (action-result toasts are handled inline by the PortalAction island). Both go through the shared framework toast. #}
-{% if not is_public_access %}
+{% if portal_signed_in %}
 <div data-anchor="portal_div" data-component="PortalNotifications" data-headless></div>
+{# The menu's rail and drawer. Headless: it wires the buttons above, and keeps the fold
+   true as the window and the content change (see `portal_rail_boot`). #}
+<div data-anchor="portal_sidebar_controller" data-component="PortalSidebar" data-headless></div>
 {% endif %}

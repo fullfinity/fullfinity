@@ -49,6 +49,14 @@ class SchedulingScenario(Model):
     _name_field = "name"
     _track = True
     _order_by = ["id DESC"]
+    # Numbered from the scenarios that exist, one series for the install — see `_numbering`.
+    _numbering = {
+        "name": {
+            "when": "create",
+            "sequence": "mrp_aps_scenario_sequence",
+            "date": None,
+        },
+    }
     # An applied scenario is the record of what was pushed onto the work orders; changing its
     # placement settings afterwards would describe a schedule nobody applied. Discard Proposal
     # (action_draft) is the way to plan again — it clears the solve metrics in the same write,
@@ -69,7 +77,7 @@ class SchedulingScenario(Model):
         },
     ]
 
-    name = Char(max_length=50, default="New", readonly=True, description="Reference")
+    name = Char(max_length=50, readonly=True, description="Reference")
     # User-facing label so a planner can tell scenarios apart ("Rush replan",
     # "Weekend run") — the auto name (APS-00001) stays the technical id.
     reference = Char(max_length=100, required=True, description="Name", hint="A short name so you can tell scenarios apart.")
@@ -126,13 +134,6 @@ class SchedulingScenario(Model):
         on_delete="CASCADE",
         required=True,
     )
-
-    async def create(cls, records):
-        result = await super().create(records)
-        for scenario in result:
-            if not scenario.name or scenario.name == "New":
-                await scenario.update(name=f"APS-{str(scenario.id).zfill(5)}")
-        return result
 
     async def action_draft(self):
         Line = get_model("SchedulingScenarioLine")

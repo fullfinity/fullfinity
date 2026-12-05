@@ -46,7 +46,7 @@ class TestSentCampaignControlledEdits(TestCase):
         Campaign = get_model("Campaign")
         camp, _ = await self._campaign()
         async with self.act_as_role("campaign_manager_group"):
-            await camp.action_send_now()
+            await camp.send()
             camp = await self._reload(camp)
             self.assertEqual(camp.state, "Sending")
             with self.assertRaises(UserError):
@@ -65,7 +65,7 @@ class TestSentCampaignControlledEdits(TestCase):
     async def test_ab_winner_and_remainder_send_on_a_testing_campaign(self):
         camp, (variant_a, variant_b) = await self._campaign(n=6, ab=True)
         async with self.act_as_role("campaign_user_group"):
-            await camp.action_send_now()
+            await camp.send()
             camp = await self._reload(camp)
             self.assertEqual(camp.state, "Testing")
             # A manual winner is picked on the frozen (Testing) campaign...
@@ -80,7 +80,7 @@ class TestSentCampaignControlledEdits(TestCase):
     async def test_cancelling_an_in_flight_send_still_works(self):
         camp, _ = await self._campaign()
         async with self.act_as_role("campaign_user_group"):
-            await camp.action_send_now()
+            await camp.send()
             camp = await self._reload(camp)
             await camp.action_cancel()
         camp = await self._reload(camp)

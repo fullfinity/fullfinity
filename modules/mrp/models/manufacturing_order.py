@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
+from fullfinity.engine.Q import Q
 from fullfinity.engine.context import env_ctx
 from fullfinity.engine.utils import rounding_to_digits
 from fullfinity.engine.action_builder import get_action
@@ -924,16 +925,22 @@ class ManufacturingOrder(Model):
                 production = fallback
             order.production_location = production
 
-    @Model.ui_effect("bom", "quantity", "uom")
+    @Model.ui_effect("bom", "quantity", "uom", "product_variant")
     async def on_bom_change(self):
-        """Plan the order from its BoM: what it consumes and what it runs."""
+        """Plan the order from its BoM: what it consumes and what it runs. The variant
+        being made is part of the question — a product-level bill may consume different
+        components for each."""
         if not self.bom:
             self.lines = []
             self.work_orders = []
             return
 
-        await self.fetch_related("bom")
-        await self.bom.fetch_related("lines")
+        await self.fetch_related("bom", "product_variant")
+        if not self.product_variant and await self.bom.varies_by_variant():
+            # Nothing to plan until the variant is chosen; the components depend on it.
+            self.lines = []
+            self.work_orders = await self._plan_work_orders(await self._mo_qty_in_bom_uom())
+            return
 
         bom_qty = self.bom.quantity or 1.0
         qty_in_bom_uom = await self._mo_qty_in_bom_uom()
@@ -941,10 +948,9 @@ class ManufacturingOrder(Model):
 
         MOLine = get_model("ManufacturingOrderLine")
         new_lines = []
-        for bom_line in self.bom.lines or []:
+        for bom_line, component in await self.bom.lines_for(self.product_variant):
             if bom_line.is_byproduct:
                 continue
-            await bom_line.fetch_related("component_variant", "uom")
 
             # Relations carry the RECORDS, not their ids: these lines are unsaved and
             # never re-queried, so an id would leave the grid's combos with an id-only
@@ -958,7 +964,7 @@ class ManufacturingOrder(Model):
             new_line = await MOLine.new(
                 {
                     "manufacturing_order": self,
-                    "product_variant": bom_line.component_variant,
+                    "product_variant": component,
                     "quantity": bom_line.quantity * ratio,
                     "uom": bom_line.uom,
                 }
@@ -1197,25 +1203,23 @@ class ManufacturingOrder(Model):
         """Expand BOM lines into ManufacturingOrderLines."""
         MOLine = get_model("ManufacturingOrderLine")
 
-        await self.bom.fetch_related("lines")
         bom_qty = self.bom.quantity or 1.0
         ratio = (await self._mo_qty_in_bom_uom()) / bom_qty
 
         lines_data = []
-        for bom_line in self.bom.lines or []:
+        for bom_line, component in await self.bom.lines_for(self.product_variant_id):
             if bom_line.is_byproduct:
                 continue
-            await bom_line.fetch_related("component_variant", "uom", "operation")
 
             lines_data.append(
                 {
                     "manufacturing_order": self,
-                    "product_variant": bom_line.component_variant,
+                    "product_variant": component,
                     "quantity": bom_line.quantity * ratio,
-                    "uom": bom_line.uom.id if bom_line.uom else None,
+                    "uom": bom_line.uom_id,
                     # Carry the BoM's operation assignment so the component can be
                     # attributed to the work order that consumes it.
-                    "operation": bom_line.operation.id if bom_line.operation else None,
+                    "operation": bom_line.operation_id,
                 }
             )
 
@@ -1436,7 +1440,7 @@ class ManufacturingOrder(Model):
         ProductVariant = get_model("ProductVariant")
 
         kit_bom = await Bom.find_bom(product=product, product_variant=line.product_variant)
-        components = await kit_bom.get_flattened_components() if kit_bom else None
+        components = await kit_bom.get_flattened_components(line.product_variant) if kit_bom else None
         if not components:
             # Refuse at confirm rather than hand the warehouse an unfillable demand. Without
             # a bill there is nothing the kit stands for, so the picking would wait forever
@@ -1606,6 +1610,9 @@ class ManufacturingOrder(Model):
         # to be pegged back to this order — which it resolves through `picking_transfer`
         # (see TransferMrp._procure_manufacture_mo_create_vals). Linking afterwards left
         # the child MO an orphan.
+        # Its component demand competes for stock at the order's own priority.
+        if self.priority:
+            await get_model("Transfer").update(transfers, priority=self.priority)
         await self.update(picking_transfer=head, component_transfer=tail)
 
         # Confirm the head (reserves stock, creates transfer lines, procures the shortfall
@@ -1869,15 +1876,15 @@ class ManufacturingOrder(Model):
         components were consumed by the run, so a component still on the shelf is
         ordinary stock that no longer has anything to do with this order.
         """
-        await self.fetch_related("lines", "bom", "bom__lines")
+        await self.fetch_related("lines", "bom")
         ids = {self.product_variant_id}
         done = self.state == "Done"
         if not done:
             ids.update(line.product_variant_id for line in self.lines or [])
         if self.bom:
             ids.update(
-                line.component_variant_id
-                for line in self.bom.lines or []
+                component.id
+                for line, component in await self.bom.lines_for(self.product_variant_id)
                 if line.is_byproduct or not done
             )
         return {i for i in ids if i}
@@ -2148,9 +2155,31 @@ class ManufacturingOrder(Model):
         )
 
         await backorder.fetch_related("bom")
-        await backorder.bom.fetch_related("lines")
         await backorder._expand_bom_lines()
+        # What this order was making for others, beyond what it made, the backorder makes.
+        await get_model("SupplyAssignment").carry_to_backorder(
+            "supply_manufacturing_order", self.id, backorder.id,
+            {self.product_variant_id: await self._in_product_uom(produced_qty)},
+        )
         await backorder.action_confirm()
+
+    async def _in_product_uom(self, quantity):
+        """A quantity of this order's product, from the order's unit into the product's."""
+        await self.fetch_related("uom", "product_variant", "product_variant__product", "product_variant__product__uom")
+        product_uom = self.product_variant.product.uom
+        if self.uom and product_uom and self.uom.id != product_uom.id:
+            return await self.uom.convert(quantity, product_uom)
+        return quantity
+
+    async def _hand_out_production(self, quantity):
+        """The goods this order just made go to the orders waiting on them: those it was
+        made for first, then everyone else in turn (SupplyAssignment.hand_out). When they
+        land somewhere stock cannot be reserved from yet (a post-production leg), they are
+        handed out again when that leg reaches stock."""
+        await get_model("SupplyAssignment").hand_out(
+            Q(supply_manufacturing_order=self.id),
+            {self.product_variant_id: await self._in_product_uom(quantity)},
+        )
 
     async def _backorder_mo_create_vals(self):
         """Extension hook: extra field values copied onto a production backorder MO.
@@ -2168,52 +2197,6 @@ class ManufacturingOrder(Model):
         if self.parent_manufacturing_order:
             return {"parent_manufacturing_order": self.parent_manufacturing_order.id}
         return {}
-
-    async def _release_mto_demand(self):
-        """After this MO is produced, release the make-to-order demand it was raised for.
-
-        mrp's own case is manufacture feeding manufacture: this order is a sub-assembly
-        for a parent order whose component pick could not reserve it (it did not exist
-        yet). Now it does, so the parent gets another attempt at reserving.
-
-        sale_mrp extends this for demand mrp cannot see — the sale order whose delivery
-        is waiting on the finished goods (the manufacture counterpart of
-        purchase_inventory's receipt-driven `_reserve_procured_deliveries`).
-        """
-        await self.fetch_related("parent_manufacturing_order")
-        if self.parent_manufacturing_order:
-            await self.parent_manufacturing_order.reserve_pending_components()
-
-    async def reserve_pending_components(self):
-        """Re-attempt reservation of this order's component pick against arrived stock.
-
-        The make-to-order release primitive for production, mirroring
-        `SaleOrder.reserve_pending_deliveries`: when a sub-assembly this order was
-        waiting on is produced, the pick that could not reserve it at confirm time now
-        can. Acts on the live leg of the chain only — legs behind the front are already
-        Done and legs ahead sit at chain_state "Pending", re-reserving themselves when
-        their predecessor is validated.
-
-        A per-order failure is logged, never raised: this runs inside the sub-assembly's
-        own production, which must not be blocked by a reservation problem one level up.
-        """
-        leg = await self._active_component_leg()
-        if not leg or leg.state not in ["Waiting", "Ready"]:
-            return
-        try:
-            # A sweep, not a user click: nothing reads the outcome, and components that
-            # have not arrived yet are the normal case.
-            # The sub-assembly this leg waited on has just been produced, so its dedicated
-            # demand may now be held — see SaleOrder.reserve_pending_deliveries.
-            await leg.reserve_available_stock(supply_arrived=True)
-            await leg._check_availability()
-            await leg.save()
-        except Exception:
-            logger.exception(
-                "Component reservation failed for manufacturing order %s (leg %s)",
-                self.name,
-                leg.name,
-            )
 
     async def action_cancel(self):
         """Cancel the manufacturing order and its child MOs."""
@@ -2236,6 +2219,9 @@ class ManufacturingOrder(Model):
             for transfer in await self.chain_transfers(head):
                 if transfer.state not in ["Done", "Cancelled"]:
                     await transfer.action_cancel()
+
+        # Nothing this order was going to make is coming now.
+        await get_model("SupplyAssignment").cancel_for(Q(supply_manufacturing_order=self.id))
 
         # Cancel work orders
         await self.fetch_related("work_orders")
@@ -2430,7 +2416,6 @@ class ManufacturingOrder(Model):
 
         # Expand BOM into lines for the new MO
         await new_mo.fetch_related("bom")
-        await new_mo.bom.fetch_related("lines")
         await new_mo._expand_bom_lines()
 
         # 2. Adjust current MO's quantity

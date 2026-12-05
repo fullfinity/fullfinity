@@ -111,7 +111,7 @@ class TestKitExplosion(TestCase):
             quantity=3.0,
         )
 
-        components = await bom.get_flattened_components()
+        components = await bom.get_flattened_components(None)
         self.assertIsInstance(components, dict)
         self.assertGreaterEqual(len(components), 2)
 
@@ -139,7 +139,7 @@ class TestKitExplosion(TestCase):
         )
 
         # For 1 unit of kit, we need 4/2 = 2 units of component
-        components = await bom.get_flattened_components()
+        components = await bom.get_flattened_components(None)
         if variants[1].id in components:
             self.assertAlmostEqual(components[variants[1].id], 2.0, places=2)
 
@@ -187,7 +187,7 @@ class TestBomExplode(TestCase):
         await BomLine.create(bom=bom, component_variant=comp1, quantity=2.0)
         await BomLine.create(bom=bom, component_variant=comp2, quantity=3.0)
 
-        root = await bom.explode()
+        root = await bom.explode(None)
         self.assertEqual(root["kind"], "Product")
         # Two component children (operations only appear with mrp installed).
         components = [c for c in root["children"] if c["kind"] == "Component"]
@@ -208,7 +208,7 @@ class TestBomExplode(TestCase):
         bom = await Bom.create(product=parent_product, quantity=2.0)  # BoM makes 2
         await BomLine.create(bom=bom, component_variant=comp, quantity=4.0)
 
-        root = await bom.explode(quantity=6.0)  # want 6 units -> 3 batches -> 12 components
+        root = await bom.explode(None, quantity=6.0)  # want 6 units -> 3 batches -> 12 components
         comp_node = next(c for c in root["children"] if c["kind"] == "Component")
         self.assertAlmostEqual(comp_node["qty"], 12.0, places=4)
 
@@ -595,7 +595,7 @@ class TestFlattenConvertsComponentUnits(TestCase):
             bom=bom.id, component_variant=part.id, quantity=2, uom=g.id
         )
 
-        flat = await bom.get_flattened_components()
+        flat = await bom.get_flattened_components(None)
         self.assertAlmostEqual(
             flat[part.id], 0.002, places=6, msg="2 g of a kg-stocked part is 0.002 kg"
         )
@@ -610,7 +610,7 @@ class TestFlattenConvertsComponentUnits(TestCase):
             bom=bom.id, component_variant=part.id, quantity=2, uom=kg.id
         )
 
-        self.assertAlmostEqual((await bom.get_flattened_components())[part.id], 2.0)
+        self.assertAlmostEqual((await bom.get_flattened_components(None))[part.id], 2.0)
 
     async def test_conversion_survives_nesting(self):
         """Rounding stays off through the recursion — rounding grams into kg lands on zero."""
@@ -630,5 +630,5 @@ class TestFlattenConvertsComponentUnits(TestCase):
             bom=outer_bom.id, component_variant=inner_variant.id, quantity=3
         )
 
-        flat = await outer_bom.get_flattened_components()
+        flat = await outer_bom.get_flattened_components(None)
         self.assertAlmostEqual(flat[leaf.id], 0.006, places=6)

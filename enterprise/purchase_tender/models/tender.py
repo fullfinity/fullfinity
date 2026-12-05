@@ -26,6 +26,16 @@ class Tender(Model):
     _order_by = ["id DESC"]
     _collaborate = True
     _follow_fields = ["buyer"]
+    # Numbered from the tenders that exist (see `_numbering`), one series for the install:
+    # no unique constraint scopes it. It used to be stamped from the row id after insert,
+    # which Duplicate could not tell from a typed value — so a copy kept its original's.
+    _numbering = {
+        "name": {
+            "when": "create",
+            "sequence": "purchase_tender_sequence",
+            "date": None,
+        },
+    }
     # Awarded means the market has decided: the winning RFQs are confirmed (or the agreements
     # signed) at the quotes this tender compared. Cancelled withdrew every RFQ. Neither
     # reopens, so both are the tender's final record.
@@ -132,13 +142,6 @@ class Tender(Model):
                 return company.currency
         Currency = get_model("Currency")
         return await Currency.filter(name="USD").first() or await Currency.filter().first()
-
-    async def create(cls, records):
-        result = await super().create(records)
-        for tender in result:
-            if not tender.name or tender.name == "New":
-                await tender.update(name=f"TEN-{str(tender.id).zfill(5)}")
-        return result
 
     # =========================================================================
     # ACTIONS

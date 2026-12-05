@@ -15,11 +15,11 @@ import hmac
 import json
 import logging
 import time
-from datetime import datetime, timedelta
 
 from fullfinity.engine.base import *
 
 from .automation import RECORD_TRIGGERS
+from ._outbound_delivery import failure_vals, queue_delivery, queue_missing
 
 logger = logging.getLogger(__name__)
 
@@ -239,8 +239,8 @@ class WebhookDelivery(Model):
     sent_at = Datetime(description="Sent At")
 
     async def enqueue(cls, url, secret, payload, event=None, webhook=None):
-        """Create a Queued delivery row. Intended to be called from an after-commit hook so
-        the row (and thus the send) only exists once the triggering transaction is durable.
+        """Create a Queued delivery row, in the caller's transaction: the row — and the job that
+        sends it — exist exactly when the triggering transaction commits.
 
         A delivery carries no company of its own: it is reached through its webhook. (This
         used to pass one, to a field the model never had, so every Send Webhook step raised.)"""
@@ -292,18 +292,11 @@ class WebhookDelivery(Model):
         return self
 
     async def _mark_failed(self, error, code=None):
-        retry = (self.retry_count) + 1
-        more = retry < (self.max_retries or 3)
-        await self.update(
-            send_state="Failed",
-            error=str(error),
-            response_code=code,
-            retry_count=retry,
-            next_retry_at=(utc_now() + timedelta(minutes=5 * retry)) if more else None,
-        )
+        vals = failure_vals(self.retry_count, self.max_retries)
+        await self.update(send_state="Failed", error=str(error), response_code=code, **vals)
 
     async def action_retry(self):
-        """Manually re-queue a failed delivery; the cron picks it up on its next run.
+        """Manually re-queue a failed delivery; it is sent again within seconds.
 
         A retry is a deliberate act after fixing whatever made it fail — often the webhook's
         own URL or secret — so it re-reads them from the webhook. (The enqueue-time snapshot
@@ -317,24 +310,37 @@ class WebhookDelivery(Model):
             vals["secret"] = self.webhook.secret or ""
         await self.update(**vals)
 
+    async def create(cls, records):
+        result = await super().create(records)
+        for delivery in result:
+            if delivery.send_state == "Queued":
+                await queue_delivery(delivery)
+        return result
+
+    async def update(cls, records, **vals):
+        """A delivery that becomes Queued again (Retry) queues its send."""
+        newly = [r for r in records if r.send_state != "Queued"] if vals.get("send_state") == "Queued" else []
+        result = await super().update(records, **vals)
+        for delivery in newly:
+            await queue_delivery(delivery)
+        return result
+
+    async def deliver_queued(self):
+        """Deliver this webhook if it is due — its own background job. Safe to run twice: a
+        delivery that was sent, or is not due yet, is left alone."""
+        due = self.send_state == "Queued" or (
+            self.send_state == "Failed" and self.next_retry_at is not None and self.next_retry_at <= utc_now())
+        if not due:
+            return
+        await self.deliver_now()
+        if self.send_state == "Failed" and self.next_retry_at:
+            await queue_delivery(self, at=self.next_retry_at)
+
     async def cron_flush(cls):
-        """Deliver due Queued rows and retry Failed rows whose backoff has elapsed.
-        Registered as a CronJob in core/data/automation_cron.yaml."""
+        """The safety net behind the per-delivery jobs: queue a send for any due delivery that has
+        none waiting. Registered as a CronJob in core/data/automation_cron.yaml."""
         now = utc_now()
-        pending = (
-            await cls.filter(
-                Q(send_state="Queued")
-                | (Q(send_state="Failed") & Q(next_retry_at__neq=None) & Q(next_retry_at__lte=now))
-            )
-            .order_by("created_date ASC")
-            .limit(100)
-            .all()
-        )
-        for delivery in pending:
-            try:
-                await delivery.deliver_now()
-            except Exception as e:
-                logger.error("Webhook delivery %s failed: %s", delivery.id, e)
-        if pending:
-            logger.info("Flushed %d webhook delivery(ies).", len(pending))
-        return len(pending)
+        return await queue_missing("WebhookDelivery", (
+            Q(send_state="Queued")
+            | (Q(send_state="Failed") & Q(next_retry_at__neq=None) & Q(next_retry_at__lte=now))
+        ))

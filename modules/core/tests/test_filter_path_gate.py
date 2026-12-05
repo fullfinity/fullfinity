@@ -127,3 +127,28 @@ class TestFilterPathGate(TestCase):
         from fullfinity.engine.Q import _LOOKUP_MAPPINGS
 
         self.assertEqual(gate._lookups(), frozenset(_LOOKUP_MAPPINGS))
+
+
+_SIZED = (
+    "class Widget(Model):\n"
+    "    kind = Selection(choices=['Small', 'Large'])\n"
+)
+
+
+class TestImpossibleSelectionValuesInPython(TestCase):
+    """A filter naming a value its Selection can never hold — the reservation sweep's
+    `move_type="Outbound"` — is reported even on a line no test runs."""
+
+    def test_a_value_the_field_cannot_hold_is_reported(self):
+        violations = _scan(_SIZED, "async def f():\n    await Widget.filter(kind='Huge').all()\n")
+        self.assertEqual(len(violations), 1, violations)
+        self.assertIn("Widget.kind can never be 'Huge'", violations[0])
+        violations = _scan(_SIZED, "async def f():\n    await Widget.filter(kind__in=['Small', 'Hug']).all()\n")
+        self.assertEqual(len(violations), 1, violations)
+
+    def test_real_values_and_contributed_ones_pass(self):
+        self.assertEqual(_scan(_SIZED, "async def f():\n    await Widget.filter(kind__in=['Small', 'Large']).all()\n"), [])
+        contributed = _SIZED + "\nclass WidgetHuge(Model):\n    __inherit__ = 'Widget'\n    _selection_add = {'kind': ['Huge']}\n"
+        self.assertEqual(_scan(contributed, "async def f():\n    await Widget.filter(kind='Huge').all()\n"), [],
+                         "a choice another module contributes was reported")
+

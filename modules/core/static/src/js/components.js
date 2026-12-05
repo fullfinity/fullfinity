@@ -86,29 +86,25 @@ function AltchaWidget({ name = 'altcha', challengeurl = '/altcha/challenge', onV
 registry.component('Altcha', AltchaWidget);
 
 /**
- * Where to send the user after a successful login. This is the single sign-in page for
- * both staff and customers, so it honors a ?next= param (set when any auth-required page —
- * an /app deep link, a /portal document, a /shop checkout — bounced the visitor here) for
- * ANY same-origin path. Cross-origin or protocol-relative (//evil) targets are rejected so
- * a crafted ?next= can't become an open-redirect / phishing vector; those, and the no-next
- * case, fall back to /app. /app then routes by group: internal users get the backoffice,
- * non-internal (portal) users are forwarded to the portal home — so this form never has to
- * know which kind of account just signed in.
+ * The page the visitor was on its way to (?next=, set when an auth-required page — an /app deep
+ * link, a /portal document, a /shop checkout — bounced them here). It is only passed on: WHERE
+ * a user goes after signing in is the server's answer (`redirect` on the sign-in response),
+ * because it depends on who signed in — staff go to the app, a customer to the customer home —
+ * and this one sign-in page serves both. The server also refuses any `next` that is not a local
+ * path, so a crafted link cannot become an open redirect.
  */
-function safeLoginRedirect() {
-  try {
-    const raw = new URLSearchParams(window.location.search).get('next');
-    if (!raw) return '/app';
-    const url = new URL(raw, window.location.origin);
-    // Same-origin only (this also rejects protocol-relative //evil, which parses to
-    // a foreign origin). A bare "/login" next would loop, so ignore it.
-    if (url.origin !== window.location.origin) return '/app';
-    if (!url.pathname.startsWith('/') || url.pathname.startsWith('//')) return '/app';
-    if (url.pathname === '/login') return '/app';
-    return url.pathname + url.search + url.hash;
-  } catch (e) {
-    return '/app';
-  }
+function requestedNext() {
+  return new URLSearchParams(window.location.search).get('next') || null;
+}
+
+/**
+ * Follow the server's post-sign-in answer. Only a local path is followed — the server never
+ * answers anything else, and this keeps a response from ever sending the browser off-site.
+ */
+function goAfterLogin(redirect) {
+  const local = typeof redirect === 'string' && redirect.startsWith('/') && !redirect.startsWith('//')
+    && !redirect.startsWith('/\\');
+  window.location.href = local ? redirect : '/';
 }
 
 /**
@@ -120,7 +116,9 @@ function safeLoginRedirect() {
  * 2. App-like styling (fallback) - matches React app's monochrome theme
  */
 registry.component('LoginForm', function({ currentDb }) {
-  const [email, setEmail] = useState('');
+  // ?email= fills the address in, for a page that sends someone here to sign in to an account it
+  // already knows (a signup confirmed in another browser). Only a starting value: they can change it.
+  const [email, setEmail] = useState(() => new URLSearchParams(window.location.search).get('email') || '');
   const [password, setPassword] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -135,6 +133,8 @@ registry.component('LoginForm', function({ currentDb }) {
   const [qr, setQr] = useState('');
   const [secret, setSecret] = useState('');
   const [backupCodes, setBackupCodes] = useState([]);
+  // Where the server sent this sign-in, held while first-time backup codes are on screen.
+  const [redirectTo, setRedirectTo] = useState('');
   // A backup code is `xxxx-xxxx`, not six digits, so it cannot go in the pin boxes —
   // the challenge step offers a plain field for it instead. (Enrollment has no backup
   // codes yet, so that step is authenticator-only.)
@@ -160,7 +160,7 @@ registry.component('LoginForm', function({ currentDb }) {
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ email, password, altcha: altchaToken }),
+        body: JSON.stringify({ email, password, altcha: altchaToken, next: requestedNext() }),
       });
 
       const data = await response.json().catch(() => ({}));
@@ -185,8 +185,8 @@ registry.component('LoginForm', function({ currentDb }) {
         return;
       }
 
-      // Redirect on success — to ?next= if it's a safe in-app path, else /app.
-      window.location.href = safeLoginRedirect();
+      // Signed in — go where the server says this account belongs.
+      goAfterLogin(data.redirect);
     } catch (error) {
       setErrorMessage(t('An error occurred while logging in.'));
       console.error('Login error:', error);
@@ -230,7 +230,7 @@ registry.component('LoginForm', function({ currentDb }) {
       const res = await fetch('/auth/2fa/verify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code: entered, pending_token: pendingToken }),
+        body: JSON.stringify({ code: entered, pending_token: pendingToken, next: requestedNext() }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -253,10 +253,11 @@ registry.component('LoginForm', function({ currentDb }) {
       // First-time enrollment returns one-time backup codes — show them once before entering.
       if (data.backup_codes && data.backup_codes.length) {
         setBackupCodes(data.backup_codes);
+        setRedirectTo(data.redirect);
         setTwofaStep('backup');
         return;
       }
-      window.location.href = safeLoginRedirect();
+      goAfterLogin(data.redirect);
     } catch (err) {
       setErrorMessage(t('An error occurred verifying the code.'));
     } finally {
@@ -402,7 +403,7 @@ registry.component('LoginForm', function({ currentDb }) {
                     />
                   `}
                 </div>
-                <button type="submit" style=${styles.button + (isLoading ? styles.buttonDisabled : '')} disabled=${isLoading}>
+                <button type="submit" style=${styles.button + (isLoading ? styles.buttonDisabled : '')} disabled=${isLoading} aria-busy=${isLoading}>
                   ${isLoading ? t('Verifying…') : t('Verify')}
                 </button>
                 ${twofaStep === 'verify' && html`
@@ -420,7 +421,7 @@ registry.component('LoginForm', function({ currentDb }) {
               <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:1rem;font-family:monospace;font-size:14px;">
                 ${backupCodes.map((c) => html`<div style="padding:6px 8px;border:1px solid var(--theme-border,#dee2e6);border-radius:4px;text-align:center;">${c}</div>`)}
               </div>
-              <button type="button" style=${styles.button} onClick=${() => { window.location.href = safeLoginRedirect(); }}>
+              <button type="button" style=${styles.button} onClick=${() => goAfterLogin(redirectTo)}>
                 ${t("I've saved them — continue")}
               </button>
             `}
@@ -488,7 +489,7 @@ registry.component('LoginForm', function({ currentDb }) {
           <button
             type="submit"
             style=${styles.button + (isLoading ? styles.buttonDisabled : '')}
-            disabled=${isLoading}
+            disabled=${isLoading} aria-busy=${isLoading}
             onMouseOver=${(e) => !isLoading && (e.target.style.background = 'var(--theme-primary-hover, var(--theme-primary, #333))')}
             onMouseOut=${(e) => e.target.style.background = 'var(--theme-primary, #1a1a1a)'}
           >
@@ -563,7 +564,7 @@ registry.component('PasswordReset', function () {
       <label for="email">${t('Email')}</label>
       <input id="email" type="email" autocomplete="username" required
              value=${email} onInput=${(e) => setEmail(e.target.value)} />
-      <button type="submit" disabled=${busy}>${busy ? t('Sending…') : t('Send reset link')}</button>
+      <button type="submit" disabled=${busy} aria-busy=${busy}>${busy ? t('Sending…') : t('Send reset link')}</button>
     </form>
   `;
 });
@@ -604,7 +605,7 @@ registry.component('SetPassword', function () {
       <label for="confirm">${t('Confirm password')}</label>
       <input id="confirm" type="password" autocomplete="new-password" minlength="8" required
              value=${confirm} onInput=${(e) => setConfirm(e.target.value)} />
-      <button type="submit" disabled=${busy}>${busy ? t('Setting…') : t('Set password')}</button>
+      <button type="submit" disabled=${busy} aria-busy=${busy}>${busy ? t('Setting…') : t('Set password')}</button>
     </form>
   `;
 });

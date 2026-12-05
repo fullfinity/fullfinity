@@ -1,0 +1,199 @@
+- data_type: UiView
+  name: background_job_list_view
+  identifier: background_job_list_view
+  type: List
+  model: BackgroundJob
+  arch:
+  - type: actionButton
+    anchor: retry_failed
+    properties:
+      label: Retry
+      icon: RefreshCw
+      method: action_retry_failed
+      auto_refetch: true
+  - editable: false
+    create: false
+    content:
+    - type: field
+      name: name
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        colors: {Queued: blue, Running: orange, Done: green, Failed: red}
+    - type: field
+      name: user
+    - type: field
+      name: attempts
+    - type: field
+      name: started_at
+    - type: field
+      name: duration
+    - type: field
+      name: error
+- data_type: UiView
+  name: background_job_form_view
+  identifier: background_job_form_view
+  type: Form
+  model: BackgroundJob
+  arch:
+  - type: statusbar
+    name: state
+    properties:
+      colors: {Queued: blue, Running: orange, Done: green, Failed: red}
+  - type: actionButton
+    anchor: retry
+    properties:
+      method: action_retry
+      icon: RefreshCw
+      primary: true
+      # A scheduled job's run is never retried: it runs again on its schedule.
+      visible: Q(state='Failed') & Q(cron__isnull=True)
+  # No title row: the job's name is written by whoever queued it, and the header shows it.
+  - type: propertiesPanel
+    content:
+    - type: column
+      title: Work
+      anchor: work
+      content:
+      - type: field
+        name: model_name
+        properties:
+          readonly: true
+      - type: field
+        name: method
+        properties:
+          readonly: true
+      - type: field
+        name: record_ref
+        properties:
+          readonly: true
+      - type: field
+        name: key
+        properties:
+          readonly: true
+      - type: field
+        name: cron
+        properties:
+          readonly: true
+    - type: column
+      title: Runs As
+      anchor: runs_as
+      content:
+      - type: field
+        name: user
+        properties:
+          readonly: true
+      - type: field
+        name: elevated
+        properties:
+          readonly: true
+      - type: field
+        name: system
+        properties:
+          readonly: true
+    - type: column
+      title: Timing
+      anchor: timing
+      content:
+      - type: field
+        name: run_after
+        properties:
+          readonly: true
+      - type: field
+        name: started_at
+        properties:
+          readonly: true
+      - type: field
+        name: finished_at
+        properties:
+          readonly: true
+      - type: field
+        name: duration
+        properties:
+          readonly: true
+      - type: field
+        name: attempts
+        properties:
+          readonly: true
+      - type: field
+        name: max_attempts
+        properties:
+          readonly: true
+      - type: field
+        name: lease_until
+        properties:
+          readonly: true
+      - type: field
+        name: held_reason
+        properties:
+          readonly: true
+          visible: Q(held_reason__isnull=False)
+  - type: tabs
+    content:
+    - type: tab
+      title: Error
+      anchor: error
+      properties:
+        icon: TriangleAlert
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: error
+            properties:
+              readonly: true
+          - type: field
+            name: traceback
+            properties:
+              readonly: true
+    - type: tab
+      title: Arguments
+      anchor: arguments
+      properties:
+        icon: Braces
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: args
+            properties:
+              readonly: true
+          - type: field
+            name: company_ids
+            properties:
+              readonly: true
+          - type: field
+            name: acting_company
+            properties:
+              readonly: true
+          - type: field
+            name: progress_task
+            properties:
+              readonly: true
+# A scheduled job's Runs tab.
+- data_type: UiView
+  name: cron_run_list_view
+  identifier: cron_run_list_view
+  type: List
+  model: BackgroundJob
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: started_at
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        colors: {Queued: blue, Running: orange, Done: green, Failed: red}
+    - type: field
+      name: duration
+    - type: field
+      name: error

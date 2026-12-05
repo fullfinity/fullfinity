@@ -28,10 +28,13 @@
         <td class="text-muted pe-3">{{ t('Date:') }}{{ second('Date:') }}</td>
         <td class="fw-semibold text-end">{{ date | date }}</td>
       </tr>
+      {# A credit (debit) note is owed by nobody, so it has no due date to print. #}
+      {% if type not in ['Credit Note', 'Debit Note'] %}
       <tr data-anchor="invoicing_tr_2">
         <td class="text-muted pe-3">{{ t('Due Date:') }}{{ second('Due Date:') }}</td>
         <td class="fw-semibold text-end">{{ due_date | date }}</td>
       </tr>
+      {% endif %}
       {% if report and report.supply %}
       <tr data-anchor="inv_supply">
         <td class="text-muted pe-3">{{ report.supply.label }}:{% if report.supply.label_second %}{{ second_text(report.supply.label_second ~ ':') }}{% endif %}</td>
@@ -86,6 +89,7 @@
     {% if invoice_address %}
     <p class="fw-semibold mb-1">{{ invoice_address.display_name }}</p>
     {% if invoice_address.street %}<p class="small mb-0">{{ invoice_address.street }}</p>{% endif %}
+    {% if invoice_address.street2 %}<p class="small mb-0">{{ invoice_address.street2 }}</p>{% endif %}
     {% if invoice_address.city or invoice_address.zip %}<p class="small mb-0">{{ invoice_address.city }}{% if invoice_address.city and invoice_address.zip %}, {% endif %}{{ invoice_address.zip }}</p>{% endif %}
     {% if invoice_address.country and invoice_address.country.display_name %}<p class="small mb-0">{{ invoice_address.country.display_name }}</p>{% endif %}
     {% if invoice_address.email %}<p class="small text-muted mb-0">{{ invoice_address.email }}</p>{% endif %}
@@ -108,6 +112,7 @@
   {% if contact %}
   <p class="fw-semibold mb-1">{{ contact.display_name }}</p>
   {% if contact.street %}<p class="small mb-0">{{ contact.street }}</p>{% endif %}
+  {% if contact.street2 %}<p class="small mb-0">{{ contact.street2 }}</p>{% endif %}
   {% if contact.city or contact.zip %}<p class="small mb-0">{{ contact.city }}{% if contact.city and contact.zip %}, {% endif %}{{ contact.zip }}</p>{% endif %}
   {% if contact.country and contact.country.display_name %}<p class="small mb-0">{{ contact.country.display_name }}</p>{% endif %}
   {% if contact.tax_number %}<p class="small mb-0 mt-2" data-anchor="inv_buyer_tax_id">{% if report and report.buyer_tax_label %}{{ report.buyer_tax_label }}{% else %}{{ t('Tax ID') }}{% endif %}: {{ contact.tax_number }}{% if not (report and report.buyer_tax_label) %}{{ second('Tax ID') }}{% endif %}</p>{% endif %}
@@ -201,6 +206,17 @@
       <span class="h5 mb-0 fw-bold">{{ total_amount | money }}</span>
     </div>
     {% if amount_paid and amount_paid > 0 %}
+    {# A note's open amount is credit its holder still has, not an amount due. #}
+    {% if type in ['Credit Note', 'Debit Note'] %}
+    <div data-anchor="inv_credit_used" class="d-flex justify-content-between py-1 mt-2">
+      <span class="text-muted">{{ t('Credit Used') }}{{ second('Credit Used') }}</span>
+      <span class="text-success fw-semibold">-{{ amount_paid | money }}</span>
+    </div>
+    <div data-anchor="inv_credit_available" class="d-flex justify-content-between py-1">
+      <span class="fw-bold">{{ t('Credit Available') }}{{ second('Credit Available') }}</span>
+      <span class="fw-bold">{{ total_due | money }}</span>
+    </div>
+    {% else %}
     <div data-anchor="invoicing_div_7" class="d-flex justify-content-between py-1 mt-2">
       <span class="text-muted">{{ t('Amount Paid') }}{{ second('Amount Paid') }}</span>
       <span class="text-success fw-semibold">-{{ amount_paid | money }}</span>
@@ -209,6 +225,7 @@
       <span class="fw-bold">{{ t('Amount Due') }}{{ second('Amount Due') }}</span>
       <span class="fw-bold">{{ total_due | money }}</span>
     </div>
+    {% endif %}
     {% endif %}
     {% if report and report.company_currency_tax %}
     {% if report.company_currency_tax.totals %}

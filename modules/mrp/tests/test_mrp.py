@@ -428,22 +428,9 @@ class TestManufacturingOrderBOMExplosion(MRPTestBase):
 # =============================================================================
 
 
-class TestMultiLevelMRP(MRPTestBase):
-    """Multi-level production: a component that is made in-house, not bought.
-
-    Multi-level is NOT a separate explosion step. A sub-assembly is ordered by the same
-    mechanism that orders anything else — the parent's component pick, netted against
-    free stock — so it obeys the same two rules every other component obeys:
-
-    * set to "On Demand", it is made to order: the pick raises a child MO for the
-      shortfall it could not reserve, pegged back to the parent.
-    * left "To Stock", the parent just consumes it. Nothing is raised per order; the
-      reorder rules restock it in batches. A short parent waits and shows the shortage.
-
-    The old behaviour ordered a child MO for any component that merely HAD a BoM —
-    ignoring both the setting and the shelf — so an On-Demand sub-assembly was ordered
-    twice over and a stocked one was rebuilt with stock already on hand.
-    """
+class _MultiLevel(MRPTestBase):
+    """Fixtures for a component made in-house (Component A) — no tests of its own, so the
+    upgrade fixture in test_schema_replay.py can reuse them without re-running these."""
 
     async def setUp(self):
         await super().setUp()
@@ -526,6 +513,24 @@ class TestMultiLevelMRP(MRPTestBase):
                 return plan.unreserved_quantity
         raise AssertionError("no Component A row on the order's component pick")
 
+
+
+class TestMultiLevelMRP(_MultiLevel):
+    """Multi-level production: a component that is made in-house, not bought.
+
+    Multi-level is NOT a separate explosion step. A sub-assembly is ordered by the same
+    mechanism that orders anything else — the parent's component pick, netted against
+    free stock — so it obeys the same two rules every other component obeys:
+
+    * set to "On Demand", it is made to order: the pick raises a child MO for the
+      shortfall it could not reserve, pegged back to the parent.
+    * left "To Stock", the parent just consumes it. Nothing is raised per order; the
+      reorder rules restock it in batches. A short parent waits and shows the shortage.
+
+    The old behaviour ordered a child MO for any component that merely HAD a BoM —
+    ignoring both the setting and the shelf — so an On-Demand sub-assembly was ordered
+    twice over and a stocked one was rebuilt with stock already on hand.
+    """
     # ---------------------------------------------------------------- on order
 
     async def test_on_order_component_raises_exactly_one_child_mo(self):

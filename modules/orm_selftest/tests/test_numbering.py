@@ -182,3 +182,41 @@ class NumberingFieldAccessorTest(NumberingTestBase):
             await Numbered.numbering_field(None, "name", "fallback"), "fallback",
             "no record at all must give the default rather than raise",
         )
+
+
+class DuplicateIsRenumberedTest(NumberingTestBase):
+    """Duplicate never copies a numbered column — fullfinity/fullfinity#53.
+
+    The copy is a new record, so it is numbered like one. Copied, its reference collided with
+    the original's on the unique constraint (Duplicate failed), or — with no constraint —
+    two records silently answered to one number. Nothing on the column has to say so.
+    """
+
+    async def test_a_create_numbered_column_is_numbered_afresh(self):
+        original = (await get_model("OrmNumbered").create(name="original"))[0]
+        copy = await original.clone()
+        self.assertNotEqual(copy.reference, original.reference,
+                            "the copy kept its original's reference")
+        self.assertEqual(self.counter_of(copy.reference), self.counter_of(original.reference) + 1,
+                         "the copy was not numbered from the series")
+
+    async def test_an_assigned_number_is_left_for_the_copy_to_earn(self):
+        original = (await get_model("OrmNumbered").create(name="posted"))[0]
+        await original.assign_number("posted_reference")
+        copy = await original.clone()
+        self.assertFalse(copy.posted_reference,
+                         "a number earned at posting was carried onto an unposted copy")
+
+
+class DuplicateResetsWorkflowStatusTest(TestCase):
+    """Duplicate starts the copy at its workflow status's default — fullfinity/fullfinity#53.
+
+    Copied, a posted entry's duplicate was born Posted without ever being posted, and a frozen
+    record's copy was frozen before anyone had edited it.
+    """
+
+    async def test_a_final_record_is_copied_as_a_new_one(self):
+        note = (await get_model("OrmLockedNote").create(name="locked", state="Locked"))[0]
+        copy = await note.clone()
+        self.assertEqual(copy.state, "Open")
+        self.assertEqual(copy.name, "locked", "the rest of the record was not copied")

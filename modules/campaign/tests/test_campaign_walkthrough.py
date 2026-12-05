@@ -122,7 +122,7 @@ class TestCampaignWalkthrough(TestCase):
             body_arch=[{"template_identifier": "email_block_text", "settings_data": {"body": "Hi"}}],
         ))[0]
         for number, camp in enumerate((first, second), start=1):
-            await camp.action_send_now()
+            await camp.send()
             rec = await get_model("CampaignRecipient").filter(campaign=camp.id, email=address).first()
             await rec.fetch_related("message")
             await rec.message.update(bounced=True)
@@ -132,7 +132,7 @@ class TestCampaignWalkthrough(TestCase):
 
     async def test_unsubscribing_counts_against_the_campaign(self):
         camp, contacts = await self._campaign("unsub")
-        await camp.action_send_now()
+        await camp.send()
         token = (await camp._unsubscribe_url(contacts[0].id)).rsplit("/", 1)[1]
         self.assertEqual(token_campaign("unsub", token), camp.id)
         self.assertEqual(read_token("unsub", token), (contacts[0].id, 0))

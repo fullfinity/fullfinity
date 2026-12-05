@@ -1,5 +1,6 @@
-# The single send cron for every channel — email, SMS and WhatsApp all queue on the Message
-# table (send_state="Queued"); this flushes the due/retryable rows. No separate queue table.
+# The safety net for every channel's sends — email, SMS and WhatsApp all queue on the Message
+# table (send_state="Queued"), and each queued row sends itself as a background job. This queues
+# a job for any due row that has none (Message.cron_flush); it never sends itself.
 - data_type: CronJob
   identifier: cron_message_queue_processor
   name: Process Outbound Messages

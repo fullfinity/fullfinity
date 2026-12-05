@@ -79,27 +79,3 @@ class TransferSalePurchase(Model):
         # link their supply document back to the sale order the same way.
         return await self.resolve_sale_order_id_from_plans(plans)
 
-    async def _reserve_procured_deliveries(self, purchase_order):
-        """Reserve the originating sale order's pending deliveries once a
-        procured receipt is validated (make-to-order / buy-to-order flow).
-
-        Resolves the chain by FK — receipt -> PO (purchase_inventory) ->
-        PurchaseOrder.sale_order (this bridge) — then delegates to the shared
-        SaleOrder.reserve_pending_deliveries() primitive so Buy and Manufacture
-        release deliveries identically.
-
-        CHAINS FIRST, and must: this is an extension hook, and more than one bridge
-        answers it — `purchase_mrp` releases the manufacturing order a component was
-        bought for. Whichever module composes last wins the call, so an override that
-        returns without calling `super()` silently deletes every other module's. It did:
-        a receipt for a sale-driven production run released the delivery and left the
-        manufacturing order that ordered the component still reading "On Order", with the
-        goods on the shelf and nothing anywhere saying why. Nothing raises — the other
-        override simply never runs, and only on the installs where both are present.
-        """
-        await super()._reserve_procured_deliveries(purchase_order)
-        await purchase_order.fetch_related("sale_order")
-        sale_order = purchase_order.sale_order
-        if not sale_order:
-            return
-        await sale_order.reserve_pending_deliveries()

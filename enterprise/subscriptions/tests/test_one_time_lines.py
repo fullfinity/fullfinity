@@ -108,9 +108,10 @@ class TestOneTimeLines(SubscriptionTestBase):
         )
         sub = await get_model("Subscription").filter(id=sub.id).first()
         preview = await sub.preview_change(target.id)
-        self.assertEqual(preview["new_recurring_amount"], 160.0)
-        # The delta is 160 - 100 (the recurring lines), never including either setup fee.
-        self.assertLessEqual(preview["amount_now"], 60.0)
+        # The line added by hand stays beside the new plan's: 100 + 160 each period.
+        self.assertEqual(preview["new_recurring_amount"], 260.0)
+        # Billed now: the new seat line for the rest of the period, never either setup fee.
+        self.assertLessEqual(preview["amount_now"], 160.0)
 
     async def test_an_ended_subscription_never_bills_an_unbilled_fee(self):
         sub = await self._sub_with_setup_fee(plan=self.annual)   # a trial: nothing billed yet
@@ -121,6 +122,7 @@ class TestOneTimeLines(SubscriptionTestBase):
         sub = await get_model("Subscription").filter(id=sub.id).first()
         self.assertEqual(sub.next_invoice_amount, 0.0)
         await get_model("Subscription").cron_generate_invoices()
+        await self.run_jobs()
         self.assertEqual(await self._invoice_line_prices(sub), [])
 
 

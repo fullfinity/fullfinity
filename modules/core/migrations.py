@@ -794,6 +794,9 @@ _SHIPPED_SLASH_PREFIXES = {
     # sequence, and a gap in it reads as one somebody forgot.
     "payment_seq": "PAY-",
     "scrap_order_sequence": "SCRAP-%(year)s-",
+    "purchase_tender_sequence": "TEN-",
+    "mrp_plm_eco_sequence": "ECO-",
+    "mrp_aps_scenario_sequence": "APS-",
     # people
     "hr_employee_sequence": "EMP/",
     "hr_expense_sequence": "EXP/%(year)s/",

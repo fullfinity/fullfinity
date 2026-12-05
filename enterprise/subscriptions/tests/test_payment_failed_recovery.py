@@ -74,6 +74,7 @@ class TestPaymentFailedRecovery(SubscriptionTestBase):
         sub, invoice = await self._failed_sub()
         await sub.update(last_dunning_date=None)
         await get_model("Subscription").cron_dunning_retry()
+        await self.run_jobs()
         links = await get_model("PaymentLink").filter(financial_document=invoice.id).count()
         self.assertEqual(links, 1)
 
@@ -108,10 +109,48 @@ class TestPaymentFailedRecovery(SubscriptionTestBase):
         # Even if standing was not restored by the payment, the retry must not dun a paid account.
         await sub.update(billing_status="Past Due", dunning_attempts=2, last_dunning_date=None)
         await Subscription.cron_dunning_retry()
+        await self.run_jobs()
         sub = await Subscription.filter(id=sub.id).first()
         self.assertEqual(sub.billing_status, "Current")
         self.assertEqual(sub.dunning_attempts, 0)
         self.assertEqual(sub.state, "Active")
+
+    async def test_a_charge_repeated_after_a_rollback_carries_the_same_key(self):
+        """A job that died after the provider took the money, before it committed, left no record
+        of the charge; when it runs again it must send the provider the same idempotency key, so
+        the provider replays its first answer instead of charging twice. A retry after a RECORDED
+        attempt is a new charge and gets a new key."""
+        from fullfinity.engine.base import savepoint
+
+        sub, invoice = await self._failed_sub()
+        failed = await get_model("PaymentTransaction").filter(financial_document=invoice.id).first()
+        self.assertTrue(failed.idempotency_key.endswith(f"doc{invoice.id}-charge1"))
+
+        key = await self.token._charge_idempotency_key(invoice)
+        try:
+            async with savepoint():
+                await get_model("PaymentTransaction").create(
+                    integration=self.integration.id, payment_token=self.token.id, contact=self.customer.id,
+                    company=self.company.id,
+                    amount=invoice.total_due, financial_document=invoice.id, state="Pending",
+                    idempotency_key=key)
+                raise RuntimeError("the worker died before the charge was recorded")
+        except RuntimeError:
+            pass
+        self.assertEqual(await self.token._charge_idempotency_key(invoice), key,
+                         "a repeat of an unrecorded charge would be charged again")
+        self.assertTrue(key.endswith(f"doc{invoice.id}-charge2"))
+
+    async def test_billing_and_charging_are_separate_jobs_for_one_subscription(self):
+        sub = await self._make_sub(auto_post=True, auto_charge=True, token=self.token)
+        await sub.action_confirm()
+        await get_model("Subscription").filter(id=sub.id).update(next_invoice_date=date.today() - timedelta(days=1))
+        queued = await get_model("Subscription").cron_generate_invoices()
+        self.assertGreaterEqual(queued, 1)
+        ran = await self.run_jobs()
+        jobs = await get_model("BackgroundJob").filter(id__in=[job_id for job_id, _ in ran],
+                                                       key=f"subscription:{sub.id}").order_by("id ASC").all()
+        self.assertEqual([j.method for j in jobs], ["billing_job", "collect_job"])
 
 
 class TestPaidThrough(SubscriptionTestBase):

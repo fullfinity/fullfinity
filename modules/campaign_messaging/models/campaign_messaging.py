@@ -18,7 +18,7 @@ class CampaignMessaging(Model):
     - **WhatsApp** — business-initiated broadcasts must use a **pre-approved template**
       (a hard precondition of the channel), with its variables mapped to merge fields.
 
-    The actual send still goes through the shared `Message.cron_flush` → the messaging
+    The actual send is each message's own background job → the messaging
     provider; this bridge only builds the right Message row per recipient.
     """
 

@@ -132,6 +132,38 @@
         visible: false
     - type: field
       name: uom
+    # How the line depends on the variant being made, said in words ("Walnut only",
+    # "Matches Top Finish"). A column only when some line has a rule — a bill whose lines
+    # serve every variant keeps the component's width — and set in the row's panel below.
+    - type: field
+      name: variant_rule
+      properties:
+        visible: Q(variant_rule__isnull=False)
+        visible_setting: Q(product_use_variants=True)
+    # The two settings behind it, in the line's panel: only a product with attributes can
+    # use either, so they are the bill's question (its product), not the line's.
+    - type: field
+      name: variant_values
+      properties:
+        detail: true
+        placeholder: All Variants
+        visible: Q(_parent.product__configurable=True)
+        visible_setting: Q(product_use_variants=True)
+    - type: field
+      name: matched_attributes
+      properties:
+        detail: true
+        visible: Q(_parent.product__configurable=True)
+        visible_setting: Q(product_use_variants=True)
+    # What the two pickers above are scoped by.
+    - type: field
+      name: bom_product
+      properties:
+        visible: false
+    - type: field
+      name: component_product
+      properties:
+        visible: false
 # Kit-only component line view — deliberately NOT bom_line_inline_list_view (which
 # mrp patches with operation/by-product columns). A kit is a pick-list, so it keeps
 # just component/qty/uom.
@@ -156,6 +188,38 @@
         visible: false
     - type: field
       name: uom
+    # How the line depends on the variant being made, said in words ("Walnut only",
+    # "Matches Top Finish"). A column only when some line has a rule — a bill whose lines
+    # serve every variant keeps the component's width — and set in the row's panel below.
+    - type: field
+      name: variant_rule
+      properties:
+        visible: Q(variant_rule__isnull=False)
+        visible_setting: Q(product_use_variants=True)
+    # The two settings behind it, in the line's panel: only a product with attributes can
+    # use either, so they are the bill's question (its product), not the line's.
+    - type: field
+      name: variant_values
+      properties:
+        detail: true
+        placeholder: All Variants
+        visible: Q(_parent.product__configurable=True)
+        visible_setting: Q(product_use_variants=True)
+    - type: field
+      name: matched_attributes
+      properties:
+        detail: true
+        visible: Q(_parent.product__configurable=True)
+        visible_setting: Q(product_use_variants=True)
+    # What the two pickers above are scoped by.
+    - type: field
+      name: bom_product
+      properties:
+        visible: false
+    - type: field
+      name: component_product
+      properties:
+        visible: false
 # Simplified BoM form for Kits. Standalone (NOT inheriting bom_form_view), so mrp's
 # Operations/subcontractor and mrp_plm's Version/Documents never attach. Nothing pins a
 # kind here — the Kits action filters on the product's own declaration, and components use

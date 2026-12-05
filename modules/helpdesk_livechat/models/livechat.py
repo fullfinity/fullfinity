@@ -598,8 +598,9 @@ class LiveChatSession(Model):
             # behind it — a sweep that aborts halfway leaves the rest open until the next
             # tick, and then aborts at the same one again.
             try:
-                await session.close()
-                closed += 1
+                async with savepoint():
+                    await session.close()
+                    closed += 1
             except Exception:
                 _logger.exception("Live chat idle sweep could not close session %s", session.id)
         return closed

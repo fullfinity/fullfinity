@@ -71,24 +71,26 @@ class TestAuthNetSignature(AuthNetTestBase):
 
 class TestAuthNetWebhook(AuthNetTestBase):
     async def test_refund_and_void_map(self):
-        """A refund notification reverses the sale only when it returns the WHOLE amount —
-        "refunded" reverses everything, so a partial refund from the Merchant Interface is
-        left alone rather than unpaying the whole document."""
+        """A refund notification books what it returned — a partial refund from the Merchant
+        Interface is that part, never the whole sale — and names the refund, so the Refund
+        button's own refund is recognised when it is reported back."""
         await get_model("PaymentTransaction").create(
             integration=self.integration.id, amount=50.0, state="Captured", gateway_reference="TXN-1",
         )
         integration = await self.get_integration()
         refund = await integration.process_webhook(
             "net.authorize.payment.refund.created",
-            {"payload": {"invoiceNumber": "TXN-1", "authAmount": 50.00}},
+            {"payload": {"invoiceNumber": "TXN-1", "authAmount": 20.00, "id": "60001"}},
         )
         self.assertEqual(refund["status"], "refunded")
         self.assertEqual(refund["transaction_reference"], "TXN-1")
-        partial = await integration.process_webhook(
+        self.assertAlmostEqual(refund["refund_amount"], 20.0, places=2)
+        self.assertEqual(refund["refund_reference"], "60001")
+        unknown = await integration.process_webhook(
             "net.authorize.payment.refund.created",
-            {"payload": {"invoiceNumber": "TXN-1", "authAmount": 20.00}},
+            {"payload": {"invoiceNumber": "TXN-1"}},
         )
-        self.assertEqual(partial["status"], "unhandled")
+        self.assertEqual(unknown["status"], "unhandled")
         void = await integration.process_webhook(
             "net.authorize.payment.void.created", {"payload": {"invoiceNumber": "TXN-1"}}
         )

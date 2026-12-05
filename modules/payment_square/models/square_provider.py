@@ -337,10 +337,15 @@ class SquareIntegration(Model):
         elif event_type in ("refund.created", "refund.updated"):
             square_status = refund.get("status", "")
             status = "refunded" if square_status == "COMPLETED" else "pending"
+            # This refund and how much it returned — a partial refund must not read as the
+            # whole payment.
+            money = refund.get("amount_money") or {}
             return {
                 "status": status,
                 "transaction_reference": refund.get("order_id") or refund.get("payment_id"),
                 "gateway_status": f"{event_type}:{square_status}",
+                "refund_amount": _square_major(money.get("amount"), money.get("currency") or ""),
+                "refund_reference": refund.get("id"),
             }
 
         return {
@@ -471,9 +476,10 @@ class SquareIntegration(Model):
 
             minor = _square_minor(refund_amount, currency)
             refund_data = {
-                # Derived from the payment and amount, so a retry after a timeout returns
-                # the first refund instead of paying the money back twice.
-                "idempotency_key": _square_idempotency_key(transaction.reference, "refund", minor),
+                # One key per refund of the transaction, so a retry after a timeout returns
+                # the first refund instead of paying the money back twice, and the next
+                # refund — even one of the same amount — is a new one.
+                "idempotency_key": _square_idempotency_key(await transaction.refund_idempotency_key()),
                 "payment_id": payment_id,
                 "amount_money": {
                     "amount": minor,

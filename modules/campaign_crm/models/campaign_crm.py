@@ -51,7 +51,7 @@ class CampaignCrm(Model):
             vals["medium"] = self.utm_medium_ref_id
         if vals:
             # Cross-model write into CrmLead. The campaign is sent by a marketing user who
-            # has no write access to leads, and action_send_now now runs as that user
+            # has no write access to leads, and the send runs as that user
             # (ACL-enforced) — so this attribution stamp explicitly elevates. Narrow and
             # deliberate: it writes only the three UTM refs, only when unset.
             with elevate():

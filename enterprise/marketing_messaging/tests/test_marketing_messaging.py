@@ -146,6 +146,7 @@ class TestStopEndsTheParticipantsTexts(_FakeProvider):
         )
         await auto.action_start()
         await Automation.cron_process()   # enrol both, send the intro, schedule the children
+        await self.run_jobs()             # each enrolment and due run is its own background job
         self.assertEqual(await self._outbound_to("+14155550401"), 1)
         self.assertEqual(await self._outbound_to("+14155550402"), 1)
 
@@ -153,6 +154,7 @@ class TestStopEndsTheParticipantsTexts(_FakeProvider):
         await Message.record_inbound(None, "+14155550401", "STOP")
         await Message.record_inbound(None, "+14155550402", "Yes, interested")
         await Automation.cron_process()   # the On Reply and follow-up steps
+        await self.run_jobs()
 
         self.assertNotEqual((await Contact.filter(id=stopper.id).first()).website, "replied",
                             "STOP is not a reply")

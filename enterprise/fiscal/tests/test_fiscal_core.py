@@ -59,7 +59,7 @@ class FiscalCoreTests(TestCase):
     async def test_an_unfiscalized_company_resolves_to_nothing(self):
         """The normal state for most of the world, and every caller treats it as 'not
         fiscalized' rather than an error."""
-        self.assertIsNone(await self.Series.resolve(self.company.id, "NoSuchDocumentType"))
+        self.assertIsNone(await self.Series.resolve(self.company.id, "Sale"))
         self.assertIsNone(await self.Series.resolve(None))
 
     async def test_the_event_registry_chains(self):

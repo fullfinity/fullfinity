@@ -677,6 +677,42 @@ class WebController(Controller):
         """
         return None
 
+    async def render_not_available(self, request: Request):
+        """The portal's "This page isn't available" for a refused navigation under /portal, as
+        a 404 response — or None when no portal is installed to draw it. The portal answers;
+        `render_not_found_page` (engine/web_page.py) is the one caller and chooses between it,
+        the website's 404 and the standalone page."""
+        return None
+
+    async def portal_frame(self, render_context: dict) -> str:
+        """How the customer portal is framed on this site: "Website" (the site's own header and
+        footer around it) or "App" (the portal's compact header, no marketing footer).
+
+        A site's choice, so the module that owns sites answers it (website: a setting on the
+        Website record). Without one there is no site chrome to keep, and the portal keeps the
+        built-in bar every public page falls back to."""
+        return "Website"
+
+    async def portal_header_chrome(self, render_context: dict) -> dict:
+        """The pieces of the site header that the portal's app header draws, as markup:
+
+            brand     the site's brand (logo, its dark-mode twin, or the name), leading to the
+                      website's home — the app header's way back to the site
+            controls  the language picker, the mode switch and the account menu, as `<li>`
+                      items — the app header supplies the list and the layout
+
+        They are the site's own, so the module that draws the site's header answers this too
+        (website: its shared chrome macros) — the portal keeps no copies of them to drift from
+        the site's. Asked only when `portal_frame` answers "App", which without that module it
+        never does; empty markup otherwise."""
+        return {"brand": "", "controls": ""}
+
+    async def help_center_url(self) -> str | None:
+        """Where a signed-in customer finds help, for the help button of a surface that has one
+        (the portal's app header) — or None, and no button is drawn. A module that publishes a
+        help center answers it."""
+        return None
+
     async def navbar_actions(self, render_context: dict) -> list:
         """The controls installed modules put in the site header — as DATA, not markup.
 

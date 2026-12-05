@@ -115,12 +115,31 @@ class PaymentToken(Model):
                 f"{brand.title()} •••• {last4}" if last4 else (brand.title() if brand else "Saved Method")
             )
 
+    async def _charge_idempotency_key(self, financial_document):
+        """The provider key for the next charge of `financial_document`: stable across a repeat
+        of an attempt that left no record, new after one that did. None without a document."""
+        if financial_document is None:
+            return None
+        from fullfinity.engine.base import elevate
+
+        with elevate():
+            recorded = await get_model("PaymentTransaction").filter(
+                financial_document=financial_document.id).count()
+        return f"{env_ctx.get().db_name}-doc{financial_document.id}-charge{recorded + 1}"
+
     async def charge(self, amount, financial_document=None, currency=None):
         """Charge this saved method off-session — the recurring-billing primitive.
 
         Creates a PaymentTransaction, asks the gateway to charge the saved token
         without customer interaction, applies the result, and returns the
         transaction (state Captured/Failed).
+
+        A charge for a document carries an idempotency key built from the document and how many
+        charges of it are already recorded (`_charge_idempotency_key`). A charge whose work was
+        rolled back after the provider took the money — the job charging it died before it
+        committed — left no record, so when it runs again it sends the same key and the provider
+        replays its first answer instead of charging twice. A deliberate retry after a recorded
+        decline counts that decline and gets a new key.
         """
         from datetime import datetime, timezone
 
@@ -134,7 +153,9 @@ class PaymentToken(Model):
 
         is_ach = self.is_ach()
         PaymentTransaction = get_model("PaymentTransaction")
+        idempotency_key = await self._charge_idempotency_key(financial_document)
         txn = await PaymentTransaction.create(
+            idempotency_key=idempotency_key,
             integration=self.integration.id,
             payment_token=self.id,
             is_off_session=True,

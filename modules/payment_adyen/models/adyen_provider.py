@@ -395,11 +395,16 @@ class AdyenIntegration(Model):
 
         if event_code == "REFUND":
             status = "refunded" if success else "pending"
+            # The notification names this refund (its own PSP reference) and how much it
+            # returned — a partial refund must not read as the whole payment.
+            money = item.get("amount") or {}
             return {
                 "status": status,
                 "transaction_reference": stored_reference,
                 "gateway_status": gateway_status,
                 "error_message": reason if not success else None,
+                "refund_amount": _adyen_major(money.get("value"), money.get("currency") or ""),
+                "refund_reference": psp_reference,
             }
 
         return {
@@ -523,8 +528,9 @@ class AdyenIntegration(Model):
                 "POST",
                 f"/payments/{psp_reference}/refunds",
                 json=refund_data,
-                # One refund per payment and amount: a retry returns the first refund.
-                idempotency_key=f"{transaction.reference}-refund-{minor}",
+                # One key per refund of the transaction: a retry returns the first refund,
+                # and the next refund — even one of the same amount — is a new one.
+                idempotency_key=await transaction.refund_idempotency_key(),
             )
 
             return {

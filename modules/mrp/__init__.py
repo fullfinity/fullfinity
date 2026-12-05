@@ -208,14 +208,13 @@ async def _component_demand(resolved):
         planned[spec["key"]] = planned.get(spec["key"], 0.0) + float(spec["qty"])
 
     demand = {}
-    for key, (_variant, bom) in resolved.items():
-        await bom.fetch_related("lines")
+    for key, (variant, bom) in resolved.items():
         per_bom = bom.quantity or 1.0
-        for line in bom.lines or []:
-            if not line.component_variant_id:
+        for line, component in await bom.lines_for(variant):
+            if line.is_byproduct:
                 continue
             units = line.quantity * planned.get(key, 0.0) / per_bom
-            demand[line.component_variant_id] = demand.get(line.component_variant_id, 0.0) + units
+            demand[component.id] = demand.get(component.id, 0.0) + units
     return demand
 
 
@@ -326,7 +325,6 @@ async def _drive_demo_mo(
         # programmatic create doesn't run. Expand them here so the Components tab isn't
         # empty for the seeded draft orders.
         await mo.fetch_related("bom")
-        await mo.bom.fetch_related("lines")
         await mo._expand_bom_lines()
         # Its routing too, as the form plans it on choosing the bill: draft work orders the
         # planner reviews before confirming, which confirm then promotes.

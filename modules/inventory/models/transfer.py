@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 from fullfinity.engine.utils import is_zero
+from fullfinity.engine.Q import Q
+from fullfinity.engine.savepoint import savepoint
 
 from ._expiry import derive_expiry_dates
-from ._procurement import DEDICATED_TRIGGER, DEMAND_DRIVEN_TRIGGERS
+from ._procurement import DEDICATED_TRIGGER, DEMAND_DRIVEN_TRIGGERS, RESERVATION_ORDER
 
 
 class Transfer(Model):
@@ -812,6 +814,13 @@ class Transfer(Model):
         if not has_plans:
             raise UserError("Transfer must have at least one product with quantity greater than 0 before confirming.")
 
+        # A return may not plan to bring back more than its original has left. Not a
+        # backorder: that is the balance of a return already checked, confirmed while its
+        # parent is still being validated (so the parent still counts at its full plan).
+        # What the backorder finally moves is checked at its own validation.
+        if not self.backorder_of_id and await self._return_is_capped():
+            await self._assert_return_within_original(await self._planned_by_key())
+
         # Both sides, before any stock is reserved — a missing destination used to slip
         # through here and only surface at Mark Done, with the lines already readonly.
         await self._assert_locations_resolvable()
@@ -830,7 +839,15 @@ class Transfer(Model):
             # remaining 6 on top of the one already covering them, ending with 16 on order
             # against an order for 10 (and, before the chain fix, a duplicate pick/pack for
             # goods already staged). It inherits all of it instead.
-            announces_demand = not self.backorder_of_id
+            #
+            # A return of a done transfer is the same: it retraces that one leg backwards,
+            # against demand that was announced (and fulfilled) when the original was
+            # confirmed. Taking it as new demand built a fresh warehouse chain around it —
+            # returning a two-step shipment raised a new pick from stock and left the
+            # return waiting behind it, so the goods coming back could never be received.
+            # (A return raised with no transfer to reverse — a vendor return — is a new
+            # outbound flow and is announced like one.)
+            announces_demand = not self.backorder_of_id and not self.return_transfer_id
 
             # Chain first, THEN reserve. A multi-step delivery turns this transfer into the
             # final ship leg (its source moves to the end of the chain), so reserving before
@@ -1476,11 +1493,40 @@ class Transfer(Model):
         interchangeable, so the peg has nothing to say about WHICH to pick and costing
         (`_pegged_layer_ids`) carries the whole answer on its own.
 
-        Returns a list of Lot records, in the order they should be drawn on.
+        Returns a list of Lot records, in the order they should be drawn on — the batches
+        delivered by the supply assigned to this plan (`SupplyAssignment`), in the order
+        it was assigned. To Order writes that assignment when it raises the supply, so
+        "the goods bought for this order" is read off the one record that says so.
         """
-        return []
+        SupplyAssignment = get_model("SupplyAssignment")
+        TransferLine = get_model("TransferLine")
+        await plan.fetch_related("product_variant")
+        # A preference derived for the reservation in progress, never shown: read whatever
+        # supply it names, whichever app owns it.
+        with elevate():
+            assignments = await SupplyAssignment.filter(demand=plan.id, state__in=["Assigned", "Reserved"]).all()
+            lots = await self._lots_received_for(plan, assignments, TransferLine)
+        return lots
 
-    async def _reserve_dedicated_lines(self, plan):
+    async def _lots_received_for(self, plan, assignments, TransferLine):
+        lots, seen = [], set()
+        for assignment in assignments:
+            transfer_ids = await assignment._received_transfer_ids()
+            if not transfer_ids:
+                continue
+            lines = (
+                await TransferLine.filter(
+                    transfer__in=transfer_ids, transfer__state="Done",
+                    product_variant=plan.product_variant.id, lot__isnotnull=True,
+                ).prefetch_related("lot").order_by("id ASC").all()
+            )
+            for line in lines:
+                if line.lot and line.lot.id not in seen:
+                    seen.add(line.lot.id)
+                    lots.append(line.lot)
+        return lots
+
+    async def _reserve_dedicated_lines(self, plan, cap=None):
         """Hold the stock a dedicated plan's own supply has just delivered.
 
         Its lines already exist and already carry the whole demand, so there is nothing to
@@ -1492,6 +1538,10 @@ class Transfer(Model):
         Without a peg from the receipt back to this demand, "the units raised for this
         order" can only be approximated — but this runs immediately after that receipt
         validates, so what it holds is what just arrived. Returns how many lines were filled.
+
+        ``cap`` (product UoM) holds at most that much — the units assigned to this order.
+        A line that is only partly covered keeps the covered part, and the rest of the
+        demand gets its own waiting row again, so the grid still carries the whole demand.
         """
         StockReservation = get_model("StockReservation")
         TransferLine = get_model("TransferLine")
@@ -1507,7 +1557,10 @@ class Transfer(Model):
             return 0
 
         filled = 0
+        remaining = cap
         for line in pending:
+            if remaining is not None and remaining <= 0:
+                break
             await line.fetch_related("product_variant", "uom", "lot", "owner", "source_location")
             location = line.source_location or plan.source_location or self.source_location
             if not location:
@@ -1515,6 +1568,8 @@ class Transfer(Model):
             # In the variant's UoM — the line speaks its own (see the UoM boundary note on
             # TransferPlan).
             wanted = await line.get_qty_in_product_uom(line.planned_qty)
+            if remaining is not None:
+                wanted = min(wanted, remaining)
             reservations = []
             if not line.lot:
                 # Take this order's OWN goods first, batch by batch. Without this the call
@@ -1566,6 +1621,8 @@ class Transfer(Model):
                 # warehouse). The line keeps its quantity and stays unreserved, exactly as
                 # it was — this is a sweep, not a promise that stock is there.
                 continue
+            if remaining is not None:
+                remaining -= sum(r.quantity for r in reservations)
 
             first = reservations[0]
             await first.fetch_related("location", "lot")
@@ -1594,6 +1651,15 @@ class Transfer(Model):
                     dest_location=line.dest_location_id,
                     reservation=extra,
                 )
+        if filled:
+            # A line holds one reservation and carries its quantity, so a line the stock
+            # covered only partly now says less than it did. The rest of the demand still
+            # has to move: it gets its waiting row back instead of silently leaving the grid.
+            await self.fetch_related("lines")
+            await plan.compute_line_totals()
+            if plan.shortfall > 0:
+                await self._create_unreserved_lines(plan, quantity=plan.shortfall)
+                await self.fetch_related("lines")
         return filled
 
     async def _create_unreserved_lines(self, plan, quantity=None):
@@ -2101,12 +2167,17 @@ class Transfer(Model):
                 covered += 1
         return total, covered
 
-    async def reserve_available_stock(self, supply_arrived=False):
+    async def reserve_available_stock(self, supply_arrived=False, caps=None):
         """Reserve whatever is on hand for this transfer's outstanding demand.
 
-        ``supply_arrived`` is set by the release paths that run when a demand's own supply
-        has just been received or produced (`SaleOrder.reserve_pending_deliveries` and the
-        manufacturing equivalent). It is what lets a DEDICATED ("To Order") plan be
+        ``caps`` — ``{plan id: quantity in the product's UoM}`` — reserves for THOSE plans
+        only, each at most that much: what someone decided this order gets (Assign on the
+        Allocation screen, units taken from another order, an assignment whose supply just
+        landed). A dedicated ("To Order") plan named in ``caps`` is served too — the decision
+        that it gets these units is exactly what its policy waits for.
+
+        ``supply_arrived`` is set by the paths that run when a demand's own supply has just
+        landed at the leg it serves (a chain leg promoted by its predecessor). It is what lets a DEDICATED ("To Order") plan be
         reserved at all: the goods it caused to be ordered are on the shelf now, and this
         runs immediately after they land, so what it holds is those units. Left false — the
         Reserve button, the nightly sweep — a dedicated plan is still never served
@@ -2161,7 +2232,11 @@ class Transfer(Model):
         for plan in self.plans or []:
             if (plan.quantity) <= 0 or not await self._plan_is_dedicated(plan):
                 continue
-            if supply_arrived:
+            if caps is not None:
+                if plan.id in caps:
+                    newly_reserved += await self._reserve_dedicated_lines(plan, cap=caps[plan.id])
+                    dedicated_rebuilt = True
+            elif supply_arrived:
                 newly_reserved += await self._reserve_dedicated_lines(plan)
             elif await self._create_unreserved_lines(plan):
                 dedicated_rebuilt = True
@@ -2175,6 +2250,8 @@ class Transfer(Model):
 
         for plan in self.plans or []:
             if plan.unreserved_quantity <= 0:
+                continue
+            if caps is not None and plan.id not in caps:
                 continue
 
             # Handled by the pass above, on its own terms — a dedicated plan's lines carry
@@ -2199,10 +2276,15 @@ class Transfer(Model):
             # Try to reserve additional stock. The shortfall is in the PLAN's UoM and
             # reserve_stock measures against stock levels, so convert (see the UoM
             # boundary note on TransferPlan).
+            wanted = await plan.get_qty_in_product_uom(plan.unreserved_quantity)
+            if caps is not None:
+                wanted = min(wanted, caps[plan.id])
+                if wanted <= 0:
+                    continue
             reservations = await StockReservation.reserve_stock(
                 product_variant=plan.product_variant,
                 location=source_location,
-                quantity=await plan.get_qty_in_product_uom(plan.unreserved_quantity),
+                quantity=wanted,
                 lot=plan.lot,
                 owner=plan.owner,
                 origin_model="Transfer",
@@ -2418,41 +2500,61 @@ class Transfer(Model):
     async def run_auto_reserve_waiting(cls):
         """Cron: attempt stock reservation for all Waiting and partially-reserved transfers.
 
-        Runs daily. Targets Waiting (zero reservations) and Ready (partial reservations)
-        outbound/internal transfers. action_reserve_stock() checks plan shortfall internally
-        so fully-reserved Ready transfers are effectively a no-op.
+        Runs daily — the catch-all behind arrival, which already hands out what a receipt or
+        a finished manufacturing order brings in (`_hand_out_arrivals`). Targets Waiting
+        (zero reservations) and Ready (partial reservations) outbound/internal transfers.
         """
         enabled = await get_param("inventory_auto_reserve_cron")
         if enabled is False:
             return
+        await cls._reserve_in_turn(Q())
 
+    async def reserve_waiting_for(cls, variant_ids):
+        """Give stock that just became free to the transfers waiting on these products,
+        in turn — the unassigned half of arrival."""
+        if not variant_ids:
+            return
+        await cls._reserve_in_turn(Q(plans__product_variant__in=list(variant_ids)))
+
+    async def _reserve_in_turn(cls, scope):
+        """Reserve the waiting outbound/internal transfers matching `scope`, one at a time
+        in RESERVATION_ORDER, each taking what it can — so the turn order IS who gets scarce
+        stock. One transfer's failure never blocks the rest."""
         Transfer = get_model("Transfer")
         transfers = (
             await Transfer.filter(
+                scope,
                 state__in=["Waiting", "Ready"],
-                transfer_type__move_type__in=["Outbound", "Internal"],
+                # DIRECTION, not move_type: move_type has no "Outbound" (its values are
+                # Receipt/Delivery/Internal/Dropship), so filtering it on the direction's
+                # words swept internal transfers only and never reserved a delivery.
+                transfer_type__direction__in=["Outbound", "Internal"],
             )
+            .order_by(*RESERVATION_ORDER)
             .prefetch_related("transfer_type")
             .all()
         )
-
+        seen = set()
         unexpected = 0
         traceback_logged = False
         for transfer in transfers:
+            if transfer.id in seen:
+                continue
+            seen.add(transfer.id)
             try:
-                await transfer.fetch_related("transfer_type", "plans", "lines")
-                if transfer.transfer_type.reservation_policy == "None":
-                    continue
-                # Batch sweep: the outcome is nobody's to read here. "No stock yet" is
-                # precisely why the transfer is still Waiting; only genuine errors
-                # surface below.
-                await transfer.reserve_available_stock()
+                async with savepoint():
+                    await transfer.fetch_related("transfer_type", "plans", "lines")
+                    if transfer.transfer_type.reservation_policy == "None":
+                        continue
+                    # Batch sweep: the outcome is nobody's to read here. "No stock yet" is
+                    # precisely why the transfer is still Waiting; only genuine errors
+                    # surface below.
+                    await transfer.reserve_available_stock()
             except Exception:
-                # Don't let one transfer block the rest. Aggregate failures instead
-                # of logging one line per transfer — a sweep over thousands of
-                # under-stocked/misconfigured transfers must not flood the log. The
-                # first failure carries a traceback for debugging; the rest are
-                # counted into the summary below.
+                # Don't let one transfer block the rest. Aggregate failures instead of
+                # logging one line per transfer — a sweep over thousands of under-stocked
+                # or misconfigured transfers must not flood the log. The first failure
+                # carries a traceback for debugging; the rest are counted below.
                 unexpected += 1
                 if not traceback_logged:
                     logger.exception(
@@ -2464,6 +2566,63 @@ class Transfer(Model):
 
         if unexpected:
             logger.info("Auto stock reservation: %s transfer(s) failed.", unexpected)
+
+    # ------------------------------------------------------------------ arrival
+
+    async def _is_arrival(self):
+        """Whether validating this transfer brings goods into stock that orders may be
+        waiting on: any leg of a flow that starts by receiving (a receipt, a customer
+        return, the later legs of a multi-step receipt). Manufacturing adds its own
+        finished-goods legs."""
+        legs = await self._chain_leg_ids()
+        head = await get_model("Transfer").filter(id=legs[0] if legs else self.id).prefetch_related("transfer_type").first()
+        if head and head.transfer_type and head.transfer_type.direction == "Inbound":
+            return True
+        # A transfer someone's demand was promised from (a resupply from another warehouse)
+        # is an arrival for that demand, whatever its direction.
+        return await get_model("SupplyAssignment").filter(
+            supply_transfer__in=legs or [self.id], state="Assigned").exists()
+
+    async def _arrival_assignment_q(self):
+        """The assignments the goods this transfer just delivered were promised to: those
+        on any leg of its flow. Purchase adds the purchase lines it received."""
+        return Q(supply_transfer__in=await self._chain_leg_ids() or [self.id])
+
+    async def _hand_out_arrivals(self):
+        """Hand out what this transfer just put into stock (see SupplyAssignment.hand_out)."""
+        if not await self._is_arrival():
+            return
+        TransferLine = get_model("TransferLine")
+        lines = await TransferLine.filter(transfer=self.id, done_qty__gt=0).prefetch_related(
+            "product_variant", "dest_location").all()
+        arrived = {}
+        for line in lines:
+            if not line.product_variant or not line.dest_location:
+                continue
+            if line.dest_location.location_type != "Storage":
+                continue
+            vid = line.product_variant.id
+            arrived[vid] = arrived.get(vid, 0.0) + await line.get_qty_in_product_uom(line.done_qty)
+        if arrived:
+            await get_model("SupplyAssignment").hand_out(await self._arrival_assignment_q(), arrived)
+
+    async def _stock_leg_plan(self, plan):
+        """The plan of this demand that reserves from stock: on a multi-step flow, the same
+        demand on the flow's first leg (the ship leg holds nothing). Matched by product and
+        by the demand's own links, so two lines of one product stay two demands."""
+        legs = await self._chain_leg_ids()
+        if not legs or legs[0] == self.id:
+            return plan
+        TransferPlan = get_model("TransferPlan")
+        await plan.fetch_related("product_variant")
+        candidates = await TransferPlan.filter(transfer=legs[0], product_variant=plan.product_variant.id).all()
+        if not candidates:
+            return plan
+        wanted = await plan.demand_link_vals()
+        for candidate in candidates:
+            if await candidate.demand_link_vals() == wanted:
+                return candidate
+        return candidates[0]
 
     async def action_unreserve_stock(self):
         """Release the stock this transfer holds — and keep its operation rows.
@@ -2649,6 +2808,11 @@ class Transfer(Model):
                 },
             }
 
+        # A return's quantities can be edited after it was created: what it moves now must
+        # still fit within what its original has left to return.
+        if await self._return_is_capped():
+            await self._assert_return_within_original(await self._moved_by_key())
+
         # Consume reservations for validated quantities
         await self._consume_reservations()
 
@@ -2684,6 +2848,14 @@ class Transfer(Model):
         self.state = "Done"
         self.effective_date = when
         await self.save()
+
+        # Goods that just reached stock go to the orders waiting on them now, not at the
+        # next daily sweep: what was assigned to an order first, then everyone else in turn.
+        # Elevated: it is this validation's own consequence, and it reads and reserves for
+        # documents of apps the person validating may have no role in (a manufacturing
+        # order's output, another team's delivery) — as the daily sweep always has.
+        with elevate():
+            await self._hand_out_arrivals()
 
     async def _resolve_effective_date(self):
         """The effective date this validation records every move at — the one the user set,
@@ -3097,11 +3269,16 @@ class Transfer(Model):
             # written that way. Called row-by-row it issued one round trip per line.
             if self.plans:
                 await RecordList(self.plans).hydrate_calculated_fields(only_fields={"exploded_quantity", "shortfall", "reserved_quantity", "unreserved_quantity", "done_qty"})
+            SupplyAssignment = get_model("SupplyAssignment")
+            received = {}
             for plan in self.plans or []:
                 await plan.fetch_related("product_variant", "source_location", "dest_location", "lot", "owner", "uom")
+                if plan.done_qty > 0:
+                    vid = plan.product_variant.id
+                    received[vid] = received.get(vid, 0.0) + await plan.get_qty_in_product_uom(plan.done_qty)
                 remaining = plan.quantity - plan.done_qty
                 if remaining > 0:
-                    await TransferPlan.create(
+                    carried = await TransferPlan.create(
                         transfer=backorder,
                         product_variant=plan.product_variant,
                         quantity=remaining,
@@ -3119,10 +3296,19 @@ class Transfer(Model):
                         # them the backorder is invisible to its source document.
                         **await plan.demand_link_vals(),
                     )
+                    # The demand moved, so what was promised to it from incoming supply
+                    # moves with it — it is still the same order waiting on those goods.
+                    with elevate():
+                        pending = await SupplyAssignment.filter(demand=plan.id, state="Assigned").all()
+                        if pending:
+                            await SupplyAssignment.update(pending, demand=carried[0].id)
                     has_plans = True
 
             # Auto-confirm the backorder so it explodes plans and reserves stock
             if has_plans:
+                # And as SUPPLY: what this transfer was bringing in for others, beyond what
+                # actually came, is now the backorder's to bring.
+                await SupplyAssignment.carry_to_backorder("supply_transfer", self.id, backorder.id, received)
                 await backorder.action_confirm()
             else:
                 # No remaining quantities - delete the empty backorder
@@ -3411,6 +3597,8 @@ class Transfer(Model):
             product_variant=plans[0].product_variant if plans else None,
             quantity=total_qty,
         )
+        # The resupply belongs to the demand that raised it.
+        await get_model("SupplyAssignment").assign_procured(plans, qty_by_plan, supply_transfer=resupply)
         if step.auto_confirm:
             await resupply.action_confirm()
         return resupply
@@ -3725,6 +3913,10 @@ class Transfer(Model):
         # Release any reservations
         StockReservation = get_model("StockReservation")
         await StockReservation.release_for_document("Transfer", self.id)
+        # And the promises on incoming goods, both ways: what this transfer was bringing in
+        # for others will not come, and the demand it carried no longer waits for anything.
+        SupplyAssignment = get_model("SupplyAssignment")
+        await SupplyAssignment.cancel_for(Q(supply_transfer=self.id) | Q(demand_transfer=self.id))
 
         # Claim the record BEFORE either cascade runs. Both of them can come back around
         # to this leg — a follower cancelling its own feeders reaches the very transfer
@@ -4015,7 +4207,18 @@ class Transfer(Model):
         await self.save()
 
     async def action_create_return(self):
-        """Create a return transfer."""
+        """Create Return button: make the reverse transfer and open it.
+
+        An action answers the browser, which takes an action dict — never a record (a
+        Transfer handed back here reached the JSON encoder and failed walking its
+        relations). Code that wants the record itself calls `create_return_transfer`.
+        """
+        return_transfer = await self.create_return_transfer()
+        return await get_action(model="Transfer", record_id=return_transfer.id)
+
+    async def create_return_transfer(self):
+        """Create the return of this done transfer: the same goods, source and destination
+        swapped, in Draft. Returns the new Transfer."""
         if self.state != "Done":
             raise UserError("Can only create returns for done transfers.")
 
@@ -4038,11 +4241,30 @@ class Transfer(Model):
             origin=self.name,
         )
 
+        # What is left to come back: what each line moved, less what this transfer's other
+        # returns (drafts included) already take back. Offering the full quantity every time
+        # let one delivery be returned again and again, each return conjuring stock.
+        left = await self._returnable_by_key()
+        if not any(qty > 1e-6 for qty in left.values()):
+            raise UserError(
+                t(
+                    "Everything {transfer} moved has already been returned, or is on a return "
+                    "that is still open.",
+                    transfer=self.name,
+                )
+            )
+
         # Create plans for return quantities
         for line in self.lines or []:
             if (line.done_qty) <= 0:
                 continue
             await line.fetch_related("product_variant", "uom", "lot", "owner", "transfer_plan")
+            key = (line.product_variant_id, line.lot_id)
+            take = min(await line.get_qty_in_product_uom(), left.get(key, 0.0))
+            if take <= 1e-6:
+                continue
+            left[key] -= take
+            quantity = await line.qty_from_product_uom(take)
             # A return is the original demand reversed, so it carries the same document
             # links. The document's delivered/received figure is a SIGNED read of the move
             # ledger — an inbound return move nets it back down — which only works when
@@ -4051,15 +4273,105 @@ class Transfer(Model):
             await TransferPlan.create(
                 transfer=return_transfer,
                 product_variant=line.product_variant,
-                quantity=line.done_qty,  # Return what was done
+                quantity=quantity,
                 uom=line.uom,
                 lot=line.lot,
                 owner=line.owner,
                 description=line.description,
                 packaging=line.packaging_id,
                 # Packs follow what is actually going back.
-                packaging_qty=await line.packs_for(line.done_qty),
+                packaging_qty=await line.packs_for(quantity),
                 **link_vals,
             )
 
         return return_transfer
+
+    # ------------------------------------------------------------------ return caps
+    # A return reverses goods its original transfer moved, so together the returns of one
+    # transfer can bring back no more than it moved — per product and lot, in the product's
+    # stock unit. Returns coming in from a customer reserve nothing, so nothing else stops
+    # a second return of the same delivery: on hand simply grows by what never existed.
+
+    async def _moved_by_key(self):
+        """What this (done) transfer moved: {(variant id, lot id): stock-unit quantity}."""
+        await self.fetch_related("lines")
+        moved = {}
+        for line in self.lines or []:
+            if line.done_qty > 0:
+                key = (line.product_variant_id, line.lot_id)
+                moved[key] = moved.get(key, 0.0) + await line.get_qty_in_product_uom()
+        return moved
+
+    async def _returned_by_key(self, exclude_id=None):
+        """What this transfer's live returns take back: a done return by what it moved, an
+        open one by what it plans to (a return's backorder is a return of this transfer too,
+        so a partly validated return and its remainder add up to what was asked)."""
+        Transfer = get_model("Transfer")
+        returns = Transfer.filter(return_transfer=self.id, state__neq="Cancelled")
+        if exclude_id:
+            returns = returns.filter(id__neq=exclude_id)
+        returned = {}
+        for ret in await returns.prefetch_related("lines", "plans").all():
+            if ret.state == "Done":
+                for line in ret.lines or []:
+                    if line.done_qty > 0:
+                        key = (line.product_variant_id, line.lot_id)
+                        returned[key] = returned.get(key, 0.0) + await line.get_qty_in_product_uom()
+            else:
+                for plan in ret.plans or []:
+                    if plan.quantity > 0:
+                        key = (plan.product_variant_id, plan.lot_id)
+                        returned[key] = returned.get(key, 0.0) + await plan.get_qty_in_product_uom()
+        return returned
+
+    async def _returnable_by_key(self, exclude_id=None):
+        """What is still returnable from this transfer, by (variant id, lot id)."""
+        returned = await self._returned_by_key(exclude_id=exclude_id)
+        return {
+            key: max(qty - returned.get(key, 0.0), 0.0)
+            for key, qty in (await self._moved_by_key()).items()
+        }
+
+    async def _return_is_capped(self):
+        """Whether this transfer is a reversal its original bounds. Every return that
+        retraces a transfer is; an extension whose returns are bounded by a record of its
+        own (and link to a transfer only for costing) says otherwise and calls super()."""
+        return self.is_return and bool(self.return_transfer_id)
+
+    async def _assert_return_within_original(self, taking):
+        """Refuse a return whose ``taking`` ({(variant id, lot id): stock-unit quantity})
+        exceeds what its original has left to return. The original's row is locked first,
+        so two returns confirmed at once cannot each see the other as not yet counted.
+        Callers check `_return_is_capped` first."""
+        Transfer = get_model("Transfer")
+        original = await Transfer.filter(id=self.return_transfer_id).select_for_update().first()
+        if not original:
+            return
+        left = await original._returnable_by_key(exclude_id=self.id)
+        for (variant_id, lot_id), qty in taking.items():
+            available = left.get((variant_id, lot_id), 0.0)
+            if qty > available + 1e-6:
+                variant = await get_model("ProductVariant").filter(id=variant_id).first()
+                lot = await get_model("Lot").filter(id=lot_id).first() if lot_id else None
+                product = variant.name if variant else ""
+                if lot:
+                    product = f"{product} ({lot.name})"
+                raise UserError(
+                    t(
+                        "Only {available} of {product} can still be returned from {transfer}: "
+                        "the rest has already been returned or is on another open return.",
+                        available=f"{available:g}",
+                        product=product,
+                        transfer=original.name,
+                    )
+                )
+
+    async def _planned_by_key(self):
+        """What this return plans to bring back, by (variant id, lot id), stock units."""
+        await self.fetch_related("plans")
+        taking = {}
+        for plan in self.plans or []:
+            if plan.quantity > 0:
+                key = (plan.product_variant_id, plan.lot_id)
+                taking[key] = taking.get(key, 0.0) + await plan.get_qty_in_product_uom()
+        return taking

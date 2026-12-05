@@ -327,8 +327,10 @@ class MtdVatTest(TestCase):
         renewed = {"access_token": "access-2", "refresh_token": "refresh-2", "expires_in": 14400}
         with mock.patch.object(_broker, "refresh", mock.AsyncMock(return_value=renewed)) as refresh:
             await Integration.cron_renew_hmrc_access()          # one hour left: renewed
+            await self.run_jobs()
             refresh.assert_awaited_once_with("sandbox", "refresh-1")
             await Integration.cron_renew_hmrc_access()          # four hours left: left alone
+            await self.run_jobs()
             refresh.assert_awaited_once()
         self.assertEqual(await stored("hmrc_access_token"), "access-2")
 
@@ -337,6 +339,7 @@ class MtdVatTest(TestCase):
         down = _broker.BrokerError("fullfinity.com could not be reached")
         with mock.patch.object(_broker, "refresh", mock.AsyncMock(side_effect=down)) as refresh:
             await Integration.cron_renew_hmrc_access()          # hub down: nothing lost, no raise
+            await self.run_jobs()
             refresh.assert_awaited_once()
         self.assertEqual(await stored("hmrc_access_token", "hmrc_refresh_token"),
                          ("access-2", "refresh-2"))
@@ -344,6 +347,7 @@ class MtdVatTest(TestCase):
         ended = _broker.BrokerError("grant ended", error="invalid_grant", status_code=400)
         with mock.patch.object(_broker, "refresh", mock.AsyncMock(side_effect=ended)) as refresh:
             await Integration.cron_renew_hmrc_access()
+            await self.run_jobs()
             refresh.assert_awaited_once()
         self.assertFalse(await stored("hmrc_connected"))       # the Tax Return now says so
 

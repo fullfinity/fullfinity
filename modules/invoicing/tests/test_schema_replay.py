@@ -920,5 +920,5 @@ class CarryFixedDueDateComputationTest(TestCase):
         )
         self.assertEqual(stored, "Days After Invoice Date")
         self.assertEqual(
-            await terms.schedule(100.0, date(2026, 1, 1)), [(date(2026, 1, 21), 100.0)]
+            await terms.schedule(100.0, date(2026, 1, 1), exchange_rate=1.0), [(date(2026, 1, 21), 100.0)]
         )

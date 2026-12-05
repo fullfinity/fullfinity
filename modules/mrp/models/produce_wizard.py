@@ -693,11 +693,11 @@ class ProduceWizard(Model):
             # look more expensive than it is; both halves of that were wrong while
             # nothing read a share.
             await mo.fetch_related("bom", "currency")
-            cost_shares = await mo.bom.byproduct_cost_shares()
+            cost_shares = await mo.bom.byproduct_cost_shares(mo.product_variant_id)
             run_cost = 0.0
             if len(cost_shares) > 1:
                 run_cost = await mo.bom.build_cost(
-                    qty, currency=mo.currency, company_id=mo.company_id
+                    mo.product_variant_id, qty, currency=mo.currency, company_id=mo.company_id
                 )
             # A Standard-costed output is valued at its standard whatever the run cost (no
             # unit cost on the move resolves to it); what the run cost beyond that is the
@@ -804,16 +804,15 @@ class ProduceWizard(Model):
             # 3. Produce by-products — scale by the produced fraction of one BoM batch,
             #    measuring the produced quantity in the BoM's UoM.
             await mo.fetch_related("bom")
-            await mo.bom.fetch_related("lines", "uom")
+            await mo.bom.fetch_related("uom")
             bom_qty = mo.bom.quantity or 1.0
             produced_in_bom_uom = qty
             if mo.uom and mo.bom.uom and mo.uom.id != mo.bom.uom.id:
                 produced_in_bom_uom = await mo.uom.convert(qty, mo.bom.uom)
             bp_ratio = produced_in_bom_uom / bom_qty
-            for bom_line in mo.bom.lines or []:
+            for bom_line, byproduct in await mo.bom.lines_for(mo.product_variant_id):
                 if not bom_line.is_byproduct:
                     continue
-                await bom_line.fetch_related("component_variant", "uom")
                 bp_qty = bom_line.quantity * bp_ratio
                 if bp_qty <= 0:
                     continue
@@ -821,11 +820,11 @@ class ProduceWizard(Model):
                 share = cost_shares.get(bom_line.id)
                 if run_cost and share and bp_qty:
                     with as_company(mo.company_id):
-                        if await CostLayer.carries_actual_cost(bom_line.component_variant):
+                        if await CostLayer.carries_actual_cost(byproduct):
                             byproduct_unit_cost = run_cost * share / bp_qty
 
                 await TransferMove.record(
-                    product_variant=bom_line.component_variant,
+                    product_variant=byproduct,
                     quantity=bp_qty,
                     source_location=mo.production_location,
                     dest_location=finished_destination,
@@ -836,7 +835,7 @@ class ProduceWizard(Model):
                 # By-products come off the same floor and follow the same storing route.
                 finished_lines_data.append(
                     {
-                        "product_variant": bom_line.component_variant,
+                        "product_variant": byproduct,
                         "planned_qty": bp_qty,
                         "uom": bom_line.uom,
                     }
@@ -878,10 +877,10 @@ class ProduceWizard(Model):
             actual_end=utc_now(),
         )
 
-        # Finished goods are now in stock — release the make-to-order demand that was
-        # waiting on this production: a parent order whose components these are, and
-        # (via sale_mrp) a sale order whose delivery could not reserve them.
-        await mo._release_mto_demand()
+        # Finished goods are now in stock — hand them to the orders waiting on them: the
+        # ones this production was raised for first (a parent order's components, a sale
+        # order's delivery), then everyone else in turn.
+        await mo._hand_out_production(qty)
 
         return {"type": "close", "reload": True}
 

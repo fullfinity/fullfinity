@@ -77,8 +77,10 @@ class ConfigurationInventory(Model):
     )
     inventory_auto_reserve_cron = Boolean(
         default=True,
-        description="Auto-Reserve Waiting Transfers (Scheduled)",
-        hint="Daily scheduled job that attempts to reserve stock for Waiting and partially-reserved outbound transfers.",
+        description="Auto-Reserve Waiting Transfers",
+        hint="Reserve stock for waiting transfers the moment it arrives (a receipt, a finished "
+        "manufacturing order), most urgent first, and once a day for anything still short. Stock "
+        "assigned to an order on the Allocation screen goes to it either way.",
         groups=["inventory_manager_group"],
     )
 

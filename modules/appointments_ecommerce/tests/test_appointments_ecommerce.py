@@ -230,6 +230,7 @@ class TestUnpaidHoldReaper(PaidBookingTestBase):
         await self._expire_holds_now()
 
         released = await self.Appointment.cron_release_unpaid_holds()
+        await self.run_jobs()
 
         self.assertGreaterEqual(released, 1)
         appt = await self._reload(appt)
@@ -245,6 +246,7 @@ class TestUnpaidHoldReaper(PaidBookingTestBase):
         await self._expire_holds_now()
 
         await self.Appointment.cron_release_unpaid_holds()
+        await self.run_jobs()
 
         self.assertIn(start, [s["start"] for s in await self._slots(appt_type)])
 
@@ -257,6 +259,7 @@ class TestUnpaidHoldReaper(PaidBookingTestBase):
         await self._hold_window(30)
 
         await self.Appointment.cron_release_unpaid_holds()
+        await self.run_jobs()
 
         self.assertEqual((await self._reload(appt)).state, "Draft")
 
@@ -268,6 +271,7 @@ class TestUnpaidHoldReaper(PaidBookingTestBase):
         await self._expire_holds_now()
 
         await self.Appointment.cron_release_unpaid_holds()
+        await self.run_jobs()
 
         self.assertEqual((await self._reload(appt)).state, "Confirmed")
 
@@ -279,5 +283,6 @@ class TestUnpaidHoldReaper(PaidBookingTestBase):
         await self._expire_holds_now()
 
         await self.Appointment.cron_release_unpaid_holds()
+        await self.run_jobs()
 
         self.assertEqual((await self._reload(appt)).state, "Draft")

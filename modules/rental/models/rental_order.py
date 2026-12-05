@@ -1334,9 +1334,10 @@ class RentalOrder(Model):
         ).all()
         for order in overdue:
             try:
-                accrued = await order._accrued_late_fee(now)
-                floor = order.late_fee_invoiced
-                await order.update(late_fee_amount=max(accrued, floor), is_overdue=True)
+                async with savepoint():
+                    accrued = await order._accrued_late_fee(now)
+                    floor = order.late_fee_invoiced
+                    await order.update(late_fee_amount=max(accrued, floor), is_overdue=True)
             except Exception:
                 logger.exception("Late-fee accrual failed for rental %s", order.name)
 

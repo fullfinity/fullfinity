@@ -15,9 +15,9 @@ logger = logging.getLogger(__name__)
 class Campaign(Model):
     """A single send-out to an audience over one channel — the marketing-campaign record.
 
-    Sending does not add a mailing spool: it bulk-enqueues one ``Message`` row per
-    recipient (``send_state="Queued"``) and the existing ``Message.cron_flush`` delivers and
-    throttles them. Stats read back through ``CampaignRecipient ↔ Message.tracking_identifier``
+    Sending does not add a mailing spool: a background job (``send``) resolves the audience and
+    writes one ``Message`` row per recipient (``send_state="Queued"``), each of which is sent by
+    its own background job. Stats read back through ``CampaignRecipient ↔ Message.tracking_identifier``
     and are folded up by ``cron_rollup_stats``. The email body is a block document
     (``body_arch``) compiled by the render pipeline in ``_render.py``.
     """
@@ -560,7 +560,7 @@ class Campaign(Model):
         """Bulk-create the per-recipient ledger + queue rows. Each item is
         ``(record, contact, address, variant_or_None)``; each gets a CampaignRecipient (the
         stats key, tagged with its variant) and a Queued Message built by the channel hook.
-        `Message.cron_flush` sends them."""
+        Each message is then sent by its own background job."""
         CampaignRecipient = get_model("CampaignRecipient")
         snapshot_field = self._recipient_snapshot_field()
 
@@ -606,11 +606,9 @@ class Campaign(Model):
 
     # -------------------------------------------------------------- actions
 
-    async def action_send_now(self):
-        """Resolve the audience and send. A plain campaign enqueues every recipient at once
-        (state Sending). An A/B campaign enqueues only the test sample split across variants
-        (state Testing); the rollup cron picks a winner after the test window and sends the
-        held-back remainder. The rows drain through the shared send cron either way."""
+    async def _assert_can_send(self):
+        """Refuse a send this campaign may not make, in words its owner can act on. Asked when
+        Send Now is pressed and again when the send runs."""
         if self.state not in ("Draft", "Scheduled"):
             raise UserError("Only a Draft or Scheduled campaign can be sent.")
         if not self._channel_supported():
@@ -621,6 +619,42 @@ class Campaign(Model):
                     channel=self.channel,
                 )
             )
+
+    async def action_send_now(self):
+        """Queue the send and return at once: resolving a large audience and writing one message
+        per recipient takes far longer than a request may stay open. The send's progress is shown
+        on the campaign and to whoever pressed the button."""
+        await self._assert_can_send()
+        job = await enqueue(self.send_job, key=f"campaign:{self.id}", attempts=1,
+                            title=t("Sending {name}", name=self.name))
+        return job.progress_result()
+
+    async def send_job(self, scheduled=False):
+        """The send, as a background job. A scheduled one that cannot go is recorded as Failed on
+        the campaign, with the reason, rather than retried."""
+        if self.state not in ("Draft", "Scheduled"):
+            return   # sent, or cancelled, while the job waited
+        if not scheduled:
+            count = await self.send()
+        else:
+            try:
+                async with savepoint():
+                    count = await self.send()
+            except Exception as e:
+                logger.exception("Scheduled campaign %s failed to send", self.id)
+                await self._record_send_failure(e)
+                return
+        job = current_job()
+        if job and job.progress:
+            await job.progress.succeed(t_plural("Queued {count} message.", "Queued {count} messages.", count=count))
+
+    async def send(self):
+        """Resolve the audience and send. A plain campaign enqueues every recipient at once
+        (state Sending). An A/B campaign enqueues only the test sample split across variants
+        (state Testing); the rollup cron picks a winner after the test window and sends the
+        held-back remainder. Each message is then sent by its own job. Returns how many were
+        queued."""
+        await self._assert_can_send()
         recipients = await self._resolve_recipients()
         if not recipients:
             raise UserError("No eligible recipients — the audience is empty after suppression/opt-out.")
@@ -728,23 +762,20 @@ class Campaign(Model):
         await self.update(state="Scheduled", scheduled_at=when)
 
     async def cron_send_scheduled(cls):
-        """Fire scheduled campaigns whose time has come. Each becomes a normal send (or A/B
-        test) via `action_send_now`; the shared queue handles the actual delivery."""
+        """Queue a send for each scheduled campaign whose time has come — one job per campaign, so
+        one that fails or takes long holds up no other. Returns how many were queued."""
         now = utc_now()
         due = await cls.filter(Q(state="Scheduled") & Q(scheduled_at__lte=now)).order_by("scheduled_at ASC").limit(50).all()
-        sent = 0
+        if not due:
+            return 0
+        waiting = await queued_job_keys([f"campaign:{c.id}" for c in due])
+        queued = 0
         for campaign in due:
-            # Each campaign in its own savepoint: a failure halfway through enqueuing must not
-            # leave half its audience queued (those rows would still go out), and a database
-            # error must not poison the campaigns after it.
-            try:
-                async with savepoint():
-                    await campaign.action_send_now()
-                sent += 1
-            except Exception as e:
-                logger.exception("Scheduled campaign %s failed to send", campaign.id)
-                await campaign._record_send_failure(e)
-        return sent
+            if f"campaign:{campaign.id}" not in waiting:
+                await enqueue(campaign.send_job, True, key=f"campaign:{campaign.id}", attempts=1,
+                              title=t("Sending {name}", name=campaign.name))
+                queued += 1
+        return queued
 
     async def _record_send_failure(self, error):
         """A scheduled send that could not go: Failed (so it is not retried every run forever

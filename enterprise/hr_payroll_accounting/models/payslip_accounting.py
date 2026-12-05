@@ -602,13 +602,19 @@ class PayslipAccounting(Model):
 
     async def cron_remeasure_benefit_provisions(cls):
         """Keep every company's benefit provisions current, daily — so the balance sheet
-        carries what is owed on any day, not only at the last payroll run."""
-        for company in await get_model("Company").filter().all():
-            try:
-                async with savepoint():
-                    await cls.remeasure_benefit_provisions(company.id, date.today())
-            except FullfinityError:
-                logger.exception("Benefit provision remeasurement failed for company %s", company.id)
+        carries what is owed on any day, not only at the last payroll run. One job per company
+        (`remeasure_benefit_provisions_job`): each posts its own entries, and an error in one
+        company used to undo every other company's. Returns how many it queued."""
+        companies = await get_model("Company").filter().all()
+        for company in companies:
+            await enqueue(cls.remeasure_benefit_provisions_job, company.id,
+                          key=f"benefit_provisions:{company.id}", attempts=1)
+        return len(companies)
+
+    async def remeasure_benefit_provisions_job(cls, company_id):
+        """Remeasure one company's benefit provisions — a background job. A failure ends the job
+        Failed, with its reason, and is reported to the administrators."""
+        await cls.remeasure_benefit_provisions(company_id, date.today())
 
     async def action_view_payment_entry(self):
         """Open the bank entry recorded when this salary was actually paid."""

@@ -15,6 +15,13 @@
 (function () {
   'use strict';
 
+  // The page's translator when the islands framework is loaded; the auth pages that run
+  // without it read the English text. Resolved per call, since either script may load first.
+  function t(text) {
+    const ff = window.fullfinity;
+    return ff && typeof ff.t === 'function' ? ff.t(text) : text;
+  }
+
   // Compact synchronous SHA-256 (hex) — ASCII input only, which is all our
   // challenge material ever is (hex salt + "?expires=" + digits). A sync hash
   // lets the solver loop run without an await per candidate, so ~50k iterations
@@ -97,7 +104,7 @@
   async function solve(challengeUrl) {
     const url = challengeUrl || '/altcha/challenge';
     const res = await fetch(url, { headers: { Accept: 'application/json' } });
-    if (!res.ok) throw new Error('ALTCHA: could not fetch challenge');
+    if (!res.ok) throw new Error('ALTCHA: could not fetch challenge'); // i18n: diagnostic
     const c = await res.json(); // { algorithm, challenge, maxnumber, salt, signature }
 
     const max = c.maxnumber || 1000000;
@@ -113,7 +120,7 @@
         return btoa(JSON.stringify(payload));
       }
     }
-    throw new Error('ALTCHA: no solution found');
+    throw new Error('ALTCHA: no solution found'); // i18n: diagnostic
   }
 
   /**
@@ -148,17 +155,17 @@
       hidden.dataset.state = state;
       if (options.onState) options.onState(state);
       if (state === 'verifying') {
-        status.textContent = '⏳ Verifying you are human…';
+        status.textContent = '⏳ ' + t('Verifying you are human…');
       } else if (state === 'verified') {
-        status.textContent = '✓ Verified';
+        status.textContent = '✓ ' + t('Verified');
         status.style.color = 'var(--ok,#047857)';
       } else if (state === 'error') {
         status.innerHTML = '';
         const msg = document.createElement('span');
-        msg.textContent = 'Verification failed. ';
+        msg.textContent = t('Verification failed.') + ' ';
         const retry = document.createElement('a');
         retry.href = '#';
-        retry.textContent = 'Retry';
+        retry.textContent = t('Retry');
         retry.addEventListener('click', function (e) { e.preventDefault(); run(); });
         status.appendChild(msg);
         status.appendChild(retry);

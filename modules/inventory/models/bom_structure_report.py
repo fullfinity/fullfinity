@@ -94,17 +94,23 @@ class BomStructureReport(Model):
             return {"rows": [], "currency": None, "total_cost": 0.0}
 
         qty = quantity if (quantity and quantity > 0) else None
-        root = await bom.explode(quantity=qty)
+        # Opened from a variant, the tree is that variant's. Opened from a bill, it is the
+        # bill's own variant if it has one; a product-level bill whose components differ by
+        # variant comes back with one tree per variant (see `Bom.explode`).
+        root = await bom.explode(variant_id or None, quantity=qty)
         currency = await self._resolve_currency()
-        total_cost = root.get("cost", 0.0) or 0.0
+        # None when the root holds one tree per variant: no single figure is the bill's.
+        total_cost = root.get("cost")
 
         rows = []
         counter = [0]
 
-        def share(cost):
-            return round(cost / total_cost * 100, 1) if total_cost else 0.0
+        def share(cost, basis):
+            if cost is None or not basis:
+                return None if cost is None else 0.0
+            return round(cost / basis * 100, 1)
 
-        def add_row(name, kind, parent_row_id, seq, *, cost, depth, is_branch, qty=None, uom="", unit_cost=None, variant=None):
+        def add_row(name, kind, parent_row_id, seq, *, cost, depth, is_branch, qty=None, uom="", unit_cost=None, variant=None, basis=None):
             counter[0] += 1
             row_id = counter[0]
             rows.append(
@@ -119,7 +125,7 @@ class BomStructureReport(Model):
                     "uom": uom,
                     "unit_cost": unit_cost,
                     "cost": cost,
-                    "cost_share": share(cost),
+                    "cost_share": share(cost, basis),
                     "manufactured": kind == "Product",
                     # depth/is_branch let the flat PDF (no client-side tree ordering) indent
                     # and bold branch rows the way the on-screen tree-table does; the React
@@ -131,20 +137,24 @@ class BomStructureReport(Model):
             )
             return row_id
 
-        def flatten(node, parent_row_id, seq, depth):
+        def flatten(node, parent_row_id, seq, depth, basis):
             children = node.get("children", [])
+            # Each variant's tree is costed on its own, so its shares are of its own total.
+            if node.get("kind") == "Variant":
+                basis = node.get("cost") or 0.0
             row_id = add_row(
                 node.get("name", ""),
                 node.get("kind", "Component"),
                 parent_row_id,
                 seq,
-                cost=node.get("cost", 0.0) or 0.0,
+                cost=node.get("cost"),
                 depth=depth,
                 is_branch=bool(children),
                 qty=node.get("qty", 0.0),
                 uom=node.get("uom", ""),
                 unit_cost=node.get("unit_cost"),
                 variant=node.get("variant_id"),
+                basis=basis,
             )
             # Group a node's children by type ("Components" / "Operations") under a section
             # header, so each product/sub-assembly reads as labelled groups. A blank-kind
@@ -158,18 +168,20 @@ class BomStructureReport(Model):
                     continue
                 section_cost = sum((c.get("cost", 0.0) or 0.0) for c in members)
                 # Blank kind on the section header so no Badge pill clutters the group row.
-                section_id = add_row(label, None, row_id, seq_i, cost=section_cost, depth=depth + 1, is_branch=True)
+                section_id = add_row(
+                    label, None, row_id, seq_i, cost=section_cost, depth=depth + 1, is_branch=True, basis=basis
+                )
                 seq_i += 1
                 for j, child in enumerate(members, start=1):
-                    flatten(child, section_id, j, depth + 2)
-            # Any other child kinds (none today) fall through directly under the node.
+                    flatten(child, section_id, j, depth + 2, basis)
+            # Per-variant trees (a bill read without its variant) sit directly under the node.
             for child in children:
                 if child.get("kind") not in grouped_kinds:
-                    flatten(child, row_id, seq_i, depth + 1)
+                    flatten(child, row_id, seq_i, depth + 1, basis)
                     seq_i += 1
 
         # The root product is the tree's single top row; its components/operations nest
         # under "Components" / "Operations" sections beneath it.
-        flatten(root, None, 1, 0)
+        flatten(root, None, 1, 0, total_cost or 0.0)
 
         return {"rows": rows, "currency": currency, "total_cost": total_cost}

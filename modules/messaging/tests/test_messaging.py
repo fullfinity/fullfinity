@@ -84,13 +84,14 @@ class TestQueueAndSend(MessagingTestBase):
         self.assertEqual(fresh.retry_count, 1)
         self.assertIsNotNone(fresh.next_retry_at)
 
-    async def test_cron_flush_sends_queued(self):
+    async def test_queued_messages_are_sent_by_their_jobs(self):
         Integration = get_model("Integration")
-        await self._queue()
-        await self._queue(to="+15559876543")
+        a = await self._queue()
+        b = await self._queue(to="+15559876543")
         with patch.object(Integration, "send_message", _send_ok):
-            sent = await get_model("Message").cron_flush()
-        self.assertGreaterEqual(sent, 2)
+            await self.run_jobs()
+        states = {m.send_state for m in await get_model("Message").filter(id__in=[a.id, b.id]).all()}
+        self.assertEqual(states, {"Sent"})
 
 
 class TestStatusAndInbound(MessagingTestBase):

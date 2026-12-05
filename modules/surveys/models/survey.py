@@ -656,8 +656,9 @@ class Survey(Model):
         finished = 0
         for response in expired:
             try:
-                await response.survey.finish_sitting(response)
-                finished += 1
+                async with savepoint():
+                    await response.survey.finish_sitting(response)
+                    finished += 1
             except FullfinityError:
                 logging.getLogger(__name__).exception(
                     "surveys: could not grade the expired sitting %s", response.id)

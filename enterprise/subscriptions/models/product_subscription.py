@@ -22,3 +22,9 @@ class ProductSubscription(Model):
         hint="Billing cadence used when this product is sold on a subscription",
         on_delete="SET NULL",
     )
+    recurring_prices = OneToMany(
+        "SubscriptionPrice",
+        related_name="product",
+        clone=True,   # the product's own price list: a duplicate sells at the same prices
+        description="Recurring Prices",
+    )

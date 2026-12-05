@@ -29,6 +29,14 @@ class EngineeringChangeOrder(Model):
     _track = True
     _collaborate = True
     _order_by = ["id DESC"]
+    # Numbered from the ECOs that exist, one series for the install — see `_numbering`.
+    _numbering = {
+        "name": {
+            "when": "create",
+            "sequence": "mrp_plm_eco_sequence",
+            "date": None,
+        },
+    }
 
     # An ECO is editable only while it is a DRAFT. The moment it is submitted, it stops
     # being the author's working copy and becomes the thing other people are judging:
@@ -59,7 +67,7 @@ class EngineeringChangeOrder(Model):
         },
     ]
 
-    name = Char(max_length=50, default="New", readonly=True, description="Reference")
+    name = Char(max_length=50, readonly=True, description="Reference")
     state = Selection(
         choices=["Draft", "In Review", "Approved", "Applied", "Cancelled"],
         default="Draft",
@@ -127,13 +135,6 @@ class EngineeringChangeOrder(Model):
         on_delete="CASCADE",
         required=True,
     )
-
-    async def create(cls, records):
-        result = await super().create(records)
-        for eco in result:
-            if not eco.name or eco.name == "New":
-                await eco.update(name=f"ECO-{str(eco.id).zfill(5)}")
-        return result
 
     @Model.calculate("lines", "lines__target", "lines__change_action")
     async def calc_change_type(self):
@@ -294,31 +295,14 @@ class EngineeringChangeOrder(Model):
             }])
             new_bom = new_boms[0]
 
-            # 2. Copy surviving lines (applying quantity updates), then add new ones.
-            await src.fetch_related("lines", "operations")
-            for sl in src.lines or []:
-                if sl.id in removed_line_ids:
-                    continue
-                await BomLine.create([{
-                    "bom": new_bom.id,
-                    "component_variant": sl.component_variant_id,
-                    "quantity": updated_line_qty.get(sl.id, sl.quantity),
-                    "uom": sl.uom_id,
-                    "sequence": sl.sequence,
-                }])
-            for variant_id, qty in added_components:
-                await BomLine.create([{
-                    "bom": new_bom.id,
-                    "component_variant": variant_id,
-                    "quantity": qty,
-                }])
-
-            # 3. Copy surviving operations (applying updates), then add new ones.
+            # 2. Copy surviving operations (applying updates), then add new ones — first, so
+            #    the lines below can be pointed at the revision's own operations.
+            op_map = {}
             for so in src.operations or []:
                 if so.id in removed_op_ids:
                     continue
                 upd = updated_ops.get(so.id)
-                await BomOperation.create([{
+                copied = await BomOperation.create([{
                     "bom": new_bom.id,
                     "name": (upd.operation_name if (upd and upd.operation_name) else so.name),
                     "sequence": so.sequence,
@@ -329,12 +313,41 @@ class EngineeringChangeOrder(Model):
                     ),
                     "cleanup_time": so.cleanup_time,
                 }])
+                op_map[so.id] = copied[0].id
             for ao in added_ops:
                 await BomOperation.create([{
                     "bom": new_bom.id,
                     "name": ao.operation_name or "New Operation",
                     "work_center": ao.work_center_id,
                     "duration_per_unit": ao.duration_per_unit,
+                }])
+
+            # 3. Copy surviving lines (applying quantity updates), then add new ones. A line is
+            #    carried whole — which operation consumes it, whether it is a by-product and
+            #    its share of the cost, which variants it is for and what it matches on. A
+            #    revision that dropped any of them would build something else than the bill
+            #    it revises, with nothing on the change order saying so.
+            await src.fetch_related("lines", "lines__variant_values", "lines__matched_attributes")
+            for sl in src.lines or []:
+                if sl.id in removed_line_ids:
+                    continue
+                await BomLine.create([{
+                    "bom": new_bom.id,
+                    "component_variant": sl.component_variant_id,
+                    "quantity": updated_line_qty.get(sl.id, sl.quantity),
+                    "uom": sl.uom_id,
+                    "sequence": sl.sequence,
+                    "operation": op_map.get(sl.operation_id),
+                    "is_byproduct": sl.is_byproduct,
+                    "cost_share": sl.cost_share,
+                    "variant_values": [["link", [v.id for v in sl.variant_values or []]]],
+                    "matched_attributes": [["link", [a.id for a in sl.matched_attributes or []]]],
+                }])
+            for variant_id, qty in added_components:
+                await BomLine.create([{
+                    "bom": new_bom.id,
+                    "component_variant": variant_id,
+                    "quantity": qty,
                 }])
 
             # 4. Supersede the prior revision — and retire it.

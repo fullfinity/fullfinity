@@ -25,6 +25,8 @@ SCAN_ROOTS = ("fullfinity/modules", "fullfinity/enterprise", "custom")
 # Relations whose children are owned parts: document lines, config sub-rows, template
 # content. Format: "<path>:<field>". Keep sorted.
 CLONEABLE_ALLOWLIST = {
+    # A plan's equivalent server sizes: rows of the plan's own shape, meaningless off it.
+    "custom/deploy/models/deploy_plan.py:sizes",
     # ORM self-test fixtures. Both are owned parts with no independent life — the zoo
     # declares them precisely to prove that Duplicate DESCENDS a cloneable relation and
     # does NOT descend the referring one beside it (OrmHub.observers).
@@ -45,6 +47,9 @@ CLONEABLE_ALLOWLIST = {
     "fullfinity/enterprise/marketing/models/automation.py:steps",
     "fullfinity/enterprise/mrp_plm/models/engineering_change_order.py:lines",
     "fullfinity/enterprise/purchase_tender/models/tender.py:lines",
+    # A subscription product's price per billing period: rows of the product's own price
+    # list, meaningless off it. A duplicate product sells at the same prices.
+    "fullfinity/enterprise/subscriptions/models/product_subscription.py:recurring_prices",
     "fullfinity/enterprise/subscriptions/models/recurring_plan.py:lines",
     "fullfinity/enterprise/subscriptions/models/subscription.py:lines",
     "fullfinity/modules/barcode/models/barcode_rule_set.py:rules",

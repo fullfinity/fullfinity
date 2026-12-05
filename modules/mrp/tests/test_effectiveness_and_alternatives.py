@@ -186,18 +186,18 @@ class TestByproductCostShare(MRPTestBase):
 
     async def test_the_product_keeps_whatever_the_byproducts_do_not_take(self):
         await self.offcut_line.update(cost_share=25.0)
-        shares = await self.bom.byproduct_cost_shares()
+        shares = await self.bom.byproduct_cost_shares(None)
         self.assertAlmostEqual(shares[self.offcut_line.id], 0.25, places=4)
         self.assertAlmostEqual(shares[None], 0.75, places=4)
 
     async def test_declaring_no_share_leaves_the_product_carrying_everything(self):
         """Which is the behaviour every bill had before the field existed."""
-        shares = await self.bom.byproduct_cost_shares()
+        shares = await self.bom.byproduct_cost_shares(None)
         self.assertAlmostEqual(shares[None], 1.0, places=4)
         self.assertNotIn(self.offcut_line.id, shares)
 
     async def test_the_bill_can_price_a_run(self):
-        cost = await self.bom.build_cost(1.0, currency=self.currency)
+        cost = await self.bom.build_cost(None, 1.0, currency=self.currency)
         self.assertGreaterEqual(cost, 0.0)
 
 

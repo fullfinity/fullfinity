@@ -78,13 +78,21 @@ class CommissionPlan(Model):
     # =========================================================================
 
     async def calculate_commission_for_invoice(self, invoice):
-        """Calculate commission for an invoice.
+        """The commission this plan pays on `invoice`, in the invoice's COMPANY currency.
+
+        A commission is the company's to pay its salesperson, in the money the company pays
+        in, and the plan's thresholds and fixed rates are written in that currency too (a
+        plan belongs to the invoice's company, or is shared and read in it). So the
+        invoice's figures cross over once, here, at the invoice's own exchange rate — the
+        rate its journal entry was booked at — and every comparison and every amount after
+        that is in one currency. A $1,000 minimum is $1,000 of a euro invoice, not €1,000,
+        and a $50 fixed commission is $50.
 
         Args:
             invoice: FinancialDocument (invoice) instance
 
         Returns:
-            float: Total commission amount
+            float: Total commission amount, in the invoice's company currency
         """
         await self.fetch_related("rules", "rules__product_categories")
 
@@ -93,7 +101,11 @@ class CommissionPlan(Model):
         # CommissionRuleProduct below. Reading it off a line raised AttributeError on every
         # invoice, and `_sync_commissions` logs and swallows, so sales commission produced
         # nothing at all and said nothing about it.
-        await invoice.fetch_related("lines", "lines__product", "lines__product__category", "currency")
+        await invoice.fetch_related(
+            "lines", "lines__product", "lines__product__category", "company", "company__currency"
+        )
+        # Invoice currency → company currency: 1 unit of the invoice's = `rate` of the company's.
+        rate = invoice.exchange_rate or 1.0
 
         # Each line is matched to its most specific rule. A rule based on the line's own
         # amount pays per line; one based on the INVOICE's subtotal or total pays once for
@@ -109,11 +121,12 @@ class CommissionPlan(Model):
             if rule.based_on in _INVOICE_LEVEL_BASES:
                 per_invoice.setdefault(rule.id, (rule, []))[1].append(line)
             else:
-                total_commission += await rule._calculate_invoice_line_commission(line, invoice)
+                total_commission += await rule._calculate_invoice_line_commission(line, invoice, rate)
         for rule, lines in per_invoice.values():
-            total_commission += await rule._calculate_invoice_commission(invoice, lines)
+            total_commission += await rule._calculate_invoice_commission(invoice, lines, rate)
 
-        rounding = (invoice.currency.rounding if invoice.currency else None) or 0.01
+        currency = invoice.company.currency if invoice.company else None
+        rounding = (currency.rounding if currency else None) or 0.01
         return round_float(total_commission, rounding=rounding)
 
     async def _find_applicable_rule_for_invoice_line(self, line):
@@ -210,7 +223,7 @@ class CommissionRule(Model):
         default=0.0,
         required=True,
         description="Rate",
-        hint="Percentage or fixed amount based on commission type",
+        hint="Percentage, or a fixed amount in the plan's currency, depending on the commission type",
     )
 
     # === Based On ===
@@ -242,7 +255,7 @@ class CommissionRule(Model):
         default=0.0,
         description="Minimum Amount",
         currency_field="currency",
-        hint="Minimum invoice amount for this rule to apply",
+        hint="Minimum invoice amount for this rule to apply. An invoice in another currency is compared at its equivalent.",
     )
     max_amount = Monetary(
         nullable=True,
@@ -263,11 +276,12 @@ class CommissionRule(Model):
     # METHODS
     # =========================================================================
 
-    async def _calculate_invoice_commission(self, invoice, lines):
+    async def _calculate_invoice_commission(self, invoice, lines, rate):
         """Commission for a rule based on the whole invoice (its subtotal or total), paid
         once for the invoice; `lines` are the invoice lines this rule matched (a per-unit
-        rate pays on their quantity)."""
-        base = invoice.total_amount if self.based_on == "Total" else invoice.subtotal
+        rate pays on their quantity). `rate` puts the invoice's money in the company's
+        currency, the one this rule's amounts and the answer are in."""
+        base = (invoice.total_amount if self.based_on == "Total" else invoice.subtotal) * rate
         if self.min_amount and base < self.min_amount:
             return 0.0
         if self.max_amount and base > self.max_amount:
@@ -280,15 +294,16 @@ class CommissionRule(Model):
             return self.rate * sum(line.quantity for line in lines)
         return 0.0
 
-    async def _calculate_invoice_line_commission(self, line, invoice):
+    async def _calculate_invoice_line_commission(self, line, invoice, rate):
         """Calculate commission for a single invoice line.
 
         Args:
             line: FinancialDocumentLine instance
             invoice: FinancialDocument instance
+            rate: Invoice currency → company currency (`FinancialDocument.exchange_rate`).
 
         Returns:
-            float: Commission amount
+            float: Commission amount, in the company's currency
         """
         # Determine base amount
         if self.based_on == "Total":
@@ -306,6 +321,9 @@ class CommissionRule(Model):
             base = line.margin
         else:
             base = line.subtotal
+        # The invoice's money in the company's currency — the one the thresholds below are
+        # written in and the commission is paid in.
+        base *= rate
 
         # Check thresholds
         if self.min_amount and base < self.min_amount:
@@ -389,13 +407,14 @@ class Commission(Model):
         on_delete="SET NULL",
         description="Commission Plan",
     )
-    # Earned on the invoice, in the invoice's currency: every amount below is worked out
-    # from its lines and totals.
+    # Earned on the invoice, paid in its company's currency: every amount below is the
+    # invoice's converted at its own exchange rate (`calculate_commission_for_invoice`), so a
+    # salesperson's commissions add up in one currency whatever their customers paid in.
     currency = ManyToOne(
         "Currency",
         related_name="commissions_currency",
         description="Currency",
-        related_field="invoice__currency",
+        related_field="company__currency",
         store=False,
         on_delete="SET NULL",
     )
@@ -405,7 +424,7 @@ class Commission(Model):
         currency_field="currency",
         default=0.0,
         description="Base Amount",
-        hint="Invoice amount used for calculation",
+        hint="The invoice's total, in the company's currency.",
     )
     commission_amount = Monetary(
         currency_field="currency",

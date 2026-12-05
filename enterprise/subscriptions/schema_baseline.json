@@ -4,7 +4,10 @@
     1,
     2,
     3,
-    4
+    4,
+    5,
+    6,
+    7
   ],
   "surface": {
     "FinancialDocument": {
@@ -49,6 +52,58 @@
         "module": "subscriptions",
         "related_model": "PlanLine",
         "type": "ManyToOne"
+      },
+      "tax": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": "Tax",
+        "type": "ManyToOne"
+      },
+      "updated_by": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": "User",
+        "type": "ManyToOne"
+      },
+      "updated_date": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": null,
+        "type": "Datetime"
+      }
+    },
+    "FkSubscriptionBilledLineTax": {
+      "__module__": "subscriptions",
+      "__table__": "fksubscriptionbilledlinetax",
+      "billed_line": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": "SubscriptionBilledLine",
+        "type": "ManyToOne"
+      },
+      "created_by": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": "User",
+        "type": "ManyToOne"
+      },
+      "created_date": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": null,
+        "type": "Datetime"
+      },
+      "id": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": null,
+        "type": "Integer"
+      },
+      "identifier": {
+        "max_length": 255,
+        "module": "subscriptions",
+        "related_model": null,
+        "type": "Char"
       },
       "tax": {
         "max_length": null,
@@ -175,6 +230,12 @@
         "module": "subscriptions",
         "related_model": null,
         "type": "Char"
+      },
+      "per_unit": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": null,
+        "type": "Boolean"
       },
       "plan": {
         "max_length": null,
@@ -442,11 +503,23 @@
         "related_model": null,
         "type": "Integer"
       },
+      "charge_reminder_sent": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": null,
+        "type": "Boolean"
+      },
       "churn_date": {
         "max_length": null,
         "module": "subscriptions",
         "related_model": null,
         "type": "Date"
+      },
+      "close_notice_sent": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": null,
+        "type": "Boolean"
       },
       "close_reason": {
         "max_length": null,
@@ -598,6 +671,12 @@
         "related_model": null,
         "type": "Date"
       },
+      "payment_hold": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": "PaymentTransaction",
+        "type": "ManyToOne"
+      },
       "payment_terms": {
         "max_length": null,
         "module": "subscriptions",
@@ -608,6 +687,12 @@
         "max_length": null,
         "module": "subscriptions",
         "related_model": "PaymentToken",
+        "type": "ManyToOne"
+      },
+      "pending_start_invoice": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": "FinancialDocument",
         "type": "ManyToOne"
       },
       "recurring_plan": {
@@ -621,6 +706,18 @@
         "module": "subscriptions",
         "related_model": null,
         "type": "Monetary"
+      },
+      "scheduled_plan": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": "RecurringPlan",
+        "type": "ManyToOne"
+      },
+      "scheduled_quantity": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": null,
+        "type": "Float"
       },
       "start_date": {
         "max_length": null,
@@ -677,6 +774,130 @@
         "module": "subscriptions",
         "related_model": "User",
         "type": "ManyToOne"
+      }
+    },
+    "SubscriptionBilledLine": {
+      "__module__": "subscriptions",
+      "__table__": "subscriptionbilledline",
+      "account": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": "Account",
+        "type": "ManyToOne"
+      },
+      "company": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": "Company",
+        "type": "ManyToOne"
+      },
+      "created_by": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": "User",
+        "type": "ManyToOne"
+      },
+      "created_date": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": null,
+        "type": "Datetime"
+      },
+      "description": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": null,
+        "type": "Text"
+      },
+      "discount": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": null,
+        "type": "Float"
+      },
+      "from_plan": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": null,
+        "type": "Boolean"
+      },
+      "id": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": null,
+        "type": "Integer"
+      },
+      "identifier": {
+        "max_length": 255,
+        "module": "subscriptions",
+        "related_model": null,
+        "type": "Char"
+      },
+      "line": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": "SubscriptionLine",
+        "type": "ManyToOne"
+      },
+      "product": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": "ProductVariant",
+        "type": "ManyToOne"
+      },
+      "quantity": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": null,
+        "type": "Float"
+      },
+      "sequence": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": null,
+        "type": "Integer"
+      },
+      "subscription": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": "Subscription",
+        "type": "ManyToOne"
+      },
+      "subtotal": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": null,
+        "type": "Monetary"
+      },
+      "taxes": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": "Tax",
+        "type": "ManyToMany"
+      },
+      "unit_price": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": null,
+        "type": "Monetary"
+      },
+      "uom": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": "UoM",
+        "type": "ManyToOne"
+      },
+      "updated_by": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": "User",
+        "type": "ManyToOne"
+      },
+      "updated_date": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": null,
+        "type": "Datetime"
       }
     },
     "SubscriptionCloseReason": {
@@ -839,6 +1060,18 @@
         "module": "subscriptions",
         "related_model": null,
         "type": "Monetary"
+      },
+      "per_unit": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": null,
+        "type": "Boolean"
+      },
+      "price_set": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": null,
+        "type": "Boolean"
       },
       "product": {
         "max_length": null,
@@ -1006,6 +1239,88 @@
         "module": "subscriptions",
         "related_model": null,
         "type": "Datetime"
+      }
+    },
+    "SubscriptionPrice": {
+      "__module__": "subscriptions",
+      "__table__": "subscriptionprice",
+      "created_by": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": "User",
+        "type": "ManyToOne"
+      },
+      "created_date": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": null,
+        "type": "Datetime"
+      },
+      "currency": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": "Currency",
+        "type": "ManyToOne"
+      },
+      "id": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": null,
+        "type": "Integer"
+      },
+      "identifier": {
+        "max_length": 255,
+        "module": "subscriptions",
+        "related_model": null,
+        "type": "Char"
+      },
+      "interval_count": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": null,
+        "type": "Integer"
+      },
+      "interval_unit": {
+        "choices": [
+          "Day",
+          "Week",
+          "Month",
+          "Year"
+        ],
+        "max_length": 5,
+        "module": "subscriptions",
+        "related_model": null,
+        "type": "Selection"
+      },
+      "price": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": null,
+        "type": "Monetary"
+      },
+      "product": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": "Product",
+        "type": "ManyToOne"
+      },
+      "updated_by": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": "User",
+        "type": "ManyToOne"
+      },
+      "updated_date": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": null,
+        "type": "Datetime"
+      },
+      "variant": {
+        "max_length": null,
+        "module": "subscriptions",
+        "related_model": "ProductVariant",
+        "type": "ManyToOne"
       }
     }
   }

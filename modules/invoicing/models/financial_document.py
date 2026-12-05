@@ -7,6 +7,10 @@ from collections import defaultdict
 
 from ._exchange_rate import apply_create_rate, apply_write_rate
 
+# What reversing a document of each type creates (`action_create_reversal`), and so what a
+# posted reversal settles against (`_settle_against_reversed`).
+_REVERSAL_TYPE = {"Customer Invoice": "Credit Note", "Vendor Bill": "Debit Note"}
+
 # Every document type opens through its own menu action, so a row pointing at one has to
 # name the matching action rather than the model.
 _DOCUMENT_ACTIONS = {
@@ -117,6 +121,17 @@ class FinancialDocument(Model):
         track=True,
         store=True,
         clone=False,
+    )
+    # The settlement as the document's READER says it. An invoice's open amount is owed by
+    # the customer; a credit note's is credit they hold. `payment_status` names both
+    # "Unpaid", which on a credit note read as a bill to pay — so what a customer sees
+    # (the portal) shows this instead. Derived from `payment_status` and nothing else.
+    balance_status = Selection(
+        choices=["Unpaid", "Partially Paid", "Paid", "Credit Available", "Partially Settled", "Settled"],
+        description="Balance",
+        calculate="compute_balance_status",
+        store=False,
+        hint="Whether an invoice is paid, or what is left of a credit note's credit.",
     )
     contact = ManyToOne(
         "Contact",
@@ -876,6 +891,20 @@ class FinancialDocument(Model):
             else:
                 record.payment_status = "Unpaid"
 
+    @Model.calculate("payment_status", "state", "type")
+    async def compute_balance_status(self):
+        """`payment_status` in the words of the document's kind: a credit (or debit) note's
+        open amount is credit available, and once used it is settled — applied to an invoice
+        or refunded. Blank until posted: a draft has no balance yet."""
+        credit_words = {"Unpaid": "Credit Available", "Partially Paid": "Partially Settled", "Paid": "Settled"}
+        for record in self:
+            if record.state != "Posted":
+                record.balance_status = None
+            elif record.type in ("Credit Note", "Debit Note"):
+                record.balance_status = credit_words[record.payment_status]
+            else:
+                record.balance_status = record.payment_status
+
     async def _numbering_sequence(cls, field_name: str, spec: dict, record=None):
         """A credit or debit note numbers from its journal's REVERSAL series.
 
@@ -952,6 +981,50 @@ class FinancialDocument(Model):
         # direct GL-write rights, so the ledger side of posting runs as a system op.
         with elevate():
             await self.post_document()
+        await self._settle_against_reversed()
+
+    async def _settle_against_reversed(self):
+        """Set a just-posted reversal against the document it reverses, as far as both are open.
+
+        A reversal (`action_create_reversal`) takes back what its original billed, so it is the
+        original's settlement: left apart, the cancelled invoice still read as owed and its
+        credit note as unused credit, and reminders chased the customer for both. A full
+        reversal of an unpaid invoice closes both; a partial one (lines removed or reduced
+        before posting) closes what it covers and leaves the rest of the invoice owed; an
+        invoice already partly paid takes what it still owes and the rest of the note stays
+        available as credit.
+
+        Only a note whose lines reverse ONE document (`reversed_line`), of the matching type,
+        for the same contact and in the same currency — a note edited onto another customer
+        or currency is left for the user to apply. Uses the same application as the Apply
+        Credit button (`ApplyCreditWizard`), so the books show one kind of settlement.
+        """
+        if self.type not in _REVERSAL_TYPE.values():
+            return
+        Line = get_model("FinancialDocumentLine")
+        reversed_ids = [l.reversed_line_id for l in await Line.filter(financial_document=self.id).all()
+                        if l.reversed_line_id]
+        if not reversed_ids:
+            return
+        source_ids = {l.financial_document_id for l in await Line.filter(id__in=reversed_ids).all()}
+        if len(source_ids) != 1:
+            return
+        FinancialDocument = get_model("FinancialDocument")
+        source = await FinancialDocument.filter(id=next(iter(source_ids))).prefetch_related("currency").first()
+        note = await FinancialDocument.filter(id=self.id).prefetch_related("currency").first()
+        if (source is None or _REVERSAL_TYPE.get(source.type) != note.type or source.state != "Posted"
+                or source.contact_id != note.contact_id or source.currency_id != note.currency_id):
+            return
+        amount = min(float(source.total_due), float(note.total_due))
+        if amount <= 0 or money_is_zero(amount, source.currency):
+            return
+        wizard = await get_model("ApplyCreditWizard").new({
+            "target_document": source.id,
+            "credit_document": note.id,
+            "amount": amount,
+            "currency": source.currency_id,
+        })
+        await wizard.action_confirm()
 
     async def _validate_accounts_for_posting(self):
         """
@@ -1560,7 +1633,9 @@ class FinancialDocument(Model):
         # in the document's currency); each instalment's company amount is its share of
         # the converted total, the last taking what is left so the entry balances exactly.
         if self.payment_terms:
-            instalments = await self.payment_terms.schedule(sum_counterparts_record, self.date, record_rounding)
+            instalments = await self.payment_terms.schedule(
+                sum_counterparts_record, self.date, record_rounding, exchange_rate=exchange_rate
+            )
         else:
             instalments = [(self.due_date or self.date, sum_counterparts_record)]
         remaining_company = sum_counterparts_company
@@ -2131,15 +2206,10 @@ class FinancialDocument(Model):
         if self.state != "Posted":
             raise UserError("Can only create reversals for posted documents.")
 
-        # Determine reversal type
-        type_mapping = {
-            "Customer Invoice": "Credit Note",
-            "Vendor Bill": "Debit Note",
-        }
-        if self.type not in type_mapping:
+        if self.type not in _REVERSAL_TYPE:
             raise UserError("Can only create reversals for Invoices and Bills.")
 
-        reversal_type = type_mapping[self.type]
+        reversal_type = _REVERSAL_TYPE[self.type]
         source_number = self.number
 
         # Clone the document (clones all fields with clone=True, including lines and taxes)

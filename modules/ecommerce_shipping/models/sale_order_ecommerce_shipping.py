@@ -14,7 +14,10 @@ class SaleOrderEcommerceShipping(Model):
     __inherit__ = "SaleOrder"
 
     async def ecom_shipping_options(self):
-        """Active shipping methods this order is ELIGIBLE for, ordered by sequence.
+        """Active shipping methods this order is ELIGIBLE for, ordered by sequence, each with
+        what it charges this order: `[(method, price)]`, the price in the order's currency
+        (None when it cannot be known before the method is applied — a live carrier quote
+        that failed).
 
         `countries` is a restriction the merchant already declares on the method and which
         checkout ignored completely: every active method was offered to every buyer, so a
@@ -28,9 +31,15 @@ class SaleOrderEcommerceShipping(Model):
 
         Display only from here on: an add-on that stamps a preview price (live carrier
         rates) overrides THIS. Which methods are eligible is `_ecom_eligible_methods`, the
-        one answer `ecom_apply_shipping` also asks.
+        one answer `ecom_apply_shipping` also asks. The price is `shipping_price_for`, the
+        one the order's shipping line is given — it used to be the method's `fixed_price`
+        as written, so a method in another currency showed the wrong amount, and a
+        weight- or total-banded one showed "Free".
         """
-        return await self._ecom_eligible_methods()
+        return [
+            (method, await self.shipping_price_for(method))
+            for method in await self._ecom_eligible_methods()
+        ]
 
     async def _ecom_eligible_methods(self):
         """The shipping methods this order may be given — the ONE eligibility answer,
@@ -75,21 +84,10 @@ class SaleOrderEcommerceShipping(Model):
             if allowed and not any(c.id == country_id for c in allowed):
                 return False
 
-        RULE_INPUT = {
-            "Based on Weight": "weight",
-            "Based on Order Total": "subtotal",
-            "Based on Quantity": "quantity",
-        }
-        key = RULE_INPUT.get(method.delivery_type)
-        if key is not None:
-            await method.fetch_related("price_rules")
-            rules = method.price_rules or []
-            if not rules:
-                return False
-            # The same band lookup the price uses — one answer, so a method is offered
-            # exactly when it can price this order.
-            if method._rule_for(rules, inputs.get(key) or 0.0) is None:
-                return False
+        # The same band lookup the price uses — one answer, so a method is offered exactly
+        # when it can price this order (its money put in the method's currency first).
+        if not await method.can_price(**inputs):
+            return False
 
         return True
 

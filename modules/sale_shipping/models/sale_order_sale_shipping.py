@@ -22,10 +22,11 @@ class SaleOrderSaleShipping(Model):
     )
 
     async def _shipping_pricing_inputs(self):
-        """Gather the physical inputs a ShippingMethod needs to price this order.
+        """Gather the inputs a ShippingMethod needs to price this order.
 
-        Returns a dict of subtotal/total/weight/quantity — the pure
-        `ShippingMethod.compute_shipping_price` keyword arguments.
+        Returns the `ShippingMethod.compute_shipping_price` keyword arguments: the order's
+        subtotal/total/weight/quantity, and the currency, company and date its money is in —
+        so the method can put its own amounts in the order's currency.
         """
         await self.fetch_related(
             "lines", "lines__product_variant", "lines__product_variant__product"
@@ -45,11 +46,27 @@ class SaleOrderSaleShipping(Model):
                 # hand-typed number the components never kept in step with.
                 total_weight += await variant.effective_shipping_weight() * qty
         return {
+            "currency": self.currency_id,
+            "company_id": self.company_id,
+            "date": self.date,
             "subtotal": self.subtotal,
             "total": self.total,
             "weight": total_weight,
             "quantity": total_qty,
         }
+
+    async def shipping_price_for(self, method):
+        """What `method` charges this order, in the order's currency — the one answer the
+        order's shipping line, the Add Shipping dialog and checkout's list of methods all
+        show, so none of them can quote a different figure from the others."""
+        return await method.compute_shipping_price(**await self._shipping_pricing_inputs())
+
+    async def shipping_is_free(self, method):
+        """Does this order pass `method`'s free-over threshold? Asked of a live carrier quote,
+        which is priced outside `compute_shipping_price` but waived by the same rule."""
+        return await method.is_free_for(
+            self.total, currency=self.currency_id, company_id=self.company_id, date=self.date
+        )
 
     # Shipping may still be added or changed once the order is confirmed: a late
     # re-delivery or a freight charge agreed after the fact is ordinary, and the order's
@@ -80,8 +97,7 @@ class SaleOrderSaleShipping(Model):
         and set `shipping_method`. Returns the computed shipping price.
         """
         self.check_shipping_editable()
-        inputs = await self._shipping_pricing_inputs()
-        shipping_price = await method.compute_shipping_price(**inputs)
+        shipping_price = await self.shipping_price_for(method)
         await self._replace_shipping_line(method, shipping_price, method.name)
         return shipping_price
 

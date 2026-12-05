@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
+from fullfinity.engine.Q import Q
 from fullfinity.engine.context import env_ctx
 from fullfinity.engine.exceptions import UserError
 from datetime import date, datetime, timedelta
@@ -305,6 +306,7 @@ class TransferPurchase(Model):
         ).all()
         existing_by_variant = {line.product_variant.id: line for line in existing_lines if line.product_variant}
 
+        line_by_variant = {}
         for plan in plans:
             vid = plan.product_variant.id
             if vid in variant_qtys and variant_qtys[vid] > 0:
@@ -325,6 +327,7 @@ class TransferPurchase(Model):
                     await existing_line.update(
                         quantity=existing_line.quantity + qty,
                     )
+                    line_by_variant[vid] = existing_line
                 else:
                     # The vendor is told which of OUR products this is, in the words a buyer
                     # typing the line would get — the SKU, the variant, our purchase
@@ -351,7 +354,7 @@ class TransferPurchase(Model):
                     terms = await PurchaseOrderLine.agreement_terms(
                         po, plan.product_variant, uom=line_uom
                     )
-                    await PurchaseOrderLine.create(
+                    line_by_variant[vid] = (await PurchaseOrderLine.create(
                         order=po,
                         display_type="Product",
                         product_variant=plan.product_variant,
@@ -360,7 +363,16 @@ class TransferPurchase(Model):
                         unit_price=terms["unit_price"] if terms else unit_price,
                         uom=line_uom,
                         agreement_line=terms["agreement_line"] if terms else None,
-                    )
+                    ))[0]
+
+        # The demand this was bought for owns it: the purchase line is its supply, and
+        # receiving that line hands the goods to it first.
+        SupplyAssignment = get_model("SupplyAssignment")
+        for vid, po_line in line_by_variant.items():
+            await SupplyAssignment.assign_procured(
+                [plan for plan in plans if plan.product_variant.id == vid], qty_by_plan,
+                supply_purchase_line=po_line,
+            )
 
         await self._apply_vendor_lead_time(po, vendor_entry)
 
@@ -472,16 +484,30 @@ class TransferPurchase(Model):
     # =========================================================================
 
     async def action_validate(self):
-        """Override to trigger MTO delivery reservation after receipt validation."""
+        """Keep the purchase lines' received quantity in step with the receipt."""
         # Validating a receipt writes back received qty onto the PurchaseOrder lines and
-        # reserves linked sale deliveries — cross-domain writes the receiving inventory user
-        # has no access to. Trusted cascade of the receipt validation; elevate the override.
+        # hands the goods out to the orders waiting on them — cross-domain writes the
+        # receiving inventory user has no access to. Trusted cascade of the receipt
+        # validation; elevate the override.
         with elevate():
             result = await super().action_validate()
             if self.state == "Done":
                 await self._resync_purchase_lines_received()
-            await self._trigger_mto_delivery_reservation()
         return result
+
+    async def _arrival_assignment_q(self):
+        """Goods received against a purchase line were promised to whoever that line was
+        assigned to — whichever receipt (or backorder of one) brings them."""
+        q = await super()._arrival_assignment_q()
+        TransferPlan = get_model("TransferPlan")
+        line_ids = [
+            pid for pid in await TransferPlan.filter(
+                transfer__in=await self._chain_leg_ids() or [self.id], purchase_line__isnotnull=True,
+            ).values_list("purchase_line", flat=True).all() if pid
+        ]
+        if line_ids:
+            q = q | Q(supply_purchase_line__in=sorted(set(line_ids)))
+        return q
 
     async def _resync_purchase_lines_received(self):
         """Refresh received qty on linked purchase lines after the transfer is Done.
@@ -547,43 +573,6 @@ class TransferPurchase(Model):
             ma.get("model") == "PurchaseReturn" and ma.get("create")
             for ma in user_data.get("model_access", [])
         )
-
-    async def _trigger_mto_delivery_reservation(self):
-        """After validating a receipt, reserve any deliveries waiting on this stock.
-
-        The receipt -> PO link is resolved via the purchase_line FK
-        (get_purchase_order). The PO -> sale order -> delivery link lives in the
-        sale_purchase bridge, so the actual reservation is delegated to
-        _reserve_procured_deliveries(), which that bridge overrides. Base is a
-        no-op because purchase_inventory can't see sales.
-        """
-        # Every leg of the reception, not only the dock receipt. In a two- or three-step
-        # reception the Receipt lands the goods at Input, where nothing that waits on them
-        # can reserve; it is the put-away (an Internal leg) that brings them to Stock. Firing
-        # on the Receipt alone released the waiting delivery while its goods were still a
-        # step away, and nothing ever released it again. Each leg names the order through
-        # `purchase_order`, carried down the chain (`flow_carried_values`); releasing on an
-        # intermediate leg is harmless — what has not arrived is simply not reserved yet.
-        await self.fetch_related("transfer_type")
-        if not self.transfer_type or self.transfer_type.move_type not in ("Receipt", "Internal"):
-            return
-        if self.state != "Done" or self.is_return:
-            return
-
-        await self.fetch_related("purchase_order")
-        po = self.purchase_order or await self.get_purchase_order()
-        if not po:
-            return
-
-        await self._reserve_procured_deliveries(po)
-
-    async def _reserve_procured_deliveries(self, purchase_order):
-        """Hook: reserve deliveries waiting on stock procured by this PO.
-
-        No-op here; overridden by the sale_purchase bridge, which can walk
-        PurchaseOrder.sale_order -> deliveries via FKs.
-        """
-        return
 
     async def action_view_purchase_order(self):
         """View the linked purchase order."""

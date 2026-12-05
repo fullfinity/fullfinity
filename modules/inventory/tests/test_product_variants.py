@@ -160,39 +160,33 @@ class TestProductVariant(TestCase):
         # Reload product
         product = await get_model("Product").filter(id=self.product.id).first()
 
-        # Generate variants
-        result = await product.action_generate_variants()
+        # Generate variants (setUp linked the values with the sync skipped)
+        result = await product._sync_variants()
 
         # Should create 4 variants (2 colors x 2 sizes)
         ProductVariant = get_model("ProductVariant")
         variants = await ProductVariant.filter(product=product).all()
         self.assertEqual(len(variants), 4)
-
-        # Check notification result
-        self.assertEqual(result["type"], "notify")
-        self.assertIn("4", result["message"])
+        self.assertEqual(result["created"], 4)
 
     async def test_generate_variants_idempotent(self):
         """Test generating variants twice doesn't create duplicates."""
         product = await get_model("Product").filter(id=self.product.id).first()
 
         # Generate variants twice
-        await product.action_generate_variants()
-        result = await product.action_generate_variants()
+        await product._sync_variants()
+        result = await product._sync_variants()
 
-        # Should still have only 4 variants
+        # Should still have only 4 variants, and the second sync changed nothing
         ProductVariant = get_model("ProductVariant")
         variants = await ProductVariant.filter(product=product).all()
         self.assertEqual(len(variants), 4)
-
-        # Second call should report "all exist". `color` is the key the toast actually
-        # reads — `notification_type` was never wired to anything.
-        self.assertEqual(result["color"], "blue")
+        self.assertEqual((result["created"], result["archived"], result["reactivated"]), (0, 0, 0))
 
     async def test_variant_name_computed(self):
         """Test variant name is computed from product + attributes."""
         product = await get_model("Product").filter(id=self.product.id).first()
-        await product.action_generate_variants()
+        await product._sync_variants()
 
         ProductVariant = get_model("ProductVariant")
         variant = await ProductVariant.filter(product=product).prefetch_related("attribute_values").first()
@@ -206,7 +200,7 @@ class TestProductVariant(TestCase):
     async def test_default_code_generated(self):
         """Test variant code is auto-generated."""
         product = await get_model("Product").filter(id=self.product.id).first()
-        await product.action_generate_variants()
+        await product._sync_variants()
 
         ProductVariant = get_model("ProductVariant")
         variants = await ProductVariant.filter(product=product).all()
@@ -471,9 +465,12 @@ class TestDynamicVariants(TestCase):
         """Test that Dynamic attributes don't auto-generate variants."""
         product = await get_model("Product").filter(id=self.product.id).first()
 
-        # Try to generate - should return warning since no "Always" attributes
-        result = await product.action_generate_variants()
-        self.assertEqual(result["color"], "orange")
+        # Dynamic values are created on demand, so a sync builds no combination
+        await product._sync_variants()
+        variants = await get_model("ProductVariant").filter(product=product).prefetch_related(
+            "attribute_values"
+        ).all()
+        self.assertFalse([v for v in variants if v.attribute_values])
 
     async def test_mixed_auto_and_dynamic(self):
         """Test product with both Always and Dynamic attributes."""

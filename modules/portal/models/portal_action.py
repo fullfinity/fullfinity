@@ -120,6 +120,19 @@ class PortalAction(Model):
             "receive — support requests being the case it exists for."
         ),
     )
+    attention_filter = Text(
+        description="Needs Attention When",
+        hint=(
+            "A filter for the documents of this type that wait on the customer — a quote to "
+            "accept, an invoice due. They are listed on the portal home under Needs your "
+            "attention. Leave blank when nothing of this type ever waits on them."
+        ),
+    )
+    attention_label = Char(
+        max_length=64,
+        description="Attention Note",
+        hint="What the attention list says about such a document, e.g. Awaiting your acceptance.",
+    )
     active = Boolean(
         default=True,
         description="Active",

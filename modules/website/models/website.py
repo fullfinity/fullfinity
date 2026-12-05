@@ -254,6 +254,17 @@ class Website(Model):
         hint="Company name, description, link columns, legal links, etc.",
     )
 
+    # How the customer portal is framed on this site (managed via page builder). A store keeps
+    # its own header and footer around the shopper's account; a site whose portal is a place
+    # customers work in gives it the app's compact header instead.
+    portal_frame = Selection(
+        ["Website", "App"],
+        default="Website",
+        description="Portal Frame",
+        hint="Website keeps this site's header and footer around the customer portal. App gives "
+             "signed-in customers a compact header with the site's logo, and no footer.",
+    )
+
     # Analytics
     google_analytics_id = Char(
         max_length=50,

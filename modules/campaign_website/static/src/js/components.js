@@ -70,7 +70,7 @@ registry.component('NewsletterSignup', function NewsletterSignup({
                  value=${email} onInput=${(e) => setEmail(e.target.value)} />
         </div>
         <div class="col-sm-auto">
-          <button type="submit" class="btn btn-primary btn-lg w-100" disabled=${busy}>
+          <button type="submit" class="btn btn-primary btn-lg w-100" disabled=${busy} aria-busy=${busy}>
             ${busy ? t('Subscribing...') : t(buttonText)}
           </button>
         </div>

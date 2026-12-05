@@ -271,24 +271,24 @@ class AuthorizeNetIntegration(Model):
         }
 
     async def _authnet_refund_event(self, invoice, obj: dict) -> dict:
-        """A refund notification reverses the SALE only when it returns the whole amount.
-
-        "refunded" makes the transaction Refunded and reverses the entire sale, so a partial
-        refund issued from the Authorize.Net Merchant Interface must not be reported as one —
-        it is left for a person to reconcile (the transaction stays as it was)."""
+        """A refund notification: the refund transaction (its id) and what it returned. A
+        partial refund issued from the Merchant Interface books that part, never the whole
+        sale; the Refund button's own refund is recognised by its id and booked once."""
         if not invoice:
             return {"status": "unhandled", "transaction_reference": None}
-        transaction = await get_model("PaymentTransaction").find_by_gateway_reference(invoice, self.id)
         try:
             refunded = float(obj.get("authAmount"))
         except (TypeError, ValueError):
             refunded = None
-        full = False
-        if transaction and refunded is not None:
-            await transaction.fetch_related("currency")
-            short = float(transaction.amount) - refunded
-            full = short <= 0 or money_is_zero(short, transaction.currency)
-        return {"status": "refunded" if full else "unhandled", "transaction_reference": invoice}
+        if refunded is None:
+            # Without the amount it could be read as the whole payment: leave it for a person.
+            return {"status": "unhandled", "transaction_reference": invoice}
+        return {
+            "status": "refunded",
+            "transaction_reference": invoice,
+            "refund_amount": refunded,
+            "refund_reference": str(obj["id"]) if obj.get("id") else None,
+        }
 
     def _map_status(self, authnet_status: str, is_bank: bool) -> str:
         s = (authnet_status or "").strip()

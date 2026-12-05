@@ -226,9 +226,13 @@ class TestPortalTicketCreation(HelpdeskPortalBase):
 
         # A contact with no tickets at all.
         stranger = await self._contact("stranger")
-        visible = await ctrl._nav_documents(tickets, [stranger.id])
+        from fullfinity.modules.portal.utils.sections import section_is_offered
+
+        sections = await ctrl.portal_sections(
+            {"user": None, "contact_ids": [stranger.id], "documents": tickets})
+        offered = {s["key"] for s in sections if section_is_offered(s)}
         self.assertEqual(
-            set(visible), set(tickets),
+            offered, {f"documents:{slug}" for slug in tickets},
             "a type with a create_url must stay in the nav with nothing in it",
         )
 
@@ -348,7 +352,7 @@ class TestPortalTicketRoutes(HelpdeskPortalBase):
     Everything above asserts pieces the route uses; this asserts the route. It matters
     because the riskiest part of this feature is invisible to a unit test: the handlers
     live on a controller that reaches `_render_portal_page` / `_get_portal_documents` /
-    `_nav_documents` through `__inherit__` composition. Get that wrong and the module
+    `portal_sections` through `__inherit__` composition. Get that wrong and the module
     imports fine, the tests above still pass, and the page 404s the first time a customer
     clicks the button — which is exactly what happened here on the first attempt
     (`__inherit__ = "portal"`, a base that does not exist; the engine now refuses to

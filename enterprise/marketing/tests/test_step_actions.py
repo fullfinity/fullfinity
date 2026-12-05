@@ -57,6 +57,7 @@ class TestCreateActivityStep(_Base):
         )
         await auto.action_start()
         await get_model("Automation").cron_process()
+        await self.run_jobs()
 
         activity = await get_model("Activity").filter(model="Contact", record=contact.id).first()
         self.assertIsNotNone(activity, "the participant's record gets the activity")
@@ -126,6 +127,7 @@ class TestServerActionStep(_Base):
 
             await auto.action_start()
             await get_model("Automation").cron_process()
+            await self.run_jobs()
         for contact in contacts:
             contact = await Contact.filter(id=contact.id).first()
             self.assertEqual(contact.phone, "+15550009999")
@@ -172,6 +174,7 @@ class TestOnReplyTrigger(_Base):
         )
         await auto.action_start()
         await Automation.cron_process()   # enrol + send Intro + schedule On Reply
+        await self.run_jobs()
 
         replier = contacts[0]
         recipient = await CampaignRecipient.filter(campaign=intro.id, contact=replier.id).first()
@@ -189,6 +192,7 @@ class TestOnReplyTrigger(_Base):
         self.assertTrue(await server._process_inbound_email(reply), "a reply to a campaign email is taken in")
 
         await Automation.cron_process()   # the On Reply step: replier only
+        await self.run_jobs()
         Contact = get_model("Contact")
         self.assertEqual((await Contact.filter(id=replier.id).first()).phone, "+15550001111")
         self.assertNotEqual((await Contact.filter(id=contacts[1].id).first()).phone, "+15550001111")

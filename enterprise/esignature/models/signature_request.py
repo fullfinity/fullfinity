@@ -147,7 +147,10 @@ class SignatureRequest(Model):
     # and the executed output reaches a signer only through their token-checked
     # `/sign/<token>/document` route (staff through this record's access rules).
     document = File(description="Document", public=False)
-    signed_document = File(description="Signed Document", public=False)
+    # What signing PRODUCED — the sealed file, its hash, when it completed — belongs to
+    # this request alone. Duplicate copies the document and its layout, never these: a
+    # copy carrying them would present an unsigned draft as already sealed.
+    signed_document = File(description="Signed Document", public=False, clone=False)
 
     signing_mode = Selection(
         choices=["All at once", "In order"],
@@ -161,9 +164,9 @@ class SignatureRequest(Model):
 
     page_count = Integer(default=0, description="Pages")
     document_hash = Char(max_length=64, description="Document Hash")
-    signed_hash = Char(max_length=64, description="Signed Hash")
-    sealed = Boolean(default=False, description="Digitally Sealed")
-    completed_date = Datetime(description="Completed")
+    signed_hash = Char(max_length=64, description="Signed Hash", clone=False)
+    sealed = Boolean(default=False, description="Digitally Sealed", clone=False)
+    completed_date = Datetime(description="Completed", clone=False)
 
     fields = OneToMany("SignatureField", related_name="request", clone=True)
     roles = OneToMany("SignatureRole", related_name="request", clone=True)
@@ -752,10 +755,11 @@ class SignatureRequest(Model):
         ).all()
         for req in stale:
             try:
-                await req.update(state="Expired")
-                # Its own event: an expiry logged as "Declined" told the audit trail a
-                # signer had refused a document nobody refused.
-                await req._log("Expired", actor="System")
+                async with savepoint():
+                    await req.update(state="Expired")
+                    # Its own event: an expiry logged as "Declined" told the audit trail a
+                    # signer had refused a document nobody refused.
+                    await req._log("Expired", actor="System")
             except Exception:
                 logger.exception("Failed to expire signature request %s", req.code)
 

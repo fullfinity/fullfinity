@@ -28,6 +28,7 @@ import inspect
 from fullfinity.engine.api import api as data_api
 from fullfinity.engine.base import *
 from fullfinity.engine.client_callable import client_callable_names
+from fullfinity.engine.typed_confirmation import typed_confirmation_of
 from fullfinity.engine.fields import field_label, field_labels
 from fullfinity.engine.models import is_recordset_method
 from fullfinity.engine.Q import Q
@@ -245,6 +246,16 @@ async def run_action(model: str, action: str, record_ids: list = None,
         raise UserError(t(
             "{model} has no action “{action}” this account can run. Its actions: {actions}.",
             model=model, action=action, actions=", ".join(callable_here) or t("none"),
+        ))
+
+    # An action that cannot be undone runs only after a PERSON types its confirmation
+    # (`@Model.type_to_confirm`). An assistant cannot type on someone's behalf, and the
+    # endpoint would only answer with the challenge — so say so plainly instead.
+    if typed_confirmation_of(get_model(model), action) is not None:
+        raise UserError(t(
+            "“{action}” cannot be undone, so it runs only after a person types a confirmation "
+            "in the app. Ask them to run it there.",
+            action=action,
         ))
 
     body = {

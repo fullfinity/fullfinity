@@ -4,6 +4,7 @@ from . import announcement
 from . import api_docs_share
 from . import attachment
 from . import automation
+from . import background_job
 from . import canned_response
 from . import change_password
 from . import collaborate

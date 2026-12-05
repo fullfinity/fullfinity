@@ -111,6 +111,29 @@ class TestPortalRouteSecurity(TestCase):
 
         self.assertEqual(len(rendered), 1, "a report the portal does not offer reached the PDF engine")
 
+    async def test_a_portal_customer_downloads_their_invoice_pdf(self):
+        """The real renderer, through the route, as a portal customer who owns the invoice.
+        A report reads its definition, the letterhead company and the records the document
+        points at, none of which a portal customer has an ACL on — so the route renders the
+        authorised report elevated, as the emailed link's download does. (The stubbed test
+        above runs as an admin, and could not see that every portal download was refused.)"""
+        email = "portal_pdf_customer@test.fullfinity"
+        contact = (await get_model("Contact").create(name="Portal PDF Customer (test)"))[0]
+        portal_group = await get_model("Group").filter(identifier="core_portal").first()
+        user = (await get_model("User").create(
+            name="Portal PDF Customer", email=email, state="Activated", contact=contact.id))[0]
+        # `set`, not `link`: a new user starts from the default template, which includes
+        # core_internal, and the portal reads anyone internal as staff.
+        await user.update(groups=[["set", [portal_group.id]]])
+        (invoice,) = await self._invoices()
+        await invoice.update(contact=contact.id)
+
+        controller = self._controller()
+        async with self.act_as_role("core_portal", email=email):
+            response = await controller.portal_document_report(
+                _Request(), "invoices", invoice.id, "financial_document_print")
+        self.assertTrue(response.body.startswith(b"%PDF"), "the portal customer's invoice did not render as a PDF")
+
     # ------------------------------------------------------------------ signing
 
     async def test_signing_requires_a_declared_visible_signature_button(self):

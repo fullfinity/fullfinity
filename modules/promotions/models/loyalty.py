@@ -126,7 +126,9 @@ class LoyaltyCard(Model):
     _name_field = "code"
     _track = True
 
-    code = Char(max_length=50, required=True, description="Card Number")
+    # The card's identity, generated in `create` when blank. Never copied: a duplicated
+    # card is a new card, and two cards answering to one number would split its points.
+    code = Char(max_length=50, required=True, description="Card Number", clone=False)
     program = ManyToOne(
         "LoyaltyProgram", related_name="cards", required=True, on_delete="RESTRICT", description="Program"
     )

@@ -61,6 +61,28 @@
   delete_perm: false
   group: subscriptions_user
 
+# === SubscriptionBilledLine ===
+# What each line was billed at for the current period. Written only by the subscription engine
+# (elevated, as the invoices it mints are), so nobody is given write access.
+- data_type: ModelAccess
+  name: Billed Subscription Line Manager Access
+  identifier: subscription_billed_line_manager_access
+  model: SubscriptionBilledLine
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: subscriptions_manager
+- data_type: ModelAccess
+  name: Billed Subscription Line User Access
+  identifier: subscription_billed_line_user_access
+  model: SubscriptionBilledLine
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: subscriptions_user
+
 # === FkSubscriptionLineTax (junction) ===
 
 # === RecurringPlan ===
@@ -102,6 +124,29 @@
   create_perm: false
   delete_perm: false
   group: subscriptions_user
+
+# === SubscriptionPrice ===
+# A product's price per billing period. Read by every staff member — a subscription line, a
+# plan line or a sales order's subscription prices from it as whoever is working — and set by
+# whoever manages subscriptions, as plans are.
+- data_type: ModelAccess
+  name: Recurring Price Manager Access
+  identifier: subscription_price_manager_access
+  model: SubscriptionPrice
+  read_perm: true
+  write_perm: true
+  create_perm: true
+  delete_perm: true
+  group: subscriptions_manager
+- data_type: ModelAccess
+  name: Recurring Price Staff Access
+  identifier: subscription_price_staff_access
+  model: SubscriptionPrice
+  read_perm: true
+  write_perm: false
+  create_perm: false
+  delete_perm: false
+  group: core_internal
 
 # === FkPlanLineTax (junction) ===
 

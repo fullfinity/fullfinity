@@ -474,3 +474,29 @@
   - - set
     - - adjustment_reason_list_view
       - adjustment_reason_form_view
+# Allocation: every order waiting on stock, what it holds, what is on its way to it and what
+# it still lacks. The filter is the definition of "demand on stock" — the first leg of an
+# outbound or internal flow — and is pinned equal to `allocation_demand_q()` by
+# test_allocation.py, which the doors' counts use.
+- depends: allocation_views
+  data_type: WindowAction
+  name: Allocation
+  identifier: allocation_action
+  model: TransferPlan
+  help_icon: ArrowLeftRight
+  help_message: >-
+    See which waiting orders get the stock on hand and the goods on their way, and decide
+    who gets what when there is not enough for everyone.
+  modes: List
+  search_view: allocation_search_view
+  global_filter: (Q(transfer__transfer_type__direction__in=['Outbound', 'Internal']) & Q(transfer__origin_transfer__isnull=True))
+  action_ctx:
+    create: false
+    view:
+      filters:
+      - allocation_waiting
+      groups:
+      - allocation_group_product
+  views:
+  - - set
+    - - allocation_list_view

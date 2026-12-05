@@ -513,31 +513,26 @@ class ProductVariantInventory(Model):
             record.qty_outgoing = outgoing_demand.get(record.id, 0) - outgoing_done.get(record.id, 0)
 
     async def _compute_kit_variant_stock(self):
-        """Compute virtual stock for a kit variant from component availability.
+        """Virtual stock for a kit variant: how many could be put together now."""
+        self.qty_on_hand, self.qty_available = await self.kit_quantities()
+        self.qty_incoming = 0
+        self.qty_outgoing = 0
 
-        Uses recursive BOM flattening to handle nested kits.
+    async def kit_quantities(self):
+        """``(on_hand, available)`` — how many of this kit variant its components make up.
+
+        Read from the bill as it applies to THIS variant (nested kits flattened), so a line
+        for another variant does not hold it back. The one answer: a kit product's own
+        figure is the sum of its variants' (`Product._compute_kit_stock_quantities`).
         """
         Bom = get_model("Bom")
         StockLevel = get_model("StockLevel")
         StockReservation = get_model("StockReservation")
 
-        bom = await Bom.find_bom(product=self.product, product_variant=self)
-
-        if not bom:
-            self.qty_on_hand = 0
-            self.qty_available = 0
-            self.qty_incoming = 0
-            self.qty_outgoing = 0
-            return
-
-        components = await bom.get_flattened_components()
-
+        bom = await Bom.find_bom(product=self.product_id, product_variant=self)
+        components = await bom.get_flattened_components(self) if bom else None
         if not components:
-            self.qty_on_hand = 0
-            self.qty_available = 0
-            self.qty_incoming = 0
-            self.qty_outgoing = 0
-            return
+            return 0, 0
 
         min_on_hand = float("inf")
         min_available = float("inf")
@@ -569,10 +564,9 @@ class ProductVariantInventory(Model):
             min_on_hand = min(min_on_hand, on_hand / qty_per_unit)
             min_available = min(min_available, available / qty_per_unit)
 
-        self.qty_on_hand = max(0, math.floor(min_on_hand)) if min_on_hand != float("inf") else 0
-        self.qty_available = max(0, math.floor(min_available)) if min_available != float("inf") else 0
-        self.qty_incoming = 0
-        self.qty_outgoing = 0
+        on_hand = max(0, math.floor(min_on_hand)) if min_on_hand != float("inf") else 0
+        available = max(0, math.floor(min_available)) if min_available != float("inf") else 0
+        return on_hand, available
 
     async def effective_shipping_weight(self):
         """The weight to rate this variant's shipping by, in the product's weight UoM.
@@ -605,7 +599,7 @@ class ProductVariantInventory(Model):
         if not bom:
             return 0.0
 
-        components = await bom.get_flattened_components()
+        components = await bom.get_flattened_components(self)
         if not components:
             return 0.0
 

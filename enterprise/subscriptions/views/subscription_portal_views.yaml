@@ -65,6 +65,19 @@
       display_mode: info_panel
       label: Payment
       visible: Q(billing_status__in=['Past Due','Suspended'])
+  # A plan change the customer chose for the end of the period, until it is made.
+  - type: field
+    name: scheduled_plan
+    properties:
+      display_mode: info_panel
+      widget: Text
+      visible: Q(scheduled_plan__isnull=False)
+  - type: field
+    name: scheduled_plan_date
+    properties:
+      display_mode: info_panel
+      widget: Date
+      visible: Q(scheduled_plan__isnull=False)
   # Self-service actions (contact-scoped by the portal route; each is on the
   # PortalAction allowed_actions allowlist)
   - type: actionButton
@@ -75,6 +88,13 @@
       primary: true
       method: action_portal_change_plan
       visible: Q(state__in=['Trial','Active','Paused'])
+  - type: actionButton
+    anchor: portal_keep_current_plan
+    properties:
+      label: Keep Current Plan
+      icon: bi-arrow-counterclockwise
+      method: action_portal_keep_current_plan
+      visible: Q(scheduled_plan__isnull=False)
   - type: actionButton
     anchor: portal_update_card
     properties:
@@ -213,3 +233,18 @@
       properties:
         widget: Monetary
         label: Subtotal
+    # Read by the Change button's condition, not a column.
+    - type: field
+      name: portal_changeable
+      properties:
+        visible: false
+  # Change, on each line the customer may change themselves (what to is the subscription's
+  # answer, `line_change_choices`). Drawn only for whoever may change the plan.
+  - type: actionButton
+    anchor: portal_line_change
+    properties:
+      label: Change
+      icon: bi-pencil
+      method: action_portal_change
+      url: /portal/subscriptions/{subscription__id}/lines/{id}/change
+      visible: Q(portal_changeable=True)

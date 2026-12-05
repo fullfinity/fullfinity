@@ -36,6 +36,16 @@ import mimetypes
 # instead of deleting it. Populated/cleared by install_modules/update_modules.
 _batch_claimed_managed = {}
 
+# Record types a module's data files DECLARE, so the module owns them outright: each carries
+# `module`, an update deletes the ones its owner stopped declaring (`_cleanup_managed_records`),
+# and an uninstall deletes every one it owns (`_cleanup_module_records`). One list for both, in
+# this order, because a type missing from either is a record that outlives its declaration with
+# nothing raised. WebBlock was: a template extension patches someone ELSE's page, so a block a
+# module stopped shipping — or a block of an uninstalled module — kept rendering into that page.
+# CronJob is here so a removed cron stops firing next to its replacement.
+_MANAGED_TYPES = ("WindowAction", "UiMenu", "UiView", "Group", "ModelAccess", "RecordRule", "CronJob",
+                  "WebBlock")
+
 # Fields the reset below must never touch: identity, ownership, audit stamps, and the
 # archive flag. `active` is a USER's decision — these records archive from the UI — so
 # switching a menu or a job back on because somebody deliberately switched it off would be
@@ -2579,6 +2589,10 @@ class Module(Model):
                 # apply_once: false (default) = always create/overwrite (for code-driven records)
                 apply_once = data.pop("apply_once", False)
                 if apply_once and exists:
+                    # Left as the user made it, but still DECLARED: a managed record skipped here
+                    # without being counted would read as dropped and be deleted below.
+                    if class_name in _MANAGED_TYPES:
+                        imported_views.append((class_name, exists.id))
                     continue
 
                 # Handle dependency
@@ -2757,12 +2771,9 @@ class Module(Model):
                                         )
                 # Pop context before passing into create or write
 
-                # Types that are managed by the module system (validated, tracked for cleanup).
-                # CronJob is managed too: a cron owned by a module (module=self.name) that the
-                # module stops declaring must be pruned on re-import — otherwise a renamed or
-                # removed cron keeps firing forever (double-runs alongside its replacement).
-                managed_types = {"UiView", "WindowAction", "UiMenu", "Group", "ModelAccess", "RecordRule", "CronJob"}
-                is_managed = class_name in managed_types
+                # Types that are managed by the module system (tracked for cleanup): see
+                # `_MANAGED_TYPES`.
+                is_managed = class_name in _MANAGED_TYPES
 
                 if class_name == "UiView":
                     # Validate cross-references between views (uses local_uiviews for batch context)
@@ -2946,13 +2957,6 @@ class Module(Model):
         except Exception:
             pass  # Params table may not exist yet during initial core setup
         processed_views = []
-        imported_UiViews = []
-        imported_WindowActions = []
-        imported_UiMenus = []
-        imported_Groups = []
-        imported_ModelAccess = []
-        imported_RecordRules = []
-        imported_CronJobs = []
         processed_files = set()
 
         # Collect all files to process
@@ -2991,41 +2995,19 @@ class Module(Model):
                 # This ensures views/security records imported via dependencies are tracked
                 processed_views += imported_file_views
 
-        # Get model classes from env to ensure we use composed models with all extensions
         current_env = env_ctx.get()
-        UiView = current_env("UiView")
-        WindowAction = current_env("WindowAction")
-        UiMenu = current_env("UiMenu")
-        Group = current_env("Group")
-        ModelAccess = current_env("ModelAccess")
-        RecordRule = current_env("RecordRule")
-        CronJob = current_env("CronJob")
-
-        id_buckets = {
-            "UiView": imported_UiViews,
-            "WindowAction": imported_WindowActions,
-            "UiMenu": imported_UiMenus,
-            "Group": imported_Groups,
-            "ModelAccess": imported_ModelAccess,
-            "RecordRule": imported_RecordRules,
-            "CronJob": imported_CronJobs,
-        }
+        id_buckets = {class_name: [] for class_name in _MANAGED_TYPES}
         for class_name, record_id in processed_views:
             bucket = id_buckets.get(class_name)
             if bucket is not None:
                 bucket.append(record_id)
 
-        # Clean up removed views, actions, menus and security records.
-        # Records this module no longer declares but another module re-imported
-        # in the same run (i.e. relocated to a new owner) are handed off rather
-        # than deleted; everything else this module owns and dropped is deleted.
-        await self._cleanup_managed_records(WindowAction, "WindowAction", imported_WindowActions)
-        await self._cleanup_managed_records(UiMenu, "UiMenu", imported_UiMenus)
-        await self._cleanup_managed_records(UiView, "UiView", imported_UiViews)
-        await self._cleanup_managed_records(Group, "Group", imported_Groups)
-        await self._cleanup_managed_records(ModelAccess, "ModelAccess", imported_ModelAccess)
-        await self._cleanup_managed_records(RecordRule, "RecordRule", imported_RecordRules)
-        await self._cleanup_managed_records(CronJob, "CronJob", imported_CronJobs)
+        # Clean up what this module no longer declares. Records another module re-imported
+        # in the same run (i.e. relocated to a new owner) are handed off rather than deleted;
+        # everything else this module owns and dropped is deleted. Composed models from the
+        # env, so every extension's fields are there.
+        for class_name in _MANAGED_TYPES:
+            await self._cleanup_managed_records(current_env(class_name), class_name, id_buckets[class_name])
 
     async def _cleanup_managed_records(self, model_cls, class_name, imported_ids):
         """Delete managed records this module owns but no longer declares — except
@@ -4760,36 +4742,23 @@ class Module(Model):
         This is extracted for reuse by both immediate_uninstall and batch uninstall.
         """
         # Get model classes from env to ensure we use composed models with all extensions
-        UiView = get_model("UiView")
-        WindowAction = get_model("WindowAction")
-        UiMenu = get_model("UiMenu")
         Group = get_model("Group")
         ModelAccess = get_model("ModelAccess")
         RecordRule = get_model("RecordRule")
-        CronJob = get_model("CronJob")
 
-        # Delete only records OWNED by this module (module field = this module's name)
-        views_to_delete = await UiView.filter(module=self.name).all()
-        if progress and views_to_delete:
-            progress.log_detail(f"Removing {len(views_to_delete)} views")
-        await UiView.filter(module=self.name).delete()
-
-        actions_to_delete = await WindowAction.filter(module=self.name).all()
-        if progress and actions_to_delete:
-            progress.log_detail(f"Removing {len(actions_to_delete)} window actions")
-        await WindowAction.filter(module=self.name).delete()
-
-        menus_to_delete = await UiMenu.filter(module=self.name).all()
-        if progress and menus_to_delete:
-            progress.log_detail(f"Removing {len(menus_to_delete)} menus")
-        await UiMenu.filter(module=self.name).delete()
-
-        # Delete crons OWNED by this module so they stop firing after uninstall.
-        # Scoped to module=self.name, so user-created crons (no owning module) are untouched.
-        crons_to_delete = await CronJob.filter(module=self.name).all()
-        if progress and crons_to_delete:
-            progress.log_detail(f"Removing {len(crons_to_delete)} cron jobs")
-        await CronJob.filter(module=self.name).delete()
+        # Delete only records OWNED by this module (module field = this module's name). The
+        # security types are removed below, by what the module's security files declare.
+        # Crons are among these so they stop firing after uninstall, and web blocks so a
+        # template extension stops patching another module's page; user-made ones (no owning
+        # module) are untouched.
+        for class_name in _MANAGED_TYPES:
+            if class_name in ("Group", "ModelAccess", "RecordRule"):
+                continue
+            owned = get_model(class_name).filter(module=self.name)
+            count = await owned.count()
+            if progress and count:
+                progress.log_detail(f"Removing {count} {class_name} records")
+            await owned.delete()
 
         # Remove groups and security records OWNED by this module
         module_full_path = f"{self.path}.security"

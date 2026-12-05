@@ -1,0 +1,63 @@
+# The accounting payment an online payment recorded: the way back to its transaction, and
+# the refund that returns the money. Cancel stays — it corrects the books — but it gives
+# nothing back to the card, so a payment received online says so and offers Refund.
+- data_type: UiView
+  name: payment_online_payment_extension
+  identifier: payment_online_payment_extension
+  type: Form
+  model: Payment
+  inherited_view: payment_form_view
+  arch:
+    operations:
+    - action: add
+      target:
+        anchor: cancel
+      position: before
+      value:
+        type: actionButton
+        anchor: action_refund_online
+        properties:
+          label: Refund
+          icon: RotateCcw
+          method: action_refund_online
+          hint: Give all or part of this payment back to the customer through the payment provider.
+          visible: Q(online_refundable=True)
+          primary: true
+          groups:
+          - online_payment_user
+    - action: add
+      target:
+        statusbar: state
+      position: before
+      value:
+        type: linkButton
+        name: online_transaction
+        properties:
+          label: Online Payment
+          icon: Globe
+          method: action_view_online_transaction
+          visible: Q(online_transaction__isnull=False)
+          groups:
+          - online_payment_user
+    - action: add
+      target:
+        statusbar: state
+      position: after
+      value:
+        type: alert
+        properties:
+          color: blue
+          variant: light
+          icon: Info
+          text: This payment was received online. Refund gives the money back to the customer through the payment provider; Cancel only removes the payment from the books.
+          visible: Q(online_refundable=True)
+    # Carried hidden: the Refund button and the note above read it.
+    - action: add
+      target:
+        anchor: payment_type_col
+      position: inside
+      value:
+        type: field
+        name: online_refundable
+        properties:
+          visible: false

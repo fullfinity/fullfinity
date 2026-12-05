@@ -187,6 +187,21 @@
           # enforces), so hiding the button at zero hid the way to create the first one.
           visible: Q(is_kit=True) | Q(track_inventory=True)
     - action: add
+      # After Bill of Materials: on a product, what it is made of comes first.
+      target:
+        linkButton: bom_count
+      position: after
+      value:
+        type: linkButton
+        name: allocation_count
+        properties:
+          label: Allocation
+          icon: ArrowLeftRight
+          method: action_view_allocation
+          groups:
+          - inventory_user_group
+          visible: Q(allocation_count__gt=0)
+    - action: add
       target:
         anchor: details
       position: after
@@ -357,22 +372,6 @@
               name: volume
               properties:
                 readonly: true
-    # Belongs to the Variants tab, but the action bar is built from the arch root — a button
-    # authored inside the tab renders nowhere. Its `visible` mirrors the tab's own gate.
-    - action: add
-      target:
-        root: true
-      position: first
-      value:
-        type: actionButton
-        anchor: action_generate_variants
-        properties:
-          icon: Sparkles
-          hint: Click on Generate Variants to build every combination from the attribute values you've chosen.
-          method: action_generate_variants
-          primary: true
-          visible: Q(has_variants=True)
-          visible_setting: Q(product_use_variants=True)
     - action: add
       target:
         anchor: inventory

@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
+from fullfinity.engine.Q import Q
 from fullfinity.engine.context import env_ctx
 from fullfinity.engine.exceptions import UserError
 from datetime import date
@@ -184,6 +185,8 @@ class PurchaseOrderInventory(Model):
         # user can't do by hand — trusted side-effect of cancelling the order.
         with elevate():
             await self._cancel_receipts()
+            # Nothing this order was going to bring in is coming now.
+            await get_model("SupplyAssignment").cancel_for(Q(supply_purchase_line__order=self.id))
             return await super().action_cancel()
 
     async def _assert_cancellable(self):
@@ -570,7 +573,7 @@ class PurchaseOrderInventory(Model):
             if not bom:
                 continue
 
-            components = await bom.get_flattened_components()
+            components = await bom.get_flattened_components(line.product_variant)
 
             if not components:
                 continue

@@ -43,6 +43,7 @@
           Captured: green
           Failed: red
           Cancelled: gray
+          Partially Refunded: violet
           Refunded: purple
           Returned: red
         variant: outline
@@ -64,9 +65,11 @@
   - type: actionButton
     anchor: action_refund
     properties:
+      label: Refund
       icon: RotateCcw
-      method: action_refund
-      visible: Q(state='Captured')
+      method: action_open_refund
+      hint: Give all or part of this payment back to the payer through the payment provider.
+      visible: Q(state__in=['Captured', 'Partially Refunded'])
       primary: true
   - type: statusbar
     name: state
@@ -79,6 +82,7 @@
         Captured: green
         Failed: red
         Cancelled: gray
+        Partially Refunded: violet
         Refunded: purple
         Returned: red
   - type: propertiesPanel
@@ -97,6 +101,12 @@
         properties:
           currency_field: currency
           readonly: true
+      - type: field
+        name: refunded_amount
+        properties:
+          currency_field: currency
+          readonly: true
+          visible: Q(refunded_amount__gt=0)
       - type: field
         name: fees
         properties:
@@ -134,7 +144,7 @@
         name: payment
         properties:
           readonly: true
-  - type: pageTabs
+  - type: tabs
     content:
     - type: tab
       title: Gateway Info
@@ -171,6 +181,21 @@
             name: completed_at
             properties:
               readonly: true
+    - type: tab
+      title: Refunds
+      anchor: refunds
+      properties:
+        icon: RotateCcw
+        visible: Q(refunded_amount__gt=0)
+      content:
+      - type: field
+        name: refunds
+        properties:
+          view: payment_refund_list_view
+          readonly: true
+          # A refund is written only by the transaction and its list shows all of it; its
+          # payment and credit notes open from their own cells.
+          opensRecord: false
     - type: tab
       title: Bank Debit
       anchor: ach_info
@@ -222,3 +247,46 @@
         name: webhook_log
         properties:
           readonly: true
+
+- data_type: UiView
+  name: Payment Refund List View
+  identifier: payment_refund_list_view
+  type: List
+  model: PaymentRefund
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: date
+    - type: field
+      name: amount
+      properties:
+        currency_field: currency
+        fw: 600
+    - type: field
+      name: adjustment_amount
+      properties:
+        currency_field: currency
+        visible: Q(adjustment_amount__neq=0)
+    - type: field
+      name: dispute_fee
+      properties:
+        currency_field: currency
+        visible: Q(dispute_fee__neq=0)
+    - type: field
+      name: currency
+      properties:
+        visible: false
+    - type: field
+      name: kind
+      properties:
+        widget: Badge
+        colors:
+          Refund: purple
+          Chargeback: red
+    - type: field
+      name: payment
+    - type: field
+      name: credit_notes
+    - type: field
+      name: gateway_reference

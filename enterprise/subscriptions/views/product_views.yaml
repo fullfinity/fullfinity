@@ -34,6 +34,53 @@
           visible: Q(is_subscription=True)
           required: Q(is_subscription=True)
 
+    # What the product costs per billing period: the price a subscription line takes for its
+    # subscription's period, and what a change of period reprices it to.
+    - action: add
+      target:
+        anchor: details
+      position: after
+      value:
+        type: tab
+        title: Recurring Prices
+        anchor: subscription_prices
+        properties:
+          icon: Repeat
+          visible: Q(is_subscription=True)
+        content:
+        - type: row
+          content:
+          - type: column
+            span: 12
+            content:
+            - type: field
+              name: recurring_prices
+              properties:
+                view: subscription_price_list_view
+                editable: true
+                create: true
+
+- data_type: UiView
+  name: subscription_price_list_view
+  identifier: subscription_price_list_view
+  type: List
+  model: SubscriptionPrice
+  arch:
+  - editable: true
+    content:
+    - type: field
+      name: interval_count
+    - type: field
+      name: interval_unit
+    - type: field
+      name: variant
+    - type: field
+      name: price
+    - type: field
+      name: currency
+      properties:
+        visible_setting: Q(enable_multi_currency=True)
+
 # === Variant form: the same flag and plan, written through to the product ===
 # An order line points at a variant, so the settings that decide whether it starts a
 # subscription have to be answerable here too.
@@ -66,3 +113,50 @@
         properties:
           visible: Q(is_subscription=True)
           required: Q(is_subscription=True)
+
+    # The variant's OWN prices (a tier): what a line selling exactly this variant costs per
+    # period. Prices for every variant stay on the product's form; a variant without its own
+    # sells at those (`SubscriptionPrice.price_for`).
+    - action: add
+      target:
+        anchor: details
+      position: after
+      value:
+        type: tab
+        title: Recurring Prices
+        anchor: variant_subscription_prices
+        properties:
+          icon: Repeat
+          visible: Q(is_subscription=True)
+        content:
+        - type: row
+          content:
+          - type: column
+            span: 12
+            content:
+            - type: field
+              name: recurring_prices
+              properties:
+                view: subscription_variant_price_list_view
+                editable: true
+                create: true
+
+# A variant's own prices: the variant is the form they are on, so no Variant column.
+- data_type: UiView
+  name: subscription_variant_price_list_view
+  identifier: subscription_variant_price_list_view
+  type: List
+  model: SubscriptionPrice
+  arch:
+  - editable: true
+    content:
+    - type: field
+      name: interval_count
+    - type: field
+      name: interval_unit
+    - type: field
+      name: price
+    - type: field
+      name: currency
+      properties:
+        visible_setting: Q(enable_multi_currency=True)

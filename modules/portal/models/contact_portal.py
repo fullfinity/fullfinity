@@ -13,11 +13,6 @@ class ContactPortal(Model):
 
     __inherit__ = "Contact"
 
-    portal_access_enabled = Boolean(
-        default=False,
-        description="Portal Access",
-        hint="Allow this contact to access the customer portal",
-    )
     portal_last_login = Datetime(
         description="Last Portal Login",
         clone=False,

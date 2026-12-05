@@ -1018,25 +1018,26 @@ class FieldServiceOrder(Model):
         done = 0
         for order in pending:
             try:
-                await order.fetch_related("service_address", "contact")
-                site = order.service_address or order.contact
-                if not site:
-                    continue
-                if site.latitude and site.longitude:
-                    await order.update(
-                        service_latitude=site.latitude,
-                        service_longitude=site.longitude,
-                    )
+                async with savepoint():
+                    await order.fetch_related("service_address", "contact")
+                    site = order.service_address or order.contact
+                    if not site:
+                        continue
+                    if site.latitude and site.longitude:
+                        await order.update(
+                            service_latitude=site.latitude,
+                            service_longitude=site.longitude,
+                        )
+                        done += 1
+                        continue
+                    address = await contact_address_string(site)
+                    coords = await geocode_address(address, order.company_id)
+                    if not coords:
+                        continue
+                    lat, lng = coords
+                    await order.update(service_latitude=lat, service_longitude=lng)
+                    await site.update(latitude=lat, longitude=lng)
                     done += 1
-                    continue
-                address = await contact_address_string(site)
-                coords = await geocode_address(address, order.company_id)
-                if not coords:
-                    continue
-                lat, lng = coords
-                await order.update(service_latitude=lat, service_longitude=lng)
-                await site.update(latitude=lat, longitude=lng)
-                done += 1
             except Exception:
                 continue
         return done

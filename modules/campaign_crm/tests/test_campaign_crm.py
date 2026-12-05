@@ -68,7 +68,7 @@ class TestLeadAttribution(TestCase):
         addrs = {a for (_r, _c, a) in recipients}
         self.assertIn("buyer@acme.com", addrs)
 
-        await camp.action_send_now()
+        await camp.send()
 
         lead = await CrmLead.filter(id=lead.id).first()
         self.assertEqual(lead.campaign_id, cc.id)

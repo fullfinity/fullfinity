@@ -1497,13 +1497,20 @@ class TestRefundAndChargeback(OnlinePaymentTestBase):
         await txn.process_gateway_response(status="refunded", gateway_reference="gw_ref")
 
         txn = await PaymentTransaction.filter(id=txn.id).prefetch_related("payment").first()
-        self.assertEqual(txn.payment.state, "Cancelled", "cash reversed")
+        self.assertEqual(txn.state, "Refunded")
+        # The money that came in stands; the money that went back is its own payment.
+        self.assertEqual(txn.payment.state, "Posted")
+        refund = await get_model("PaymentRefund").filter(transaction=txn.id).prefetch_related("payment").first()
+        self.assertEqual(refund.payment.type, "Send", "cash returned")
+        self.assertEqual(refund.payment.state, "Posted")
+        self.assertAlmostEqual(refund.payment.total_amount, 200.0, places=2)
         credit_note = await FinancialDocument.filter(
             type="Credit Note", source_document=invoice.number,
         ).first()
         self.assertIsNotNone(credit_note, "a credit note reverses revenue + tax")
         self.assertEqual(credit_note.state, "Posted")
         self.assertAlmostEqual(credit_note.subtotal, invoice.subtotal, places=2)
+        self.assertAlmostEqual(credit_note.total_due, 0.0, places=2, msg="settled by the refund payment")
 
     async def test_a_refund_credit_note_posts_where_credit_notes_must_cite_and_explain(self):
         """Where the law requires a credit note to cite its invoice and say why, the credit note a
@@ -1524,7 +1531,8 @@ class TestRefundAndChargeback(OnlinePaymentTestBase):
         txn, invoice, _ = await self._captured_txn(200.0, ref="gw_idem")
         await txn.process_gateway_response(status="refunded", gateway_reference="gw_idem")
         # A duplicate refund event must not raise a second credit note.
-        await txn._reverse_sale()
+        txn = await PaymentTransaction.filter(id=txn.id).first()
+        await txn.process_gateway_response(status="refunded", gateway_reference="gw_idem")
         self.assertEqual(
             await FinancialDocument.filter(type="Credit Note", source_document=invoice.number).count(), 1,
         )

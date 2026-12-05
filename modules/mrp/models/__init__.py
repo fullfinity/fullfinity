@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
+from . import allocation_mrp
 from . import bom_line_mrp
 from . import bom_mrp
 from . import bom_operation
@@ -15,9 +16,10 @@ from . import route_mrp
 from . import route_step_mrp
 from . import scrap_order
 from . import split_order_wizard
+from . import supply_assignment_mrp
 from . import transfer_line_mrp
-from . import transfer_plan_mrp
 from . import transfer_mrp
+from . import transfer_plan_mrp
 from . import unbuild_order
 from . import warehouse_mrp
 from . import work_center

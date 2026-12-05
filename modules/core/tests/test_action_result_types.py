@@ -170,3 +170,47 @@ class TestNotifyResultShape(TestCase):
             "as an empty blue toast. Write {'type': 'notify', 'color': 'green', "
             "'message': ...}.\n  " + "\n  ".join(offenders),
         )
+
+
+class TestRecordInActionResult(TestCase):
+    """A RECORD returned to the browser is the other silent shape: it is encoded as its
+    values, carries no `type`, and the dispatcher's default says "All done!" — the record the
+    button meant to open never opens (`Transfer.action_create_return` returning the new
+    return, fullfinity/fullfinity#1). The role crawl fails any button that does it through
+    `record_in_action_result`; this pins what that function recognises."""
+
+    async def test_records_recordsets_and_queries_are_found_anywhere_in_a_result(self):
+        from fullfinity.engine.api.api import describe_record_result, record_in_action_result
+        from fullfinity.engine.base import get_model
+
+        Contact = get_model("Contact")
+        created = await Contact.create(name="Returned Record")
+        record = created[0]
+
+        for shape in (
+            created,                               # what create() returns
+            record,                                # one record
+            Contact.filter(id=record.id),          # an unevaluated query
+            {"type": "notify", "record": record},  # nested in an action
+            [{"rows": [record]}],
+        ):
+            self.assertIsNotNone(record_in_action_result(shape), repr(type(shape)))
+
+        message = describe_record_result("Contact", "action_x", created)
+        self.assertIn("Contact.action_x", message)
+        self.assertIn("(Contact)", message)
+
+    async def test_actions_and_plain_data_are_not(self):
+        from fullfinity.engine.action_builder import get_action
+        from fullfinity.engine.api.api import record_in_action_result
+        from fullfinity.engine.base import get_model
+
+        record = (await get_model("Contact").create(name="Opened Record"))[0]
+        for shape in (
+            None,
+            True,
+            {"type": "notify", "message": "Done.", "color": "green"},
+            {"type": "wizard", "model": "X", "ctx": {"active_id": record.id}},
+            await get_action(model="Contact", record_id=record.id),
+        ):
+            self.assertIsNone(record_in_action_result(shape), repr(shape)[:80])

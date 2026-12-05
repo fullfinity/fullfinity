@@ -123,6 +123,7 @@ class TestLifecycle(SubscriptionTestBase):
         # Force the trial to have ended.
         await sub.update(trial_end_date=date.today() - timedelta(days=1))
         await get_model("Subscription").cron_process_trials()
+        await self.run_jobs()
         sub = await get_model("Subscription").filter(id=sub.id).prefetch_related("invoices").first()
         self.assertEqual(sub.state, "Active")
         self.assertEqual(len(sub.invoices or []), 1)
@@ -217,6 +218,7 @@ class TestScheduledBillingIsolation(SubscriptionTestBase):
 
         with mock.patch.object(FinancialDocument, "post", post):
             await Subscription.cron_generate_invoices()
+            await self.run_jobs()
 
         self.assertEqual(await FinancialDocument.filter(subscription=bad.id).count(), 0,
                          "a half-done invoice was left behind by the failed posting")
@@ -250,7 +252,9 @@ class TestScheduledBillingIsolation(SubscriptionTestBase):
         with mock.patch.object(integration_cls, "charge_saved_token", captured):
             with mock.patch.object(type(sub), "_current_recurring_net", flaky_net):
                 await Subscription.cron_generate_invoices()
+                await self.run_jobs()
             await Subscription.cron_generate_invoices()  # the next day's run
+            await self.run_jobs()
 
         captured_txns = await get_model("PaymentTransaction").filter(
             payment_token=self.token.id, state="Captured").count()
@@ -296,6 +300,7 @@ class TestMrrNormalization(SubscriptionTestBase):
         await annual.action_confirm()
         await annual.update(trial_end_date=date.today() - timedelta(days=1))
         await get_model("Subscription").cron_process_trials()
+        await self.run_jobs()
         annual = await get_model("Subscription").filter(id=annual.id).first()
         # 1200/yr normalizes to ~100/mo.
         self.assertTrue(abs(annual.mrr - 100.0) < 1.0, f"annual MRR {annual.mrr}")
@@ -365,6 +370,7 @@ class TestDunning(SubscriptionTestBase):
         for _ in range(2):
             await sub.update(last_dunning_date=None)  # clear the retry cooldown
             await Subscription.cron_dunning_retry()
+            await self.run_jobs()
             sub = await Subscription.filter(id=sub.id).first()
 
         sub = await Subscription.filter(id=sub.id).prefetch_related("close_reason").first()
@@ -386,11 +392,13 @@ class TestDunning(SubscriptionTestBase):
 
         await sub.update(last_dunning_date=stored - timedelta(days=1))
         await Subscription.cron_dunning_retry()
+        await self.run_jobs()
         sub = await Subscription.filter(id=sub.id).first()
         self.assertEqual(sub.dunning_attempts, 1, "retried inside the cooldown")
 
         await sub.update(last_dunning_date=stored - timedelta(days=5))
         await Subscription.cron_dunning_retry()
+        await self.run_jobs()
         sub = await Subscription.filter(id=sub.id).first()
         self.assertEqual(sub.dunning_attempts, 2, "the retry past its cooldown never ran")
 
@@ -422,6 +430,7 @@ class TestPaymentSafetyNet(SubscriptionTestBase):
         # Trial ends with still no card → convert + attempt to bill → dunning.
         await sub.update(trial_end_date=date.today())
         await Subscription.cron_process_trials()
+        await self.run_jobs()
         sub = await Subscription.filter(id=sub.id).first()
         self.assertEqual(sub.state, "Active")
         self.assertEqual(sub.billing_status, "Past Due")

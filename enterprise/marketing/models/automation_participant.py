@@ -52,3 +52,13 @@ class AutomationRun(Model):
     campaign_recipient = ManyToOne(
         "CampaignRecipient", related_name="automation_runs", on_delete="SET NULL", description="Send",
     )
+
+    async def process_job(self):
+        """Process this run if it is still due — a background job (queued by Automation.cron_process)."""
+        if self.state != "Scheduled" or (self.schedule_date and self.schedule_date > utc_now()):
+            return
+        await self.fetch_related("participant", "step")
+        await self.participant.fetch_related("automation")
+        automation = self.participant.automation
+        if automation and automation.state == "Running":
+            await automation.process_run(self)

@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 import inspect
-from datetime import timedelta, datetime, timezone
+from datetime import timedelta
 from fullfinity.engine.fields import field_label, model_label
 
 
 class CronJob(Model):
-    _verbose_name = "Cron Job"
-    # `status` is the scheduler's run flag (Scheduled/Running), written by the engine around
-    # every run — not a business workflow. Nothing locks: a running job stays editable.
+    _verbose_name = "Scheduled Job"
+    # `status` is the scheduler's run flag (Scheduled/Queued/Running), written by the engine
+    # around every run — not a business workflow. Nothing locks: a running job stays editable.
     _controlled_edits = []
     """Model to define a cron job with frequency and unit options."""
 
@@ -38,6 +38,7 @@ class CronJob(Model):
     status = Selection(
         choices=[
             "Scheduled",
+            "Queued",
             "Running",
         ],
         default="Scheduled",
@@ -75,11 +76,10 @@ class CronJob(Model):
         return await super().update(records, **vals)
 
     async def action_run_now(self):
-        """Run this job now, without waiting for its next scheduled sweep.
+        """Queue a run of this job now, without waiting for it to fall due.
 
-        Reports what happened rather than succeeding silently: a job that did nothing because
-        another run held it looks identical to one that finished, and the difference matters to
-        whoever pressed the button.
+        Returns at once; the run's progress is shown to whoever pressed the button. Refused while
+        a run is already queued or running — two runs of one job never overlap.
         """
         await self.fetch_related("model")
 
@@ -91,11 +91,11 @@ class CronJob(Model):
                   method_label=field_label("CronJob", "method"))
             )
 
-        if self.status == "Running":
+        if self.status in ("Queued", "Running"):
             return {
                 "type": "notify", "color": "orange",
                 "title": t("Already running"),
-                "message": t("{job} is already running. Wait for it to finish.", job=self.name),
+                "message": t("{job} is already queued or running. Wait for it to finish.", job=self.name),
             }
 
         target = get_model(self.model.name)
@@ -120,35 +120,27 @@ class CronJob(Model):
                   method=self.method, model=model_label(target))
             )
 
-        from fullfinity.engine.scheduler import execute_job_now
+        # Queued, not run here: the run is the scheduled job's own (as the system, in its own
+        # transaction, recorded in Runs), exactly as when it falls due — only sooner. The toast
+        # follows it to its end.
+        from fullfinity.engine.scheduler import queue_cron_run
 
-        started = datetime.now(timezone.utc)
-        try:
-            ran = await execute_job_now(self)
-        except Exception as exc:
-            # Surfaced as a user error, not a traceback modal: a cron method failing is a
-            # thing about THAT job, and the person who pressed the button needs to know which
-            # job and why. The scheduler logs the traceback for the unattended case.
-            raise UserError(
-                t("{job} failed: {error}", job=self.name, error=str(exc))
-            ) from exc
-
-        if not ran:
+        job = await queue_cron_run(self)
+        if job is None:
             return {
                 "type": "notify", "color": "orange",
                 "title": t("Already running"),
-                "message": t("A scheduled run of {job} is in progress.", job=self.name),
+                "message": t("{job} is already queued or running. Wait for it to finish.", job=self.name),
             }
+        return job.progress_result()
 
-        # Stamped exactly as a scheduled run does, so the next due time moves and the job does
-        # not immediately run again on the following sweep.
-        await self.update(last_run=started)
+    async def queue_run(self):
+        """Queue a run of this job now — from code, for work a button asks for that the job does
+        (no checks, no message: Run Now is the button). Returns the queued run, or None when a run
+        is already queued or running, which will do the work anyway."""
+        from fullfinity.engine.scheduler import queue_cron_run
 
-        return {
-            "type": "notify", "color": "green",
-            "title": t("Done"),
-            "message": t("{job} ran successfully.", job=self.name),
-        }
+        return await queue_cron_run(self) if self.active else None
 
     def calculate_next_run(self):
         """Calculate the next run time based on frequency and frequency_unit."""

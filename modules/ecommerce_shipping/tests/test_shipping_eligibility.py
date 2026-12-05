@@ -68,7 +68,7 @@ class TestShippingEligibility(TestCase):
         )
 
     async def _offered(self):
-        return {m.name for m in await self.order.ecom_shipping_options()}
+        return {m.name for m, _price in await self.order.ecom_shipping_options()}
 
     # --- baseline ----------------------------------------------------------------------
 
@@ -118,7 +118,7 @@ class TestShippingEligibility(TestCase):
         await self._rule(method, 0.0, 0.0, price=9.0)
 
         self.assertNotIn("Elig Zero Cap", await self._offered())
-        self.assertEqual(await method.compute_shipping_price(subtotal=100.0, total=100.0), 0.0)
+        self.assertEqual(await self.order.shipping_price_for(method), 0.0)
 
     async def test_a_rule_based_method_with_no_rules_at_all_is_withheld(self):
         """`compute_shipping_price` returns 0.0 for a rule-based method with no rules — the

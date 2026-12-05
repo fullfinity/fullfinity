@@ -213,6 +213,21 @@ class Attachment(Model):
         await _refresh_record_files(placements)
         return result
 
+    async def queue_import_round(cls, class_name, token, body, task_id, state):
+        """Queue the next round of a background import (engine/api import_run) as a job."""
+        from fullfinity.engine.api.api import import_round_key
+
+        # Three attempts: a round that raises reports it and stops by itself (run_import_round);
+        # these are for a worker that died in the middle of one.
+        await enqueue(cls.run_import_round, class_name, token, body, task_id, state,
+                      key=import_round_key(token), attempts=3)
+
+    async def run_import_round(cls, class_name, token, body, task_id, state):
+        """One round of a background import — a background job."""
+        from fullfinity.engine.api.api import run_import_round
+
+        await run_import_round(class_name, token, body, task_id, state)
+
     async def reap_stale_import_sessions(cls):
         """Cron: purge abandoned data-import temp files (raw uploads + parsed
         stores) left behind when a user closes the wizard mid-import without

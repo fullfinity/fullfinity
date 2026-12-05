@@ -295,9 +295,11 @@ class InvoicingGapsTestBase(TestCase):
 
     @classmethod
     async def _create_posted_invoice(
-        cls, amount=1000.0, tax=True, company=None, journal=None, contact=None, currency=None
+        cls, amount=1000.0, tax=True, company=None, journal=None, contact=None, currency=None,
+        type="Customer Invoice", source_document=None,
     ):
-        """Helper: create and post a customer invoice."""
+        """Helper: create and post a customer invoice (or, with `type`, a credit note written
+        by hand — one that reverses no invoice)."""
         FinancialDocument = get_model("FinancialDocument")
         _company = company or cls.company_a
         _journal = journal or cls.sale_journal
@@ -305,7 +307,8 @@ class InvoicingGapsTestBase(TestCase):
         _currency = currency or cls.usd
 
         invoice = await FinancialDocument.create(
-            type="Customer Invoice",
+            type=type,
+            source_document=source_document,
             contact=_contact.id,
             journal=_journal.id,
             company=_company.id,
@@ -401,22 +404,17 @@ class TestCreditNoteLifecycle(InvoicingGapsTestBase):
         for line in recv_lines:
             self.assertGreater(line.credit or 0, 0, "Credit note receivable line should have credit amount")
 
+    async def _hand_credit_note(self, amount):
+        """A credit note written by hand for the test customer — it reverses no invoice, so
+        nothing settles it on posting and it is applied with Apply Credit."""
+        return await self._create_posted_invoice(amount=amount, type="Credit Note")
+
     async def test_credit_note_applied_to_invoice(self):
         """Applying credit note reduces invoice outstanding."""
         FinancialDocument = get_model("FinancialDocument")
         invoice = await self._create_posted_invoice(amount=1000.0)
-        original_due = invoice.total_due
-
-        # Create and post credit note
-        await invoice.action_create_reversal()
-        cn = (
-            await FinancialDocument.filter(
-                source_document=invoice.number,
-                type="Credit Note",
-            ).all()
-        )[0]
-        await cn.post()
-        cn = await FinancialDocument.filter(id=cn.id).first()
+        cn = await self._hand_credit_note(1000.0)
+        self.assertEqual(cn.payment_status, "Unpaid")
 
         # Apply full credit note to invoice
         ApplyCreditWizard = get_model("ApplyCreditWizard")
@@ -443,16 +441,7 @@ class TestCreditNoteLifecycle(InvoicingGapsTestBase):
         FinancialDocument = get_model("FinancialDocument")
         invoice = await self._create_posted_invoice(amount=1000.0)
         original_due = invoice.total_due
-
-        await invoice.action_create_reversal()
-        cn = (
-            await FinancialDocument.filter(
-                source_document=invoice.number,
-                type="Credit Note",
-            ).all()
-        )[0]
-        await cn.post()
-        cn = await FinancialDocument.filter(id=cn.id).first()
+        cn = await self._hand_credit_note(1000.0)
 
         # Apply only half of the credit
         half = cn.total_due / 2.0
@@ -477,18 +466,8 @@ class TestCreditNoteLifecycle(InvoicingGapsTestBase):
 
     async def test_credit_note_cannot_exceed_invoice_amount(self):
         """Applying more credit than available raises error."""
-        FinancialDocument = get_model("FinancialDocument")
         invoice = await self._create_posted_invoice(amount=500.0)
-
-        await invoice.action_create_reversal()
-        cn = (
-            await FinancialDocument.filter(
-                source_document=invoice.number,
-                type="Credit Note",
-            ).all()
-        )[0]
-        await cn.post()
-        cn = await FinancialDocument.filter(id=cn.id).first()
+        cn = await self._hand_credit_note(500.0)
 
         # Try to apply more than available
         ApplyCreditWizard = get_model("ApplyCreditWizard")
@@ -1033,6 +1012,85 @@ class TestDocumentReversal(InvoicingGapsTestBase):
         inv_total_debit = sum(l.debit or 0 for l in inv_recv)
         cn_total_credit = sum(l.credit or 0 for l in cn_recv)
         self.assertAlmostEqual(inv_total_debit, cn_total_credit, places=2)
+
+
+class TestReversalSettlesTheOriginal(InvoicingGapsTestBase):
+    """Posting a reversal settles it against the document it reverses (#264). Both used to stay
+    Unpaid: the cancelled invoice read as owed and its credit note as unused credit."""
+
+    async def _reversal_of(self, document, type="Credit Note"):
+        await document.action_create_reversal()
+        return await get_model("FinancialDocument").filter(
+            source_document=document.number, type=type, state="Draft"
+        ).order_by("id DESC").first()
+
+    async def _reload(self, doc):
+        return await get_model("FinancialDocument").filter(id=doc.id).first()
+
+    async def test_a_full_reversal_settles_both(self):
+        invoice = await self._create_posted_invoice(amount=500.0)
+        note = await self._reversal_of(invoice)
+        await note.post()
+        invoice, note = await self._reload(invoice), await self._reload(note)
+        self.assertEqual(invoice.payment_status, "Paid")
+        self.assertEqual(note.payment_status, "Paid")
+        self.assertAlmostEqual(invoice.total_due, 0.0, places=2)
+        self.assertAlmostEqual(note.total_due, 0.0, places=2)
+        # Settled the one way credit is applied — a credit application payment on the invoice.
+        history = (await get_model("FinancialDocument").filter(id=invoice.id).first()).payment_history
+        self.assertTrue(history)
+
+    async def test_a_partial_reversal_settles_what_it_covers(self):
+        invoice = await self._create_posted_invoice(amount=1000.0, tax=False)
+        note = await self._reversal_of(invoice)
+        await note.fetch_related("lines")
+        await note.lines[0].update(quantity=0.4)
+        await note.post()
+        invoice, note = await self._reload(invoice), await self._reload(note)
+        self.assertEqual(note.payment_status, "Paid")
+        self.assertEqual(invoice.payment_status, "Partially Paid")
+        self.assertAlmostEqual(invoice.total_due, 600.0, places=2)
+
+    async def test_a_reversal_of_a_part_paid_invoice_keeps_the_rest_as_credit(self):
+        invoice = await self._create_posted_invoice(amount=1000.0, tax=False)
+        hand = await self._create_posted_invoice(amount=400.0, tax=False, type="Credit Note")
+        wizard = await get_model("ApplyCreditWizard").new({
+            "target_document": invoice.id, "credit_document": hand.id,
+            "amount": 400.0, "currency": self.usd.id,
+        })
+        await wizard.action_confirm()
+        note = await self._reversal_of(invoice)
+        await note.post()
+        invoice, note = await self._reload(invoice), await self._reload(note)
+        self.assertEqual(invoice.payment_status, "Paid")
+        self.assertEqual(note.payment_status, "Partially Paid")
+        self.assertAlmostEqual(note.total_due, 400.0, places=2)
+
+    async def test_a_reversal_moved_to_another_customer_is_left_to_apply_by_hand(self):
+        other = await get_model("Contact").create(name="Gaps Other Customer", is_customer=True)
+        invoice = await self._create_posted_invoice(amount=500.0)
+        note = await self._reversal_of(invoice)
+        await note.update(contact=other.id)
+        await note.post()
+        invoice, note = await self._reload(invoice), await self._reload(note)
+        self.assertEqual(invoice.payment_status, "Unpaid")
+        self.assertEqual(note.payment_status, "Unpaid")
+
+    async def test_a_bill_reversal_settles_both(self):
+        FinancialDocument = get_model("FinancialDocument")
+        bill = await FinancialDocument.create(
+            type="Vendor Bill", contact=self.vendor.id, journal=self.purchase_journal.id,
+            company=self.company_a.id, currency=self.usd.id, date=date.today(),
+            due_date=date.today() + timedelta(days=30),
+        )
+        await bill.update(lines=[["create", {"description": "Supplies", "quantity": 1.0,
+                                             "unit_price": 300.0, "account": self.expense_account.id}]])
+        await bill.post()
+        note = await self._reversal_of(await self._reload(bill), type="Debit Note")
+        await note.post()
+        bill, note = await self._reload(bill), await self._reload(note)
+        self.assertEqual(bill.payment_status, "Paid")
+        self.assertEqual(note.payment_status, "Paid")
 
 
 # ---------------------------------------------------------------------------

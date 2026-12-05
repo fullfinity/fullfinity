@@ -30,7 +30,9 @@ import {
   html,
   render,
   api,
-  formatMoney
+  formatMoney,
+  Modal,
+  t
 } from '/core/static/src/js/framework.js';
 
 (function() {
@@ -55,7 +57,7 @@ import {
     const registry = window.fullfinity && window.fullfinity.payments;
     const impl = registry && registry.get(id);
     if (!impl || typeof impl.mount !== 'function') {
-      throw new Error(`No embedded payment UI registered for “${id}”.`);
+      throw new Error(t('No embedded payment UI registered for “{id}”.', { id }));
     }
     const container = document.getElementById(ctx.containerId || 'payment-element-container');
     const handle = await impl.mount(container, config, ctx);
@@ -101,7 +103,7 @@ import {
       amount: initialAmount = 0,
       maxAmount: initialMaxAmount,
       editableAmount = false,
-      footerLabel = 'Cancel',
+      footerLabel = t('Cancel'),
       onFooter,
       onClose,
       // Where a chosen method is started. A signed-in payer uses the API; a customer who
@@ -152,11 +154,11 @@ import {
     async function selectMethod(method) {
       // Validate amount (the base; the backend folds this method's surcharge/discount).
       if (paymentAmount <= 0) {
-        setError('Payment amount must be greater than zero.');
+        setError(t('Payment amount must be greater than zero.'));
         return;
       }
       if (paymentAmount > maxAmount) {
-        setError(`Payment amount cannot exceed ${money(maxAmount)}`);
+        setError(t('Payment amount cannot exceed {amount}', { amount: money(maxAmount) }));
         return;
       }
 
@@ -204,11 +206,11 @@ import {
           return;
         }
 
-        throw new Error('This payment method could not be started. Please choose another.');
+        throw new Error(t('This payment method could not be started. Please choose another.'));
       } catch (e) {
         setError(e.message);
         setLoading(false);
-        window.fullfinity?.toast?.error(e.message || 'Payment failed');
+        window.fullfinity?.toast?.error(e.message || t('Payment failed'));
       }
     }
 
@@ -219,10 +221,13 @@ import {
       try {
         await handle.submit();  // provider redirects to the return URL on success
       } catch (e) {
-        setError(e.message || 'Payment could not be completed.');
+        setError(e.message || t('Payment could not be completed.'));
         setLoading(false);
       }
     }
+
+    // One sentence whose amount is bold: translate it whole, then split around the value.
+    const [amountBefore, amountAfter = ''] = t('Amount: {amount}').split('{amount}');
 
     function dismiss() {
       window._paymentHandle = null;
@@ -234,15 +239,16 @@ import {
       (onFooter || onClose || function() {})();
     }
 
+    // The framework's Modal: the same dialog as every other on the site, and a fixed overlay
+    // rather than the browser's top layer, so a gateway that draws its own checkout over the
+    // page (Razorpay) still sits above this picker.
     return html`
-      <div class="portal-modal" style="display: flex;">
-        <div class="portal-modal-backdrop" onClick=${dismiss}></div>
-        <div class="portal-modal-content" style="max-width: 400px;">
-          <div class="portal-modal-header">
-            <h3 class="portal-modal-title">${embedded ? 'Complete Payment' : (methods.length > 0 ? 'Select Payment Method' : 'Payment')}</h3>
-            <button type="button" class="portal-modal-close" onClick=${dismiss}>×</button>
-          </div>
-          <div class="portal-modal-body">
+      <${Modal} opened onClose=${dismiss} size=${400}
+                title=${embedded ? t('Complete Payment') : (methods.length > 0 ? t('Select Payment Method') : t('Payment'))}
+                footer=${html`
+                  <button type="button" class="portal-btn portal-btn-secondary" onClick=${footerAction} disabled=${loading}>
+                    ${footerLabel}
+                  </button>`}>
             ${error && html`
               <div class="portal-sign-error" style="display: flex; margin-bottom: 1rem;">
                 ${error}
@@ -257,16 +263,16 @@ import {
                   class="portal-btn portal-btn-primary portal-btn-block"
                   style="margin-top: 1rem;"
                   onClick=${submitEmbedded}
-                  disabled=${loading}
+                  disabled=${loading} aria-busy=${loading}
                 >
-                  ${loading ? 'Processing...' : 'Complete Payment'}
+                  ${loading ? t('Processing...') : t('Complete Payment')}
                 </button>
               `}
             ` : html`
               ${editableAmount ? html`
                 <div style="margin-bottom: 1rem;">
                   <label style="display: block; margin-bottom: 0.5rem; color: var(--portal-text-muted); font-size: 0.875rem;">
-                    Payment Amount
+                    ${t('Payment Amount')}
                   </label>
                   <div style="display: flex; align-items: center; gap: 0.5rem;">
                     <span style="font-weight: 500;">${currency}</span>
@@ -282,12 +288,12 @@ import {
                     />
                   </div>
                   <p style="margin-top: 0.375rem; font-size: 0.75rem; color: var(--portal-text-muted);">
-                    Maximum: ${money(maxAmount)}
+                    ${t('Maximum: {amount}', { amount: money(maxAmount) })}
                   </p>
                 </div>
               ` : html`
                 <p style="margin-bottom: 1rem; color: var(--portal-text-muted);">
-                  Amount: <strong>${money(paymentAmount)}</strong>
+                  ${amountBefore}<strong>${money(paymentAmount)}</strong>${amountAfter}
                 </p>
               `}
 
@@ -307,14 +313,7 @@ import {
                 `)}
               </div>
             `}
-          </div>
-          <div class="portal-modal-footer">
-            <button type="button" class="portal-btn portal-btn-secondary" onClick=${footerAction} disabled=${loading}>
-              ${footerLabel}
-            </button>
-          </div>
-        </div>
-      </div>
+      <//>
     `;
   }
 
@@ -443,7 +442,7 @@ import {
             return;
           }
           if (status.state !== 'Captured') {
-            setError(status.error_message || 'The payment could not be completed.');
+            setError(status.error_message || t('The payment could not be completed.'));
           }
         } catch (e) {
           // A dropped poll is not a failed payment — keep watching.
@@ -469,7 +468,7 @@ import {
           }),
         });
         const result = await response.json();
-        if (!response.ok) throw new Error(result.error || 'That payment method could not be started.');
+        if (!response.ok) throw new Error(result.error || t('That payment method could not be started.'));
         window.location.href = result.url;
       } catch (e) {
         setError(e.message);
@@ -485,7 +484,7 @@ import {
         // The provider redirects to returnUrl on success; it only returns here on error.
         await handle.submit();
       } catch (e) {
-        setError(e.message || 'The payment could not be completed.');
+        setError(e.message || t('The payment could not be completed.'));
         setBusy(false);
       }
     }
@@ -499,7 +498,7 @@ import {
     return html`
       <div class="card shadow-sm">
         <div class="card-body p-4">
-          <h1 class="h5 mb-1">${mode === 'select' ? 'How would you like to pay?' : providerName}</h1>
+          <h1 class="h5 mb-1">${mode === 'select' ? t('How would you like to pay?') : providerName}</h1>
           <p class="small text-body-secondary mb-3">
             ${documentLabel ? `${documentLabel} · ` : ''}${reference}
           </p>
@@ -512,19 +511,22 @@ import {
           ${mode === 'select' ? html`
             ${editableAmount && html`
               <div class="mb-3">
-                <label class="form-label small text-body-secondary" for="pay-amount">Amount to pay</label>
+                <label class="form-label small text-body-secondary" for="pay-amount">${t('Amount to pay')}</label>
                 <input id="pay-amount" type="number" class="form-control" value=${payAmount}
                        min=${minimumAmount || 0.01} max=${maximumAmount} step="0.01"
                        onInput=${(e) => setPayAmount(e.target.value)} />
                 <div class="form-text">
                   ${minimumAmount > 0
-                    ? `Pay at least ${formatAmount(minimumAmount, currency, currencyFormat)}, up to ${formatAmount(maximumAmount, currency, currencyFormat)}.`
-                    : `Up to ${formatAmount(maximumAmount, currency, currencyFormat)}.`}
+                    ? t('Pay at least {min}, up to {max}.', {
+                        min: formatAmount(minimumAmount, currency, currencyFormat),
+                        max: formatAmount(maximumAmount, currency, currencyFormat),
+                      })
+                    : t('Up to {max}.', { max: formatAmount(maximumAmount, currency, currencyFormat) })}
                 </div>
               </div>
             `}
             <p class="small text-body-secondary mb-2">
-              ${busy ? 'Starting your payment…' : 'Choose a payment method to continue.'}
+              ${busy ? t('Starting your payment…') : t('Choose a payment method to continue.')}
             </p>
             <div class="list-group">
               ${methods.map((m) => html`
@@ -550,19 +552,19 @@ import {
             </div>
             ${methods.some((m) => Number(m.adjustment || 0) !== 0) && html`
               <p class="small text-body-secondary mt-2 mb-0">
-                Totals include any fee or discount that applies to the method.
+                ${t('Totals include any fee or discount that applies to the method.')}
               </p>
             `}
           ` : mode === 'qr' ? html`
             <div class="text-center">
               ${qrImageUrl
                 ? html`<img class="img-fluid d-block mx-auto" style="max-width: 240px;"
-                            src=${qrImageUrl} alt="Payment QR code" />`
+                            src=${qrImageUrl} alt=${t('Payment QR code')} />`
                 : html`<code class="d-block text-break small">${qrData}</code>`}
               ${waiting && html`
                 <p class="small text-body-secondary mt-3 mb-0">
                   <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
-                  Scan this code with your payment app — this page updates itself.
+                  ${t('Scan this code with your payment app — this page updates itself.')}
                 </p>
               `}
             </div>
@@ -571,29 +573,29 @@ import {
             ${!ready && !error && html`
               <div class="text-center text-body-secondary py-4">
                 <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
-                Loading payment form…
+                ${t('Loading payment form…')}
               </div>
             `}
             ${dismissed ? html`
               <div class="text-center py-3">
-                <p class="text-body-secondary mb-3">You closed the payment window before paying.</p>
+                <p class="text-body-secondary mb-3">${t('You closed the payment window before paying.')}</p>
                 <button class="btn btn-primary w-100" onClick=${() => window.location.reload()}>
-                  Try again
+                  ${t('Try again')}
                 </button>
               </div>
             ` : (ready && handle && handle.submit && html`
-              <button class="btn btn-primary btn-lg w-100 mt-4" onClick=${pay} disabled=${busy}>
-                ${busy ? 'Processing…' : `Pay ${total}`}
+              <button class="btn btn-primary btn-lg w-100 mt-4" onClick=${pay} disabled=${busy} aria-busy=${busy}>
+                ${busy ? t('Processing…') : t('Pay {amount}', { amount: total })}
               </button>
             `)}
           `}
 
           <div class="text-center mt-3 small">
             ${documentUrl && html`
-              <a class="link-secondary text-decoration-none me-3" href=${documentUrl}>View document</a>
+              <a class="link-secondary text-decoration-none me-3" href=${documentUrl}>${t('View document')}</a>
             `}
             ${cancelUrl && html`
-              <a class="link-secondary text-decoration-none" href=${cancelUrl}>Cancel payment</a>
+              <a class="link-secondary text-decoration-none" href=${cancelUrl}>${t('Cancel payment')}</a>
             `}
           </div>
         </div>
@@ -631,7 +633,7 @@ import {
       maxAmount: initialMaxAmount,
       editableAmount = false,
       currency = '',
-      label = 'Pay Now',
+      label = t('Pay Now'),
       buttonClass = 'portal-btn portal-btn-primary',
       // The page's own action endpoint and picker endpoint. Both are given by the portal
       // page, because they differ between a signed-in customer and one who opened the
@@ -706,7 +708,7 @@ import {
         setLoading(false);
       } catch (e) {
         setLoading(false);
-        window.fullfinity?.toast?.error(e.message || 'Payment failed');
+        window.fullfinity?.toast?.error(e.message || t('Payment failed'));
       }
     }
 
@@ -714,10 +716,10 @@ import {
       <button
         class="${buttonClass}"
         onClick=${handleClick}
-        disabled=${loading}
+        disabled=${loading} aria-busy=${loading}
       >
         ${loading ? html`
-          <i class="bi bi-hourglass-split"></i> Processing...
+          <i class="bi bi-hourglass-split"></i> ${t('Processing...')}
         ` : html`
           <i class="bi bi-credit-card"></i> ${label}
         `}

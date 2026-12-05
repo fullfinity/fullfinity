@@ -51,9 +51,11 @@ UNITLESS_QUANTITIES = {
     # Route thresholds apply across every product the route moves.
     "RouteStep.min_qty",
     "RouteStep.max_qty",
-    # Plan quantity on the change-plan wizard: a subscription plan is priced per period,
-    # not per measured unit, and the wizard holds no product to derive one from.
+    # A subscription's quantity on a plan change — now, or scheduled for the end of the period:
+    # it is set on every line of the plan priced per unit at once, and each of those lines
+    # carries its own unit, so there is no single unit to print beside the number.
     "SubscriptionChangePlanWizard.quantity",
+    "Subscription.scheduled_quantity",
 }
 
 

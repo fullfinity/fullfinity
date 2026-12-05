@@ -35,6 +35,15 @@ class TransferRental(Model):
         clone=False,
     )
 
+    async def _return_is_capped(self):
+        """A rental's return is bounded by the units the rental has out
+        (`RentalOrderLine.units_out`, checked by the return wizard), not by one pickup: it
+        links the latest pickup only to cost the goods coming back, and its units may have
+        left on an earlier pickup or a swap."""
+        if self.rental_event == "Return":
+            return False
+        return await super()._return_is_capped()
+
     async def action_view_rental_order(self):
         """Open the rental this transfer hands over for."""
         return await get_action(model="RentalOrder", record_id=self.rental_order_id)

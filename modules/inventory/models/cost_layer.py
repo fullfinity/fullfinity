@@ -1106,12 +1106,40 @@ class CostLayer(Model):
         what they came in at.
         """
         transfer = transfer_move.transfer
-        if not transfer or not transfer.is_return or not transfer.return_transfer_id or not location:
+        if not transfer or not location:
+            return set()
+        if transfer.is_return and transfer.return_transfer_id:
+            return set(
+                await cls.filter(
+                    transfer=transfer.return_transfer_id,
+                    product_variant=product_variant,
+                    location=location,
+                    remaining_qty__gt=0,
+                ).values_list("id", flat=True).all()
+            )
+        # Goods leaving for a demand that supply was ASSIGNED to (To Order, or by hand on
+        # the Allocation screen) are costed at what that supply brought in — the same
+        # record reservation reads to pick its batches (`Transfer._pegged_supply_lots`).
+        if not product_variant:
+            return set()
+        variant_id = product_variant.id if isinstance(product_variant, Model) else product_variant
+        plan_ids = await get_model("TransferPlan").filter(
+            transfer=transfer.id, product_variant=variant_id).values_list("id", flat=True).all()
+        if not plan_ids:
+            return set()
+        received = set()
+        # Which supply this demand was raised against decides the cost it ships at — a
+        # valuation step of the move, never shown, read whichever app owns that supply.
+        with elevate():
+            for assignment in await get_model("SupplyAssignment").filter(
+                    demand__in=list(plan_ids), state__in=["Assigned", "Reserved"]).all():
+                received.update(await assignment._received_transfer_ids())
+        if not received:
             return set()
         return set(
             await cls.filter(
-                transfer=transfer.return_transfer_id,
-                product_variant=product_variant,
+                transfer__in=list(received),
+                product_variant=variant_id,
                 location=location,
                 remaining_qty__gt=0,
             ).values_list("id", flat=True).all()

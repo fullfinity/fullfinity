@@ -24,6 +24,7 @@ PortalAction fields:
 import hmac
 import json
 import os
+from urllib.parse import urlencode
 from datetime import datetime
 from typing import Dict, Any
 
@@ -33,6 +34,7 @@ from jinja2 import Environment
 from markupsafe import Markup
 
 from fullfinity.engine.base import env_ctx, elevate, get_config, get_model, language_ctx, Q, t
+from fullfinity.engine.i18n import t_plural
 from fullfinity.engine.action_builder import resolve_inheritance
 from fullfinity.engine.q_expression_utils import eval_q
 from fullfinity.engine.controller import Controller, route, register_noninternal_home
@@ -57,6 +59,7 @@ from fullfinity.modules.core.timezones import TIMEZONE_CHOICES
 from fullfinity.engine.locale_format import TZ_COOKIE
 from fullfinity.engine.page_toast import redirect_with_toast
 from fullfinity.engine.utils import utc_now
+from fullfinity.modules.portal.utils.sections import portal_section, section_is_offered
 from fullfinity.modules.portal.utils.view_renderer import (
     render_portal_list_view,
     render_portal_detail_view,
@@ -133,6 +136,9 @@ def build_portal_jinja_env():
     return env
 
 
+# How many "Needs your attention" items the portal home lists before folding the rest away.
+ATTENTION_SHOWN = 3
+
 class PortalContactIds(list):
     """The visitor's commercial entity — themselves, their company and its other contacts —
     remembering which one is the visitor (`person`), so a page scoped to a Person can narrow
@@ -142,6 +148,13 @@ class PortalContactIds(list):
         super().__init__(ids)
         self.person = person
 
+
+# How many items waiting on a visitor one section lists on the home page. The list page holds
+# the rest; the home only has to point at them.
+_ATTENTION_PER_SECTION = 5
+
+# Results per document type on the portal's search page; "See all" opens the type's list.
+_SEARCH_PER_TYPE = 5
 
 class PortalController(Controller):
     """
@@ -222,6 +235,8 @@ class PortalController(Controller):
                     "detail_view": detail_view,
                     "allowed_actions": action.allowed_actions or [],
                     "always_visible": action.always_visible,
+                    "attention_filter": action.attention_filter or "",
+                    "attention_label": action.attention_label or "",
                     "create_url": action.create_url or "",
                     "create_label": action.create_label or "",
                     "create_refusal": "",
@@ -315,46 +330,137 @@ class PortalController(Controller):
             )
         return [contact_ids.person]
 
-    async def _nav_documents(
-        self,
-        portal_documents: dict,
-        contact_ids: list | None,
-        current_slug: str | None = None,
-        counts: dict | None = None,
-    ) -> dict:
-        """The document types the portal offers this customer — sidebar and home cards.
+    # =========================================================================
+    # Portal sections — the ONE declaration the menu and the home page read
+    # =========================================================================
 
-        An entry earns its place by having something in it: a card reading
-        "Invoices — 0 documents" answers a question the customer didn't ask and
-        buries the types that do have something. A type they are meant to START
-        rather than receive declares `always_visible` and stays either way.
+    async def portal_groups(self) -> list:
+        """The menu's groups, in order: `{key, label, sequence}` each.
 
-        **A type the customer can RAISE (`create_url`) is always visible, whether or
-        not it says so.** Its "New" button lives on the list page, so hiding the entry
-        at zero records hides the only route to it — and zero records is exactly the
-        state a first-time customer is in. Deriving it here rather than asking each
-        module to also remember `always_visible` means the door cannot be walled off
-        by an omission in someone else's YAML.
+        A module whose sections belong to none of these appends its own group (the hosting
+        module adds "Servers"), and its sections name it by `key`. A section naming a group
+        nobody declared is refused when the page is built, rather than silently dropped."""
+        return [
+            {"key": "documents", "label": t("Documents"), "sequence": 10},
+            {"key": "account", "label": t("Account"), "sequence": 90},
+        ]
 
-        The type being *viewed* is always kept, so a bookmarked or emailed link
-        into a list that has since emptied still renders with its own entry
-        highlighted rather than an orphaned page.
+    async def portal_sections(self, visitor: dict) -> list:
+        """Every section of the portal this visitor could open, as DATA — what they have of it.
 
-        `counts` lets the home page hand over the exact counts it already needs for
-        its cards; every other page only asks whether anything exists at all, which
-        is one EXISTS per type instead of a full count.
+        The sidebar and the home page are both drawn from this list, so the menu and the home
+        cards cannot disagree about what a customer has: there is no second check to write.
+        A module contributes by overriding this and appending to `super()`'s result. Each
+        entry (`portal_section()` fills the defaults):
+
+            key            stable id; a page names it as its `current_section` to light it
+            group          a group key from `portal_groups()`
+            label, icon    what the menu and the card show (a Bootstrap icon class)
+            url            where it opens
+            count          how many this visitor has — ONE query for the section, never one
+                           per record
+            count_label    the card's caption for that count (plural-aware)
+            always_visible shown at zero too: a section the customer STARTS (raise a ticket)
+                           or one that is about them rather than a list (their settings)
+            attention      `[{label, url, note}]` — things waiting on this visitor (a quote to
+                           accept, an invoice due); listed under "Needs your attention"
+            sequence       order within its group
+
+        `visitor` carries `user`, `contact_ids` (None for staff browsing the portal: no
+        contact scoping) and `documents` (the document types, `_get_portal_documents`).
         """
-        visible = {}
-        for slug, config in portal_documents.items():
-            if config["always_visible"] or config["create_url"] or slug == current_slug:
-                visible[slug] = config
-            elif counts is not None:
-                if counts.get(slug):
-                    visible[slug] = config
-            elif await self._scoped_document_query(config, contact_ids).exists():
-                visible[slug] = config
+        sections = []
+        for slug, config in visitor["documents"].items():
+            query = self._scoped_document_query(config, visitor["contact_ids"])
+            count = await query.count()
+            sections.append(portal_section(
+                key=f"documents:{slug}",
+                group="documents",
+                label=config["name"],
+                icon=config["icon"],
+                url=f"/portal/{slug}",
+                count=count,
+                count_label=t_plural("{count} document", "{count} documents", count=count),
+                # A type the customer can RAISE keeps its entry at zero: its "New" button lives
+                # on the list page, and zero records is exactly a first-time customer's state.
+                always_visible=bool(config["always_visible"] or config["create_url"]),
+                attention=await self._document_attention(config, query) if count else [],
+                sequence=config["sequence"],
+            ))
+        return sections
 
-        return visible
+    async def _document_attention(self, config: dict, query) -> list:
+        """The visitor's documents of this type that wait on them — the type's own
+        `attention_filter` (a quote to accept, an invoice due), at most a handful: the home
+        page points at them, and the list holds the rest."""
+        expr = config.get("attention_filter")
+        if not expr:
+            return []
+        records = await query.filter(self._get_filter_q(expr)).order_by("id DESC").limit(
+            _ATTENTION_PER_SECTION).all()
+        return [{
+            "section": config["name"],
+            "label": await record.get_display_name(),
+            "url": f"/portal/{config['identifier']}/{record.id}",
+            "note": config.get("attention_label") or "",
+        } for record in records]
+
+    async def _portal_navigation(self, portal_context: dict) -> dict:
+        """The menu groups, the home cards and the attention list for one page — computed once,
+        from `portal_sections`, so every surface that offers a section answers alike."""
+        env = env_ctx.get()
+        user = env.user
+        if not user:
+            # No one signed in, so nothing is theirs: an empty menu rather than everyone's.
+            return {"portal_nav_groups": [], "portal_cards": [], "portal_attention": [],
+                    "portal_has_anything": False}
+        contact_ids = None
+        if await self._is_portal_user(user):
+            await user.fetch_related("contact")
+            if user.contact:
+                contact_ids = await self._get_contact_ids_for_portal(user.contact)
+        documents = portal_context.get("portal_documents")
+        if documents is None:
+            documents = await self._get_portal_documents()
+        visitor = {"user": user, "contact_ids": contact_ids, "documents": documents}
+
+        groups = {g["key"]: {**g, "sections": []} for g in await self.portal_groups()}
+        current = portal_context.get("current_section")
+        current_template = portal_context.get("current_template")
+        if not current and current_template:
+            current = f"documents:{current_template['identifier']}"
+
+        visible = []
+        for section in await self.portal_sections(visitor):
+            if section["group"] not in groups:
+                raise InternalError(
+                    "Portal section {key!r} names the group {group!r}, which no module declares "
+                    "in portal_groups().".format(key=section["key"], group=section["group"]))  # i18n: diagnostic
+            section["active"] = section["key"] == current
+            if section_is_offered(section) or section["active"]:
+                visible.append(section)
+                groups[section["group"]]["sections"].append(section)
+        for group in groups.values():
+            group["sections"].sort(key=lambda s: (s["sequence"], s["label"]))
+        nav_groups = sorted((g for g in groups.values() if g["sections"]),
+                            key=lambda g: g["sequence"])
+        cards = [s for g in nav_groups for s in g["sections"] if s["card"]]
+        attention = [item for s in cards for item in s["attention"]]
+        # The list is a summary of what waits, not the waiting records themselves: a customer with
+        # twenty unpaid invoices must still see the rest of their home. A few are shown, and the
+        # others behind one "Show N more" (each section's own list holds all of them).
+        hidden = len(attention) - ATTENTION_SHOWN
+        return {
+            "portal_nav_groups": nav_groups,
+            "portal_cards": cards,
+            "portal_attention": attention,
+            "portal_attention_shown": ATTENTION_SHOWN,
+            "portal_attention_more": (t_plural("Show {count} more item", "Show {count} more items",
+                                               count=hidden) if hidden > 0 else ""),
+            # Something to show at all — a section with records, not merely one that is
+            # always offered — or the home says plainly that there is nothing yet.
+            "portal_has_anything": any(s["count"] for s in cards),
+        }
 
     # =========================================================================
     # Portal Home
@@ -389,45 +495,101 @@ class PortalController(Controller):
         if is_portal_user and not user.contact:
             raise AccessError("No contact linked to your account.")
 
-        # Get all portal document types
-        portal_documents = await self._get_portal_documents()
-
-        # Get contact IDs for portal user's organization
-        contact_ids = None
-        if is_portal_user and user.contact:
-            contact_ids = await self._get_contact_ids_for_portal(user.contact)
-
-        # Count every type once: the cards read the number, and the sidebar reuses the
-        # same figures to decide what it offers, so the two can never disagree.
-        counts = {
-            slug: await self._scoped_document_query(doc_config, contact_ids).count()
-            for slug, doc_config in portal_documents.items()
-        }
-        nav_documents = await self._nav_documents(portal_documents, contact_ids, counts=counts)
-
-        documents = [
-            {
-                "slug": slug,
-                "name": doc_config["name"],
-                "icon": doc_config["icon"],
-                "count": counts[slug],
-                "url": f"/portal/{slug}",
-                "sequence": doc_config["sequence"],
-            }
-            for slug, doc_config in nav_documents.items()
-        ]
-        documents.sort(key=lambda x: x["sequence"])
-
+        # The cards, the attention list and the menu are all `_portal_navigation`'s, built
+        # once per page from the declared sections — this page adds nothing of its own.
         portal_context = {
-            "documents": documents,
             "user": user,
             "contact": user.contact,
             "is_portal_user": is_portal_user,
-            "portal_documents": nav_documents,
+            "portal_documents": await self._get_portal_documents(),
             "current_template": None,
         }
 
         return await self._render_portal_page(request, "portal_home", portal_context)
+
+    # =========================================================================
+    # Search — every document type the visitor has, from the header's search box
+    # =========================================================================
+
+    @route("/portal/search", methods=["GET"], auth="user", response_class=HTMLResponse)
+    async def portal_search(self, request: Request):
+        """What the visitor's documents hold for the words typed — each type's own scope (the
+        same query its list runs) narrowed by the model's declared search set, a few results
+        per type with a link to the full list filtered the same way."""
+        env = env_ctx.get()
+        user = env.user
+        await user.fetch_related("contact")
+        is_portal_user = await self._is_portal_user(user)
+        if is_portal_user and not user.contact:
+            raise AccessError("No contact linked to your account.")
+        contact_ids = (
+            await self._get_contact_ids_for_portal(user.contact) if is_portal_user else None
+        )
+        text = (request.query_params.get("q") or "").strip()[:200]
+        portal_documents = await self._get_portal_documents()
+        results = []
+        if text:
+            for slug, config in sorted(portal_documents.items(), key=lambda kv: kv[1]["sequence"]):
+                query = self._scoped_document_query(config, contact_ids).filter(
+                    get_model(config["model"]).search_q(text))
+                rows = await query.order_by("id DESC").limit(_SEARCH_PER_TYPE).all()
+                if not rows:
+                    continue
+                results.append({
+                    "name": config["name"],
+                    "icon": config["icon"],
+                    "all_url": f"/portal/{slug}?{urlencode({'search': text})}",
+                    "items": [{"label": await r.get_display_name(), "url": f"/portal/{slug}/{r.id}"}
+                              for r in rows],
+                })
+        portal_context = {
+            "user": user,
+            "contact": user.contact,
+            "is_portal_user": is_portal_user,
+            "portal_documents": portal_documents,
+            "current_template": None,
+            "current_section": "search",
+            "portal_search_text": text,
+            "search_results": results,
+        }
+        return await self._render_portal_page(request, "portal_search", portal_context)
+
+    # =========================================================================
+    # A page this visitor cannot open
+    # =========================================================================
+
+    async def render_not_available(self, request: Request) -> HTMLResponse:
+        """"This page isn't available", inside the portal frame, with status 404.
+
+        Asked by `render_not_found_page` (engine/web_page.py) when a navigation under /portal
+        was refused — another account's record, a removed one, a dead link. The portal draws its
+        own frame (header, menu) with or without the website app, so the visitor stays in the
+        portal with a way home, instead of landing on a site-wide not-found page or, before
+        that, a JSON body.
+
+        A guest (a magic or payment link that no longer resolves) gets the frame without the
+        menu and the link home, exactly as the link's own pages draw it.
+        """
+        from fullfinity.engine.middleware import get_param
+
+        user = env_ctx.get().user
+        guest_id = await get_param("default_guest_user_id")
+        signed_in = bool(user) and str(user.id) != str(guest_id)
+        portal_context = {
+            "user": user if signed_in else None,
+            "is_portal_user": signed_in and await self._is_portal_user(user),
+            "current_template": None,
+            "current_section": "not_available",
+            # What the link pages set for a visitor with no account: no menu, no account menu.
+            "is_public_access": not signed_in,
+            "portal_documents": await self._get_portal_documents() if signed_in else {},
+        }
+        if signed_in:
+            await user.fetch_related("contact")
+            portal_context["contact"] = user.contact
+        response = await self._render_portal_page(request, "portal_not_available", portal_context)
+        response.status_code = 404
+        return response
 
     # =========================================================================
     # Account / Profile
@@ -443,9 +605,6 @@ class PortalController(Controller):
             raise AccessError("No contact linked to your account.")
 
         is_portal_user = await self._is_portal_user(user)
-        contact_ids = (
-            await self._get_contact_ids_for_portal(user.contact) if is_portal_user else None
-        )
         # This page states which zone "automatic" resolved to, so adopt the device's zone
         # BEFORE reading it — the shared page context would otherwise do it a step later and
         # the page would name the previous zone on the very visit that changed it.
@@ -454,11 +613,10 @@ class PortalController(Controller):
         portal_context = {
             "user": user,
             "contact": user.contact,
-            "portal_documents": await self._nav_documents(
-                await self._get_portal_documents(), contact_ids
-            ),
+            "portal_documents": await self._get_portal_documents(),
             "is_portal_user": is_portal_user,
             "current_template": None,
+            "current_section": "profile",
             "language_options": await self._account_language_options(),
             "current_language_id": user.language_id,
             "timezone_options": TIMEZONE_CHOICES,
@@ -567,10 +725,10 @@ class PortalController(Controller):
             contact_ids = await self._get_contact_ids_for_portal(user.contact)
         query = self._scoped_document_query(doc_config, contact_ids)
 
-        # Apply search filter
+        # Apply search filter — the model's declared search set, the same answer the portal's
+        # search box gives across every type.
         if search:
-            name_field = doc_config.get("name_field", "name")
-            query = query.filter(**{f"{name_field}__icontains": search})
+            query = query.filter(get_model(model_name).search_q(search))
 
         # Get total count before pagination
         total_count = await query.count()
@@ -606,9 +764,7 @@ class PortalController(Controller):
             "user": user,
             "contact": user.contact,
             "is_portal_user": is_portal_user,
-            "portal_documents": await self._nav_documents(
-                portal_documents, contact_ids, current_slug=document_type
-            ),
+            "portal_documents": portal_documents,
             # Pagination & search context
             "search": search,
             "sort_by": sort_by,
@@ -672,6 +828,7 @@ class PortalController(Controller):
                 if not action.get("method")
                 or await self._may_act_on_document(doc_config, record, action["method"])
             ]
+            await self._drop_row_actions_caller_may_not_run(doc_config, record, view_data["arch"])
             # Find and render lines from the processed arch
             # List-field tables are rendered per-node within render_portal_detail_view
             # (generic: any number of O2M list fields), attached to each node.
@@ -688,9 +845,7 @@ class PortalController(Controller):
             "user": user,
             "contact": user.contact,
             "is_portal_user": is_portal_user,
-            "portal_documents": await self._nav_documents(
-                portal_documents, contact_ids, current_slug=document_type
-            ),
+            "portal_documents": portal_documents,
         }
 
         return await self._render_portal_page(request, "portal_detail", portal_context)
@@ -725,6 +880,30 @@ class PortalController(Controller):
         actions. Extend this with ``super()`` and refuse; never grant what ``super()`` refused.
         """
         return True
+
+    async def _drop_row_actions_caller_may_not_run(self, doc_config: dict, record, arch) -> None:
+        """A lines table's row buttons each name the document action they belong to (`method`):
+        keep only those the caller may run on this document, as for its own buttons."""
+        allowed = {}
+        pending = [arch]
+        while pending:
+            node = pending.pop()
+            if isinstance(node, list):
+                pending.extend(node)
+                continue
+            if not isinstance(node, dict):
+                continue
+            pending.extend(v for v in node.values() if isinstance(v, (list, dict)))
+            lines_data = node.get("lines_data") if node.get("type") == "field" else None
+            for row in (lines_data or {}).get("rows") or []:
+                kept = []
+                for action in row.get("actions") or []:
+                    method = action.get("method")
+                    if method and method not in allowed:
+                        allowed[method] = await self._may_act_on_document(doc_config, record, method)
+                    if not method or allowed[method]:
+                        kept.append(action)
+                row["actions"] = kept
 
     async def _refuse_unless_may_act(self, doc_config: dict, record, action_name: str) -> None:
         if not await self._may_act_on_document(doc_config, record, action_name):
@@ -1043,10 +1222,17 @@ class PortalController(Controller):
     async def portal_document_report(
         self, request: Request, document_type: str, record_id: int, report_identifier: str
     ):
-        """Download a PDF report for a document."""
+        """Download a PDF report for a document.
+
+        Authorised in two steps — the caller's own document (`_resolve_user_document`) and a
+        report the portal offers on it (`_offered_report`) — and then rendered elevated, as the
+        emailed link's download is: a report reads its definition, the letterhead company and
+        the records the document points at (products, taxes, terms), none of which a portal
+        customer has an ACL on. Rendered as the customer, every portal PDF download failed."""
         doc_config, record, _user = await self._resolve_user_document(document_type, record_id)
         report_action = await self._offered_report(doc_config, record, report_identifier)
-        return await self._action_download_pdf(report_action, doc_config["model"], record)
+        with elevate():
+            return await self._action_download_pdf(report_action, doc_config["model"], record)
 
     @route("/portal/{document_type}/{record_id:int}/sign/confirm", methods=["POST"], auth="user")
     async def portal_sign_confirm(
@@ -1371,6 +1557,29 @@ class PortalController(Controller):
         render_context = await self._build_portal_render_context(request_context)
         render_context.update(portal_context)
         render_context["now"] = utc_now()
+        # The breadcrumb names the open document: its `name` where it has one, else its
+        # display name (an invoice's is its number). It read `name` alone, so a document with
+        # none — an invoice, a credit note — was called "Document".
+        if portal_context.get("doc") is not None and "doc_label" not in portal_context:
+            render_context["doc_label"] = await portal_context["doc"].get_display_name()
+
+        # A visitor who came by a link (a quote emailed with its token, a payment link) has no
+        # account here: no menu, no account menu, nothing but the one document.
+        signed_in = not (portal_context.get("is_public_access") or portal_context.get("is_magic_link"))
+        render_context["portal_signed_in"] = signed_in
+        if signed_in:
+            render_context.update(await self._portal_navigation(portal_context))
+        # The frame around the portal is the SITE's choice (`portal_frame`): its own header and
+        # footer, or the portal's compact app header with neither. Everything inside is the same.
+        render_context["portal_app_frame"] = await self.portal_frame(render_context) == "App"
+        if render_context["portal_app_frame"]:
+            render_context["standalone"] = True
+            # The compact header draws the modules' header controls (the shop's cart) itself,
+            # and it renders before the page shell would otherwise resolve them.
+            await self.resolve_navbar_actions(render_context)
+            # Its brand, language picker, mode switch and account menu are the site header's own.
+            render_context["portal_header_chrome"] = await self.portal_header_chrome(render_context)
+        render_context["portal_help_url"] = await self.help_center_url()
 
         # Render content first (prepend macros for access)
         content_template_str = macros_content + "\n" + content_content

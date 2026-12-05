@@ -4,6 +4,8 @@ from fullfinity.engine.context import env_ctx
 from fullfinity.engine.action_builder import get_action
 from datetime import datetime
 
+from ._procurement import RESERVATION_ORDER
+
 
 class StockReservation(Model):
     """
@@ -647,14 +649,19 @@ class StockReservation(Model):
         TransferLine = get_model("TransferLine")
         Transfer = get_model("Transfer")
 
-        reservations = (
-            await cls.filter(
-                stock_level=stock_level,
-                state__in=["Reserved", "Partially Consumed"],
-            )
-            .order_by("priority ASC", "id DESC")
-            .all()
-        )
+        reservations = list(await cls.filter(
+            stock_level=stock_level,
+            state__in=["Reserved", "Partially Consumed"],
+        ).all())
+        # Who gives stock back first is the mirror image of who gets it first: the
+        # transfer that would be served LAST releases first. Ranked by the transfers
+        # themselves, through the one ordering (a reservation has no needed-by date).
+        holder_ids = sorted({r.origin_id for r in reservations if r.origin_model == "Transfer" and r.origin_id})
+        served_first = [
+            t.id for t in await Transfer.filter(id__in=holder_ids).order_by(*RESERVATION_ORDER).with_fields("id").all()
+        ] if holder_ids else []
+        rank = {transfer_id: i for i, transfer_id in enumerate(served_first)}
+        reservations.sort(key=lambda r: (-rank.get(r.origin_id, len(rank)) if r.origin_model == "Transfer" else 1, -r.id))
 
         affected_transfer_ids = set()
         for reservation in reservations:
@@ -680,9 +687,9 @@ class StockReservation(Model):
         # lost one unit of three (a till selling what was on the shelf took the third):
         # reserving again takes back exactly what is left, and its state then reflects that
         # — Ready on what it still holds, Waiting only when nothing is.
-        for transfer_id in sorted(affected_transfer_ids):
-            transfer = await Transfer.filter(id=transfer_id).first()
-            if transfer and transfer.state in ["Waiting", "Ready"]:
+        for transfer in await Transfer.filter(id__in=sorted(affected_transfer_ids)).order_by(*RESERVATION_ORDER).all():
+            transfer_id = transfer.id
+            if transfer.state in ["Waiting", "Ready"]:
                 await transfer.reserve_available_stock()
                 transfer = await Transfer.filter(id=transfer_id).first()
                 await transfer._check_availability()

@@ -322,12 +322,22 @@ class RazorpayIntegration(Model):
         # Dynamic-QR credit: the customer paid the QR.
         if event_type == "qr_code.credited":
             status = "captured"
-        elif event_type in ("refund.processed", "refund.created"):
-            # Refunded reverses the WHOLE sale, so only a payment Razorpay reports as fully
-            # refunded is one. A partial refund made in the Dashboard is left for a person.
-            status = "refunded" if payment_entity.get("refund_status") == "full" else "unhandled"
+        elif event_type == "refund.processed":
+            # The money has gone back: this refund, for what it returned. A partial refund
+            # books that part, never the whole sale. (`refund.created` precedes it and has
+            # returned nothing yet.)
+            status = "refunded"
         else:
             status = _EVENT_STATUS.get(event_type, "unhandled")
+
+        refund_amount = refund_reference = None
+        if status == "refunded" and refund_entity:
+            held = await get_model("PaymentTransaction").filter(
+                gateway_reference=reference, integration=self.id).first() if reference else None
+            if held:
+                await held.fetch_related("currency")
+            refund_amount = _to_major(refund_entity.get("amount"), held.currency if held else None)
+            refund_reference = refund_entity.get("id")
 
         payment_method_type = payment_entity.get("method") or ("upi" if qr_entity else None)
         payment_method_details = None
@@ -355,6 +365,8 @@ class RazorpayIntegration(Model):
             "error_message": error_message,
             "payment_method_type": payment_method_type,
             "payment_method_details": payment_method_details,
+            "refund_amount": refund_amount,
+            "refund_reference": refund_reference,
         }
 
     async def _razorpay_match(self, candidates) -> str | None:
@@ -494,9 +506,9 @@ class RazorpayIntegration(Model):
     async def refund_transaction(self, transaction, amount: float = None) -> dict:
         """Process Razorpay refund.
 
-        Sent with `X-Refund-Idempotency` bound to the transaction: a transaction is refunded
-        at most once (action_refund moves it to Refunded), so a retry after a timeout gets
-        the first refund back instead of a second one."""
+        Sent with `X-Refund-Idempotency` bound to this refund of the transaction
+        (`refund_idempotency_key`): a retry after a timeout gets the first refund back
+        instead of a second one, and the next refund is a new one."""
         if not await self._is_razorpay():
             return await super().refund_transaction(transaction, amount)
 
@@ -527,7 +539,7 @@ class RazorpayIntegration(Model):
                 json=refund_data,
                 # Letters, digits, hyphens and underscores only, at least 10 characters.
                 headers={"X-Refund-Idempotency": re.sub(
-                    r"[^A-Za-z0-9_-]", "-", f"refund-{transaction.reference}-{transaction.id}"
+                    r"[^A-Za-z0-9_-]", "-", await transaction.refund_idempotency_key()
                 )},
             )
         except httpx.HTTPStatusError as e:

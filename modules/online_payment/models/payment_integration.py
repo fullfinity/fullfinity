@@ -275,6 +275,10 @@ class PaymentIntegration(Model):
             - status: New status (pending/authorized/captured/failed/cancelled/refunded)
             - transaction_reference: Gateway reference
             - error_message: Optional error
+            - on a refund (status "refunded"), how much went back — `refund_amount` and the
+              provider's own `refund_reference` for one refund, or `refunded_total`, all
+              that the payment has had refunded so far. With neither, the whole payment is
+              taken to be refunded, so a provider that can say how much must.
         """
         raise NotImplementedError(f"process_webhook not implemented for {self.name}")
 
@@ -305,7 +309,8 @@ class PaymentIntegration(Model):
                 return {"status": "pending"}
             await transaction.fetch_related("currency")
             return {
-                "status": "captured",
+                # A hold is authorised here and taken later by capture_authorization.
+                "status": "authorized" if transaction.manual_capture else "captured",
                 "gateway_reference": f"SANDBOX-{transaction.reference}",
                 "amount": float(transaction.amount),
                 "currency": transaction.currency.name if transaction.currency else "",
@@ -389,7 +394,7 @@ class PaymentIntegration(Model):
             # The sandbox gateway holds no remote state — a submitted payment simply
             # completes, mirroring what its checkout page reports through `process_return`.
             return {
-                "status": "captured",
+                "status": "authorized" if transaction and transaction.manual_capture else "captured",
                 "gateway_reference": transaction.gateway_reference if transaction else None,
             }
         return {"status": "unknown"}
@@ -484,7 +489,7 @@ class PaymentIntegration(Model):
             {} or {"token_reference": str, "payment_method_type": str,
                    "payment_method_details": dict}
         """
-        if self.is_sandbox and transaction.state == "Captured":
+        if self.is_sandbox and transaction.state in ("Captured", "Authorized"):
             return _sandbox_card(f"SANDBOX-CARD-{transaction.reference}")
         return {}
 
@@ -508,12 +513,55 @@ class PaymentIntegration(Model):
                     "error_message": None}
         raise NotImplementedError(f"Off-session charging is not supported by {self.name}.")
 
+    # --- Payment holds: authorise now, capture or release later ---
+    # A transaction with `manual_capture` set asks `create_payment_session` for an authorisation
+    # only: the customer confirms the amount on the gateway's page (so their bank can ask them to
+    # approve it), the return reports "authorized", and `PaymentTransaction.capture` / `void`
+    # later take or release it through the two hooks below. Each provider that can hold answers
+    # for its own records and passes the rest on with `super()`.
+
+    async def supports_manual_capture(self) -> bool:
+        """Whether this gateway can hold an amount on a card and take it later. Override and
+        return True in providers that honour `transaction.manual_capture` and implement
+        `capture_authorization` and `void_authorization`. The sandbox holds simulated cards."""
+        return bool(self.is_sandbox)
+
+    async def capture_authorization(self, transaction, amount: float) -> dict:
+        """Take `amount` (at most what is held) of the authorisation `transaction` holds.
+
+        Returns {"status": "captured" | "cancelled" | "failed", "gateway_reference": str|None,
+        "fee": float|None, "error_message": str|None} — "cancelled" when the hold no longer
+        exists (released, or lapsed). Raise only when the gateway gave no answer at all."""
+        if self.is_sandbox:
+            self._refuse_live_sandbox()
+            return {"status": "captured", "gateway_reference": transaction.gateway_reference,
+                    "error_message": None}
+        raise UserError(t("{provider} cannot take a held payment from Fullfinity.",
+                          provider=self.name))
+
+    async def void_authorization(self, transaction) -> dict:
+        """Release the authorisation `transaction` holds, taking nothing.
+
+        Returns {"status": "cancelled" | "captured" | "failed", "error_message": str|None} —
+        "captured" when it had already been taken."""
+        if self.is_sandbox:
+            self._refuse_live_sandbox()
+            return {"status": "cancelled", "error_message": None}
+        raise UserError(t("{provider} cannot release a held payment from Fullfinity.",
+                          provider=self.name))
+
     # --- Save a method without a payment (setup / "update card") ---
 
-    async def create_setup_session(self, contact, company, return_url: str, cancel_url: str = None) -> dict:
+    async def create_setup_session(self, contact, company, return_url: str, cancel_url: str = None,
+                                   collect_billing_details: bool = False) -> dict:
         """Start a hosted flow to save a payment method WITHOUT charging — used
         by subscriptions to add or update a card off a payment. Override in
         tokenizing gateways.
+
+        `collect_billing_details` asks the hosted page to require the payer's billing address
+        (and, where the gateway can, their tax ID); `billing_details` reads them back. It is
+        passed only when it is True, so an override written before it existed keeps working
+        for every flow that does not ask.
 
         Returns:
             {} or {"redirect_url": str, "reference": str}
@@ -551,6 +599,46 @@ class PaymentIntegration(Model):
                                  declines=session["result"] == "saved_declining")
         return {}
 
+    async def billing_details(self, session_reference: str) -> dict:
+        """The billing address and tax IDs the payer gave on the gateway's own page for the
+        session `session_reference` (a setup session, or a payment session opened with
+        `transaction.collect_billing_details`). Override in gateways that collect them.
+
+        Returns {} when there is nothing, else::
+
+            {"name": str|None, "line1": str|None, "line2": str|None, "city": str|None,
+             "state": str|None,          # the gateway's region code ("CA", "NSW")
+             "postal_code": str|None,
+             "country": str|None,        # ISO 3166-1 alpha-2
+             "tax_ids": [{"type": str, "value": str,     # the gateway's own type names
+                          "verification": str|None}]}  # see `set_customer_tax_id`
+        """
+        return {}
+
+    async def set_customer_tax_id(self, customer_reference, tax_id_type: str, value: str,
+                                  contact=None) -> dict:
+        """Make `value` the tax ID of the gateway's customer `customer_reference`, and say what the
+        gateway's own check of it found. Override in gateways that check tax IDs.
+
+        - `customer_reference` is the gateway's customer id; with none, a customer is created for
+          `contact` (its name and email) to hold the tax ID.
+        - `tax_id_type` is the gateway's own type name ("eu_vat", "gb_vat").
+        - Any other tax ID the customer holds is removed: a customer has one registration with us.
+        - The same number already on the customer is left in place and its current result is
+          returned, so asking again is how a pending check is read back; one whose check failed
+          or could not be made is checked again.
+
+        Returns {} when the gateway does not check tax IDs, else::
+
+            {"customer": str,             # the customer holding it (created when none was given)
+             "type": str, "value": str,
+             "verification": "verified" | "unverified" | "pending" | "unavailable" | None}
+
+        `pending` turns into one of the others a few seconds to minutes later; `unavailable` means
+        the authority's service did not answer, and asking again checks the number again.
+        """
+        return {}
+
     def _refuse_live_sandbox(self):
         """The sandbox has no gateway behind it, so it must never stand in for a Live one."""
         if self.integration_mode == "Live":
@@ -568,10 +656,14 @@ class PaymentIntegration(Model):
     # card-saving flow goes through these two — not create/finalize_setup_session directly.
 
     async def open_card_setup(self, purpose: str, contact, company, return_url: str,
-                              cancel_url: str = None) -> dict:
-        """Start the gateway's save-a-method flow for `purpose` and remember its reference."""
+                              cancel_url: str = None, collect_billing_details: bool = False) -> dict:
+        """Start the gateway's save-a-method flow for `purpose` and remember its reference.
+
+        `collect_billing_details` makes the gateway's page ask for the billing address (see
+        `create_setup_session`); read it back with `billing_details(reference)`."""
+        extra = {"collect_billing_details": True} if collect_billing_details else {}
         session = await self.create_setup_session(contact, company, return_url=return_url,
-                                                  cancel_url=cancel_url)
+                                                  cancel_url=cancel_url, **extra)
         reference = (session or {}).get("reference")
         if reference:
             await env_ctx.get().valstore("online_payment").set(

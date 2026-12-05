@@ -26,6 +26,7 @@ from fullfinity.engine.models import elevate
 from fullfinity.engine.config import get_config
 from fullfinity.engine.Q import Q
 from fullfinity.engine.context import env_ctx
+from fullfinity.engine.controller import post_login_destination, safe_local_path
 
 _STATE_TTL = 300  # seconds
 # The browser that started a login carries this cookie back to the callback. The server-side state
@@ -54,12 +55,9 @@ def _s256(verifier: str) -> str:
 
 def _safe_next(raw):
     """Validate a post-login redirect target — only a LOCAL, same-origin path is allowed, so a crafted
-    `?next=` can never become an open redirect. Returns the path, or None if unsafe."""
-    if not raw or not isinstance(raw, str):
-        return None
-    if not raw.startswith("/") or raw.startswith("//") or raw.startswith("/\\") or "://" in raw:
-        return None
-    return raw
+    `?next=` can never become an open redirect. Returns the path, or None if unsafe. The engine's
+    one answer (`safe_local_path`), so password sign-in and SSO accept the same targets."""
+    return safe_local_path(raw)
 
 
 class SsoController(Controller):
@@ -323,8 +321,9 @@ class SsoController(Controller):
                 await user.update(groups=[["link", [grp.id]]])
 
     def _issue_local_session(self, user, next_url=None):
-        """Mint a normal local session (same tokens/cookies as password login) → the validated `next`
-        path, else /app."""
+        """Mint a normal local session (same tokens/cookies as password login) → where this user goes
+        after signing in (`post_login_destination`: staff to `next` or the app, a customer to `next`
+        or the customer home — never the app)."""
         from fullfinity.engine.api.auth import (
             create_access_token, create_refresh_token, store_auth_session,
             get_cookie_settings, current_session_db,
@@ -336,7 +335,7 @@ class SsoController(Controller):
             data={"sub": str(user.id), "db": current_session_db()},
             expires_delta=timedelta(days=int(get_config("REFRESH_TOKEN_EXPIRE_DAYS"))))
         store_auth_session(access, user.id, current_session_db(), access_hours * 3600)
-        resp = RedirectResponse(_safe_next(next_url) or "/app", status_code=302)
+        resp = RedirectResponse(post_login_destination(user.id, next_url), status_code=302)
         cookies = get_cookie_settings()
         resp.set_cookie("access_token", value=access, **cookies)
         resp.set_cookie("refresh_token", value=refresh, **cookies)

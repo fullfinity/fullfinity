@@ -853,7 +853,9 @@ class TestPinnedHeaderPublishesItsHeight(TestCase):
         "the"/"this"/"with" and therefore exempted every rule in the codebase. That test
         could not fail, and passed a real regression while I watched.
         """
-        exempt = re.compile(r"(?:\bthead\b|\bth\s*[,{]|\.table-sticky\b|\bsticky-col\b)")
+        # `.ff-modal-header` is the framework modal's title bar, which stays put while a tall
+        # dialog's OWN body scrolls beneath it; the dialog sits above the site header.
+        exempt = re.compile(r"(?:\bthead\b|\bth\s*[,{]|\.table-sticky\b|\bsticky-col\b|\.ff-modal-header\b)")
         offenders = []
         patterns = (
             os.path.join(_MODULES_DIR, "*", "static", "src", "css", "*.css"),

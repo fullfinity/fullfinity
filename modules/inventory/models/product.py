@@ -881,65 +881,20 @@ class ProductInventory(Model):
             record.qty_outgoing = outgoing_demand - outgoing_done
 
     async def _compute_kit_stock_quantities(self):
-        """Compute virtual stock for kit products from component availability.
+        """Virtual stock for a kit product: the sum of what each of its variants' bills can
+        make up, the same way a stocked product's figure is the sum of its variants'.
 
-        Uses recursive BOM flattening to handle nested kits.
+        It used to explode whichever active bill came first — a variant's bill speaking for
+        the whole product, or a product-level bill read without knowing which variant.
         """
-        env = env_ctx.get()
-        Bom = get_model("Bom")
-        StockLevel = get_model("StockLevel")
-        StockReservation = get_model("StockReservation")
-
-        bom = await Bom.filter(product=self, active=True).first()
-
-        if not bom:
-            self.qty_on_hand = 0
-            self.qty_available = 0
-            self.qty_incoming = 0
-            self.qty_outgoing = 0
-            return
-
-        components = await bom.get_flattened_components()
-
-        if not components:
-            self.qty_on_hand = 0
-            self.qty_available = 0
-            self.qty_incoming = 0
-            self.qty_outgoing = 0
-            return
-
-        min_on_hand = float("inf")
-        min_available = float("inf")
-
-        for variant_id, qty_per_unit in components.items():
-            if qty_per_unit <= 0:
-                continue
-
-            on_hand = await StockLevel.filter(product_variant=variant_id).sum("quantity") or 0
-
-            reserved = (
-                await StockReservation.filter(
-                    product_variant=variant_id,
-                    state__in=["Reserved", "Partially Consumed"],
-                ).sum("quantity")
-                or 0
-            )
-
-            consumed = (
-                await StockReservation.filter(
-                    product_variant=variant_id,
-                    state__in=["Reserved", "Partially Consumed"],
-                ).sum("quantity_consumed")
-                or 0
-            )
-
-            available = on_hand - (reserved - consumed)
-
-            min_on_hand = min(min_on_hand, on_hand / qty_per_unit)
-            min_available = min(min_available, available / qty_per_unit)
-
-        self.qty_on_hand = max(0, math.floor(min_on_hand)) if min_on_hand != float("inf") else 0
-        self.qty_available = max(0, math.floor(min_available)) if min_available != float("inf") else 0
+        ProductVariant = get_model("ProductVariant")
+        on_hand = available = 0
+        for variant in await ProductVariant.filter(product=self.id).all():
+            variant_on_hand, variant_available = await variant.kit_quantities()
+            on_hand += variant_on_hand
+            available += variant_available
+        self.qty_on_hand = on_hand
+        self.qty_available = available
         self.qty_incoming = 0
         self.qty_outgoing = 0
 

@@ -71,10 +71,10 @@ class CostingHarness(TestCase):
         high = await ProductAttributeValue.create(attribute=attribute, name="High")
 
         line = await AttributeLine.create(product=product, attribute=attribute)
+        # has_variants is on, so linking the values builds the variants
         await line.update(value_ids=[["link", low.id], ["link", high.id]])
 
         product = await Product.filter(id=product.id).first()
-        await product.action_generate_variants()
         variants = await ProductVariant.filter(product=product).order_by("id ASC").all()
         self.assertEqual(len(variants), 2, "fixture must have two distinct variants")
         return product, variants

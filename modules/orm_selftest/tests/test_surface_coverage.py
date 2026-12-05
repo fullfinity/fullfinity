@@ -128,6 +128,7 @@ _API_COVERED_BY = {
     "calculate": "OrmComputeCascadeTest",
     "ui_effect": "UiEffectTest",
     "client_callable": "core TestClientCallableDispatch (a DECORATOR — the door into /api/execute)",
+    "type_to_confirm": "core TestTypedConfirmationAtTheDoor (a DECORATOR — /api/execute refuses a call without the typed phrase)",
     "method": "RecordsetApiTest::test_a_decorated_method_is_callable_on_a_recordset (a DECORATOR)",
 }
 

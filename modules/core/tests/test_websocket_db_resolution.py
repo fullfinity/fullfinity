@@ -173,6 +173,7 @@ class TestHttpResolutionUsesTheHost(TestCase):
         self.addCleanup(patcher.stop)
 
         request = SimpleNamespace(
+            method="POST",   # an MCP call: answered as JSON, never the browser's error page
             url=SimpleNamespace(path="/mcp"),
             headers={"host": "acme.example.com:8443"},
             cookies={},

@@ -86,40 +86,101 @@
   .portal-header-actions { display: flex; align-items: center; gap: 0.5rem; }
   .portal-btn-sm { padding: 0.375rem 0.75rem; font-size: 0.8125rem; }
 
-  /* Layout */
-  /* Less air above than before: the account bar now names the surface, so the page no
-     longer needs a wide empty gap to separate itself from the site header. */
-  .portal-container { padding-top: 1.75rem; padding-bottom: 2rem; }
-
-  /* Account bar — the portal's own heading, directly under the site's header. Baseline
-     aligned so the name and the link read as one line, with a hairline (not a filled
-     band) closing it: a second bar of colour under a coloured site nav stacks two
-     headers. */
-  .portal-account-bar { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding-bottom: 0.875rem; margin-bottom: 1.5rem; border-bottom: 1px solid var(--portal-border); }
-  .portal-account-name { font-size: 1.0625rem; font-weight: 600; letter-spacing: -0.006em; color: var(--portal-heading); }
-  .portal-account-link { font-size: 0.8125rem; color: var(--portal-text-muted); text-decoration: none; }
-  .portal-account-link:hover { color: var(--portal-heading); }
-  .portal-layout { display: grid; grid-template-columns: 280px 1fr; gap: 1.5rem; align-items: start; }
-  /* BOTH columns need `min-width: 0`. A grid item defaults to `min-width: auto`, so it
-     refuses to shrink below its content's min-content width — and the nav's items are
-     `white-space: nowrap` in a flex row, which makes the strip's min-content the SUM of
-     every document type (~440px with four). On a phone the sidebar column therefore held
-     itself wider than the screen, the grid went with it, and the whole page scrolled
-     sideways; the nav's own `overflow-x: auto` never engaged because nothing ever
-     constrained it. `main` carried this fix already; the sidebar never did. */
+  /* Layout — the content takes the page's width. The portal used to sit in a fixed column
+     beside a 280px menu; a page of logs, a terminal or a wide table had nowhere to go. */
+  .portal-container { padding-block: 1.5rem 2rem; }
+  /* The App frame keeps a dashboard's reading width: content is centred at 90rem on a wide screen,
+     and the header's logo and account menu line up with that column. A page that asks for the
+     width (logs, a terminal) still gets all of it. */
+  .portal-frame-app .portal-container { padding-inline: clamp(1rem, 3vw, 2.5rem); max-width: 90rem; margin-inline: auto; }
+  /* The open menu's width and gap, and the least the content needs beside it. Below that the
+     menu folds to its rail by itself (`portal_rail_boot` in the layout measures against
+     these), without touching the customer's saved choice. */
+  .portal-layout {
+    --portal-menu-width: 15rem; --portal-menu-gap: 1.75rem; --portal-main-min: 45rem;
+    display: grid; grid-template-columns: var(--portal-menu-width) minmax(0, 1fr); gap: var(--portal-menu-gap); align-items: start;
+  }
+  /* BOTH columns need `min-width: 0` — a grid item otherwise refuses to shrink below its
+     content's min-content width, and the whole page scrolls sideways on a phone. */
   .portal-main, .portal-sidebar { min-width: 0; }
+  .portal-sidebar { display: flex; flex-direction: column; gap: 0.5rem; }
+  .portal-page-public .portal-layout { grid-template-columns: minmax(0, 1fr); }
 
-  /* Navigation */
+  /* The compact app header (the App frame): the site's logo (the way back to the website) and
+     colours, search, help, and the site header's own language, theme and account controls. It replaces the site's own header and
+     footer, and pins itself (Bootstrap's sticky-top on the element) so the shell measures its height
+     for everything that sticks below it (the sidebar is the shell's ff-sticky). */
+  .portal-frame-app { --theme-header_height: 3.5rem; }
+  .portal-app-header { z-index: 1030; height: 3.5rem; display: flex; align-items: center; gap: 1rem; padding: 0 calc(max(0px, (100% - 90rem) / 2) + clamp(1rem, 3vw, 2.5rem)); background: var(--theme-navbar_bg, var(--portal-surface)); border-bottom: 1px solid var(--portal-border); }
+  .portal-app-header-start { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
+  /* The brand is the site header's (`chrome_brand`): its logo size, weight and ink are the
+     theme's navbar roles, as in the site header. Only its place in this bar is set here. */
+  .portal-app-brand { display: flex; align-items: center; min-width: 0; }
+  .portal-app-brand .navbar-brand { min-width: 0; margin: 0; padding: 0; }
+  .portal-app-brand .navbar-brand > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* The logo is always whole: the toolbar's items give way, never the brand. */
+  .portal-app-header-start { flex-shrink: 0; }
+  .portal-app-header-end { min-width: 0; }
+  /* Search is one of the toolbar's tools: compact, widening while in use. */
+  .portal-app-search { width: 15rem; display: flex; align-items: center; gap: 0.5rem; padding: 0 0.625rem; height: 2.25rem; margin-inline-end: 0.25rem; border: 1px solid var(--portal-border); border-radius: var(--portal-radius-sm); background: var(--portal-surface); color: var(--portal-text-muted); transition: width 0.15s ease; }
+  .portal-app-search:focus-within { border-color: var(--portal-accent); }
+  @media (min-width: 1200px) { .portal-app-search:focus-within { width: 22rem; } }
+  .portal-app-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--portal-text); font: inherit; font-size: 0.875rem; }
+  .portal-app-header .portal-app-search-toggle { display: none; }
+  .portal-nav-app-links { display: none; }
+  .portal-app-header-end { margin-left: auto; display: flex; align-items: center; gap: 0.25rem; }
+  .portal-icon-btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.375rem; min-width: 2.25rem; height: 2.25rem; padding: 0 0.5rem; border: 0; border-radius: var(--portal-radius-sm); background: transparent; color: var(--portal-text); text-decoration: none; font: inherit; font-size: 0.875rem; cursor: pointer; }
+  .portal-icon-btn:hover { background: var(--portal-hover); color: var(--portal-heading); }
+  .portal-icon-btn i { font-size: 1.125rem; }
+  /* One centre line for the whole right-hand group, whichever markup an item comes from (this
+     header's links, a module's control, the site's own mode switch and account menu). An icon
+     font glyph sits on the TEXT baseline (Bootstrap Icons lowers it by 0.125em inside a line box
+     as tall as the line-height), so a lone icon in a centred button rode high while an SVG beside
+     it was centred. Here each glyph's box is its em square, and the flex row centres the boxes. */
+  .portal-app-header-end, .portal-app-header-end a, .portal-app-header-end button { align-items: center; }
+  .portal-app-header-end .bi { display: inline-flex; align-items: center; line-height: 1; }
+  .portal-app-header-end .bi::before { display: block; line-height: 1; vertical-align: 0; }
+  .portal-app-header-end svg { display: block; }
+  /* The site header's own controls (language, mode switch, account — see the layout). Only
+     where they sit is decided here: a row of the `<li>`s the shared macros emit, in the bar's
+     ink as in the site's navbar. How each control looks is the site's, so a theme that styles
+     its header's controls styles these. */
+  .portal-app-controls { display: flex; align-items: center; gap: 0.25rem; margin: 0; padding: 0; list-style: none; }
+  .portal-app-controls > li { display: flex; align-items: center; }
+  .portal-app-controls .nav-link { padding: 0.375rem 0.5rem; font-size: 0.875rem; color: var(--theme-navbar_text, var(--portal-text)); border-radius: var(--portal-radius-sm); }
+  .portal-app-controls .nav-link:hover { background: var(--portal-hover); color: var(--theme-navbar_text, var(--portal-heading)); }
+  .portal-app-controls .chrome-account-name { max-width: 12rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .portal-menu-btn, .portal-menu-bar { display: none; }
+
+  /* Navigation — groups of sections, each with its heading once there are two or more. */
   /* Items are inset rounded pills rather than full-bleed rows with a left accent bar.
      The bar is a sidebar idiom from framework admin templates; a pill reads as the same
      element as the buttons and badges around it. */
   .portal-nav { background: var(--portal-surface); border-radius: var(--portal-radius); border: 1px solid var(--portal-border-card); box-shadow: var(--portal-shadow-sm); padding: 0.375rem; }
-  .portal-nav-header { padding: 0.625rem 0.625rem 0.5rem; font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.02em; color: var(--portal-text-muted); }
+  .portal-nav-group + .portal-nav-group, .portal-nav-item-profile { margin-top: 0.375rem; padding-top: 0.375rem; border-top: 1px solid var(--portal-border); }
+  .portal-nav-header { padding: 0.625rem 0.625rem 0.375rem; font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.02em; color: var(--portal-text-muted); }
   .portal-nav-item { display: flex; align-items: center; gap: 0.625rem; padding: 0.5rem 0.625rem; border-radius: var(--portal-radius-sm); color: var(--portal-text); text-decoration: none; font-size: 0.875rem; font-weight: 500; transition: background 0.15s, color 0.15s; }
+  .portal-nav-item span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .portal-nav-item:hover { background: var(--portal-hover); }
   .portal-nav-item.active { background: var(--portal-hover); color: var(--portal-heading); font-weight: 600; }
-  .portal-nav-item i { font-size: 1rem; width: 1.125rem; text-align: center; opacity: 0.6; }
+  .portal-nav-item i { font-size: 1rem; width: 1.125rem; text-align: center; opacity: 0.6; flex-shrink: 0; }
   .portal-nav-item.active i { opacity: 1; }
+  /* The fold toggle: a small icon in the menu's top corner, beside Home (its label is its tooltip). */
+  .portal-nav { position: relative; }
+  .portal-rail-toggle { position: absolute; top: 0.375rem; inset-inline-end: 0.375rem; z-index: 1; display: flex; align-items: center; justify-content: center; width: 2.25rem; height: 2.25rem; padding: 0; border: 0; background: transparent; color: var(--portal-text-muted); border-radius: var(--portal-radius-sm); cursor: pointer; }
+  .portal-rail-toggle span { display: none; }
+  .portal-nav-item[data-anchor="portal_nav_item"] { padding-inline-end: 2.75rem; }
+  .portal-rail-toggle:hover { color: var(--portal-heading); background: var(--portal-hover); }
+  .portal-attribution { margin: 0.25rem 0 0; padding: 0 0.875rem; font-size: 0.75rem; color: var(--portal-text-muted); }
+  .portal-attribution a { color: inherit; }
+
+  /* The rail: the menu folded to its icons — the customer's choice, or, while the content has
+     no room beside the open menu, the layout's (never saved). */
+  .portal-rail .portal-layout { grid-template-columns: 3.5rem minmax(0, 1fr); }
+  .portal-rail .portal-nav-item, .portal-rail .portal-rail-toggle { justify-content: center; padding-inline: 0; }
+  .portal-rail .portal-rail-toggle { position: static; width: 100%; }
+  .portal-rail .portal-nav-item span, .portal-rail .portal-rail-toggle span, .portal-rail .portal-nav-header, .portal-rail .portal-attribution { display: none; }
+  .portal-rail .portal-rail-toggle i { transform: scaleX(-1); }
 
   /* Breadcrumb */
   .portal-breadcrumb { display: flex; align-items: center; flex-wrap: wrap; gap: 0.375rem; font-size: 0.8125rem; color: var(--portal-text-muted); margin-bottom: 1rem; min-width: 0; }
@@ -301,6 +362,14 @@
   .portal-card-header { padding: 1.25rem 1.25rem 0.875rem; }
   .portal-card-title { margin: 0; font-size: 0.9375rem; font-weight: 600; letter-spacing: -0.006em; color: var(--portal-heading); display: flex; align-items: center; gap: 0.5rem; }
   .portal-card-title i { color: var(--portal-text-muted); font-size: 0.9375rem; opacity: 0.75; }
+  /* A plain heading in a card is the card's title (h2/h3) or a sub-section (h4–h6), at the
+     portal's own scale. Without this it took the WEBSITE theme's heading sizes — set for
+     marketing pages — so a card titled "Members" stood taller than the page title above it.
+     A heading carrying a portal-* class, or an explicit size class (h3.h6), keeps that
+     class's own style. */
+  .portal-card :where(h2, h3):not([class*="portal-"], .h1, .h2, .h3, .h4, .h5, .h6) { font-size: 1.0625rem; font-weight: 600; letter-spacing: -0.006em; line-height: 1.35; color: var(--portal-heading); }
+  .portal-card :where(h4, h5):not([class*="portal-"], .h1, .h2, .h3, .h4, .h5, .h6) { font-size: 0.9375rem; font-weight: 600; line-height: 1.4; color: var(--portal-heading); }
+  .portal-card :where(h6):not([class*="portal-"], .h1, .h2, .h3, .h4, .h5, .h6) { font-size: 0.8125rem; font-weight: 600; color: var(--portal-heading); }
   .portal-card-body { padding: 1.25rem; }
   .portal-card-header + .portal-card-body { padding-top: 0; }
   /* A card the customer TYPES in stops at a readable measure. The content column runs
@@ -367,6 +436,9 @@
   .portal-items td.text-end { font-variant-numeric: tabular-nums; font-weight: 400; color: var(--portal-text-muted); }
   .portal-items td:last-child { color: var(--portal-heading); font-weight: 500; }
   .portal-items tr:last-child td { border-bottom: none; }
+  /* A row's own buttons sit after its amount, which keeps the amount's emphasis. */
+  .portal-items td.portal-row-actions { white-space: nowrap; width: 1%; }
+  .portal-items td:has(+ td.portal-row-actions) { color: var(--portal-heading); font-weight: 500; }
   .portal-items .item-name { font-weight: 500; color: var(--portal-heading); }
   .portal-items .item-sku { font-size: 0.75rem; color: var(--portal-text-muted); margin-top: 0.125rem; }
   .portal-items .text-center { text-align: center; }
@@ -425,7 +497,7 @@
   .portal-home-card-icon { width: 40px; height: 40px; border-radius: var(--portal-radius-sm); background: var(--portal-hover); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
   .portal-home-card-icon i { font-size: 1.125rem; color: var(--portal-text-muted); }
   .portal-home-card-content { flex: 1; min-width: 0; }
-  .portal-home-card-title { margin: 0; font-size: 0.875rem; font-weight: 600; color: var(--portal-heading); }
+  .portal-home-card-title { margin: 0; font-size: 0.875rem; font-weight: 600; color: var(--portal-heading); letter-spacing: normal; }  /* a theme tightens headings for display sizes; at this size it swallowed the space ("RentalQuotes") */
   .portal-home-card-count { margin: 0; font-size: 0.75rem; color: var(--portal-text-muted); }
   .portal-home-card-arrow { color: color-mix(in srgb, var(--portal-text-muted) 60%, var(--portal-surface)); font-size: 1rem; }
   .portal-home-card:hover .portal-home-card-arrow { color: var(--portal-text-muted); }
@@ -438,8 +510,10 @@
   .portal-table td { padding: 0.9375rem 1.25rem; font-size: 0.9375rem; color: var(--portal-text); border-bottom: 1px solid var(--portal-border); }
   .portal-table tr:last-child td { border-bottom: none; }
   .portal-table tr:hover td { background: var(--portal-hover); }
-  .portal-table a { color: var(--portal-heading); text-decoration: none; font-weight: 500; }
-  .portal-table a:hover { color: var(--portal-accent); }
+  /* A link in a table reads as the row's heading; a BUTTON in one keeps its own colours (a primary
+     .portal-btn took the heading colour here and drew an empty dark box). */
+  .portal-table a:not(.portal-btn) { color: var(--portal-heading); text-decoration: none; font-weight: 500; }
+  .portal-table a:not(.portal-btn):hover { color: var(--portal-accent); }
   .portal-table .text-end { text-align: right; }
   .portal-table .text-center { text-align: center; }
 
@@ -451,12 +525,36 @@
      Its styles are gone with its markup rather than left behind as dead rules.) */
 
   /* Responsive */
+  /* Phones and narrow tablets: the menu is a drawer, opened from the menu button (in the app
+     header, or the bar under the site's own header), over a scrim that closes it. */
   @media (max-width: 991px) {
-    .portal-layout { grid-template-columns: 1fr; }
-    .portal-sidebar { position: static; order: -1; margin-bottom: 1rem; }
-    .portal-nav { display: flex; overflow-x: auto; gap: 0.125rem; padding: 0.25rem; }
-    .portal-nav-header { display: none; }
-    .portal-nav-item { white-space: nowrap; padding: 0.5rem 0.75rem; }
+    .portal-layout, .portal-rail .portal-layout { grid-template-columns: minmax(0, 1fr); }
+    .portal-menu-btn { display: inline-flex; }
+    .portal-menu-bar { display: block; padding: 0.75rem clamp(1rem, 3vw, 2.5rem) 0; }
+    .portal-sidebar { position: fixed; z-index: 1040; top: 0; bottom: 0; left: 0; width: min(18rem, 85vw); padding: 0.75rem; overflow-y: auto; background: var(--theme-background); box-shadow: var(--portal-shadow-md); transform: translateX(-105%); transition: transform 0.2s ease; }
+    [dir="rtl"] .portal-sidebar { left: auto; right: 0; transform: translateX(105%); }
+    .portal-menu-open .portal-sidebar { transform: none; }
+    .portal-scrim { position: fixed; inset: 0; z-index: 1035; background: rgba(0, 0, 0, 0.4); }
+    .portal-rail-toggle { display: none; }
+    .portal-rail .portal-nav-item span, .portal-rail .portal-nav-header { display: revert; }
+    .portal-rail .portal-nav-item { justify-content: flex-start; padding-inline: 0.625rem; }
+  }
+  @media (max-width: 575px) {
+    /* The bar is too narrow for a field beside the logo, so search is an icon that opens the
+       same box as a full-width row under the bar (PortalAppSearch: Escape or a tap outside
+       closes it). The way back to the website and help move to the menu drawer. */
+    .portal-app-header .portal-app-search-toggle { display: inline-flex; }
+    .portal-app-search { display: none; }
+    .portal-app-search.is-open { display: flex; position: absolute; top: 100%; left: 0; right: 0; width: auto; height: auto; margin: 0; padding: 0.625rem clamp(1rem, 3vw, 2.5rem); border: 0; border-bottom: 1px solid var(--portal-border); border-radius: 0; background: var(--theme-navbar_bg, var(--portal-surface)); box-shadow: var(--portal-shadow-md); }
+    .portal-app-search.is-open input { height: 2.5rem; padding: 0 0.75rem; border: 1px solid var(--portal-border); border-radius: var(--portal-radius-sm); background: var(--portal-surface); }
+    .portal-app-search.is-open input:focus { border-color: var(--portal-accent); }
+    .portal-app-header .portal-app-help { display: none; }
+    .portal-nav-app-links { display: block; }
+    /* Every square a little narrower, so the brand keeps a readable width beside them. */
+    .portal-app-header { gap: 0.5rem; }
+    .portal-app-header-end, .portal-app-controls { gap: 0; }
+    .portal-app-header-end .portal-icon-btn,
+    .portal-app-controls .nav-link, .portal-app-controls .theme-toggle { min-width: 2rem; padding-inline: 0.375rem; }
   }
   @media (max-width: 767px) {
     .portal-container { padding: 1rem; }
@@ -551,6 +649,8 @@
   :is(.portal-form, .portal-main form) .form-check .form-check-input:focus { box-shadow: none; outline: 2px solid color-mix(in srgb, var(--portal-accent) 35%, transparent); outline-offset: 1px; }
   /* Native controls follow the page's colour scheme, not ours, unless told. */
   :root[data-theme="dark"] .portal-main { color-scheme: dark; }
+  /* The portal's own accent for every native control on its pages, not only those in a form. */
+  .portal-main { accent-color: var(--portal-accent); }
   :is(.portal-form, .portal-main form) .form-check-label { font-size: 0.875rem; color: var(--portal-text); }
   :is(.portal-form, .portal-main form) .form-check > div { flex-basis: 100%; }
 
@@ -576,4 +676,23 @@
   .portal-avatar img { width: 100%; height: 100%; object-fit: cover; }
   .portal-avatar-initials { background: hsl(var(--h, 220) 58% 90%); color: hsl(var(--h, 220) 45% 34%); }
   :root[data-theme="dark"] .portal-avatar-initials { background: hsl(var(--h, 220) 30% 24%); color: hsl(var(--h, 220) 70% 78%); }
+
+  /* Home — cards per group, and what waits on the visitor. */
+  .portal-home-group + .portal-home-group { margin-top: 1.5rem; }
+  .portal-home-group-title { font-size: 0.8125rem; font-weight: 600; color: var(--portal-text-muted); margin: 0 0 0.625rem; }
+  .portal-home-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 0.625rem; }
+  .portal-attention { margin-bottom: 1.5rem; }
+  .portal-attention-title { padding: 1rem 1.25rem 0.5rem; margin: 0; }
+  .portal-attention-list { list-style: none; margin: 0; padding: 0 0 0.375rem; }
+  .portal-attention-item { display: flex; align-items: center; gap: 0.75rem; padding: 0.625rem 1.25rem; text-decoration: none; color: var(--portal-text); }
+  .portal-attention-item:hover { background: var(--portal-hover); }
+  .portal-attention-what { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .portal-attention-section { font-size: 0.75rem; color: var(--portal-text-muted); }
+  .portal-attention-more summary { padding: 0.5rem 1.25rem 0.75rem; font-size: 0.8125rem; color: var(--portal-text-muted); cursor: pointer; }
+  .portal-attention-more summary:hover { color: var(--portal-heading); }
+  .portal-attention-label { font-size: 0.875rem; font-weight: 500; color: var(--portal-heading); overflow-wrap: anywhere; }
+  .portal-search-form { display: flex; gap: 0.5rem; margin-bottom: 1.25rem; max-width: 40rem; }
+  .portal-search-form input { flex: 1; min-width: 0; }
+  .portal-search-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 1.25rem 0.5rem; }
+  .portal-search-head .portal-section-heading { margin: 0; }
 </style>

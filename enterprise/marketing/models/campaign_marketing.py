@@ -12,7 +12,7 @@ class CampaignMarketing(Model):
 
     is_automation = Boolean(default=False, description="Automation Campaign")
 
-    async def action_send_now(self):
+    async def _assert_can_send(self):
         """An automation campaign goes to one participant at a time, as its step is reached.
         Sent from the campaign form it would go to the campaign's own audience instead — a
         second, unrelated blast — so that is refused."""
@@ -21,7 +21,7 @@ class CampaignMarketing(Model):
                 "This campaign is sent by its automation, one participant at a time. "
                 "Design it here; the automation sends it."
             )
-        return await super().action_send_now()
+        return await super()._assert_can_send()
 
     async def action_schedule(self, when=None):
         if self.is_automation:

@@ -193,22 +193,30 @@ class HmrcMtdIntegration(Model):
             return fresh.hmrc_access_token
 
     async def cron_renew_hmrc_access(cls):
-        """Renew every connected company's access before it runs low (RENEW_AHEAD). A company
-        whose renewal fails keeps what it holds and is tried again on the next run; one whose
-        grant has ended is disconnected, which its Tax Return then says."""
-        for company in await get_model("Company").filter(active=True).all():
-            with as_company(company.id):
-                integration = await cls.hmrc()
-                if not integration.hmrc_refresh_token:
-                    continue
-                try:
-                    async with savepoint():
-                        if await integration._renew_hmrc_access(ahead=RENEW_AHEAD) is None:
-                            logger.warning("%s: HMRC access for company %s has ended; it must connect again.",
-                                           env_ctx.get().db_name, company.id)
-                except UserError as exc:
-                    logger.warning("%s: HMRC access for company %s was not renewed: %s",
-                                   env_ctx.get().db_name, company.id, exc)
+        """Renew every connected company's access before it runs low (RENEW_AHEAD). One job per
+        company (`renew_hmrc_access_job`): renewing rotates the company's refresh token at HMRC,
+        and done for every company in one transaction, one company's error rolled back the new
+        tokens the others had already been given — leaving them holding spent ones."""
+        companies = await get_model("Company").filter(active=True).all()
+        for company in companies:
+            await enqueue(cls.renew_hmrc_access_job, company.id, key=f"hmrc_access:{company.id}", attempts=1)
+        return len(companies)
+
+    async def renew_hmrc_access_job(cls, company_id):
+        """Renew one company's HMRC access — a background job. A company whose renewal fails
+        keeps what it holds and is tried again on the next run; one whose grant has ended is
+        disconnected, which its Tax Return then says."""
+        with as_company(company_id):
+            integration = await cls.hmrc()
+            if not integration.hmrc_refresh_token:
+                return
+            try:
+                if await integration._renew_hmrc_access(ahead=RENEW_AHEAD) is None:
+                    logger.warning("%s: HMRC access for company %s has ended; it must connect again.",
+                                   env_ctx.get().db_name, company_id)
+            except UserError as exc:
+                logger.warning("%s: HMRC access for company %s was not renewed: %s",
+                               env_ctx.get().db_name, company_id, exc)
 
     # --- calling HMRC -------------------------------------------------------------------
 

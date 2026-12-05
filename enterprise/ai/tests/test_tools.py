@@ -59,18 +59,19 @@ class TestDiscovery(TestCase):
             {name for name, entry in fields.items() if entry.get("readonly")}, dropped,
         )
 
-    async def test_a_filter_on_a_value_no_choice_offers_is_answered_with_a_note(self):
-        """`state='failed'` matches nothing. Legal — old rows can hold retired values — so it
-        is not refused, but an assistant reading 0 as fact needs to hear why."""
+    async def test_a_filter_on_a_value_no_choice_offers_is_refused_with_the_real_values(self):
+        """`state='failed'` can never match: no module declares it and no migration converts
+        it. It is refused, naming the values the field holds, so an assistant retries with
+        the real word instead of reading 0 as fact."""
         from fullfinity.engine.assistant.tools import query_records
+        from fullfinity.engine.exceptions import ORMError
 
-        miss = await query_records("AiExtraction", "Q(state='failed')")
-        self.assertEqual(len(miss["notes"]), 1)
-        self.assertIn("Failed", miss["notes"][0], "the note carries the real values")
-
-        listed = await query_records("AiExtraction", "Q(state__in=['Failed', 'extracted'])")
-        self.assertEqual(len(listed["notes"]), 1, "only the value no choice offers")
-        self.assertIn("“extracted”", listed["notes"][0])
+        with self.assertRaises(ORMError) as caught:
+            await query_records("AiExtraction", "Q(state='failed')")
+        self.assertIn("Failed", str(caught.exception), "the refusal carries the real values")
+        with self.assertRaises(ORMError) as caught:
+            await query_records("AiExtraction", "Q(state__in=['Failed', 'extracted'])")
+        self.assertIn("'extracted'", str(caught.exception))
 
         self.assertNotIn("notes", await query_records("AiExtraction", "Q(state='Failed')"))
         self.assertNotIn(

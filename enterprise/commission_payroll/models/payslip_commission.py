@@ -1,6 +1,7 @@
 # Copyright (C) 2026 Fullfinity Inc. All rights reserved.
 # SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 from fullfinity.engine.base import *
+from fullfinity.engine.currency_convert import amount_in
 from fullfinity.engine.utils import round_money
 
 
@@ -50,9 +51,21 @@ class PayslipCommission(Model):
 
     async def _sync_commission_input(cls, slip, commissions):
         """Upsert a ``commission`` PayslipInput = the period's total net, so a
-        salary component can read (and tax) it. Returns the total."""
+        salary component can read (and tax) it. Returns the total.
+
+        A commission is held in its company's currency; a payslip is in its contract's,
+        which may be another (an employee paid in euros by a dollar company). Each is put
+        in the payslip's currency at the end of the pay period before they are added — a
+        plain sum paid dollars as euros."""
         await slip.fetch_related("currency")
-        total = round_money(sum(c.net_amount for c in commissions), slip.currency)
+        total = 0.0
+        for commission in commissions:
+            await commission.fetch_related("currency")
+            total += await amount_in(
+                commission.net_amount, commission.currency, slip.currency,
+                commission.company_id, slip.date_to,
+            )
+        total = round_money(total, slip.currency)
         PayslipInput = get_model("PayslipInput")
         existing = await PayslipInput.filter(payslip=slip.id, code="commission").first()
         if total:

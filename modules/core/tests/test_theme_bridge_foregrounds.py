@@ -54,4 +54,4 @@ class TestThemeBridgeForegrounds(TestCase):
                 if bootstrap_has_sibling and sibling not in props:
                     missing.append(f"{selector.strip()} {sibling}")
         self.assertEqual(missing, [], "solid primary fills remapped without their foreground")
-        self.assertIn("--bs-btn-hover-color: var(--theme-background", css)
+        self.assertIn("--bs-btn-hover-color: var(--theme-primary-foreground", css)

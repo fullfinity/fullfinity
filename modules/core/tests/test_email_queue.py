@@ -7,11 +7,12 @@ not a separate EmailQueue. Covers:
 - defaults (retries, branding, signature)
 - tracking-pixel / link-wrap / signature transforms (applied at send, not stored)
 - manual retry
-- the unified send cron (cron_flush)
+- one background job per message, and the safety-net cron (cron_flush)
 """
 
 from fullfinity.engine.testing import TestCase
 from fullfinity.engine.base import get_model, InternalError, UserError
+from fullfinity.engine.context import env_ctx
 from fullfinity.engine.utils import utc_now
 
 
@@ -199,8 +200,54 @@ class TestEmailQueueRetry(EmailQueueTestBase):
         self.assertEqual(entry.retry_count, 0)
 
 
-class TestEmailQueueCron(TestCase):
+class TestEmailQueueCron(EmailQueueTestBase):
     async def test_cron_flush_runs(self):
-        """The unified send cron runs without pending rows (no SMTP needed)."""
+        """The safety-net cron runs without pending rows (no SMTP needed)."""
         Message = get_model("Message")
         await Message.cron_flush()
+
+    async def _queue(self, subject):
+        return await get_model("Message").queue_email(
+            author=self.author, contact_emails=["queue@example.com"], subject=subject,
+            body="<p>Body</p>", layout="Branded")
+
+    async def test_each_message_is_its_own_job_and_a_sent_one_is_never_sent_again(self):
+        """The old send cron worked through 100 messages in one transaction: a crash part-way
+        rolled back the Sent marks of messages already sent, and the next run sent them again."""
+        from unittest.mock import patch
+
+        Message = get_model("Message")
+        delivered = []
+
+        async def _deliver(self):
+            delivered.append(self.id)
+            if self.name == "Second":
+                raise RuntimeError("SMTP said no")
+            return {}
+
+        # Only this test's sends: other modules' fixtures queue messages of their own.
+        await get_model("BackgroundJob").flush()
+        await env_ctx.get().conn.execute("DELETE FROM backgroundjob WHERE state IN ('Queued', 'Running')")
+        first, second = await self._queue("First"), await self._queue("Second")
+        jobs = await get_model("BackgroundJob").filter(model_name="Message",
+                                                       record_ref__in=[first.id, second.id]).count()
+        self.assertEqual(jobs, 2, "a queued message did not queue its own send")
+        with patch.object(Message, "_deliver", _deliver):
+            await self.run_jobs()
+            self.assertEqual((await Message.filter(id=first.id).first()).send_state, "Sent")
+            failed = await Message.filter(id=second.id).first()
+            self.assertEqual((failed.send_state, failed.retry_count), ("Failed", 1))
+            self.assertIsNotNone(failed.next_retry_at)
+
+            # Nothing left without a job: the retry is already queued for its time.
+            self.assertEqual(await Message.cron_flush(), 0)
+            await self.run_jobs()
+        self.assertEqual(delivered, [first.id, second.id], "a message was sent twice")
+
+    async def test_a_send_that_runs_out_of_retries_stops(self):
+        from fullfinity.modules.core.models._outbound_delivery import failure_vals
+
+        self.assertIsNotNone(failure_vals(0, 3)["next_retry_at"])
+        self.assertIsNotNone(failure_vals(1, 3)["next_retry_at"])
+        self.assertIsNone(failure_vals(2, 3)["next_retry_at"], "a third failure was retried")
+        self.assertIsNone(failure_vals(0, 1)["next_retry_at"], "max_retries=1 still retried")

@@ -7,4 +7,5 @@ from . import purchase_return_inventory
 from . import purchase_return_lots
 from . import replenishment_rule_purchase
 from . import route_step_purchase_inventory
+from . import supply_assignment_purchase
 from . import transfer_purchase

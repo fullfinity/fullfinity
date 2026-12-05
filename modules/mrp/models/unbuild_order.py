@@ -402,15 +402,13 @@ class UnbuildOrder(Model):
         await self.fetch_related("bom")
         components = []
         if self.bom:
-            await self.bom.fetch_related("lines")
             bom_qty = self.bom.quantity or 1.0
             ratio = (self.quantity or 1.0) / bom_qty
-            for line in self.bom.lines or []:
-                await line.fetch_related("component_variant", "uom")
+            for line, component in await self.bom.lines_for(self.product_variant_id):
                 qty = round(line.quantity * ratio, 6)
                 components.append(
                     {
-                        "component": line.component_variant.display_name if line.component_variant else None,
+                        "component": component.display_name,
                         "quantity": qty,
                         "uom": line.uom.display_name if line.uom else None,
                         "is_byproduct": bool(line.is_byproduct),
@@ -595,7 +593,7 @@ class UnbuildOrder(Model):
         #    so the unbuild quantity is measured in it before scaling — mixing the two once
         #    recovered a twelfth of a dozen-unit bill's components. By-products are skipped:
         #    they came OFF the line beside the product, they were never inside it.
-        await self.bom.fetch_related("lines", "uom")
+        await self.bom.fetch_related("uom")
         bom_qty = self.bom.quantity or 1.0
         qty_in_bom_uom = self.quantity
         # A blank unit is the product's own — the one the form fills in.
@@ -605,16 +603,18 @@ class UnbuildOrder(Model):
         ratio = qty_in_bom_uom / bom_qty
 
         recovered = []
-        for bom_line in self.bom.lines or []:
+        # The components THIS variant was built from: a line for another variant was never in
+        # it, and a matched line recovers the variant's own component.
+        for bom_line, component in await self.bom.lines_for(self.product_variant_id):
             if bom_line.is_byproduct:
                 continue
-            await bom_line.fetch_related("component_variant", "uom", "component_variant__product__uom")
+            await component.fetch_related("product", "product__uom")
             component_qty = bom_line.quantity * ratio
-            product_uom = bom_line.component_variant.product.uom
+            product_uom = component.product.uom
             if bom_line.uom and product_uom and bom_line.uom.id != product_uom.id:
                 component_qty = await bom_line.uom.convert(component_qty, product_uom)
             if component_qty > 0:
-                recovered.append((bom_line.component_variant, component_qty))
+                recovered.append((component, component_qty))
 
         unit_costs, absorber = await self._recovered_unit_costs(recovered, carried)
         last_layer = await CostLayer.filter().order_by("id DESC").first()

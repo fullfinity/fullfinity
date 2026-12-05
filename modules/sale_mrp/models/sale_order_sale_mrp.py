@@ -84,19 +84,6 @@ class ManufacturingOrderSaleMrp(Model):
             vals["sale_order"] = self.sale_order.id
         return vals
 
-    async def _release_mto_demand(self):
-        """After production, reserve the originating sale order's pending
-        deliveries against the just-produced stock.
-
-        Calls super() first: an MO can be pegged to a parent order as well (a
-        sub-assembly under a make-to-order build), and both demands are owed the
-        release.
-        """
-        await super()._release_mto_demand()
-        await self.fetch_related("sale_order")
-        if self.sale_order:
-            await self.sale_order.reserve_pending_deliveries()
-
 
 class TransferSaleMrp(Model):
     """Link the MO created from an On-Demand manufacture delivery to its sale order."""

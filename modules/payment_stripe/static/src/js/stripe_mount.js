@@ -23,6 +23,7 @@
   }
   const registry = window.fullfinity && window.fullfinity.payments;
   if (!registry) return;
+  const { t } = window.fullfinity;
 
   function loadScript(src) {
     return new Promise(function (resolve, reject) {
@@ -30,7 +31,7 @@
       const s = document.createElement('script');
       s.src = src;
       s.onload = resolve;
-      s.onerror = function () { reject(new Error('Failed to load ' + src)); };
+      s.onerror = function () { reject(new Error(t('Failed to load {url}', { url: src }))); };
       document.head.appendChild(s);
     });
   }
@@ -79,12 +80,12 @@
       const ready = new Promise((resolve, reject) => {
         paymentElement.on('ready', () => resolve());
         paymentElement.on('loaderror', (event) => {
-          reject(new Error((event && event.error && event.error.message) || 'The payment form could not be loaded.'));
+          reject(new Error((event && event.error && event.error.message) || t('The payment form could not be loaded.')));
         });
         // A `ready` that never arrives must not leave the payer on a loading message for
         // ever — say so, and let them start again.
         setTimeout(
-          () => reject(new Error('The payment form is taking too long to load. Please try again.')),
+          () => reject(new Error(t('The payment form is taking too long to load. Please try again.'))),
           20000,
         );
       });
@@ -102,7 +103,7 @@
           });
           // confirmPayment only returns here on error; success redirects to return_url.
           if (result && result.error) {
-            throw new Error(result.error.message || 'Payment failed.');
+            throw new Error(result.error.message || t('Payment failed.'));
           }
         },
       };

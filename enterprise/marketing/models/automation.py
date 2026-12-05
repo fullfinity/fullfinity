@@ -22,7 +22,7 @@ class Automation(Model):
     records as participants, then walks each through the step tree on schedule — sending
     campaigns, branching on engagement, and taking non-send actions. The send itself always
     reuses `campaign` (an Email step *is* a Campaign delivered to that participant), so the
-    automation cron only *schedules*; the shared `Message.cron_flush` does the sending."""
+    automation cron only *schedules*; each queued message is sent by its own background job."""
 
     _verbose_name = "Automation"
     _order_by = ["created_date DESC"]
@@ -583,38 +583,51 @@ class Automation(Model):
         return enrolled
 
     async def cron_process(cls):
-        """The one automation cron: enrol new participants and process every due run across
-        all Running automations. Idempotent — a run only advances Scheduled → Processed once."""
-        Automation = cls
-        AutomationRun = get_model("AutomationRun")
-        now = utc_now()
-
-        running = await Automation.filter(state="Running").all()
+        """The one automation cron: queue each Running automation's enrolment and each due run,
+        one background job apiece — a run is its own transaction, so one that fails or takes long
+        holds up no other, and what one did is kept whatever happens to the next. A run whose job
+        is still waiting is not queued twice. Returns how many runs were queued."""
+        running = await cls.filter(state="Running").all()
+        waiting = await queued_job_keys([f"automation:{a.id}" for a in running])
         for automation in running:
-            await automation._enrol_new(now=now)
+            if f"automation:{automation.id}" not in waiting:
+                await enqueue(automation.enrol_job, key=f"automation:{automation.id}", attempts=1)
 
+        return await cls._queue_due_runs()
+
+    async def _queue_due_runs(cls):
+        """Queue a job for each due run that has none waiting. Returns how many."""
+        AutomationRun = get_model("AutomationRun")
         due = (
-            await AutomationRun.filter(Q(state="Scheduled") & Q(schedule_date__lte=now))
+            await AutomationRun.filter(Q(state="Scheduled") & Q(schedule_date__lte=utc_now()))
             .order_by("schedule_date ASC")
             .limit(500)
-            .prefetch_related("step", "participant", "participant__automation")
             .all()
         )
-        processed = 0
+        waiting = await queued_job_keys([f"automation_run:{r.id}" for r in due])
+        queued = 0
         for run in due:
-            # A savepoint per run: a step that fails part-way (a message queued, then a raise)
-            # must leave nothing behind, and a database error must not take the runs after it.
-            # The Error state is written after, outside the rolled-back work.
-            try:
-                automation = run.participant.automation
-                if automation and automation.state == "Running":
-                    async with savepoint():
-                        await automation._process_run(run)
-                    processed += 1
-            except Exception as e:
-                await run.update(state="Error", error_message=str(e), process_date=utc_now())
-                logger.exception("Automation run %s failed", run.id)
-        return processed
+            if f"automation_run:{run.id}" not in waiting:
+                await enqueue(run.process_job, key=f"automation_run:{run.id}", attempts=1)
+                queued += 1
+        return queued
+
+    async def enrol_job(self):
+        """Enrol new participants into this automation — a background job — and queue the runs
+        that made due at once, so a first step does not wait for the next sweep."""
+        if self.state == "Running":
+            await self._enrol_new(now=utc_now())
+            await type(self)._queue_due_runs()
+
+    async def process_run(self, run):
+        """Process one due run: its step, then its children. A step that fails is recorded on the
+        run as Error, with nothing it did kept."""
+        try:
+            async with savepoint():
+                await self._process_run(run)
+        except Exception as e:
+            await run.update(state="Error", error_message=str(e), process_date=utc_now())
+            logger.exception("Automation run %s failed", run.id)
 
     async def _process_run(self, run):
         """Evaluate a due run's trigger, execute its step if the condition holds, and schedule

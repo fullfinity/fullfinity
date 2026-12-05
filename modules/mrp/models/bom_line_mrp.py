@@ -34,6 +34,9 @@ class BomLineMrp(Model):
         # to give away.
     )
 
+    def is_byproduct_output(self):
+        return bool(self.is_byproduct)
+
     @Model.validate("cost_share")
     async def validate_cost_share(self):
         if not self.is_byproduct:

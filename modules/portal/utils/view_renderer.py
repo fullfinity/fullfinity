@@ -22,7 +22,11 @@ from jinja2 import pass_context
 
 from fullfinity.engine.jinja_filters import reader_locale
 from fullfinity.engine.locale_format import format_date, format_datetime
-from fullfinity.engine.q_expression_utils import evaluate_parsed_q, parse_q_expression
+from fullfinity.engine.q_expression_utils import (
+    evaluate_parsed_q,
+    extract_fields_from_q_expression,
+    parse_q_expression,
+)
 from fullfinity.engine.utils import precision_digits
 
 
@@ -723,12 +727,12 @@ async def render_portal_lines(lines_node: dict, record: Any) -> dict:
     lines = getattr(record, field_name, None) or []
 
     if not lines:
-        return {"columns": [], "rows": [], "title": title, "icon": icon}
+        return {"columns": [], "rows": [], "row_actions": False, "title": title, "icon": icon}
 
     # Get the lines model
     first_line = lines[0] if lines else None
     if not first_line:
-        return {"columns": [], "rows": [], "title": title, "icon": icon}
+        return {"columns": [], "rows": [], "row_actions": False, "title": title, "icon": icon}
 
     model_name = first_line.__class__.__name__
     registry_entry = env.model_registry.get(model_name, {})
@@ -736,6 +740,9 @@ async def render_portal_lines(lines_node: dict, record: Any) -> dict:
 
     # If a view is specified, use it for column definitions
     columns = []
+    # A row's own buttons: each `actionButton` in the lines view is drawn on every row its
+    # `visible:` holds for, linking to its `url` with the row's {field} tokens filled in.
+    row_buttons = []
     if view_identifier:
         UiView = get_model("UiView")
         # Framework metadata, read elevated — the same rule the navigation follows when it
@@ -750,6 +757,13 @@ async def render_portal_lines(lines_node: dict, record: Any) -> dict:
         if view and view.arch:
             root = view.arch[0] if view.arch else {}
             content = root.get("content", [])
+            # Row buttons sit at the arch root beside the columns' container, as every view's
+            # buttons do.
+            row_buttons = [
+                node.get("properties", {}) for node in view.arch[1:]
+                if isinstance(node, dict) and node.get("type") == "actionButton"
+                and node.get("properties", {}).get("url")
+            ]
             for item in content:
                 if item.get("type") != "field":
                     continue
@@ -807,6 +821,10 @@ async def render_portal_lines(lines_node: dict, record: Any) -> dict:
     has_display_type = "display_type" in model_fields
     if has_display_type:
         line_paths.add("display_type")
+    # What a row button's condition and link read, resolved like any column.
+    for button in row_buttons:
+        line_paths.update(extract_fields_from_q_expression(button.get("visible")))
+        line_paths.update(m.group(1).replace(".", "__") for m in _FIELD_TOKEN.finditer(button["url"]))
 
     serialized_by_id = {}
     if line_paths:
@@ -840,6 +858,36 @@ async def render_portal_lines(lines_node: dict, record: Any) -> dict:
                 row["precisions"][col_name] = _resolve_precision(col["precision"], sdata)
             if col.get("suffix_field"):
                 row["suffixes"][col_name] = _resolve_suffix(col["suffix_field"], sdata)
+        row["actions"] = [
+            _row_action(button, sdata) for button in row_buttons
+            if row["display_type"] == "Product" and _row_visible(button.get("visible"), sdata)
+        ]
         rows.append(row)
 
-    return {"columns": columns, "rows": rows, "title": title, "icon": icon}
+    return {"columns": columns, "rows": rows, "row_actions": bool(row_buttons),
+            "title": title, "icon": icon}
+
+
+def _row_visible(expr, sdata: dict) -> bool:
+    """A row button's `visible:` against that row — the engine's one Q reader, fed the row's
+    serialized values. Fails closed, as a document's own buttons do."""
+    if not expr or not isinstance(expr, str) or "Q(" not in expr:
+        return True
+    try:
+        return evaluate_parsed_q(parse_q_expression(expr),
+                                 lambda path: _value_from_serialized(sdata, path))
+    except Exception:
+        return False
+
+
+def _row_action(button: dict, sdata: dict) -> dict:
+    """One row's button: its link with the row's {field} tokens filled in. `method` is the line's
+    own action the link stands for — the page draws it only for someone who may run that action
+    on the document, and the route it links to asks the same."""
+    return {
+        "label": button.get("label"),
+        "icon": button.get("icon"),
+        "method": button.get("method"),
+        "link": _FIELD_TOKEN.sub(
+            lambda m: str(_value_from_serialized(sdata, m.group(1)) or ""), button["url"]),
+    }

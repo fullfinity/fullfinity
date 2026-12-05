@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
-from datetime import datetime, timedelta
 import json
 import re
 import urllib.parse
@@ -8,6 +7,7 @@ import base64
 import logging
 
 from ._email_layouts import EMAIL_LAYOUTS
+from ._outbound_delivery import failure_vals, queue_delivery, queue_missing
 
 logger = logging.getLogger(__name__)
 
@@ -18,8 +18,9 @@ TRACKING_PIXEL_GIF = base64.b64decode("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAA
 class EmailMessage(Model):
     """The unified send layer on the collaborate `Message` table.
 
-    Every outbound communication — email, SMS, WhatsApp — is a `Message` row; the "queue"
-    is simply rows in `send_state="Queued"`, polled by one cron, never a separate table.
+    Every outbound communication — email, SMS, WhatsApp — is a `Message` row. A row that
+    becomes Queued queues its own background job (`deliver_queued`), so each send is its own
+    transaction; `cron_flush` only catches rows that have no job.
     This extension (core, because email is core) owns the channel-agnostic queue/retry
     lifecycle plus the email delivery path. The messaging module adds the phone-specific
     columns and overrides `_deliver_via_provider`; if it isn't installed, email still works
@@ -396,46 +397,60 @@ class EmailMessage(Model):
         return await get_model("OutgoingMailServer").filter(id=self.mail_server_id).first()
 
     async def _mark_failed(self, error):
-        retry = (self.retry_count) + 1
-        more = retry < (self.max_retries or 3)
-        await self.update(
-            send_state="Failed",
-            error_message=str(error),
-            retry_count=retry,
-            next_retry_at=(utc_now() + timedelta(minutes=5 * retry)) if more else None,
-        )
+        vals = failure_vals(self.retry_count, self.max_retries)
+        await self.update(send_state="Failed", error_message=str(error), **vals)
 
     async def action_retry(self):
-        """Manually re-queue a failed/pending send; the cron picks it up on its next run."""
+        """Manually re-queue a failed/pending send; it is sent again within seconds."""
         if self.send_state in ["Queued", "Failed"]:
             await self.update(retry_count=0, next_retry_at=None, send_state="Queued", error_message=None)
 
-    async def cron_flush(cls):
-        """The one send cron for every channel: send queued messages that are due, and retry
-        failed ones whose backoff has elapsed. The "queue" is just these rows — a partial
-        index on the pending predicate keeps this cheap regardless of how big Message gets."""
+    async def create(cls, records):
+        result = await super().create(records)
+        for message in result:
+            if message.direction == "Outbound" and message.send_state == "Queued":
+                await queue_delivery(message, at=message.scheduled_at)
+        return result
+
+    async def update(cls, records, **vals):
+        """A message that becomes Queued (re-queued, or queued on an existing row) queues its
+        send."""
+        newly = [r for r in records if r.send_state != "Queued"] if vals.get("send_state") == "Queued" else []
+        result = await super().update(records, **vals)
+        for message in newly:
+            if message.direction == "Outbound":
+                await queue_delivery(message, at=message.scheduled_at)
+        return result
+
+    async def deliver_queued(self):
+        """Send this message if it is due — its own background job. Safe to run twice: a message
+        that is no longer waiting (sent, withheld, or not due yet) is left alone."""
+        if self.direction != "Outbound":
+            return
         now = utc_now()
-        pending = (
-            await cls.filter(
-                Q(direction="Outbound")
-                & (Q(scheduled_at__lte=now) | Q(scheduled_at__isnull=True))
-                & (
-                    Q(send_state="Queued")
-                    | (Q(send_state="Failed") & Q(next_retry_at__neq=None) & Q(next_retry_at__lte=now))
-                )
+        due = self.send_state == "Queued" or (
+            self.send_state == "Failed" and self.next_retry_at is not None and self.next_retry_at <= now)
+        if not due:
+            return
+        if self.scheduled_at and self.scheduled_at > now:
+            await queue_delivery(self, at=self.scheduled_at)   # rescheduled after it was queued
+            return
+        await self.send_now()
+        if self.send_state == "Failed" and self.next_retry_at:
+            await queue_delivery(self, at=self.next_retry_at)
+
+    async def cron_flush(cls):
+        """The safety net behind the per-message jobs: queue a send for any due message that has
+        none waiting. Sending itself is never done here — one message per job."""
+        now = utc_now()
+        return await queue_missing("Message", (
+            Q(direction="Outbound")
+            & (Q(scheduled_at__lte=now) | Q(scheduled_at__isnull=True))
+            & (
+                Q(send_state="Queued")
+                | (Q(send_state="Failed") & Q(next_retry_at__neq=None) & Q(next_retry_at__lte=now))
             )
-            .order_by("created_date ASC")
-            .limit(100)
-            .all()
-        )
-        for msg in pending:
-            try:
-                await msg.send_now()
-            except Exception as e:
-                logger.error("Failed to send message %s: %s", msg.id, e)
-        if pending:
-            logger.info("Flushed %d queued/retry message(s).", len(pending))
-        return len(pending)
+        ))
 
     # ---------------- email tracking transforms (applied at send, not stored) ----------------
     def _resolve_signoff(self, company, author_user):

@@ -22,6 +22,7 @@ class TestPlanLines(SubscriptionTestBase):
         await PlanLine.create(
             plan=plan.id, product=self.variant.id, description="Seat",
             charge_type="Recurring", quantity=qty, unit_price=price, account=self.income.id,
+            per_unit=True,   # the seats: what a quantity sets
         )
         return await RecurringPlan.filter(id=plan.id).first()
 
@@ -158,6 +159,7 @@ class TestChangeQuantity(SubscriptionTestBase):
         await PlanLine.create(
             plan=plan.id, product=self.variant.id, description="Seat",
             charge_type="Recurring", quantity=qty, unit_price=price, account=self.income.id,
+            per_unit=True,   # the seats: what a quantity sets
         )
         return await RecurringPlan.filter(id=plan.id).first()
 

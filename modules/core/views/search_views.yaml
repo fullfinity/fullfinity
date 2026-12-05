@@ -128,6 +128,33 @@
     description: Model
 
 - data_type: UiView
+  name: background_job_search_view
+  identifier: background_job_search_view
+  type: Search
+  model: BackgroundJob
+  arch:
+  - type: filter
+    identifier: background_job_unfinished
+    description: Queued or Running
+    filter: (Q(state__in=['Queued', 'Running']))
+  - type: filter
+    identifier: background_job_failed
+    description: Failed
+    filter: (Q(state='Failed'))
+  - type: filter
+    identifier: background_job_not_scheduled
+    description: Not Scheduled Runs
+    filter: (Q(cron__isnull=True))
+  - type: group
+    identifier: group_background_job_state
+    name: state
+    description: State
+  - type: group
+    identifier: group_background_job_model
+    name: model_name
+    description: Model
+
+- data_type: UiView
   name: canned_response_search_view
   identifier: canned_response_search_view
   type: Search

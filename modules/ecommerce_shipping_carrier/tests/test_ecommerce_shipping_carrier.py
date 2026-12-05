@@ -73,20 +73,20 @@ class TestNonCarrierMethodsAreUntouched(CarrierRateTestBase):
         await self._method(name="Standard", delivery_type="Fixed Price", price=9.99)
         options = await self._options(await self._order())
 
-        prices = {m.name: m.fixed_price for m in options}
+        prices = {m.name: price for m, price in options}
         self.assertEqual(prices["Standard"], 9.99)
 
     async def test_methods_are_returned_in_sequence_order(self):
         await self._method(name="Express", price=20.0, sequence=20)
         await self._method(name="Economy", price=5.0, sequence=10)
         options = await self._options(await self._order())
-        self.assertEqual([m.name for m in options], ["Economy", "Express"])
+        self.assertEqual([m.name for m, _price in options], ["Economy", "Express"])
 
     async def test_an_inactive_method_is_not_offered(self):
         method = await self._method(name="Retired")
         await method.update(active=False)
         options = await self._options(await self._order())
-        self.assertNotIn("Retired", [m.name for m in options])
+        self.assertNotIn("Retired", [m.name for m, _price in options])
 
 
 class TestLiveCarrierRates(CarrierRateTestBase):
@@ -97,11 +97,14 @@ class TestLiveCarrierRates(CarrierRateTestBase):
             name="Live Unconfigured", delivery_type="Live Carrier Rate", price=0.0,
         )
         options = await self._options(await self._order())
-        self.assertIn("Live Unconfigured", [m.name for m in options])
+        prices = {m.name: price for m, price in options}
+        self.assertIn("Live Unconfigured", prices)
+        self.assertIsNone(prices["Live Unconfigured"], "an unquoted live method shows no price, never Free")
 
-    async def test_a_carrier_error_leaves_the_price_untouched(self):
+    async def test_a_carrier_error_shows_no_price(self):
         """Best-effort: the estimate is worth having, but never at the cost of
-        the page. The bridge swallows carrier failures by design."""
+        the page. The bridge swallows carrier failures by design — and shows no price
+        rather than "Free", which a 0 would read as."""
         method = await self._method(
             name="Live Failing", delivery_type="Live Carrier Rate", price=12.34,
         )
@@ -120,27 +123,6 @@ class TestLiveCarrierRates(CarrierRateTestBase):
         finally:
             SaleOrder._build_shipment = original
 
-        prices = {m.name: m.fixed_price for m in options}
-        self.assertEqual(
-            prices["Live Failing"], 12.34,
-            "a carrier failure must not zero or corrupt the displayed price",
-        )
-
-    async def test_the_preview_price_is_not_persisted(self):
-        """The stamped price is in-memory only; the stored record must still hold
-        the catalogue value so the definitive charge is recomputed on apply."""
-        method = await self._method(
-            name="Live Preview", delivery_type="Live Carrier Rate", price=15.00,
-        )
-        order = await self._order()
-
-        options = await self._options(order)
-        for m in options:
-            if m.name == "Live Preview":
-                m.fixed_price = 99.99  # what a quote would stamp
-
-        stored = await self.ShippingMethod.filter(id=method.id).first()
-        self.assertEqual(
-            stored.fixed_price, 15.00,
-            "a display-only quote must never be written back to the method",
-        )
+        prices = {m.name: price for m, price in options}
+        self.assertIn("Live Failing", prices, "a carrier failure must not take the method off the page")
+        self.assertIsNone(prices["Live Failing"], "a carrier failure must not show as free delivery")

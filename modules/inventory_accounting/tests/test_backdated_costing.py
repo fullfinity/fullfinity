@@ -299,7 +299,7 @@ class TestBackdatedReturns(BackdatedBase):
         await self._in(10, 5.0, days_ago=7)
         self.assertEqual(await self._gl(self.cogs), 125.0)
 
-        returned = await delivery.action_create_return()
+        returned = await delivery.create_return_transfer()
         TransferPlan = get_model("TransferPlan")
         for plan in await TransferPlan.filter(transfer=returned.id).all():
             await plan.update(quantity=5)

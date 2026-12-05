@@ -15,6 +15,12 @@
         widget: Text
         label: Number
         fw: 600
+    # Invoices and credit notes share this list: the kind is what tells a bill from a credit.
+    - type: field
+      name: type
+      properties:
+        widget: Text
+        label: Type
     - type: field
       name: date
       properties:
@@ -35,16 +41,21 @@
         widget: Monetary
         label: Total
         fw: 600
-    # Whether an invoice is settled is the one thing a customer scans this list for.
+    # Whether an invoice is settled is the one thing a customer scans this list for. The
+    # balance in the words of the document's kind: a credit note's open amount is credit
+    # the customer holds, never a red "Unpaid".
     - type: field
-      name: payment_status
+      name: balance_status
       properties:
         widget: Badge
-        label: Payment
-        colors:
+        label: Balance
+        colors: &balance_colors
           Unpaid: red
           Partially Paid: orange
           Paid: green
+          Credit Available: green
+          Partially Settled: blue
+          Settled: gray
 
 # Portal Detail View for Financial Documents (Invoices)
 - data_type: UiView
@@ -61,20 +72,37 @@
       display_mode: info_panel
       label: Total Amount
       widget: Monetary
+  # An invoice's open amount is owed; a credit note's is credit the customer holds, so
+  # each kind names its amounts in its own words (`balance_status` is blank until posted
+  # and already speaks the document's kind).
   - type: field
     name: amount_paid
     properties:
       display_mode: info_panel
       label: Amount Paid
       widget: Monetary
-      visible: Q(state='Posted') & Q(payment_status__in=['Partially Paid', 'Paid'])
+      visible: Q(balance_status__in=['Partially Paid', 'Paid'])
   - type: field
     name: total_due
     properties:
       display_mode: info_panel
       label: Amount Due
       widget: Monetary
-      visible: Q(state='Posted')
+      visible: Q(balance_status__in=['Unpaid', 'Partially Paid', 'Paid'])
+  - type: field
+    name: amount_paid
+    properties:
+      display_mode: info_panel
+      label: Credit Used
+      widget: Monetary
+      visible: Q(balance_status__in=['Partially Settled', 'Settled'])
+  - type: field
+    name: total_due
+    properties:
+      display_mode: info_panel
+      label: Credit Available
+      widget: Monetary
+      visible: Q(balance_status__in=['Credit Available', 'Partially Settled'])
 
   # Actions — rendered in the document header, primary first.
   - type: actionButton
@@ -91,6 +119,13 @@
     - type: column
       span: 8
       content:
+      # The kind above the number — a credit note must say it is one.
+      - type: field
+        name: type
+        properties:
+          widget: Text
+          size: sm
+          nolabel: true
       - type: field
         name: number
         properties:
@@ -114,22 +149,22 @@
             Posted: green
             Cancelled: red
       # "Posted" is a bookkeeping state and tells a customer nothing about whether
-      # they still owe money — a paid invoice looked identical to an unpaid one.
+      # they still owe money — a paid invoice looked identical to an unpaid one. The
+      # balance is named for the document's kind (a credit note's is credit available).
       - type: field
-        name: payment_status
+        name: balance_status
         properties:
           widget: Badge
           nolabel: true
           visible: Q(state='Posted')
-          colors:
-            Unpaid: red
-            Partially Paid: orange
-            Paid: green
+          colors: *balance_colors
 
   # Meta Information
   - type: card
     title: Invoice Details
     icon: bi-info-circle
+    properties:
+      visible: ~Q(type='Credit Note')
     content:
     - type: row
       content:
@@ -167,7 +202,50 @@
             label: Reference
             visible: Q(reference__isnull=False) & Q(reference__neq='')
 
-  # Invoice Lines with Totals
+  # A credit note has no due date or payment terms: it says what it credits and why.
+  - type: card
+    title: Credit Note Details
+    icon: bi-info-circle
+    properties:
+      visible: Q(type='Credit Note')
+    content:
+    - type: row
+      content:
+      - type: column
+        span: 3
+        content:
+        - type: field
+          name: date
+          properties:
+            widget: Date
+            label: Credit Note Date
+      - type: column
+        span: 3
+        content:
+        - type: field
+          name: source_document
+          properties:
+            widget: Text
+            label: Original Invoice
+      - type: column
+        span: 3
+        content:
+        - type: field
+          name: credit_reason
+          properties:
+            widget: Text
+            label: Reason
+      - type: column
+        span: 3
+        content:
+        - type: field
+          name: reference
+          properties:
+            widget: Text
+            label: Reference
+            visible: Q(reference__isnull=False) & Q(reference__neq='')
+
+  # Lines with Totals, titled for the document's kind
   - type: field
     name: lines
     properties:
@@ -175,7 +253,8 @@
       view: invoice_line_portal_list
       title: Invoice Lines
       icon: bi-receipt
-      totals:
+      visible: ~Q(type='Credit Note')
+      totals: &line_totals
       - name: subtotal
         label: Subtotal
         widget: Monetary
@@ -186,6 +265,15 @@
         label: Total
         widget: Monetary
         fw: 600
+  - type: field
+    name: lines
+    properties:
+      widget: List
+      view: invoice_line_portal_list
+      title: Credit Note Lines
+      icon: bi-receipt
+      visible: Q(type='Credit Note')
+      totals: *line_totals
 
   # Terms & Conditions
   - type: card

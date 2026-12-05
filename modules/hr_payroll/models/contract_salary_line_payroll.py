@@ -66,6 +66,16 @@ class ContractPayroll(Model):
         vals["amount_type"] = comp.amount_type
         return vals
 
+    def _carries_template_amount(self, component):
+        """Only two bases read a structure amount: a Fixed component its default, and a
+        Quantity × Rate component its rate (money per unit). A percentage, a bracket or a
+        formula is worked out from the contract's own figures."""
+        if component.amount_type == "Fixed":
+            return bool(component.default_amount)
+        if component.amount_type == "Quantity × Rate":
+            return bool(component.rate)
+        return False
+
     def _is_fixed_component(self, comp):
         return comp.amount_type == "Fixed"
 

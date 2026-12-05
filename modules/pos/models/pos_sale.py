@@ -1676,7 +1676,7 @@ class PosSale(Model):
             )
             return []
 
-        flattened = await bom.get_flattened_components()
+        flattened = await bom.get_flattened_components(line.product_variant)
         if not flattened:
             return []
 

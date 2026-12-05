@@ -14,14 +14,15 @@
     - type: field
       name: status
       properties:
-        colors: {Scheduled: blue, Running: orange}
+        colors: {Scheduled: blue, Queued: yellow, Running: orange}
     - type: field
       name: last_run
     - type: field
       name: next_run
     - type: field
       name: module
-- data_type: UiView
+- depends: background_job_views
+  data_type: UiView
   name: cron_form_view
   identifier: cron_form_view
   type: Form
@@ -29,6 +30,8 @@
   arch:
   - type: statusbar
     name: status
+    properties:
+      colors: {Scheduled: blue, Queued: yellow, Running: orange}
   # At the arch ROOT, which is where the renderer collects buttons from — nested inside a row
   # or column it renders nothing at all, silently.
   - type: actionButton
@@ -36,23 +39,12 @@
     properties:
       method: action_run_now
       icon: Play
-      # Hidden while a sweep has it: the method refuses anyway, but offering a button that
-      # can only decline reads as broken.
-      visible: Q(status__neq='Running')
-  - type: row
+      # Hidden while a run is queued or running: the method refuses anyway, but offering a
+      # button that can only decline reads as broken.
+      visible: Q(status='Scheduled')
+  - type: propertiesPanel
     content:
     - type: column
-      span: 6
-      content:
-      - type: field
-        name: name
-        properties:
-          size: lg
-          required: true
-  - type: row
-    content:
-    - type: column
-      span: 6
       title: Execution
       anchor: execution
       content:
@@ -63,26 +55,48 @@
         properties:
           label: Method to execute
     - type: column
-      span: 6
       title: Schedule
       anchor: schedule
+      content:
+      - type: field
+        name: frequency
+        properties:
+          required: true
+      - type: field
+        name: frequency_unit
+      - type: field
+        name: next_run
+      - type: field
+        name: last_run
+        properties:
+          readonly: true
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: name
+        properties:
+          size: lg
+          required: true
+  - type: tabs
+    content:
+    - type: tab
+      title: Runs
+      anchor: runs
+      properties:
+        icon: History
       content:
       - type: row
         content:
         - type: column
-          span: 6
+          span: 12
           content:
           - type: field
-            name: frequency
+            name: runs
             properties:
-              placeholder: Frequency
-              required: true
-        - type: column
-          span: 6
-          content:
-          - type: field
-            name: frequency_unit
-            properties:
-              placeholder: Frequency Unit
-      - type: field
-        name: next_run
+              create: false
+              delete: false
+              editable: false
+              view: cron_run_list_view

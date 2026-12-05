@@ -9,13 +9,52 @@
     properties:
       widget: Text
       readonly: true
-  - type: field
-    name: new_plan
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: new_plan
+        properties:
+          label: Switch to
+          required: true
+      - type: field
+        name: timing
+        properties:
+          widget: SegmentedControl
+      - type: field
+        name: quantity
+        properties:
+          visible: Q(asks_quantity=True)
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: amount_now
+        properties:
+          visible: Q(timing='Now') & Q(credit_now=0)
+      - type: field
+        name: credit_now
+        properties:
+          visible: Q(timing='Now') & Q(credit_now__gt=0)
+      - type: field
+        name: new_recurring_amount
+      - type: field
+        name: takes_effect
+        properties:
+          visible: Q(timing='At Period End')
+      - type: field
+        name: next_billing_date
+  - type: text
     properties:
-      label: Switch to
-      required: true
+      text: Prices, quantities and discounts changed by hand on this plan's lines are replaced by the new plan's. The quantity of lines priced per unit, and the discount on a product the new plan keeps, carry over. Lines added by hand stay as they are.
+      size: xs
+      c: dimmed
   - type: field
-    name: quantity
+    name: asks_quantity
+    properties:
+      visible: false
   - type: field
     name: subscription
     properties:

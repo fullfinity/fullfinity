@@ -1,31 +1,87 @@
 <div data-anchor="portal_welcome" class="portal-welcome">
   <h1 class="portal-title">{% if user_display_name %}{{ t('Welcome, {name}', name=user_display_name) }}{% else %}{{ t('Welcome') }}{% endif %}</h1>
-  <p class="portal-subtitle">{{ t('Access your documents and account information') }}</p>
+  <p class="portal-subtitle">{{ t('Everything you have with us, in one place') }}</p>
 </div>
 
-{% if documents %}
-<div data-anchor="portal_div" class="row g-2">
-  {% for doc in documents %}
-  <div data-anchor="portal_div_2" class="col-md-6 col-lg-4">
-    <a data-anchor="portal_home_card" href="{{ doc.url }}" class="portal-home-card">
+{# What waits on this person — a quote to accept, an invoice due, a server down — from the
+   sections' own declarations (`portal_sections`), so the list and the cards below can never
+   disagree with the menu. #}
+{% if portal_attention %}
+<div data-anchor="portal_attention" role="region" class="portal-card portal-card-flush portal-attention" aria-labelledby="portal-attention-title">
+  <h2 id="portal-attention-title" class="portal-section-heading portal-attention-title"><i class="bi bi-bell"></i>{{ t('Needs your attention') }}</h2>
+  <ul data-anchor="portal_attention_list" class="portal-attention-list">
+    {% for item in portal_attention[:portal_attention_shown] %}
+    <li data-anchor="portal_li">
+      <a data-anchor="portal_attention_item" href="{{ item.url }}" class="portal-attention-item">
+        <span data-anchor="portal_attention_what" class="portal-attention-what">
+          <span class="portal-attention-section">{{ t(item.section) }}</span>
+          <span class="portal-attention-label">{{ item.label }}</span>
+        </span>
+        {% if item.note %}<span class="portal-badge portal-badge-orange">{{ t(item.note) }}</span>{% endif %}
+        <i class="bi bi-chevron-right portal-home-card-arrow" aria-hidden="true"></i>
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% if portal_attention_more %}
+  {# The rest, one click away and with no JavaScript: a <details>, as the ticket reply is. #}
+  <details data-anchor="portal_attention_more" class="portal-attention-more">
+    <summary>{{ portal_attention_more }}</summary>
+    <ul data-anchor="portal_attention_list_more" class="portal-attention-list">
+    {% for item in portal_attention[portal_attention_shown:] %}
+    <li data-anchor="portal_li_more">
+      <a data-anchor="portal_attention_item_more" href="{{ item.url }}" class="portal-attention-item">
+        <span data-anchor="portal_attention_what_more" class="portal-attention-what">
+          <span class="portal-attention-section">{{ t(item.section) }}</span>
+          <span class="portal-attention-label">{{ item.label }}</span>
+        </span>
+        {% if item.note %}<span class="portal-badge portal-badge-orange">{{ t(item.note) }}</span>{% endif %}
+        <i class="bi bi-chevron-right portal-home-card-arrow" aria-hidden="true"></i>
+      </a>
+    </li>
+    {% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if portal_cards %}
+{# One block per menu group, headed like the menu (a div, not a <section>: a theme's section
+   padding is meant for page sections and opened a 96px gap above the cards), so a customer with documents, partner work,
+   servers and an account reads them in the same order in both places. #}
+{% for group in portal_nav_groups %}
+{% set group_cards = group.sections | selectattr('card') | list %}
+{% if group_cards %}
+<div data-anchor="portal_home_group" role="region" class="portal-home-group" aria-label="{{ group.label }}">
+  {% if portal_nav_groups | length > 1 %}<h2 class="portal-home-group-title">{{ group.label }}</h2>{% endif %}
+  <div data-anchor="portal_div" class="portal-home-grid">
+    {% for section in group_cards %}
+    <a data-anchor="portal_home_card" href="{{ section.url }}" class="portal-home-card">
       <div data-anchor="portal_home_card_icon" class="portal-home-card-icon">
-        <i class="bi {{ doc.icon }}"></i>
+        <i class="bi {{ section.icon }}"></i>
       </div>
       <div data-anchor="portal_home_card_content" class="portal-home-card-content">
-        <h5 class="portal-home-card-title">{{ doc.name }}</h5>
-        <p class="portal-home-card-count">{% if doc.count == 1 %}{{ t('{count} document', count=doc.count) }}{% else %}{{ t('{count} documents', count=doc.count) }}{% endif %}</p>
+        <h3 class="portal-home-card-title">{{ t(section.label) }}</h3>
+        <p class="portal-home-card-count">{{ section.count_label }}</p>
       </div>
       <i class="bi bi-chevron-right portal-home-card-arrow"></i>
     </a>
+    {% endfor %}
   </div>
-  {% endfor %}
 </div>
-{% else %}
+{% endif %}
+{% endfor %}
+{% endif %}
+
+{% if not portal_has_anything and not portal_attention %}
+{# Said only when the person truly has nothing yet — a section they can start (raise a support
+   request) still shows its card above, and this explains why the rest is empty. #}
 <div data-anchor="portal_card" class="portal-card portal-card-flush">
   <div data-anchor="portal_empty" class="portal-empty">
     <i class="bi bi-inbox portal-empty-icon"></i>
-    <h3 class="portal-empty-title">{{ t('No documents available') }}</h3>
-    <p class="portal-empty-text">{{ t('There are no documents to display in your portal.') }}</p>
+    <h3 class="portal-empty-title">{{ t('Nothing here yet') }}</h3>
+    <p class="portal-empty-text">{{ t('Anything you have with us will appear here as soon as there is one.') }}</p>
   </div>
 </div>
 {% endif %}

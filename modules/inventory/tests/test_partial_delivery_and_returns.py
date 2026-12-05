@@ -285,7 +285,7 @@ class TestReturnTransfer(TestCase):
     async def test_create_return_from_receipt(self):
         """Return a done receipt → creates return transfer."""
         receipt = await self._do_receipt(20)
-        return_transfer = await receipt.action_create_return()
+        return_transfer = await receipt.create_return_transfer()
 
         self.assertIsNotNone(return_transfer)
         self.assertTrue(return_transfer.is_return)
@@ -293,7 +293,7 @@ class TestReturnTransfer(TestCase):
     async def test_create_return_from_delivery(self):
         """Return a done delivery → creates return transfer."""
         delivery = await self._do_delivery(15)
-        return_transfer = await delivery.action_create_return()
+        return_transfer = await delivery.create_return_transfer()
 
         self.assertIsNotNone(return_transfer)
         self.assertTrue(return_transfer.is_return)
@@ -305,7 +305,7 @@ class TestReturnTransfer(TestCase):
         original_source = delivery.source_location
         original_dest = delivery.dest_location
 
-        return_transfer = await delivery.action_create_return()
+        return_transfer = await delivery.create_return_transfer()
 
         # Source and dest should be swapped
         self.assertEqual(return_transfer.source_location, original_dest)
@@ -315,7 +315,7 @@ class TestReturnTransfer(TestCase):
         """Return transfer has is_return=True."""
         Transfer = get_model("Transfer")
         delivery = await self._do_delivery(10)
-        return_transfer = await delivery.action_create_return()
+        return_transfer = await delivery.create_return_transfer()
 
         self.assertTrue(return_transfer.is_return)
         await return_transfer.fetch_related("return_transfer")
@@ -326,7 +326,7 @@ class TestReturnTransfer(TestCase):
         TransferPlan = get_model("TransferPlan")
 
         receipt = await self._do_receipt(20)
-        return_transfer = await receipt.action_create_return()
+        return_transfer = await receipt.create_return_transfer()
 
         # Return should have plans matching the done_qty of the original
         plans = await TransferPlan.filter(transfer=return_transfer).all()
@@ -359,6 +359,102 @@ class TestReturnTransfer(TestCase):
         await transfer.action_confirm()
         with self.assertRaises(UserError):
             await transfer.action_create_return()
+
+    # -- one transfer, several returns (issue #209) ---------------------------------------
+    # A return from a customer reserves nothing, so before the cap a delivery could be
+    # returned again and again, each return adding stock that never existed.
+
+    async def _complete(self, transfer, done=None):
+        """Confirm (if still draft) and validate `transfer`, every line done, or `done`."""
+        Transfer = get_model("Transfer")
+        TransferLine = get_model("TransferLine")
+        transfer = await Transfer.filter(id=transfer.id).first()
+        if transfer.state == "Draft":
+            await transfer.action_confirm()
+        for line in await TransferLine.filter(transfer=transfer).all():
+            await line.update(done_qty=line.planned_qty if done is None else done)
+        transfer = await Transfer.filter(id=transfer.id).first()
+        await transfer.with_ctx(skip_validate_wizard=True).action_validate()
+        return await Transfer.filter(id=transfer.id).first()
+
+    async def _on_hand(self):
+        StockLevel = get_model("StockLevel")
+        level = await StockLevel.filter(
+            product_variant=self.variant, location=self.stock_location
+        ).first()
+        return level.quantity if level else 0.0
+
+    async def _set_plan_quantity(self, transfer, quantity):
+        plan = await get_model("TransferPlan").filter(transfer=transfer).first()
+        await plan.update(quantity=quantity)
+
+    async def test_a_returned_delivery_cannot_be_returned_again(self):
+        delivery = await self._do_delivery(10)
+        await self._complete(await delivery.create_return_transfer())
+        self.assertAlmostEqual(await self._on_hand(), 100.0)
+
+        with self.assertRaises(UserError):
+            await delivery.create_return_transfer()
+        self.assertAlmostEqual(await self._on_hand(), 100.0)
+
+    async def test_a_second_return_offers_only_what_is_left(self):
+        TransferPlan = get_model("TransferPlan")
+        delivery = await self._do_delivery(10)
+        first = await delivery.create_return_transfer()
+        await self._set_plan_quantity(first, 4)
+        await self._complete(first)
+
+        second = await delivery.create_return_transfer()
+        plans = await TransferPlan.filter(transfer=second).all()
+        self.assertAlmostEqual(sum(p.quantity for p in plans), 6.0)
+        await self._complete(second)
+        self.assertAlmostEqual(await self._on_hand(), 100.0)
+
+    async def test_an_open_return_counts_against_the_next(self):
+        delivery = await self._do_delivery(10)
+        await delivery.create_return_transfer()  # still a draft
+        with self.assertRaises(UserError):
+            await delivery.create_return_transfer()
+
+    async def test_a_cancelled_return_frees_its_quantity(self):
+        TransferPlan = get_model("TransferPlan")
+        delivery = await self._do_delivery(10)
+        first = await delivery.create_return_transfer()
+        await first.action_cancel()
+
+        second = await delivery.create_return_transfer()
+        plans = await TransferPlan.filter(transfer=second).all()
+        self.assertAlmostEqual(sum(p.quantity for p in plans), 10.0)
+
+    async def test_raising_a_draft_return_past_what_is_left_is_refused_at_confirm(self):
+        delivery = await self._do_delivery(10)
+        first = await delivery.create_return_transfer()
+        await self._set_plan_quantity(first, 4)
+        second = await delivery.create_return_transfer()  # offered the other 6
+        await self._set_plan_quantity(second, 8)
+        with self.assertRaises(UserError):
+            await second.action_confirm()
+
+    async def test_a_done_quantity_past_what_is_left_is_refused_at_validation(self):
+        delivery = await self._do_delivery(10)
+        ret = await delivery.create_return_transfer()
+        with self.assertRaises(UserError):
+            await self._complete(ret, done=12)
+        self.assertAlmostEqual(await self._on_hand(), 90.0)
+
+    async def test_a_partly_validated_return_and_its_backorder_add_up(self):
+        Transfer = get_model("Transfer")
+        delivery = await self._do_delivery(10)
+        ret = await delivery.create_return_transfer()
+        await self._complete(ret, done=6)
+        remainder = await Transfer.filter(return_transfer=delivery.id, state__nin=["Done", "Cancelled"]).first()
+        self.assertIsNotNone(remainder, "the undelivered 4 stay on a backorder of the return")
+
+        # The 6 returned plus the 4 still on the backorder are all 10 the delivery moved.
+        with self.assertRaises(UserError):
+            await delivery.create_return_transfer()
+        await self._complete(remainder)
+        self.assertAlmostEqual(await self._on_hand(), 100.0)
 
 
 class TestReturnWithLots(TestCase):
@@ -455,7 +551,7 @@ class TestReturnWithLots(TestCase):
         transfer = await Transfer.filter(id=transfer.id).first()
 
         # Create return
-        return_transfer = await transfer.action_create_return()
+        return_transfer = await transfer.create_return_transfer()
 
         # Return plans should have the same lot
         ret_plans = await TransferPlan.filter(transfer=return_transfer).all()

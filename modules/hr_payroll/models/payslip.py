@@ -1114,9 +1114,12 @@ class Payslip(Model):
         today = await company_today(contract.company_id)
         funcs = {**(await cls._build_functions()),
                  **(await cls._payslip_functions(contract, ctx, today.replace(day=1), today, None))}
+        template_rate = await contract.template_rate(components, today)
         out = {}
         for comp in sorted(components, key=lambda c: c.sequence):
-            amount = round_money(await cls._component_amount(comp, ctx, funcs, {}), pay_currency)
+            amount = round_money(
+                await cls._component_amount(comp, ctx, funcs, {}, template_rate=template_rate), pay_currency
+            )
             out[comp.id] = amount
             if comp.code:
                 ctx[comp.code] = amount
@@ -1197,9 +1200,12 @@ class Payslip(Model):
         ctx = await cls._preview_context(contract, as_of=as_of, time_off_days=time_off_days)
         funcs = {**(await cls._build_functions()),
                  **(await cls._payslip_functions(contract, ctx, as_of.replace(day=1), as_of, None))}
+        template_rate = await contract.template_rate(structure.components or [], as_of)
         total = 0.0
         for comp in sorted(structure.components or [], key=lambda c: c.sequence):
-            amount = round_money(await cls._component_amount(comp, ctx, funcs, {}), pay_currency)
+            amount = round_money(
+                await cls._component_amount(comp, ctx, funcs, {}, template_rate=template_rate), pay_currency
+            )
             if comp.code:
                 ctx[comp.code] = amount
             if comp.component_type in ("Base", "Allowance"):
@@ -1247,9 +1253,12 @@ class Payslip(Model):
         funcs = {**(await cls._build_functions()),
                  **(await cls._payslip_functions(contract, ctx, as_of.replace(day=1), as_of, None))}
         overrides = {line.component_id: line for line in (contract.salary_lines or [])}
+        template_rate = await contract.template_rate(structure.components or [], as_of)
         total = 0.0
         for comp in sorted(structure.components or [], key=lambda c: c.sequence):
-            amount = round_money(await cls._component_amount(comp, ctx, funcs, overrides), pay_currency)
+            amount = round_money(
+                await cls._component_amount(comp, ctx, funcs, overrides, template_rate=template_rate), pay_currency
+            )
             if comp.code:
                 ctx[comp.code] = amount
             if comp.component_type in ("Base", "Allowance"):
@@ -1615,9 +1624,13 @@ class Payslip(Model):
         if old:
             await PayslipLine.delete(old)
 
+        # The structure's own amounts, in the payslip's currency on the period's last day.
+        template_rate = await contract.template_rate(components, _as_date(slip.date_to))
         gross = deductions = employer = 0.0
         for comp in components:
-            amount = round_money(await cls._component_amount(comp, ctx, funcs, overrides), currency)
+            amount = round_money(
+                await cls._component_amount(comp, ctx, funcs, overrides, template_rate=template_rate), currency
+            )
             ctx[comp.code] = amount
             await PayslipLine.create(
                 payslip=slip.id, code=comp.code, name=comp.name,
@@ -1689,11 +1702,16 @@ class Payslip(Model):
             with elevate():
                 await Overtime.update(to_link, payslip=slip.id)
 
-    async def _component_amount(cls, comp, ctx, funcs, overrides):
+    async def _component_amount(cls, comp, ctx, funcs, overrides, *, template_rate):
         # The contract's per-employee override line for this component, if any. For a
         # Fixed component the line's amount is this employee's figure; a component with no
-        # line (e.g. added to the structure after the contract was seeded) falls back to
-        # the structure default.
+        # line (e.g. added to the structure after the contract was seeded, or a settlement
+        # structure's) falls back to the structure default.
+        #
+        # A line's figures are the contract's, in its currency. The STRUCTURE's — a Fixed
+        # default, a Quantity × Rate rate — are in its company's, so they are multiplied by
+        # `template_rate` (`Contract.template_rate`): required, so no caller can read a
+        # structure amount without saying what it is worth on this contract.
         ov = overrides.get(comp.id)
         # A per-employee rate override is optional and only applies when set to a non-zero
         # value (a seeded line carries rate 0, meaning "use the structure rate").
@@ -1712,7 +1730,7 @@ class Payslip(Model):
             return fn(base or 0.0)
         if comp.amount_type == "Quantity × Rate":
             qty = ctx.get(comp.quantity_code, 0.0) if comp.quantity_code else 0.0
-            rate = ov.rate if (ov is not None and ov.rate) else comp.rate
+            rate = ov.rate if (ov is not None and ov.rate) else comp.rate * template_rate
             return (qty or 0.0) * (rate or 0.0)
         if comp.amount_type == "Code":
             if not comp.formula:
@@ -1722,7 +1740,7 @@ class Payslip(Model):
             except FormulaError as e:
                 raise UserError(t("Salary component '{name}' has an invalid formula: {error}", name=comp.name, error=e))
         # Fixed
-        amount = ov.amount if ov is not None else comp.default_amount
+        amount = ov.amount if ov is not None else comp.default_amount * template_rate
         return amount or 0.0
 
     @Model.method

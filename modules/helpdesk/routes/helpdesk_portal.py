@@ -31,7 +31,7 @@ from fullfinity.engine.exceptions import AccessError, MissingError
 class HelpdeskPortalController(Controller):
     _name = "helpdesk_portal"
     # `web`, NOT `portal` — even though the helpers used below (`_render_portal_page`,
-    # `_get_portal_documents`, `_nav_documents`, the contact-scoping) are the portal's.
+    # `_get_portal_documents`, the contact-scoping) are the portal's.
     #
     # There is exactly ONE base controller, `web`; the portal is itself an extension of it
     # (`PortalController.__inherit__ = "web"`), so every web surface composes into a single
@@ -90,7 +90,6 @@ class HelpdeskPortalController(Controller):
         """
         env = env_ctx.get()
         user = env.user
-        contact_ids = await self._get_contact_ids_for_portal(user.contact) if user.contact else None
 
         with elevate():
             # Framework config, identical for every customer and carrying nobody's data —
@@ -102,9 +101,7 @@ class HelpdeskPortalController(Controller):
             "user": user,
             "contact": user.contact,
             "is_portal_user": await self._is_portal_user(user),
-            "portal_documents": await self._nav_documents(
-                portal_documents, contact_ids, current_slug=doc_config["identifier"]
-            ),
+            "portal_documents": portal_documents,
             "ticket_form_props": {
                 # Posting back to the address the PortalAction declares keeps the button that
                 # brought the customer here and the route that receives them in one place.

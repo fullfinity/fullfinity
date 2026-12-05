@@ -41,10 +41,30 @@ class OrmHub(Model):
     tags = ManyToMany(
         "OrmTag", related_name="hubs", through="FkOrmHubTag", description="Tags"
     )
+    # What `create` saw in `tags` — see `_note_tags_at_create`.
+    tags_at_create = Integer(default=0, description="Tags At Create")
     # No `profile` field here. A OneToOne is declared on ONE side, like a ManyToMany:
     # `OrmProfile.hub` owns the foreign key and the engine generates this reverse from its
     # `related_name`. Declaring both sides makes two independent columns, so writing the
     # profile's `hub` leaves the hub's `profile_id` empty and the link only works one way.
+
+    async def create(cls, records):
+        result = await super().create(records)
+        await result._note_tags_at_create()
+        return result
+
+    async def _note_tags_at_create(self):
+        """Record how many tags the record HAD while its own `create` ran.
+
+        A create hook is where a model reacts to what it is given, so it must see the
+        record's ManyToMany values like any other field. Duplicate once linked them only
+        after the create, so a hook saw an empty set and a copied product attribute line
+        generated no variants. OrmSpoke does the same for an owned child.
+        """
+        for record in self:
+            await record.fetch_related("tags")
+            if record.tags:
+                await record.update(tags_at_create=len(record.tags))
 
     def _names_on_set(self):
         """A private helper written for the SET — called on several hubs, it gets them all."""
@@ -80,6 +100,20 @@ class OrmSpoke(Model):
         store=True,
         description="Company",
     )
+    # A ManyToMany on an OWNED child: Duplicate copies it with the child, and the child's
+    # own `create` must see it (see OrmHub._note_tags_at_create).
+    tags = ManyToMany(
+        "OrmTag", related_name="spokes", through="FkOrmSpokeTag", description="Tags"
+    )
+    tags_at_create = Integer(default=0, description="Tags At Create")
+
+    async def create(cls, records):
+        result = await super().create(records)
+        for record in result:
+            await record.fetch_related("tags")
+            if record.tags:
+                await record.update(tags_at_create=len(record.tags))
+        return result
 
 
 class OrmLeaf(Model):

@@ -32,7 +32,7 @@ const STYLES = `
 .evreg-in { width:100%; padding:10px 12px; font:inherit; box-sizing:border-box;
   border:1px solid var(--theme-border,#d1d5db); border-radius:8px; background:var(--theme-surface,#fff); color:inherit; }
 .evreg-btn { padding:11px 16px; font:inherit; font-weight:600; border:none; border-radius:8px; cursor:pointer;
-  background: var(--theme-primary,#111); color:#fff; }
+  background: var(--theme-primary,#111); color:var(--theme-primary-foreground,#fff); }
 .evreg-btn[disabled] { opacity:.5; cursor:not-allowed; }
 .evreg-done { text-align:center; padding: 8px 0; }
 .evreg-done .ok { font-size:40px; line-height:1; }
@@ -174,7 +174,7 @@ registry.component("EventRegistration", function (config) {
 
     ${tickets.length > 0
       ? html`<div class="evreg-form">
-          <button class="evreg-btn" type="submit" disabled=${submitting || !selected}>
+          <button class="evreg-btn" type="submit" disabled=${submitting || !selected} aria-busy=${submitting}>
             ${submitting ? t("Registering…") : isPaid ? t("Buy ticket") : t("Register")}
           </button>
         </div>`

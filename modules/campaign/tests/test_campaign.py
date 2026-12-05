@@ -118,7 +118,7 @@ class TestAudienceResolution(TestCase):
         CampaignRecipient = get_model("CampaignRecipient")
         camp, alice, bob, carol = await self._mk_campaign_over_list()
 
-        count = await camp.action_send_now()
+        count = await camp.send()
         self.assertEqual(count, 2)  # alice + bob (carol opted out)
 
         recs = await CampaignRecipient.filter(campaign=camp.id).all()
@@ -136,13 +136,24 @@ class TestAudienceResolution(TestCase):
         # A second send finds no NEW recipients (dedup guard) → raises.
         await camp.update(state="Draft")
         with self.assertRaises(UserError):
-            await camp.action_send_now()
+            await camp.send()
+
+    async def test_send_now_queues_the_send_and_returns_at_once(self):
+        CampaignRecipient = get_model("CampaignRecipient")
+        camp, *_ = await self._mk_campaign_over_list()
+        result = await camp.action_send_now()
+        self.assertEqual(result["type"], "progress")
+        self.assertEqual(await CampaignRecipient.filter(campaign=camp.id).count(), 0,
+                         "the audience was resolved inside the request")
+        await self.run_jobs()
+        self.assertEqual((await get_model("Campaign").filter(id=camp.id).first()).state, "Sending")
+        self.assertEqual(await CampaignRecipient.filter(campaign=camp.id).count(), 2)
 
     async def test_rollup_stats_from_message_signals(self):
         CampaignRecipient = get_model("CampaignRecipient")
         Campaign = get_model("Campaign")
         camp, *_ = await self._mk_campaign_over_list()
-        await camp.action_send_now()
+        await camp.send()
 
         recs = await CampaignRecipient.filter(campaign=camp.id).prefetch_related("message").all()
         # Simulate delivery + one open.
@@ -213,7 +224,7 @@ class TestABTesting(TestCase):
         CampaignRecipient = get_model("CampaignRecipient")
         camp, va, vb = await self._mk_ab_campaign(n=10)
 
-        count = await camp.action_send_now()
+        count = await camp.send()
         self.assertEqual(count, 5)  # 50% of 10
 
         camp = await get_model("Campaign").filter(id=camp.id).first()
@@ -233,7 +244,7 @@ class TestABTesting(TestCase):
         CampaignRecipient = get_model("CampaignRecipient")
         Campaign = get_model("Campaign")
         camp, va, vb = await self._mk_ab_campaign(n=10)
-        await camp.action_send_now()
+        await camp.send()
 
         # Deliver all sample rows; make variant A outperform B on opens.
         recs = await CampaignRecipient.filter(campaign=camp.id).prefetch_related("message").all()
@@ -257,7 +268,7 @@ class TestABTesting(TestCase):
         Campaign = get_model("Campaign")
         camp, va, vb = await self._mk_ab_campaign(n=10)
         await camp.update(ab_winner_selection="Manual")
-        await camp.action_send_now()
+        await camp.send()
         await camp.update(ab_winner_variant=vb.id)
 
         camp = await Campaign.filter(id=camp.id).first()
@@ -287,7 +298,7 @@ class TestStaggeredSend(TestCase):
             stagger_per_hour=2,  # one send every 30 min
             body_arch=[{"template_identifier": "email_block_text", "settings_data": {"body": "Hi"}}],
         ))[0]
-        await camp.action_send_now()
+        await camp.send()
 
         recs = await CampaignRecipient.filter(campaign=camp.id).prefetch_related("message").all()
         times = sorted(r.message.scheduled_at for r in recs if r.message)
@@ -325,6 +336,7 @@ class TestScheduledSend(TestCase):
 
         fired = await Campaign.cron_send_scheduled()
         self.assertEqual(fired, 1)
+        await self.run_jobs()
         camp = await Campaign.filter(id=camp.id).first()
         self.assertEqual(camp.state, "Sending")
         self.assertEqual(len(await CampaignRecipient.filter(campaign=camp.id).all()), 1)

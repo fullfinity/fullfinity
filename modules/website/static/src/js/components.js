@@ -409,7 +409,7 @@ registry.component("ThemeToggle", function ThemeToggle({ defaultMode = "light", 
   }, [theme]);
 
   const toggle = () => {
-    setTheme((t) => (t === "light" ? "dark" : "light"));
+    setTheme((current) => (current === "light" ? "dark" : "light"));
   };
 
   // Render toggle button with sun/moon icons
@@ -417,8 +417,8 @@ registry.component("ThemeToggle", function ThemeToggle({ defaultMode = "light", 
     <button
       onclick=${toggle}
       class="theme-toggle"
-      aria-label="Toggle theme"
-      title=${theme === "light" ? "Switch to dark mode" : "Switch to light mode"}
+      aria-label=${t("Toggle theme")}
+      title=${theme === "light" ? t("Switch to dark mode") : t("Switch to light mode")}
     >
       ${theme === "light"
         ? html`<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>`
@@ -533,7 +533,7 @@ registry.component("LanguageSelector", function LanguageSelector({ languages = [
         onclick=${() => setIsOpen(!isOpen)}
         aria-expanded=${isOpen}
         aria-haspopup="true"
-        title="Select language"
+        title=${t("Select language")}
       >
         <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
         <span class="language-code">${currentLanguage.toUpperCase()}</span>
@@ -800,10 +800,10 @@ registry.component("AdminToolbar", function AdminToolbar() {
   function getSeoTooltip() {
     const hasTitle = metaTitle && metaTitle.length > 0;
     const hasDesc = metaDescription && metaDescription.length > 0;
-    if (hasTitle && hasDesc) return "SEO: Title and description set";
-    if (hasTitle) return "SEO: Missing meta description";
-    if (hasDesc) return "SEO: Missing meta title";
-    return "SEO: Missing title and description";
+    if (hasTitle && hasDesc) return t("SEO: Title and description set");
+    if (hasTitle) return t("SEO: Missing meta description");
+    if (hasDesc) return t("SEO: Missing meta title");
+    return t("SEO: Missing title and description");
   }
 
   // Publish/Unpublish
@@ -821,12 +821,12 @@ registry.component("AdminToolbar", function AdminToolbar() {
       const nowPublished = !isPublished;
       setIsPublished(nowPublished);
       if (nowPublished) {
-        toast.success("Published");
+        toast.success(t("Published"));
       } else {
-        toast.info("Unpublished");
+        toast.info(t("Unpublished"));
       }
     } catch (e) {
-      toast.error(e.message || "Failed to update");
+      toast.error(e.message || t("Failed to update"));
     } finally {
       setPublishing(false);
     }
@@ -839,9 +839,9 @@ registry.component("AdminToolbar", function AdminToolbar() {
     try {
       const model = pageType === "blog" ? "BlogPost" : "WebPage";
       await api.execute(model, "action_translate_content", { ids: [pageId] });
-      toast.success("Translation complete");
+      toast.success(t("Translation complete"));
     } catch (e) {
-      toast.error(e.message || "Translation failed");
+      toast.error(e.message || t("Translation failed"));
     } finally {
       setTranslating(false);
     }
@@ -887,9 +887,9 @@ registry.component("AdminToolbar", function AdminToolbar() {
           <span class="ff-toolbar-sep" />
 
           ${canEdit && html`
-            <a href="${editUrl}" class="ff-toolbar-btn" title="Edit in Page Builder">
+            <a href="${editUrl}" class="ff-toolbar-btn" title=${t("Edit in Page Builder")}>
               <span dangerouslySetInnerHTML=${{ __html: ICONS.pencil }} />
-              <span class="ff-toolbar-label">Edit</span>
+              <span class="ff-toolbar-label">${t("Edit")}</span>
             </a>
           `}
 
@@ -897,11 +897,11 @@ registry.component("AdminToolbar", function AdminToolbar() {
             <button
               class="ff-toolbar-btn"
               onclick=${handleTogglePublish}
-              disabled=${publishing}
-              title=${isPublished ? "Click to unpublish" : "Click to publish"}
+              disabled=${publishing} aria-busy=${publishing}
+              title=${isPublished ? t("Click to unpublish") : t("Click to publish")}
             >
               <span class="ff-toolbar-dot ${isPublished ? 'green' : 'gray'}" />
-              <span class="ff-toolbar-label">${publishing ? "..." : isPublished ? "Published" : "Unpublished"}</span>
+              <span class="ff-toolbar-label">${publishing ? "..." : isPublished ? t("Published") : t("Unpublished")}</span>
             </button>
           `}
         </div>
@@ -919,11 +919,11 @@ registry.component("AdminToolbar", function AdminToolbar() {
             <button
               class="ff-toolbar-btn"
               onclick=${handleTranslate}
-              disabled=${translating}
-              title="Translate page content"
+              disabled=${translating} aria-busy=${translating}
+              title=${t("Translate page content")}
             >
               <span dangerouslySetInnerHTML=${{ __html: ICONS.globe }} />
-              <span class="ff-toolbar-label">${translating ? "..." : "Translate"}</span>
+              <span class="ff-toolbar-label">${translating ? "..." : t("Translate")}</span>
             </button>
           `}
 
@@ -939,11 +939,11 @@ registry.component("AdminToolbar", function AdminToolbar() {
                   oninput=${(e) => setNewPageName(e.target.value)}
                   disabled=${creatingPage}
                 />
-                <button type="submit" class="ff-toolbar-btn ff-toolbar-btn-sm" disabled=${creatingPage || !newPageName.trim()}>
-                  ${creatingPage ? "..." : "Create"}
+                <button type="submit" class="ff-toolbar-btn ff-toolbar-btn-sm" disabled=${creatingPage || !newPageName.trim()} aria-busy=${creatingPage}>
+                  ${creatingPage ? "..." : t("Create")}
                 </button>
                 <button type="button" class="ff-toolbar-btn ff-toolbar-btn-sm" onclick=${() => { setShowNewPage(false); setNewPageName(""); }}>
-                  Cancel
+                  ${t("Cancel")}
                 </button>
               </form>
             ` : html`
@@ -1059,7 +1059,7 @@ registry.component("ContactForm", function ContactForm({ sectionId, fields = [],
           <${registry.component("Altcha")} onVerified=${setAltcha} nonce=${nonce} />
         </div>
         <div class="col-12">
-          <button type="submit" class="btn btn-primary btn-lg" disabled=${busy}>
+          <button type="submit" class="btn btn-primary btn-lg" disabled=${busy} aria-busy=${busy}>
             ${busy ? t("Sending...") : t(buttonText)}
           </button>
         </div>

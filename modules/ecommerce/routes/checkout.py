@@ -177,7 +177,8 @@ class EcommerceCheckoutController(Controller):
                 return RedirectResponse(url="/shop/cart", status_code=302)
 
             # Fetch shipping methods (empty unless the shipping bridge is installed)
-            shipping_methods = await cart.ecom_shipping_options()
+            # `(method, price)` pairs, each price what the method charges this cart.
+            shipping_options = await cart.ecom_shipping_options()
             # What the cart already carries, so the form opens on the buyer's own choice.
             selected_shipping_id = await cart.ecom_selected_shipping_id()
 
@@ -222,7 +223,7 @@ class EcommerceCheckoutController(Controller):
                 {
                     "cart": cart,
                     "website": website,
-                    "shipping_methods": shipping_methods,
+                    "shipping_options": shipping_options,
                     "selected_shipping_id": selected_shipping_id,
                     "customer_known": customer_known,
                     "guest_checkout": guest_checkout_allowed(website),

@@ -463,16 +463,15 @@ class TestACallLandsWholeOrLeavesNothing(TestCase):
 
 
 class TestAnOffChoiceFilterIsExplained(TestCase):
-    async def test_a_count_over_a_value_no_choice_offers_carries_a_note(self):
-        """A total of nothing reads as a fact. When the filter named a value the field does
-        not offer, the answer says so — the count itself is unchanged."""
+    async def test_a_count_over_a_value_no_choice_offers_names_the_real_values(self):
+        """A total of nothing reads as a fact. A value the field can never hold is refused,
+        and the refusal names the values it does hold, so the agent can retry with the real
+        word instead of reporting "there are none"."""
         result = await mcp._call_tool(
             "aggregate_records", {"model": "McpActivity", "filter": "Q(outcome='refused')"},
         )
-        self.assertFalse(result["isError"])
-        notes = result["structuredContent"].get("notes") or []
-        self.assertEqual(len(notes), 1)
-        self.assertIn("Refused", notes[0])
+        self.assertTrue(result["isError"])
+        self.assertIn("Refused", result["content"][0]["text"])
 
 
 class TestAWizardCanBeAnswered(TestCase):

@@ -221,7 +221,7 @@
 # ── Raw materials ──
 - data_type: Product
   identifier: demo_product_oak_top
-  name: Oak Desk Top (raw)
+  name: Solid Wood Desk Top (raw)
   default_code: RAW-OAK-TOP
   cost_price: 145.00
   purchase_allowed: true
@@ -274,6 +274,77 @@
 - data_type: ProductVariant
   identifier: demo_variant_exec_desk
   product: demo_product_exec_desk
+  apply_once: true
+
+# ── The desk comes in two top finishes, from ONE bill ──
+# Oak and Walnut desks share the frame, hardware and routing; the top is matched to the
+# desk's finish, and only Walnut tops take an oil finish. One product-level bill says all of
+# it — open Structure & Cost on it to see each finish costed on its own.
+- data_type: ProductAttributeValue
+  identifier: demo_attrval_oak
+  attribute: demo_attr_top_finish
+  name: Oak
+  sequence: 30
+  apply_once: true
+
+# Link each existing variant's value BEFORE adding the second variant, so the
+# merge-into-default-variant logic does not absorb the new one.
+- data_type: FkVariantAttributeValue
+  identifier: demo_fkvar_exec_desk_oak
+  variant: demo_variant_exec_desk
+  attribute_value: demo_attrval_oak
+  apply_once: true
+- data_type: ProductVariant
+  identifier: demo_variant_exec_desk_walnut
+  product: demo_product_exec_desk
+  default_code: MFG-DESK-EX-WAL
+  apply_once: true
+- data_type: FkVariantAttributeValue
+  identifier: demo_fkvar_exec_desk_walnut
+  variant: demo_variant_exec_desk_walnut
+  attribute_value: demo_attrval_walnut
+  apply_once: true
+- data_type: ProductTemplateAttributeLine
+  identifier: demo_ptal_exec_desk_finish
+  product: demo_product_exec_desk
+  attribute: demo_attr_top_finish
+  value_ids: [[set, [demo_attrval_oak, demo_attrval_walnut]]]
+  create_variant: Always
+  apply_once: true
+
+- data_type: FkVariantAttributeValue
+  identifier: demo_fkvar_desk_top_oak
+  variant: demo_variant_oak_top
+  attribute_value: demo_attrval_oak
+  apply_once: true
+- data_type: ProductVariant
+  identifier: demo_variant_walnut_top
+  product: demo_product_oak_top
+  default_code: RAW-TOP-WAL
+  apply_once: true
+- data_type: FkVariantAttributeValue
+  identifier: demo_fkvar_desk_top_walnut
+  variant: demo_variant_walnut_top
+  attribute_value: demo_attrval_walnut
+  apply_once: true
+- data_type: ProductTemplateAttributeLine
+  identifier: demo_ptal_desk_top_finish
+  product: demo_product_oak_top
+  attribute: demo_attr_top_finish
+  value_ids: [[set, [demo_attrval_oak, demo_attrval_walnut]]]
+  create_variant: Always
+  apply_once: true
+
+- data_type: Product
+  identifier: demo_product_hardwax_oil
+  name: Hardwax Oil (250 ml)
+  default_code: RAW-OIL-HWX
+  cost_price: 12.00
+  purchase_allowed: true
+  apply_once: true
+- data_type: ProductVariant
+  identifier: demo_variant_hardwax_oil
+  product: demo_product_hardwax_oil
   apply_once: true
 
 - data_type: Bom
@@ -345,6 +416,19 @@
   quantity: 1.0
   uom: uom_unit
   sequence: 10
+  # A Walnut desk takes the Walnut top.
+  matched_attributes: [[link, [demo_attr_top_finish]]]
+  apply_once: true
+
+- data_type: BomLine
+  identifier: demo_bomline_desk_oil
+  bom: demo_bom_exec_desk
+  component_variant: demo_variant_hardwax_oil
+  quantity: 1.0
+  uom: uom_unit
+  sequence: 15
+  variant_values: [[link, [demo_attrval_walnut]]]
+  operation: demo_bomop_desk_finish
   apply_once: true
 
 - data_type: BomLine

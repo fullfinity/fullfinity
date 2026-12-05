@@ -56,7 +56,7 @@ class EventEvents(Model):
         if not whole_order or attended:
             return "Pending"
         captured = await get_model("PaymentTransaction").filter(
-            document_model="SaleOrder", document_id=order.id, state="Captured",
+            document_model="SaleOrder", document_id=order.id, state__in=["Captured", "Partially Refunded"],
         ).all()
         if not captured:
             return "Pending"  # paid some other way (or not yet): a person settles it

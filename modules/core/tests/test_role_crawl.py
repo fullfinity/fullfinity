@@ -82,18 +82,22 @@ import os
 import re
 import traceback
 from pathlib import Path
+from urllib.parse import quote
 
 import yaml
 
 from fastapi import HTTPException
+from fastapi.responses import JSONResponse
 
 from fullfinity.engine.action_builder import get_action
 from fullfinity.engine.api.api import (
     QueryPayload,
     _get_wizard_metadata,
     build_record_payload,
+    describe_record_result,
     execute_method,
     perform_ui_effect,
+    record_in_action_result,
     run_model_query,
 )
 from fullfinity.engine.base import elevate, get_model, serialize
@@ -106,6 +110,7 @@ from fullfinity.engine.q_expression_utils import evaluate_parsed_q, parse_q_expr
 from fullfinity.engine.context import env_ctx
 from fullfinity.engine.numbering import take_owed_numbers
 from fullfinity.engine.savepoint import savepoint
+from fullfinity.engine.typed_confirmation import TYPED_CONFIRMATION_HEADER, TYPED_CONFIRMATION_STATUS
 from fullfinity.engine import testing
 from fullfinity.engine.testing import TestCase
 
@@ -170,6 +175,7 @@ _EMPTY_OK = {
     "currency_revaluation_action": "a revaluation is made when a period is closed",
     "payment_batch_action": "a batch is made from posted vendor payments paid by bank file",
     "bank_account_action": "bank accounts are entered per vendor, and for the company's own bank",
+    "background_job_action": "a job is queued by work that runs in the background, never by install",
 }
 
 # Main actions hidden from a role that may edit the record, for a reason `groups` cannot state —
@@ -1218,10 +1224,23 @@ class TestRoleCrawl(TestCase):
                 env.defer_numbering = True
                 try:
                     response = await execute_method(model, method, request=_Request(body))
+                    # A `@Model.type_to_confirm` method answers first with the challenge naming
+                    # what to type. A person types it and presses again, so the crawl does too —
+                    # otherwise every destructive button would count as pressed without running.
+                    if isinstance(response, JSONResponse) and response.status_code == TYPED_CONFIRMATION_STATUS:
+                        phrase = json.loads(bytes(response.body))["phrase"]
+                        typed = _Request(body)
+                        typed.headers = {TYPED_CONFIRMATION_HEADER: quote(phrase)}
+                        response = await execute_method(model, method, request=typed)
                     await take_owed_numbers(env)
                 finally:
                     env.defer_numbering = False
                 result = response.get("result") if isinstance(response, dict) else None
+                # A record handed back to the browser is no action: the client says "All
+                # done!" and the record it meant to open never opens. Silent in the app.
+                returned = record_in_action_result(result)
+                if returned is not None:
+                    found(role, where, describe_record_result(model, method, returned))
                 if isinstance(result, dict) and result.get("type") == "wizard" and result.get("model"):
                     stats["dialogs"] += 1
                     if dialogs < _DIALOG_DEPTH:

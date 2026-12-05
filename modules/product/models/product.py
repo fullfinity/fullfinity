@@ -28,8 +28,12 @@ class Product(Model):
     name = Char(max_length=255, description="Product Name", required=True, translate=True)
     active = Boolean(default=True, description="Active")
     image = File(description="Image", public=True)
-    default_code = Char(max_length=100, description="SKU", required=True, searchable=True)
-    barcode = Char(max_length=100, description="Barcode", searchable=True)
+    # Both identify THIS product, so a duplicate takes neither: its SKU is generated in
+    # `create` like any new product's, and its barcode starts blank. Copied, the SKU was
+    # silently shared by two products and the barcode failed its uniqueness check, so a
+    # barcoded product could not be duplicated at all.
+    default_code = Char(max_length=100, description="SKU", required=True, searchable=True, clone=False)
+    barcode = Char(max_length=100, description="Barcode", searchable=True, clone=False)
     # The product's customs/tax classification — the Harmonized System code, which several
     # countries require on every invoice line (India calls it HSN, and SAC for services).
     # One field for every use: the printed invoice, the e-invoice and customs paperwork all
@@ -331,6 +335,12 @@ class Product(Model):
                     variant_data[fname] = val
             await ProductVariant.create(**variant_data)
 
+            # Created already carrying attribute lines (one save of the new-product form):
+            # the lines generated their variants during the create above, before the
+            # default variant existed, so sync once more to archive it.
+            if instance.has_variants:
+                await instance._sync_variants()
+
         return result
 
     async def update(cls, records, **vals):
@@ -357,6 +367,13 @@ class Product(Model):
                             await variants[0].update(**sync_vals)
                         finally:
                             variant_sync_guard.reset(token)
+
+        # Switching variants ON builds them from the attribute lines the product already
+        # has. Lines added while it was off generated nothing (the sync declines then), so
+        # without this the product showed its attributes beside a single variant.
+        if vals.get("has_variants"):
+            for record in records:
+                await record._sync_variants()
 
         # Handle archive cascade
         if "active" in vals:
@@ -389,7 +406,8 @@ class Product(Model):
     async def _sync_variants(self):
         """
         Synchronize variants with current attribute configuration.
-        Called automatically when attribute lines or values change.
+        Called automatically whenever the outcome can change: attribute lines or their
+        values change, configuration rules change, or variants are switched on.
 
         - Creates missing variants for new value combinations
         - Archives variants whose value combinations are no longer valid
@@ -534,91 +552,6 @@ class Product(Model):
             "deferred": deferred,
             "combinations": len(valid_combinations),
         }
-
-    async def action_generate_variants(self):
-        """
-        Manually trigger variant synchronization.
-        Creates missing variants and archives invalid ones.
-        """
-        if not self.has_variants:
-            raise UserError("Enable 'Has Variants' before generating variants.")
-
-        await self.fetch_related("attribute_lines")
-
-        if not self.attribute_lines:
-            raise UserError("Add attribute lines before generating variants.")
-
-        # Check if any attribute lines are configured for automatic creation.
-        # Dynamic attributes don't auto-generate variants, so if all lines are
-        # Dynamic there's nothing to do and we return a warning.
-        has_always_lines = False
-        for line in self.attribute_lines:
-            if line.create_variant == "Always":
-                has_always_lines = True
-                break
-
-        if not has_always_lines:
-            # Refused before touching anything — no variants were created, archived or
-            # reactivated, so the view has nothing to refetch.
-            return {
-                "type": "notify",
-                "message": "No attributes configured for automatic variant creation.",
-                "color": "orange",
-                "reload": False,
-            }
-
-        result = await self._sync_variants()
-
-        if not result:
-            # Same as above: the sync declined to run rather than changing anything.
-            return {
-                "type": "notify",
-                "message": "No attributes configured for automatic variant creation.",
-                "color": "orange",
-                "reload": False,
-            }
-
-        if result.get("deferred"):
-            return {
-                "type": "notify",
-                "message": t(
-                    "This product has {combinations} possible combinations — too many "
-                    "to pre-generate. Each variant is created automatically the first time it's "
-                    "ordered, so no action is needed.",
-                    combinations=f"{result['combinations']:,}",
-                ),
-                "color": "blue",
-            }
-
-        # Each clause is its own t() template: a sentence assembled from translated
-        # fragments still reads correctly, while one assembled from English fragments and
-        # translated afterwards could never match a catalogue key.
-        messages = []
-        if result["created"] > 0:
-            messages.append(t("Created {count} new variants.", count=result["created"]))
-        if result["archived"] > 0:
-            messages.append(t("Archived {count} obsolete variants.", count=result["archived"]))
-        if result["reactivated"] > 0:
-            messages.append(t_plural("Reactivated {count} variant.", "Reactivated {count} variants.",
-                                   count=result["reactivated"]))
-
-        if messages:
-            return {
-                "type": "notify",
-                # The full stop is part of each template: a language that terminates a
-                # sentence differently needs it inside the translatable unit, not appended.
-                "message": " ".join(messages),
-                "color": "green",
-            }
-        else:
-            # created/archived/reactivated are all zero here — the sync ran and found
-            # nothing to change, so the variant list on screen is already correct.
-            return {
-                "type": "notify",
-                "message": "All variants are up to date.",
-                "color": "blue",
-                "reload": False,
-            }
 
     async def get_configurable_attribute_lines(self):
         """The attribute lines a user must make a choice on to order this product.

@@ -102,7 +102,7 @@ function SignaturePad({ signerName, onDone, onCancel }) {
           <canvas ref=${canvasRef} width="520" height="170"
             style=${{ width: '100%', height: '170px', background: '#fff', border: '1px dashed var(--border)', borderRadius: '8px', touchAction: 'none' }}></canvas>
         ` : html`
-          <input value=${typed} onInput=${(e) => setTyped(e.target.value)} placeholder="Type your full name"
+          <input value=${typed} onInput=${(e) => setTyped(e.target.value)} placeholder=${t('Type your full name')}
             style=${{ width: '100%', padding: '14px', fontSize: '30px', fontStyle: 'italic', fontFamily: 'Georgia, serif',
               textAlign: 'center', border: '1px dashed var(--border)', borderRadius: '8px', background: '#fff', color: '#0b1e6b' }} />
         `}
@@ -215,7 +215,7 @@ function OtpGate({ email, requestUrl, verifyUrl, onVerified }) {
     catch (e) { toast && toast.error(e.message); } finally { setBusy(false); }
   }
   async function verify() {
-    if (!code.trim()) { toast && toast.error('Enter the code from your email.'); return; }
+    if (!code.trim()) { toast && toast.error(t('Enter the code from your email.')); return; }
     setBusy(true);
     try { await post(verifyUrl, { code: code.trim() }); onVerified(); }
     catch (e) { toast && toast.error(e.message); setBusy(false); }
@@ -465,7 +465,7 @@ registry.component('SignEditor', function (props) {
       <button class="sg-btn" onClick=${addRole}>${t('+ Role')}</button>
       <div style=${{ marginLeft: 'auto', display: 'flex', gap: '8px' }}>
         ${props.backUrl ? html`<a class="sg-btn" href=${props.backUrl} style=${{ textDecoration: 'none' }}>${t('Back')}</a>` : null}
-        <button class="sg-btn primary" disabled=${busy} onClick=${save}>${busy ? t('Saving…') : t('Save Layout')}</button>
+        <button class="sg-btn primary" disabled=${busy} aria-busy=${busy} onClick=${save}>${busy ? t('Saving…') : t('Save Layout')}</button>
       </div>
     </div>` : null;
 

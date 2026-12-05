@@ -177,3 +177,41 @@ async def followup_notes_to_thread(env):
         "UPDATE followupstatus SET notes = NULL WHERE id = ANY($1::int[])", [row["id"] for row in rows]
     )
     logger.info("Carried the notes of %d follow-ups onto their records' threads.", len(rows))
+
+
+async def commissions_in_company_currency(env):
+    """A commission is now held in its invoice's COMPANY currency (`Commission.currency`),
+    the money the salesperson is paid in. It used to be held in the invoice's currency, so a
+    commission on a euro invoice of a dollar company read as euros. Every amount on such a
+    commission is put in the company's currency at the invoice's own exchange rate — the
+    rate its journal entry was booked at, and the one new commissions are worked out at —
+    rounded to the company currency's step; Net Payable is recomputed from the two it adds.
+
+    A commission whose invoice is in its company's currency is untouched (its rate is 1).
+    Runs once per database, by the ledger's clock: a second run would convert again, which
+    is why it is a ledger entry and not an install hook. Raw SQL with literal names, so it
+    keeps meaning the same after the models move on.
+    """
+    step = "COALESCE(NULLIF(cur.rounding, 0), 0.01)"
+
+    def converted(column):
+        return f"ROUND((c.{column} * d.exchange_rate / {step})::numeric) * {step}"
+
+    result = await env.conn.execute(
+        f"""
+        UPDATE commission c SET
+            base_amount = {converted("base_amount")},
+            commission_amount = {converted("commission_amount")},
+            adjustment = {converted("adjustment")},
+            net_amount = {converted("commission_amount")} + {converted("adjustment")}
+        FROM financialdocument d
+        JOIN company co ON co.id = d.company_id
+        JOIN currency cur ON cur.id = co.currency_id
+        WHERE c.invoice_id = d.id
+          AND d.currency_id IS NOT NULL
+          AND d.currency_id <> co.currency_id
+          AND d.exchange_rate > 0
+          AND d.exchange_rate <> 1
+        """
+    )
+    logger.info("Put commissions on foreign-currency invoices in company currency: %s", result)

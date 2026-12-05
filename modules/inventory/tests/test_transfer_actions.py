@@ -220,7 +220,7 @@ class TestCreateReturn(TransferActionsTestBase):
         self.assertEqual(transfer.state, "Done")
 
         # Now create return
-        return_transfer = await transfer.action_create_return()
+        return_transfer = await transfer.create_return_transfer()
         self.assertIsNotNone(return_transfer)
         self.assertTrue(return_transfer.is_return)
         self.assertEqual(return_transfer.origin, transfer.name)

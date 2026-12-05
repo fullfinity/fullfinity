@@ -183,6 +183,45 @@ class TestMrpPlm(TestCase):
         found = await self.Bom.find_bom(product=self.finished)
         self.assertEqual(found.id, new_bom.id)
 
+    async def test_a_revision_carries_each_line_whole(self):
+        """The revision builds the same thing: which operation consumes a line, whether it is
+        a by-product and its cost share, which variants it is for and what it matches on.
+        Only the component and quantity used to be copied, so every applied change quietly
+        unhooked components from their operations and turned by-products into inputs."""
+        from fullfinity.modules.inventory.tests._variant_fixtures import (
+            make_attribute, make_product, variant_with,
+        )
+
+        finish, f = await make_attribute("PLM Finish", ["Ash", "Walnut"])
+        desk = await make_product("PLM Desk", [(finish, [f["Ash"], f["Walnut"]])], track_inventory=True)
+        top = await make_product("PLM Top", [(finish, [f["Ash"], f["Walnut"]])], track_inventory=True)
+        bom = (await self.Bom.create(product=desk.id, quantity=1.0))[0]
+        op = (await self.BomOperation.create(bom=bom, name="Glue", work_center=self.work_center))[0]
+        await self.BomLine.create(
+            bom=bom, component_variant=(await variant_with(top, f["Ash"])).id, quantity=1.0,
+            operation=op.id, matched_attributes=[["link", [finish.id]]],
+        )
+        await self.BomLine.create(
+            bom=bom, component_variant=self.comp_a_v.id, quantity=1.0, is_byproduct=True,
+            cost_share=15.0, variant_values=[["link", [f["Walnut"].id]]],
+        )
+        eco = (await self.ECO.create(bom=bom, company=self.company))[0]
+        await self.EcoLine.create(eco=eco, target="Component", change_action="Add",
+                                  component_variant=self.comp_c_v, quantity=1.0)
+        await eco.action_apply()
+
+        eco = await self.ECO.filter(id=eco.id).first()
+        new_lines = await self.BomLine.filter(bom=eco.new_bom_id).prefetch_related(
+            "operation", "variant_values", "matched_attributes"
+        ).all()
+        top_line = next(l for l in new_lines if l.matched_attributes)
+        self.assertEqual(top_line.operation.name, "Glue")
+        self.assertEqual(top_line.operation.bom_id, eco.new_bom_id)
+        self.assertEqual([a.id for a in top_line.matched_attributes], [finish.id])
+        byproduct = next(l for l in new_lines if l.is_byproduct)
+        self.assertEqual(byproduct.cost_share, 15.0)
+        self.assertEqual([v.id for v in byproduct.variant_values], [f["Walnut"].id])
+
     async def test_future_effective_date_keeps_the_current_revision_in_force(self):
         """An ECO applied with next month's effective date must not change what is built
         today. Retiring the prior revision on apply left only the not-yet-effective one,

@@ -24,6 +24,13 @@ class ShippingTestBase(TestCase):
         vals.setdefault("company", self.company.id)
         return await ShippingMethod.create(name=vals.pop("name", "Method"), **vals)
 
+    async def _price(self, method, **inputs):
+        """Price `method` for an order of this company, in the company's own currency."""
+        await self.company.fetch_related("currency")
+        return await method.compute_shipping_price(
+            currency=self.company.currency, company_id=self.company.id, **inputs
+        )
+
 
 class TestShippingPricing(ShippingTestBase):
     """Tests for the pure `compute_shipping_price` calculation."""
@@ -35,13 +42,13 @@ class TestShippingPricing(ShippingTestBase):
             delivery_type="Fixed Price",
             fixed_price=9.99,
         )
-        price = await method.compute_shipping_price(subtotal=100.0, total=100.0)
+        price = await self._price(method, subtotal=100.0, total=100.0)
         self.assertAlmostEqual(price, 9.99, places=2)
 
     async def test_free_shipping_type(self):
         """Free Shipping always returns zero."""
         method = await self._method(name="Free", delivery_type="Free Shipping")
-        price = await method.compute_shipping_price(subtotal=5.0, total=5.0)
+        price = await self._price(method, subtotal=5.0, total=5.0)
         self.assertAlmostEqual(price, 0.0, places=2)
 
     async def test_free_over_threshold(self):
@@ -52,8 +59,8 @@ class TestShippingPricing(ShippingTestBase):
             fixed_price=10.0,
             free_over=50.0,
         )
-        self.assertAlmostEqual(await method.compute_shipping_price(total=100.0), 0.0, places=2)
-        self.assertAlmostEqual(await method.compute_shipping_price(total=40.0), 10.0, places=2)
+        self.assertAlmostEqual(await self._price(method, total=100.0), 0.0, places=2)
+        self.assertAlmostEqual(await self._price(method, total=40.0), 10.0, places=2)
 
     async def test_based_on_order_total_uses_rules(self):
         """Based on Order Total selects the matching price rule."""
@@ -68,7 +75,7 @@ class TestShippingPricing(ShippingTestBase):
             price_type="Fixed Amount", price=8.0,
         )
         # subtotal=200 => second rule => $8
-        price = await method.compute_shipping_price(subtotal=200.0, total=200.0)
+        price = await self._price(method, subtotal=200.0, total=200.0)
         self.assertAlmostEqual(price, 8.0, places=2)
 
     async def test_based_on_weight_uses_rules(self):
@@ -83,7 +90,7 @@ class TestShippingPricing(ShippingTestBase):
             shipping_method=method.id, min_value=5.0, max_value=20.0,
             price_type="Fixed Amount", price=15.0,
         )
-        price = await method.compute_shipping_price(weight=8.0)
+        price = await self._price(method, weight=8.0)
         self.assertAlmostEqual(price, 15.0, places=2)
 
 
@@ -134,13 +141,13 @@ class TestShippingRuleBands(ShippingTestBase):
     async def test_past_the_last_band_is_not_priced(self):
         method = await self._banded(20.0)
         # Charged the last band's 15.0 before the fix, though checkout hid the method.
-        self.assertAlmostEqual(await method.compute_shipping_price(weight=30.0), 0.0, places=2)
+        self.assertAlmostEqual(await self._price(method, weight=30.0), 0.0, places=2)
         await method.fetch_related("price_rules")
         self.assertIsNone(method._rule_for(method.price_rules, 30.0))
 
     async def test_a_blank_maximum_has_no_upper_limit(self):
         method = await self._banded(None)
-        self.assertAlmostEqual(await method.compute_shipping_price(weight=300.0), 15.0, places=2)
+        self.assertAlmostEqual(await self._price(method, weight=300.0), 15.0, places=2)
 
     async def test_a_zero_maximum_is_a_real_ceiling(self):
         ShippingPriceRule = get_model("ShippingPriceRule")

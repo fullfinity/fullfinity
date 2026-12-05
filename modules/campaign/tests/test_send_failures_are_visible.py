@@ -34,9 +34,10 @@ class TestSendFailuresAreVisible(TestCase):
         ))[0]
         await camp.action_schedule(utc_now() - timedelta(minutes=1))
 
-        sent = await Campaign.cron_send_scheduled()
+        self.assertEqual(await Campaign.cron_send_scheduled(), 1, "the due campaign was not queued")
+        self.assertEqual(await Campaign.cron_send_scheduled(), 0, "it was queued twice")
+        await self.run_jobs()
 
-        self.assertEqual(sent, 0)
         camp = await Campaign.filter(id=camp.id).first()
         self.assertEqual(camp.state, "Failed", "left Scheduled, to be retried every run forever")
         notes = await get_model("Message").filter(

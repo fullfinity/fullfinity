@@ -78,6 +78,7 @@ from fullfinity.modules.website._template_macros import compile_template
 from fullfinity.modules.website._settings_safety import safe_link_settings
 from fullfinity.modules.website._section_data import _resolve_dotted_callable
 from fullfinity.engine.utils import utc_now
+from fullfinity.engine.module_registry import framework_script_tags
 
 
 def content_setting_keys(schema) -> set:
@@ -1020,6 +1021,35 @@ class WebControllerWebsite(Controller):
             entries = sorted(entries, key=lambda e: e.order or 0)
 
         return entries
+
+    async def portal_frame(self, render_context: dict) -> str:
+        """The customer portal's frame is this site's own choice (`Website.portal_frame`)."""
+        website_id = render_context.get("_website_id")
+        if not website_id:
+            return await super().portal_frame(render_context)
+        with elevate():
+            website = await get_model("Website").filter(id=website_id).first()
+        return website.portal_frame if website and website.portal_frame else "Website"
+
+    async def portal_header_chrome(self, render_context: dict) -> dict:
+        """The portal's app header takes the site header's own brand and controls — `chrome_brand`
+        and `chrome_compact_controls` from the shared chrome macros, rendered with the context the
+        site header is rendered with."""
+        signed_in = bool(render_context.get("portal_signed_in"))
+        values = {
+            # A visitor who came by a link has no account here: they get "Sign in", as on the site.
+            "is_authenticated": signed_in,
+            "t": render_context.get("t") or (lambda s, **k: s.format(**k) if k else s),
+        }
+
+        def render(source):
+            return Markup(compile_template(source).render(render_context, **values))
+
+        return {
+            # Leading to the website's home, as in the site header: the way back to the site.
+            "brand": render("{{ chrome_brand() }}"),
+            "controls": render("{{ chrome_compact_controls() }}"),
+        }
 
     async def _build_render_context(self, page, layout_entries, request_context):
         """Add theme assets, SEO meta, and variables to render context."""
@@ -2439,7 +2469,7 @@ class WebControllerWebsite(Controller):
         css_links = "\n".join(f'<link rel="stylesheet" href="/{theme_module_id}/static/{f}">' for f in css_files)
 
         # Theme JS links
-        js_links = "\n".join(f'<script type="module" src="/{theme_module_id}/static/{f}"></script>' for f in js_files)
+        js_links = "\n".join(f'<script type="module" src="{stamped_asset_url(f"/{theme_module_id}/static/{f}")}"></script>' for f in js_files)
 
         # Dark mode toggle - toggles between light and dark modes
         dark_mode_toggle = (
@@ -2532,7 +2562,7 @@ class WebControllerWebsite(Controller):
     {sections_html}
 
     <script src="/core/static/dist/js/bootstrap.bundle.min.js"></script>
-    <script type="module" src="/core/static/src/js/framework.js"></script>
+    {framework_script_tags()}
     {js_links}
 </body>
 </html>'''

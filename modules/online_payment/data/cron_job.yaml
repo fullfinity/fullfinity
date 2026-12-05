@@ -11,3 +11,15 @@
   frequency: 10
   frequency_unit: Minutes
   active: true
+
+# A card hold nothing captured is released a day before the card issuer would drop it on its
+# own, so the customer's money is freed on our say and on the record — and whatever was waiting
+# to capture it learns the hold is gone.
+- data_type: CronJob
+  identifier: cron_payment_release_expiring_holds
+  name: Release Expiring Payment Holds
+  model: PaymentTransaction
+  method: cron_release_expiring_holds
+  frequency: 1
+  frequency_unit: Hours
+  active: true

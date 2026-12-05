@@ -8,7 +8,7 @@
 // (Survey.record_response) is always the authority — it re-derives which
 // questions were visible/required and ignores answers to hidden ones.
 
-const { registry, useState, useMemo, useEffect, useRef, html, t } = window.fullfinity;
+const { registry, useState, useMemo, useEffect, useRef, html, t, tPlural } = window.fullfinity;
 
 const STYLES = `
 .svq { color: var(--theme-text, #1a1a1a); }
@@ -35,7 +35,7 @@ const STYLES = `
 .svq-scale { display:flex; flex-wrap:wrap; gap:8px; }
 .svq-scale button, .svq-nps button { min-width:44px; height:44px; border:1px solid var(--theme-border,#d1d5db);
   border-radius:8px; background:var(--theme-surface,#fff); color:inherit; cursor:pointer; font:inherit; }
-.svq-scale button.on, .svq-nps button.on { background: var(--theme-primary,#111); color:#fff; border-color: var(--theme-primary,#111); }
+.svq-scale button.on, .svq-nps button.on { background: var(--theme-primary,#111); color:var(--theme-primary-foreground,#fff); border-color: var(--theme-primary,#111); }
 .svq-star { font-size: 30px; cursor:pointer; color: var(--theme-border,#d1d5db); }
 .svq-star.on { color: #f5a623; }
 .svq-matrix { width:100%; border-collapse: collapse; }
@@ -47,7 +47,7 @@ const STYLES = `
 .svq-nav { display:flex; justify-content:space-between; margin-top:26px; gap:12px; }
 .svq-btn { padding:11px 22px; border-radius:8px; border:1px solid var(--theme-border,#d1d5db);
   background:var(--theme-surface,#fff); color:inherit; font:inherit; font-weight:600; cursor:pointer; }
-.svq-btn-primary { background: var(--theme-primary,#111); color:#fff; border-color: var(--theme-primary,#111); }
+.svq-btn-primary { background: var(--theme-primary,#111); color:var(--theme-primary-foreground,#fff); border-color: var(--theme-primary,#111); }
 .svq-btn:disabled { opacity:.5; cursor:not-allowed; }
 .svq-err { color:#d64545; font-size:12px; margin-top:6px; }
 .svq-timer { display:flex; justify-content:flex-end; font-size:13px; font-variant-numeric: tabular-nums; opacity:.75; margin-bottom:10px; }
@@ -273,7 +273,7 @@ registry.component("SurveyTaker", function (config) {
       // Posted under the same link as the form (config.upload_url), so the upload carries the
       // link's access check and is filed against this survey.
       const res = await fetch(config.upload_url, { method: "POST", body: fd });
-      if (!res.ok) throw new Error("Upload failed");
+      if (!res.ok) throw new Error("Upload failed");  // i18n: diagnostic — caught below; the visitor sees the toast
       const data = await res.json();
       setAnswer(qid, data.id);
     } catch (e) {
@@ -408,7 +408,7 @@ registry.component("SurveyTaker", function (config) {
     ${curItems.map(renderQuestion)}
     <div class="svq-nav">
       <button class="svq-btn" onClick=${goPrev} disabled=${curStepPos === 0}>${t("Back")}</button>
-      <button class="svq-btn svq-btn-primary" onClick=${goNext} disabled=${submitting}>
+      <button class="svq-btn svq-btn-primary" onClick=${goNext} disabled=${submitting} aria-busy=${submitting}>
         ${submitting ? t("Submitting…") : isLast ? t("Submit") : t("Next")}
       </button>
     </div>
@@ -462,7 +462,7 @@ registry.component("SurveyResults", function (data) {
   const pct = (n, d) => (d ? Math.round((n / d) * 100) : 0);
 
   function bars(options, total) {
-    if (!options.length) return html`<div class="svr-empty">No options.</div>`;
+    if (!options.length) return html`<div class="svr-empty">${t("No options.")}</div>`;
     const max = Math.max(1, ...options.map((o) => o.count));
     return html`<div>${options.map((o) => html`<div class="svr-row">
       <span class="lab" title=${o.label}>${o.label}</span>
@@ -479,26 +479,26 @@ registry.component("SurveyResults", function (data) {
       const seg = (n, color, label) => n ? html`<div style=${"width:" + pct(n, tot) + "%;background:" + color}>${pct(n, tot)}%</div>` : "";
       return html`<div>
         <div class="svr-nps-score">${d.score > 0 ? "+" : ""}${d.score}</div>
-        <div class="svr-sub" style="margin:0">NPS score · ${tot} responses</div>
+        <div class="svr-sub" style="margin:0">${tPlural("NPS score · {count} response", "NPS score · {count} responses", tot)}</div>
         <div class="svr-nps-bar">
           ${seg(d.detractors, "#dc2626")}${seg(d.passives, "#f59e0b")}${seg(d.promoters, "#16a34a")}
         </div>
         <div class="svr-nps-legend">
-          <span>🔴 Detractors ${d.detractors}</span><span>🟡 Passives ${d.passives}</span><span>🟢 Promoters ${d.promoters}</span>
+          <span>${t("🔴 Detractors {count}", { count: d.detractors })}</span><span>${t("🟡 Passives {count}", { count: d.passives })}</span><span>${t("🟢 Promoters {count}", { count: d.promoters })}</span>
         </div>
       </div>`;
     }
     if (q.kind === "scale") {
       const opts = (d.distribution || []).map((x) => ({ label: String(x.value), count: x.count }));
       return html`<div>
-        <div class="svr-stats" style="margin-bottom:10px"><div class="svr-stat"><div class="v">${d.avg}</div><div class="l">Average (${d.min}–${d.max})</div></div></div>
+        <div class="svr-stats" style="margin-bottom:10px"><div class="svr-stat"><div class="v">${d.avg}</div><div class="l">${t("Average ({min}–{max})", { min: d.min, max: d.max })}</div></div></div>
         ${bars(opts)}
       </div>`;
     }
     if (q.kind === "stat") {
       const tiles = d.count !== undefined && d.avg !== undefined && d.min !== undefined
-        ? [["Average", d.avg], ["Min", d.min], ["Max", d.max], ["Median", d.median], ["Responses", d.count]]
-        : [[(d.label || "Count"), d.count]];
+        ? [[t("Average"), d.avg], [t("Min"), d.min], [t("Max"), d.max], [t("Median"), d.median], [t("Responses"), d.count]]
+        : [[(d.label || t("Count")), d.count]];
       return html`<div class="svr-stats">${tiles.map(([l, v]) => html`<div class="svr-stat"><div class="v">${v}</div><div class="l">${l}</div></div>`)}</div>`;
     }
     if (q.kind === "matrix") {
@@ -511,7 +511,7 @@ registry.component("SurveyResults", function (data) {
     }
     if (q.kind === "ranking") {
       const opts = (d.options || []).filter((o) => o.avg_rank != null);
-      if (!opts.length) return html`<div class="svr-empty">No rankings yet.</div>`;
+      if (!opts.length) return html`<div class="svr-empty">${t("No rankings yet.")}</div>`;
       const max = Math.max(...opts.map((o) => o.avg_rank));
       return html`<div>${opts.map((o) => html`<div class="svr-row">
         <span class="lab" title=${o.label}>${o.label}</span>
@@ -519,31 +519,31 @@ registry.component("SurveyResults", function (data) {
         <span class="n">#${o.avg_rank}</span></div>`)}</div>`;
     }
     if (q.kind === "list") {
-      if (d.redacted) return html`<div class="svr-empty">${d.total} text response${d.total === 1 ? "" : "s"} (hidden on the public page).</div>`;
-      if (!d.answers || !d.answers.length) return html`<div class="svr-empty">No answers yet.</div>`;
-      return html`<div class="svr-texts">${d.answers.map((t) => html`<div class="a">${t}</div>`)}
-        ${d.total > d.answers.length ? html`<div class="svr-empty">…and ${d.total - d.answers.length} more</div>` : ""}</div>`;
+      if (d.redacted) return html`<div class="svr-empty">${tPlural("{count} text response (hidden on the public page).", "{count} text responses (hidden on the public page).", d.total)}</div>`;
+      if (!d.answers || !d.answers.length) return html`<div class="svr-empty">${t("No answers yet.")}</div>`;
+      return html`<div class="svr-texts">${d.answers.map((answer) => html`<div class="a">${answer}</div>`)}
+        ${d.total > d.answers.length ? html`<div class="svr-empty">${t("…and {count} more", { count: d.total - d.answers.length })}</div>` : ""}</div>`;
     }
-    return html`<div class="svr-empty">No data.</div>`;
+    return html`<div class="svr-empty">${t("No data.")}</div>`;
   }
 
   const maxFunnel = Math.max(1, ...funnel.map((f) => f.answered));
 
   return html`<div class="svr"><style>${RESULTS_STYLES}</style>
     <h1>${data.title}</h1>
-    <p class="svr-sub">Results</p>
+    <p class="svr-sub">${t("Results")}</p>
     <div class="svr-kpis">
-      <div class="svr-kpi"><div class="v">${kpis.responses || 0}</div><div class="l">Responses</div></div>
-      <div class="svr-kpi"><div class="v">${kpis.completed || 0}</div><div class="l">Completed</div></div>
-      <div class="svr-kpi"><div class="v">${Math.round(kpis.completion_rate || 0)}%</div><div class="l">Completion</div></div>
-      ${kpis.is_quiz ? html`<div class="svr-kpi"><div class="v">${Math.round(kpis.avg_score || 0)}%</div><div class="l">Avg score</div></div>
-        <div class="svr-kpi"><div class="v">${Math.round(kpis.pass_rate || 0)}%</div><div class="l">Pass rate</div></div>` : ""}
+      <div class="svr-kpi"><div class="v">${kpis.responses || 0}</div><div class="l">${t("Responses")}</div></div>
+      <div class="svr-kpi"><div class="v">${kpis.completed || 0}</div><div class="l">${t("Completed")}</div></div>
+      <div class="svr-kpi"><div class="v">${Math.round(kpis.completion_rate || 0)}%</div><div class="l">${t("Completion")}</div></div>
+      ${kpis.is_quiz ? html`<div class="svr-kpi"><div class="v">${Math.round(kpis.avg_score || 0)}%</div><div class="l">${t("Avg score")}</div></div>
+        <div class="svr-kpi"><div class="v">${Math.round(kpis.pass_rate || 0)}%</div><div class="l">${t("Pass rate")}</div></div>` : ""}
     </div>
 
-    ${!kpis.responses ? html`<div class="svr-card svr-empty">No responses yet — results will appear here once people start answering.</div>` : ""}
+    ${!kpis.responses ? html`<div class="svr-card svr-empty">${t("No responses yet — results will appear here once people start answering.")}</div>` : ""}
 
     ${funnel.length > 1 && kpis.responses ? html`<div class="svr-card">
-      <div class="svr-qh"><span class="t">Drop-off</span><span class="m">answers per question</span></div>
+      <div class="svr-qh"><span class="t">${t("Drop-off")}</span><span class="m">${t("answers per question")}</span></div>
       ${funnel.map((f) => html`<div class="svr-row">
         <span class="lab" title=${f.title}>${f.title}</span>
         <span class="svr-track"><span class="svr-fill" style=${"width:" + pct(f.answered, maxFunnel) + "%"}></span></span>
@@ -551,7 +551,7 @@ registry.component("SurveyResults", function (data) {
     </div>` : ""}
 
     ${questions.map((q) => html`<div class="svr-card" key=${q.id}>
-      <div class="svr-qh"><span class="t">${q.title}</span><span class="m">${q.answered} answered${q.skipped ? " · " + q.skipped + " skipped" : ""}</span></div>
+      <div class="svr-qh"><span class="t">${q.title}</span><span class="m">${q.skipped ? t("{answered} answered · {skipped} skipped", { answered: q.answered, skipped: q.skipped }) : t("{answered} answered", { answered: q.answered })}</span></div>
       ${renderKind(q)}
     </div>`)}
   </div>`;

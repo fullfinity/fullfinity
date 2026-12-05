@@ -4,7 +4,6 @@ Tests for Portal module.
 
 Covers:
 - PortalAccess token generation, validation, expiration, and revocation
-- ContactPortal portal_access_enabled field
 - End-to-end render smoke test for every portal-enabled document type
 
 Run with:
@@ -269,27 +268,6 @@ class TestPortalAccessToken(TestCase):
 
         # secrets.token_urlsafe(48) produces ~64 characters
         self.assertGreater(len(access.token), 32)
-
-
-class TestContactPortal(TestCase):
-    """Test ContactPortal extension fields."""
-
-    async def test_portal_access_disabled_by_default(self):
-        """Test that portal_access_enabled defaults to False on new contacts."""
-        Contact = get_model("Contact")
-
-        contact = await Contact.create(name="Default Portal Test")
-        self.assertFalse(contact.portal_access_enabled)
-
-    async def test_portal_access_enabled(self):
-        """Test that portal_access_enabled can be set to True."""
-        Contact = get_model("Contact")
-
-        contact = await Contact.create(
-            name="Enabled Portal Test",
-            portal_access_enabled=True,
-        )
-        self.assertTrue(contact.portal_access_enabled)
 
 
 class _SmokeRequest:
@@ -685,107 +663,108 @@ class TestPortalDatesFollowTheReader(TestCase):
 
 
 class TestPortalNavVisibility(TestCase):
-    """What the portal OFFERS a customer — the sidebar entries and the home cards.
+    """What the portal OFFERS a customer — the menu entries and the home cards, one decision.
 
-    A type the customer has nothing in is dropped, because "Invoices — 0 documents"
-    answers a question nobody asked and buries the types that do have something. Two
-    escapes keep a door open at zero records: `always_visible`, and a `create_url`
-    (a type the customer raises — its empty list IS the entry point).
+    Both are drawn from `portal_sections` through `_portal_navigation`: a section the visitor
+    has nothing in is dropped from BOTH, one with something in it appears in BOTH. A section
+    may say it is always there (a type the customer raises — its empty list IS the entry
+    point), and the one being viewed stays lit so an emailed link into an emptied list still
+    renders with its own entry.
 
-    Driven through `_nav_documents` with configs COPIED from the live
-    `_get_portal_documents()` output, so the shape can't drift from what the routes
-    actually pass; only the filter and the two flags are overridden.
-
-    A plain `TestCase`, not a subclass of the render smoke test: navigation decides
-    what to offer without rendering anything, and inheriting that class would re-run
-    its four whole-page render tests for nothing.
+    Driven with document configs COPIED from the live `_get_portal_documents()` output, so the
+    shape can't drift from what the routes actually pass; only the filter and the flags are
+    overridden.
     """
 
-    # Same reason as the render smoke test: a `--module portal` run installs only portal, and
-    # the document types live in the modules that contribute them.
+    # A `--module portal` run installs only portal, and the document types live in the modules
+    # that contribute them.
     requires_modules = ["contributes:PortalAction"]
 
-    async def _nav(self, controller, documents, **kwargs):
-        return set(await controller._nav_documents(documents, None, **kwargs))
+    async def _offered(self, documents, **context):
+        """`(menu keys, home card keys)` for a page showing `documents`."""
+        controller = PortalController()
+        nav = await controller._portal_navigation({"portal_documents": documents, **context})
+        menu = {s["key"] for g in nav["portal_nav_groups"] for s in g["sections"]}
+        cards = {s["key"] for s in nav["portal_cards"]}
+        return menu, cards
 
-    async def test_empty_type_is_dropped_unless_it_can_be_raised(self):
+    async def _variants(self):
         admin = await self.ensure_admin_user()
         self.act_as(admin)
-        controller = PortalController()
-
-        documents = await controller._get_portal_documents()
+        documents = await PortalController()._get_portal_documents()
         self.assertTrue(documents, "No active PortalAction records to filter.")
-
-        # A real config, so a key added to _get_portal_documents can't leave this test
-        # asserting against a shape the routes never produce. id=-1 matches no row, so
-        # every one of these types is empty for every visitor.
         base = dict(next(iter(documents.values())))
-        base["global_filter"] = "Q(id__eq=-1)"
 
         def variant(slug, **overrides):
-            return {**base, "identifier": slug, "always_visible": False, "create_url": "", **overrides}
+            return {**base, "identifier": slug, "always_visible": False, "create_url": "",
+                    "attention_filter": "", **overrides}
 
-        empty = variant("empty_type")
-        flagged = variant("flagged_type", always_visible=True)
-        raisable = variant("raisable_type", create_url="/portal/raisable/new")
+        return variant
 
-        nav = await self._nav(
-            controller,
-            {"empty_type": empty, "flagged_type": flagged, "raisable_type": raisable},
-        )
-        self.assertEqual(
-            nav,
-            {"flagged_type", "raisable_type"},
-            "an empty type must leave the navigation, and a flagged or raisable one must stay",
-        )
+    async def test_a_section_with_nothing_is_in_neither_the_menu_nor_the_home(self):
+        variant = await self._variants()
+        # id=-1 matches no row, so this type is empty for every visitor.
+        empty = variant("empty_type", global_filter="Q(id__eq=-1)")
+        menu, cards = await self._offered({"empty_type": empty})
+        self.assertNotIn("documents:empty_type", menu, "an empty section stayed in the menu")
+        self.assertNotIn("documents:empty_type", cards, "an empty section got a home card")
 
-        # The type being VIEWED is kept even at zero rows, so a bookmarked or emailed
-        # link into a list that has since emptied still renders with its own entry.
-        self.assertEqual(
-            await self._nav(controller, {"empty_type": empty}, current_slug="empty_type"),
-            {"empty_type"},
-            "the type being viewed was dropped from its own page's navigation",
-        )
+    async def test_a_contributed_section_with_something_is_in_both_and_without_in_neither(self):
+        """The rule every module's section obeys, whatever it counts."""
+        from fullfinity.modules.portal.utils.sections import portal_section
 
-        # The home page hands over the counts it already needed for its cards; that path
-        # must reach the same verdict as the EXISTS path every other page uses.
-        self.assertEqual(
-            await self._nav(controller, {"empty_type": empty}, counts={"empty_type": 0}),
-            set(),
-            "a zero count must hide the type, exactly as the exists() path does",
-        )
-        self.assertEqual(
-            await self._nav(controller, {"empty_type": empty}, counts={"empty_type": 3}),
-            {"empty_type"},
-            "a type with records must be offered even though its own filter matches none "
-            "— the counts the home page passes are what decides, not a second query",
-        )
+        class _WithSections(PortalController):
+            async def portal_sections(self, visitor):
+                sections = await super().portal_sections(visitor)
+                return sections + [
+                    portal_section(key="has", group="account", label="Has", url="/has", count=2),
+                    portal_section(key="hasnt", group="account", label="Hasnt", url="/hasnt",
+                                   count=0),
+                ]
 
-    async def test_home_cards_match_the_navigation(self):
-        """The home page's cards are the navigation — one decision, not two.
-
-        A card for a type the sidebar has dropped (or the reverse) is the bug this
-        pins: both read the same filtered dict, so they cannot disagree.
-        """
         admin = await self.ensure_admin_user()
         self.act_as(admin)
-        controller = PortalController()
+        nav = await _WithSections()._portal_navigation({"portal_documents": {}})
+        menu = {s["key"] for g in nav["portal_nav_groups"] for s in g["sections"]}
+        cards = {s["key"] for s in nav["portal_cards"]}
+        self.assertIn("has", menu)
+        self.assertIn("has", cards)
+        self.assertNotIn("hasnt", menu)
+        self.assertNotIn("hasnt", cards)
+        self.assertTrue(nav["portal_has_anything"])
 
-        captured = {}
+    async def test_a_section_the_customer_starts_stays_at_zero(self):
+        variant = await self._variants()
+        flagged = variant("flagged_type", global_filter="Q(id__eq=-1)", always_visible=True)
+        raisable = variant("raisable_type", global_filter="Q(id__eq=-1)",
+                           create_url="/portal/raisable/new")
+        menu, cards = await self._offered({"flagged_type": flagged, "raisable_type": raisable})
+        self.assertEqual({k for k in menu if k.startswith("documents:")},
+                         {"documents:flagged_type", "documents:raisable_type"})
+        self.assertEqual(menu & cards, {"documents:flagged_type", "documents:raisable_type"},
+                         "the home and the menu disagree about a section offered at zero")
 
-        async def _capture(request, content_block_id, portal_context):
-            captured.update(portal_context)
-            return "ok"
+    async def test_the_viewed_section_stays_lit_at_zero(self):
+        variant = await self._variants()
+        empty = variant("empty_type", global_filter="Q(id__eq=-1)")
+        menu, _cards = await self._offered(
+            {"empty_type": empty}, current_template={"identifier": "empty_type"})
+        self.assertIn("documents:empty_type", menu,
+                      "the type being viewed was dropped from its own page's menu")
 
-        controller._render_portal_page = _capture
-        await controller.portal_home(_SmokeRequest())
+    async def test_a_section_naming_an_undeclared_group_is_refused(self):
+        from fullfinity.engine.exceptions import InternalError
+        from fullfinity.modules.portal.utils.sections import portal_section
 
-        self.assertIn("documents", captured, "the home page rendered without its cards")
-        self.assertEqual(
-            {d["slug"] for d in captured["documents"]},
-            set(captured["portal_documents"]),
-            "the home cards and the sidebar disagree about which types the portal offers",
-        )
+        class _Stray(PortalController):
+            async def portal_sections(self, visitor):
+                return [portal_section(key="stray", group="nowhere", label="Stray", url="/x",
+                                       count=1)]
+
+        admin = await self.ensure_admin_user()
+        self.act_as(admin)
+        with self.assertRaises(InternalError):
+            await _Stray()._portal_navigation({"portal_documents": {}})
 
 
 class TestPortalRenderAsPortalUser(TestPortalRenderSmoke):
@@ -1145,3 +1124,75 @@ class PortalHeroIsDeclaredTest(TestCase):
         download = html[html.rindex("<a", 0, html.index("Download")):html.index("Download")]
         self.assertIn("portal-btn-primary", accept)
         self.assertIn("portal-btn-secondary", download)
+
+
+class TestPortalFrame(TestCase):
+    """The site chooses the frame around the portal; everything inside it is the same.
+
+    "Website" keeps the site's own header and footer; "App" draws the portal's compact header
+    (logo, search, account menu, the way back to the site) and neither of the site's. Asked of
+    `portal_frame`, which the website module answers from the Website record."""
+
+    async def _render(self, frame, block="portal_home", **extra):
+        from fullfinity.modules.core.routes.web import WebController
+
+        class _Framed(PortalController, WebController):
+            async def portal_frame(self, render_context):
+                return frame
+
+            async def portal_header_chrome(self, render_context):
+                from markupsafe import Markup
+
+                return {"brand": Markup('<a class="site-brand-probe"></a>'),
+                        "controls": Markup('<li class="site-controls-probe"></li>')}
+
+        admin = await self.ensure_admin_user()
+        self.act_as(admin)
+        request = SimpleNamespace(query_params={}, cookies={}, headers={},
+                                  url=SimpleNamespace(path="/portal"))
+        response = await _Framed()._render_portal_page(request, block, {
+            "user": admin, "contact": None, "is_portal_user": False,
+            "portal_documents": {}, "current_template": None, **extra})
+        return response.body.decode()
+
+    async def test_the_app_frame_draws_the_compact_header_and_no_site_chrome(self):
+        html = await self._render("App")
+        self.assertIn('data-anchor="portal_app_header"', html)
+        self.assertIn('action="/portal/search"', html)
+        self.assertNotIn("<footer>", html, "the App frame must not draw the site's footer")
+
+    async def test_the_app_header_takes_the_site_headers_own_controls(self):
+        """The brand, language picker, mode switch and account menu are the site header's
+        (`portal_header_chrome`), placed inside the compact header — the portal draws no
+        copies of its own, which is how they came to look different from the site's."""
+        html = await self._render("App")
+        header = html[html.index('data-anchor="portal_app_header"'):html.index("</header>")]
+        self.assertIn('<a class="site-brand-probe"></a>', header)
+        self.assertIn('<li class="site-controls-probe"></li>', header)
+        self.assertNotIn("<img", header, "the portal drew a logo of its own")
+        self.assertNotIn('data-component="ThemeToggle"', header,
+                         "the portal drew a mode switch of its own beside the site's")
+        self.assertNotIn('data-component="LanguageSelector"', header)
+        self.assertNotIn("dropdown-menu", header, "the portal drew an account menu of its own")
+
+    async def test_the_website_frame_keeps_the_site_chrome(self):
+        html = await self._render("Website")
+        self.assertNotIn('data-anchor="portal_app_header"', html)
+        self.assertIn("<footer>", html)
+        # The menu is the same under both frames.
+        self.assertIn('id="portal-sidebar"', html)
+        self.assertIn('data-component="PortalSidebar"', html)
+
+    async def test_the_search_page_has_one_search_box_in_either_frame(self):
+        """Under the App frame the header's box is the portal search and holds the query; the
+        page drawing its own as well was two boxes for one search. The site's header has no
+        portal search, so under the Website frame the page keeps its own."""
+        context = {"current_section": "search", "portal_search_text": "INV-0042", "search_results": []}
+        for frame in ("App", "Website"):
+            html = await self._render(frame, "portal_search", **context)
+            self.assertEqual(html.count('action="/portal/search"'), 1, f"{frame} frame")
+            self.assertIn('value="INV-0042"', html, f"{frame} frame lost the query")
+        app = await self._render("App", "portal_search", **context)
+        self.assertNotIn('data-anchor="portal_search_form"', app)
+        self.assertIn('data-component="PortalAppSearch"', app,
+                      "on a phone nothing would open the header's box")

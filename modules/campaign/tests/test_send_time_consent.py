@@ -35,7 +35,7 @@ class TestSendTimeConsent(TestCase):
             stagger_per_hour=1,
             body_arch=[{"template_identifier": "email_block_text", "settings_data": {"body": "Hi"}}],
         ))[0]
-        self.assertEqual(await camp.action_send_now(), 2)
+        self.assertEqual(await camp.send(), 2)
         recs = await get_model("CampaignRecipient").filter(campaign=camp.id).prefetch_related("message").all()
         by_email = {r.email: r for r in recs}
         return camp, lst, dana, eli, by_email
@@ -131,7 +131,7 @@ class TestCancelWithholdsTheQueue(TestCase):
             audience_mode="Audience Lists", audience_lists=[["link", lst.id]], stagger_per_hour=1,
             body_arch=[{"template_identifier": "email_block_text", "settings_data": {"body": "Hi"}}],
         ))[0]
-        await camp.action_send_now()
+        await camp.send()
         camp = await get_model("Campaign").filter(id=camp.id).first()
 
         await camp.action_cancel()

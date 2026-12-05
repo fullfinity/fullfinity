@@ -154,7 +154,7 @@ class PurchaseReturnInventory(Model):
             bom = await Bom.find_bom(product=product.id, product_variant=line.product_variant)
             if not bom:
                 continue
-            components = await bom.get_flattened_components()
+            components = await bom.get_flattened_components(line.product_variant)
             for variant_id, qty_per_unit in (components or {}).items():
                 await TransferPlan.create(
                     transfer=transfer.id,

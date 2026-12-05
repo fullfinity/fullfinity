@@ -66,8 +66,7 @@ class AddShippingWizard(Model):
         # Pre-select current shipping method if one exists
         if order.shipping_method:
             defaults["shipping_method"] = order.shipping_method.id
-            inputs = await order._shipping_pricing_inputs()
-            defaults["shipping_price"] = await order.shipping_method.compute_shipping_price(**inputs)
+            defaults["shipping_price"] = await order.shipping_price_for(order.shipping_method)
 
         return defaults
 
@@ -80,12 +79,12 @@ class AddShippingWizard(Model):
 
         await self.fetch_related("shipping_method", "order")
         if self.order:
-            inputs = await self.order._shipping_pricing_inputs()
-            self.shipping_price = await self.shipping_method.compute_shipping_price(**inputs)
+            self.shipping_price = await self.order.shipping_price_for(self.shipping_method)
         else:
-            # No order to measure yet — price the method against zeroed inputs rather
-            # than reading `fixed_price`, which only means anything for a fixed method.
-            self.shipping_price = await self.shipping_method.compute_shipping_price()
+            # No order to measure yet, so no order currency to quote in: nothing to show.
+            # (Reading `fixed_price` would show a figure in the method's currency under the
+            # dialog's, and means nothing for a rule-based method.)
+            self.shipping_price = 0
 
     async def action_confirm(self):
         """Apply shipping method to the order."""

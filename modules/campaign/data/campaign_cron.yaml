@@ -1,6 +1,6 @@
 # Rolls Message open/click/bounce signals up onto CampaignRecipient rows and recomputes
 # campaign rates; also flips a campaign Sending -> Sent once its queue rows have all drained.
-# The actual sending is the shared Message.cron_flush — this only folds stats.
+# Sending is each message's own background job — this only folds stats.
 - data_type: CronJob
   identifier: cron_campaign_rollup_stats
   name: Roll Up Campaign Stats
@@ -10,8 +10,8 @@
   frequency_unit: Minutes
   active: true
 
-# Fires scheduled campaigns whose send time has arrived (and auto-concludes A/B tests via
-# the rollup cron above).
+# Queues the send of each scheduled campaign whose time has arrived, one background job per
+# campaign (A/B tests are concluded by the rollup cron above).
 - data_type: CronJob
   identifier: cron_campaign_send_scheduled
   name: Send Scheduled Campaigns

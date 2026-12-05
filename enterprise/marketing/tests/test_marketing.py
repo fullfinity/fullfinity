@@ -65,12 +65,14 @@ class TestAutomationWalk(TestCase):
 
         # Pass 1: enrol 3 + fire the root Welcome send, schedule the child.
         await Automation.cron_process()
+        await self.run_jobs()
         self.assertEqual(len(await AutomationParticipant.filter(automation=auto.id).all()), 3)
         self.assertEqual(len(await CampaignRecipient.filter(campaign=camp1.id).all()), 3)
         self.assertEqual(len(await CampaignRecipient.filter(campaign=camp2.id).all()), 0)
 
         # Pass 2: the child Follow-up is now due → fires for all 3, participants complete.
         await Automation.cron_process()
+        await self.run_jobs()
         self.assertEqual(len(await CampaignRecipient.filter(campaign=camp2.id).all()), 3)
         done = await AutomationParticipant.filter(automation=auto.id, state="Completed").all()
         self.assertEqual(len(done), 3)
@@ -99,6 +101,7 @@ class TestAutomationWalk(TestCase):
         await auto.action_start()
 
         await Automation.cron_process()  # enrol + Intro send + schedule the On Open child
+        await self.run_jobs()
         intro_recs = await CampaignRecipient.filter(campaign=camp1.id).all()
         self.assertEqual(len(intro_recs), 3)
 
@@ -107,6 +110,7 @@ class TestAutomationWalk(TestCase):
         await opener.update(opened=True, state="Opened")
 
         await Automation.cron_process()  # child On Open fires only for the opener
+        await self.run_jobs()
         deep = await CampaignRecipient.filter(campaign=camp_open.id).all()
         self.assertEqual(len(deep), 1)
         self.assertEqual(deep[0].email, opener.email)
@@ -127,6 +131,7 @@ class TestAutomationWalk(TestCase):
         )
         await auto.action_start()
         await Automation.cron_process()
+        await self.run_jobs()
 
         c = await Contact.filter(id=c.id).first()
         self.assertEqual(c.phone, "+15550000000")
@@ -307,6 +312,7 @@ class TestStepConditionErrorDoesNotSend(TestCase):
         await auto.action_start()
 
         await Automation.cron_process()
+        await self.run_jobs()
 
         runs = await AutomationRun.filter(step=step.id).all()
         self.assertTrue(runs, "the participant was never enrolled")

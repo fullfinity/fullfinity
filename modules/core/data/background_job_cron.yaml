@@ -1,0 +1,23 @@
+# Finished background jobs are a record of what ran, not a log to keep forever: a busy database
+# finishes tens of thousands a day (every scheduled run is one).
+- data_type: CronJob
+  identifier: core_background_job_prune
+  name: 'Background Jobs: Forget Finished Jobs'
+  model: BackgroundJob
+  method: cron_prune
+  frequency: 1
+  frequency_unit: Days
+  active: true
+  module: core
+
+# A failed job is visible only on a developer screen; this tells the administrators, once a day and
+# only on a day something failed (or has been held back for more than a day).
+- data_type: CronJob
+  identifier: core_background_job_report
+  name: 'Background Jobs: Report Failures'
+  model: BackgroundJob
+  method: cron_report_failures
+  frequency: 1
+  frequency_unit: Days
+  active: true
+  module: core

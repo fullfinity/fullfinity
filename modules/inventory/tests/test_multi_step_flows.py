@@ -226,6 +226,56 @@ class TestMultiStepDelivery(MultiStepFlowBase):
         self._assert_on_hand(await self._on_hand(output_id), 0.0, "Output")
         self._assert_on_hand(await self._on_hand(stock_id), 6.0, "Stock")
 
+    async def test_multi_step_returning_each_leg_walks_the_goods_back_to_stock(self):
+        """Ship, return the shipment, then press Create Return on the pick (issue #1).
+
+        The pick's button answered the browser with the new Transfer RECORD, which the
+        response encoder could not serialise — the button failed on every leg the sales
+        and purchase doors do not take over (an Internal pick always). It opens the
+        return instead, and each leg's return moves the goods one hop back.
+        """
+        import json
+
+        Transfer = get_model("Transfer")
+        warehouse = await self._warehouse("MSRET", delivery_steps="Two-Step")
+        stock_id = warehouse.location_stock_id
+        output_id = warehouse.location_output_id
+        await self._stock(warehouse.location_stock, 10)
+
+        shipment = await self._transfer(
+            warehouse, "MSRET-OUT", 4, dest_location=await self._customer_location()
+        )
+        pick = await Transfer.filter(
+            warehouse=warehouse.id, source_location=stock_id, id__neq=shipment.id
+        ).first()
+        pick = await self._mark_done(pick)
+        await self._mark_done(shipment)
+
+        # Back from the customer to output.
+        shipment = await Transfer.filter(id=shipment.id).first()
+        shipment_return = await shipment.create_return_transfer()
+        legs_before = await Transfer.filter(warehouse=warehouse.id).count()
+        await shipment_return.action_confirm()
+        # Retracing one done leg is not new demand: no pick is raised around the return.
+        self.assertEqual(await Transfer.filter(warehouse=warehouse.id).count(), legs_before)
+        await self._mark_done(shipment_return)
+        self._assert_on_hand(await self._on_hand(output_id), 4.0, "Output")
+
+        # The pick's button: an action the browser can take, opening the new return.
+        action = await pick.action_create_return()
+        json.dumps(action)  # what the endpoint sends must encode
+        self.assertEqual(action.get("model"), "Transfer")
+        pick_return = await Transfer.filter(return_transfer=pick.id).first()
+        self.assertIsNotNone(pick_return)
+        self.assertEqual(action["record_id"], pick_return.id)
+        self.assertEqual(pick_return.source_location_id, output_id)
+        self.assertEqual(pick_return.dest_location_id, stock_id)
+
+        await pick_return.action_confirm()
+        await self._mark_done(pick_return)
+        self._assert_on_hand(await self._on_hand(output_id), 0.0, "Output")
+        self._assert_on_hand(await self._on_hand(stock_id), 10.0, "Stock")
+
     async def test_pending_chain_leg_says_why_it_is_waiting(self):
         """A leg queued behind its pick must explain itself on the Reservations tab.
 

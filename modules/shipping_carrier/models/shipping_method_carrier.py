@@ -38,12 +38,10 @@ class ShippingMethodCarrier(Model):
         filter="Q(integration=shipping_integration) & Q(active=True)",
     )
 
-    async def compute_shipping_price(self, *, subtotal=0.0, total=0.0, weight=0.0, quantity=0.0):
+    async def _price_in_own_currency(self, inputs):
         # Live carrier rates need addresses/dimensions the static inputs don't
         # carry; the real quote is resolved in SaleOrder.apply_shipping_method.
-        # If called directly for a live-rate method, fall back to 0 (no static price).
+        # If priced directly for a live-rate method, there is no static price.
         if self.delivery_type == "Live Carrier Rate":
             return 0.0
-        return await super().compute_shipping_price(
-            subtotal=subtotal, total=total, weight=weight, quantity=quantity
-        )
+        return await super()._price_in_own_currency(inputs)

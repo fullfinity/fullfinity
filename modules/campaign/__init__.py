@@ -20,4 +20,4 @@ async def _drive_demo_campaigns():
         await scheduled.action_schedule()
     ab_test = await Campaign.filter(identifier="demo_campaign_subject_test").first()
     if ab_test and ab_test.state == "Draft":
-        await ab_test.action_send_now()
+        await ab_test.send()

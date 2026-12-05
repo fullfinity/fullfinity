@@ -26,7 +26,7 @@ class _PortalRequest:
         self.url = SimpleNamespace(path="/portal")
 
 
-class TestPortalInvoiceRender(TestCase):
+class _PortalRenderBase(TestCase):
     def _make_controller(self):
         """A controller whose page render is reduced to the portal content block —
         the macros plus the detail template, without the web/theme wrapper (which
@@ -48,6 +48,9 @@ class TestPortalInvoiceRender(TestCase):
         documents = await controller._get_portal_documents()
         self.assertTrue(documents, "no active PortalAction records — nothing to render")
         return next(s for s, c in documents.items() if c["model"] == "FinancialDocument")
+
+
+class TestPortalInvoiceRender(_PortalRenderBase):
 
     async def test_section_and_note_lines_render_as_structure_not_zero_priced_items(self):
         """A Section/Note line is a heading or an aside — not a product given away free.
@@ -243,3 +246,102 @@ class TestPortalInvoiceRender(TestCase):
             "a section row is filled with the same colour as the column header, so it "
             "reads as a second header rather than a group label inside the table",
         )
+
+
+class TestPortalCreditNoteRender(_PortalRenderBase):
+    """A credit note on the portal says it is one (#263). It rendered as a bill: "Invoice
+    Details", a Due Date, a red "Unpaid" badge and its amount as "Amount Due" — money the
+    customer holds read as money they owe."""
+
+    async def _open_credit_note(self):
+        """A posted credit note nothing has used yet, for a demo invoice's customer."""
+        FinancialDocument = get_model("FinancialDocument")
+        with elevate():
+            invoice = await FinancialDocument.filter(
+                type="Customer Invoice", state="Posted"
+            ).order_by("id ASC").first()
+            if not invoice:
+                self.skipTest("no posted customer invoice in demo data")
+            note = await FinancialDocument.create(
+                type="Credit Note", contact=invoice.contact_id, company=invoice.company_id,
+                journal=invoice.journal_id, currency=invoice.currency_id,
+                date=invoice.date, source_document=invoice.number,
+            )
+            await note.update(lines=[["create", {"description": "Goodwill credit", "quantity": 1.0,
+                                                 "unit_price": 40.0}]])
+            await note.post()
+            return await FinancialDocument.filter(id=note.id).first()
+
+    def _text(self, html):
+        return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html))
+
+    async def test_a_credit_note_reads_as_credit_not_as_a_bill(self):
+        admin = await self.ensure_admin_user()
+        self.act_as(admin)
+        controller = self._make_controller()
+        note = await self._open_credit_note()
+        self.assertEqual(note.payment_status, "Unpaid")
+        self.assertEqual(note.balance_status, "Credit Available")
+
+        slug = await self._invoice_slug(controller)
+        html = await controller.portal_document_detail(_PortalRequest(), slug, note.id)
+        text = self._text(html)
+
+        for wording in ("Credit Note Details", "Credit Note Lines", "Credit Note Date", "Credit Available"):
+            self.assertIn(wording, text)
+        for wording in ("Invoice Details", "Invoice Lines", "Invoice Date", "Due Date", "Amount Due", "Unpaid"):
+            self.assertNotIn(wording, text)
+        # The kind is named above the number.
+        self.assertIsNotNone(re.search(r"Credit Note\s+" + re.escape(note.number), text),
+                             "the header does not name the document's kind above its number")
+        # The balance badge is not red.
+        badge = re.search(r'<span[^>]*class="portal-badge portal-badge-(\w+)">Credit Available</span>', html)
+        self.assertIsNotNone(badge, "the credit note's balance badge did not render")
+        self.assertNotEqual(badge.group(1), "red")
+
+    async def test_an_invoice_keeps_its_invoice_wording(self):
+        admin = await self.ensure_admin_user()
+        self.act_as(admin)
+        controller = self._make_controller()
+        FinancialDocument = get_model("FinancialDocument")
+        with elevate():
+            invoice = await FinancialDocument.filter(
+                type="Customer Invoice", state="Posted", lines__isnull=False
+            ).order_by("id ASC").first()
+            if not invoice:
+                self.skipTest("no posted customer invoice in demo data")
+        slug = await self._invoice_slug(controller)
+        text = self._text(await controller.portal_document_detail(_PortalRequest(), slug, invoice.id))
+        for wording in ("Invoice Details", "Invoice Lines", "Amount Due"):
+            self.assertIn(wording, text)
+        for wording in ("Credit Note Details", "Credit Available"):
+            self.assertNotIn(wording, text)
+
+    async def test_the_list_names_the_kind_and_a_credit_is_not_owed(self):
+        admin = await self.ensure_admin_user()
+        self.act_as(admin)
+        controller = self._make_controller()
+        note = await self._open_credit_note()
+        slug = await self._invoice_slug(controller)
+        request = _PortalRequest()
+        request.query_params = {"search": note.number}
+        html = await controller.portal_document_list(request, slug)
+        row = next((r for r in re.findall(r"<tr\b.*?</tr>", html, re.S)
+                    if note.number in r and "<th" not in r), None)
+        self.assertIsNotNone(row, "the credit note is not in the portal list")
+        self.assertIn("Credit Note", row)
+        self.assertIn("Credit Available", row)
+        self.assertNotIn("portal-badge-red", row)
+
+    async def test_the_pdf_of_a_credit_note_has_no_due_date(self):
+        from fullfinity.engine.reports import generate_pdf_bytes
+        admin = await self.ensure_admin_user()
+        self.act_as(admin)
+        note = await self._open_credit_note()
+        report = await get_model("ReportAction").filter(identifier="financial_document_print").first()
+        await report.update(report_type="HTML")  # inspect HTML directly; rolled back
+        content, _fn, _mt = await generate_pdf_bytes(
+            report_id=report.id, model="FinancialDocument", instance_ids=[note.id])
+        text = self._text(content.decode())
+        self.assertIn("Credit Note", text)
+        self.assertNotIn("Due Date", text)

@@ -14,7 +14,9 @@ from fastapi import Request, HTTPException
 from fastapi.responses import JSONResponse
 from jinja2 import Environment, FileSystemLoader
 
-from fullfinity.engine.base import elevate, get_model
+from fullfinity.engine.base import elevate, get_model, t
+from fullfinity.engine.i18n import t_plural
+from fullfinity.modules.portal.utils.sections import portal_section
 from fullfinity.engine.controller import Controller, route
 from fullfinity.engine.jinja_filters import install_translation_global, template_bytecode_cache
 
@@ -83,6 +85,24 @@ class EcommerceWishlistController(Controller):
             if variant is not None and not await variant.storefront_refusal():
                 shown.append(item)
         return shown
+
+    async def portal_sections(self, visitor: dict) -> list:
+        """The shopper's wishlist as a section of their account — in the menu and on the portal
+        home, beside their orders, whenever it holds something."""
+        sections = await super().portal_sections(visitor)
+        user = visitor["user"]
+        await user.fetch_related("contact")
+        if not user.contact_id:
+            return sections
+        with elevate():
+            count = await get_model("WishlistItem").filter(
+                wishlist__contact=user.contact_id).count()
+        sections.append(portal_section(
+            key="wishlist", group="documents", label=t("Wishlist"), icon="bi-heart",
+            url="/shop/wishlist", count=count,
+            count_label=t_plural("{count} saved item", "{count} saved items", count=count),
+            sequence=18))
+        return sections
 
     @route("/shop/wishlist", methods=["GET"], auth="public")
     async def wishlist_page(self, request: Request):

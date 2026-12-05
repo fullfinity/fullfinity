@@ -3,7 +3,7 @@ from fullfinity.engine.base import *
 from fullfinity.engine.currency_convert import amount_in
 
 class BomMrp(Model):
-    """Extension of Bom adding manufacturing detail: routing, component picking, and the
+    """Extension of Bom adding manufacturing detail: routing and the
     vendor when the work is subcontracted.
 
     There is no BoM "type" to set here. A bill on a non-kit product is a production bill by
@@ -15,13 +15,6 @@ class BomMrp(Model):
     """
 
     __inherit__ = "Bom"
-
-    picking_type = Selection(
-        choices=["Direct", "Kit Picking"],
-        default="Direct",
-        description="Component Picking",
-        hint="Direct: Components consumed from stock.\nKit Picking: Components kitted before production.",
-    )
 
     # Naming a vendor here IS what makes this a subcontracted bill — there is no separate
     # type saying so. Optional: left empty, the work is done in-house. A product built both
@@ -147,28 +140,23 @@ class BomMrp(Model):
 
         return max(finish_of(op.id) for op in operations)
 
-    async def build_cost(self, quantity, currency=None, company_id=None):
-        """What it costs to build `quantity` of this bill: material plus labour.
+    async def build_cost(self, variant, quantity, currency=None, company_id=None):
+        """What it costs to build `quantity` of `variant` from this bill: material plus
+        labour.
 
         Read from the bill rather than from a particular run, so the figure a
         by-product is valued at is the same whichever run produced it — a by-product
         whose cost moved with how long an operator happened to take that day would make
-        its stock valuation depend on the shift it was made on.
+        its stock valuation depend on the shift it was made on. The components are the
+        ones `variant` consumes (`lines_for`), each at its own cost.
         """
-        await self.fetch_related("lines", "operations")
+        await self.fetch_related("operations")
 
         material = 0.0
-        for line in self.lines or []:
+        for line, component in await self.lines_for(variant):
             if line.is_byproduct:
                 continue
-            await line.fetch_related("component_variant")
-            if not line.component_variant:
-                continue
-            await line.component_variant.fetch_related("product")
-            product = line.component_variant.product
-            if not product:
-                continue
-            material += line.quantity * (await product.get_cost() or 0.0)
+            material += line.quantity * (await component.get_cost_price() or 0.0)
 
         labour = 0.0
         for operation in self.operations or []:
@@ -191,13 +179,14 @@ class BomMrp(Model):
         bom_qty = self.quantity or 1.0
         return material * (quantity / bom_qty) + labour
 
-    async def byproduct_cost_shares(self):
-        """``{bom_line_id: fraction}`` for the by-products that carry part of the cost,
-        plus the fraction left for the product itself under the key ``None``."""
-        await self.fetch_related("lines")
+    async def byproduct_cost_shares(self, variant):
+        """``{bom_line_id: fraction}`` for the by-products that carry part of the cost when
+        `variant` is made, plus the fraction left for the product itself under the key
+        ``None``. A by-product limited to other variants comes off no run of this one, so it
+        carries nothing of it."""
         shares = {}
         claimed = 0.0
-        for line in self.lines or []:
+        for line, _component in await self.lines_for(variant):
             if not line.is_byproduct:
                 continue
             share = max(0.0, line.cost_share) / 100.0

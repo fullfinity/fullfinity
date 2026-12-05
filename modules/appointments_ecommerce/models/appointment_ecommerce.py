@@ -126,14 +126,16 @@ class AppointmentEcommerce(Model):
         if not self.sale_order_id:
             return
         captured = await get_model("PaymentTransaction").filter(
-            document_model="SaleOrder", document_id=self.sale_order_id, state="Captured",
+            document_model="SaleOrder", document_id=self.sale_order_id,
+            state__in=["Captured", "Partially Refunded"],
         ).all()
         for txn in captured:
             await txn.action_refund()
 
     async def cron_release_unpaid_holds(cls):
         """Cancel Draft bookings whose payment was never completed, releasing the held
-        slot. Scoped to bookings with an unpaid (still-Quote) order past the hold window."""
+        slot. Scoped to bookings with an unpaid (still-Quote) order past the hold window. One job
+        per booking (`release_unpaid_hold_job`); returns how many it queued."""
         hold_minutes = await get_model("Configuration").get_config("appointments_hold_minutes")
         try:
             hold_minutes = int(hold_minutes)
@@ -142,11 +144,21 @@ class AppointmentEcommerce(Model):
         cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(minutes=hold_minutes)
         stale = await cls.filter(
             Q(state="Draft") & Q(sale_order__isnull=False) & Q(created_date__lt=cutoff)
+            & Q(sale_order__state="Quote")
         ).all()
-        released = 0
+        keys = {appt.id: f"appointment:{appt.id}" for appt in stale}
+        waiting = await queued_job_keys(keys.values())
+        queued = 0
         for appt in stale:
-            await appt.fetch_related("sale_order")
-            if appt.sale_order and appt.sale_order.state == "Quote":
-                await appt.action_cancel(reason="Payment not completed in time")
-                released += 1
-        return released
+            if keys[appt.id] not in waiting:
+                # One job per booking: cancelling can refund a payment and delete a synced
+                # calendar event, and one booking's failure must not stop or undo the others'.
+                await enqueue(appt.release_unpaid_hold_job, key=keys[appt.id], attempts=1)
+                queued += 1
+        return queued
+
+    async def release_unpaid_hold_job(self):
+        """Cancel this booking if its payment still was not completed — a background job."""
+        await self.fetch_related("sale_order")
+        if self.state == "Draft" and self.sale_order and self.sale_order.state == "Quote":
+            await self.action_cancel(reason="Payment not completed in time")

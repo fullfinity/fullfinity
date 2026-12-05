@@ -113,17 +113,26 @@
 {% endmacro %}
 
 {# Signed-in menu, or the sign-in link. Account entries are contributed per request by
-   whichever module owns them, so nothing here is hardcoded and no link can go dead. #}
-{% macro chrome_auth() %}
+   whichever module owns them, so nothing here is hardcoded and no link can go dead.
+
+   `compact` is for a header with no hamburger to list rows in — the customer portal's app
+   header, which stays one bar at every width. There the dropdown is the account control at
+   every width, and on a phone it shrinks to the person icon: the rows the narrow half lists
+   would otherwise spill across the bar, and nothing else would reach "Log out". #}
+{% macro chrome_auth(compact=False) %}
 {% if is_authenticated %}
 {# Wide layouts: a dropdown, because the header has no room to list account entries.
    Narrow: the entries are LISTED. A dropdown inside an open hamburger is a disclosure
    inside a disclosure — two taps and a floating panel to reach "Log out", inside a panel
    that is already the menu. The account name becomes a heading and its items become rows,
    which is what the rest of the mobile menu already is. #}
-<li class="nav-item dropdown d-none d-lg-block">
-  <a class="nav-link dropdown-toggle d-flex align-items-center" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-    <i class="bi bi-person-circle me-1"></i>{{ user_display_name }}{{ chrome_caret() }}
+<li class="nav-item dropdown{% if not compact %} d-none d-lg-block{% endif %}">
+  <a class="nav-link dropdown-toggle d-flex align-items-center" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false"{% if compact %} aria-label="{{ user_display_name }}" title="{{ user_display_name }}"{% endif %}>
+    {%- if compact %}
+    <i class="bi bi-person-circle" aria-hidden="true"></i><span class="chrome-account-name d-none d-md-inline ms-1">{{ user_display_name }}</span>
+    {%- else %}
+    <i class="bi bi-person-circle me-1"></i>{{ user_display_name }}
+    {%- endif %}{{ chrome_caret() }}
   </a>
   <ul class="dropdown-menu dropdown-menu-end">
     {% for item in user_menu_items or [] %}
@@ -135,6 +144,7 @@
   </ul>
 </li>
 
+{% if not compact %}
 <li class="nav-item d-lg-none chrome-account-heading">
   <span class="nav-link disabled"><i class="bi bi-person-circle me-1"></i>{{ user_display_name }}</span>
 </li>
@@ -146,6 +156,7 @@
 <li class="nav-item d-lg-none">
   <a class="nav-link" href="/web/logout"><i class="bi bi-box-arrow-right me-2"></i>{{ t('Log out') }}</a>
 </li>
+{% endif %}
 {% else %}
 <li class="nav-item">
   {# /login is a core system page, so this works with no website module installed. Sending
@@ -236,6 +247,17 @@
 {{ chrome_auth() }}
 {{ chrome_language() }}
 {{ chrome_theme_toggle() }}
+{% endmacro %}
+
+{# The account-and-preferences controls alone, for a header that is not the site's: the customer
+   portal's app header draws its own brand, search and help, and takes these from here so its
+   language picker, mode switch and account menu are the site's own — not copies that drift from
+   them. No navigation and no module actions: that header is an app's, not the marketing site's.
+   One bar at every width, so the account menu is `compact`. #}
+{% macro chrome_compact_controls() %}
+{{ chrome_language() }}
+{{ chrome_theme_toggle() }}
+{{ chrome_auth(compact=True) }}
 {% endmacro %}
 
 {# Both halves in one call, for a variant whose bar does not collapse at all (the drawer

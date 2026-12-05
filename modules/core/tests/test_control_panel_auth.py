@@ -322,6 +322,30 @@ class ControlPanelKeyMintingTest(TestCase):
             self.assertEqual(cpk.ensure_control_panel_key(), "operator-chosen")
             self.assertFalse(local.exists(), "an operator's key must not be overwritten")
 
+    async def test_a_key_from_the_environment_wins_over_one_minted_on_an_earlier_boot(self):
+        """How a hosting platform hands a server its key (Fullfinity Deploy): `CONTROL_PANEL_KEY`
+        in the container's environment, which the entrypoint writes into config.local.yaml. A
+        server that minted and saved a key into config.yaml before must answer to the
+        platform's from then on, and mint nothing: its customer can see only the platform's."""
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg, local = self._sandbox(tmp, container=True)
+            with open(cfg, "a", encoding="utf-8") as fh:
+                fh.write('CONTROL_PANEL_KEY: "minted-on-an-earlier-boot"\n')
+            local.write_text(yaml.safe_dump({cpk.CONFIG_KEY: "issued-by-the-platform"}),
+                             encoding="utf-8")
+            saved = config_module.GLOBAL_CONFIG
+            try:
+                config_module.load_config(str(cfg))
+                before = cfg.read_text(encoding="utf-8")
+
+                self.assertEqual(cpk.ensure_control_panel_key(), "issued-by-the-platform")
+                self.assertTrue(cpk.verify_key("issued-by-the-platform"))
+                self.assertFalse(cpk.verify_key("minted-on-an-earlier-boot"))
+                self.assertEqual(cfg.read_text(encoding="utf-8"), before, "nothing is minted")
+                self.assertNotIn(cpk.ENV_VAR, os.environ)
+            finally:
+                config_module.GLOBAL_CONFIG = saved
+
     async def test_a_placeholder_is_treated_as_no_key_at_all(self):
         """The shipped config carries CHANGE-ME values. Accepting one would hand every
         install that skipped the line the same published credential."""

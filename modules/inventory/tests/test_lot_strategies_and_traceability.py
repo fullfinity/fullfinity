@@ -969,7 +969,7 @@ class TestReturnWithLots(TestCase):
         await delivery.action_validate()
 
         # Create return
-        return_transfer = await delivery.action_create_return()
+        return_transfer = await delivery.create_return_transfer()
         self.assertIsNotNone(return_transfer)
         self.assertTrue(return_transfer.is_return)
 
@@ -998,7 +998,7 @@ class TestReturnWithLots(TestCase):
             await line.update(done_qty=line.planned_qty)
         await delivery.action_validate()
 
-        return_transfer = await delivery.action_create_return()
+        return_transfer = await delivery.create_return_transfer()
         await return_transfer.fetch_related("source_location", "dest_location")
 
         # Return: customer → stock (swapped)
@@ -1030,7 +1030,7 @@ class TestReturnWithLots(TestCase):
             await line.update(done_qty=line.planned_qty)
         await delivery.action_validate()
 
-        return_transfer = await delivery.action_create_return()
+        return_transfer = await delivery.create_return_transfer()
 
         return_plans = await TransferPlan.filter(transfer=return_transfer).all()
         self.assertGreater(len(return_plans), 0)
@@ -1076,7 +1076,7 @@ class TestReturnWithLots(TestCase):
         self.assertAlmostEqual(stock.quantity, 30.0, places=2)
 
         # Return 20 units
-        return_transfer = await delivery.action_create_return()
+        return_transfer = await delivery.create_return_transfer()
         await return_transfer.action_confirm()
 
         return_lines = await TransferLine.filter(transfer=return_transfer).all()
@@ -1909,7 +1909,7 @@ class TestReturnTransferFix(TestCase):
         Transfer = get_model("Transfer")
 
         delivery = await self._do_delivery(20)
-        return_transfer = await delivery.action_create_return()
+        return_transfer = await delivery.create_return_transfer()
         await return_transfer.action_confirm()
 
         return_transfer = await Transfer.filter(id=return_transfer.id).first()
@@ -1922,7 +1922,7 @@ class TestReturnTransferFix(TestCase):
         TransferLine = get_model("TransferLine")
 
         delivery = await self._do_delivery(15)
-        return_transfer = await delivery.action_create_return()
+        return_transfer = await delivery.create_return_transfer()
         await return_transfer.action_confirm()
 
         lines = await TransferLine.filter(transfer=return_transfer).all()
@@ -1948,7 +1948,7 @@ class TestReturnTransferFix(TestCase):
         self.assertAlmostEqual(stock.quantity, 30.0, places=2)
 
         # Return the delivery
-        return_transfer = await delivery.action_create_return()
+        return_transfer = await delivery.create_return_transfer()
         await return_transfer.action_confirm()
 
         return_transfer = await Transfer.filter(id=return_transfer.id).first()
@@ -1980,7 +1980,7 @@ class TestReturnTransferFix(TestCase):
 
         delivery = await self._do_delivery(10)
 
-        return_transfer = await delivery.action_create_return()
+        return_transfer = await delivery.create_return_transfer()
         await return_transfer.action_confirm()
 
         return_lines = await TransferLine.filter(transfer=return_transfer).all()

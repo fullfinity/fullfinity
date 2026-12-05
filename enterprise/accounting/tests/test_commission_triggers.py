@@ -302,3 +302,107 @@ class TestCommissionFailureIsVisible(CommissionTriggerBase):
             model="FinancialDocument", document=invoice.id, message_type="Note").all()
         self.assertTrue(any("commission rule is broken" in (n.content or "") for n in notes),
                         "the commission failure is only in the log")
+
+
+class TestForeignCurrencyInvoice(CommissionTriggerBase):
+    """A commission is earned in the invoice's COMPANY currency — the one its plan's
+    thresholds and fixed rates are written in, and the one the salesperson is paid in. The
+    invoice's figures cross over at the invoice's own exchange rate. They used to be read as
+    if they were already the company's: a $50 fixed commission on a euro invoice was €50, and
+    a $800 minimum was tested against the euro subtotal."""
+
+    async def setUp(self):
+        await super().setUp()
+        CurrencyRate = get_model("CurrencyRate")
+        self.eur = await get_model("Currency").filter(name="EUR").include_archived().first()
+        if not self.eur.active:
+            await self.eur.update(active=True)
+        # 1 EUR = 2 USD, so a euro figure doubles in the company's dollars.
+        existing = await CurrencyRate.filter(
+            currency=self.eur.id, company=self.company.id, date=date.today()
+        ).first()
+        if existing:
+            await existing.update(rate=2.0)
+        else:
+            await CurrencyRate.create(currency=self.eur.id, company=self.company.id, rate=2.0, date=date.today())
+
+    async def _euro_invoice(self, amount, post=False):
+        FinancialDocument = get_model("FinancialDocument")
+        invoice = (await FinancialDocument.create(
+            type="Customer Invoice", contact=self.customer.id, journal=self.sale_journal.id,
+            company=self.company.id, currency=self.eur.id, user=self.salesperson.id,
+            date=date.today(), due_date=date.today() + timedelta(days=30),
+        ))[0]
+        await invoice.update(lines=[["create", {
+            "product": self.variant.id, "description": "Widget", "quantity": 1.0,
+            "unit_price": amount, "account": self.income.id, "taxes": [["set", []]],
+        }]])
+        invoice = await FinancialDocument.filter(id=invoice.id).first()
+        self.assertAlmostEqual(invoice.exchange_rate, 2.0, places=6)
+        if post:
+            await invoice.post()
+            invoice = await FinancialDocument.filter(id=invoice.id).first()
+        return invoice
+
+    async def _rule(self, plan, **vals):
+        rule = await get_model("CommissionRule").filter(plan=plan.id).first()
+        await rule.update(**vals)
+
+    async def test_a_percentage_is_paid_on_the_invoice_in_company_currency(self):
+        plan = await self._plan("Invoice Posted", rate=10.0)
+        invoice = await self._euro_invoice(500.0, post=True)
+
+        [commission] = await self._commissions(invoice, plan)
+        await commission.fetch_related("currency")
+        self.assertEqual(commission.currency.id, self.usd.id, "held in the company's currency")
+        self.assertAlmostEqual(commission.commission_amount, 100.0, places=2)  # 10% of 1,000 USD
+        self.assertAlmostEqual(commission.base_amount, 1000.0, places=2)
+
+    async def test_a_fixed_commission_is_the_plans_amount_not_the_same_number_in_euros(self):
+        plan = await self._plan("Invoice Paid")
+        await self._rule(plan, commission_type="Fixed", rate=50.0)
+        invoice = await self._euro_invoice(500.0)
+        self.assertAlmostEqual(await plan.calculate_commission_for_invoice(invoice), 50.0, places=2)
+
+    async def test_a_minimum_is_compared_with_the_invoice_in_company_currency(self):
+        plan = await self._plan("Invoice Paid", rate=10.0)
+        await self._rule(plan, min_amount=800.0)
+        # 500 EUR is 1,000 USD: over the 800 USD minimum. Read as 500, it earned nothing.
+        invoice = await self._euro_invoice(500.0)
+        self.assertAlmostEqual(await plan.calculate_commission_for_invoice(invoice), 100.0, places=2)
+
+    async def test_a_maximum_caps_the_base_in_company_currency(self):
+        plan = await self._plan("Invoice Paid", rate=10.0)
+        await self._rule(plan, max_amount=600.0)
+        invoice = await self._euro_invoice(500.0)  # 1,000 USD, capped at 600 USD
+        self.assertAlmostEqual(await plan.calculate_commission_for_invoice(invoice), 60.0, places=2)
+
+    async def test_commissions_recorded_in_the_invoice_currency_are_converted(self):
+        """Fixture for the `commissions_in_company_currency` data ledger entry."""
+        from fullfinity.engine.context import env_ctx
+        from fullfinity.enterprise.accounting.migrations import commissions_in_company_currency
+
+        plan = await self._plan("Invoice Posted", rate=10.0)
+        foreign = await self._euro_invoice(500.0, post=True)
+        home = await self._invoice(amount=1000.0)
+        [on_foreign] = await self._commissions(foreign, plan)
+        [on_home] = await self._commissions(home, plan)
+        await get_model("Commission").flush("Commission")
+        env = env_ctx.get()
+        # As a database from before the change holds the foreign one: in euros, adjusted.
+        await env.conn.execute(
+            "UPDATE commission SET base_amount = 500, commission_amount = 50, adjustment = 5, "
+            "net_amount = 55 WHERE id = $1", on_foreign.id,
+        )
+
+        await commissions_in_company_currency(env)
+
+        row = await env.conn.fetchrow(
+            "SELECT base_amount, commission_amount, adjustment, net_amount FROM commission WHERE id = $1",
+            on_foreign.id,
+        )
+        self.assertEqual([float(v) for v in row], [1000.0, 100.0, 10.0, 110.0])
+        untouched = await env.conn.fetchrow(
+            "SELECT commission_amount FROM commission WHERE id = $1", on_home.id,
+        )
+        self.assertAlmostEqual(float(untouched[0]), on_home.commission_amount, places=2)

@@ -4,7 +4,7 @@ from fullfinity.modules.invoicing.models._ach import MANDATE_REVOKING_CODES
 from fullfinity.engine.template_compiler import format_monetary
 from fullfinity.engine.jinja_filters import ambient_number_locale
 from fullfinity.engine.utils import compare, money_is_zero, round_float, round_money
-from datetime import datetime
+from datetime import datetime, timedelta
 from urllib.parse import urlencode, urlsplit
 import hmac
 import secrets
@@ -24,14 +24,39 @@ def generate_checkout_token():
     return secrets.token_urlsafe(32)
 
 
+# How long a card authorisation is assumed to stay valid when the gateway does not say. Card
+# networks keep an online authorisation for about seven days.
+DEFAULT_HOLD_VALIDITY = timedelta(days=7)
+# How long before its expiry an uncaptured hold is released (cron_release_expiring_holds).
+HOLD_RELEASE_MARGIN = timedelta(days=1)
+
+
+# The states from which money can still be given back.
+REFUNDABLE_STATES = ("Captured", "Partially Refunded")
+
 # From a state in which the money is recorded, the only states an event may move it to.
 # A transaction in any other state takes whatever the gateway reports.
 _FORWARD_FROM = {
-    "Settling": frozenset({"Settling", "Captured", "Failed", "Returned", "Refunded"}),
-    "Captured": frozenset({"Captured", "Refunded", "Returned"}),
+    "Settling": frozenset({"Settling", "Captured", "Failed", "Returned", "Refunded",
+                           "Partially Refunded"}),
+    "Captured": frozenset({"Captured", "Refunded", "Partially Refunded", "Returned"}),
+    # Part of the money went back; only more of it can follow.
+    "Partially Refunded": frozenset({"Partially Refunded", "Refunded"}),
+    # An authorisation is final until it is captured or released (by us, or by the card issuer
+    # when it lapses). A late event from before it — a `pending`, or the `failed` of a declined
+    # first try in the same checkout — must not put it back: that would lose the record of money
+    # still held on the customer's card, and nothing would ever release it.
+    "Authorized": frozenset({"Authorized", "Settling", "Captured", "Cancelled", "Refunded",
+                             "Partially Refunded", "Returned"}),
     "Refunded": frozenset({"Refunded"}),
     "Returned": frozenset({"Returned"}),
 }
+
+
+def _job_key(txn):
+    """Every background job about one transaction (reconciling it, releasing its hold) shares
+    this key, so two never act on it at once."""
+    return f"payment_transaction:{txn.id}"
 
 
 class PaymentTransaction(Model):
@@ -51,12 +76,15 @@ class PaymentTransaction(Model):
     # field `process_gateway_response` stamps. Those are the exclusions.
     _controlled_edits = [{
         "id": "transaction_answered",
+        # A refund is added to a transaction long after it was answered: its rows keep moving.
+        "rows": False,
         "condition": "Q(state__in=['Authorized', 'Settling', 'Captured', 'Failed', 'Cancelled', "
-        "'Refunded', 'Returned'])",
+        "'Partially Refunded', 'Refunded', 'Returned'])",
         "exclusions": [
             "state", "gateway_reference", "gateway_status", "error_message", "webhook_log",
             "fees", "completed_at", "settled_at", "is_ach", "return_code", "return_reason",
             "payment_method_type", "payment_method_details", "payment", "payment_token",
+            "authorized_until", "refunded_amount",
         ],
         "message": "This payment has already been processed by the payment provider. "
         "Start a new payment to collect a different amount.",
@@ -110,6 +138,9 @@ class PaymentTransaction(Model):
             "Captured",
             "Failed",
             "Cancelled",
+            # Some of the captured money went back to the payer, and the rest can follow
+            # (`refunds`); Refunded once all of it has.
+            "Partially Refunded",
             "Refunded",
             "Returned",
         ],
@@ -184,6 +215,23 @@ class PaymentTransaction(Model):
         clone=False,
     )
 
+    # What has gone back to the payer so far — the sum of `refunds`, each one booked.
+    refunds = OneToMany(
+        "PaymentRefund",
+        related_name="transaction",
+        description="Refunds",
+    )
+    refunded_amount = Monetary(
+        description="Refunded",
+        aggregate=Sum("refunds__amount"),
+        store=True,
+        currency_field="currency",
+    )
+
+    # The key an off-session charge is sent to the provider with (see PaymentToken.charge): the
+    # same for a repeat of one attempt that never got recorded, so the provider replays its first
+    # answer instead of taking the money twice.
+    idempotency_key = Char(max_length=128, description="Idempotency Key", readonly=True, clone=False)
     # Gateway information
     gateway_reference = Char(
         max_length=255,
@@ -290,6 +338,30 @@ class PaymentTransaction(Model):
         default=False,
         description="Save Method",
         hint="Save the payment method for future off-session charges",
+    )
+
+    # --- Authorise now, capture later (a payment hold) ---
+    # The card is authorised for the amount with the customer present (so the bank can ask them
+    # to confirm it), and the money is taken later by `capture` — or the hold released by `void`
+    # — once whatever it pays for is known to happen.
+    collect_billing_details = Boolean(
+        default=False,
+        description="Ask for Billing Address",
+        hint="The gateway's payment page requires the payer's billing address (and, where it can, "
+        "their tax ID), so they can be read back after the payment.",
+    )
+    manual_capture = Boolean(
+        default=False,
+        description="Authorise Only",
+        hint="Hold the amount on the card when the customer pays, and take it later (Capture) or "
+        "release it (Void) instead of charging at once.",
+        clone=False,
+    )
+    authorized_until = Datetime(
+        description="Hold Expires",
+        hint="When the card issuer releases a hold that was never captured. It is released a day "
+        "before, so a hold never lapses unnoticed.",
+        clone=False,
     )
 
     # Return URL tracking
@@ -574,6 +646,11 @@ class PaymentTransaction(Model):
 
         if not await self.integration.is_payment_enabled():
             raise UserError("Payment integration is not enabled.")
+        # Refused before the customer is sent anywhere: a gateway that cannot hold would take
+        # the money at once, which is exactly what asking for a hold was meant to avoid.
+        if self.manual_capture and not await self.integration.supports_manual_capture():
+            raise UserError(t("{provider} cannot hold a payment to take later.",
+                              provider=self.integration.name))
 
         # Store return URLs, each carrying this attempt's secret: the gateway sends the payer's
         # browser back to them, and the return/cancel endpoints act only for a browser that
@@ -613,9 +690,20 @@ class PaymentTransaction(Model):
         return_reason: str = None,
         fees: float = None,
         dispute_fee: float = None,
+        authorized_until=None,
+        refund_amount: float = None,
+        refund_reference: str = None,
+        refunded_total: float = None,
     ):
         """
         Process a response from the payment gateway (webhook or return).
+
+        `authorized_until` is when the gateway says an authorisation lapses, when it says so.
+
+        A `refunded` status says money went back, and how much is read from what the
+        provider reported: `refund_amount` for one refund (with its id, `refund_reference`,
+        which keeps a refund already booked from being booked again), or `refunded_total`,
+        everything refunded on the payment so far. Reporting neither means the whole of it.
         """
         # Processor fee (e.g. Stripe's), when the gateway reported one. Recorded so
         # _create_payment_record books it as an expense and cash lands net of fee.
@@ -636,6 +724,11 @@ class PaymentTransaction(Model):
             "returned": "Returned",
         }
         new_state = status_map.get(status.lower(), self.state)
+        if new_state == "Refunded":
+            # The Refund button holds this row while it asks the provider and books the
+            # refund; the provider's notification of that same refund waits here until it is
+            # booked, and then finds nothing new to book.
+            await self._lock_for_refund()
 
         # Gateways deliver events out of order and retry them, so a late `pending` or
         # `authorized` can arrive after the capture it preceded. Once money is recorded the
@@ -644,6 +737,15 @@ class PaymentTransaction(Model):
         # back to Pending, where the reconciliation sweep then treated it as unconfirmed).
         forward_only = _FORWARD_FROM.get(self.state)
         if forward_only is not None and new_state not in forward_only:
+            new_state = self.state
+
+        # A refund is booked by `_record_refund`, which also decides between Partially
+        # Refunded and Refunded from what is left. So the state is left where it is here,
+        # and a refund already booked (the Refund button's own, then the provider's
+        # notification of it) books nothing.
+        refund_to_book = 0.0
+        if new_state == "Refunded" and self.state != "Refunded":
+            refund_to_book = await self._reported_refund(refund_amount, refund_reference, refunded_total)
             new_state = self.state
 
         # Update transaction
@@ -690,8 +792,21 @@ class PaymentTransaction(Model):
         # Record when a delayed-settlement debit actually settled.
         if new_state == "Captured" and self.is_ach:
             self.settled_at = utc_now()
+        # A hold lapses at the card issuer after a while. The gateway's own deadline when it
+        # gave one; otherwise the common card window, so the release sweep still sees it.
+        if new_state == "Authorized" and self.manual_capture:
+            if authorized_until:
+                self.authorized_until = authorized_until
+            elif not self.authorized_until:
+                self.authorized_until = utc_now() + DEFAULT_HOLD_VALIDITY
 
         await self.save()
+
+        # A hold taken to charge the card later stores the card now, while the customer is
+        # here: what it pays for may start days later, and every period after it is charged
+        # off-session from that card.
+        if new_state == "Authorized" and old_state != "Authorized" and self.manual_capture:
+            await self._save_payment_token()
 
         # Record the accounting Payment when funds are first confirmed. For instant
         # rails that is Captured; for ACH it is Settling (money is in-transit and the
@@ -721,10 +836,16 @@ class PaymentTransaction(Model):
         elif new_state in ("Failed", "Cancelled") and old_state in funds_states:
             await self._reverse_for_return()
 
-        # A refund or card chargeback reverses the SALE — cash back + a credit note
-        # reversing revenue & tax (a chargeback also expenses its dispute fee).
-        if new_state == "Refunded" and old_state != "Refunded":
-            await self._reverse_sale(dispute_fee=dispute_fee or 0.0)
+        # A refund or card chargeback gives money back and takes the sale back with it: an
+        # outgoing payment and a credit note for that amount (a chargeback also expenses its
+        # dispute fee). The same booking whether it came from the Refund button or here.
+        if refund_to_book > 0:
+            await self._record_refund(
+                refund_to_book,
+                gateway_reference=refund_reference,
+                kind="Refund" if dispute_fee is None else "Chargeback",
+                dispute_fee=dispute_fee or 0.0,
+            )
 
         # Update payment link if applicable (a link is spent once funds are confirmed)
         if self.payment_link and new_state in funds_states and old_state not in funds_states:
@@ -951,53 +1072,8 @@ class PaymentTransaction(Model):
 
             # Post the surcharge/discount adjustment, if any. The customer paid
             # base_amount + adjustment; the Payment above settled base_amount against the
-            # invoice, so this leg books the adjustment against the same cash account:
-            #   surcharge (+): Dr cash, Cr bank charges  (recovers the processing fee);
-            #   discount  (−): Dr sales discount, Cr cash.
-            if not money_is_zero(adjustment, self.currency) and company:
-                Account = get_model("Account")
-                role = "bank_charges" if adjustment > 0 else "sales_discount"
-                adj_account = await Account.resolve_role(role, company_id=company.id, required=False)
-                await payment_journal.fetch_related("default_account")
-                use_outstanding_adj = self.is_ach or await get_model("Configuration").use_outstanding_for(company.id)
-                cash_account = (
-                    await payment_journal.resolve_outstanding_account(payment_type)
-                    if use_outstanding_adj
-                    else payment_journal.default_account
-                )
-                if adj_account and cash_account:
-                    JournalEntry = get_model("JournalEntry")
-                    JournalEntryLine = get_model("JournalEntryLine")
-                    adj_entry = await JournalEntry.create(
-                        journal=payment_journal,
-                        date=datetime.now().date(),
-                        currency=self.currency.id if self.currency else None,
-                        company=company.id,
-                        state="Draft",
-                    )
-                    mag = round_money(abs(adjustment), self.currency)
-                    mag_company = _company_amount(mag)
-                    label = (
-                        f"Card surcharge - {self.reference}"
-                        if adjustment > 0
-                        else f"Payment discount - {self.reference}"
-                    )
-                    # surcharge: Dr cash / Cr bank_charges. discount: Dr sales_discount / Cr cash.
-                    dr, cr = (cash_account, adj_account) if adjustment > 0 else (adj_account, cash_account)
-                    await JournalEntryLine.create(
-                        entry=adj_entry, account=dr, debit=mag_company, credit=0.0, label=label,
-                        currency=transaction_currency_id, amount_currency=mag,
-                    )
-                    await JournalEntryLine.create(
-                        entry=adj_entry, account=cr, debit=0.0, credit=mag_company, label=label,
-                        currency=transaction_currency_id, amount_currency=-mag,
-                    )
-                    await adj_entry.post()
-                elif not adj_account:
-                    logger.warning(
-                        f"Transaction {self.reference}: no {role} account resolved; skipping "
-                        f"{adjustment} adjustment. Map it in Setup → Key Accounts."
-                    )
+            # invoice, so this leg books the adjustment against the same cash account.
+            await self._post_adjustment(payment, adjustment, force_outstanding=self.is_ach)
 
             # Settle the document through the one settlement engine. Matching here by hand
             # paired the document-currency face amount against COMPANY-currency residuals,
@@ -1008,6 +1084,84 @@ class PaymentTransaction(Model):
             # (base_amount); the adjustment was booked separately above.
             if self.financial_document:
                 await payment.apply_to_document(self.financial_document)
+
+    async def _post_adjustment(self, payment, adjustment: float, force_outstanding=False, reverse=False):
+        """Book the surcharge (+) or payment-method discount (−) `adjustment`, in the
+        transaction's currency, against `payment`'s cash account and at its rate:
+
+          surcharge: Dr cash, Cr bank charges   (recovers the processing fee);
+          discount:  Dr sales discount, Cr cash.
+
+        `reverse` books the opposite, for the share of it a refund gives back."""
+        await payment.fetch_related("journal", "company", "company__currency", "currency")
+        company = payment.company
+        if money_is_zero(adjustment, self.currency) or not company:
+            return
+        Account = get_model("Account")
+        role = "bank_charges" if adjustment > 0 else "sales_discount"
+        adj_account = await Account.resolve_role(role, company_id=company.id, required=False)
+        if not adj_account:
+            logger.warning(
+                f"Transaction {self.reference}: no {role} account resolved; skipping "
+                f"{adjustment} adjustment. Map it in Setup → Key Accounts."
+            )
+            return
+        journal = payment.journal
+        await journal.fetch_related("default_account")
+        use_outstanding = force_outstanding or await get_model("Configuration").use_outstanding_for(company.id)
+        cash_account = (
+            await journal.resolve_outstanding_account(payment.type)
+            if use_outstanding
+            else journal.default_account
+        )
+        if not cash_account:
+            return
+        company_rounding = company.currency.rounding if company.currency else 0.01
+        mag = round_money(abs(adjustment), self.currency)
+        mag_company = round_float(mag * float(payment.exchange_rate or 1.0), rounding=company_rounding)
+        currency_id = payment.currency.id if payment.currency else None
+        if adjustment > 0:
+            label = f"Card surcharge - {self.reference}"
+            dr, cr = cash_account, adj_account
+        else:
+            label = f"Payment discount - {self.reference}"
+            dr, cr = adj_account, cash_account
+        if reverse:
+            label = f"Refund of {label[0].lower()}{label[1:]}"
+            dr, cr = cr, dr
+        JournalEntry = get_model("JournalEntry")
+        JournalEntryLine = get_model("JournalEntryLine")
+        entry = await JournalEntry.create(
+            journal=journal,
+            date=payment.date or datetime.now().date(),
+            currency=currency_id,
+            company=company.id,
+            state="Draft",
+        )
+        await JournalEntryLine.create(
+            entry=entry, account=dr, debit=mag_company, credit=0.0, label=label,
+            currency=currency_id, amount_currency=mag,
+        )
+        await JournalEntryLine.create(
+            entry=entry, account=cr, debit=0.0, credit=mag_company, label=label,
+            currency=currency_id, amount_currency=-mag,
+        )
+        await entry.post()
+
+    async def billing_details(self) -> dict:
+        """The billing address and tax IDs the payer gave on the gateway's page for this attempt
+        (see `PaymentIntegration.billing_details`), or {}."""
+        await self.fetch_related("integration")
+        if not self.integration or not self.gateway_reference:
+            return {}
+        return await self.integration.billing_details(self.gateway_reference)
+
+    async def saved_payment_method(self):
+        """The PaymentToken this attempt saved for later charges — storing it now if the
+        customer asked for it to be saved and it has not been yet — or None."""
+        await self._save_payment_token()
+        await self.fetch_related("payment_token")
+        return self.payment_token
 
     async def _save_payment_token(self):
         """Persist the gateway payment method as a reusable PaymentToken, if the
@@ -1100,51 +1254,456 @@ class PaymentTransaction(Model):
             ", mandate revoked" if code in self._HARD_RETURN_CODES else "",
         )
 
-    async def _reverse_sale(self, dispute_fee: float = 0.0):
-        """Reverse a refunded / charged-back sale in the GL.
+    # =========================================================================
+    # Refunds — any number of parts up to what was captured, each one booked
+    # =========================================================================
 
-        Two effects, so the books stay correct: (1) return the cash — cancel the
-        payment, undoing its GL + reconciliation; (2) reverse the revenue AND tax —
-        post a credit note cloned from the invoice. A chargeback additionally
-        expenses the dispute fee. Runs elevated: the confirming actor is a webhook
-        with no accounting access. Idempotent — a second refund/dispute event for
-        the same transaction won't cancel twice or raise a second credit note."""
-        await self.fetch_related("payment", "financial_document")
+    async def _lock_for_refund(self):
+        """Hold this transaction's row until the work commits, and read its state afresh: two
+        refunds of one payment — two presses, or a press and the provider's notification —
+        take turns, and the second sees what the first booked."""
         with elevate():
-            if self.payment and self.payment.state != "Cancelled":
-                await self.payment.cancel()
-            await self._post_reversal_credit_note()
+            locked = await get_model("PaymentTransaction").filter(id=self.id).select_for_update().first()
+        if locked and locked.state != self.state:
+            self.state = locked.state
+
+    async def refundable_amount(self) -> float:
+        """What can still go back to the payer: the amount captured less every refund
+        booked. Read from the refunds themselves, not the stored total, so two refunds a
+        moment apart each see the other."""
+        await self.fetch_related("currency")
+        with elevate():
+            refunds = await get_model("PaymentRefund").filter(transaction=self.id).all()
+        refunded = sum(float(refund.amount) for refund in refunds)
+        return max(0.0, round_money(float(self.amount) - refunded, self.currency))
+
+    async def refund_idempotency_key(self) -> str:
+        """The key a provider is sent with a refund: one per refund of this transaction.
+
+        A retry of the same refund (after a timeout) is sent before anything was booked,
+        so it carries the same key and the provider replays its first answer instead of
+        paying out twice. The next refund comes after one is booked, so it gets a new key —
+        keyed on the transaction alone, or on its amount, a second refund of the same size
+        was answered with the first and nothing went back."""
+        with elevate():
+            done = await get_model("PaymentRefund").filter(transaction=self.id).count()
+        return f"{self.reference}-refund-{done + 1}"
+
+    async def _reported_refund(self, refund_amount, refund_reference, refunded_total) -> float:
+        """How much of a refund the provider reported is not booked yet."""
+        if refund_reference:
+            with elevate():
+                if await get_model("PaymentRefund").filter(
+                    transaction=self.id, gateway_reference=refund_reference
+                ).exists():
+                    return 0.0
+        remaining = await self.refundable_amount()
+        if refund_amount is not None:
+            amount = float(refund_amount)
+        elif refunded_total is not None:
+            # Everything refunded so far, as the provider counts it: what we have not booked
+            # of it is what is new.
+            amount = float(refunded_total) - (float(self.amount) - remaining)
+        else:
+            amount = remaining
+        amount = round_money(min(amount, remaining), self.currency)
+        return amount if amount > 0 and not money_is_zero(amount, self.currency) else 0.0
+
+    async def _record_refund(self, amount: float, gateway_reference: str = None, kind: str = "Refund",
+                             dispute_fee: float = 0.0):
+        """Book `amount` (in the transaction's currency) going back to the payer.
+
+        The books then say what happened: an outgoing payment for the amount, and a credit
+        note for it taking back the sale — its tax apportioned by the invoice's own lines —
+        with the two reconciled to each other. Money the payment had not yet been applied
+        to anything (a prepayment) is simply returned, with no sale to take back. The
+        transaction becomes Partially Refunded, or Refunded once nothing is left.
+
+        Runs elevated: whoever reports it — the Refund button, a webhook — need hold no
+        accounting rights. Returns the PaymentRefund, or None when it is already booked.
+        """
+        PaymentRefund = get_model("PaymentRefund")
+        await self.fetch_related("currency")
+        with elevate():
+            if gateway_reference and await PaymentRefund.filter(
+                transaction=self.id, gateway_reference=gateway_reference
+            ).exists():
+                return None
+            remaining = await self.refundable_amount()
+            amount = round_money(min(float(amount), remaining), self.currency)
+            if amount <= 0 or money_is_zero(amount, self.currency):
+                return None
+            final = money_is_zero(remaining - amount, self.currency)
+
+            # The surcharge or discount the payment carried goes back in proportion; the last
+            # refund takes exactly what is left of it, so the parts add up to the whole.
+            prior = await PaymentRefund.filter(transaction=self.id).all()
+            adjustment = round_money(float(self.payment_adjustment), self.currency)
+            if final:
+                adjustment_share = adjustment - sum(float(r.adjustment_amount) for r in prior)
+            elif float(self.amount):
+                adjustment_share = adjustment * amount / float(self.amount)
+            else:
+                adjustment_share = 0.0
+            adjustment_share = round_money(adjustment_share, self.currency)
+
+            refund = (await PaymentRefund.create(
+                transaction=self.id,
+                amount=amount,
+                adjustment_amount=adjustment_share,
+                kind=kind,
+                gateway_reference=gateway_reference,
+                dispute_fee=dispute_fee or 0.0,
+            ))[0]
+
+            self.state = "Refunded" if final else "Partially Refunded"
+            if final:
+                self.completed_at = utc_now()
+            # New list (not in-place mutation) so dirty tracking sees the change.
+            log = list(self.webhook_log or [])
+            log.append({
+                "timestamp": datetime.now().isoformat(),
+                "type": "refund" if kind == "Refund" else "chargeback",
+                "amount": amount,
+                "reference": gateway_reference,
+            })
+            self.webhook_log = log
+            await self.save()
+
+            await self._book_refund(refund, round_money(amount - adjustment_share, self.currency),
+                                    adjustment_share, final)
             if dispute_fee and dispute_fee > 0:
                 await self._book_dispute_fee(dispute_fee)
-            # The reconcile above is enough: `compute_totals` declares `entry__lines__amount_residual`
-            # and `compute_payment_status` declares `total_due`, so the cascade recomputes and
-            # persists both on its own. Recomputing by hand here dates from a time when that
-            # chain stopped one model short; it does not any more.
+        return refund
 
-    async def _post_reversal_credit_note(self):
-        """Clone the linked invoice into a posted Credit Note (Dr Revenue / Dr Tax /
-        Cr AR) so a refund reverses the sale, not just the cash. One per invoice."""
-        await self.fetch_related("financial_document")
-        inv = self.financial_document
-        if not inv or inv.type != "Customer Invoice" or inv.state != "Posted":
-            return None
-        FinancialDocument = get_model("FinancialDocument")
-        # Guard against a second reversal for the same invoice.
-        existing = await FinancialDocument.filter(
-            type="Credit Note", source_document=inv.number,
-        ).first()
-        if existing:
-            return existing
-        reversal = await inv.clone()
-        reversal.type = "Credit Note"
-        reversal.date = datetime.now().date()
-        reversal.reference = f"Reversal of {inv.number}"
-        reversal.source_document = inv.number
+    async def _book_refund(self, refund, face: float, adjustment_share: float, final: bool):
+        """The books for one refund: `face` settles what the payment paid, the
+        `adjustment_share` returns its surcharge/discount."""
+        await self.fetch_related("payment", "financial_document", "company", "currency")
+        payment = self.payment if self.payment and self.payment.state == "Posted" else None
+        today = await company_today(self.company_id)
+
+        # What the payment has not been applied to yet is returned first — a prepayment for
+        # an order not invoiced, the part of a payment larger than the invoice. Only the
+        # rest takes back a sale.
+        from_unapplied = 0.0
+        if payment:
+            unapplied = await payment.unallocated_amount()
+            from_unapplied = round_money(min(face, unapplied), self.currency)
+        to_credit = round_money(face - from_unapplied, self.currency)
+
+        credit_notes = []
+        if to_credit > 0:
+            for invoice, share in await self._credit_shares(payment, to_credit, final, today):
+                credit_notes.append(await self._post_refund_credit_note(invoice, share))
+        if credit_notes:
+            await refund.update(credit_notes=[["link", [note.id for note in credit_notes]]])
+
+        if not payment:
+            # Nothing was booked as received (the provider refunded a payment whose capture
+            # we never heard of), so no money goes out either: the credit note closes the
+            # invoice it reverses.
+            for note in credit_notes:
+                await self._apply_credit_note(note)
+            return
+
+        await payment.fetch_related("journal", "contact", "currency", "company")
+        refund_payment = (await get_model("Payment").create(
+            date=today,
+            contact=payment.contact.id,
+            journal=payment.journal.id,
+            company=payment.company.id,
+            total_amount=face,
+            currency=payment.currency.id if payment.currency else None,
+            type="Send" if payment.type == "Receive" else "Receive",
+            partner_type=payment.partner_type,
+            # Raised for what it settles, so it sits on the same control account.
+            financial_document=credit_notes[0].id if credit_notes else payment.financial_document_id,
+            memo=f"Online refund - {self.reference}",
+        ))[0]
+        await refund_payment.post()
+        await refund.update(payment=refund_payment.id)
+
+        if from_unapplied > 0:
+            await self._match_refund_to_payment(refund_payment, payment, from_unapplied, today)
+        for note in credit_notes:
+            await refund_payment.apply_to_document(note)
+        if not money_is_zero(adjustment_share, self.currency):
+            await self._post_adjustment(refund_payment, adjustment_share, reverse=True)
+
+    async def _settled_invoices(self, payment):
+        """The posted customer invoices `payment` settled, each with what it applied to it in
+        the invoice's own currency — in the order they were settled."""
+        await payment.fetch_related("entry", "entry__lines", "entry__lines__account")
+        control = [
+            line.id for line in (payment.entry.lines if payment.entry else []) or []
+            if line.account and line.account.type in ("Receivable", "Payable")
+        ]
+        if not control:
+            return []
+        matches = await get_model("Reconciliation").filter(
+            Q(debit_line__in=control) | Q(credit_line__in=control)
+        ).order_by("id ASC").all()
+        other = {}
+        for match in matches:
+            line_id = match.credit_line_id if match.debit_line_id in control else match.debit_line_id
+            other.setdefault(line_id, []).append(match)
+        lines = await get_model("JournalEntryLine").filter(id__in=list(other)).all()
+        entry_of = {line.id: line.entry_id for line in lines}
+        documents = await get_model("FinancialDocument").filter(
+            entry__in=list(set(entry_of.values())), type="Customer Invoice", state="Posted",
+        ).prefetch_related("currency").all()
+        by_entry = {document.entry_id: document for document in documents}
+        applied = {}
+        order = []
+        for line_id, line_matches in other.items():
+            document = by_entry.get(entry_of.get(line_id))
+            if not document:
+                continue
+            for match in line_matches:
+                if match.amount_currency is not None and match.currency_id == document.currency_id:
+                    value = abs(float(match.amount_currency))
+                else:
+                    value = float(match.amount) / (float(document.exchange_rate or 1.0) or 1.0)
+                if document.id not in applied:
+                    order.append(document)
+                    applied[document.id] = 0.0
+                applied[document.id] += value
+        return [(document, round_money(applied[document.id], document.currency)) for document in order]
+
+    async def _credit_shares(self, payment, amount: float, final: bool, today):
+        """Which invoices `amount` (transaction currency) takes back, and how much of each in
+        the invoice's currency: in proportion to what is still uncredited on each of them —
+        what the payment paid on it, less what this transaction's earlier refunds credited."""
+        if payment:
+            settled = await self._settled_invoices(payment)
+        else:
+            invoice = self.financial_document
+            settled = []
+            if invoice and invoice.type == "Customer Invoice" and invoice.state == "Posted":
+                await invoice.fetch_related("currency")
+                settled = [(invoice, float(invoice.total_amount))]
+        if not settled:
+            if not money_is_zero(amount, self.currency):
+                logger.warning(
+                    "Transaction %s: %s refunded with no invoice to credit; the refund payment "
+                    "stays open on the customer's account.", self.reference, amount,
+                )
+            return []
+
+        credited = {}
+        with elevate():
+            for refund in await get_model("PaymentRefund").filter(transaction=self.id).prefetch_related(
+                "credit_notes"
+            ).all():
+                for note in refund.credit_notes or []:
+                    credited[note.source_document] = credited.get(note.source_document, 0.0) + float(
+                        note.total_amount
+                    )
+        open_ = []
+        for invoice, applied in settled:
+            room = round_money(applied - credited.get(invoice.number, 0.0), invoice.currency)
+            if room > 0:
+                open_.append((invoice, room))
+        if not open_:
+            return []
+
+        CurrencyRate = get_model("CurrencyRate")
+        total_room = sum(room for _invoice, room in open_)
+        one_currency = len({invoice.currency_id for invoice, _room in open_}) == 1
+        shares = []
+        allocated = 0.0
+        for index, (invoice, room) in enumerate(open_):
+            in_invoice = amount
+            if invoice.currency_id and self.currency_id and invoice.currency_id != self.currency_id:
+                in_invoice = await CurrencyRate.convert(
+                    amount, self.currency_id, invoice.currency_id, self.company_id, today
+                )
+            if final:
+                share = room
+            elif one_currency and index == len(open_) - 1:
+                # The last takes what is left, so the shares add up to the refund exactly.
+                share = in_invoice - allocated
+            else:
+                share = in_invoice * room / total_room
+            share = round_money(min(share, room), invoice.currency)
+            allocated += share
+            if share > 0:
+                shares.append((invoice, share))
+        return shares
+
+    async def _credit_note_lines(self, invoice, amount: float) -> list:
+        """The lines of a credit note for `amount` of `invoice`, in its currency: each of the
+        invoice's lines in proportion, on its own account and under its own taxes, so the
+        tax taken back is the tax each line charged. Written as amounts (no product, a
+        quantity of one): money is given back, not goods — no stock moves, no cost of sales
+        is reversed and no order line reads as returned.
+
+        The line amounts are rounded, so the note can land a cent or two off `amount`; the
+        largest line absorbs that, and whatever its tax still makes unreachable is a tax-free
+        rounding line, so the note equals the money that went back."""
+        Tax = get_model("Tax")
+        await invoice.fetch_related("lines", "lines__taxes", "currency")
+        currency = invoice.currency
+        total = float(invoice.total_amount)
+        sources = [
+            line for line in (invoice.lines or [])
+            if line.display_type == "Product" and not money_is_zero(line.total, currency)
+        ]
+        if not sources or not total:
+            return []
+        ratio = amount / total
+        priced = [
+            round_money(line.quantity * line.unit_price * (1 - line.discount / 100.0) * ratio, currency)
+            for line in sources
+        ]
+
+        async def line_totals():
+            return [
+                (await Tax.compute_line(list(line.taxes or []), 1.0, price, 0.0, currency=currency))["total"]
+                for line, price in zip(sources, priced)
+            ]
+
+        totals = await line_totals()
+        largest = max(range(len(sources)), key=lambda i: abs(totals[i]))
+        for _attempt in range(3):
+            difference = round_money(amount - sum(totals), currency)
+            if money_is_zero(difference, currency) or not totals[largest]:
+                break
+            priced[largest] = round_money(priced[largest] + difference * priced[largest] / totals[largest], currency)
+            totals = await line_totals()
+
+        vals = []
+        for sequence, (line, price) in enumerate(zip(sources, priced), start=1):
+            if money_is_zero(price, currency):
+                continue
+            vals.append({
+                "sequence": sequence,
+                "display_type": "Product",
+                "description": line.description,
+                "quantity": 1.0,
+                "unit_price": price,
+                "account": line.account_id,
+                "taxes": [["set", [tax.id for tax in line.taxes or []]]],
+                "adjustment": line.adjustment,
+            })
+        difference = round_money(amount - sum(totals), currency)
+        if not money_is_zero(difference, currency):
+            vals.append({
+                "sequence": len(sources) + 1,
+                "display_type": "Product",
+                "description": t("Rounding"),
+                "quantity": 1.0,
+                "unit_price": difference,
+                "account": sources[largest].account_id,
+                "taxes": [["set", []]],
+            })
+        return vals
+
+    async def _post_refund_credit_note(self, invoice, amount: float):
+        """Raise and post a credit note for `amount` of `invoice` (in its currency): the
+        invoice's own header — customer, currency, terms, journal, fiscal details — with
+        lines apportioned from its own (`_credit_note_lines`)."""
+        Line = get_model("FinancialDocumentLine")
+        note = await invoice.clone()
+        await Line.filter(financial_document=note.id).delete()
+        note.type = "Credit Note"
+        note.date = await company_today(invoice.company_id)
+        note.source_document = invoice.number
         # Why it is issued — stated where the country requires it (InvoiceRegime).
-        reversal.credit_reason = t("Payment refunded ({reference})", reference=self.reference or inv.number)
-        await reversal.save()
-        await reversal.post()
-        return reversal
+        note.credit_reason = t("Payment refunded ({reference})", reference=self.reference or invoice.number)
+        await note.save()
+        vals = await self._credit_note_lines(invoice, amount)
+        for line_vals in vals:
+            line_vals["financial_document"] = note.id
+            line_vals["currency"] = invoice.currency_id
+        if vals:
+            await Line.create(vals)
+        note = await get_model("FinancialDocument").filter(id=note.id).first()
+        await note.post()
+        return await get_model("FinancialDocument").filter(id=note.id).first()
+
+    async def _apply_credit_note(self, note):
+        """Set a refund's credit note against the invoice it reverses, through the one
+        credit-application path."""
+        FinancialDocument = get_model("FinancialDocument")
+        invoice = await FinancialDocument.filter(
+            company=note.company_id, type="Customer Invoice", number=note.source_document, state="Posted",
+        ).first()
+        if not invoice:
+            return
+        amount = min(float(invoice.total_due), float(note.total_due))
+        if amount <= 0 or money_is_zero(amount, self.currency):
+            return
+        wizard = await get_model("ApplyCreditWizard").new({
+            "target_document": invoice.id,
+            "credit_document": note.id,
+            "amount": amount,
+            "currency": invoice.currency_id,
+        })
+        await wizard.action_confirm()
+
+    async def _match_refund_to_payment(self, refund_payment, payment, amount: float, today):
+        """Settle `amount` (in the payment's currency) of `refund_payment` against what
+        `payment` still has unapplied: money received and returned close each other. Each is
+        valued at its own rate, so a foreign payment returned at another rate realizes the
+        difference, booked so both lines close."""
+        Reconciliation = get_model("Reconciliation")
+        for record in (refund_payment, payment):
+            await record.fetch_related(
+                "entry", "entry__lines", "entry__lines__account", "company", "company__currency",
+            )
+        step = (payment.company.currency.rounding if payment.company and payment.company.currency else None) or 0.01
+
+        def control(record):
+            return [
+                line for line in (record.entry.lines if record.entry else []) or []
+                if line.account and line.account.type in ("Receivable", "Payable")
+            ]
+
+        for refund_line in control(refund_payment):
+            refund_side = refund_line.debit - refund_line.credit
+            source = next((
+                line for line in control(payment)
+                if line.account_id == refund_line.account_id
+                and (line.debit - line.credit) * refund_side < 0
+                and abs(line.amount_residual) > step / 2
+            ), None)
+            if not source:
+                continue
+            source_value = round_float(amount * float(payment.exchange_rate or 1.0), rounding=step)
+            refund_value = round_float(amount * float(refund_payment.exchange_rate or 1.0), rounding=step)
+            match = min(source_value, refund_value, abs(refund_line.amount_residual), abs(source.amount_residual))
+            debit, credit = (refund_line, source) if refund_side > 0 else (source, refund_line)
+            settled = (await Reconciliation.create(
+                debit_line=debit.id, credit_line=credit.id, amount=match, amount_currency=amount,
+                currency=payment.currency_id, exchange_rate=1.0, date=today,
+            ))[0]
+            # Received at one rate and returned at another: what is left on either line is
+            # the realized difference. A gain when less went out than came in.
+            difference = round_float(source_value - refund_value, rounding=step)
+            if abs(difference) > step / 2:
+                fx_line = await Reconciliation.post_exchange_difference(
+                    difference=difference,
+                    is_inbound=payment.type == "Receive",
+                    company_id=payment.company_id,
+                    control_account_id=refund_line.account_id,
+                    contact_id=payment.contact_id,
+                    currency_id=payment.currency_id,
+                    settlement_date=today,
+                    label_reference=payment.number or self.reference,
+                )
+                stranded = source if abs(source_value) > abs(refund_value) else refund_line
+                if fx_line.debit > 0:
+                    pair = (fx_line, stranded)
+                else:
+                    pair = (stranded, fx_line)
+                await Reconciliation.create(
+                    debit_line=pair[0].id, credit_line=pair[1].id, amount=abs(difference),
+                    amount_currency=0.0, currency=payment.currency_id, exchange_rate=1.0, date=today,
+                )
+                await Reconciliation.update([settled], exchange_entry=fx_line.entry_id)
+            return
 
     async def _book_dispute_fee(self, fee: float):
         """Expense a chargeback dispute fee: Dr bank charges / Cr the payment's cash
@@ -1389,63 +1948,194 @@ class PaymentTransaction(Model):
         self.completed_at = utc_now()
         await self.save()
 
-    async def action_refund(self, amount: float = None):
-        """Initiate a refund for this transaction."""
-        if self.state != "Captured":
-            raise UserError("Can only refund captured transactions.")
+    async def action_open_refund(self):
+        """Ask how much to give back — all that is left, or part of it."""
+        if self.state not in REFUNDABLE_STATES:
+            raise UserError(t("Only a captured payment can be refunded."))
+        return {
+            "type": "wizard",
+            "model": "RefundPaymentWizard",
+            "title": t("Refund Payment"),
+            "ctx": {"default_transaction": self.id},
+        }
 
-        refund_amount = amount or self.amount
-        if refund_amount > self.amount:
-            raise UserError("Refund amount cannot exceed transaction amount.")
+    async def action_refund(self, amount: float = None):
+        """Give `amount` back to the payer through the provider — by default all that has not
+        been refunded yet — and book it (`_record_refund`). Any number of refunds can follow
+        one another up to the amount captured."""
+        await self._lock_for_refund()
+        if self.state not in REFUNDABLE_STATES:
+            raise UserError(t("Only a captured payment can be refunded."))
+        await self.fetch_related("currency")
+        remaining = await self.refundable_amount()
+        amount = remaining if amount is None else round_money(float(amount), self.currency)
+        if amount <= 0 or money_is_zero(amount, self.currency) or (
+            amount > remaining and not money_is_zero(amount - remaining, self.currency)
+        ):
+            raise UserError(t(
+                "A refund must be more than nothing and no more than the {remaining} not refunded yet.",
+                remaining=format_monetary(remaining, self.currency, locale=await ambient_number_locale()),
+            ))
 
         # Through the company's payment connection, elevated: whoever may refund a payment
         # need not be able to read the integration (its credentials included). Fetched as
         # them, the relation came back unread for every such role and the refund crashed.
         with elevate():
-            await self.fetch_related("integration")
-            result = await self.integration.refund_transaction(self, refund_amount)
+            integration = await self._scoped_integration()
+            result = await integration.refund_transaction(self, amount) or {}
+        if not result.get("success"):
+            raise UserError(result.get("error_message") or t("The payment provider refused the refund."))
 
-        if result.get("success"):
-            self.state = "Refunded"
-            self.completed_at = utc_now()
+        await self._record_refund(amount, gateway_reference=result.get("refund_reference"))
+        return {
+            "type": "notify",
+            "color": "green",
+            "message": t("{amount} refunded.", amount=format_monetary(
+                amount, self.currency, locale=await ambient_number_locale())),
+        }
 
-            # Log refund details. New list (not in-place mutation) so the change is
-            # detected by dirty tracking and persisted — see action note above.
-            existing_log = list(self.webhook_log or [])
-            existing_log.append(
-                {
-                    "timestamp": datetime.now().isoformat(),
-                    "type": "refund",
-                    "amount": refund_amount,
-                    "reference": result.get("refund_reference"),
-                }
-            )
-            self.webhook_log = existing_log
-            await self.save()
+    # =========================================================================
+    # Payment holds — authorise now, capture or release later
+    # =========================================================================
 
-            # Reverse the financial effect so the document is no longer marked
-            # paid. A full refund cancels the linked Payment, which undoes its
-            # reconciliation and reverts the document's payment status. A partial
-            # refund would need a partial reversing payment (not yet implemented);
-            # cancelling the whole Payment there would wrongly unpay the entire
-            # document, so we log it instead of over-reversing.
-            if self.payment:
-                await self.fetch_related("payment")
-                if refund_amount >= (self.amount):
-                    # Full refund: return the cash AND reverse the sale (credit note
-                    # reversing revenue + tax), so the books don't keep the revenue.
-                    await self._reverse_sale()
+    async def _scoped_integration(self):
+        """This transaction's gateway, with its credentials read for the transaction's OWN
+        company. Credentials are `company_scoped` and the work that captures, releases or
+        re-checks a payment (a cron, an operation runner, a webhook) runs with no company
+        selected, so a plain read resolves them to the empty global default."""
+        await self.fetch_related("integration")
+        integration = self.integration
+        if integration and self.company_id:
+            with as_company(self.company_id):
+                scoped = await get_model("Integration").filter(
+                    id=integration.id).bypass_cache().first()
+            if scoped:
+                integration = scoped
+        return integration
+
+    async def capture(self, amount: float = None):
+        """Take the money this hold reserved: all of it, or `amount` of it (the rest is released
+        by the gateway). The capture is the payment — the Payment is posted against the
+        transaction's document, as for any card payment. Returns the transaction.
+
+        Idempotent: a capture already recorded is not repeated, and the gateway is asked with a
+        key that makes a retry after a timeout return the first answer.
+
+        The gateway's answer decides the state: captured → Captured; the hold is gone (released,
+        or lapsed) → Cancelled; refused for another reason → still Authorized, with the reason in
+        `error_message`. A call that never got an answer RAISES, with the hold untouched: the
+        money may have moved, so nothing may conclude otherwise."""
+        from fullfinity.engine.environment import is_live
+
+        if self.state == "Captured":
+            return self
+        if self.state != "Authorized" or not self.manual_capture:
+            raise UserError(t("Only a payment held on the card can be captured."))
+        await self.fetch_related("currency")
+        held = float(self.amount)
+        step = (self.currency.rounding if self.currency else None) or 0.01
+        amount = held if amount is None else round_money(float(amount), self.currency)
+        if amount <= 0 or compare(amount, held, rounding=step) > 0:
+            raise UserError(t("A capture must be more than nothing and no more than the amount held."))
+
+        # Capturing is the consequence of what the hold paid for starting — a server going live,
+        # an order shipping — and whoever caused that need hold no payment rights.
+        with elevate():
+            integration = await self._scoped_integration()
+            if not await is_live():
+                # A copy of the database never reaches the real gateway.
+                result = {"status": "captured", "gateway_reference": self.gateway_reference}
+            else:
+                result = await integration.capture_authorization(self, amount)
+            status = (result or {}).get("status")
+            if status == "captured":
+                if compare(amount, held, rounding=step) < 0:
+                    # A partial capture: the payment is what was taken, not what was held.
+                    self.amount = amount
+                    await self.save()
+                await self.process_gateway_response(
+                    status="captured", gateway_reference=result.get("gateway_reference"),
+                    fees=result.get("fee"), raw_response={"source": "capture", "amount": amount},
+                )
+            elif status == "cancelled":
+                await self.process_gateway_response(
+                    status="cancelled",
+                    error_message=result.get("error_message") or t("The hold had already been released."),
+                    raw_response={"source": "capture"},
+                )
+            else:
+                self.error_message = (result or {}).get("error_message") or t(
+                    "The payment provider refused the capture.")
+                await self.save()
+        return self
+
+    async def void(self):
+        """Release this hold: nothing is taken, and the customer's bank frees the amount.
+        Returns the transaction — Cancelled once the gateway confirms, else still Authorized with
+        the reason in `error_message`.
+
+        Never raises for the gateway's sake: a release that did not go through is retried by
+        `cron_release_expiring_holds` before the hold could lapse, and costs the customer
+        nothing meanwhile, so whatever asked for it (a server being torn down) carries on."""
+        from fullfinity.engine.environment import is_live
+
+        if self.state == "Cancelled":
+            return self
+        if self.state != "Authorized" or not self.manual_capture:
+            raise UserError(t("Only a payment held on the card can be released."))
+        with elevate():
+            integration = await self._scoped_integration()
+            try:
+                if not await is_live():
+                    result = {"status": "cancelled"}
                 else:
-                    logger.warning(
-                        f"Transaction {self.reference}: partial refund of "
-                        f"{refund_amount} processed at the gateway, but document "
-                        f"reconciliation was not adjusted (partial-refund reversal "
-                        f"not yet implemented)."
-                    )
+                    result = await integration.void_authorization(self)
+            except Exception as exc:
+                logger.exception("Transaction %s: the hold could not be released", self.reference)
+                result = {"status": "failed", "error_message": str(exc)}
+            status = (result or {}).get("status")
+            if status == "cancelled":
+                await self.process_gateway_response(
+                    status="cancelled", raw_response={"source": "void"})
+            elif status == "captured":
+                # Captured meanwhile (by another path, or at the provider): the money was taken,
+                # and the payment is recorded rather than lost.
+                await self.process_gateway_response(
+                    status="captured", gateway_reference=result.get("gateway_reference"),
+                    raw_response={"source": "void"})
+            else:
+                self.error_message = (result or {}).get("error_message") or t(
+                    "The payment provider refused to release the hold.")
+                await self.save()
+        return self
 
-            return {"type": "notify", "color": "green", "message": "Refund processed successfully."}
-        else:
-            raise UserError(result.get("error_message", "Refund failed."))
+    async def cron_release_expiring_holds(cls):
+        """Release every hold that nothing captured and that is about to lapse.
+
+        A card issuer drops an uncaptured authorisation on its own after about a week, without a
+        word to us. Released here a day before, the customer's money is freed on our say, the
+        transaction records that it was, and whatever was waiting to capture it learns the hold
+        is gone (and charges the saved card instead, if it still has to). One job per hold
+        (`release_hold_job`); returns how many it queued."""
+        due = await cls.filter(
+            state="Authorized", manual_capture=True,
+            authorized_until__lte=utc_now() + HOLD_RELEASE_MARGIN,
+        ).order_by("id ASC").all()
+        waiting = await queued_job_keys([_job_key(txn) for txn in due])
+        queued = 0
+        for txn in due:
+            if _job_key(txn) not in waiting:
+                # One job per hold, keyed on the transaction: releasing it is a call to the
+                # gateway, and one hold's failure must not undo another's release.
+                await enqueue(txn.release_hold_job, key=_job_key(txn), attempts=3)
+                queued += 1
+        return queued
+
+    async def release_hold_job(self):
+        """Release this hold if nothing captured it meanwhile — a background job."""
+        if self.state != "Authorized":
+            return
+        await self.void()
 
     async def find_by_gateway_reference(cls, gateway_reference: str, integration_id: int = None):
         """Find a transaction by its gateway reference."""
@@ -1486,94 +2176,89 @@ class PaymentTransaction(Model):
         A provider that cannot answer reports "unknown"; those are logged, not skipped
         silently, because "we cannot see this payment" is itself the thing an operator
         needs to know.
+
+        Each stale transaction is its own background job (`reconcile_job`), keyed on it: a
+        status call to a slow gateway holds up no other, and one transaction's posting is never
+        undone by another's error. Returns how many it queued.
         """
         from datetime import timedelta
 
         cutoff = utc_now() - timedelta(minutes=cls._RECONCILE_AFTER_MINUTES)
-        stale = (
-            await cls.filter(state__in=["Pending", "Settling"], initiated_at__lt=cutoff)
-            .prefetch_related("integration")
-            .order_by("id ASC")
-            .all()
-        )
-        if not stale:
-            return {"checked": 0, "resolved": 0, "unknown": 0}
-
-        checked = resolved = unknown = 0
+        stale = await cls.filter(
+            state__in=["Pending", "Settling"], initiated_at__lt=cutoff, integration__isnull=False,
+        ).order_by("id ASC").all()
+        waiting = await queued_job_keys([_job_key(txn) for txn in stale])
+        queued = 0
         for txn in stale:
-            if not txn.integration:
-                continue
-            checked += 1
-            try:
-                # Gateway credentials (API keys, merchant ids) are `company_scoped`, and a
-                # cron runs with NO company selected — so a plain read resolves them to the
-                # global default, which is empty, and every request goes out as
-                # `Authorization: Bearer ` and fails. Resolve the integration for the
-                # transaction's OWN company; bypass_cache re-extracts the scoped values
-                # under it rather than reusing the unscoped hydration.
-                integration = txn.integration
-                if txn.company_id:
-                    with as_company(txn.company_id):
-                        scoped = (
-                            await get_model("Integration")
-                            .filter(id=txn.integration.id)
-                            .bypass_cache()
-                            .first()
-                        )
-                        if scoped:
-                            integration = scoped
-                        result = await integration.fetch_transaction_status(txn)
-                else:
+            if _job_key(txn) not in waiting:
+                await enqueue(txn.reconcile_job, key=_job_key(txn), attempts=1)
+                queued += 1
+        return queued
+
+    async def reconcile_job(self):
+        """Ask the gateway what happened to this transaction, and apply it — a background job.
+        Safe to run twice: a transaction no longer Pending or Settling is left alone, and
+        `process_gateway_response` is idempotent."""
+        cls = type(self)
+        txn = await cls.filter(id=self.id).prefetch_related("integration").first()
+        if txn is None or txn.state not in ("Pending", "Settling") or not txn.integration:
+            return
+        try:
+            # Gateway credentials (API keys, merchant ids) are `company_scoped`, and a
+            # cron runs with NO company selected — so a plain read resolves them to the
+            # global default, which is empty, and every request goes out as
+            # `Authorization: Bearer ` and fails. Resolve the integration for the
+            # transaction's OWN company; bypass_cache re-extracts the scoped values
+            # under it rather than reusing the unscoped hydration.
+            integration = txn.integration
+            if txn.company_id:
+                with as_company(txn.company_id):
+                    scoped = (
+                        await get_model("Integration")
+                        .filter(id=txn.integration.id)
+                        .bypass_cache()
+                        .first()
+                    )
+                    if scoped:
+                        integration = scoped
                     result = await integration.fetch_transaction_status(txn)
-            except Exception as e:
-                # One unreachable gateway must not stop the sweep for the others.
-                logger.error(
-                    "Reconciliation sweep: %s could not be checked: %s", txn.reference, e
-                )
-                unknown += 1
-                continue
+            else:
+                result = await integration.fetch_transaction_status(txn)
+        except Exception as e:
+            # Raised: the job ends Failed with the reason, and the next sweep asks again.
+            raise UserError(t("{reference} could not be checked with its payment provider: {error}",
+                              reference=txn.reference, error=str(e) or t("it gave no reason"))) from e
 
-            status = (result or {}).get("status")
-            if status in (None, "unknown"):
-                unknown += 1
-                logger.warning(
-                    "Reconciliation sweep: %s is still unresolved and its provider cannot "
-                    "report a status. Check it at the gateway.",
-                    txn.reference,
-                )
-                continue
-
-            # "pending"/"settling" for something already in that state is the normal
-            # answer for a debit still in flight — nothing to do, and not a problem.
-            target = cls._RECONCILE_STATE_FOR.get(status)
-            if not target or target == txn.state:
-                continue
-
-            with elevate():
-                await txn.process_gateway_response(
-                    status=status,
-                    gateway_reference=result.get("gateway_reference"),
-                    payment_method_type=result.get("payment_method_type"),
-                    error_message=result.get("error_message"),
-                    return_code=result.get("return_code"),
-                    return_reason=result.get("return_reason"),
-                    raw_response={"source": "reconciliation_sweep"},
-                )
-            resolved += 1
-            logger.info(
-                "Reconciliation sweep: %s resolved to %s (no return/webhook had arrived).",
-                txn.reference,
-                status,
-            )
-
-        if unknown:
+        status = (result or {}).get("status")
+        if status in (None, "unknown"):
             logger.warning(
-                "Reconciliation sweep: %s of %s unresolved transactions could not be "
-                "checked with their gateway.",
-                unknown,
-                checked,
+                "Reconciliation sweep: %s is still unresolved and its provider cannot "
+                "report a status. Check it at the gateway.",
+                txn.reference,
             )
-        return {"checked": checked, "resolved": resolved, "unknown": unknown}
+            return
+
+        # "pending"/"settling" for something already in that state is the normal
+        # answer for a debit still in flight — nothing to do, and not a problem.
+        target = cls._RECONCILE_STATE_FOR.get(status)
+        if not target or target == txn.state:
+            return
+
+        with elevate():
+            await txn.process_gateway_response(
+                status=status,
+                gateway_reference=result.get("gateway_reference"),
+                payment_method_type=result.get("payment_method_type"),
+                error_message=result.get("error_message"),
+                return_code=result.get("return_code"),
+                return_reason=result.get("return_reason"),
+                raw_response={"source": "reconciliation_sweep"},
+            )
+        logger.info(
+            "Reconciliation sweep: %s resolved to %s (no return/webhook had arrived).",
+            txn.reference,
+            status,
+        )
 
     # Gateway status → the transaction state it produces. Used to skip a re-check that
     # would be a no-op; the actual transition is process_gateway_response's job.

@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
+from fullfinity.engine.currency_convert import amount_in
 
 
 class ShippingMethod(Model):
@@ -44,7 +45,7 @@ class ShippingMethod(Model):
         default=0.0,
         currency_field="currency",
         description="Fixed Price",
-        hint="Shipping cost when using fixed price delivery type",
+        hint="Shipping cost when using fixed price delivery type. An order in another currency is charged its equivalent at the order's date.",
     )
 
     # === Free Shipping Threshold ===
@@ -52,7 +53,7 @@ class ShippingMethod(Model):
         default=0.0,
         currency_field="currency",
         description="Free Over",
-        hint="Free shipping for orders above this amount (0 = disabled)",
+        hint="Free shipping for orders above this amount (0 = disabled). An order in another currency is compared at its equivalent.",
     )
 
     # === Pricing Rules ===
@@ -121,56 +122,115 @@ class ShippingMethod(Model):
     # METHODS
     # =========================================================================
 
-    async def compute_shipping_price(self, *, subtotal=0.0, total=0.0, weight=0.0, quantity=0.0):
-        """Calculate the shipping price from physical inputs.
+    async def compute_shipping_price(
+        self, *, currency, company_id, date=None, subtotal=0.0, total=0.0, weight=0.0, quantity=0.0
+    ):
+        """What this method charges a shipment, in `currency`.
 
-        Pure with respect to any order model — the calling bridge gathers the
-        inputs (order total, taxable subtotal, summed line weight/quantity) and
-        passes them in.
+        Pure with respect to any order model — the calling bridge gathers the inputs (order
+        total, taxable subtotal, summed line weight/quantity) and passes them in.
+
+        The method's amounts — its fixed price, its free-over threshold, its rules' bands and
+        prices — are written in the method's own currency (`_own_currency`). An order is in
+        its own, so its money crosses over here and only here: the subtotal and total are put
+        in the method's currency to be compared and priced, and the price is put back in the
+        order's. A $10 fee on a euro order is €9.20, not €10. `currency` and `company_id` are
+        keyword-only and required so a caller cannot price without saying whose money it is.
 
         Args:
+            currency: The currency `subtotal`/`total` are in, and the answer is given in.
+            company_id: The company the order belongs to — whose currency a shared method
+                is written in, and whose rates convert.
+            date: The day the rates are read on (the order's date); today when omitted.
             subtotal: Order subtotal (untaxed) — used by "Based on Order Total".
             total: Order total — used for the free-over threshold.
             weight: Total shipped weight — used by "Based on Weight".
             quantity: Total shipped quantity — used by "Based on Quantity".
-
-        Returns:
-            float: Calculated shipping price.
         """
+        own = await self._own_currency(company_id)
+        total_own = await amount_in(total, currency, own, company_id, date)
+        if self._is_free_at(total_own):
+            return 0.0
+        inputs = {
+            "subtotal": await amount_in(subtotal, currency, own, company_id, date),
+            "weight": weight,
+            "quantity": quantity,
+        }
+        price = await self._price_in_own_currency(inputs)
+        return await amount_in(price, own, currency, company_id, date)
+
+    async def is_free_for(self, total, *, currency, company_id, date=None):
+        """Does an order totalling `total` (in `currency`) pass this method's free-over
+        threshold? The one answer for every price this method is given — a live carrier
+        quote is waived by it exactly as a static price is."""
+        own = await self._own_currency(company_id)
+        return self._is_free_at(await amount_in(total, currency, own, company_id, date))
+
+    async def can_price(
+        self, *, currency, company_id, date=None, subtotal=0.0, total=0.0, weight=0.0, quantity=0.0
+    ):
+        """Can this method price an order with these inputs? A rule-based method can only
+        when one of its bands contains the order's value — the same band lookup the price
+        uses, with the order's money put in the method's currency first, so checkout offers
+        a method exactly when it can price the order."""
+        key = self._RULE_INPUT.get(self.delivery_type)
+        if key is None:
+            return True
+        await self.fetch_related("price_rules")
+        rules = self.price_rules or []
+        if not rules:
+            return False
+        value = weight if key == "weight" else quantity
+        if key == "subtotal":
+            value = await amount_in(subtotal, currency, await self._own_currency(company_id), company_id, date)
+        return self._rule_for(rules, value or 0.0) is not None
+
+    # Which input a rule-based delivery type bands on.
+    _RULE_INPUT = {
+        "Based on Weight": "weight",
+        "Based on Order Total": "subtotal",
+        "Based on Quantity": "quantity",
+    }
+
+    async def _own_currency(self, company_id):
+        """The currency this method's amounts are written in: its company's, or — a method
+        shared by the group — the currency of the company whose order it is pricing.
+
+        Not the calculated `currency` field: that answers for the company READING the
+        method (what its form shows), and an order is priced for the company it belongs to,
+        which need not be the one the user has selected."""
+        company = self.company_id or company_id
+        if not company:
+            await self.fetch_related("currency")
+            return self.currency
+        found = await get_model("Company").filter(id=company).prefetch_related("currency").first()
+        return found.currency if found else None
+
+    def _is_free_at(self, total):
+        """`total` — already in this method's currency — passes the free-over threshold."""
+        return self.free_over > 0 and total >= self.free_over
+
+    async def _price_in_own_currency(self, inputs):
+        """The price, in this method's currency, for inputs whose money is in it too."""
         record = self
 
-        # Free shipping
         if record.delivery_type == "Free Shipping":
             return 0.0
 
-        # Check free over threshold
-        if record.free_over > 0 and total >= record.free_over:
-            return 0.0
-
-        # Fixed price
         if record.delivery_type == "Fixed Price":
             return record.fixed_price
 
         # Every other type prices off its rules. `fixed_price` is NOT a fallback here:
         # it is only editable for the Fixed Price type, so reading it for a rule-based
         # method would charge a number the form never showed whoever configured it.
+        key = self._RULE_INPUT.get(record.delivery_type)
+        if key is None:
+            return 0.0
         await record.fetch_related("price_rules")
         rules = sorted(record.price_rules or [], key=lambda r: r.min_value)
-
         if not rules:
             return 0.0
-
-        # Calculate based on delivery type
-        if record.delivery_type == "Based on Weight":
-            return record._get_price_from_rules(rules, weight)
-
-        elif record.delivery_type == "Based on Order Total":
-            return record._get_price_from_rules(rules, subtotal)
-
-        elif record.delivery_type == "Based on Quantity":
-            return record._get_price_from_rules(rules, quantity)
-
-        return 0.0
+        return record._get_price_from_rules(rules, inputs[key])
 
     def _rule_for(self, rules, value):
         """The price rule whose band contains ``value``, or None when no band does.

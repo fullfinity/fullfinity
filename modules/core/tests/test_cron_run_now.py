@@ -55,16 +55,25 @@ class TestCronRunNow(TestCase):
             await job.action_run_now()
         self.assertIn("single record", str(caught.exception))
 
-    async def test_a_successful_run_reports_and_stamps_last_run(self):
-        """Stamped exactly as a scheduled run does, so the next sweep does not immediately
-        re-run a job someone just ran by hand."""
+    async def test_run_now_queues_the_run_and_returns_at_once(self):
+        """The request only queues the run: the toast follows its progress, and the run itself
+        is stamped exactly as a scheduled one, so the next sweep does not immediately re-run a
+        job someone just ran by hand."""
         job = await self._job(model_name="IdempotencyKey", method="purge_stale")
         if not hasattr(get_model("IdempotencyKey"), "purge_stale"):
             self.skipTest("no known classmethod cron target in this install")
 
         result = await job.action_run_now()
-        self.assertEqual(result["type"], "notify")
-        self.assertEqual(result["color"], "green")
-
+        self.assertEqual(result["type"], "progress")
+        self.assertTrue(result["task"])
         reread = await get_model("CronJob").filter(Q(id=job.id)).first()
+        self.assertEqual(reread.status, "Queued")
+        self.assertIsNone(reread.last_run, "the job ran inside the request")
+
+        again = await reread.action_run_now()
+        self.assertEqual(again["color"], "orange", "a second run was queued while one was waiting")
+
+        await self.run_jobs()
+        reread = await get_model("CronJob").filter(Q(id=job.id)).first()
+        self.assertEqual(reread.status, "Scheduled")
         self.assertIsNotNone(reread.last_run, "last_run was not stamped")

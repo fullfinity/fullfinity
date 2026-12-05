@@ -73,6 +73,11 @@ class PlanLine(Model):
         readonly=False,
     )
     discount = Float(description="Discount", default=0.0)
+    per_unit = Boolean(
+        default=False,
+        description="Per Unit",
+        hint="Its quantity is the subscription's quantity: the number of users, licences or units it is sold by. Changing the quantity, here or on a plan change, sets every line priced per unit and leaves fixed fees as they are.",
+    )
     account = ManyToOne(
         "Account",
         related_name="plan_lines",
@@ -169,8 +174,9 @@ class PlanLine(Model):
 
     @Model.calculate("product", "plan")
     async def compute_unit_price(self):
-        """The product's list price in the PLAN's currency — a plan priced in one currency
-        may list products priced in another."""
+        """The product's price for the PLAN's billing period (`SubscriptionPrice`), else its
+        list price, in the plan's currency — a plan priced in one currency may list products
+        priced in another."""
         lines = list(self)
         if not lines:
             return
@@ -179,10 +185,19 @@ class PlanLine(Model):
             "product__attribute_values", "plan", "plan__currency",
         )
         DocumentLine = get_model("FinancialDocumentLine")
+        Price = get_model("SubscriptionPrice")
         for line in lines:
             if not line.product or not line.product.product:
                 line.unit_price = line.unit_price if line.unit_price is not None else 0.0
                 continue
+            plan = line.plan
+            if plan is not None and line.charge_type == "Recurring":
+                # The product's price for the plan's billing period, where it has one.
+                price = await Price.price_for(line.product, plan.interval_count, plan.interval_unit,
+                                              plan.currency)
+                if price is not None:
+                    line.unit_price = price
+                    continue
             line.unit_price = await DocumentLine.product_unit_price(
                 line.product.product,
                 "Sale",

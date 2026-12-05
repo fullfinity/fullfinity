@@ -129,12 +129,6 @@ class Journal(Model):
         "company's own address. A return that reports supplies by region (the UAE's by "
         "emirate) files them here. Blank: the company's state.",
     )
-    allowed_accounts = ManyToMany(
-        "Account",
-        related_name="restricted_journals",
-        through="FkAccountJournal",
-        description="Allowed Accounts",
-    )
     journal_entries = OneToMany(
         "JournalEntry",
         related_name="journal",
@@ -425,7 +419,3 @@ class Journal(Model):
                 defaults[field_name] = journal
         return defaults
 
-
-class FkAccountJournal(Model):
-    account = ManyToOne("Account", related_name="account_journals", on_delete="CASCADE")
-    journal = ManyToOne("Journal", related_name="journal_accounts", on_delete="CASCADE")

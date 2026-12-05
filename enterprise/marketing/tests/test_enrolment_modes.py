@@ -46,6 +46,7 @@ class TestEnrolmentModes(TestCase):
         auto = await self._automation("manualmode", enrol_mode="Manual")
         await auto.action_start()
         await Automation.cron_process()
+        await self.run_jobs()
         self.assertEqual(await self._enrolled(auto), set(), "a Manual automation enrolled on its own")
         result = await auto.action_enrol_now()
         self.assertEqual(result["type"], "notify")
@@ -60,6 +61,7 @@ class TestEnrolmentModes(TestCase):
         self.assertIsNotNone(auto.started_at)
         new = await self._contact("New", "new@creationmode.marktest.io")
         await Automation.cron_process()
+        await self.run_jobs()
         self.assertEqual(await self._enrolled(auto), {new.id})
         self.assertNotIn(old.id, await self._enrolled(auto))
 
@@ -69,6 +71,7 @@ class TestEnrolmentModes(TestCase):
         auto = await self._automation("scanmode", enrol_mode="Scheduled Scan")
         await auto.action_start()
         await Automation.cron_process()
+        await self.run_jobs()
         self.assertEqual(await self._enrolled(auto), {old.id})
 
     async def test_dedup_field_enrols_one_record_per_value(self):
@@ -78,6 +81,7 @@ class TestEnrolmentModes(TestCase):
         auto = await self._automation("dedupmode", unique_field="email")
         await auto.action_start()
         await Automation.cron_process()
+        await self.run_jobs()
         enrolled = await self._enrolled(auto)
         self.assertEqual(len(enrolled), 1, "two records with one email were both enrolled")
         self.assertTrue(enrolled <= {a.id, b.id})

@@ -201,6 +201,11 @@ class PaymentWebhookController(Controller):
                     # dispute) reported by the gateway → booked as expense.
                     fees=result.get("fees"),
                     dispute_fee=result.get("dispute_fee"),
+                    # How much a refund event gave back: one refund (with the provider's id
+                    # for it), or the payment's refunded total so far. Neither means all of it.
+                    refund_amount=result.get("refund_amount"),
+                    refund_reference=result.get("refund_reference"),
+                    refunded_total=result.get("refunded_total"),
                 )
                 logger.info(f"Transaction {transaction.reference} updated to {result.get('status')}")
                 return True

@@ -229,7 +229,12 @@
         .then(function (items) {
           if (input.value.trim().length < 2) { close(); return; }
           if (!items || !items.length) {
-            box.innerHTML = '<div class="empty">No matching articles — press Enter to search.</div>';
+            // Built with textContent so a translation can never inject markup.
+            var empty = document.createElement('div');
+            empty.className = 'empty';
+            empty.textContent = {{ t('No matching articles — press Enter to search.')|tojson }};
+            box.innerHTML = '';
+            box.appendChild(empty);
           } else {
             box.innerHTML = items.map(function (it) {
               var s = it.summary ? '<div class="s"></div>' : '';

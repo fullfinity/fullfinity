@@ -122,6 +122,10 @@
        (scripts/generate_theme_bridge.py); must load after Bootstrap and before theme CSS,
        so a theme can still override anything it sets. -->
   <link rel="stylesheet" href="{{ '/core/static/src/css/bootstrap-theme-bridge.css'|asset }}">
+  <!-- The islands framework's stylesheet (skeleton placeholders), here so a placeholder the
+       server renders inside a mount is styled at first paint. framework_scripts() below
+       carries the same url for pages not built on this template. -->
+  {{ framework_styles() }}
 
   <!-- Extension point: modules inject their head assets before this anchor -->
   <meta data-anchor="head-module-assets">
@@ -607,6 +611,90 @@
       outline: 2px solid var(--theme-primary, #1a1a1a);
       outline-offset: 2px;
     }
+
+    /* The OPEN list of a dropdown, in the theme. Each theme styles the closed control
+       (.form-select and friends), but the list it opens was the browser's own: system font,
+       system blue highlight, a white sheet on a dark page. `appearance: base-select` hands
+       that list to CSS, so one rule here gives every theme its surface, ink, primary and
+       radius without a per-theme edit. A browser that does not understand it ignores the
+       whole block and keeps its native list, as before.
+
+       Single-choice selects only: a `multiple` or `size` select is an inline list box, not a
+       dropdown, and has no picker to style. The selector's specificity (0,2,1) is what lets
+       it outrank the `appearance: none` that Bootstrap's .form-select and the shop's controls
+       set; it changes nothing else about the closed control, whose look stays the theme's. */
+    @supports (appearance: base-select) {
+      select:not([multiple]):not([size]),
+      select:not([multiple]):not([size])::picker(select) {
+        appearance: base-select;
+      }
+      /* What base-select would otherwise change about the CLOSED control, put back: a
+         native select is as wide as its longest option and clips the chosen one on one
+         line, where base-select fits the chosen text and wraps it (a narrow column grew
+         to two lines) and lets a long one run under the chevron. A fixed-height control
+         also keeps its text centred. One difference
+         remains and is inherent: a select sized by its content (no width of its own) is
+         as wide as the CHOSEN option, not the longest one. */
+      select:not([multiple]):not([size]) {
+        white-space: nowrap;
+        align-items: center;
+        overflow: clip;
+        overflow-clip-margin: content-box;
+      }
+      select:not([multiple]):not([size])::picker(select) {
+        white-space: normal;
+      }
+      /* The arrow of a select that draws none of its own: Bootstrap's chevron shape as a
+         MASK (its colour is irrelevant), painted in the control's text colour so it reads on
+         a dark theme too. */
+      select:not([multiple]):not([size])::picker-icon {
+        content: "";
+        inline-size: 1rem;
+        block-size: 0.75rem;
+        background-color: currentColor;
+        -webkit-mask: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='black' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e") center / 1rem 0.75rem no-repeat;
+        mask: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='black' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e") center / 1rem 0.75rem no-repeat;
+      }
+      /* .form-select draws its chevron as a background image (or a theme removed it on
+         purpose); the picker's icon would be a second one. A control that draws its arrow
+         some other way hides the icon beside that arrow, as the shop's does. */
+      select.form-select::picker-icon {
+        display: none;
+      }
+      select:not([multiple]):not([size])::picker(select) {
+        margin-block: 0.25rem;
+        padding: 0.25rem;
+        border: 1px solid var(--theme-border);
+        border-radius: var(--theme-radius-sm);
+        background: var(--theme-surface);
+        color: var(--theme-text);
+        box-shadow: var(--theme-shadow-md);
+        font-family: var(--theme-body_font);
+        font-size: var(--theme-text-sm);
+      }
+      select:not([multiple]):not([size]) option {
+        padding: 0.5rem 0.75rem;
+        border-radius: var(--theme-radius-sm);
+        color: inherit;
+        background: transparent;
+      }
+      select:not([multiple]):not([size]) option:is(:hover, :focus-visible) {
+        background: var(--theme-hover);
+        outline: none;
+      }
+      select:not([multiple]):not([size]) option:checked {
+        background: var(--theme-primary);
+        color: var(--theme-primary-foreground);
+      }
+      /* The highlighted row already says which one is chosen. */
+      select:not([multiple]):not([size]) option::checkmark {
+        display: none;
+      }
+      select:not([multiple]):not([size]) option:disabled {
+        color: var(--theme-text_muted);
+        background: transparent;
+      }
+    }
     main {
       flex: 1;
     }
@@ -950,16 +1038,22 @@
        and stay hand-written: Bootstrap defines them as rgba(var(--bs-primary-rgb), …),
        and CSS cannot synthesise an "r,g,b" tuple from a hex custom property. */
     :root { --bs-primary: var(--theme-primary, #1a1a1a); }
+    /* Every native checkbox, radio, range and progress bar takes the theme's colour, inside a
+       form or not. Bootstrap tints only .form-check-input, so a bare control (a "Follow"
+       toggle in a card header) kept the browser's blue on every theme. accent-color inherits,
+       and the browser picks a tick that contrasts with it in either colour scheme. */
+    body { accent-color: var(--theme-primary, #1a1a1a); }
     .text-primary { color: var(--theme-primary, #1a1a1a) !important; }
     /* A background remap MUST carry its own foreground. Bootstrap's .badge/.bg-primary
        assume primary is dark and default the text to white; a theme whose primary is
        light (a dark theme's primary is often near-white) then paints white on white.
-       --theme-background is the contrasting pole of --theme-primary in every theme,
-       so it reads correctly in both modes. !important so it also wins over a template's
-       hardcoded .text-white, which is exactly the pairing that breaks. */
+       --theme-primary-foreground is the role for what is drawn ON the primary colour,
+       declared per mode by the palette above and by every theme (and pinned to contrast
+       with --theme-primary by core/tests/test_web_theme_contrast.py). !important so it also
+       wins over a template's hardcoded .text-white, which is exactly the pairing that breaks. */
     .bg-primary {
       background-color: var(--theme-primary, #1a1a1a) !important;
-      color: var(--theme-background, #fff) !important;
+      color: var(--theme-primary-foreground, #fff) !important;
     }
     .bg-primary-subtle { background-color: color-mix(in srgb, var(--theme-primary, #1a1a1a) 12%, var(--theme-surface, #fff)) !important; }
     .text-primary-emphasis { color: var(--theme-primary, #1a1a1a) !important; }
@@ -1000,6 +1094,27 @@
     .theme-toggle .theme-icon-dark { display: none; }
     [data-theme="dark"] .theme-toggle .theme-icon-light { display: none; }
     [data-theme="dark"] .theme-toggle .theme-icon-dark { display: inline; }
+
+    /* A button whose action is running: `aria-busy="true"` on it (an island sets it for the
+       button the person pressed). It keeps its own colours, shows a spinner in place, and takes
+       no second press. Disabled alone greyed the pressed button out like every unavailable one,
+       so the one doing the work looked broken. The spinner draws in currentColor, so it reads
+       on any button style a theme gives. */
+    button[aria-busy="true"], .btn[aria-busy="true"] {
+      cursor: progress; pointer-events: none; opacity: 1 !important;
+    }
+    button[aria-busy="true"]::before, .btn[aria-busy="true"]::before {
+      content: ""; flex: 0 0 auto; display: inline-block; vertical-align: -0.125em;
+      width: 1em; height: 1em; margin-inline-end: 0.375em;
+      border: 2px solid currentColor; border-inline-end-color: transparent; border-radius: 50%;
+      animation: ff-busy-spin 0.75s linear infinite;
+    }
+    /* The button's own icon gives way to the spinner, so the label does not shift twice. */
+    button[aria-busy="true"] > i.bi:first-child, .btn[aria-busy="true"] > i.bi:first-child { display: none; }
+    @keyframes ff-busy-spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) {
+      button[aria-busy="true"]::before, .btn[aria-busy="true"]::before { animation-duration: 2.25s; }
+    }
   </style>
 
   <!-- Google Fonts - dynamically loaded based on theme font settings -->
@@ -1140,10 +1255,12 @@
     })();
   </script>
   {% endif %}
+
   <style>
     /* Island boot primitive: any data-component mount that hasn't hydrated yet
        (still empty) shows a standard spinner — so islands never hand-roll their own
-       "Loading…" placeholder. On hydration the framework sets [data-hydrated] on the
+       "Loading…" placeholder. A mount that knows its shape puts `.ff-skeleton` markup
+       inside instead (no longer :empty, so no spinner); the framework clears it on mount. On hydration the framework sets [data-hydrated] on the
        node, so the spinner disappears even for a HEADLESS island that renders nothing
        (e.g. a WebSocket owner returning null) and stays :empty. Emit mounts with no
        inner whitespace: <div data-component="X" data-props='...'></div>. Language-neutral. */
@@ -1749,7 +1866,7 @@
   <script src="{{ '/core/static/src/js/altcha.js'|asset }}"></script>
 
   <!-- Fullfinity Framework (Preact-based) -->
-  <script type="module" src="/core/static/src/js/framework.js"></script>
+  {{ framework_scripts() }}
 
   <!-- Module JS (loaded in dependency order) -->
   {% if module_js %}

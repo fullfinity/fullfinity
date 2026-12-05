@@ -16,6 +16,21 @@ class Country(Model):
         the migration that backfilled older databases both call this."""
         return f"country_{alpha_2.lower()}"
 
+    async def by_alpha_2(cls, alpha_2: str):
+        """The Country whose ISO 3166-1 alpha-2 code is `alpha_2` ("DE"), or None — how a code
+        from outside (a payment gateway, a browser locale) becomes a record. `code` holds
+        alpha-3, so filtering it by two letters finds nothing."""
+        import pycountry
+
+        alpha_2 = (alpha_2 or "").strip().upper()
+        if len(alpha_2) != 2:
+            return None
+        found = pycountry.countries.get(alpha_2=alpha_2)
+        codes = [alpha_2] + ([found.alpha_3] if found else [])
+        return await cls.filter(
+            Q(identifier=cls.identifier_for(alpha_2)) | Q(code__in=codes)
+        ).order_by("id ASC").first()
+
     def iso_alpha_2(self) -> str:
         """This country's ISO 3166-1 alpha-2 code ("DE"), or "" when it has none. `code`
         holds alpha-3 ("DEU"); a standard that names countries by two letters (EN 16931

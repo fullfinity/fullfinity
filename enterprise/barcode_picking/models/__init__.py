@@ -2,5 +2,4 @@
 # SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
 from . import barcode_picking
 from . import configuration_barcode_picking
-from . import scanner_realtime
 from . import transfer_type_scan

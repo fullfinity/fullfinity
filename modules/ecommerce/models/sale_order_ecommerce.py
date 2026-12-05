@@ -97,7 +97,8 @@ class SaleOrderEcommerce(Model):
         return await super().amount_payment_must_cover()
 
     async def ecom_shipping_options(self):
-        """Return the shipping methods offered for this cart at checkout.
+        """The shipping methods offered for this cart at checkout, as `(method, price)`
+        pairs — the price what the method charges THIS cart, in the cart's currency.
 
         Base ecommerce offers none; ecommerce_shipping overrides this.
         """
@@ -626,36 +627,37 @@ class SaleOrderEcommerce(Model):
                     continue
 
                 try:
-                    # Render through the shared email pipeline (contact-language localization +
-                    # auto-translate). The storefront link + guest session ride in as email
-                    # extra_context: base_url overrides the default install URL with the store's
-                    # own domain, and ecommerce_session_id is coerced to "" (never "None") for the
-                    # recovery URL. Both resolve as email globals, so the template needs no
-                    # hand-assembled context (see EMAIL_GLOBALS / EmailTemplate.render_template).
-                    rendered = await template.render_template(
-                        template, "SaleOrder", cart.id,
-                        extra_context={
-                            "base_url": base_url,
-                            "ecommerce_session_id": cart.ecommerce_session_id or "",
-                        },
-                    )
-                    subject = rendered["subject"]
-                    body = rendered["content"]
+                    async with savepoint():
+                        # Render through the shared email pipeline (contact-language localization +
+                        # auto-translate). The storefront link + guest session ride in as email
+                        # extra_context: base_url overrides the default install URL with the store's
+                        # own domain, and ecommerce_session_id is coerced to "" (never "None") for the
+                        # recovery URL. Both resolve as email globals, so the template needs no
+                        # hand-assembled context (see EMAIL_GLOBALS / EmailTemplate.render_template).
+                        rendered = await template.render_template(
+                            template, "SaleOrder", cart.id,
+                            extra_context={
+                                "base_url": base_url,
+                                "ecommerce_session_id": cart.ecommerce_session_id or "",
+                            },
+                        )
+                        subject = rendered["subject"]
+                        body = rendered["content"]
 
-                    await OutgoingMailServer.send_email(
-                        author=None,
-                        contact_emails=[email],
-                        subject=subject,
-                        body=body,
-                        attachments=[],
-                        tracking_identifier=f"abandoned_cart_{cart.id}",
-                        layout="Branded",
-                        company=cart.company,
-                    )
-                    await cart.update(
-                        recovery_email_sent=True,
-                        recovery_email_sent_at=utc_now(),
-                    )
+                        await OutgoingMailServer.send_email(
+                            author=None,
+                            contact_emails=[email],
+                            subject=subject,
+                            body=body,
+                            attachments=[],
+                            tracking_identifier=f"abandoned_cart_{cart.id}",
+                            layout="Branded",
+                            company=cart.company,
+                        )
+                        await cart.update(
+                            recovery_email_sent=True,
+                            recovery_email_sent_at=utc_now(),
+                        )
                 except Exception:
                     # Don't fail the cron if one email fails, but log it so a
                     # broken template/SMTP config doesn't silently stop recovery.

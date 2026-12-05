@@ -92,7 +92,7 @@ class SaleOrderCarrier(Model):
             # The free-over threshold is offered on every priced method, so it has to hold
             # for a live rate too: the carrier still ships (and still gets rated for the
             # service), the customer just isn't charged for it.
-            if method.free_over > 0 and (self.total) >= method.free_over:
+            if await self.shipping_is_free(method):
                 price = 0.0
 
             label = f"{method.name} — {service_name}" if service_name else method.name

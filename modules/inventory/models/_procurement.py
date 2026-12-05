@@ -23,3 +23,14 @@ DEMAND_DRIVEN_TRIGGERS = ("On Demand", "To Order")
 
 # The trigger whose supply is dedicated to the demand that raised it.
 DEDICATED_TRIGGER = "To Order"
+
+
+# Who gets stock first, when several waiting demands want more than there is: the highest
+# priority, then the one needed soonest (an undated one last — Postgres sorts NULL last
+# ascending), then the one raised first. ONE ordering, used wherever stock is handed out to
+# several transfers in turn — the daily sweep, arrival, re-reservation after a shortfall —
+# and its mirror image decides who gives stock back first. Each of those used to take
+# whatever order its query happened to return; the sweep's was the Transfer default,
+# latest-scheduled first, so the orders due last were served first.
+# Pinned by inventory/tests/test_reservation_order.py.
+RESERVATION_ORDER = ("priority DESC", "scheduled_date ASC", "id ASC")

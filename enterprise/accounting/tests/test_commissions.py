@@ -371,6 +371,6 @@ class TestMarginCommission(CommissionTestBase):
         await product.update(cost_price=18.0)
         line = await FinancialDocumentLine.filter(id=line.id).first()
         self.assertAlmostEqual(line.cost, 10.0, places=2)
-        amount = await rule._calculate_invoice_line_commission(line, invoice)
+        amount = await rule._calculate_invoice_line_commission(line, invoice, 1.0)
         # (4 × 25 − 4 × 10) × 10%
         self.assertAlmostEqual(amount, 6.0, places=2)

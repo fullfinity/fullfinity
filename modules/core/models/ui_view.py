@@ -489,6 +489,25 @@ def _validate_q_expression(
                 current_model = related_model
                 current_fields = registry_entry.get("fields", {})
 
+    # A Selection compared with a value it can never hold. A `visible:` rule is judged in the
+    # browser and a filter in SQL — either way the wrong value just never matches, so the
+    # view is refused here, when it is saved, instead.
+    from fullfinity.engine.selection_vocabulary import impossible_in_expression
+
+    def _fields_of(name):
+        entry = current_env.model_registry.get(name)
+        return entry.get("fields", {}) if entry else None
+
+    for _path, owner, field, bad, known in impossible_in_expression(expr, model_name, _fields_of):
+        raise UserError(
+            t(
+                "UiView {view_identifier} compares {model}.{field} with {values}, which it can "
+                "never hold (its values: {choices}). Expression: {expr}",
+                view_identifier=view_identifier, model=owner, field=field,
+                values=", ".join(repr(v) for v in bad), choices=", ".join(sorted(known)), expr=expr,
+            )
+        )
+
     # Validate right-side field references (value substitution patterns)
     cleaned_expr = _strip_q_strings(expr)
 
@@ -922,7 +941,10 @@ class UiView(Model):
         fields = (env.model_registry.get(model) or {}).get("fields", {})
         settings_fields = (env.model_registry.get("Configuration") or {}).get("fields")
         common = dict(
-            fields=fields, settings_fields=settings_fields, is_settings_form=model == "Configuration"
+            fields=fields,
+            settings_fields=settings_fields,
+            is_settings_form=model == "Configuration",
+            known_models=env.model_registry,
         )
 
         if root.id == self.id:

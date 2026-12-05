@@ -8,7 +8,7 @@
 // reports watch-progress to the server on an interval + on end. The server marks
 // the lesson complete once ~95% is watched — the client is never the authority.
 
-const { registry, useRef, useState, useEffect, html } = window.fullfinity;
+const { registry, useRef, useState, useEffect, html, t } = window.fullfinity;
 
 const STYLES = `
 .elvp { position: relative; }
@@ -106,9 +106,9 @@ registry.component("LessonVideoPlayer", function (props) {
               if (e.data === YT.PlayerState.PLAYING) {
                 if (poll) clearInterval(poll);
                 poll = setInterval(() => {
-                  const t = player.getCurrentTime ? player.getCurrentTime() : 0;
+                  const seconds = player.getCurrentTime ? player.getCurrentTime() : 0;
                   const d = player.getDuration ? player.getDuration() : 0;
-                  report(t, d ? (t / d) * 100 : 0, false);
+                  report(seconds, d ? (seconds / d) * 100 : 0, false);
                 }, 5000);
               } else if (e.data === YT.PlayerState.ENDED) {
                 if (poll) clearInterval(poll);
@@ -130,7 +130,7 @@ registry.component("LessonVideoPlayer", function (props) {
     <div class="elvp">
       <style>${STYLES}</style>
       <div class="elvp-frame" ref=${hostRef}></div>
-      ${done ? html`<div class="elvp-done">✓ Lesson completed</div>` : null}
+      ${done ? html`<div class="elvp-done">${t('✓ Lesson completed')}</div>` : null}
     </div>
   `;
 });

@@ -191,6 +191,10 @@ class KnowledgeController(Controller):
 
     # -------------------------------------------------------------------- pages
 
+    async def help_center_url(self) -> str | None:
+        """The help center this module publishes, for surfaces with a help button."""
+        return "/help"
+
     @route("/help", methods=["GET"], auth="public")
     async def home(self, request: Request):
         mock_page, request_context, render_context, company_id = await self._help_shell(

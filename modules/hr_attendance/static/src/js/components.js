@@ -5,7 +5,7 @@
 // is required) → punch → result — runs client-side; the server owns the credential resolution
 // and the punch. Registered as <div data-component="AttendanceTerminal"> in the served shell.
 
-import { registry, useState, useEffect, useRef, html } from '/core/static/src/js/framework.js';
+import { registry, useState, useEffect, useRef, html, t, Skeleton, SkeletonText } from '/core/static/src/js/framework.js';
 
 const DB = (new URLSearchParams(location.search)).get('db') || '';
 
@@ -50,7 +50,7 @@ registry.component('AttendanceTerminal', function () {
   const [result, setResult] = useState(null);    // punch result
   const [pin, setPin] = useState('');
   const [search, setSearch] = useState('');
-  const [employees, setEmployees] = useState([]);
+  const [employees, setEmployees] = useState(null); // null = the roster is still loading
   const [clock, setClock] = useState(clockNow());
   const [toast, setToast] = useState('');
   const [shake, setShake] = useState(0);
@@ -70,8 +70,8 @@ registry.component('AttendanceTerminal', function () {
 
   // Header clock.
   useEffect(() => {
-    const t = setInterval(() => setClock(clockNow()), 15000);
-    return () => clearInterval(t);
+    const timer = setInterval(() => setClock(clockNow()), 15000);
+    return () => clearInterval(timer);
   }, []);
 
   const showToast = (msg) => {
@@ -82,7 +82,7 @@ registry.component('AttendanceTerminal', function () {
 
   const stopCam = () => {
     if (streamRef.current) {
-      try { streamRef.current.getTracks().forEach((t) => t.stop()); } catch (e) { /* ignore */ }
+      try { streamRef.current.getTracks().forEach((track) => track.stop()); } catch (e) { /* ignore */ }
       streamRef.current = null;
     }
   };
@@ -93,17 +93,17 @@ registry.component('AttendanceTerminal', function () {
     let cancelled = false;
     setCamErr('');
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      setCamErr('Camera not supported on this device.');
+      setCamErr(t('Camera not supported on this device.'));
       return undefined;
     }
     navigator.mediaDevices
       .getUserMedia({ video: { facingMode: 'user' }, audio: false })
       .then((stream) => {
-        if (cancelled) { stream.getTracks().forEach((t) => t.stop()); return; }
+        if (cancelled) { stream.getTracks().forEach((track) => track.stop()); return; }
         streamRef.current = stream;
         if (videoRef.current) videoRef.current.srcObject = stream;
       })
-      .catch(() => { if (!cancelled) setCamErr('Camera blocked. Enable it to clock in.'); });
+      .catch(() => { if (!cancelled) setCamErr(t('Camera blocked. Enable it to clock in.')); });
     return () => { cancelled = true; stopCam(); };
   }, [screen, cfg]);
 
@@ -136,13 +136,13 @@ registry.component('AttendanceTerminal', function () {
     if (!r || !r.ok) {
       if (r && r.reason === 'not_recognized') {
         setShake((s) => s + 1);
-        showToast(cfg.mode === 'PIN' ? 'PIN not recognized' : 'Not recognized');
+        showToast(cfg.mode === 'PIN' ? t('PIN not recognized') : t('Not recognized'));
         setPin('');
       } else if (r && (r.reason === 'locked' || r.reason === 'rate_limited')) {
         // Too many wrong credentials from this device: it is paused for a while. Say so
         // rather than treating it as the terminal being switched off.
         setShake((s) => s + 1);
-        showToast('Too many attempts. This terminal is paused for a few minutes.');
+        showToast(t('Too many attempts. This terminal is paused for a few minutes.'));
         setPin('');
       } else {
         setCfg(false); // unavailable
@@ -168,7 +168,7 @@ registry.component('AttendanceTerminal', function () {
     const payload = Object.assign({}, cred);
     if (cfg.require_photo) {
       const photo = grabPhoto();
-      if (!photo) { setBusy(false); showToast('Camera required to clock in.'); return; }
+      if (!photo) { setBusy(false); showToast(t('Camera required to clock in.')); return; }
       payload.photo = photo;
     }
     const r = await api('punch', payload);
@@ -176,10 +176,10 @@ registry.component('AttendanceTerminal', function () {
     setBusy(false);
     if (!r || !r.ok) {
       const reason = r && r.reason;
-      if (reason === 'photo_required') showToast('A photo is required to clock in.');
-      else if (reason === 'rate_limited' || reason === 'locked') { showToast('Too many attempts. This terminal is paused for a few minutes.'); goIdle(); }
-      else if (reason === 'not_recognized') { showToast('Not recognized. Try again.'); goIdle(); }
-      else showToast('Could not record. Try again.');
+      if (reason === 'photo_required') showToast(t('A photo is required to clock in.'));
+      else if (reason === 'rate_limited' || reason === 'locked') { showToast(t('Too many attempts. This terminal is paused for a few minutes.')); goIdle(); }
+      else if (reason === 'not_recognized') { showToast(t('Not recognized. Try again.')); goIdle(); }
+      else showToast(t('Could not record. Try again.'));
       return;
     }
     setResult(r);
@@ -197,33 +197,45 @@ registry.component('AttendanceTerminal', function () {
   // ================= render =================
   const header = html`
     <div class="head">
-      <div class="co">${(cfg && cfg.company) || 'Attendance'}</div>
+      <div class="co">${(cfg && cfg.company) || t('Attendance')}</div>
       <div class="clock">${clock}</div>
     </div>
     <div class="rule"></div>`;
 
   let body;
   if (cfg === null) {
-    body = html`<div class="center-msg">Loading…</div>`;
+    // The terminal's mode is not known yet, so the shape of the screen is not either: a prompt
+    // line and a short block, where every mode starts.
+    body = html`
+      <div class="boot" aria-busy="true">
+        <${Skeleton} width="min(320px, 70vw)" height="2rem" />
+        <${SkeletonText} lines=${1} />
+      </div>`;
   } else if (cfg === false) {
     body = html`
       <div class="center-msg">
-        <div class="big">Terminal unavailable</div>
-        <div>This attendance terminal is turned off, or this device isn't paired. Ask your administrator to pair it from Setup.</div>
+        <div class="big">${t('Terminal unavailable')}</div>
+        <div>${t("This attendance terminal is turned off, or this device isn't paired. Ask your administrator to pair it from Setup.")}</div>
       </div>`;
   } else if (screen === 'result' && result) {
     const isOut = result.action === 'check_out';
-    let meta = isOut ? ('Checked out at ' + fmtTime(result.time)) : ('Checked in at ' + fmtTime(result.time));
-    if (isOut && result.today_hours != null) meta += ' · ' + result.today_hours + 'h today';
+    let meta = isOut
+      ? t('Checked out at {time}', { time: fmtTime(result.time) })
+      : t('Checked in at {time}', { time: fmtTime(result.time) });
+    if (isOut && result.today_hours != null) meta += ' · ' + t('{hours}h today', { hours: result.today_hours });
     body = html`
       <div class="result ${isOut ? 'out' : ''}">
         <div class="ring">${isOut ? IconWave() : IconCheck()}</div>
-        <div class="big">${(isOut ? 'Goodbye, ' : 'Welcome, ') + firstName(result.name) + '!'}</div>
+        <div class="big">${isOut
+          ? t('Goodbye, {name}!', { name: firstName(result.name) })
+          : t('Welcome, {name}!', { name: firstName(result.name) })}</div>
         <div class="meta">${meta}</div>
       </div>`;
   } else if (screen === 'confirm' && current) {
     const e = current.employee;
-    const st = current.checked_in ? ('Checked in since ' + fmtTime(current.since)) : 'Not currently checked in';
+    const st = current.checked_in
+      ? t('Checked in since {time}', { time: fmtTime(current.since) })
+      : t('Not currently checked in');
     body = html`
       <div class="confirm">
         <div class="who">
@@ -237,26 +249,26 @@ registry.component('AttendanceTerminal', function () {
             ${camErr && html`<div class="camerr">${camErr}</div>`}
           </div>`}
         <div class="actions">
-          <button class="btn ghost" onClick=${goIdle}>Cancel</button>
+          <button class="btn ghost" onClick=${goIdle}>${t('Cancel')}</button>
           <button
             class="btn ${current.checked_in ? 'out' : 'in'}"
-            disabled=${busy || undefined}
+            disabled=${busy || undefined} aria-busy=${busy}
             onClick=${doPunch}
-          >${current.checked_in ? 'Check Out' : 'Check In'}</button>
+          >${current.checked_in ? t('Check Out') : t('Check In')}</button>
         </div>
       </div>`;
   } else if (cfg.mode === 'PIN') {
     const layout = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'clear', '0', 'go'];
     body = html`
-      <div class="prompt">Enter your PIN</div>
-      <div class="sub">Then press ✓ to clock in or out</div>
+      <div class="prompt">${t('Enter your PIN')}</div>
+      <div class="sub">${t('Then press ✓ to clock in or out')}</div>
       <div class="pin ${shake ? 'shake' : ''}" key=${'pin-' + shake}>
         <div class="dots">
           ${[0, 1, 2, 3, 4, 5].map((i) => html`<div class="dot ${i < pin.length ? 'on' : ''}"></div>`)}
         </div>
         <div class="pad">
           ${layout.map((k) => {
-            if (k === 'clear') return html`<div class="key wide" onClick=${() => pinKey('clear')}>Clear</div>`;
+            if (k === 'clear') return html`<div class="key wide" onClick=${() => pinKey('clear')}>${t('Clear')}</div>`;
             if (k === 'go') return html`<div class="key go" onClick=${() => pinKey('go')}>✓</div>`;
             return html`<div class="key" onClick=${() => pinKey(k)}>${k}</div>`;
           })}
@@ -264,8 +276,8 @@ registry.component('AttendanceTerminal', function () {
       </div>`;
   } else if (cfg.mode === 'Badge / RFID') {
     body = html`
-      <div class="prompt">Scan your badge</div>
-      <div class="sub">Hold your badge to the reader</div>
+      <div class="prompt">${t('Scan your badge')}</div>
+      <div class="sub">${t('Hold your badge to the reader')}</div>
       <div class="badge-box"><div class="badge-ico wait">${IconBadge()}</div></div>
       <input
         class="badge-in"
@@ -284,19 +296,26 @@ registry.component('AttendanceTerminal', function () {
   } else {
     // Name Only
     const q = (search || '').toLowerCase().trim();
-    const list = q ? employees.filter((e) => e.name.toLowerCase().indexOf(q) >= 0) : employees;
+    const roster = employees || [];
+    const list = q ? roster.filter((e) => e.name.toLowerCase().indexOf(q) >= 0) : roster;
     body = html`
-      <div class="prompt">Tap your name</div>
+      <div class="prompt">${t('Tap your name')}</div>
       <input
         class="search"
-        placeholder="Search…"
+        placeholder=${t('Search…')}
         autocomplete="off"
         value=${search}
         onInput=${(ev) => setSearch(ev.target.value)}
       />
-      <div class="grid">
-        ${!list.length
-          ? html`<div class="center-msg">${employees.length ? 'No matching employee.' : 'Loading…'}</div>`
+      <div class="grid" aria-busy=${employees === null ? 'true' : 'false'}>
+        ${employees === null
+          ? Array.from({ length: 8 }, (_, i) => html`
+              <div key=${i} class="tile wait" aria-hidden="true">
+                <${Skeleton} circle />
+                <${SkeletonText} lines=${1} />
+              </div>`)
+          : !list.length
+          ? html`<div class="center-msg">${roster.length ? t('No matching employee.') : t('No employees to show.')}</div>`
           : list.map((e) => html`
               <div class="tile" onClick=${() => identify({ employee_id: e.id })}>
                 <div class="av">${e.initials}</div>

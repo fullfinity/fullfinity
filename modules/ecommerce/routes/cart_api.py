@@ -671,18 +671,19 @@ class EcommerceCartController(Controller):
             # Nothing to deliver yet, so nothing to quote — and asking must not create.
             if cart is None:
                 return JSONResponse(content={"methods": []})
-            methods = await cart.ecom_shipping_options()
+            options = await cart.ecom_shipping_options()
 
-            result = []
-            for m in methods:
-                result.append(
-                    {
-                        "id": m.id,
-                        "name": m.name,
-                        "delivery_type": m.delivery_type,
-                        "fixed_price": float(m.fixed_price),
-                    }
-                )
+            # `price` is what the method charges THIS cart, in the cart's currency — null when
+            # it cannot be known until the method is applied (a live quote that failed).
+            result = [
+                {
+                    "id": m.id,
+                    "name": m.name,
+                    "delivery_type": m.delivery_type,
+                    "price": None if price is None else float(price),
+                }
+                for m, price in options
+            ]
 
             return JSONResponse(content={"methods": result})
 

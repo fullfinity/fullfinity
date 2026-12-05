@@ -108,7 +108,12 @@ const registry = {
       if (deferredPatches[name] && deferredPatches[name].length > 0) {
         rebuildComponent(name);
       } else {
-        mountComponent(name);
+        // Mounted once the registering file has finished running, never in the middle of it. A
+        // file registers its component near the top and defines its constants further down, so
+        // mounting at once rendered with those constants not yet defined ("Cannot access 'GIB'
+        // before initialization"), and the whole island stayed blank. A microtask runs right
+        // after the current script, before the browser paints.
+        queueMicrotask(() => mountComponent(name));
       }
 
       // Apply any deferred method patches
@@ -301,7 +306,7 @@ function rebuildComponent(name) {
   }
 
   registry._components[name] = Comp;
-  mountComponent(name);
+  queueMicrotask(() => mountComponent(name));   // after the registering file has run (see component())
 }
 
 /**
@@ -822,7 +827,7 @@ const api = {
       // sport lid has no flat face, so it cannot be engraved") sat unread in `details`.
       // Module routes instead put their sentence directly in `error` and send no `details`,
       // so checking `details` first is correct for both shapes.
-      throw new Error(e.detail || e.details || e.error || e.message || 'Request failed');
+      throw new Error(e.detail || e.details || e.error || e.message || t('Request failed'));
     }
     if (res.status === 204) return null;
     const text = await res.text();
@@ -988,161 +993,97 @@ function imageSrcset(attachmentId, ...sizes) {
 // ============================================================================
 // Toast Notifications
 // ============================================================================
+// One toast, five intents — the same card, in the same place, behaving the same way as the
+// backend app's (its `notify` channel on Mantine's stacked notifications). A customer who
+// moves from the backend to their account pages sees one product, not two:
+//
+//   - every card is the same width (the app's 440px column), so a one-word toast is not a
+//     small box beside a long one;
+//   - they stack at the top centre, newest in front and the rest tucked behind it, and fan
+//     out when the pointer is over them;
+//   - at most five are open; an error takes a slot before a success and is never pushed out
+//     of sight by later ones;
+//   - a progress line shows how long a toast stays, and the pointer on any toast holds them
+//     all (a toast tucked behind the front one holds too — it hasn't been read yet).
+//
+// Colour and icon come from the intent and nothing else. The icons are the app's own
+// (Lucide's outline set) and the accent hues the app's resolved palette, so the two surfaces
+// are literally the same picture. The CARD reads the active website theme (--theme-surface /
+// --theme-text / --theme-border), which is what makes it right on a dark theme too.
+//
+// Title and message are TEXT. They are set with textContent, never as markup: an error
+// message from the server is data, and one containing `<` or `&` must read as written.
+
+const TOAST_SVG = (inner, size = 18) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" `
+  + `stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
+
+// Static markup only — no caller-supplied text ever reaches innerHTML.
+const TOAST_ICONS = {
+  success: TOAST_SVG('<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>'),
+  error: TOAST_SVG('<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/>'),
+  warning: TOAST_SVG('<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>'),
+  info: TOAST_SVG('<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>'),
+};
+TOAST_ICONS.neutral = TOAST_ICONS.info;
+
+// The app's close glyph (the one every Mantine close button draws), shared with Modal.
+const CLOSE_ICON = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 15 15" fill="none" aria-hidden="true">'
+  + '<path d="M11.7816 4.03157C12.0062 3.80702 12.0062 3.44295 11.7816 3.2184C11.5571 2.99385 11.193 2.99385 10.9685 3.2184L7.50005 6.68682L4.03164 3.2184C3.80708 2.99385 3.44301 2.99385 3.21846 3.2184C2.99391 3.44295 2.99391 3.80702 3.21846 4.03157L6.68688 7.49999L3.21846 10.9684C2.99391 11.193 2.99391 11.557 3.21846 11.7816C3.44301 12.0061 3.80708 12.0061 4.03164 11.7816L7.50005 8.31316L10.9685 11.7816C11.193 12.0061 11.5571 12.0061 11.7816 11.7816C12.0062 11.557 12.0062 11.193 11.7816 10.9684L8.31322 7.49999L11.7816 4.03157Z" '
+  + 'fill="currentColor" fill-rule="evenodd" clip-rule="evenodd"/></svg>';
+
+function prefersReducedMotion() {
+  return typeof window !== 'undefined' && window.matchMedia
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+const TOAST_LIMIT = 5;            // open at once; the rest wait their turn
+const TOAST_TRANSITION = 250;     // ms — enter, leave, and moving within the stack
+const TOAST_STACK_GAP = 16;       // px between cards while the stack is fanned out
+const TOAST_STACK_DEPTH = 4;      // cards visibly tucked behind the front one
+const TOAST_EASE = 'cubic-bezier(.51,.3,0,1.21)';
 
 const toast = {
   _container: null,
-  _styleInjected: false,
-
-  /**
-   * Get or create the toast container
-   */
-  _getContainer() {
-    if (!this._container) {
-      this._container = document.createElement('div');
-      this._container.id = 'fullfinity-toast-container';
-      document.body.appendChild(this._container);
-    }
-    if (!this._styleInjected) {
-      this._injectStyles();
-      this._styleInjected = true;
-    }
-    return this._container;
-  },
-
-  /**
-   * Inject toast styles
-   */
-  _injectStyles() {
-    const style = document.createElement('style');
-    style.textContent = `
-      /* One toast, five intents — the same card the backend app renders.
-         Colour and icon are chosen by intent and nothing else, so a success toast on
-         the storefront and a success toast in the admin app are the same object. The
-         accent hues are the backend app's own resolved palette, measured from it rather
-         than eyeballed, so the two surfaces are literally the same colour. The CARD reads
-         from the active website theme (--theme-surface / --theme-text / --theme-border),
-         which is what makes it correct on a dark theme instead of a white slab. */
-      #fullfinity-toast-container {
-        --ff-toast-success: #40c057;
-        --ff-toast-error: #fa5252;
-        --ff-toast-warning: #fd7e14;
-        --ff-toast-info: #228be6;
-        --ff-toast-neutral: #868e96;
-
-        position: fixed;
-        top: 1rem;
-        /* Logical, so an RTL page stacks them in its own top corner. */
-        inset-inline-end: 1rem;
-        z-index: 10000;
-        display: flex;
-        flex-direction: column;
-        align-items: flex-end;
-        gap: 0.5rem;
-        pointer-events: none;
-      }
-      /* Keyed to the PAGE's scheme (data-theme, set by the base web template), never the OS's:
-         a light site must not get dark-mode toasts because the visitor's computer is dark. */
-      :root[data-theme="dark"] #fullfinity-toast-container {
-        --ff-toast-success: #2f9e44;
-        --ff-toast-error: #e03131;
-        --ff-toast-warning: #e8590c;
-        --ff-toast-info: #1971c2;
-        --ff-toast-neutral: #ffffff;
-      }
-      .ff-toast {
-        display: flex;
-        align-items: flex-start;
-        gap: 0.75rem;
-        padding: 0.75rem 0.75rem 0.75rem 1rem;
-        border-radius: 4px;
-        box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1), 0 2px 4px -2px rgba(0,0,0,0.1);
-        font-size: 0.875rem;
-        line-height: 1.4;
-        max-width: 360px;
-        pointer-events: auto;
-        animation: ff-toast-in 0.2s ease-out;
-        position: relative;
-        overflow: hidden;
-        background: var(--theme-surface, #fff);
-        color: var(--theme-text, #1a1a1a);
-        border: 1px solid var(--theme-border, #dee2e6);
-      }
-      /* The accent: flush to the leading edge, full height, always present. */
-      .ff-toast::before {
-        content: '';
-        position: absolute;
-        inset-inline-start: 0;
-        top: 0;
-        bottom: 0;
-        width: 3px;
-        background: var(--ff-toast-accent);
-      }
-      .ff-toast.ff-toast-out {
-        animation: ff-toast-out 0.15s ease-in forwards;
-      }
-      .ff-toast-icon {
-        flex-shrink: 0;
-        width: 18px;
-        height: 18px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 1rem;
-        color: var(--ff-toast-accent);
-      }
-      .ff-toast-content {
-        flex: 1;
-        min-width: 0;
-      }
-      .ff-toast-title {
-        font-weight: 600;
-        margin-bottom: 0.125rem;
-      }
-      /* Supporting copy only when there's a title above it to support. */
-      .ff-toast-title ~ .ff-toast-message {
-        color: var(--theme-text-muted, #6b7280);
-      }
-      .ff-toast-close {
-        flex-shrink: 0;
-        background: none;
-        border: none;
-        padding: 0;
-        cursor: pointer;
-        color: var(--theme-text-muted, #9ca3af);
-        font-size: 1.25rem;
-        line-height: 1;
-      }
-      .ff-toast-close:hover {
-        color: var(--theme-text, #6b7280);
-      }
-      .ff-toast-success { --ff-toast-accent: var(--ff-toast-success); }
-      .ff-toast-error   { --ff-toast-accent: var(--ff-toast-error); }
-      .ff-toast-warning { --ff-toast-accent: var(--ff-toast-warning); }
-      .ff-toast-info    { --ff-toast-accent: var(--ff-toast-info); }
-      .ff-toast-neutral { --ff-toast-accent: var(--ff-toast-neutral); }
-      @keyframes ff-toast-in {
-        from { opacity: 0; transform: translateY(-0.5rem); }
-        to { opacity: 1; transform: translateY(0); }
-      }
-      @keyframes ff-toast-out {
-        from { opacity: 1; transform: translateY(0); }
-        to { opacity: 0; transform: translateY(-0.5rem); }
-      }
-    `;
-    document.head.appendChild(style);
-  },
+  _items: [],          // every toast raised and not yet closed (open or waiting)
+  _sequence: 0,
+  _hovered: false,
+  _pinned: false,      // a tap on a touch screen fans the stack out until a tap elsewhere
+  _expanded: false,
+  _collapseTimer: null,
 
   /**
    * The five intents, and the entire visual vocabulary of a toast. A caller picks an
-   * intent; the icon and how long it stays are decided here, once, exactly as they are
-   * for the backend app — so the same kind of event never looks like two products.
+   * intent; the icon, how long it stays and how it ranks for a slot are decided here, once,
+   * exactly as they are for the backend app — so the same kind of event never looks like
+   * two products.
    */
   _intents: {
-    success: { icon: 'bi-check-circle-fill', duration: 4000 },
-    error: { icon: 'bi-x-circle-fill', duration: 8000 },
-    warning: { icon: 'bi-exclamation-triangle-fill', duration: 6000 },
-    info: { icon: 'bi-info-circle-fill', duration: 5000 },
-    neutral: { icon: 'bi-info-circle-fill', duration: 4000 },
+    success: { duration: 4000, priority: 0 },
+    error: { duration: 8000, priority: 2 },
+    warning: { duration: 6000, priority: 1 },
+    info: { duration: 5000, priority: 0 },
+    neutral: { duration: 4000, priority: 0 },
+  },
+
+  _getContainer() {
+    if (this._container) return this._container;
+    injectToastStyles();
+    const container = document.createElement('div');
+    container.id = 'fullfinity-toast-container';
+    container.setAttribute('aria-live', 'polite');
+    container.addEventListener('mouseenter', () => { this._hovered = true; this._layout(); });
+    container.addEventListener('mouseleave', () => { this._hovered = false; this._layout(); });
+    // A touch screen has no hover: a tap on the stack fans it out, a tap elsewhere folds it.
+    container.addEventListener('pointerdown', (event) => {
+      if (event.pointerType !== 'mouse' && !this._pinned) { this._pinned = true; this._layout(); }
+    });
+    document.addEventListener('pointerdown', (event) => {
+      if (this._pinned && !container.contains(event.target)) { this._pinned = false; this._layout(); }
+    });
+    document.body.appendChild(container);
+    this._container = container;
+    return container;
   },
 
   /**
@@ -1153,36 +1094,168 @@ const toast = {
    * @param {string} options.message - Toast message
    * @param {number} [options.duration] - Override the intent's duration (0 to disable)
    */
-  show({ type = 'info', title, message, duration }) {
-    const container = this._getContainer();
-    const intent = this._intents[type] || this._intents.info;
+  show({ type = 'info', title, message, duration } = {}) {
+    if (typeof document === 'undefined') return { close() {} };
+    this._getContainer();
     const kind = this._intents[type] ? type : 'info';
-    const life = duration === undefined ? intent.duration : duration;
+    const intent = this._intents[kind];
 
-    const toastEl = document.createElement('div');
-    toastEl.className = `ff-toast ff-toast-${kind}`;
-    toastEl.innerHTML = `
-      <span class="ff-toast-icon"><i class="bi ${intent.icon}"></i></span>
-      <div class="ff-toast-content">
-        ${title ? `<div class="ff-toast-title">${title}</div>` : ''}
-        <div class="ff-toast-message">${message}</div>
-      </div>
-      <button class="ff-toast-close" aria-label="Close">&times;</button>
-    `;
+    const el = document.createElement('div');
+    el.className = `ff-toast ff-toast-${kind}`;
+    el.setAttribute('role', kind === 'error' || kind === 'warning' ? 'alert' : 'status');
 
-    const close = () => {
-      toastEl.classList.add('ff-toast-out');
-      setTimeout(() => toastEl.remove(), 150);
+    const icon = document.createElement('span');
+    icon.className = 'ff-toast-icon';
+    icon.innerHTML = TOAST_ICONS[kind];
+
+    const body = document.createElement('div');
+    body.className = 'ff-toast-body';
+    if (title) {
+      const heading = document.createElement('div');
+      heading.className = 'ff-toast-title';
+      heading.textContent = String(title);
+      body.appendChild(heading);
+    }
+    const text = document.createElement('div');
+    text.className = 'ff-toast-message';
+    text.textContent = message === undefined || message === null ? '' : String(message);
+    body.appendChild(text);
+
+    const closeButton = document.createElement('button');
+    closeButton.type = 'button';
+    closeButton.className = 'ff-toast-close';
+    closeButton.setAttribute('aria-label', t('Close'));
+    closeButton.innerHTML = CLOSE_ICON;
+
+    const progress = document.createElement('div');
+    progress.className = 'ff-toast-progress';
+
+    el.append(icon, body, closeButton, progress);
+
+    const item = {
+      el,
+      progress,
+      priority: intent.priority,
+      sequence: this._sequence++,
+      life: duration === undefined ? intent.duration : duration,
+      mounted: false,
+      paused: null,
+      timer: null,
+      closed: false,
     };
+    const close = () => this._close(item);
+    closeButton.addEventListener('click', close);
 
-    toastEl.querySelector('.ff-toast-close').addEventListener('click', close);
-    container.appendChild(toastEl);
+    this._items.push(item);
+    this._layout();
+    return { close };
+  },
 
-    if (life > 0) {
-      setTimeout(close, life);
+  _close(item) {
+    if (item.closed) return;
+    item.closed = true;
+    clearTimeout(item.timer);
+    this._items = this._items.filter((other) => other !== item);
+    if (item.mounted) {
+      const { el } = item;
+      el.style.pointerEvents = 'none';
+      el.style.opacity = '0';
+      el.style.transform = `${el.style.transform || ''} translateY(-100%)`;
+      setTimeout(() => el.remove(), prefersReducedMotion() ? 0 : TOAST_TRANSITION);
+    }
+    this._layout();
+  },
+
+  // Restart a toast's countdown and its progress line — from the top, as the app does: a
+  // toast someone just looked at gets its full time again.
+  _arm(item) {
+    clearTimeout(item.timer);
+    if (!(item.life > 0)) { item.progress.hidden = true; return; }
+    item.progress.style.animationDuration = `${item.life}ms`;
+    item.progress.style.animationName = 'none';
+    void item.progress.offsetWidth;        // a fresh animation, not a resumed one
+    item.progress.style.animationName = '';
+    item.progress.removeAttribute('data-paused');
+    item.timer = setTimeout(() => this._close(item), item.life);
+  },
+
+  _hold(item) {
+    clearTimeout(item.timer);
+    item.progress.setAttribute('data-paused', '');
+  },
+
+  /** Decide which toasts are open, in what order, where each sits, and which are counting. */
+  _layout() {
+    const container = this._container;
+    if (!container) return;
+    const reduced = prefersReducedMotion();
+
+    // Which toasts get a slot: higher priority first, then first come first served. The rest
+    // wait, unmounted and not counting down, until a slot frees.
+    const byClaim = [...this._items].sort((a, b) => b.priority - a.priority || a.sequence - b.sequence);
+    const open = new Set(byClaim.slice(0, TOAST_LIMIT));
+    for (const item of this._items) {
+      if (!open.has(item) && item.mounted) {
+        clearTimeout(item.timer);
+        item.el.remove();
+        item.mounted = false;
+        item.paused = null;
+      }
     }
 
-    return { close };
+    // Front to back: higher priority in front, then newest.
+    const stack = [...open].sort((a, b) => b.priority - a.priority || b.sequence - a.sequence);
+
+    const wantExpanded = (this._hovered || this._pinned) && stack.length > 0;
+    clearTimeout(this._collapseTimer);
+    if (wantExpanded) {
+      this._expanded = true;
+    } else if (this._expanded) {
+      // Fold a moment after the pointer leaves, so crossing the gap between two fanned-out
+      // cards does not snap the stack shut under it.
+      this._collapseTimer = setTimeout(() => { this._expanded = false; this._layout(); }, 200);
+    }
+    const expanded = this._expanded;
+
+    let offset = 0;
+    stack.forEach((item, index) => {
+      const { el } = item;
+      const entering = !item.mounted;
+      if (entering) {
+        el.style.transition = 'none';
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(-100%)';
+        container.appendChild(el);
+        item.mounted = true;
+        void el.offsetWidth;               // commit the start state so the entry animates
+      }
+      const depth = Math.min(index, TOAST_STACK_DEPTH);
+      el.style.zIndex = String(stack.length - index);
+      el.style.transition = reduced ? 'none'
+        : `transform ${TOAST_TRANSITION}ms ${TOAST_EASE}, opacity ${TOAST_TRANSITION}ms ease`;
+      el.style.transitionDelay = reduced || entering ? '0ms' : `${index * 30}ms`;
+      el.style.opacity = !expanded && index > TOAST_STACK_DEPTH ? '0' : '1';
+      if (expanded) {
+        el.style.transform = `translateY(${offset}px)`;
+        el.style.pointerEvents = '';
+        offset += el.offsetHeight + TOAST_STACK_GAP;
+      } else if (index > 0) {
+        el.style.transform = `scale(${1 - depth * 0.03}) translateY(${depth * 10}px)`;
+        el.style.pointerEvents = 'none';
+      } else {
+        el.style.transform = 'translateY(0)';
+        el.style.pointerEvents = '';
+      }
+
+      // Counting down: only the front toast while folded, and none while the pointer is on
+      // the stack — a toast tucked behind another has not been read yet.
+      const paused = this._hovered || this._pinned || (!expanded && index > 0);
+      if (paused !== item.paused) {
+        item.paused = paused;
+        if (paused) this._hold(item);
+        else this._arm(item);
+      }
+    });
   },
 
   /**
@@ -1230,6 +1303,140 @@ const toast = {
     return this.show({ type: 'neutral', title, message });
   }
 };
+
+let toastStylesInjected = false;
+function injectToastStyles() {
+  if (toastStylesInjected) return;
+  toastStylesInjected = true;
+  const style = document.createElement('style');
+  style.textContent = `
+    /* The column: the app's 440px, top centre, and every card fills it. A width set by the
+       text inside made "Restarted" a stub beside a two-line error. */
+    #fullfinity-toast-container {
+      --ff-toast-success: #40c057;
+      --ff-toast-error: #fa5252;
+      --ff-toast-warning: #fd7e14;
+      --ff-toast-info: #228be6;
+      --ff-toast-neutral: #868e96;
+
+      position: fixed;
+      top: 1rem;
+      left: 50%;
+      transform: translateX(-50%);
+      width: calc(100% - 2rem);
+      max-width: 440px;
+      /* Above every modal (2000) and the site's sticky header: a toast reports on what the
+         visitor just did, which is usually inside the modal in front of them. */
+      z-index: 10000;
+      display: grid;
+      pointer-events: none;
+    }
+    /* Keyed to the PAGE's scheme (data-theme, set by the base web template), never the OS's:
+       a light site must not get dark-mode toasts because the visitor's computer is dark. */
+    :root[data-theme="dark"] #fullfinity-toast-container {
+      --ff-toast-success: #2f9e44;
+      --ff-toast-error: #e03131;
+      --ff-toast-warning: #e8590c;
+      --ff-toast-info: #1971c2;
+      --ff-toast-neutral: #868e96;
+    }
+    .ff-toast {
+      grid-area: 1 / 1;
+      align-self: start;
+      transform-origin: top center;
+      box-sizing: border-box;
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      width: 100%;
+      padding-block: 0.625rem;
+      padding-inline: 1rem 0.625rem;
+      border: 1px solid var(--theme-border, #dee2e6);
+      border-radius: 4px;
+      background: var(--theme-surface, #fff);
+      color: var(--theme-text, #1a1a1a);
+      box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1), 0 2px 4px -2px rgba(0,0,0,0.1);
+      font-size: 0.875rem;
+      line-height: 1.45;
+      pointer-events: auto;
+    }
+    /* The accent: flush to the leading edge, full height, always present. */
+    .ff-toast::before {
+      content: '';
+      position: absolute;
+      inset-inline-start: 0;
+      top: 0;
+      bottom: 0;
+      width: 3px;
+      background: var(--ff-toast-accent);
+    }
+    .ff-toast-icon {
+      flex-shrink: 0;
+      display: flex;
+      margin-inline-end: 0.75rem;
+      color: var(--ff-toast-accent);
+    }
+    .ff-toast-body {
+      flex: 1;
+      min-width: 0;
+      margin-inline-end: 0.625rem;
+      overflow-wrap: anywhere;
+    }
+    .ff-toast-title {
+      font-weight: 600;
+      margin-bottom: 0.125rem;
+      color: var(--theme-heading_color, var(--theme-text, #1a1a1a));
+    }
+    /* Supporting copy only when there's a title above it to support. */
+    .ff-toast-title ~ .ff-toast-message {
+      color: var(--theme-text_muted, #6b7280);
+    }
+    .ff-toast-close {
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      padding: 0;
+      border: 0;
+      border-radius: 4px;
+      background: transparent;
+      color: var(--theme-text_muted, #6b7280);
+      cursor: pointer;
+    }
+    .ff-toast-close:hover { background: var(--theme-hover, rgba(0,0,0,0.05)); color: var(--theme-text, #1a1a1a); }
+    .ff-toast-close:focus-visible { outline: 2px solid var(--theme-primary, #1a1a1a); outline-offset: 1px; }
+    /* How long it stays: a line along the bottom that fills, in the intent's colour. */
+    .ff-toast-progress {
+      position: absolute;
+      bottom: 0;
+      inset-inline-start: 0;
+      width: 100%;
+      height: 3px;
+      background: var(--ff-toast-accent);
+      transform: scaleX(0);
+      transform-origin: left center;
+      animation-name: ff-toast-progress;
+      animation-timing-function: linear;
+      animation-fill-mode: forwards;
+      transition: opacity 200ms ease;
+    }
+    [dir="rtl"] .ff-toast-progress { transform-origin: right center; }
+    .ff-toast-progress[data-paused] { opacity: 0; animation-play-state: paused; }
+    @keyframes ff-toast-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+    @media (prefers-reduced-motion: reduce) {
+      .ff-toast-progress { animation: none; display: none; }
+    }
+    .ff-toast-success { --ff-toast-accent: var(--ff-toast-success); }
+    .ff-toast-error   { --ff-toast-accent: var(--ff-toast-error); }
+    .ff-toast-warning { --ff-toast-accent: var(--ff-toast-warning); }
+    .ff-toast-info    { --ff-toast-accent: var(--ff-toast-info); }
+    .ff-toast-neutral { --ff-toast-accent: var(--ff-toast-neutral); }
+  `;
+  document.head.appendChild(style);
+}
 
 // ============================================================================
 // PinInput — one box per character, for short codes (2FA, OTP, invite PINs)
@@ -1378,6 +1585,565 @@ function PinInput({
 }
 
 // ============================================================================
+// Shared UI styles — tabs and the modal
+// ============================================================================
+// Injected once, the first time either is used, and drawn from the page's theme variables
+// (--theme-surface / --theme-text / --theme-border / --theme-primary) so both read correctly on
+// a dark theme and on every website theme without a stylesheet of their own.
+let uiStylesInjected = false;
+function injectUiStyles() {
+  if (uiStylesInjected || typeof document === 'undefined') return;
+  uiStylesInjected = true;
+  const style = document.createElement('style');
+  style.textContent = `
+    .ff-tabs { display: flex; gap: 0.25rem; border-bottom: 1px solid var(--theme-border, #dee2e6);
+      overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+    .ff-tabs::-webkit-scrollbar { display: none; }
+    .ff-tab { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.625rem 0.875rem;
+      background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px;
+      color: var(--theme-text_muted, #6c757d); font: inherit; font-size: 0.875rem; font-weight: 500;
+      white-space: nowrap; cursor: pointer; }
+    .ff-tab:hover { color: var(--theme-text, #212529); }
+    .ff-tab[aria-selected="true"] { color: var(--theme-heading_color, var(--theme-text, #212529));
+      border-bottom-color: var(--theme-primary, #1a1a1a); font-weight: 600; }
+    .ff-tab:focus-visible { outline: 2px solid var(--theme-primary, #1a1a1a); outline-offset: -2px; }
+    .ff-tab-badge { font-size: 0.6875rem; font-weight: 600; padding: 0 0.4rem; border-radius: 999px;
+      background: var(--theme-hover, rgba(0,0,0,.06)); color: var(--theme-text, #212529); }
+    /* Modal — the app's dialog: centred, 440px by default, a title bar with its close button,
+       and a fade-down on the way in (the same 200ms the app uses). */
+    .ff-modal-root { position: fixed; inset: 0; z-index: 2000; display: flex; align-items: center;
+      justify-content: center; box-sizing: border-box; padding: 5dvh 5vw; }
+    .ff-modal-root[hidden] { display: none; }
+    .ff-modal-root[data-state="closing"] { pointer-events: none; }
+    .ff-modal-overlay { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.6); }
+    .ff-modal { position: relative; box-sizing: border-box; display: flex; flex-direction: column;
+      flex: 0 1 var(--ff-modal-size, 440px); max-width: 100%; max-height: 100%; overflow-y: auto;
+      background: var(--theme-surface, #fff); color: var(--theme-text, #212529); text-align: start;
+      border-radius: var(--theme-radius, .5rem); outline: none;
+      box-shadow: 0 20px 25px -5px rgba(0,0,0,.1), 0 8px 10px -6px rgba(0,0,0,.1); }
+    /* A shadow does not show on a near-black page; a hairline does. */
+    :root[data-theme="dark"] .ff-modal { border: 1px solid var(--theme-border, #2d2d2d); }
+    .ff-modal > form { display: flex; flex-direction: column; min-height: 0; margin: 0; }
+    .ff-modal-header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center;
+      justify-content: space-between; gap: 1rem; box-sizing: border-box; min-height: 60px;
+      padding: 1.25rem; padding-inline-end: 0.9375rem; background: inherit; }
+    .ff-modal-title { margin: 0; font-size: 1.125rem; font-weight: 600; line-height: 1.3;
+      color: var(--theme-heading_color, var(--theme-text, #212529)); }
+    .ff-modal-close { flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center;
+      width: 28px; height: 28px; padding: 0; border: 0; border-radius: 4px; background: transparent;
+      color: var(--theme-text_muted, #6c757d); cursor: pointer; }
+    .ff-modal-close:hover { background: var(--theme-hover, rgba(0,0,0,.05)); color: var(--theme-text, #212529); }
+    .ff-modal-close:focus-visible, .ff-modal-btn:focus-visible {
+      outline: 2px solid var(--theme-primary, #1a1a1a); outline-offset: 2px; }
+    .ff-modal-body { padding: 0 1.25rem 1.25rem; }
+    .ff-modal > .ff-modal-body:first-child,
+    .ff-modal > form:first-child > .ff-modal-body:first-child { padding-top: 1.25rem; }
+    .ff-modal-footer { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 0.5rem;
+      padding: 0 1.25rem 1.25rem; }
+    .ff-modal-message { margin: 0; font-size: 0.875rem; line-height: 1.55; }
+    .ff-modal-btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.375rem;
+      height: 36px; padding: 0 1.125rem; border-radius: var(--theme-radius-sm, .25rem); font: inherit;
+      font-size: 0.875rem; font-weight: 600; cursor: pointer; border: 1px solid var(--theme-border, #dee2e6);
+      background: var(--theme-surface, #fff); color: var(--theme-text, #212529); }
+    .ff-modal-btn:hover { background: var(--theme-hover, rgba(0,0,0,.05)); }
+    .ff-modal-btn-primary { background: var(--theme-primary, #1a1a1a); border-color: var(--theme-primary, #1a1a1a);
+      color: var(--theme-primary-foreground, #fff); }
+    .ff-modal-btn-primary:hover { background: var(--theme-primary-hover, var(--theme-primary, #1a1a1a)); }
+    /* A destructive confirmation is red whatever the theme's primary is: it is a warning,
+       not a brand moment. */
+    .ff-modal-btn-danger, .ff-modal-btn-danger:hover { background: var(--theme-danger, #dc2626);
+      border-color: var(--theme-danger, #dc2626); color: var(--theme-danger-foreground, #fff); }
+    .ff-modal-btn-danger:hover { filter: brightness(0.95); }
+    .ff-modal-btn:disabled, .ff-modal-btn:disabled:hover { opacity: 0.5; cursor: default; filter: none; }
+    .ff-modal-type { display: grid; gap: 0.375rem; margin-top: 1rem; font-size: 0.875rem; }
+    .ff-modal-type input { height: 36px; padding: 0 0.75rem; font: inherit; color: inherit;
+      background: var(--theme-surface, #fff); border: 1px solid var(--theme-border, #dee2e6);
+      border-radius: var(--theme-radius-sm, .25rem); }
+    .ff-modal-root[data-state="open"] .ff-modal-overlay { animation: ff-modal-fade 200ms ease; }
+    .ff-modal-root[data-state="open"] .ff-modal { animation: ff-modal-in 200ms ease; }
+    .ff-modal-root[data-state="closing"] .ff-modal-overlay { animation: ff-modal-fade 150ms ease reverse forwards; }
+    .ff-modal-root[data-state="closing"] .ff-modal { animation: ff-modal-out 150ms ease forwards; }
+    @keyframes ff-modal-fade { from { opacity: 0; } }
+    @keyframes ff-modal-in { from { opacity: 0; transform: translateY(-30px); } }
+    @keyframes ff-modal-out { to { opacity: 0; transform: translateY(-30px); } }
+    @media (prefers-reduced-motion: reduce) {
+      .ff-modal-root .ff-modal, .ff-modal-root .ff-modal-overlay { animation: none !important; }
+    }
+  `;
+  document.head.appendChild(style);
+}
+
+// ============================================================================
+// Skeletons — the shape of content that is still loading
+// ============================================================================
+// Draw what is coming, not a "Loading…" line: the block keeps its size, so nothing moves when
+// the content lands. Styled by the framework's stylesheet (core/static/src/css/framework.css),
+// which every page that loads the framework links; the colours follow the surrounding text, so
+// a skeleton reads on any theme.
+//
+//   if (!orders) return html`<div aria-busy="true">
+//     <${Skeleton} height="2rem" width="40%" />
+//     <${SkeletonText} lines=${3} />
+//   </div>`;
+//   html`Total: ${total == null ? html`<${Skeleton} inline width="5em" />` : formatMoney(total, cur, loc)}`;
+//
+// The shapes are hidden from screen readers; mark the region they stand in `aria-busy="true"`.
+// A template can render the same classes inside a mount (`<div class="ff-skeleton"></div>`) —
+// they show until the island mounts, and the framework clears them when it does.
+function Skeleton({ width, height, circle = false, inline = false, radius, class: extra = '', style = '' } = {}) {
+  const cls = ['ff-skeleton', circle && 'ff-skeleton-circle', inline && 'ff-skeleton-inline', extra]
+    .filter(Boolean).join(' ');
+  const css = [
+    width != null && `width:${width}`,
+    height != null && `height:${height}`,
+    radius != null && `border-radius:${radius}`,
+    style,
+  ].filter(Boolean).join(';');
+  return inline
+    ? html`<span class=${cls} style=${css || undefined} aria-hidden="true"></span>`
+    : html`<div class=${cls} style=${css || undefined} aria-hidden="true"></div>`;
+}
+
+// Lines of text: full width, the last one shorter, as a paragraph ends.
+function SkeletonText({ lines = 3, lastWidth = '60%', class: extra = '' } = {}) {
+  const count = Math.max(1, lines);
+  return html`<div class=${`ff-skeleton-lines ${extra}`.trim()} aria-hidden="true">
+    ${Array.from({ length: count }, (_, i) => html`
+      <div key=${i} class="ff-skeleton ff-skeleton-text"
+           style=${count > 1 && i === count - 1 ? `width:${lastWidth}` : undefined}></div>`)}
+  </div>`;
+}
+
+// ============================================================================
+// Tabs — a row of sections, one shown at a time
+// ============================================================================
+// The island owns what each tab shows; this draws the strip and keeps it accessible
+// (role=tablist, arrow keys, Home/End). On a phone the strip scrolls sideways rather than
+// wrapping, so a section never jumps to a second line under the thumb.
+//
+//   const [tab, setTab] = useState('overview');
+//   html`<${Tabs} value=${tab} onChange=${setTab} label=${t('Server sections')}
+//                 tabs=${[{ key: 'overview', label: t('Overview'), icon: 'bi-speedometer2' }, …]} />`
+//
+// `syncHash` keeps the chosen tab in the address (#backups), so a link — from an email, or a
+// reload — opens that section. Hold the tab with `useHashTab` (below), not a bare useState: the
+// strip only hears the address after the first paint, so a page that starts on its default tab
+// paints that tab and then jumps to the one in the address.
+// The tab a page opens on: the one in the address (`#backups`) when it names one of `keys`, else
+// `defaultKey` — decided before the first paint, so a reload on a tab draws that tab at once.
+// Pair it with `<Tabs syncHash>`, which keeps the address in step as the tab changes.
+//   const [tab, setTab] = useHashTab('overview', ['overview', 'backups', 'settings']);
+function useHashTab(defaultKey, keys = null) {
+  return useState(() => {
+    const key = decodeURIComponent((window.location.hash || '').slice(1));
+    return key && (!keys || keys.includes(key)) ? key : defaultKey;
+  });
+}
+
+function Tabs({ tabs = [], value, onChange, label, syncHash = false }) {
+  injectUiStyles();
+  const refs = useRef({});
+  useEffect(() => {
+    if (!syncHash) return undefined;
+    const fromHash = () => {
+      const key = decodeURIComponent((window.location.hash || '').slice(1));
+      if (key && key !== value && tabs.some((tab) => tab.key === key) && onChange) onChange(key);
+    };
+    fromHash();
+    window.addEventListener('hashchange', fromHash);
+    return () => window.removeEventListener('hashchange', fromHash);
+  }, [syncHash, tabs.map((tab) => tab.key).join('|')]);
+
+  function choose(key) {
+    if (onChange) onChange(key);
+    if (syncHash && window.history && window.history.replaceState) {
+      window.history.replaceState(null, '', `#${encodeURIComponent(key)}`);
+    }
+    const el = refs.current[key];
+    if (el) {
+      el.focus();
+      if (el.scrollIntoView) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+  }
+
+  function onKeyDown(e, index) {
+    let next = null;
+    if (e.key === 'ArrowRight') next = (index + 1) % tabs.length;
+    else if (e.key === 'ArrowLeft') next = (index - 1 + tabs.length) % tabs.length;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = tabs.length - 1;
+    if (next === null) return;
+    e.preventDefault();
+    choose(tabs[next].key);
+  }
+
+  return html`
+    <div class="ff-tabs" role="tablist" aria-label=${label || undefined}>
+      ${tabs.map((tab, index) => html`
+        <button key=${tab.key} type="button" role="tab" class="ff-tab"
+                id=${`ff-tab-${tab.key}`}
+                ref=${(el) => { refs.current[tab.key] = el; }}
+                aria-selected=${tab.key === value ? 'true' : 'false'}
+                tabindex=${tab.key === value ? 0 : -1}
+                onClick=${() => choose(tab.key)}
+                onKeyDown=${(e) => onKeyDown(e, index)}>
+          ${tab.icon && html`<i class=${`bi ${tab.icon}`} aria-hidden="true"></i>`}
+          <span>${tab.label}</span>
+          ${tab.badge !== undefined && tab.badge !== null && tab.badge !== '' && html`<span class="ff-tab-badge">${tab.badge}</span>`}
+        </button>
+      `)}
+    </div>
+  `;
+}
+
+// ============================================================================
+// Modal — one dialog for every server-rendered page
+// ============================================================================
+// The website, shop and portal had one shared dialog (confirm) and every module that needed
+// anything more built its own: the forum's report form, the portal's signature pad, the
+// payment picker. Each had its own backdrop, header, close button and keyboard behaviour,
+// and none looked like the backend app. This is the one — the app's modal (centred, a title
+// bar with its close button, body, footer, the same sizes), drawn from the page's theme.
+//
+// It is a fixed overlay with its own focus trap, deliberately NOT the browser's <dialog>
+// top layer: a payment gateway that draws its own checkout over the page (Razorpay) must sit
+// above the picker that opened it, and a toast raised by the action inside a modal must be
+// readable and clickable. Neither can rise above the top layer.
+//
+// Three ways in, one behaviour:
+//
+//   // 1. An island renders it — `opened` drives it, `onClose` answers ✕ / Escape / backdrop.
+//   html`<${Modal} opened=${open} onClose=${() => setOpen(false)} title=${t('Report post')}
+//                  footer=${html`<button …>${t('Send')}</button>`}>…body…<//>`
+//
+//   // 2. The page renders the markup (so other modules can patch it by data-anchor):
+//   //    <div class="ff-modal-root" id="sign-modal" hidden> … see the docs … </div>
+//   modal.open(document.getElementById('sign-modal'));
+//   modal.close(document.getElementById('sign-modal'));
+//
+//   // 3. A question with a yes/no answer — confirm(), below, is built on it.
+
+const MODAL_SIZES = { xs: 320, sm: 380, md: 440, lg: 620, xl: 780 };
+const MODAL_EXIT_MS = 150;
+
+const modalStack = [];                 // open modals, topmost last
+const modalState = new WeakMap();      // root element -> { open, onDismiss, returnFocus, timer }
+let modalScrollLock = null;
+
+function modalSize(size) {
+  if (typeof size === 'number') return `${size}px`;
+  return MODAL_SIZES[size] ? `${MODAL_SIZES[size]}px` : (size || `${MODAL_SIZES.md}px`);
+}
+
+// Lock the element whose overflow the VIEWPORT uses, never another. When <html> is
+// overflow:visible the viewport takes <body>'s overflow, so that is the one to lock. Locking
+// <html> instead stops that hand-over: a body a theme gave overflow-x:hidden then becomes a
+// scroll box of its own, scrolled to its top, and every sticky header and sidebar jumped out
+// of view the moment a dialog opened (the fullfinity.com theme does exactly that).
+function lockPageScroll() {
+  if (modalScrollLock !== null) return;
+  const root = document.documentElement;
+  const style = getComputedStyle(root);
+  const target = style.overflowX === 'visible' && style.overflowY === 'visible' ? document.body : root;
+  modalScrollLock = { target, overflow: target.style.overflow };
+  target.style.overflow = 'hidden';    // the base template keeps a stable gutter: no reflow
+}
+
+function unlockPageScroll() {
+  if (modalScrollLock === null || modalStack.length) return;
+  modalScrollLock.target.style.overflow = modalScrollLock.overflow;
+  modalScrollLock = null;
+}
+
+function modalDismiss(root) {
+  const state = modalState.get(root);
+  if (!state || !state.open) return;
+  if (state.onDismiss) state.onDismiss();
+  else modalClose(root);
+}
+
+const MODAL_TABBABLE = 'a[href], area[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), '
+  + 'select:not([disabled]), textarea:not([disabled]), iframe, [contenteditable="true"], [tabindex]:not([tabindex="-1"])';
+
+let modalKeysInstalled = false;
+function installModalKeys() {
+  if (modalKeysInstalled) return;
+  modalKeysInstalled = true;
+  document.addEventListener('keydown', (event) => {
+    const root = modalStack[modalStack.length - 1];
+    if (!root) return;
+    if (event.key === 'Escape' && !event.defaultPrevented) {
+      event.preventDefault();
+      modalDismiss(root);
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    // Keep Tab inside the dialog. Only Tab: a click into something outside it (a gateway's
+    // own checkout frame) is the visitor's to make.
+    const panel = root.querySelector('.ff-modal') || root;
+    const stops = [...panel.querySelectorAll(MODAL_TABBABLE)].filter((el) => el.offsetParent !== null || el === document.activeElement);
+    if (!stops.length) { event.preventDefault(); panel.focus(); return; }
+    const first = stops[0];
+    const last = stops[stops.length - 1];
+    if (event.shiftKey && (document.activeElement === first || !panel.contains(document.activeElement))) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && (document.activeElement === last || !panel.contains(document.activeElement))) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
+}
+
+/**
+ * Open a modal whose markup is already on the page (`.ff-modal-root`).
+ * @param {HTMLElement} root
+ * @param {Object} [options]
+ * @param {Function} [options.onDismiss] - Answers ✕, Escape and the backdrop instead of closing.
+ */
+function modalOpen(root, { onDismiss } = {}) {
+  if (!root) return;
+  injectUiStyles();
+  installModalKeys();
+  let state = modalState.get(root);
+  if (state && state.open) { state.onDismiss = onDismiss; return; }
+  if (state) clearTimeout(state.timer);
+  state = { open: true, onDismiss, returnFocus: document.activeElement, timer: null };
+  modalState.set(root, state);
+
+  if (!root.dataset.ffModalBound) {
+    root.dataset.ffModalBound = '1';
+    root.addEventListener('click', (event) => {
+      const dismiss = event.target.closest && event.target.closest('[data-ff-modal-dismiss]');
+      if (dismiss && root.contains(dismiss)) modalDismiss(root);
+    });
+  }
+
+  // Server-rendered markup leaves its close button empty; the glyph lives here, once.
+  root.querySelectorAll('.ff-modal-close:empty').forEach((button) => { button.innerHTML = CLOSE_ICON; });
+  root.hidden = false;
+  root.setAttribute('data-state', 'open');
+  modalStack.push(root);
+  lockPageScroll();
+  // A field may ask for the cursor (`data-autofocus`); otherwise the dialog itself takes
+  // focus — never its close button, which would open every dialog with a ring around ✕.
+  const target = root.querySelector('[data-autofocus]') || root.querySelector('.ff-modal');
+  if (target) target.focus({ preventScroll: true });
+}
+
+/** Close a modal opened with `modal.open` (or by a `Modal`). Fires `ff-modal-closed` once gone. */
+function modalClose(root) {
+  const state = root && modalState.get(root);
+  if (!state || !state.open) return;
+  state.open = false;
+  const index = modalStack.indexOf(root);
+  if (index >= 0) modalStack.splice(index, 1);
+  root.setAttribute('data-state', 'closing');
+  const done = () => {
+    root.hidden = true;
+    root.removeAttribute('data-state');
+    unlockPageScroll();
+    const back = state.returnFocus;
+    if (back && back.isConnected && typeof back.focus === 'function'
+        && (root.contains(document.activeElement) || document.activeElement === document.body)) {
+      back.focus({ preventScroll: true });
+    }
+    root.dispatchEvent(new CustomEvent('ff-modal-closed'));
+  };
+  if (prefersReducedMotion()) done();
+  else state.timer = setTimeout(done, MODAL_EXIT_MS);
+}
+
+// A Modal unmounted while open (its island re-rendered it away): release the page at once.
+function modalForget(root) {
+  const state = root && modalState.get(root);
+  if (!state) return;
+  clearTimeout(state.timer);
+  const index = modalStack.indexOf(root);
+  if (index >= 0) modalStack.splice(index, 1);
+  state.open = false;
+  unlockPageScroll();
+}
+
+const modal = { open: modalOpen, close: modalClose };
+
+let modalIds = 0;
+
+/**
+ * The dialog, for islands. Rendered into its own element on <body>, so a parent's overflow,
+ * transform or stacking can never clip it or sink it under the site header.
+ *
+ * @param {boolean} opened
+ * @param {Function} onClose - ✕, Escape, the backdrop.
+ * @param {*} [title]
+ * @param {string|number} [size] - xs | sm | md (default) | lg | xl, or a width.
+ * @param {*} [footer] - Buttons, end-aligned beneath the body.
+ * @param {Object} [form] - Attributes for a <form> wrapping body + footer, so a submit button
+ *                          in the footer posts the fields in the body.
+ * @param {boolean} [withCloseButton=true]
+ * @param {Function} [onClosed] - After the closing animation, once it is off the screen.
+ */
+function Modal({
+  opened = false, onClose, title, size = 'md', footer, form, withCloseButton = true,
+  onClosed, children,
+}) {
+  const host = useRef(null);
+  const ids = useRef(null);
+  const latest = useRef({});
+  latest.current = { onClose, onClosed };
+  if (!ids.current) ids.current = `ff-modal-${++modalIds}`;
+
+  useEffect(() => {
+    const element = document.createElement('div');
+    document.body.appendChild(element);
+    host.current = element;
+    const onDone = () => latest.current.onClosed && latest.current.onClosed();
+    // Capture: the event is fired on the root inside this host and does not bubble.
+    element.addEventListener('ff-modal-closed', onDone, true);
+    return () => {
+      modalForget(element.firstElementChild);
+      render(null, element);
+      element.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    const element = host.current;
+    if (!element) return;
+    injectUiStyles();
+    const titleId = `${ids.current}-title`;
+    const header = (title || withCloseButton) && html`
+      <div class="ff-modal-header">
+        ${title ? html`<h2 class="ff-modal-title" id=${titleId}>${title}</h2>` : html`<span></span>`}
+        ${withCloseButton && html`
+          <button type="button" class="ff-modal-close" aria-label=${t('Close')} data-ff-modal-dismiss
+                  dangerouslySetInnerHTML=${{ __html: CLOSE_ICON }}></button>`}
+      </div>`;
+    const body = html`<div class="ff-modal-body">${children}</div>`;
+    const foot = footer && html`<div class="ff-modal-footer">${footer}</div>`;
+    render(html`
+      <div class="ff-modal-root">
+        <div class="ff-modal-overlay" data-ff-modal-dismiss></div>
+        <div class="ff-modal" role="dialog" aria-modal="true" tabindex="-1"
+             aria-labelledby=${title ? titleId : undefined}
+             style=${`--ff-modal-size: ${modalSize(size)}`}>
+          ${header}
+          ${form ? html`<form ...${form}>${body}${foot}</form>` : html`${body}${foot}`}
+        </div>
+      </div>`, element);
+    const root = element.firstElementChild;
+    const state = modalState.get(root);
+    if (opened) {
+      modalOpen(root, { onDismiss: () => latest.current.onClose && latest.current.onClose() });
+    } else if (state && state.open) {
+      modalClose(root);
+    } else if (!state) {
+      root.hidden = true;                 // mounted closed: nothing on screen yet
+    }
+  });
+
+  return null;
+}
+
+// ============================================================================
+// confirm — ask before doing something that cannot be taken back
+// ============================================================================
+// The browser's own `window.confirm` cannot say what is at stake in the page's words or
+// colours, and titles itself with the site's address. This is the one:
+//
+//   if (await confirm({ title: t('Delete server'), message: t('…'),
+//                       confirmLabel: t('Delete'), danger: true })) { … }
+//
+// Resolves true when confirmed, false when cancelled (Cancel, ✕, Escape, or the backdrop).
+//
+// `typeToConfirm: '<text>'` makes the person type that text (a server's or a record's name)
+// before the confirming button enables — for what destroys data that cannot be got back. The
+// field has the cursor, and Enter confirms only once what is typed matches (spaces around it and
+// letter case aside). A route that does such a thing should also ask for the typed text in its
+// request, so the dialog is not the only guard.
+// A server-rendered form asks the same question with `data-confirm` (see below).
+const typedMatches = (typed, expected) =>
+  String(typed || '').trim().toLowerCase() === String(expected || '').trim().toLowerCase();
+
+function confirmDialog({ title = '', message = '', confirmLabel, cancelLabel, danger = false, typeToConfirm = null } = {}) {
+  const asks = typeToConfirm !== null && typeToConfirm !== undefined && String(typeToConfirm) !== '';
+  return new Promise((resolve) => {
+    const holder = document.createElement('div');
+    document.body.appendChild(holder);
+    let answered = false;
+
+    function Confirm() {
+      const [open, setOpen] = useState(true);
+      const [typed, setTyped] = useState('');
+      const ready = !asks || typedMatches(typed, typeToConfirm);
+      const answer = (value) => {
+        if (answered || (value && !ready)) return;
+        answered = true;
+        resolve(value);
+        setOpen(false);
+      };
+      const onKeyDown = (e) => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        if (ready) answer(true);
+      };
+      // Focus stays on the dialog itself (Modal puts it there), never a button: a focused
+      // button opens the question with a ring around one answer, as if pre-chosen — the app's
+      // dialogs follow the same rule. Escape answers no; Tab reaches both buttons.
+      return html`
+        <${Modal} opened=${open} size="sm" title=${title} onClose=${() => answer(false)}
+                  onClosed=${() => { render(null, holder); holder.remove(); }}
+                  footer=${html`
+                    <button type="button" class="ff-modal-btn" onClick=${() => answer(false)}>
+                      ${cancelLabel || t('Cancel')}
+                    </button>
+                    <button type="button"
+                            class=${`ff-modal-btn ${danger ? 'ff-modal-btn-danger' : 'ff-modal-btn-primary'}`}
+                            disabled=${!ready} onClick=${() => answer(true)}>
+                      ${confirmLabel || t('Confirm')}
+                    </button>`}>
+          ${message && html`<p class="ff-modal-message">${message}</p>`}
+          ${asks && html`
+            <label class="ff-modal-type">
+              <span>${t('Type {text} to confirm.', { text: typeToConfirm })}</span>
+              <input type="text" data-autofocus value=${typed} autocomplete="off" autocapitalize="off"
+                     spellcheck="false" onInput=${(e) => setTyped(e.target.value)} onKeyDown=${onKeyDown} />
+            </label>`}
+        <//>`;
+    }
+
+    render(html`<${Confirm} />`, holder);
+  });
+}
+
+// A server-rendered form asks before it posts: `data-confirm` is the question, and
+// `data-confirm-title`, `data-confirm-label` and `data-confirm-danger` dress it. Without
+// JavaScript the form simply posts — the server's own checks still apply.
+//
+//   <form method="post" action="/forum/post/7/delete" data-confirm="Delete this post?"
+//         data-confirm-label="Delete" data-confirm-danger>
+(function installFormConfirm() {
+  if (typeof document === 'undefined') return;
+  document.addEventListener('submit', async (event) => {
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement) || !form.hasAttribute('data-confirm')) return;
+    if (form.dataset.ffConfirmed === '1') { delete form.dataset.ffConfirmed; return; }
+    event.preventDefault();
+    const submitter = event.submitter || null;
+    const ok = await confirmDialog({
+      title: form.getAttribute('data-confirm-title') || '',
+      message: form.getAttribute('data-confirm'),
+      confirmLabel: form.getAttribute('data-confirm-label') || undefined,
+      danger: form.hasAttribute('data-confirm-danger'),
+    });
+    if (!ok) return;
+    form.dataset.ffConfirmed = '1';
+    if (form.requestSubmit) form.requestSubmit(submitter && submitter.form === form ? submitter : undefined);
+    else form.submit();
+  }, true);
+})();
+
+// ============================================================================
 // URL notification handler (for post-redirect toasts)
 // Format: ?notify_title=...&notify_message=...&notify_color=green
 // ============================================================================
@@ -1428,6 +2194,44 @@ function t(source, params) {
     }
   }
   return out;
+}
+
+// The plural twin of `t`, matching the server's `t_plural` and the app's `tPlural`.
+//
+// `t()` stores one string per message, so a sentence whose wording changes with a count has
+// nowhere to put its other forms — and a language with more than two cannot be written at all.
+// Write both English forms; the plural is the catalogue key, the singular the untranslated
+// fallback:
+//
+//   tPlural('{count} backup', '{count} backups', n)
+//
+// The reader's language decides the CLDR category through `Intl.PluralRules` — the same data
+// the server reads through Babel — taken from the page's <html lang>. A missing form falls back
+// to that language's "other", then to the English pair. The key format and the expected
+// categories are pinned to the server by core/tests/plural_cases.json.
+const PLURAL_KEY_SEPARATOR = "\u001e";
+
+function pageLocaleTag() {
+  return (typeof document !== "undefined" && document.documentElement && document.documentElement.lang) || "en";
+}
+
+function tPlural(one, other, count, params) {
+  const dict = (typeof window !== "undefined" && window.__ffTranslations) || {};
+  let text = null;
+  try {
+    const category = new Intl.PluralRules(pageLocaleTag()).select(Number(count));
+    text = dict[`${other}${PLURAL_KEY_SEPARATOR}${category}`];
+    if (text == null) text = dict[`${other}${PLURAL_KEY_SEPARATOR}other`];
+    if (text == null) text = dict[other];
+  } catch (_err) {
+    text = null;
+  }
+  if (text == null) text = Number(count) === 1 ? one : other;
+  const replacements = { count, ...(params || {}) };
+  for (const key in replacements) {
+    text = text.split("{" + key + "}").join(String(replacements[key]));
+  }
+  return text;
 }
 
 // ============================================================================
@@ -1608,6 +2412,7 @@ window.fullfinity = {
   // Core
   registry,
   t,
+  tPlural,
   patch,
   unpatch,
   patchMethod,
@@ -1628,6 +2433,13 @@ window.fullfinity = {
 
   // Shared UI
   PinInput,
+  Tabs,
+  useHashTab,
+  confirm: confirmDialog,
+  Modal,
+  modal,
+  Skeleton,
+  SkeletonText,
 
   // Mounting
   mountAll,
@@ -1664,6 +2476,8 @@ export {
   registry,
   bottomChrome,
   t,
+  tPlural,
+  PLURAL_KEY_SEPARATOR,
   patch,
   unpatch,
   patchMethod,
@@ -1678,6 +2492,13 @@ export {
   imageSrcset,
   IMAGE_SIZES,
   PinInput,
+  Tabs,
+  useHashTab,
+  confirmDialog as confirm,
+  Modal,
+  modal,
+  Skeleton,
+  SkeletonText,
   mountAll,
   mountComponent,
   unmount,

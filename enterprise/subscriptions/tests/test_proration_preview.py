@@ -18,7 +18,7 @@ class TestProrationPreview(SubscriptionTestBase):
             interval_unit="Month", billing_timing="In Advance", auto_post=False, auto_charge=False)
         await PlanLine.create(
             plan=plan.id, product=self.variant.id, description="Seat", charge_type="Recurring",
-            quantity=qty, unit_price=price, account=self.income.id)
+            quantity=qty, unit_price=price, account=self.income.id, per_unit=True)
         return await RecurringPlan.filter(id=plan.id).first()
 
     async def _active_sub_on(self, plan):

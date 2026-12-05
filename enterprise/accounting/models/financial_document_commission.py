@@ -105,13 +105,15 @@ class FinancialDocumentCommission(Model):
                             invoice=self.id,
                             user=self.user.id,
                             plan=plan.id,
-                            base_amount=self.total_amount,
+                            # In the company's currency, like the commission beside it.
+                            base_amount=self.amount_company_currency,
                             commission_amount=amount,
                             # The rate actually earned on the base shown beside it. A plan
                             # may pay several rules (a percentage here, a fixed bonus
                             # there) on one invoice, so no single rule's rate is "the" rate
                             # — the effective one is, and it reconciles the two amounts.
-                            rate=round(amount / self.total_amount * 100, 4) if self.total_amount else 0.0,
+                            rate=round(amount / self.amount_company_currency * 100, 4)
+                            if self.amount_company_currency else 0.0,
                             company=company_id,
                         )
         except Exception as exc:

@@ -115,7 +115,7 @@ class TestProviderStatusSeam(TestCase):
         5 of 5 transactions uncheckable. The lookup must happen under the transaction's own
         company."""
         PaymentTransaction = get_model("PaymentTransaction")
-        source = inspect.getsource(PaymentTransaction.cron_reconcile_pending)
+        source = inspect.getsource(PaymentTransaction.reconcile_job)
         self.assertIn("as_company(txn.company_id)", source)
         self.assertIn("bypass_cache()", source)
 
@@ -179,10 +179,10 @@ class TestReconciliationSweep(TestCase):
         txn = await self._sandbox_setup()
         self.assertEqual(txn.state, "Pending")
 
-        report = await PaymentTransaction.cron_reconcile_pending()
+        queued = await PaymentTransaction.cron_reconcile_pending()
+        self.assertGreaterEqual(queued, 1)
+        await self.run_jobs()
 
-        self.assertGreaterEqual(report["checked"], 1)
-        self.assertGreaterEqual(report["resolved"], 1)
         refreshed = await PaymentTransaction.filter(id=txn.id).first()
         self.assertEqual(
             refreshed.state,
@@ -200,6 +200,7 @@ class TestReconciliationSweep(TestCase):
         await txn.update(initiated_at=utc_now())
 
         await PaymentTransaction.cron_reconcile_pending()
+        await self.run_jobs()
 
         refreshed = await PaymentTransaction.filter(id=txn.id).first()
         self.assertEqual(refreshed.state, "Pending")

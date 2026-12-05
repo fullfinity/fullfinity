@@ -3,21 +3,13 @@ from fullfinity.engine.base import *
 
 
 class TransferPurchaseMrp(Model):
-    """Join the receipt of a bought component to the production waiting on it.
+    """Keep a manufacturing order's bought components its own.
 
-    A "To Order" component is never served from stock on hand — its supply belongs to the
-    order that raised it — so the demand is left unreserved at confirm and the whole of it
-    is procured. Something then has to hand those units to that order when they arrive, and
-    for a purchase nothing did: `Transfer._reserve_procured_deliveries` is a no-op in
-    `purchase_inventory` (which cannot see manufacturing) and `sale_purchase` overrides it
-    only for sale orders. So the receipt landed, the stock went on the shelf, and the order
-    that had ordered it still read "On Order" with nothing held — the Components tab
-    promising "will be reserved automatically once the supply arrives" while nothing was
-    listening. Producing then failed, correctly, for want of the supply that had arrived.
-
-    Both halves already existed: purchasing raises the receipt hook, manufacturing has the
-    release primitive (`ManufacturingOrder.reserve_pending_components`). Only the link
-    between them was missing, which is this module.
+    Buying a component for a production run stamps the purchase with that order and keeps
+    its purchase order out of other runs' reach. Handing the units over when they arrive is
+    not this module's job any more: procurement records the purchase line as the supply
+    assigned to the component's demand (`SupplyAssignment`), and receiving it hands the
+    goods to that demand first, in inventory, for every kind of supply alike.
     """
 
     __inherit__ = "Transfer"
@@ -53,21 +45,6 @@ class TransferPurchaseMrp(Model):
             if plan.manufacturing_order_id:
                 return plan.manufacturing_order_id
         return None
-
-    async def _reserve_procured_deliveries(self, purchase_order):
-        """Hand the arrived units to the order that ordered them.
-
-        Resolved entirely by FK — receipt → purchase order (`purchase_inventory`) →
-        `PurchaseOrder.manufacturing_order` (this bridge) — then delegated to mrp's own
-        primitive, so a component released by a purchase and one released by a
-        sub-assembly take the identical path.
-        """
-        await super()._reserve_procured_deliveries(purchase_order)
-        await purchase_order.fetch_related("manufacturing_order")
-        order = purchase_order.manufacturing_order
-        if not order:
-            return
-        await order.reserve_pending_components()
 
     async def action_validate(self):
         """Receiving subcontracted goods is what records the vendor's production.

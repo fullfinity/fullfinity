@@ -152,6 +152,20 @@ class SignFlowTest(TestCase):
         assert req.sealed, "completed document was not cryptographically sealed"
         await self._assert_seal_valid(pdf_bytes)
 
+        # Duplicate makes a new DRAFT with the same document and layout — not a second
+        # completed request (fullfinity/fullfinity#53: it failed on the copied reference).
+        copy = await req.clone()
+        assert copy.code and copy.code != req.code, f"copy kept reference {copy.code}"
+        assert copy.state == "Draft", f"copy arrived {copy.state}"
+        assert copy.document, "the document was not copied"
+        assert not (copy.signed_document or copy.signed_hash or copy.sealed or copy.completed_date), \
+            "the copy carried the original's signing result"
+        await copy.fetch_related("fields", "signers")
+        assert len(copy.fields) == 2, "the placed fields were not copied"
+        assert not any(f.filled or f.value_text or f.value_signature for f in copy.fields), \
+            "a copied field arrived already filled in"
+        assert not copy.signers, "signers belong to the original request"
+
     async def _assert_seal_valid(self, data):
         import io
         from pathlib import Path

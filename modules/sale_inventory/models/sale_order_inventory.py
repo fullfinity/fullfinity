@@ -361,89 +361,6 @@ class SaleOrderInventory(Model):
         # Call parent action_mark_done
         return await super().action_mark_done()
 
-    async def reserve_pending_deliveries(self):
-        """Reserve this order's pending delivery transfers against just-arrived stock.
-
-        The shared make-to-order release primitive: when supply the order was
-        waiting on completes — a procured receipt is validated (Buy) or a
-        manufacturing order is produced (Manufacture) — the delivery that could
-        not reserve stock at confirm time now can. Both supply bridges resolve
-        their supply document back to this SaleOrder and call this method, so the
-        release behaves identically regardless of how the goods were procured.
-
-        Deliveries are resolved by the PLAN-level FK (SaleOrderLine.transfer_plans
-        -> TransferPlan.transfer), not the line-level one. A transfer plan exists for
-        every delivery line — including a fully-waiting delivery that reserved no
-        stock, which has NO TransferLines yet (explode fabricates none when nothing
-        is available). Resolving via lines would miss exactly the deliveries this
-        release must reserve. Partial-delivery backorders are included too (their
-        plans carry the same sale_line). Only Waiting/Ready delivery transfers are
-        (re-)reserved; a per-delivery failure is logged, never raised, so it cannot
-        block the supply document's own validation.
-        """
-        await self.fetch_related("lines", "lines__transfer_plans")
-        delivery_ids = set()
-        for line in self.lines or []:
-            for plan in line.transfer_plans or []:
-                if plan.transfer_id:
-                    delivery_ids.add(plan.transfer_id)
-
-        Transfer = get_model("Transfer")
-        # The legs that draw on stock, too. In a multi-step delivery the leg that has to
-        # reserve from Stock is the PICK — an Internal transfer whose plans carry no sale
-        # line by design — while the ship leg sources from Output and waits its turn. Every
-        # leg names the order (`sale_order`, carried down the chain), so they are found by
-        # it; a follower still queued behind its predecessor (`chain_state` Pending) has
-        # nothing at its source yet and is released by that predecessor instead.
-        delivery_ids.update(
-            await Transfer.filter(sale_order=self.id, state__in=["Waiting", "Ready"])
-            .values_list("id", flat=True)
-            .all()
-        )
-        if not delivery_ids:
-            return
-
-        deliveries = await (
-            Transfer.filter(id__in=list(delivery_ids), state__in=["Waiting", "Ready"])
-            .prefetch_related("transfer_type")
-            .all()
-        )
-        for delivery in deliveries:
-            await delivery.fetch_related("transfer_type")
-            if not delivery.transfer_type or delivery.transfer_type.move_type not in ("Delivery", "Internal"):
-                continue
-            if delivery.is_return or delivery.chain_state == "Pending":
-                continue
-            try:
-                # Sweep, not a user click: nothing reads the outcome here, and a delivery
-                # whose stock has not arrived yet is the normal case (genuine failures
-                # still land in the handler below).
-                # `supply_arrived`: this runs because the supply raised for these lines has
-                # just been received or produced. It is what lets a dedicated ("To Order")
-                # plan be reserved at all — every other caller declines to serve one from
-                # free stock, which is correct for them and left this promise ("will be
-                # reserved automatically once the supply arrives") unimplemented.
-                #
-                # Under a savepoint: reserving works plan by plan, writing reservations and
-                # rebuilding lines as it goes, so a failure on a later plan (or in the
-                # availability check) left the earlier plans' half-made reservation to commit
-                # with the supply document's validation. Rolled back, the delivery is exactly
-                # as it was — still Waiting, and reserved by the next arrival or a user.
-                async with savepoint():
-                    await delivery.reserve_available_stock(supply_arrived=True)
-                    await delivery._check_availability()
-                    await delivery.save()
-            except Exception:
-                logger.exception(
-                    "MTO delivery reservation failed for delivery %s (sale order %s)",
-                    delivery.name,
-                    self.name,
-                )
-
-    # =========================================================================
-    # ACTIONS
-    # =========================================================================
-
     async def _delivery_transfer_ids(self):
         """Every transfer this order spawned, in the order the goods travel.
 
@@ -606,7 +523,7 @@ class SaleOrderInventory(Model):
             if not bom:
                 continue
 
-            components = await bom.get_flattened_components()
+            components = await bom.get_flattened_components(line.product_variant)
 
             if not components:
                 continue

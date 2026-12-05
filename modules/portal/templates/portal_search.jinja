@@ -1,0 +1,38 @@
+<div data-anchor="portal_search_welcome" class="portal-welcome">
+  <h1 class="portal-title">{{ t('Search') }}</h1>
+  {% if portal_search_text %}<p class="portal-subtitle">{{ t('Results for “{text}”', text=portal_search_text) }}</p>{% endif %}
+</div>
+
+{# The box itself, under the Website frame: the site's header has no portal search. Under the App
+   frame the header's box IS this search (it holds the query, at every width on this page), and a
+   second one here was two boxes for one search. #}
+{% if not portal_app_frame %}
+<form data-anchor="portal_search_form" class="portal-search-form" action="/portal/search" method="get" role="search">
+  <input class="form-control" type="search" name="q" value="{{ portal_search_text or '' }}" placeholder="{{ t('Search your documents') }}" aria-label="{{ t('Search your documents') }}">
+  <button class="portal-btn portal-btn-primary" type="submit"><i class="bi bi-search"></i>{{ t('Search') }}</button>
+</form>
+{% endif %}
+
+{% if portal_search_text and not search_results %}
+<div data-anchor="portal_search_empty" class="portal-card portal-card-flush">
+  <div data-anchor="portal_empty" class="portal-empty">
+    <i class="bi bi-search portal-empty-icon"></i>
+    <h3 class="portal-empty-title">{{ t('No matches') }}</h3>
+    <p class="portal-empty-text">{{ t('Nothing you have with us matches those words. Try a number or a name.') }}</p>
+  </div>
+</div>
+{% endif %}
+
+{% for group in search_results %}
+<section data-anchor="portal_search_group" class="portal-card portal-card-flush">
+  <div data-anchor="portal_section_head" class="portal-section-head portal-search-head">
+    <h2 class="portal-section-heading"><i class="bi {{ group.icon }}"></i>{{ t(group.name) }}</h2>
+    <a class="portal-view-btn" href="{{ group.all_url }}">{{ t('See all') }}</a>
+  </div>
+  <ul data-anchor="portal_attention_list" class="portal-attention-list">
+    {% for item in group['items'] %}
+    <li data-anchor="portal_li"><a data-anchor="portal_attention_item" class="portal-attention-item" href="{{ item.url }}"><span class="portal-attention-label">{{ item.label }}</span><i class="bi bi-chevron-right portal-home-card-arrow" aria-hidden="true"></i></a></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endfor %}

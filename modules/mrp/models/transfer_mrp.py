@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
+from fullfinity.engine.Q import Q
 from datetime import date, datetime, time, timedelta
 
 
@@ -107,12 +108,33 @@ class TransferMrp(Model):
 
         # Expand BOM into component lines (programmatic creation, no UI effect)
         await mo.fetch_related("bom")
-        await mo.bom.fetch_related("lines")
         await mo._expand_bom_lines()
+
+        # What this order makes belongs to the demand that raised it.
+        await get_model("SupplyAssignment").assign_procured(plans, qty_by_plan, supply_manufacturing_order=mo)
 
         if route_step.auto_confirm:
             await mo.action_confirm()
         return mo
+
+    async def _is_arrival(self):
+        """A leg carrying a manufacturing order's output into stock is an arrival too."""
+        if await super()._is_arrival():
+            return True
+        return await get_model("ManufacturingOrder").filter(
+            finished_transfer__in=await self._chain_leg_ids() or [self.id]).exists()
+
+    async def _arrival_assignment_q(self):
+        """Goods that reached stock from a manufacturing order's output legs were promised
+        to whoever that order was assigned to."""
+        q = await super()._arrival_assignment_q()
+        order_ids = [
+            mo.id for mo in await get_model("ManufacturingOrder").filter(
+                finished_transfer__in=await self._chain_leg_ids() or [self.id]).with_fields("id").all()
+        ]
+        if order_ids:
+            q = q | Q(supply_manufacturing_order__in=order_ids)
+        return q
 
     async def _manufacture_start_date(self, product_variant):
         """When production has to begin for the goods to exist when they are needed.

@@ -40,7 +40,7 @@ class SalaryComponent(Model):
         default=0.0,
         description="Default Amount",
         currency_field="currency",
-        hint="Template value; the engine resolves the actual amount per contract.",
+        hint="Template value; the engine resolves the actual amount per contract. A contract paid in another currency takes its equivalent.",
     )
     # The currency the template amount is written in: a structure belongs to no company, so it
     # is read in the currency of the company reading it — the one its contracts pay in.

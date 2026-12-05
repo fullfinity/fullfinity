@@ -3,8 +3,9 @@
 
 The 500 page and the API's error body carried the full traceback and the raw exception text for
 every caller — an anonymous visitor to fullfinity.com saw file paths and engine internals on a
-public URL. Staff still get both (the in-app error modal is how a useful bug report happens);
-everyone else gets a plain sentence and a reference that finds the error in the server log.
+public URL. Staff still get both in the API's body (the in-app error modal is how a useful bug
+report happens); everyone else, and every page a browser loads, gets a plain sentence and a
+reference that finds the error in the server log.
 
 Run: ./fullfinity-server -c config.yaml test --module core -k hides_internals
 """
@@ -50,8 +51,12 @@ class TestErrorPageHidesInternalsFromPublic(TestCase):
 
     def test_staff_still_get_the_traceback(self):
         middleware._is_internal_request = lambda request=None: True
-        self.assertIn("Traceback", self._fail("text/html").body.decode())
         self.assertIn("traceback", json.loads(self._fail("application/json").body))
+        # A page a browser loads is read by whoever loaded it: never the traceback, even for
+        # staff — the reference finds it in the server log.
+        page = self._fail("text/html").body.decode()
+        self.assertNotIn("Traceback", page)
+        self.assertIn("Reference", page)
 
 
 def _request_with_state(accept, is_staff):
@@ -85,7 +90,6 @@ class TestStaffIsRecognisedAfterTheTransactionEnds(TestCase):
         body = json.loads(self._fail(_request_with_state("application/json", True)).body)
         self.assertIn("traceback", body, "staff were shown the anonymous reference")
         self.assertIn("ContextVar", body["details"])
-        self.assertIn("Traceback", self._fail(_request_with_state("text/html", True)).body.decode())
 
     def test_a_request_recorded_as_not_staff_stays_hidden(self):
         body = json.loads(self._fail(_request_with_state("application/json", False)).body)

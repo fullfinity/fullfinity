@@ -24,10 +24,10 @@ def _request(host):
 
 class TestNamedDatabaseAdmission(TestCase):
     def _with_filter(self, value):
-        real = middleware.get_config
-        return mock.patch.object(
-            middleware, "get_config",
-            lambda key, default=None: value if key == "DB_FILTER" else real(key, default))
+        from fullfinity.engine import config as config_module
+
+        merged = dict(config_module.GLOBAL_CONFIG or {}, DB_FILTER=value)
+        return mock.patch.object(config_module, "GLOBAL_CONFIG", merged)
 
     def test_db_filter_applies_to_a_named_database(self):
         with self._with_filter("^%s$"):

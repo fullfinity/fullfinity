@@ -73,7 +73,9 @@ async def _returned_value_by_line(order):
     """How much value has come back per order line, across every confirmed return."""
     SaleReturn = get_model("SaleReturn")
     returns = await (
-        SaleReturn.filter(sale_order=order.id, state__in=["Confirmed", "Done"])
+        # A return is Draft until it is processed, then Done — there is no "Confirmed" (it
+        # was asked for here and matched nothing).
+        SaleReturn.filter(sale_order=order.id, state="Done")
         .prefetch_related("lines")
         .all()
     )

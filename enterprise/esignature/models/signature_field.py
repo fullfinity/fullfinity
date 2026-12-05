@@ -70,8 +70,10 @@ class SignatureField(Model):
 
     # Captured value once signed. Signature/Initials store a PRIVATE PNG in the
     # filestore (File field → attachment id); Text/Date use value_text; Checkbox
-    # uses value_checked.
-    value_text = Text(description="Value")
-    value_checked = Boolean(default=False, description="Checked")
-    value_signature = File(description="Signature Image")
-    filled = Boolean(default=False, description="Filled")
+    # uses value_checked. Never copied: a duplicated request copies the field's PLACEMENT
+    # (its layout), but the value is one signer's answer on that request — copied, the
+    # duplicate would arrive pre-signed.
+    value_text = Text(description="Value", clone=False)
+    value_checked = Boolean(default=False, description="Checked", clone=False)
+    value_signature = File(description="Signature Image", clone=False)
+    filled = Boolean(default=False, description="Filled", clone=False)

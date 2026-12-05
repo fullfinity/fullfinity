@@ -55,3 +55,14 @@ class TestPostgresImageAndMount(TestCase):
                 wrong.append(f"{rel}: mounts /var/lib/postgresql/data; from 18 the volume is /var/lib/postgresql")
         self.assertGreater(seen, 5, "the scan found almost no Postgres images; is ROOT right?")
         self.assertEqual(wrong, [], "\n".join(wrong))
+
+    async def test_the_app_image_carries_that_versions_client(self):
+        """The app runs pg_dump and pg_restore against that server (the database manager's Backup
+        and Restore). pg_dump refuses a server newer than itself and pg_restore cannot read a newer
+        dump, so a client older than the server fails every backup, and nothing says so until one
+        is pressed: Debian's `postgresql-client` (15) is what shipped."""
+        with open(os.path.join(ROOT, "Dockerfile"), encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn(f"ARG PG_CLIENT_MAJOR={VERSION}", text)
+        self.assertIn("postgresql-client-${PG_CLIENT_MAJOR}", text)
+        self.assertIsNone(re.search(r"postgresql-client\s*\\", text), "Debian's own client is older")

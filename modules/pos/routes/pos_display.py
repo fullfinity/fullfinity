@@ -21,6 +21,7 @@ from fastapi.responses import Response
 from fullfinity.engine.base import elevate, get_model
 from fullfinity.engine.controller import Controller, route
 from fullfinity.engine.router import router
+from fullfinity.engine.module_registry import framework_script_tags
 
 
 def _ck(token):
@@ -86,7 +87,8 @@ class PosDisplayController(Controller):
         """The self-contained customer-display page. Token + db come from the query string
         (baked in by the paired URL); the page connects to /pos/display/ws and renders whatever
         the register broadcasts. No login, no app bundle — runs on any second screen."""
-        return Response(content=_DISPLAY_HTML, media_type="text/html")
+        return Response(content=_DISPLAY_HTML.replace("__FRAMEWORK_SCRIPTS__", framework_script_tags()),
+                        media_type="text/html")
 
 
 # A single self-contained page: monochrome (near-black) to match the app theme, full-screen,
@@ -139,7 +141,7 @@ _DISPLAY_HTML = r"""<!doctype html>
   #dot{position:fixed;top:14px;right:16px;width:9px;height:9px;border-radius:50%;background:#f59f00;opacity:.9;transition:opacity .3s;}
   #dot.ok{opacity:0;}
 </style>
-<script type="module" src="/core/static/src/js/framework.js"></script>
+__FRAMEWORK_SCRIPTS__
 </head>
 <body>
 <div id="dot"></div>

@@ -244,6 +244,26 @@ class CloneTest(_Base):
         )
 
 
+    async def test_clone_gives_many_to_many_values_to_create(self):
+        """The copy's own `create` sees its ManyToMany values, on the parent and on an
+        owned child. They used to be linked after the create, so a hook reacting to them
+        never ran on a copy: a duplicated product's attribute lines built no variants."""
+        Tag = get_model("OrmTag")
+        red = (await Tag.create(name="Red"))[0]
+        blue = (await Tag.create(name="Blue"))[0]
+        hub = await self._hub(name="Original", tags=[["link", [red.id, blue.id]]])
+        await self._spoke(hub, name="A", tags=[["link", [red.id]]])
+
+        copy = await hub.clone()
+        fresh = await get_model("OrmHub").filter(id=copy.id).prefetch_related("spokes", "tags").first()
+        self.assertEqual(fresh.tags_at_create, 2)
+        self.assertEqual({t.id for t in fresh.tags}, {red.id, blue.id})
+        self.assertEqual(len(fresh.spokes), 1)
+        spoke = await get_model("OrmSpoke").filter(id=fresh.spokes[0].id).prefetch_related("tags").first()
+        self.assertEqual(spoke.tags_at_create, 1)
+        self.assertEqual([t.id for t in spoke.tags], [red.id])
+
+
 class MultiPathFetchTest(TestCase):
     """Two paths through ONE relation, with a write still pending.
 

@@ -233,6 +233,19 @@ class MollieIntegration(Model):
         mapped = self._mollie_map_payment(payment, payment_id)
         status = mapped["status"]
 
+        # Mollie calls the same webhook when a paid payment is refunded, and the payment
+        # stays "paid": what has gone back is `amountRefunded`, all of it so far.
+        refunded_total = None
+        if status == "captured":
+            try:
+                refunded_total = float((payment.get("amountRefunded") or {}).get("value"))
+            except (TypeError, ValueError):
+                refunded_total = None
+            if refunded_total:
+                status = "refunded"
+            else:
+                refunded_total = None
+
         # Extract payment method details
         payment_method_details = None
         payment_method_type = payment.get("method")
@@ -269,6 +282,7 @@ class MollieIntegration(Model):
             "payment_method_type": payment_method_type,
             "payment_method_details": payment_method_details,
             "return_reason": mapped.get("return_reason"),
+            "refunded_total": refunded_total,
         }
 
     async def process_return(self, request_data: dict, transaction=None) -> dict:
@@ -339,9 +353,9 @@ class MollieIntegration(Model):
     async def refund_transaction(self, transaction, amount: float = None) -> dict:
         """Process Mollie refund.
 
-        Sent with an Idempotency-Key bound to the transaction: a transaction is refunded at
-        most once (action_refund moves it to Refunded), so a retry after a timeout replays
-        Mollie's first answer instead of returning the money twice."""
+        Sent with an Idempotency-Key bound to this refund of the transaction
+        (`refund_idempotency_key`): a retry after a timeout replays Mollie's first answer
+        instead of returning the money twice, and the next refund is a new one."""
         if not await self._is_mollie():
             return await super().refund_transaction(transaction, amount)
 
@@ -368,7 +382,7 @@ class MollieIntegration(Model):
                 "POST",
                 f"/payments/{payment_id}/refunds",
                 json=refund_data,
-                headers={"Idempotency-Key": f"refund-{transaction.reference}"},
+                headers={"Idempotency-Key": await transaction.refund_idempotency_key()},
             )
         except httpx.HTTPStatusError as e:
             return {"success": False,

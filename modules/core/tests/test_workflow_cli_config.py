@@ -44,3 +44,48 @@ class TestWorkflowCliConfig(TestCase):
                 offenders += [f".github/workflows/{name}:{n}" for n in missing_config(fh.read())]
         self.assertEqual(offenders, [], "These CLI calls have no `-c config.yaml`, so the "
                          "workflow fails when it reaches them:\n  " + "\n  ".join(offenders))
+
+
+class TestTagWorkflowsAreDispatched(TestCase):
+    """Every workflow that runs on a tag push or a release is also started by another workflow.
+
+    Release tags are pushed by prepare-release with GITHUB_TOKEN, and GitHub starts no workflow
+    for an event that token raises. A workflow relying on `on: push: tags` alone therefore never
+    runs for a release, and nothing reports it: v0.9.1 shipped while the public mirror stayed on
+    v0.9.0. A `release: published` trigger has the same hole, since release.yml
+    publishes with it. Such a workflow must be started with `gh workflow run <file>`.
+    """
+
+    def test_every_tag_workflow_is_dispatched(self):
+        import yaml
+
+        texts = {}
+        for name in sorted(os.listdir(WORKFLOWS)):
+            if name.endswith((".yml", ".yaml")):
+                with open(os.path.join(WORKFLOWS, name), encoding="utf-8") as fh:
+                    texts[name] = fh.read()
+        scripts_dir = os.path.join(os.path.dirname(WORKFLOWS), "scripts")
+        scripts = {}
+        if os.path.isdir(scripts_dir):
+            for name in sorted(os.listdir(scripts_dir)):
+                with open(os.path.join(scripts_dir, name), encoding="utf-8") as fh:
+                    scripts[name] = fh.read()
+        undispatched = []
+        for name, text in texts.items():
+            # PyYAML reads the bare key `on:` as the boolean True.
+            triggers = yaml.safe_load(text).get(True) or {}
+            if not isinstance(triggers, dict):
+                continue
+            push = triggers.get("push")
+            on_tag = isinstance(push, dict) and bool(push.get("tags"))
+            # A release GITHUB_TOKEN publishes raises no `release` event either.
+            if not (on_tag or "release" in triggers):
+                continue
+            started = re.compile(r"gh\s+workflow\s+run\s+" + re.escape(name) + r"\b")
+            # A workflow may start it through a script it runs (.github/scripts/tag-release.sh).
+            if not any(started.search(other) for o, other in texts.items() if o != name) and \
+                    not any(started.search(script) for script in scripts.values()):
+                undispatched.append(name)
+        self.assertEqual(undispatched, [], "These workflows run only on a tag push, which never "
+                         "happens for a tag prepare-release pushes; start them with `gh workflow "
+                         "run` from the release:\n  " + "\n  ".join(undispatched))

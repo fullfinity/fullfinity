@@ -113,7 +113,6 @@ class DocumentsPortalController(Controller):
     async def portal_shared_folder(self, request: Request, folder_id: int):
         doc_config, folder, user = await self._shared_folder(folder_id)
         portal_documents = await self._get_portal_documents()
-        contact_ids = await self._get_contact_ids_for_portal(user.contact)
         with elevate():
             can_upload = await folder.accepts_portal_uploads()
             limit = await get_model("Document").upload_limit_bytes(folder.company_id)
@@ -122,8 +121,7 @@ class DocumentsPortalController(Controller):
             "user": user,
             "contact": user.contact,
             "is_portal_user": await self._is_portal_user(user),
-            "portal_documents": await self._nav_documents(
-                portal_documents, contact_ids, current_slug=SHARED_FOLDERS),
+            "portal_documents": portal_documents,
             "folder": folder,
             "files": await self._shared_folder_files(folder),
             "can_upload": can_upload,

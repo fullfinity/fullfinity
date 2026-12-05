@@ -10,7 +10,7 @@
 // All user-visible text goes through t() (window.fullfinity.t) — English-as-key,
 // translated from the page's window.__ffTranslations dict; falls back to English.
 
-const { registry, useState, useEffect, html } = window.fullfinity;
+const { registry, useState, useEffect, html, Skeleton } = window.fullfinity;
 const t = window.fullfinity.t;
 
 const STYLES = `
@@ -37,9 +37,11 @@ const STYLES = `
 .bkw-cal-cell.on:hover { border-color:var(--theme-primary,#111); }
 .bkw-cal-cell.off { opacity:.3; }
 .bkw-cal-cell.out { opacity:0; pointer-events:none; }
-.bkw-cal-cell.sel { background:var(--theme-primary,#111); color:#fff; border-color:var(--theme-primary,#111); }
+.bkw-cal-cell.wait > .ff-skeleton { position:absolute; inset:3px; height:auto; border-radius:8px; }
+.bkw-cal-cell.wait > span { position:relative; opacity:.6; }
+.bkw-cal-cell.sel { background:var(--theme-primary,#111); color:var(--theme-primary-foreground,#fff); border-color:var(--theme-primary,#111); }
 .bkw-cal-cell .dot { position:absolute; bottom:6px; width:4px; height:4px; border-radius:50%; background:var(--theme-primary,#111); }
-.bkw-cal-cell.sel .dot { background:#fff; }
+.bkw-cal-cell.sel .dot { background:var(--theme-primary-foreground,#fff); }
 .bkw-timecol { flex:1 1 220px; min-width:200px; }
 .bkw-timecol .lbl { font-size:13px; font-weight:600; opacity:.7; margin-bottom:10px; }
 .bkw-times { display:grid; grid-template-columns:repeat(auto-fill,minmax(88px,1fr)); gap:8px; }
@@ -52,7 +54,7 @@ const STYLES = `
 .bkw-in { width:100%; padding:10px 12px; font:inherit; box-sizing:border-box; color:inherit;
   border:1px solid var(--theme-border,#d1d5db); border-radius:8px; background:var(--theme-surface,#fff); }
 .bkw-btn { padding:11px 16px; font:inherit; font-weight:600; border:none; border-radius:8px; cursor:pointer;
-  background:var(--theme-primary,#111); color:#fff; }
+  background:var(--theme-primary,#111); color:var(--theme-primary-foreground,#fff); }
 .bkw-btn[disabled] { opacity:.5; cursor:not-allowed; }
 .bkw-sum { font-size:14px; opacity:.75; margin:0 0 12px; }
 .bkw-empty { opacity:.55; font-size:14px; padding:16px 2px; }
@@ -199,7 +201,7 @@ function calendarView(cal, selected, onSelect) {
     });
   }
   const title = new Date(cal.vy, cal.vm, 1).toLocaleDateString(_lang(), { month: "long", year: "numeric" });
-  return html`<div class="bkw-cal">
+  return html`<div class="bkw-cal" aria-busy=${cal.loading ? "true" : "false"}>
     <div class="bkw-cal-nav">
       <button class="bkw-link" onClick=${cal.prev} disabled=${!cal.canPrev}>${t("← Prev")}</button>
       <div class="bkw-cal-title">${title}</div>
@@ -208,17 +210,19 @@ function calendarView(cal, selected, onSelect) {
     <div class="bkw-cal-grid">
       ${DOW.map((d) => html`<div class="bkw-cal-dow">${t(d)}</div>`)}
       ${cells.map((c) => {
-        const enabled = c.inMonth && c.avail && !c.past;
+        // While the month's availability loads, its open days shimmer in place instead of
+        // showing every day greyed out with a "Loading" line under the grid.
+        const waiting = cal.loading && c.inMonth && !c.past;
+        const enabled = !waiting && c.inMonth && c.avail && !c.past;
         const cls = "bkw-cal-cell"
-          + (!c.inMonth ? " out" : enabled ? " on" : " off")
+          + (!c.inMonth ? " out" : waiting ? " wait" : enabled ? " on" : " off")
           + (c.iso === selected ? " sel" : "");
         return html`<button class=${cls} disabled=${!enabled}
           onClick=${() => enabled && onSelect(c.iso)}>
-          <span>${c.day}</span>${enabled ? html`<i class="dot"></i>` : null}
+          ${waiting ? html`<${Skeleton} />` : null}<span>${c.day}</span>${enabled ? html`<i class="dot"></i>` : null}
         </button>`;
       })}
     </div>
-    ${cal.loading ? html`<div class="bkw-empty">${t("Loading availability…")}</div>` : null}
   </div>`;
 }
 
@@ -333,7 +337,7 @@ registry.component("BookingWidget", function (config) {
         <textarea class="bkw-in" placeholder=${t("Anything we should know? (optional)")} rows="3"
           value=${message} onInput=${(e) => setMessage(e.target.value)}></textarea>
         <${registry.component("Altcha")} onVerified=${setAltcha} nonce=${altchaNonce} />
-        <button class="bkw-btn" type="submit" disabled=${submitting}>
+        <button class="bkw-btn" type="submit" disabled=${submitting} aria-busy=${submitting}>
           ${submitting ? t("Booking…") : config.price > 0 ? t("Continue to payment") : t("Confirm booking")}
         </button>
         <button class="bkw-link" type="button" onClick=${() => setPicked(null)}>${t("← Back to times")}</button>
@@ -370,7 +374,13 @@ registry.component("ManageBooking", function (config) {
   const cal = useMonthSlots(config.slots_url, config.slug, null, zone, config.locale);
 
   async function doCancel() {
-    if (!window.confirm(t("Cancel this appointment?"))) return;
+    if (!(await window.fullfinity.confirm({
+      title: t("Cancel this appointment?"),
+      message: t("The time is released and can be booked by someone else."),
+      confirmLabel: t("Cancel Appointment"),
+      cancelLabel: t("Keep It"),
+      danger: true,
+    }))) return;
     setBusy(true);
     try {
       await window.fullfinity.api.request(config.cancel_url, { method: "POST", body: {} });

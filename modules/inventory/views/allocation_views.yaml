@@ -1,0 +1,237 @@
+# Allocation — every waiting order, what it holds, what it is promised, what it lacks.
+#
+# The rows are the demand records themselves (TransferPlan), so search, filters, grouping and
+# exports work as on any list. Read in the order stock is handed out: priority, then the date
+# it is needed by — the same order arrival and the daily sweep follow (RESERVATION_ORDER).
+# Live, because it shows a shared resource: a colleague's Unreserve or a receipt landing
+# shows here within a second.
+- data_type: UiView
+  name: allocation_list_view
+  identifier: allocation_list_view
+  type: List
+  model: TransferPlan
+  arch:
+  - live: [StockReservation, SupplyAssignment, Transfer, TransferLine]
+    order_by: [priority DESC, needed_by ASC, id ASC]
+    create: false
+    group_aggregates:
+    - {field: quantity, type: sum}
+    - {field: allocation_held, type: sum}
+    - {field: allocation_incoming, type: sum}
+    - {field: allocation_short, type: sum}
+    content:
+    - type: field
+      name: transfer
+      properties:
+        label: For
+    - type: field
+      name: partner
+    # The product heads its group, so its column is one click away rather than repeated.
+    - type: field
+      name: product_variant
+      properties:
+        default_hidden: true
+    - type: field
+      name: needed_by
+    - type: field
+      name: priority
+    - type: field
+      name: quantity
+      properties:
+        label: Wanted
+    - type: field
+      name: allocation_held
+    - type: field
+      name: allocation_incoming
+    - type: field
+      name: allocation_short
+    - type: field
+      name: allocation_status
+      properties:
+        widget: Badge
+        colors:
+          Reserved: green
+          Incoming: cyan
+          Partial: orange
+          Short: red
+          Done: gray
+          Cancelled: gray
+    - type: field
+      name: uom
+      properties: {visible: false}
+    - type: inlineButton
+      anchor: allocation_assign
+      properties:
+        icon: PackagePlus
+        method: action_assign
+        visible: Q(allocation_short__gt=0) & Q(transfer_state__in=['Waiting', 'Ready'])
+    - type: inlineButton
+      anchor: allocation_take_from
+      properties:
+        label: Take From Another Order
+        icon: ArrowLeftRight
+        method: action_take_from
+        visible: Q(allocation_short__gt=0) & Q(transfer_state__in=['Waiting', 'Ready'])
+    - type: inlineButton
+      anchor: allocation_clear_assignments
+      properties:
+        icon: Undo2
+        method: action_clear_assignments
+        visible: Q(allocation_incoming__gt=0)
+    - type: inlineButton
+      anchor: allocation_raise_priority
+      properties:
+        icon: ArrowUp
+        method: action_raise_priority
+        visible: Q(transfer_state__in=['Waiting', 'Ready'])
+    - type: inlineButton
+      anchor: allocation_lower_priority
+      properties:
+        icon: ArrowDown
+        method: action_lower_priority
+        visible: Q(transfer_state__in=['Waiting', 'Ready']) & Q(priority__gt=0)
+    - type: inlineButton
+      anchor: allocation_open_transfer
+      properties:
+        icon: ExternalLink
+        method: action_open_transfer
+    - type: field
+      name: transfer_state
+      properties: {visible: false}
+    card:
+    - type: group
+      anchor: allocation_card_head
+      properties:
+        justify: space-between
+      content:
+      - type: field
+        name: transfer
+      - type: field
+        name: allocation_status
+        properties:
+          widget: Badge
+    - type: field
+      name: product_variant
+    - type: group
+      anchor: allocation_card_figures
+      properties:
+        justify: space-between
+      content:
+      - type: field
+        name: quantity
+        properties:
+          label: Wanted
+      - type: field
+        name: allocation_held
+      - type: field
+        name: allocation_short
+
+- data_type: UiView
+  name: allocation_search_view
+  identifier: allocation_search_view
+  type: Search
+  model: TransferPlan
+  arch:
+  - type: filter
+    identifier: allocation_waiting
+    description: Waiting
+    filter: (Q(transfer__state__in=['Waiting', 'Ready']))
+  - type: filter
+    identifier: allocation_short
+    description: Short
+    filter: (Q(allocation_short__gt=0))
+  - type: filter
+    identifier: allocation_incoming
+    description: Promised From Incoming
+    filter: (Q(allocation_incoming__gt=0))
+  # What used to be the Stock Reservations report: demand that has shipped, been consumed
+  # or been cancelled, and what it held.
+  - type: filter
+    identifier: allocation_history
+    description: Done & Cancelled
+    filter: (Q(transfer__state__in=['Done', 'Cancelled']))
+  - type: group
+    identifier: allocation_group_product
+    name: product_variant
+    description: Product
+  - type: group
+    identifier: allocation_group_transfer
+    name: transfer
+    description: Transfer
+  - type: group
+    identifier: allocation_group_status
+    name: allocation_status
+    description: Allocation
+
+- data_type: UiView
+  name: Assign Stock
+  identifier: allocation_assign_wizard_view
+  type: Wizard
+  model: AllocationAssignWizard
+  arch:
+  - type: field
+    name: demand
+    properties: {visible: false}
+  - type: field
+    name: uom
+    properties: {visible: false}
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: order
+      - type: field
+        name: product_variant
+      - type: field
+        name: source
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: supply_transfer
+        properties:
+          visible: Q(source='Incoming Transfer')
+          required: Q(source='Incoming Transfer')
+      - type: field
+        name: quantity
+  - type: footer
+    buttons:
+    - label: Assign
+      method: action_assign
+      variant: filled
+
+- data_type: UiView
+  name: Take From Another Order
+  identifier: allocation_take_wizard_view
+  type: Wizard
+  model: AllocationTakeWizard
+  arch:
+  - type: field
+    name: demand
+    properties: {visible: false}
+  - type: field
+    name: uom
+    properties: {visible: false}
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: order
+      - type: field
+        name: product_variant
+      - type: field
+        name: donor
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: quantity
+  - type: footer
+    buttons:
+    - label: Take
+      method: action_take
+      variant: filled

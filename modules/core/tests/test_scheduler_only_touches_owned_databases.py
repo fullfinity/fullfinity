@@ -85,7 +85,7 @@ class TestOwnedDatabases(TestCase):
         # config): with no filter, every OWNED database is swept and nothing else.
         with mock.patch.dict(config.GLOBAL_CONFIG, {"DB_FILTER": None}), \
                 mock.patch.object(scheduler.asyncpg, "connect", fake_connect), \
-                mock.patch.object(scheduler, "_check_cronjob_table", fake_check), \
+                mock.patch.object(scheduler, "_check_jobs_table", fake_check), \
                 mock.patch.object(scheduler, "_checked_databases", set()), \
                 mock.patch.object(scheduler, "_not_ready_backoff", {}):
             await scheduler._poll_databases()

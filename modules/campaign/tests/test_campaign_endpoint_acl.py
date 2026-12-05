@@ -49,6 +49,8 @@ class TestCampaignSendEndpointACL(TestCase):
             await execute_method(
                 "Campaign", "action_send_now", request=_Req({"ids": [camp.id], "request_body": {}})
             )
+            # The send itself is the queued job, run as that same user with ACL on.
+            await self.run_jobs()
 
         recs = await CampaignRecipient.filter(campaign=camp.id).all()
         self.assertEqual(len(recs), 2, "run-as-user must not break a legitimate campaign send")

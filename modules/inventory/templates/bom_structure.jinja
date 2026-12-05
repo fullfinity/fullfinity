@@ -16,10 +16,13 @@
     <p class="small text-muted mb-0">{{ t('For {qty} {uom}', qty='%.3f'|format(root.quantity), uom=root.uom) }}</p>
     {% endif %}
   </div>
+  {#- No total when the bill is shown per variant: each variant's tree carries its own. #}
+  {% if report.structure_total is not none %}
   <div data-anchor="inventory_div_2" class="text-end">
     <div class="small text-muted">{{ t('Total Cost') }}</div>
     <div class="h4 mb-0 fw-bold">{{ money(report.structure_total, cur) }}</div>
   </div>
+  {% endif %}
 </div>
 
 <!-- Structure -->
@@ -46,6 +49,7 @@
     </tr>
     {% endfor %}
   </tbody>
+  {% if report.structure_total is not none %}
   <tfoot data-anchor="inventory_tfoot">
     <tr style="border-top: 1.5px solid #000;" data-anchor="bomstr_structure_foot">
       <td class="pt-1 fw-bold" colspan="4">{{ t('Total') }}</td>
@@ -53,4 +57,5 @@
       <td data-anchor="inventory_100" class="pt-1 text-end fw-bold">100%</td>
     </tr>
   </tfoot>
+  {% endif %}
 </table>

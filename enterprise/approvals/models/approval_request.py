@@ -373,8 +373,6 @@ class ApprovalRequest(Model):
                 f"Approved by {current_user.name}: {self.current_level.name}.{comment_text}", record
             )
 
-        return self
-
     @Model.client_callable
     async def action_reject(self, comments: str = None):
         """Reject the approval request."""
@@ -419,8 +417,6 @@ class ApprovalRequest(Model):
             approver_name=current_user.name, level_name=rejected_level_name, comments=comments
         )
 
-        return self
-
     @Model.client_callable
     async def action_cancel(self):
         """Cancel the approval request."""
@@ -441,8 +437,6 @@ class ApprovalRequest(Model):
         # Log to collaboration
         record = await self._get_target_record()
         await self._log_to_collaboration(f"Approval request cancelled by {current_user.name}.", record)
-
-        return self
 
     async def action_reset(self):
         """Reset a rejected request back to pending (admin only)."""
@@ -475,8 +469,6 @@ class ApprovalRequest(Model):
         # Log to collaboration
         record = await self._get_target_record()
         await self._log_to_collaboration(f"Approval request reset to pending by {current_user.name}.", record)
-
-        return self
 
     async def action_view_record(self):
         """Open the target record in a form view."""

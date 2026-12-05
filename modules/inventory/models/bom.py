@@ -309,7 +309,80 @@ class Bom(Model):
         # Step 2: Fall back to template-level BoM (no variant)
         return await cls.filter(**filters, product_variant__isnull=True).first()
 
-    async def get_flattened_components(self, visited=None):
+    async def lines_for(self, variant):
+        """The lines of this bill that apply when ``variant`` is made, each with the
+        component it consumes for it: ``[(line, component_variant), …]`` in line order.
+
+        THE question every reader of a bill asks — manufacturing orders, by-products, kits,
+        unbuild, cost and planning all come through here — so a line limited to some
+        variants, or matching its component to the variant being made, means the same thing
+        to all of them. Reading ``bom.lines`` directly answers "what is written on the bill",
+        which for a product-level bill is not what any one variant consumes.
+
+        ``variant`` (record or id) is the variant being made. It is required: a caller that
+        does not know it should say ``None``, which is answered for a bill tied to one
+        variant, for a product that has only one, and for a bill whose lines do not depend
+        on the variant — and refused otherwise, rather than guessed.
+        """
+        BomLine = get_model("BomLine")
+        lines = await BomLine.filter(bom=self).prefetch_related(
+            "component_variant",
+            "component_variant__product",
+            "uom",
+            "variant_values",
+            "matched_attributes",
+        ).all()
+        if not any(line.is_conditional() for line in lines):
+            return [(line, line.component_variant) for line in lines if line.component_variant]
+
+        variant = await self._variant_being_made(variant)
+        if variant is None:
+            await self.fetch_related("product")
+            raise UserError(
+                t(
+                    "'{bill}' uses different components for different variants of "
+                    "'{product}'. Choose the variant to make.",
+                    bill=self.display_name,
+                    product=self.product.name if self.product else "",
+                )
+            )
+        chosen = await self.variant_values_by_attribute(variant)
+        out = []
+        for line in lines:
+            if not line.component_variant or not line.applies_to(chosen):
+                continue
+            out.append((line, await line.component_for(chosen, variant)))
+        return out
+
+    async def _variant_being_made(self, variant):
+        """``variant`` as a record, or the one this bill can only be making."""
+        ProductVariant = get_model("ProductVariant")
+        if variant is not None:
+            if isinstance(variant, int):
+                return await ProductVariant.filter(id=variant).first()
+            return variant
+        if self.product_variant_id:
+            return await ProductVariant.filter(id=self.product_variant_id).first()
+        only = await ProductVariant.filter(product=self.product_id).limit(2).all()
+        return only[0] if len(only) == 1 else None
+
+    async def variant_values_by_attribute(self, variant):
+        """``{attribute_id: value_id}`` of a variant — what a line's conditions are read
+        against."""
+        await variant.fetch_related("attribute_values")
+        return {v.attribute_id: v.id for v in variant.attribute_values or []}
+
+    async def varies_by_variant(self):
+        """Whether what this bill consumes depends on which variant is being made: some line
+        is limited to certain values or matches its component to the product's, and the bill
+        is not already tied to one variant."""
+        if self.product_variant_id:
+            return False
+        BomLine = get_model("BomLine")
+        lines = await BomLine.filter(bom=self).prefetch_related("variant_values", "matched_attributes").all()
+        return any(line.is_conditional() for line in lines)
+
+    async def get_flattened_components(self, variant, visited=None):
         """Recursively flatten BOM into leaf components.
 
         Nested kits are expanded so the result contains only non-kit variants.
@@ -338,7 +411,6 @@ class Bom(Model):
             raise UserError(t("Circular BOM reference detected for '{product}'.", product=self.product.name))
         visited = visited | {product_id}
 
-        BomLine = get_model("BomLine")
         Bom = get_model("Bom")
 
         # "Per 1 unit of the product" means the PRODUCT's unit, so a bill written per dozen
@@ -350,17 +422,16 @@ class Bom(Model):
         if not bom_qty:
             return {}
 
-        lines = await BomLine.filter(bom=self).prefetch_related(
-            "component_variant", "component_variant__product", "uom"
-        ).all()
-
         result = {}
 
-        for line in lines:
+        for line, component in await self.lines_for(variant):
             if not line.quantity or line.quantity <= 0:
                 continue
+            if line.is_byproduct_output():
+                continue
 
-            component_product = line.component_variant.product if line.component_variant else None
+            await component.fetch_related("product")
+            component_product = component.product
 
             line_qty = line.quantity
             if component_product:
@@ -375,15 +446,15 @@ class Bom(Model):
             if component_product and component_product.is_kit:
                 nested_bom = await Bom.find_bom(
                     product=component_product,
-                    product_variant=line.component_variant,
+                    product_variant=component,
                 )
                 if nested_bom:
-                    nested = await nested_bom.get_flattened_components(visited=visited)
+                    nested = await nested_bom.get_flattened_components(component, visited=visited)
                     for vid, nested_qty in nested.items():
                         result[vid] = result.get(vid, 0) + qty_per_unit * nested_qty
                     continue
 
-            vid = line.component_variant.id
+            vid = component.id
             result[vid] = result.get(vid, 0) + qty_per_unit
 
         return result
@@ -411,31 +482,27 @@ class Bom(Model):
             "structure_total": data["total_cost"],
         }
 
-    async def get_component_lines(self):
-        """Return this BoM's component lines normalized to *one unit* of the BoM's product.
+    async def get_component_lines(self, variant):
+        """Return the components ``variant`` consumes, normalized to *one unit* of the BoM's
+        product.
 
         Each entry is ``(component_variant, qty_per_unit, line_uom)`` where
         ``qty_per_unit = line.quantity / bom.quantity`` (in ``line_uom``). This is the
         single seam both the cost/structure explosion and the planning explosion read
         from, so the "which components, how many per unit" question is answered in one
-        place. Lines with no component or a zero/blank quantity are skipped.
+        place. Read through `lines_for`, so a line for other variants is left out and a
+        matched component is the variant's own. By-products are outputs, not components,
+        and lines with a zero/blank quantity are skipped.
         """
-        BomLine = get_model("BomLine")
         bom_qty = self.quantity or 1.0
-        lines = (
-            await BomLine.filter(bom=self)
-            .prefetch_related("component_variant", "component_variant__product", "uom")
-            .all()
-        )
         out = []
-        for line in lines:
-            component = line.component_variant
-            if not component or not line.quantity:
+        for line, component in await self.lines_for(variant):
+            if not line.quantity or line.is_byproduct_output():
                 continue
             out.append((component, line.quantity / bom_qty, line.uom))
         return out
 
-    async def explode(self, quantity=None, _visited=None):
+    async def explode(self, variant, quantity=None, _visited=None):
         """Explode this BoM into a multi-level cost/structure tree for ``quantity`` units.
 
         Returns a single root node (the product being built) whose ``children`` are the
@@ -444,6 +511,10 @@ class Bom(Model):
         for its whole sub-tree; a bought/leaf component costs ``qty × unit_cost`` at the
         product's effective (Standard/Average/FIFO) cost. Cycle-guarded — a product that
         reappears down its own tree raises, matching the BomLine circular-reference guard.
+
+        ``variant`` is the variant being made (see `lines_for`). Left ``None`` on a bill whose
+        components depend on the variant, the root carries one tree per variant instead
+        (kind "Variant"), each costed on its own — there is no single answer to explode.
 
         Material cost only in the base module; the mrp module extends
         ``_explode_operation_nodes`` to fold in work-center operation cost.
@@ -457,6 +528,10 @@ class Bom(Model):
 
         if _visited is None:
             _visited = frozenset()
+        if variant is None and await self.varies_by_variant():
+            variant = await self._variant_being_made(None)
+            if variant is None:
+                return await self._explode_each_variant(quantity, _visited)
         if product and product.id in _visited:
             raise UserError(t("Circular BOM reference detected for '{product}'.", product=product.name))
         _visited = _visited | ({product.id} if product else frozenset())
@@ -465,7 +540,7 @@ class Bom(Model):
         children = []
         material_cost = 0.0
 
-        for component, qty_per_unit, line_uom in await self.get_component_lines():
+        for component, qty_per_unit, line_uom in await self.get_component_lines(variant):
             await component.fetch_related("product")
             comp_product = component.product
             comp_uom = None
@@ -486,7 +561,7 @@ class Bom(Model):
                 else None
             )
             if nested:
-                node = await nested.explode(quantity=qty_in_product_uom, _visited=_visited)
+                node = await nested.explode(component, quantity=qty_in_product_uom, _visited=_visited)
                 node["kind"] = "Component"
                 node["variant_id"] = component.id
                 node["name"] = component.name
@@ -495,7 +570,9 @@ class Bom(Model):
                 children.append(node)
                 material_cost += node["cost"]
             else:
-                unit_cost = (await comp_product.get_cost()) if comp_product else 0.0
+                # The component's OWN cost: matched lines make a Bamboo desk consume the
+                # Bamboo top, and the product-level figure would be some other variant's.
+                unit_cost = await component.get_cost_price()
                 cost = qty_in_product_uom * (unit_cost or 0.0)
                 children.append(
                     {
@@ -516,15 +593,47 @@ class Bom(Model):
         op_nodes, op_cost = await self._explode_operation_nodes(quantity)
         children.extend(op_nodes)
 
+        if variant is None:
+            variant_id = self.product_variant_id
+        else:
+            variant_id = variant if isinstance(variant, int) else variant.id
         return {
             "kind": "Product",
-            "variant_id": self.product_variant.id if self.product_variant_id else None,
+            "variant_id": variant_id,
             "product_id": product.id if product else None,
             "name": product.name if product else "",
             "qty": quantity,
             "uom": self.uom.name if self.uom else (product.uom.name if product and product.uom else ""),
             "unit_cost": None,
             "cost": material_cost + op_cost,
+            "manufactured": True,
+            "children": children,
+        }
+
+    async def _explode_each_variant(self, quantity, _visited):
+        """The explosion of a product-level bill that consumes different components for
+        different variants, read without one: a "Variant" node per active variant, each the
+        whole tree for that variant. The root's cost is left out — the variants cost
+        different amounts and there is no one figure that is right."""
+        ProductVariant = get_model("ProductVariant")
+        await self.fetch_related("product", "product__uom", "uom")
+        product = self.product
+        variants = await ProductVariant.filter(product=self.product_id).order_by("id ASC").all()
+        children = []
+        for variant in variants:
+            node = await self.explode(variant, quantity=quantity, _visited=_visited)
+            node["kind"] = "Variant"
+            node["name"] = variant.display_name
+            children.append(node)
+        return {
+            "kind": "Product",
+            "variant_id": None,
+            "product_id": product.id if product else None,
+            "name": product.name if product else "",
+            "qty": quantity,
+            "uom": self.uom.name if self.uom else (product.uom.name if product and product.uom else ""),
+            "unit_cost": None,
+            "cost": None,
             "manufactured": True,
             "children": children,
         }

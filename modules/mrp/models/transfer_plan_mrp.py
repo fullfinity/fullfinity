@@ -20,6 +20,8 @@ class TransferPlanMrp(Model):
         related_name="component_plans",
         description="Manufacturing Order",
         on_delete="CASCADE",
+        # Allocation is searched by the manufacturing order a component row serves.
+        searchable=True,
         # Not carried onto a DUPLICATE (see TransferPlan.origin_model): the order's
         # Components tab is bound to these plans, so a copy holding the link would add
         # phantom component demand to an order nobody changed.

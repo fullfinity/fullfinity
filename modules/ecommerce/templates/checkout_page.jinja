@@ -12,7 +12,7 @@
    fallback shows the order and says plainly what is needed, and the `<noscript>` states it
    rather than leaving the shopper to discover it by clicking.
 
-   Context: cart (SaleOrder, lines prefetched), website, shipping_methods, customer_known
+   Context: cart (SaleOrder, lines prefetched), website, shipping_options ((method, price) pairs), customer_known
    (is a signed-in customer buying? NOT `is_authenticated`, which is the chrome's own "is
    anyone signed in" and must not be overwritten here), guest_checkout, sign_in_url, contact,
    contact_phone, currency, currency_symbol, line_images, tax_breakdown, saved_addresses_json,
@@ -32,7 +32,7 @@
 
 <div class="container">
   <div data-component="CheckoutForm"
-       data-props='{"websiteId": {{ website.id }}, "currencySymbol": "{{ currency_symbol }}", "currency": {{ currency | tojson }}, "isAuthenticated": {{ 'true' if customer_known else 'false' }}, "guestCheckout": {{ 'true' if guest_checkout else 'false' }}, "signInUrl": "{{ sign_in_url }}", "contactName": "{{ contact.name if contact else '' }}", "contactEmail": "{{ contact.email if contact else '' }}", "contactPhone": "{{ contact_phone }}", "savedAddresses": {{ saved_addresses_json | safe }}, "shippingMethods": [{% for sm in shipping_methods %}{% if not loop.first %}, {% endif %}{"id": {{ sm.id }}, "name": "{{ sm.name }}", "price": {{ sm.fixed_price or 0 }}}{% endfor %}], "selectedShippingMethodId": {{ selected_shipping_id or 'null' }}}'>
+       data-props='{"websiteId": {{ website.id }}, "currencySymbol": "{{ currency_symbol }}", "currency": {{ currency | tojson }}, "isAuthenticated": {{ 'true' if customer_known else 'false' }}, "guestCheckout": {{ 'true' if guest_checkout else 'false' }}, "signInUrl": "{{ sign_in_url }}", "contactName": "{{ contact.name if contact else '' }}", "contactEmail": "{{ contact.email if contact else '' }}", "contactPhone": "{{ contact_phone }}", "savedAddresses": {{ saved_addresses_json | safe }}, "shippingMethods": [{% for sm, sm_price in shipping_options %}{% if not loop.first %}, {% endif %}{"id": {{ sm.id }}, "name": "{{ sm.name }}", "price": {{ sm_price | tojson }}}{% endfor %}], "selectedShippingMethodId": {{ selected_shipping_id or 'null' }}}'>
 
     <!-- First paint. Replaced by the island as soon as it hydrates. -->
     <div class="checkout-layout">
@@ -68,10 +68,10 @@
         </div>
         {% endif %}
 
-        {% if shipping_methods %}
+        {% if shipping_options %}
         <div class="checkout-section">
           <h2 class="checkout-section-title">{{ t('Delivery') }}</h2>
-          {% for method in shipping_methods %}
+          {% for method, method_price in shipping_options %}
           <label class="checkout-option">
             <span class="d-flex align-items-center gap-3">
               <input class="form-check-input" type="radio" name="shipping_method"
@@ -80,7 +80,7 @@
               <span style="font-weight: 500;">{{ method.name }}</span>
             </span>
             <span style="font-weight: 600;">
-              {%- if method.fixed_price %}{{ method.fixed_price | money(currency) }}{% else %}{{ t('Free') }}{% endif -%}
+              {%- if method_price is none %}{% elif method_price %}{{ method_price | money(currency) }}{% else %}{{ t('Free') }}{% endif -%}
             </span>
           </label>
           {% endfor %}

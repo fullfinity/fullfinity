@@ -17,6 +17,9 @@ rather than holding a stream open that will stay silent forever.
 a session token, or an `mcp_` OAuth access token (audience-bound to this endpoint — see
 `models/oauth.py`) on `Authorization: Bearer`. Whichever it was, the call runs as that account
 with exactly its access rights; there is no MCP-specific permission to keep in step with them.
+The platform also holds every call here to the seat rule a login is held to — a service
+account's key is refused, and so is a person beyond the licensed seats (`enforce_assistant_seat`
+in the engine) — so an assistant is always a seated person, never a shared key.
 """
 import base64
 import copy

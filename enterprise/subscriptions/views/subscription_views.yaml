@@ -45,6 +45,19 @@
       properties:
         readonly: true
         visible: Q(cancel_at_period_end=True)
+    # Whether the subscription's quantity (users, licences) sets this line, or it is a fixed fee: set
+    # once, from the plan, so it lives in the row's panel rather than as a column.
+    - type: field
+      name: per_unit
+      properties:
+        detail: true
+        visible: Q(charge_type='Recurring')
+    # Whether the line keeps a price set for it, or takes its product's for the billing period.
+    - type: field
+      name: price_set
+      properties:
+        detail: true
+        visible: Q(charge_type='Recurring')
     # Scheduling a line to end is set per line, in the row's panel: it is rare, and a column
     # of switches that are almost always off would be scanned past on every line.
     - type: field
@@ -53,6 +66,15 @@
         detail: true
         visible: Q(charge_type='Recurring')
         readonly: Q(_parent.state__nin=['Trial', 'Active', 'Paused'])
+    - type: inlineButton
+      anchor: line_change
+      properties:
+        icon: ArrowLeftRight
+        method: action_change
+        requires_saved: true
+        groups: [subscriptions_manager]  # only managers may change a subscription
+        hint: Change what this line sells, or how many, from today — the difference for the rest of the period is billed or credited.
+        visible: Q(charge_type='Recurring') & Q(_parent.state__in=['Trial', 'Active', 'Paused'])
 
 - data_type: UiView
   name: subscription_line_form_view
@@ -78,6 +100,10 @@
       content:
       - type: field
         name: quantity
+      - type: field
+        name: per_unit
+        properties:
+          visible: Q(charge_type='Recurring')
       - type: field
         name: unit_price
       - type: field
@@ -252,7 +278,16 @@
       icon: ArrowLeftRight
       method: action_open_change_plan_wizard
       visible: "Q(state__in=['Trial','Active','Paused'])"
-      hint: Click on Change Plan to switch this subscription to another plan (tier) — proration is handled for you.
+      hint: Click on Change Plan to move this subscription to another plan, now or when the current period ends.
+  - type: actionButton
+    anchor: action_cancel_scheduled_plan
+    properties:
+      groups: [subscriptions_manager]  # only managers may change a subscription
+      label: Keep Current Plan
+      icon: Undo2
+      method: action_cancel_scheduled_plan
+      visible: "Q(scheduled_plan__isnull=False)"
+      hint: Click on Keep Current Plan to drop the plan change scheduled for the end of the period.
   - type: actionButton
     anchor: action_apply_changes
     properties:
@@ -343,6 +378,15 @@
         name: recurring_plan
         properties:
           readonly: "Q(state__nin=['Draft'])"
+      - type: field
+        name: scheduled_plan
+        properties:
+          readonly: true
+          visible: "Q(scheduled_plan__isnull=False)"
+      - type: field
+        name: scheduled_plan_date
+        properties:
+          visible: "Q(scheduled_plan__isnull=False)"
       - type: field
         name: user
     - type: column
@@ -440,6 +484,15 @@
             name: payment_token
           - type: field
             name: auto_charge
+          # A first period paid by a card hold: shown only while there is one.
+          - type: field
+            name: payment_hold
+            properties:
+              visible: Q(payment_hold__isnull=False)
+          - type: field
+            name: pending_start_invoice
+            properties:
+              visible: Q(pending_start_invoice__isnull=False)
           - type: field
             name: interval_count
           - type: field

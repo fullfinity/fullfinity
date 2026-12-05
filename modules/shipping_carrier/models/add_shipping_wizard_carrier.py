@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
+from fullfinity.engine.jinja_filters import ambient_number_locale
+from fullfinity.engine.template_compiler import format_monetary
 
 
 class AddShippingWizardCarrier(Model):
@@ -36,7 +38,7 @@ class AddShippingWizardCarrier(Model):
         self.carrier_quote = ""
         if not self.shipping_method:
             return
-        await self.fetch_related("shipping_method", "order")
+        await self.fetch_related("shipping_method", "order", "order__currency")
         if self.shipping_method.delivery_type != "Live Carrier Rate" or not self.order:
             return
 
@@ -54,12 +56,12 @@ class AddShippingWizardCarrier(Model):
         # showing 0.00 with no explanation reads as a broken quote.
         self.shipping_price = price
         quoted = service_name or t("the cheapest service")
-        if self.shipping_method.free_over > 0 and (self.order.total) >= self.shipping_method.free_over:
+        if await self.order.shipping_is_free(self.shipping_method):
             self.shipping_price = 0.0
             self.carrier_quote = t(
                 "{service} — {price} from the carrier, free for this order.",
                 service=quoted,
-                price=f"{price:.2f}",
+                price=format_monetary(price, self.order.currency, locale=await ambient_number_locale()),
             )
         else:
             self.carrier_quote = t("Quoted by the carrier for {service}.", service=quoted)

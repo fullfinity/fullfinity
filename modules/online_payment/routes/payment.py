@@ -77,28 +77,33 @@ class OnlinePaymentController(Controller):
             return None
 
         messages = {
-            "success": ("Payment Successful", "The payment was processed successfully.", "green"),
+            "success": (t("Payment Successful"), t("The payment was processed successfully."), "green"),
             "submitted": (
-                "Payment Submitted",
-                "Your bank payment was submitted and is settling. This can take a few business days.",
+                t("Payment Submitted"),
+                t("Your bank payment was submitted and is settling. This can take a few business days."),
                 "blue",
             ),
-            "failed": ("Payment Failed", "The payment could not be processed.", "red"),
-            "cancelled": ("Payment Cancelled", "The payment was cancelled.", "orange"),
+            "failed": (t("Payment Failed"), t("The payment could not be processed."), "red"),
+            "cancelled": (t("Payment Cancelled"), t("The payment was cancelled."), "orange"),
+            "authorized": (
+                t("Payment Authorised"),
+                t("The amount is held on your card. Nothing is taken until it is due."),
+                "green",
+            ),
             "unverified": (
-                "Payment Not Confirmed",
-                "We could not confirm this payment with the payment provider. If you were "
-                "charged, please contact us.",
+                t("Payment Not Confirmed"),
+                t("We could not confirm this payment with the payment provider. If you were "
+                "charged, please contact us."),
                 "red",
             ),
             "pending": (
-                "Payment Pending",
-                "We have not had confirmation from the payment provider yet. This page will "
-                "update once it arrives.",
+                t("Payment Pending"),
+                t("We have not had confirmation from the payment provider yet. This page will "
+                "update once it arrives."),
                 "blue",
             ),
         }
-        title, message, color = messages.get(status, ("Payment", "Payment processed.", "blue"))
+        title, message, color = messages.get(status, (t("Payment"), t("Payment processed."), "blue"))
         notify = urlencode({"notify_title": title, "notify_message": message, "notify_color": color})
 
         separator = "&" if "?" in return_path else "?"
@@ -429,7 +434,7 @@ class OnlinePaymentController(Controller):
                 return RedirectResponse(url=redirect_url)
 
             fallback = self._payment_portal_fallback(
-                transaction, "Payment Failed", "The payment could not be processed.", "red"
+                transaction, t("Payment Failed"), t("The payment could not be processed."), "red"
             )
             if fallback:
                 return fallback
@@ -442,7 +447,11 @@ class OnlinePaymentController(Controller):
         # was submitted, funds are in-transit). Record either — the settling path
         # posts the payment to the in-transit account and marks the invoice paid,
         # optimistically; settlement/return then arrive by webhook.
-        if status in ("captured", "settling"):
+        # A hold asked for (`manual_capture`) is recorded the same way once authorised: the
+        # gateway confirmed the amount is held for this attempt, and the card it saved is stored
+        # with it. Any other attempt's "authorized" is a capture still on its way, as before.
+        holding = status == "authorized" and transaction.manual_capture
+        if status in ("captured", "settling") or holding:
             # Recording a payment the gateway CONFIRMED. A failure here used to fall into the
             # handler above and overwrite the confirmed capture with Failed — reversing it,
             # and telling a customer whose money was taken that the payment failed, so they
@@ -458,6 +467,7 @@ class OnlinePaymentController(Controller):
                         payment_method_details=result.get("payment_method_details"),
                         error_message=result.get("error_message"),
                         raw_response=params,
+                        authorized_until=result.get("authorized_until"),
                     )
             except Exception:
                 logger.exception(
@@ -478,6 +488,7 @@ class OnlinePaymentController(Controller):
         # customer back to a green "Payment Successful" banner over an unpaid document.
         outcome = {
             "captured": "success",
+            "authorized": "authorized" if holding else "pending",
             "settling": "submitted",
             "failed": "failed",
             "unverified": "unverified",
@@ -489,30 +500,35 @@ class OnlinePaymentController(Controller):
             return RedirectResponse(url=redirect_url)
 
         title, msg, color = {
+            "authorized": (
+                t("Payment Authorised"),
+                t("The amount is held on your card. Nothing is taken until it is due."),
+                "green",
+            ),
             "submitted": (
-                "Payment Submitted",
-                "Your bank payment was submitted and is settling. This can take a few business days.",
+                t("Payment Submitted"),
+                t("Your bank payment was submitted and is settling. This can take a few business days."),
                 "blue",
             ),
             "failed": (
-                "Payment Failed",
-                result.get("error_message") or "The payment could not be processed.",
+                t("Payment Failed"),
+                result.get("error_message") or t("The payment could not be processed."),
                 "red",
             ),
             "unverified": (
-                "Payment Not Confirmed",
-                "We could not confirm this payment with the payment provider. If you were "
-                "charged, please contact us.",
+                t("Payment Not Confirmed"),
+                t("We could not confirm this payment with the payment provider. If you were "
+                "charged, please contact us."),
                 "red",
             ),
             "pending": (
-                "Payment Pending",
-                "We have not had confirmation from the payment provider yet.",
+                t("Payment Pending"),
+                t("We have not had confirmation from the payment provider yet."),
                 "blue",
             ),
         }.get(
             outcome,
-            ("Payment Successful", "The payment was processed successfully.", "green"),
+            (t("Payment Successful"), t("The payment was processed successfully."), "green"),
         )
 
         # Fallback: redirect to portal invoice page if payment link exists
@@ -526,6 +542,11 @@ class OnlinePaymentController(Controller):
             return self._payment_plain_page(
                 t("Payment Pending"),
                 t("We have not had confirmation from the payment provider yet."),
+            )
+        if outcome == "authorized":
+            return self._payment_plain_page(
+                t("Payment Authorised"),
+                t("The amount is held on your card. Nothing is taken until it is due."),
             )
         if outcome == "submitted":
             return self._payment_plain_page(
@@ -554,7 +575,7 @@ class OnlinePaymentController(Controller):
                 return RedirectResponse(url=redirect_url)
 
             fallback = self._payment_portal_fallback(
-                transaction, "Payment Cancelled", "The payment was cancelled.", "orange"
+                transaction, t("Payment Cancelled"), t("The payment was cancelled."), "orange"
             )
             if fallback:
                 return fallback
@@ -1069,9 +1090,11 @@ class OnlinePaymentController(Controller):
         return HTMLResponse(self._render_sandbox_page(
             html.escape(provider), html.escape(amount), html.escape(pay_url, quote=True),
             html.escape(fail_url, quote=True), html.escape(cancel_url, quote=True),
+            hold=transaction.manual_capture,
         ))
 
-    def _render_sandbox_page(self, provider, amount, pay_url, fail_url, cancel_url) -> str:
+    def _render_sandbox_page(self, provider, amount, pay_url, fail_url, cancel_url,
+                             hold=False) -> str:
         """Self-contained, theme-aware sandbox checkout page (no external assets)."""
         return f"""<!doctype html>
 <html lang="en">
@@ -1112,7 +1135,7 @@ class OnlinePaymentController(Controller):
     <h1>{provider}</h1>
     <p class="sub">Simulated checkout — no real payment is processed.</p>
     <div class="amount">{amount}</div>
-    <a class="btn btn-pay" href="{pay_url}">Pay {amount}</a>
+    <a class="btn btn-pay" href="{pay_url}">{"Hold" if hold else "Pay"} {amount}</a>
     <a class="btn btn-secondary" href="{fail_url}">Simulate a declined payment</a>
     <a class="btn btn-ghost" href="{cancel_url}">Cancel</a>
     <p class="note">This is a built-in sandbox gateway for demos and testing.<br>No card is charged and no money moves.</p>
@@ -1447,8 +1470,8 @@ class OnlinePaymentController(Controller):
         if transaction.state != "Pending" or transaction.payment_token_id:
             return await self._ach_redirect_after(
                 transaction,
-                "Bank Payment Submitted",
-                "Your bank payment is already being processed.",
+                t("Bank Payment Submitted"),
+                t("Your bank payment is already being processed."),
                 "green" if transaction.state in ("Settling", "Captured") else "orange",
             )
 
@@ -1462,16 +1485,16 @@ class OnlinePaymentController(Controller):
                 await transaction.submit_ach()
                 return await self._ach_redirect_after(
                     transaction,
-                    "Bank Payment Submitted",
-                    "Your bank debit was submitted and is settling. This can take a few business days.",
+                    t("Bank Payment Submitted"),
+                    t("Your bank debit was submitted and is settling. This can take a few business days."),
                     "green",
                 )
 
             # Micro-deposit path: mandate saved, awaiting verification.
             return await self._ach_redirect_after(
                 transaction,
-                "Verify Your Bank Account",
-                "We sent two small deposits to your bank. Confirm the amounts to complete payment.",
+                t("Verify Your Bank Account"),
+                t("We sent two small deposits to your bank. Confirm the amounts to complete payment."),
                 "orange",
             )
         except Exception as e:
@@ -1480,7 +1503,7 @@ class OnlinePaymentController(Controller):
                 status="failed", error_message=str(e), raw_response=params
             )
             return await self._ach_redirect_after(
-                transaction, "Bank Link Failed", str(e), "red"
+                transaction, t("Bank Link Failed"), str(e), "red"
             )
 
     @route("/api/online_payment/ach/verify", methods=["POST"], auth="public")
