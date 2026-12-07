@@ -55,7 +55,7 @@ class TestFaqKeyVocabulary(TestCase):
 class TestRestoreStrandedFaqItems(TestCase):
     async def _section(self, settings):
         Page = get_model("WebPage")
-        Section = get_model("WebsitePageSection")
+        Section = get_model("WebPageLayout")
         site = await get_model("Website").filter(active=True).order_by("id ASC").first()
         page, _ = await Page.get_or_create(
             slug="faq-migration-test",
@@ -71,7 +71,7 @@ class TestRestoreStrandedFaqItems(TestCase):
 
         await restore_stranded_faq_items(self.env)
 
-        Section = get_model("WebsitePageSection")
+        Section = get_model("WebPageLayout")
         reloaded = await Section.filter(id=section[0].id).first()
         self.assertEqual(reloaded.settings_data.get("questions"), entries)
         self.assertNotIn("items", reloaded.settings_data)
@@ -85,7 +85,7 @@ class TestRestoreStrandedFaqItems(TestCase):
 
         await restore_stranded_faq_items(self.env)
 
-        Section = get_model("WebsitePageSection")
+        Section = get_model("WebPageLayout")
         reloaded = await Section.filter(id=section[0].id).first()
         self.assertEqual(reloaded.settings_data.get("questions"), current)
 

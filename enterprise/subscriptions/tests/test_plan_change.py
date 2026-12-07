@@ -222,7 +222,8 @@ class TestChangeQuantity(SubscriptionTestBase):
         Subscription = get_model("Subscription")
         FinancialDocument = get_model("FinancialDocument")
         sub = await self._active_sub(qty=2)
-        await sub.action_pause()
+        # Paused (as the renewal at period end leaves it).
+        await sub.with_ctx(pause_now=True).action_pause()
         sub = await Subscription.filter(id=sub.id).first()
         base = await FinancialDocument.filter(subscription=sub.id).count()
         await sub.action_change_quantity(6)

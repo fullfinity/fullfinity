@@ -292,7 +292,7 @@ class SignatureRequest(Model):
 
     async def _notify_signer(self, signer):
         """Email one signer their unique signing link."""
-        EmailMessage = get_model("EmailMessage")
+        EmailMessage = get_model("Message")
         base = (await get_param("base_url")) or ""
         link = f"{base}/sign/{signer.access_token}"
         subject = t("Signature requested: {doc}", doc=self.name)
@@ -371,7 +371,7 @@ class SignatureRequest(Model):
         code = f"{secrets.randbelow(1000000):06d}"
         await store.set(f"otp:{token}", code, ttl=OTP_TTL)
         await store.delete(f"otp_fail:{token}")
-        EmailMessage = get_model("EmailMessage")
+        EmailMessage = get_model("Message")
         subject = t("Your verification code: {code}", code=code)
         body = t(
             "<p>Your one-time verification code to sign <strong>{doc}</strong> is:</p>"
@@ -662,7 +662,7 @@ class SignatureRequest(Model):
         The signed document is private, so there is no one link for everybody: each
         signer gets their own token-checked `/sign/<token>/document` link, and the sender
         the request in the app (where its access rules apply)."""
-        EmailMessage = get_model("EmailMessage")
+        EmailMessage = get_model("Message")
         base = (await get_param("base_url")) or ""
         await self.fetch_related("signers", "user")
         subject = t("Completed: {doc}", doc=self.name)

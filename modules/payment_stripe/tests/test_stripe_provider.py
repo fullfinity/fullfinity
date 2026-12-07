@@ -136,10 +136,20 @@ class TestStripeProcessWebhook(StripeProviderTestBase):
             "checkout.session.expired": "cancelled",
             "charge.refunded": "refunded",
         }
-        for event_type, expected in cases.items():
-            payload = {"data": {"object": {"id": "pi_1"}}}
-            result = await integration.process_webhook(event_type, payload)
-            self.assertEqual(result["status"], expected, msg=f"event {event_type}")
+        listed = {"data": [{"id": "re_1", "amount": 500, "currency": "usd", "status": "succeeded"}]}
+
+        async def refunds_api(self, method, path, idempotency_key=None, **kwargs):
+            return listed
+
+        with patch.object(get_model("Integration"), "_stripe_request", refunds_api):
+            for event_type, expected in cases.items():
+                payload = {"data": {"object": {"id": "ch_1", "payment_intent": "pi_1"}}}
+                result = await integration.process_webhook(event_type, payload)
+                self.assertEqual(result["status"], expected, msg=f"event {event_type}")
+                if event_type == "charge.refunded":
+                    # Refunds come one by one, by Stripe's id — never as an unnamed total.
+                    self.assertEqual(result["refunds"],
+                                     [{"reference": "re_1", "amount": 5.0, "status": "succeeded"}])
 
     async def test_unknown_event_defaults_pending(self):
         integration = await self.get_integration()

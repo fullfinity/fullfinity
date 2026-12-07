@@ -22,7 +22,7 @@ class HeroVideoBase(TestCase):
         Website = get_model("Website")
         Company = get_model("Company")
         WebPage = get_model("WebPage")
-        Section = get_model("WebsitePageSection")
+        Section = get_model("WebPageLayout")
 
         company = await Company.filter().first()
         if not company:

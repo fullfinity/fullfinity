@@ -198,6 +198,39 @@ registry.component("WebsiteCarousel", function WebsiteCarousel({ id, autoplay = 
 // Keyed on markup, not on a theme: any pack's gallery/video section that keeps these class
 // names and attributes gets the behaviour.
 // =========================================================================
+// =========================================================================
+// A "Go Back" link on a page a visitor may land on directly — the 404.
+//
+// The markup ships it hidden and marked `data-back-link`. It is revealed only when the visitor
+// came from another page of this same site: that is the one case where going back keeps them on
+// the site. Someone who arrived from a search result, a bookmark or another site was otherwise
+// offered a button that left the site or did nothing. Keyed on markup, not on a theme, like the
+// pop-ups below, so every theme's 404 gets it.
+// =========================================================================
+function revealBackLinks() {
+  let cameFromThisSite = false;
+  try {
+    cameFromThisSite = Boolean(document.referrer)
+      && new URL(document.referrer).origin === window.location.origin
+      && window.history.length > 1;
+  } catch (_err) {
+    cameFromThisSite = false;   // an unparseable referrer is not this site
+  }
+  if (!cameFromThisSite) return;
+  document.querySelectorAll("[data-back-link]").forEach((link) => {
+    link.hidden = false;
+    link.addEventListener("click", (event) => {
+      event.preventDefault();
+      window.history.back();
+    });
+  });
+}
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", revealBackLinks);
+} else {
+  revealBackLinks();
+}
+
 document.addEventListener("show.bs.modal", (event) => {
   const modal = event.target;
   const tile = event.relatedTarget;

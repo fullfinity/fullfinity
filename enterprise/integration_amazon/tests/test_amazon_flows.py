@@ -233,6 +233,10 @@ class TestImportOrders(AmazonFlowBase):
         self.assertEqual(order.delivery_address.street, "1 Main St")
         self.assertEqual(order.delivery_address.zip, "98101")
         self.assertEqual(order.delivery_address.parent_id, order.contact.id)
+        # Amazon sends ISO alpha-2 and the region's own code: both must land.
+        await order.delivery_address.fetch_related("country", "state")
+        self.assertEqual(order.delivery_address.country.iso_alpha_2(), "US")
+        self.assertEqual(order.delivery_address.state.code, "US-WA")
 
     async def test_order_in_a_currency_without_a_price_list_is_refused(self):
         # A EUR order must not be booked as if it were in the company's currency.

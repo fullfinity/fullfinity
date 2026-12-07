@@ -23,7 +23,7 @@ from fullfinity.engine.testing import TestCase
 class TestThemeSwitchPreservesContent(TestCase):
     async def _section(self, settings):
         Page = get_model("WebPage")
-        Section = get_model("WebsitePageSection")
+        Section = get_model("WebPageLayout")
         site = await get_model("Website").filter(active=True).order_by("id ASC").first()
         page, _ = await Page.get_or_create(
             slug="theme-switch-test",
@@ -59,7 +59,7 @@ class TestThemeSwitchPreservesContent(TestCase):
         for theme in themes[:2]:
             await website.update(theme=theme.id)
 
-        Section = get_model("WebsitePageSection")
+        Section = get_model("WebPageLayout")
         reloaded = await Section.filter(id=section.id).first()
         self.assertEqual(
             reloaded.settings_data, content,
@@ -71,7 +71,7 @@ class TestThemeSwitchPreservesContent(TestCase):
         """The case that reads as data loss but must not be: hidden, not deleted."""
         section = await self._section({"items": [], "link_columns": [{"title": "Keep me"}]})
 
-        Section = get_model("WebsitePageSection")
+        Section = get_model("WebPageLayout")
         reloaded = await Section.filter(id=section.id).first()
         self.assertEqual(
             reloaded.settings_data.get("link_columns"), [{"title": "Keep me"}],
@@ -82,7 +82,7 @@ class TestThemeSwitchPreservesContent(TestCase):
     async def test_section_points_at_a_style_not_a_theme_record(self):
         """`template_identifier` is a string on purpose: a page must never hold a foreign
         theme's private record id, which is what breaks when that theme is deactivated."""
-        Section = get_model("WebsitePageSection")
+        Section = get_model("WebPageLayout")
         field = Section._fields["template_identifier"]
         self.assertEqual(
             type(field).__name__, "Char",

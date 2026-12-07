@@ -62,6 +62,27 @@ class WebsiteThemeExt(Model):
         for record in records:
             record.is_current_theme = "Current Theme" if record.id in in_use else None
 
+    async def adopt_on_sites_without_one(cls, identifier: str):
+        """Adopt the theme `identifier` — theme and default chrome — on every website that has
+        no theme, and finish adopting it on sites already on it but missing its chrome.
+
+        This is what a theme module's `post_install` (and `post_update`) calls. A site on a
+        DIFFERENT theme is never touched: installing a theme must not take a site away from
+        the one it uses. Idempotent — it fills what is missing and keeps a site's own chrome.
+        The second state is why it belongs in `post_update` too: a site an older hook gave
+        only the theme has already had its install.
+        """
+        theme = await cls.filter(identifier=identifier).first()
+        if not theme:
+            return
+        Website = get_model("Website")
+        unthemed = await Website.filter(theme__isnull=True).all()
+        ours = await Website.filter(
+            Q(theme__id=theme.id) & (Q(header_template__isnull=True) | Q(footer_template__isnull=True))
+        ).all()
+        for website in list(unthemed) + list(ours):
+            await website.adopt_theme(theme)
+
     async def install_module(self):
         """Install the theme module."""
         await self.fetch_related("theme_module")

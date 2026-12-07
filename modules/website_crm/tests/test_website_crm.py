@@ -234,7 +234,7 @@ class TestContactFormCapturesWithoutEmail(TestCase):
         from fullfinity.modules.website.routes import contact as contact_routes
         from fullfinity.modules.website.routes.contact import ContactController
 
-        section = await get_model("WebsitePageSection").filter().first()
+        section = await get_model("WebPageLayout").filter().first()
         await section.update(settings_data=settings)
 
         async def failing_send(*args, **kwargs):

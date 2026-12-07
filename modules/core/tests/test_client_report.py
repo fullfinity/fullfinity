@@ -66,10 +66,10 @@ class ClientReportTest(TestCase):
         self.assertEqual(jwt.decode(renewed, get_config("SECRET_KEY"), algorithms=["HS256"])["mfa"], passed)
 
         middleware._record_client(_request(("198.51.100.7", 1)), renewed, user.id)
-        factor = middleware.get_request_ctx("client_multi_factor")[0]
+        factor = middleware.client_multi_factor()[0]
         self.assertEqual((factor["type"], factor["timestamp"]), ("TOTP", "2026-11-23T10:00:00.000Z"))
         self.assertEqual(len(factor["unique_reference"]), 64)
 
         plain = auth_api.mint_session(user.id)
         middleware._record_client(_request(("198.51.100.7", 1)), plain["access_token"], user.id)
-        self.assertEqual(middleware.get_request_ctx("client_multi_factor"), [])
+        self.assertEqual(middleware.client_multi_factor(), [])

@@ -164,10 +164,19 @@ class FinancialDocumentStripeTax(Model):
 
         Numbers are unique only within a company, and one Stripe account can serve several
         companies — two companies' INV-00001 would collide and the second report fail — so
-        the reference names the company too. An invoice posted again after a cancellation
-        needs its own, so a later report adds its count."""
+        the reference names the company too. Nor are a number and a company name unique across
+        DATABASES: two of one name share them (a restored copy, a second install on the same
+        Stripe account, every throwaway hub the cloud journey makes), and Stripe refused the
+        second as a reused key — the invoice went out with no tax. So it also carries the
+        document's creation time to the microsecond, which never changes for this document. An
+        invoice posted again after a cancellation needs its own, so a later report adds its
+        count."""
+        from fullfinity.engine.base import epoch_seconds
+
         await self.fetch_related("company")
-        base = f"{self.number} · {self.company.name}"[:480]
+        made = self.created_date
+        stamp = f"{epoch_seconds(made)}{made.microsecond:06d}" if made else "0"
+        base = f"{self.number} · {self.company.name}"[:450] + f" · {stamp}"
         count = self.stripe_tax_reports + 1
         return base if count == 1 else f"{base} #{count}"
 

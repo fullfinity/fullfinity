@@ -156,16 +156,23 @@ class TestShippedTemplatesUseTheFilter(TestCase):
 
         # printf next to a currency symbol is the shape this bans; a bare `|format` on a
         # non-monetary number (a percentage, a rating) is left alone.
+        #
+        # Judged on what is FORMATTED — the call's own argument, or a currency symbol written
+        # right before it — not on every word of the line: a star rating printed on the line
+        # that also shows `app.price_label` is not money, and flagging it made the gate fail
+        # on correct code.
         printf_money = re.compile(
-            r"(currency[_.]?symbol\s*\}\}\s*\{\{\s*|[$€£¥]\s*\{\{\s*)?[\"']%\.\d+f[\"']\s*\|\s*format\("
+            r"(currency[_.]?symbol\s*\}\}\s*\{\{\s*|[$€£¥]\s*\{\{\s*)?[\"']%\.\d+f[\"']\s*\|\s*format\(([^)]*)\)"
         )
+        money_words = re.compile(r"currency|price|amount|total|subtotal|due|balance|deposit", re.I)
         offenders = []
         for repo, path in templates:
             for lineno, line in enumerate(path.read_text().splitlines(), 1):
-                if not printf_money.search(line):
-                    continue
-                if re.search(r"currency|price|amount|total|subtotal|due|balance|deposit", line, re.I):
-                    offenders.append(f"{path.relative_to(repo)}:{lineno}")
+                for match in printf_money.finditer(line):
+                    symbol, argument = match.group(1), match.group(2)
+                    if symbol or money_words.search(argument):
+                        offenders.append(f"{path.relative_to(repo)}:{lineno}")
+                        break
 
         self.assertEqual(
             offenders, [],

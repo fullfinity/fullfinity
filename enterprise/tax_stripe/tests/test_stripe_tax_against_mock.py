@@ -20,8 +20,15 @@ from unittest.mock import patch
 
 import httpx
 
-from fullfinity.engine.base import UserError, as_company, get_model
+from fullfinity.engine.base import UserError, as_company, get_model, utc_now
 from fullfinity.engine.testing import TestCase
+
+
+def _stamp(document):
+    """The creation stamp a Stripe Tax reference carries (financial_document_stripe_tax)."""
+    from fullfinity.engine.base import epoch_seconds
+    made = document.created_date
+    return f"{epoch_seconds(made)}{made.microsecond:06d}"
 
 
 def _load_mock():
@@ -152,7 +159,7 @@ class StripeTaxAgainstMockTest(TestCase):
         self.assertAlmostEqual(invoice.stripe_tax_amount, 15.53, places=2)
         # The company is named too: one Stripe account may serve several companies.
         self.assertEqual((invoice.stripe_tax_state, invoice.stripe_tax_reference),
-                         ("Reported", f"{invoice.number} · Puget Sound Supply Co"))
+                         ("Reported", f"{invoice.number} · Puget Sound Supply Co · {_stamp(invoice)}"))
         self.assertTrue(all(line.stripe_tax_line_item for line in invoice.lines))
 
         sent = self._last("/tax/calculations")
@@ -239,7 +246,8 @@ class StripeTaxAgainstMockTest(TestCase):
         with as_company(self.company.id):
             await invoice.cancel()
         sent = self._last("/create_reversal")["body"]
-        self.assertEqual((sent["mode"], sent["reference"]), ("full", f"{invoice.number} · Puget Sound Supply Co (void)"))
+        self.assertEqual((sent["mode"], sent["reference"]),
+                         ("full", f"{invoice.number} · Puget Sound Supply Co · {_stamp(invoice)} (void)"))
         invoice = await get_model("FinancialDocument").filter(id=invoice.id).first()
         self.assertEqual(invoice.stripe_tax_state, "Reversed")
 
@@ -248,7 +256,7 @@ class StripeTaxAgainstMockTest(TestCase):
             await invoice.reset()
         invoice = await self._post(await get_model("FinancialDocument").filter(id=invoice.id).first())
         self.assertEqual((invoice.stripe_tax_state, invoice.stripe_tax_reference),
-                         ("Reported", f"{invoice.number} · Puget Sound Supply Co #2"))
+                         ("Reported", f"{invoice.number} · Puget Sound Supply Co · {_stamp(invoice)} #2"))
 
     async def test_stripe_down_at_reporting_leaves_the_invoice_posted_and_failed(self):
         invoice = await self._invoice(self.seattle, 100.0)
@@ -297,3 +305,21 @@ class StripeTaxAgainstMockTest(TestCase):
         self.assertEqual(result["color"], "green")
         code = await get_model("StripeTaxCode").filter(code="txcd_10103001").first()
         self.assertIsNotNone(code)
+
+    async def test_the_sweep_rereads_the_status_once_a_day(self):
+        # The sweep compared a stored (naive UTC) check time with an aware "now" and raised on
+        # every pass after the first check, so the daily re-read stopped for good.
+        integration = await self._integration()
+        Integration = get_model("Integration")
+        with as_company(self.company.id):
+            await integration.update(stripe_tax_checked_on=utc_now() - timedelta(hours=2))
+        await Integration.sync_stripe_tax()              # checked recently: no re-read
+        with as_company(self.company.id):
+            fresh = await Integration.filter(id=integration.id).first()
+            self.assertLess(utc_now() - fresh.stripe_tax_checked_on, timedelta(hours=3))
+            self.assertGreater(utc_now() - fresh.stripe_tax_checked_on, timedelta(hours=1))
+            await fresh.update(stripe_tax_checked_on=utc_now() - timedelta(days=2))
+        await Integration.sync_stripe_tax()              # a day old: read again
+        with as_company(self.company.id):
+            fresh = await Integration.filter(id=integration.id).first()
+            self.assertLess(utc_now() - fresh.stripe_tax_checked_on, timedelta(minutes=5))

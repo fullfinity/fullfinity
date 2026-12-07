@@ -181,7 +181,9 @@ class SeedDependsGateTest(TestCase):
     async def test_enterprise_and_custom_areas_are_scanned(self):
         for area in ("enterprise", "custom"):
             root = self._root()
-            directory = os.path.join(root, "fullfinity", area, "app", "views")
+            # Where each root really is: `fullfinity/enterprise`, and `custom/` at the top.
+            base = [area] if area == "custom" else ["fullfinity", area]
+            directory = os.path.join(root, *base, "app", "views")
             os.makedirs(directory)
             with open(os.path.join(directory, "v.yaml"), "w") as handle:
                 handle.write(_view("v", "missing_file"))

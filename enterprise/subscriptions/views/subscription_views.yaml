@@ -302,17 +302,17 @@
       groups: [subscriptions_manager]  # only managers may change a subscription
       icon: Pause
       method: action_pause
-      visible: "Q(state='Active')"
-      hint: Click on Pause to temporarily stop billing without cancelling.
+      visible: "Q(state='Active') & Q(pause_at_period_end=False)"
+      hint: Click on Pause to stop billing from the end of the current period, without cancelling.
   - type: actionButton
     anchor: action_resume
     properties:
       groups: [subscriptions_manager]  # only managers may change a subscription
       icon: Play
       method: action_resume
-      visible: "Q(state='Paused')"
+      visible: "Q(state='Paused') | Q(pause_at_period_end=True)"
       primary: true
-      hint: Click on Resume to restart billing from today.
+      hint: Click on Resume to restart billing from today, or to keep a subscription running that was set to pause.
   - type: actionButton
     anchor: action_churn
     properties:
@@ -356,6 +356,12 @@
         Current: green
         Past Due: orange
         Suspended: red
+  - type: statusbar
+    name: pause_at_period_end
+    properties:
+      visible: Q(pause_at_period_end=True)
+      labels: {'true': Pausing at Period End}
+      colors: {'true': orange}
   # Key identity/summary fields live in the right-hand Properties panel so the
   # canvas stays focused on the lines. The panel is narrow — fields stack in a
   # single column (no row/column grid).
@@ -404,6 +410,10 @@
         name: next_invoice_date
         properties:
           readonly: true
+      - type: field
+        name: resume_date
+        properties:
+          visible: "Q(state='Paused') | Q(pause_at_period_end=True)"
       - type: field
         name: end_date
     - type: column

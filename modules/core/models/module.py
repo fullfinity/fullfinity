@@ -854,26 +854,16 @@ async def _run_module_hook(identifier, path, op=None, **kwargs):
     # is what silently stripped the barcode off POS receipts on any install carrying
     # the Barcode app — `barcode.writer` no longer existed.
     #
-    # Same resolution as `Env._ensure_module_imported`. A module outside the package
-    # still needs the sys.path form, since it has no dotted name to reach it by.
-    package_root = os.path.dirname(
-        os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    )  # .../fullfinity
-    abs_module_path = os.path.join(abs_base_path, module_folder)
-    in_package = abs_module_path == package_root or abs_module_path.startswith(
-        package_root + os.sep
-    )
+    # The same name boot and `Env._ensure_module_imported` import it under
+    # (`module_import_name`) — a second rule here loaded every `custom/` module's
+    # `__init__.py` again under its bare folder name.
+    from fullfinity.engine.module_registry import module_import_name
 
+    dotted, path_entry = module_import_name(os.path.join(abs_base_path, module_folder))
     path_added = False
-    if in_package:
-        dotted = os.path.relpath(
-            abs_module_path, os.path.dirname(package_root)
-        ).replace(os.sep, ".")
-    else:
-        dotted = module_folder
-        if abs_base_path not in sys.path:
-            sys.path.insert(0, abs_base_path)
-            path_added = True
+    if path_entry not in sys.path:
+        sys.path.insert(0, path_entry)
+        path_added = True
 
     # The PACKAGE, not `<pkg>.__init__`. A package object already IS its `__init__.py`
     # namespace, so asking for the submodule builds a SECOND module object from the
@@ -942,8 +932,8 @@ async def _run_module_hook(identifier, path, op=None, **kwargs):
         raise
     finally:
         # Clean up: remove the path we added
-        if path_added and abs_base_path in sys.path:
-            sys.path.remove(abs_base_path)
+        if path_added and path_entry in sys.path:
+            sys.path.remove(path_entry)
 
 
 class Module(Model):
@@ -3441,10 +3431,9 @@ class Module(Model):
             # Pure data migration, not tied to a schema change (a backfill, a storage
             # reshape). Run its hook ("module.path:fn"); the hook is responsible for being a
             # no-op where it doesn't apply. Replaces the retired version-keyed upgrade hooks.
-            import importlib
+            from fullfinity.engine.module_registry import resolve_ledger_hook
 
-            module_path, fn_name = entry["hook"].split(":", 1)
-            await getattr(importlib.import_module(module_path), fn_name)(env)
+            await resolve_ledger_hook(entry["hook"], entry.get("module"))(env)
             return
         elif action in ("rename_anchor", "remove_anchor"):
             # A base-VIEW anchor change: no schema/DDL at all. Its only effect is carrying
@@ -3545,11 +3534,9 @@ class Module(Model):
 
             await encrypt_stored_plaintext(env, model, entry["field"])
         elif action == "complex":
-            import importlib
+            from fullfinity.engine.module_registry import resolve_ledger_hook
 
-            module_path, fn_name = entry["hook"].split(":", 1)
-            hook = getattr(importlib.import_module(module_path), fn_name)
-            await hook(env)
+            await resolve_ledger_hook(entry["hook"], entry.get("module"))(env)
 
     def _validate_engine_compatibility(cls, installed):
         """Refuse to upgrade when an installed app targets a different engine MAJOR than the one
@@ -3589,8 +3576,9 @@ class Module(Model):
         import os
 
         from fullfinity.engine.schema_baseline import (
-            choice_diff, compute_field_modules, diff_surface, extract_surface, is_under_product,
-            imported_modules, load_baseline, model_diff, model_fields, owned_models, partition_surface,
+            choice_diff, compute_field_modules, dependency_closure, diff_surface, extract_surface,
+            is_under_product, imported_modules, load_baseline, model_diff, model_fields, owned_models,
+            partition_surface, split_model_moves,
         )
         from fullfinity.engine.schema_changes import load_ledger
 
@@ -3601,8 +3589,14 @@ class Module(Model):
         attribution = compute_field_modules(
             env._composition_module_models, env._composition_load_order
         )
-        partitions = partition_surface(extract_surface(env.model_registry, attribution))
+        surface = extract_surface(env.model_registry, attribution)
+        partitions = partition_surface(surface)
         imported = imported_modules(env._composition_module_models)
+        deps = dependency_closure([
+            {"identifier": m.identifier,
+             "dependencies": m.dependencies if isinstance(m.dependencies, list) else []}
+            for m in installed
+        ])
 
         violations = []
         for module in third_party:
@@ -3631,7 +3625,14 @@ class Module(Model):
                     f"{module.identifier}: removed/renamed Selection choice(s) "
                     f"{removed} on {model_name}.{field_name} with no record"
                 )
-            for name in models["removed"]:
+            # A model moved into one of the module's dependencies keeps its table: not a removal.
+            removed_models, _moved, move_breaks = split_model_moves(
+                models["removed"], baseline, surface, module.identifier,
+                deps.get(module.identifier, set()),
+            )
+            for msg in move_breaks:
+                violations.append(f"{module.identifier}: {msg} with no record")
+            for name in removed_models:
                 violations.append(f"{module.identifier}: removed model {name} with no record")
             for name, old_t, new_t in models["table_renamed"]:
                 violations.append(f"{module.identifier}: renamed table {name} ({old_t}->{new_t}) with no record")

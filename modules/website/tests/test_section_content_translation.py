@@ -31,7 +31,7 @@ class TestSectionContentTranslation(TestCase):
     GERMAN = "Weltweit von Teams geschätzt"
 
     async def setUp(self):
-        self.Section = get_model("WebsitePageSection")
+        self.Section = get_model("WebPageLayout")
         self.Template = get_model("WebsiteSectionTemplate")
         self.schema = [
             {"type": "text", "id": "heading", "label": "Heading"},

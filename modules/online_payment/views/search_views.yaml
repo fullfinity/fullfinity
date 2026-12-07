@@ -15,6 +15,11 @@
     identifier: txn_in_flight
     description: In Flight
     filter: (Q(state__in=['Pending', 'Authorized', 'Settling']))
+  # Money taken that is not in the books — each one a receipt the ledger is missing.
+  - type: filter
+    identifier: txn_not_booked
+    description: Not Booked
+    filter: (Q(state__in=['Settling', 'Captured', 'Partially Refunded', 'Refunded']) & Q(payment__isnull=True))
   - type: filter
     identifier: txn_captured
     description: Captured

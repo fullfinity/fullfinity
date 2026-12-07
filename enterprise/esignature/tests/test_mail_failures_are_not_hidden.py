@@ -34,7 +34,7 @@ class MailFailuresAreNotHidden(TestCase):
         self.company = await get_user_company(self.env.user) if self.env.user else None
         if self.company is None:
             self.company = await get_model("Company").filter().first()
-        self.EmailMessage = get_model("EmailMessage")
+        self.EmailMessage = get_model("Message")
 
     async def _request(self, mode="All at once", signers=1):
         SignatureRequest = get_model("SignatureRequest")

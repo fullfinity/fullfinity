@@ -192,3 +192,41 @@ class TestStripeBillingDetails(StripeProviderTestBase):
         with patch.object(get_model("Integration"), "_stripe_request", fake):
             details = await integration.billing_details("cs_done")
         self.assertEqual((details["country"], details["postal_code"]), ("DE", "10115"))
+
+
+class TestTaxIdReadBack(StripeProviderTestBase):
+    """`set_customer_tax_id`: a number the register refused is checked again when the customer
+    gives it again, and READ BACK as refused otherwise — re-registering it on every read turned
+    the refusal back into `pending` each time, so it was never seen."""
+
+    async def _ask(self, recheck_failed):
+        integration = await self.get_integration()
+        calls = []
+
+        async def fake(self, method, path, **kwargs):
+            calls.append((method, path))
+            if method == "GET" and path == "/v1/customers/cus_1/tax_ids":
+                return {"data": [{"id": "txi_1", "type": "eu_vat", "value": "DE111111111",
+                                  "verification": {"status": "unverified"}}]}
+            if method == "DELETE":
+                return {"deleted": True}
+            if method == "POST" and path == "/v1/customers/cus_1/tax_ids":
+                return {"id": "txi_2", "type": "eu_vat", "value": "DE111111111",
+                        "verification": {"status": "pending"}}
+            raise AssertionError((method, path))
+
+        with patch.object(get_model("Integration"), "_stripe_request", fake):
+            answer = await integration.set_customer_tax_id(
+                "cus_1", "eu_vat", "DE111111111", recheck_failed=recheck_failed)
+        return answer, calls
+
+    async def test_reading_back_a_refused_number_leaves_it_refused(self):
+        answer, calls = await self._ask(recheck_failed=False)
+        self.assertEqual(answer["verification"], "unverified")
+        self.assertEqual(calls, [("GET", "/v1/customers/cus_1/tax_ids")])
+
+    async def test_giving_a_refused_number_again_checks_it_again(self):
+        answer, calls = await self._ask(recheck_failed=True)
+        self.assertEqual(answer["verification"], "pending")
+        self.assertIn(("DELETE", "/v1/customers/cus_1/tax_ids/txi_1"), calls)
+        self.assertIn(("POST", "/v1/customers/cus_1/tax_ids"), calls)

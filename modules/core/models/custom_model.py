@@ -1,5 +1,4 @@
-# Copyright (C) 2026 Fullfinity Inc. All rights reserved.
-# SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
+# SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
 from fullfinity.engine.context import env_ctx
 from fullfinity.engine import default_widgets
@@ -164,6 +163,23 @@ class CustomModel(Model):
     menu_sequence = Integer(default=10, description="Menu Sequence")
     # Root menu properties (used when no parent_menu)
     menu_color = Char(max_length=20, default="#6366F1", description="Menu Color")
+    has_screens = Boolean(
+        calculate="_calc_has_screens", store=False, description="Screens Created",
+        hint="Whether the model's list and form have been created (Generate Views).",
+    )
+
+    @Model.calculate()
+    async def _calc_has_screens(self):
+        # One query for the page: which of these models already have a view of their own.
+        names = [record.name for record in self if record.name]
+        have = set()
+        if names:
+            views = await get_model("UiView").filter(
+                model__in=names, inherited_view__isnull=True
+            ).with_fields("model").all()
+            have = {view.model for view in views}
+        for record in self:
+            record.has_screens = record.name in have
 
     @Model.validate("name")
     async def check_model_name_unique(self):
@@ -1031,6 +1047,18 @@ class CustomField(Model):
         await env.build_caches(clear_cache=True)
 
         return result
+
+    async def action_deprecate(self):
+        """Retire the field without breaking anything that names it: it stays resolvable (views,
+        reports, rules and automations keep working), but is hidden, read-only and labelled
+        "(Deprecated)". Reversible, so it needs none of the reference checks a delete runs."""
+        for record in self:
+            await record.update(deprecated=True)
+
+    async def action_restore(self):
+        """Bring a deprecated field back into use."""
+        for record in self:
+            await record.update(deprecated=False)
 
     async def update(cls, records, **vals):
         """Update a custom field.

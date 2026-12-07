@@ -43,7 +43,7 @@ class TestTranslateContent(TestCase):
             ))[0]
 
     async def _section(self, owner_field, owner_id):
-        section = await get_model("WebsitePageSection").create_from_template(
+        section = await get_model("WebPageLayout").create_from_template(
             template_identifier=self.template.identifier,
             owner_field=owner_field,
             owner_id=owner_id,
@@ -65,7 +65,7 @@ class TestTranslateContent(TestCase):
         result = await self._translate(post)
 
         self.assertEqual(result["color"], "green")
-        section = await get_model("WebsitePageSection").filter(id=section.id).first()
+        section = await get_model("WebPageLayout").filter(id=section.id).first()
         # Every active language is translated; another one active in the suite (Arabic) is
         # not this test's business, so only the test language is checked.
         self.assertEqual(
@@ -86,7 +86,7 @@ class TestTranslateContent(TestCase):
         result = await self._translate(page)
 
         self.assertEqual(result["color"], "green")
-        section = await get_model("WebsitePageSection").filter(id=section.id).first()
+        section = await get_model("WebPageLayout").filter(id=section.id).first()
         # Every active language is translated; another one active in the suite (Arabic) is
         # not this test's business, so only the test language is checked.
         self.assertEqual(
@@ -122,7 +122,7 @@ class TestTranslateContent(TestCase):
             result = await self.website.action_translate_all_pages()
 
         self.assertEqual(result["color"], "green")
-        Section = get_model("WebsitePageSection")
+        Section = get_model("WebPageLayout")
         for section in (page_section, post_section):
             section = await Section.filter(id=section.id).first()
             self.assertEqual(

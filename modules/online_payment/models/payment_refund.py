@@ -18,6 +18,9 @@ class PaymentRefund(Model):
 
     _verbose_name = "Payment Refund"
     _name_field = "transaction"
+    # `state` is what the provider says became of the refund, written only by the transaction
+    # (a refund that failed is reversed there) — no one edits a refund, so nothing locks.
+    _controlled_edits = []
 
     transaction = ManyToOne(
         "PaymentTransaction",
@@ -70,6 +73,15 @@ class PaymentRefund(Model):
         currency_field="currency",
         default=0.0,
     )
+    # A refund is booked when it is made; the provider may still fail it later (the card was
+    # closed, the bank sent it back). A failed refund's payment and credit notes are cancelled
+    # and it no longer counts toward what was refunded.
+    state = Selection(
+        choices=["Succeeded", "Failed"],
+        default="Succeeded",
+        required=True,
+        description="Status",
+    )
     gateway_reference = Char(
         max_length=255,
         description="Provider Reference",
@@ -87,3 +99,6 @@ class PaymentRefund(Model):
         through="FkPaymentRefundCreditNote",
         description="Credit Notes",
     )
+
+    # One refund of the provider's is booked once, whichever path reports it.
+    _unique_together = [("transaction", "gateway_reference")]

@@ -4,8 +4,13 @@
 
 The mock proves the requests have Stripe's published shapes; this proves Stripe agrees. It runs
 only where `STRIPE_TAX_SANDBOX_KEY` (a restricted TEST key, rk_test_…) is set in the local,
-git-ignored config, on a Stripe test account with Stripe Tax active and registered in
-Washington state. Everywhere else — CI included — it is skipped.
+git-ignored config, on a Stripe test account with Stripe Tax active. Everywhere else — CI
+included — it is skipped.
+
+The account is shared and its registrations change, so the test does not assume one: it asks
+Stripe where the account is registered and invoices a customer in one of those US states (it
+knows a real address in several). An account registered in none of them skips the test and
+says what it found, rather than failing over how the account happens to be set up.
 
 Run with:
     ./fullfinity-server -c config.yaml test --module tax_stripe -k LiveSandbox
@@ -16,6 +21,19 @@ from datetime import date, timedelta
 from fullfinity.engine.base import as_company, get_model
 from fullfinity.engine.config import get_config
 from fullfinity.engine.testing import TestCase
+
+# A real street address per US state, for the customer the test invoices. Tax is computed from
+# the address, so it must be one Stripe can place.
+_ADDRESSES = {
+    "WA": ("1912 Pike Pl", "Seattle", "98101"),
+    "NY": ("350 5th Ave", "New York", "10118"),
+    "CA": ("1 Ferry Building", "San Francisco", "94111"),
+    "TX": ("100 Congress Ave", "Austin", "78701"),
+    "IL": ("233 S Wacker Dr", "Chicago", "60606"),
+    "FL": ("200 S Biscayne Blvd", "Miami", "33131"),
+    "MA": ("1 Federal St", "Boston", "02110"),
+    "PA": ("1500 Market St", "Philadelphia", "19102"),
+}
 
 
 class StripeTaxLiveSandboxTest(TestCase):
@@ -31,12 +49,13 @@ class StripeTaxLiveSandboxTest(TestCase):
         self.company = (await get_model("Company").create(
             name=f"Live Check {uuid.uuid4().hex[:8]}", currency=self.usd.id, country=usa.id,
         ))[0]
-        washington = await get_model("CountryState").filter(code="US-WA").first()
-        self.customer = (await get_model("Contact").create(
-            name="Pike Place Roasters", is_customer=True, street="1912 Pike Pl", city="Seattle",
-            state=washington.id, zip="98101", country=usa.id,
-        ))[0]
-        product = (await get_model("Product").create(name="Espresso Grinder"))[0]
+        # A physical good, said outright: a product with no code takes the account's default,
+        # which on a test account is electronically supplied services — untaxed in many states,
+        # so the invoice would carry no tax for reasons that have nothing to do with the code.
+        tangible, _ = await get_model("StripeTaxCode").get_or_create(
+            code="txcd_99999999", defaults={"name": "General - Tangible Goods"})
+        product = (await get_model("Product").create(
+            name="Espresso Grinder", stripe_tax_code=tangible.id))[0]
         self.grinder = await get_model("ProductVariant").filter(product=product.id).first()
         Integration = get_model("Integration")
         module = await get_model("Module").filter(identifier="tax_stripe").first()
@@ -48,7 +67,28 @@ class StripeTaxLiveSandboxTest(TestCase):
         with as_company(self.company.id):
             await integration.update(enabled=True, integration_mode="Test", sandbox_url=None,
                                      stripe_tax_key=str(key))
+            registrations = await integration._stripe_tax_request(
+                "GET", "tax/registrations", params={"limit": 100, "status": "active"})
         self.integration = integration
+
+        # Where the account collects today, as Stripe states it.
+        states = [
+            ((r.get("country_options") or {}).get("us") or {}).get("state")
+            for r in registrations.get("data") or [] if r.get("country") == "US"
+        ]
+        usable = [state for state in states if state in _ADDRESSES]
+        if not usable:
+            self.skipTest(
+                "The Stripe test account is registered in no US state this test has an address "
+                f"for (it collects in: {', '.join(filter(None, states)) or 'no US state'})."
+            )
+        code = sorted(usable)[0]
+        street, city, zip_code = _ADDRESSES[code]
+        self.state = await get_model("CountryState").filter(code=f"US-{code}").first()
+        self.customer = (await get_model("Contact").create(
+            name="Live Check Customer", is_customer=True, street=street, city=city,
+            state=self.state.id, zip=zip_code, country=usa.id,
+        ))[0]
 
     async def _post(self, *amounts):
         FinancialDocument = get_model("FinancialDocument")
@@ -74,7 +114,7 @@ class StripeTaxLiveSandboxTest(TestCase):
             await integration.stripe_tax_refresh()
             integration = await get_model("Integration").stripe_tax_for(self.company.id)
             self.assertEqual(integration.stripe_tax_status, "Active")
-            self.assertIn("Washington", integration.stripe_tax_collecting_in)
+            self.assertIn(self.state.name, integration.stripe_tax_collecting_in)
 
     async def test_an_invoice_its_credit_note_and_a_cancellation(self):
         invoice = await self._post(100.0, 50.0)

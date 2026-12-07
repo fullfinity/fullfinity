@@ -213,9 +213,39 @@ class TestShippedLinksDoNotFourOhFour(TestCase):
     photography. A placeholder that 404s is not a placeholder, it is a broken page, so they
     are inert `#` anchors instead — the site owner points them wherever they like.
 
-    Allowed: `#`, an in-page anchor, `/` (the home page always exists), and an absolute
-    external URL. Anything else names a page nobody ships.
+    Allowed: `#`, an in-page anchor, `/` (the home page always exists), an absolute external
+    URL, and a page served by a route of the template's own module or a module it depends on —
+    a shop theme's "Shop all" may point at `/shop`, because eCommerce is installed wherever the
+    theme is. Anything else names a page nobody ships; `/contact` and `/about` exist only as
+    demo pages, so they are not served by any route.
     """
+
+    _ROUTE = re.compile(r"""\broute\(\s*["'](/[^"'{}?]*)["']""")
+
+    _SERVED: dict = {}
+
+    def _served(self, module):
+        """The fixed paths routes serve in `module` and every module it depends on."""
+        if module in self._SERVED:
+            return self._SERVED[module]
+        closure, todo = set(), [module]
+        while todo:
+            name = todo.pop()
+            manifest = os.path.join(_MODULES, name, "manifest.yaml")
+            if name in closure or not os.path.exists(manifest):
+                continue
+            closure.add(name)
+            with open(manifest, encoding="utf-8") as fh:
+                todo.extend((yaml.safe_load(fh) or {}).get("dependencies") or [])
+        paths = set()
+        for name in closure:
+            for source in glob.glob(os.path.join(_MODULES, name, "**", "*.py"), recursive=True):
+                if f"{os.sep}tests{os.sep}" in source:
+                    continue
+                with open(source, encoding="utf-8") as fh:
+                    paths.update(self._ROUTE.findall(fh.read()))
+        self._SERVED[module] = paths
+        return paths
 
     _LINK_KEY = re.compile(r"(?:^|_)(?:url|link)$")
 
@@ -225,7 +255,7 @@ class TestShippedLinksDoNotFourOhFour(TestCase):
                 if isinstance(node, dict):
                     for key, value in node.items():
                         if isinstance(value, str) and self._LINK_KEY.search(key):
-                            yield f"{module} > {path}{key}", value
+                            yield module, f"{module} > {path}{key}", value
                         else:
                             yield from walk(value, f"{path}{key}.")
                 elif isinstance(node, list):
@@ -235,15 +265,16 @@ class TestShippedLinksDoNotFourOhFour(TestCase):
             yield from walk(defaults, "")
             for field in schema or []:
                 if isinstance(field.get("default"), str) and self._LINK_KEY.search(field.get("id") or ""):
-                    yield f"{module} > schema:{field['id']}", field["default"]
+                    yield module, f"{module} > schema:{field['id']}", field["default"]
 
     def test_no_shipped_link_points_at_a_page_we_do_not_ship(self):
         broken = [
             f"{where} = {value}"
-            for where, value in self._links()
+            for module, where, value in self._links()
             if value
             and not value.startswith(("#", "/#", "http://", "https://", "mailto:", "tel:"))
             and value != "/"
+            and value.split("?")[0].split("#")[0].rstrip("/") not in self._served(module)
         ]
         self.assertFalse(
             broken,

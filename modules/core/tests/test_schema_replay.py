@@ -892,7 +892,7 @@ class SchemaReplayTest(TestCase):
         env = types.SimpleNamespace(
             _composition_module_models={}, _composition_load_order={}, model_registry={}
         )
-        installed = [types.SimpleNamespace(identifier="acme_addon", path=module_path)]
+        installed = [types.SimpleNamespace(identifier="acme_addon", path=module_path, dependencies=["core"])]
         saved = (sb.compute_field_modules, sb.extract_surface, sb.partition_surface,
                  sb.load_baseline, sc.load_ledger)
         sb.compute_field_modules = lambda *a, **k: {}

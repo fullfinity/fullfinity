@@ -67,7 +67,7 @@ class TestProductSectionRender(ProductSectionRenderBase):
         if not page:
             self.skipTest("no company fixture")
 
-        WebsitePageSection = get_model("WebsitePageSection")
+        WebsitePageSection = get_model("WebPageLayout")
         sections = await WebsitePageSection.filter(page__id__eq=page.id).order_by("order ASC").all()
 
         self.assertEqual([s.template_identifier for s in sections], PRODUCT_PAGE_SECTIONS)
@@ -80,7 +80,7 @@ class TestProductSectionRender(ProductSectionRenderBase):
         if not page:
             self.skipTest("no company fixture")
 
-        WebsitePageSection = get_model("WebsitePageSection")
+        WebsitePageSection = get_model("WebPageLayout")
         sections = await WebsitePageSection.filter(page__id__eq=page.id).all()
 
         for section in sections:
@@ -102,7 +102,7 @@ class TestProductSectionRender(ProductSectionRenderBase):
 
         stand_in = (await build_product_preview_context(website))["product"]
 
-        WebsitePageSection = get_model("WebsitePageSection")
+        WebsitePageSection = get_model("WebPageLayout")
         core = await WebsitePageSection.filter(
             page__id__eq=page.id, template_identifier__eq="ecommerce_product_details"
         ).first()
@@ -121,7 +121,7 @@ class TestProductSectionRender(ProductSectionRenderBase):
         if not stand_in.website_description:
             self.skipTest("the catalogue's first product has no description to render")
 
-        WebsitePageSection = get_model("WebsitePageSection")
+        WebsitePageSection = get_model("WebPageLayout")
         description = await WebsitePageSection.filter(
             page__id__eq=page.id, template_identifier__eq="ecommerce_product_description"
         ).first()
@@ -139,7 +139,7 @@ class TestProductSectionRender(ProductSectionRenderBase):
         if not page:
             self.skipTest("no company fixture")
 
-        WebsitePageSection = get_model("WebsitePageSection")
+        WebsitePageSection = get_model("WebPageLayout")
         reviews = await WebsitePageSection.filter(
             page__id__eq=page.id, template_identifier__eq="ecommerce_product_reviews"
         ).first()
@@ -155,7 +155,7 @@ class TestProductSectionRender(ProductSectionRenderBase):
         if not page:
             self.skipTest("no company fixture")
 
-        WebsitePageSection = get_model("WebsitePageSection")
+        WebsitePageSection = get_model("WebPageLayout")
         recently_viewed = await WebsitePageSection.filter(
             page__id__eq=page.id, template_identifier__eq="ecommerce_product_recently_viewed"
         ).first()

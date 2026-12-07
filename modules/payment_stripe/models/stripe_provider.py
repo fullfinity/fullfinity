@@ -379,10 +379,14 @@ class StripeIntegration(Model):
                 if transaction.save_payment_method:
                     session_data["tax_id_collection[enabled]"] = "true"
 
+            # The PaymentIntent behind the session carries our reference too: its own events
+            # (payment_intent.succeeded, and the charge, refund and dispute events after it)
+            # name the intent, not the session, and this is how they find the transaction.
+            session_data["payment_intent_data[metadata][transaction_ref]"] = metadata["transaction_ref"]
+            session_data["payment_intent_data[metadata][transaction_id]"] = metadata["transaction_id"]
             if transaction.manual_capture:
                 session_data["payment_intent_data[capture_method]"] = "manual"
                 session_data["metadata[capture]"] = "manual"
-                session_data["payment_intent_data[metadata][transaction_ref]"] = metadata["transaction_ref"]
 
             session = await self._stripe_request(
                 "POST",
@@ -435,6 +439,9 @@ class StripeIntegration(Model):
             "checkout.session.async_payment_failed": "returned",
             "charge.refunded": "refunded",
             "charge.refund.updated": "refunded",
+            "refund.created": "refunded",
+            "refund.updated": "refunded",
+            "refund.failed": "refunded",
         }
 
         status = status_map.get(event_type, "pending")
@@ -505,7 +512,6 @@ class StripeIntegration(Model):
         )
         return_code = None
         return_reason = None
-        dispute_fee = None
         error_message = None
 
         if is_ach and event_type == "payment_intent.processing":
@@ -525,12 +531,6 @@ class StripeIntegration(Model):
             # Post-settlement bank return surfaces as a dispute on the debit charge.
             status = "returned"
             return_code, return_reason = self._stripe_map_ach_dispute(data_obj.get("reason"))
-        elif is_dispute:
-            # A card chargeback: the customer's bank clawed the funds back. Treat it
-            # as a refund of the sale (cash reversed + credit note reversing revenue &
-            # tax) and expense the dispute fee.
-            status = "refunded"
-            dispute_fee = self._stripe_dispute_fee(data_obj)
 
         # Carry the method so the backbone flags the transaction as ACH (→ in-transit
         # posting) even when the event object didn't expand payment_method_details.
@@ -540,29 +540,41 @@ class StripeIntegration(Model):
         if status == "failed":
             error_message = (data_obj.get("last_payment_error") or {}).get("message")
 
-        # How much a refund gave back. charge.refunded carries the charge, whose
-        # amount_refunded is everything refunded on it so far; charge.refund.updated carries
-        # one refund (and only a succeeded one has returned anything); a chargeback carries
-        # the disputed amount. Reported as "refunded" with no amount, a partial refund would
-        # be booked as the whole payment.
-        refund_amount = refund_reference = refunded_total = None
-        currency = data_obj.get("currency") or ""
+        # Refunds are reported one by one, by Stripe's own id, so each is booked once and a
+        # refund that later fails is reversed. charge.refunded carries the charge, so its
+        # refunds are listed from the API; the refund events carry one refund each. (The
+        # charge's running total used to be booked as an unnamed refund, and the same refund
+        # was booked again when its own event named it.)
+        refunds = None
         if event_type == "charge.refunded":
-            refunded_total = _stripe_major(data_obj.get("amount_refunded"), currency)
-        elif event_type == "charge.refund.updated":
-            if data_obj.get("status") != "succeeded":
-                status = "pending"
-            refund_amount = _stripe_major(data_obj.get("amount"), currency)
-            refund_reference = data_obj.get("id")
-        elif is_dispute and status == "refunded":
-            refund_amount = _stripe_major(data_obj.get("amount"), currency)
-            refund_reference = data_obj.get("id")
+            refunds = await self._stripe_refunds_of_charge(data_obj.get("id"))
+        elif event_type in ("charge.refund.updated", "refund.created", "refund.updated", "refund.failed"):
+            refunds = [self._stripe_refund_report(data_obj)]
+
+        # A card dispute, as it moves: the money withdrawn (Open), reinstated (Won) or gone
+        # (Lost). An inquiry (`warning_*`) takes no money and books nothing.
+        dispute = None
+        if event_type.startswith("charge.dispute.") and not dispute_is_ach:
+            dispute = self._stripe_dispute_report(event_type, data_obj)
+            status = "pending"
+
+        # A paid Checkout session is done being a session: what follows (refunds, disputes)
+        # names its PaymentIntent, so the transaction is rebound to the intent here, as the
+        # customer's return already does. A session still in flight (a bank debit, a hold) keeps
+        # its own id, which its later session events carry.
+        gateway_reference = None
+        if event_type == "checkout.session.completed" and data_obj.get("payment_status") == "paid":
+            intent = data_obj.get("payment_intent")
+            gateway_reference = intent.get("id") if isinstance(intent, dict) else intent
 
         return {
             "status": status,
-            "refund_amount": refund_amount,
-            "refund_reference": refund_reference,
-            "refunded_total": refunded_total,
+            "refunds": refunds,
+            "dispute": dispute,
+            "gateway_reference": gateway_reference,
+            # Our own reference, from the metadata we put on the session or intent: finds a
+            # transaction whose provider id we never learned (a charge that timed out).
+            "merchant_reference": (data_obj.get("metadata") or {}).get("transaction_ref"),
             "transaction_reference": self._stripe_txn_reference(event_type, data_obj),
             "gateway_status": event_type,
             "error_message": error_message,
@@ -570,7 +582,49 @@ class StripeIntegration(Model):
             "payment_method_details": payment_method_details,
             "return_code": return_code,
             "return_reason": return_reason,
-            "dispute_fee": dispute_fee,
+        }
+
+    def _stripe_refund_report(self, refund: dict) -> dict:
+        """One Stripe refund, as the shared layer books it."""
+        return {
+            "reference": refund.get("id"),
+            "amount": _stripe_major(refund.get("amount"), refund.get("currency") or ""),
+            # succeeded / pending / requires_action / failed / canceled
+            "status": refund.get("status") or "succeeded",
+        }
+
+    async def _stripe_refunds_of_charge(self, charge_id) -> list:
+        """Every refund of a charge, from the API — a charge event does not carry them."""
+        if not charge_id:
+            return []
+        listed = await self._stripe_request(
+            "GET", "/v1/refunds", params=[("charge", charge_id), ("limit", "100")])
+        return [self._stripe_refund_report(refund) for refund in listed.get("data") or []]
+
+    def _stripe_dispute_report(self, event_type: str, dispute: dict) -> dict | None:
+        """What a card dispute event means for the money, or None for an inquiry (no money
+        moves) or an event that changes nothing."""
+        state = dispute.get("status") or ""
+        if state.startswith("warning_"):
+            return None
+        if event_type == "charge.dispute.funds_reinstated" or (
+                event_type == "charge.dispute.closed" and state == "won"):
+            outcome = "Won"
+        elif event_type == "charge.dispute.closed" and state == "lost":
+            outcome = "Lost"
+        elif event_type in ("charge.dispute.created", "charge.dispute.funds_withdrawn"):
+            outcome = "Open"
+        else:
+            return None
+        return {
+            "reference": dispute.get("id"),
+            "amount": _stripe_major(dispute.get("amount"), dispute.get("currency") or ""),
+            "fee": self._stripe_dispute_fee(dispute),
+            # The fee is charged in the account's settlement currency.
+            "fee_currency": next((
+                (bt.get("currency") or "").upper() for bt in dispute.get("balance_transactions") or []
+                if bt.get("fee")), None),
+            "status": outcome,
         }
 
     def _stripe_dispute_fee(self, dispute: dict) -> float:
@@ -758,8 +812,13 @@ class StripeIntegration(Model):
         if intent_status == "requires_capture":
             return {**base, "status": "authorized",
                     "authorized_until": self._stripe_capture_before(intent)}
+        # Cancelled — the customer abandoned it, its session expired, or we released it — is
+        # read exactly as `payment_intent.canceled` is (`_EVENT_STATUS`). Read here as failed, the
+        # same payment came out Failed or Cancelled depending on whether the customer's return or
+        # Stripe's notice arrived first, and the page they landed on said "declined" or "nothing
+        # was charged" by chance.
         if intent_status == "canceled":
-            return {**base, "status": "failed", "error_message": "The payment was cancelled."}
+            return {**base, "status": "cancelled", "error_message": t("The payment was cancelled.")}
         # Back to requires_payment_method WITH an error means the confirmation was declined.
         # Without one it is simply un-confirmed (the customer returned without paying), which
         # is not a failure — leave it pending rather than killing a retryable transaction.
@@ -876,7 +935,25 @@ class StripeIntegration(Model):
         if reference.startswith(("cs_", "pi_")):
             # Identical resolution to the customer's return — one reading of one object.
             return await self._stripe_resolve(reference)
+        if transaction.is_off_session and not reference:
+            return await self._stripe_find_off_session(transaction)
         return {"status": "unknown"}
+
+    async def _stripe_find_off_session(self, transaction) -> dict:
+        """An off-session charge Stripe never answered (a timeout): look for the intent it may
+        have created, by the reference we put in its metadata. Found → read as any intent is.
+        Not found → it never reached Stripe, so nothing was charged and it is a failed attempt."""
+        found = await self._stripe_request(
+            "GET", "/v1/payment_intents/search",
+            params=[("query", f"metadata['transaction_ref']:'{transaction.reference}'"),
+                    ("expand[]", "data.latest_charge")],
+        )
+        intents = found.get("data") or []
+        if not intents:
+            return {"status": "failed", "gateway_reference": None,
+                    "error_message": t("The charge never reached Stripe, so nothing was taken.")}
+        intent = intents[0]
+        return {**self._stripe_map_intent(intent, intent.get("id")), **self._stripe_held(intent, "amount")}
 
     async def refund_transaction(self, transaction, amount: float = None) -> dict:
         """Process Stripe refund."""
@@ -1067,15 +1144,16 @@ class StripeIntegration(Model):
         }
 
     async def set_customer_tax_id(self, customer_reference, tax_id_type: str, value: str,
-                                  contact=None) -> dict:
+                                  contact=None, recheck_failed=True) -> dict:
         """Register the tax ID on the Stripe Customer, which checks it against the authority's
         register (VIES for an EU VAT number, HMRC for a UK one) and reports the result on the
         tax ID's `verification.status`. A number Stripe refuses outright (not a valid number of
         that kind) is reported as `unverified`; an existing number whose check failed or could not be
-        made (`unverified`, `unavailable`) is registered again, which checks it again."""
+        made (`unverified`, `unavailable`) is registered again, which checks it again — only with
+        `recheck_failed`: reading an earlier check back must see its refusal, not restart it."""
         if not await self._is_stripe():
             return await super().set_customer_tax_id(customer_reference, tax_id_type, value,
-                                                     contact=contact)
+                                                     contact=contact, recheck_failed=recheck_failed)
         if not self.stripe_secret_key:
             raise UserError("Stripe secret key is not configured.")
         wanted = re.sub(r"[\s.\-]", "", value or "").upper()
@@ -1096,7 +1174,8 @@ class StripeIntegration(Model):
             same = (tax_id.get("type") == tax_id_type
                     and re.sub(r"[\s.\-]", "", tax_id.get("value") or "").upper() == wanted)
             status = (tax_id.get("verification") or {}).get("status")
-            if same and held is None and status not in ("unavailable", "unverified"):
+            if same and held is None and (not recheck_failed
+                                          or status not in ("unavailable", "unverified")):
                 held = tax_id
                 continue
             await self._stripe_request(
@@ -1149,10 +1228,18 @@ class StripeIntegration(Model):
                 "POST", "/v1/payment_intents", data=data,
                 idempotency_key=transaction.idempotency_key or f"{transaction.reference}-charge",
             )
-        except httpx.TimeoutException as e:
-            return {"status": "failed", "gateway_reference": None,
-                    "error_message": _stripe_error_text(e)}
         except httpx.HTTPStatusError as e:
+            code = e.response.status_code
+            if code in (401, 403):
+                # Our key was refused: nothing was charged, and it is our setup, not the card.
+                raise ConfigurationError(t(
+                    "Stripe refused this company's API key ({reason}). Check the Stripe "
+                    "integration's keys.", reason=_stripe_error_text(e))) from e
+            if code == 429 or code >= 500:
+                # No answer about the charge: it may have gone through. Pending, retried under
+                # the same key (which replays the first answer), and looked up meanwhile.
+                return {"status": "pending", "gateway_reference": None,
+                        "error_message": _stripe_error_text(e)}
             # A decline arrives as an HTTP error carrying Stripe's error object. It used to be kept
             # as the raw response text — JSON — which is what a customer's "why did my payment
             # fail" email would have quoted.
@@ -1160,11 +1247,24 @@ class StripeIntegration(Model):
                 error = (e.response.json() or {}).get("error") or {}
             except ValueError:
                 error = {}
+            if error.get("type") != "card_error":
+                # Not the card: Stripe refused OUR request (a reused idempotency key, a parameter
+                # it does not accept) and created nothing. It is still a failed attempt, but the
+                # reason is ours to fix, so it is logged as Stripe gave it rather than lost behind
+                # a decline's wording.
+                logger.warning("Stripe refused off-session charge %s (%s %s): %s",
+                               transaction.reference, error.get("type"), error.get("code"),
+                               error.get("message"))
             return {
                 "status": "failed",
                 "gateway_reference": (error.get("payment_intent") or {}).get("id"),
                 "error_message": _stripe_decline_reason(error.get("code"), error.get("message")),
             }
+        except httpx.RequestError as e:
+            # A timeout or a dropped connection: the request may have reached Stripe and
+            # charged the card. Not a decline — see the 5xx case above.
+            return {"status": "pending", "gateway_reference": None,
+                    "error_message": _stripe_error_text(e)}
 
         succeeded = intent.get("status") == "succeeded"
         last_error = intent.get("last_payment_error") or {}
@@ -1179,7 +1279,38 @@ class StripeIntegration(Model):
             "gateway_reference": intent.get("id"),
             "error_message": error_message,
             "fee": self._stripe_fee_from_intent(intent) if succeeded else None,
+            "fee_currency": self._stripe_fee_currency(intent) if succeeded else None,
         }
+
+    def _stripe_fee_currency(self, intent: dict):
+        """The currency Stripe's fee is in — the account's settlement currency, which is not
+        the payment's for a foreign-currency charge."""
+        charge = intent.get("latest_charge")
+        bt = charge.get("balance_transaction") if isinstance(charge, dict) else None
+        if not isinstance(bt, dict):
+            return None
+        return (bt.get("currency") or "").upper() or None
+
+    async def fee_reported_later(self) -> bool:
+        if not await self._is_stripe():
+            return await super().fee_reported_later()
+        return True
+
+    async def fetch_transaction_fee(self, transaction) -> dict | None:
+        """The fee of a capture made through Checkout or Elements, from the charge's balance
+        transaction (in the account's settlement currency)."""
+        if not await self._is_stripe():
+            return await super().fetch_transaction_fee(transaction)
+        intent_id = await self._stripe_intent_id(transaction)
+        if not intent_id or not intent_id.startswith("pi_"):
+            return None
+        intent = await self._stripe_request(
+            "GET", f"/v1/payment_intents/{intent_id}",
+            params=[("expand[]", "latest_charge.balance_transaction")])
+        fee = self._stripe_fee_from_intent(intent)
+        if fee is None:
+            return None
+        return {"fee": fee, "currency": self._stripe_fee_currency(intent)}
 
     def _stripe_fee_from_intent(self, intent: dict):
         """Stripe's processing fee for a succeeded PaymentIntent, from the expanded

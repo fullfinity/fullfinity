@@ -52,6 +52,10 @@ _FORWARD_FROM = {
     "Returned": frozenset({"Returned"}),
 }
 
+# The states in which a transaction's money has been recorded — its Payment posted (or, for
+# a bank debit, posted against the in-transit account).
+_BOOKED_STATES = ("Settling", "Captured", "Partially Refunded", "Refunded")
+
 
 def _job_key(txn):
     """Every background job about one transaction (reconciling it, releasing its hold) shares
@@ -74,21 +78,40 @@ class PaymentTransaction(Model):
     # Refund button, not all of them elevated: a late capture of a Failed attempt, a refund
     # or bank return of a Captured one, the Payment it books, the token it saves, every
     # field `process_gateway_response` stamps. Those are the exclusions.
+    #
+    # Moving `state` backwards and re-pointing `payment` are refused in `update` instead, for
+    # everyone: an administrator who cleared `payment` and set a captured transaction back to
+    # Pending left the reconciliation sweep to book the same money a second time.
+    #
+    # One exception to the frozen terms: money received with no customer linked cannot be
+    # booked (`booking_issue`), and linking the customer is how it gets booked.
+    _ANSWERED = ("Q(state__in=['Authorized', 'Settling', 'Captured', 'Failed', 'Cancelled', "
+                 "'Partially Refunded', 'Refunded', 'Returned'])")
+    _OUTCOME_FIELDS = [
+        "state", "gateway_reference", "gateway_status", "error_message", "webhook_log",
+        "fees", "completed_at", "settled_at", "is_ach", "return_code", "return_reason",
+        "payment_method_type", "payment_method_details", "payment", "payment_token",
+        "authorized_until", "refunded_amount", "booking_issue", "fee_currency", "fee_entry",
+        "disputed_amount",
+    ]
     _controlled_edits = [{
         "id": "transaction_answered",
         # A refund is added to a transaction long after it was answered: its rows keep moving.
         "rows": False,
-        "condition": "Q(state__in=['Authorized', 'Settling', 'Captured', 'Failed', 'Cancelled', "
-        "'Partially Refunded', 'Refunded', 'Returned'])",
-        "exclusions": [
-            "state", "gateway_reference", "gateway_status", "error_message", "webhook_log",
-            "fees", "completed_at", "settled_at", "is_ach", "return_code", "return_reason",
-            "payment_method_type", "payment_method_details", "payment", "payment_token",
-            "authorized_until", "refunded_amount",
-        ],
+        "condition": _ANSWERED + " & Q(booking_issue__isnull=True)",
+        "exclusions": _OUTCOME_FIELDS,
+        "message": "This payment has already been processed by the payment provider. "
+        "Start a new payment to collect a different amount.",
+    }, {
+        "id": "transaction_not_booked",
+        "rows": False,
+        "condition": _ANSWERED + " & Q(booking_issue__isnull=False)",
+        "exclusions": _OUTCOME_FIELDS + ["contact"],
         "message": "This payment has already been processed by the payment provider. "
         "Start a new payment to collect a different amount.",
     }]
+    # A transaction books at most one Payment, whichever path reports its capture.
+    _unique_together = [("payment",)]
 
     reference = Char(
         max_length=50,
@@ -184,6 +207,31 @@ class PaymentTransaction(Model):
         clone=False,
     )
 
+    # The currency the provider reported its fee in, when not the transaction's (Stripe's is
+    # the account's settlement currency), and the entry that booked it — booked once.
+    fee_currency = ManyToOne(
+        "Currency",
+        related_name="payment_transaction_fees",
+        on_delete="SET NULL",
+        description="Fee Currency",
+        clone=False,
+    )
+    fee_entry = ManyToOne(
+        "JournalEntry",
+        related_name="payment_transaction_fees",
+        on_delete="SET NULL",
+        description="Fee Entry",
+        clone=False,
+    )
+
+    # Money taken that could not be booked, and why — shown on the form until it is booked.
+    booking_issue = Text(
+        readonly=True,
+        description="Not Booked",
+        hint="Why the money this payment took is not recorded in the books yet",
+        clone=False,
+    )
+
     # Amount and currency
     amount = Monetary(
         required=True,
@@ -223,7 +271,15 @@ class PaymentTransaction(Model):
     )
     refunded_amount = Monetary(
         description="Refunded",
-        aggregate=Sum("refunds__amount"),
+        aggregate=Sum("refunds__amount", filter=Q(state="Succeeded")),
+        store=True,
+        currency_field="currency",
+    )
+
+    # Money held back by disputes, whatever their outcome (the Disputes tab lists each).
+    disputed_amount = Monetary(
+        description="Disputed",
+        aggregate=Sum("disputes__amount"),
         store=True,
         currency_field="currency",
     )
@@ -426,6 +482,29 @@ class PaymentTransaction(Model):
 
     async def update(cls, records, **vals):
         cls._assert_safe_return_path(vals)
+        if "state" in vals or "payment" in vals:
+            new_payment = vals.get("payment")
+            if isinstance(new_payment, Model):
+                new_payment = new_payment.id
+            for record in records:
+                # Recorded money only moves forward — to settlement, a refund or a bank
+                # return. Writing it back to Pending re-opened it to the reconciliation sweep,
+                # which booked it again.
+                allowed = _FORWARD_FROM.get(record.state)
+                # The one way back: a refund the provider failed puts the money back on the
+                # payment (`_reverse_refund`).
+                reversing = record.ctx.get("refund_reversal") and vals.get("state") in (
+                    "Captured", "Partially Refunded")
+                if ("state" in vals and allowed is not None and vals["state"] not in allowed
+                        and not reversing):
+                    raise ValidationError(t(
+                        "A payment that is {state} cannot be set back to {new_state}.",
+                        state=record.state, new_state=vals["state"]))
+                # The Payment a capture booked is its record in the books; pointing the
+                # transaction elsewhere (or nowhere) lets the same money be booked twice.
+                if "payment" in vals and record.payment_id and new_payment != record.payment_id:
+                    raise ValidationError(t(
+                        "This payment is already in the books; its payment record cannot be changed."))
         return await super().update(records, **vals)
 
     def with_checkout_token(self, url: str | None) -> str | None:
@@ -694,6 +773,9 @@ class PaymentTransaction(Model):
         refund_amount: float = None,
         refund_reference: str = None,
         refunded_total: float = None,
+        refunds: list = None,
+        dispute: dict = None,
+        fee_currency: str = None,
     ):
         """
         Process a response from the payment gateway (webhook or return).
@@ -704,11 +786,29 @@ class PaymentTransaction(Model):
         provider reported: `refund_amount` for one refund (with its id, `refund_reference`,
         which keeps a refund already booked from being booked again), or `refunded_total`,
         everything refunded on the payment so far. Reporting neither means the whole of it.
+
+        `refunds` reports refunds one by one — `[{"reference", "amount", "status"}]` — each
+        booked once by its id, and reversed if it failed (`_apply_reported_refund`). `dispute`
+        reports a dispute's progress (`_apply_dispute`). Either leaves the state to them.
+
+        `fees` is in `fee_currency` (an ISO code) when given — a provider's settlement currency
+        — else in the transaction's.
         """
+        # Every report holds this row until its work commits, and reads the state and Payment
+        # afresh. The browser's return and the provider's webhook report one capture about a
+        # second apart; each used to read Pending from its own copy, so each posted a Payment
+        # and a fee. Now the second waits, then finds the capture booked and books nothing. The
+        # Refund button takes the same lock, so its refund and the provider's notification of
+        # it take turns too.
+        await self._lock_row()
+
         # Processor fee (e.g. Stripe's), when the gateway reported one. Recorded so
         # _create_payment_record books it as an expense and cash lands net of fee.
         if fees is not None:
             self.fees = fees
+            currency = (await get_model("Currency").filter(name=fee_currency.upper()).first()
+                        if fee_currency else None)
+            self.fee_currency = currency.id if currency else self.currency_id
         # Map status to our state
         status_map = {
             "pending": "Pending",
@@ -724,11 +824,10 @@ class PaymentTransaction(Model):
             "returned": "Returned",
         }
         new_state = status_map.get(status.lower(), self.state)
-        if new_state == "Refunded":
-            # The Refund button holds this row while it asks the provider and books the
-            # refund; the provider's notification of that same refund waits here until it is
-            # booked, and then finds nothing new to book.
-            await self._lock_for_refund()
+        if refunds is not None or dispute is not None:
+            # A refund or dispute report moves the money, not the capture: its own booking
+            # decides what the transaction reads.
+            new_state = self.state
 
         # Gateways deliver events out of order and retry them, so a late `pending` or
         # `authorized` can arrive after the capture it preceded. Once money is recorded the
@@ -847,34 +946,156 @@ class PaymentTransaction(Model):
                 dispute_fee=dispute_fee or 0.0,
             )
 
+        for report in refunds or []:
+            await self._apply_reported_refund(report)
+        if dispute:
+            await self._apply_dispute(dispute)
+
         # Update payment link if applicable (a link is spent once funds are confirmed)
         if self.payment_link and new_state in funds_states and old_state not in funds_states:
             await self.fetch_related("payment_link")
             await self.payment_link.mark_used()
 
-    async def _resolve_integration_accounts(self, company):
-        """Resolve the integration's `company_scoped` payment_journal + payment_fee_account
-        for `company`. The Integration is a shared record with per-company config, but
-        payment posting runs in a webhook/return context with no active company — so a
-        plain read resolves to the global default, not this company's value. Act as the
-        company and re-fetch (bypass_cache re-extracts the JSONB under it).
-
-        Returns (payment_journal, payment_fee_account) — either may be None.
-        """
+    async def _integration_for(self, company):
+        """The integration with its `company_scoped` settings read for `company`. Payment
+        posting runs from a webhook or a job with no company selected, so a plain read would
+        resolve them to the global default instead of this company's."""
+        await self.fetch_related("integration")
         if not self.integration or not company:
-            # No company context to scope to: fall through to the caller's defaults.
-            if self.integration and not company:
-                await self.integration.fetch_related("payment_journal", "payment_fee_account")
-                return self.integration.payment_journal, self.integration.payment_fee_account
-            return None, None
-
-        Integration = get_model("Integration")
+            return self.integration
         with as_company(company.id):
-            integration = await Integration.filter(id=self.integration.id).bypass_cache().first()
-            if not integration:
-                return None, None
-            await integration.fetch_related("payment_journal", "payment_fee_account")
-            return integration.payment_journal, integration.payment_fee_account
+            return await get_model("Integration").filter(
+                id=self.integration.id).bypass_cache().first() or self.integration
+
+    async def _payment_journal(self, company):
+        """The journal this transaction's money is booked in: the integration's Payment Journal
+        for the company, else the company's bank or cash journal. The one answer — every
+        posting (the payment, its fee, a dispute) asks here."""
+        integration = await self._integration_for(company)
+        if integration:
+            await integration.fetch_related("payment_journal")
+            if integration.payment_journal:
+                return integration.payment_journal
+        return await get_model("Journal").resolve_default(
+            company.id if company else None, ["Bank", "Cash"])
+
+    async def _fee_account(self, company):
+        """The account a provider's fee is expensed to: the integration's Transaction Fee
+        Account for the company, else the chart's bank charges account. One answer for
+        processing and dispute fees alike."""
+        integration = await self._integration_for(company)
+        if integration:
+            await integration.fetch_related("payment_fee_account")
+            if integration.payment_fee_account:
+                return integration.payment_fee_account
+        return await get_model("Account").resolve_role(
+            "bank_charges", company_id=company.id if company else None, required=False)
+
+    async def _cash_account(self, journal, company, direction="Receive"):
+        """Where this transaction's money sits in `journal`: the in-transit (outstanding)
+        account when the company books receipts through it, or a bank debit is still
+        settling; else the bank account itself."""
+        await journal.fetch_related("default_account")
+        use_outstanding = self.is_ach or await get_model("Configuration").use_outstanding_for(
+            company.id if company else None)
+        if use_outstanding:
+            return await journal.resolve_outstanding_account(direction)
+        return journal.default_account
+
+    async def _in_company_currency(self, amount: float, currency_id, company, on_date):
+        """`amount`, given in `currency_id`, in the company's currency. In the transaction's own
+        currency it is valued at the rate its Payment was booked at, so a fee reduces the cash
+        that payment booked by exactly what it is; in any other (a provider's settlement
+        currency) it is converted at the day's rate; in the company's it is taken as it is."""
+        await company.fetch_related("currency")
+        rounding = company.currency.rounding if company.currency else 0.01
+        if not currency_id or currency_id == company.currency_id:
+            return round_float(amount, rounding=rounding)
+        if currency_id == self.currency_id:
+            await self.fetch_related("payment")
+            rate = float(self.payment.exchange_rate or 1.0) if self.payment else None
+            if rate:
+                return round_float(amount * rate, rounding=rounding)
+        converted = await get_model("CurrencyRate").convert(
+            amount, currency_id, company.currency_id, company.id, on_date)
+        return round_float(converted, rounding=rounding)
+
+    async def _post_entry(self, journal, company, label, legs, currency_id=None):
+        """Post one journal entry of `legs` — `(account, signed amount, contact)`, positive a
+        debit — given in `currency_id` (the transaction's when omitted), booked in the
+        company's currency and carrying the foreign amount alongside. Returns the entry."""
+        currency_id = currency_id or self.currency_id
+        today = await company_today(company.id)
+        JournalEntry = get_model("JournalEntry")
+        JournalEntryLine = get_model("JournalEntryLine")
+        entry = (await JournalEntry.create(
+            journal=journal, date=today, currency=currency_id, company=company.id, state="Draft",
+        ))[0]
+        for account, amount, contact in legs:
+            value = await self._in_company_currency(abs(amount), currency_id, company, today)
+            await JournalEntryLine.create(
+                entry=entry, account=account, contact=contact.id if contact else None,
+                debit=value if amount > 0 else 0.0, credit=value if amount < 0 else 0.0,
+                label=label, currency=currency_id, amount_currency=amount,
+            )
+        await entry.post()
+        return entry
+
+    async def _book_fee(self, payment=None):
+        """Expense the provider's processing fee, once: Dr the fee account, Cr the cash the
+        payment booked, so that cash reads what the provider actually pays out. The fee is in
+        `fee_currency` when the provider said which (Stripe reports it in the account's
+        settlement currency), else in the transaction's. Booked once — `fee_entry` remembers
+        it — whether it came with the capture or was read from the provider afterwards."""
+        fee = float(self.fees)
+        if fee <= 0 or self.fee_entry_id:
+            return
+        await self.fetch_related("payment", "company", "financial_document")
+        payment = payment or self.payment
+        if not payment:
+            return
+        await payment.fetch_related("journal", "company")
+        company = payment.company
+        fee_account = await self._fee_account(company)
+        cash_account = await self._cash_account(payment.journal, company, payment.type)
+        if not fee_account or not cash_account:
+            await self._booking_blocked(t(
+                "The provider's fee could not be booked: there is no bank charges account. "
+                "Map one in Setup → Key Accounts."))
+            return
+        with elevate():
+            entry = await self._post_entry(
+                payment.journal, company, f"Payment fee - {self.reference}",
+                [(fee_account, fee, None), (cash_account, -fee, None)],
+                currency_id=self.fee_currency_id or self.currency_id,
+            )
+            self.fee_entry = entry.id
+            await self.save()
+
+    async def fetch_fee_job(self):
+        """Ask the provider for the fee of a capture it did not report one with, and book it —
+        a background job. Card payments through a hosted page or an embedded form report no
+        fee on the capture itself; the provider's own record of the charge has it."""
+        txn = await type(self).filter(id=self.id).first()
+        if txn is None or txn.fee_entry_id or not txn.payment_id:
+            return
+        integration = await txn._integration_for(await txn._company())
+        reported = await integration.fetch_transaction_fee(txn) if integration else None
+        if not reported:
+            return
+        txn.fees = reported["fee"]
+        currency = (await get_model("Currency").filter(name=reported["currency"].upper()).first()
+                    if reported.get("currency") else None)
+        txn.fee_currency = currency.id if currency else txn.currency_id
+        await txn.save()
+        await txn._book_fee()
+
+    async def _company(self):
+        """The company this transaction's money belongs to: its document's, else its own."""
+        await self.fetch_related("financial_document", "financial_document__company", "company")
+        if self.financial_document and self.financial_document.company:
+            return self.financial_document.company
+        return self.company
 
     async def _create_payment_record(self):
         """Create a Payment record for a successfully captured transaction."""
@@ -910,26 +1131,17 @@ class PaymentTransaction(Model):
             contact = self.contact
 
         if not contact:
-            logger.warning(f"Transaction {self.reference}: No contact for payment record")
+            await self._booking_blocked(t(
+                "The money was received, but no customer is linked to this payment, so it is "
+                "not in the books yet. Link the customer, then press Book Payment."))
             return
 
-        # The integration is a shared record; its payment_journal / payment_fee_account
-        # are company_scoped, so resolve them explicitly for THIS transaction's company
-        # (a webhook/return runs with no active company → a naive read would fall back to
-        # the global default instead of the company's value).
-        scoped_journal, scoped_fee_account = await self._resolve_integration_accounts(company)
-
-        # Prefer the provider's configured journal; otherwise fall back to the
-        # company's first Bank/Cash journal.
-        Journal = get_model("Journal")
-        payment_journal = scoped_journal
-        if not payment_journal:
-            payment_journal = await Journal.resolve_default(
-                company.id if company else None, ["Bank", "Cash"]
-            )
+        payment_journal = await self._payment_journal(company)
 
         if not payment_journal:
-            logger.warning(f"Transaction {self.reference}: No payment journal found")
+            await self._booking_blocked(t(
+                "The money was received, but there is no bank or cash journal to record it in, "
+                "so it is not in the books yet. Create one, then press Book Payment."))
             return
 
         # Direction AND partner come from the document being paid: a debit note is a
@@ -972,6 +1184,7 @@ class PaymentTransaction(Model):
 
             # Link payment to transaction
             self.payment = payment.id
+            self.booking_issue = None
             await self.save()
 
             # Save the payment method for reuse if the customer opted in.
@@ -987,88 +1200,14 @@ class PaymentTransaction(Model):
             else:
                 await payment.post()
 
-            # The fee and the surcharge/discount are amounts in the TRANSACTION's currency;
-            # the ledger's debit/credit are in the company's. Book them at the payment's own
-            # rate — the rate its cash leg was booked at — so they reduce that cash by what
-            # it actually is, and carry the foreign amount alongside.
-            await payment.fetch_related("currency", "company", "company__currency")
-            company_rounding = (
-                payment.company.currency.rounding
-                if payment.company and payment.company.currency
-                else 0.01
-            )
-            payment_rate = float(payment.exchange_rate or 1.0)
-            transaction_currency_id = payment.currency.id if payment.currency else None
-
-            def _company_amount(foreign):
-                return round_float(foreign * payment_rate, rounding=company_rounding)
-
-            # Post the provider's transaction fee, if any: Dr fee expense, Cr the same
-            # cash account the payment debited. (The payment booked the gross amount to
-            # that account; this recognises the fee as expense and reduces it to the net
-            # actually received.) When the company uses the outstanding-funds flow the
-            # gross sits in the Outstanding account, so the fee reduces that — leaving the
-            # net for bank reconciliation to clear to Bank.
-            fee = float(self.fees)
-            if fee > 0 and self.integration:
-                # Use the integration's configured fee account, else resolve the
-                # bank_charges role (also where card surcharge recovery nets, by design).
-                # required=False + a warning rather than raising: this runs in a gateway
-                # webhook after the payment itself is already posted, so a rare
-                # unresolvable chart must not error the webhook into a retry loop — it
-                # loudly skips the fee leg instead of silently dropping it (the old bug).
-                fee_account = scoped_fee_account
-                if not fee_account:
-                    fee_account = await get_model("Account").resolve_role(
-                        "bank_charges",
-                        company_id=company.id if company else None,
-                        required=False,
-                    )
-                    if not fee_account:
-                        logger.warning(
-                            f"Transaction {self.reference}: no bank_charges account "
-                            f"resolved; skipping {fee} fee posting. Map it in Setup → "
-                            f"Key Accounts."
-                        )
-                await payment_journal.fetch_related("default_account")
-                # ACH posted to the in-transit account above, so its fee must reduce
-                # the same in-transit balance (not Bank) to stay consistent.
-                use_outstanding = self.is_ach or await get_model("Configuration").use_outstanding_for(company.id if company else None)
-                if use_outstanding:
-                    bank_account = await payment_journal.resolve_outstanding_account(payment_type)
-                else:
-                    bank_account = payment_journal.default_account
-                if fee_account and bank_account:
-                    JournalEntry = get_model("JournalEntry")
-                    JournalEntryLine = get_model("JournalEntryLine")
-                    fee_entry = await JournalEntry.create(
-                        journal=payment_journal,
-                        date=datetime.now().date(),
-                        currency=self.currency.id if self.currency else None,
-                        company=company.id if company else None,
-                        state="Draft",
-                    )
-                    fee_label = f"Payment fee - {self.reference}"
-                    fee_company = _company_amount(fee)
-                    await JournalEntryLine.create(
-                        entry=fee_entry,
-                        account=fee_account,
-                        debit=fee_company,
-                        credit=0.0,
-                        label=fee_label,
-                        currency=transaction_currency_id,
-                        amount_currency=fee,
-                    )
-                    await JournalEntryLine.create(
-                        entry=fee_entry,
-                        account=bank_account,
-                        debit=0.0,
-                        credit=fee_company,
-                        label=fee_label,
-                        currency=transaction_currency_id,
-                        amount_currency=-fee,
-                    )
-                    await fee_entry.post()
+            # The provider's transaction fee, when it reported one with the capture. A fee it
+            # reports later (read from its own records after the capture) is booked by the same
+            # step, once.
+            await self._book_fee(payment)
+            if float(self.fees) <= 0:
+                integration = await self._integration_for(company)
+                if integration and await integration.fee_reported_later():
+                    await enqueue(self.fetch_fee_job, key=f"payment-fee:{self.id}", attempts=3)
 
             # Post the surcharge/discount adjustment, if any. The customer paid
             # base_amount + adjustment; the Payment above settled base_amount against the
@@ -1084,6 +1223,33 @@ class PaymentTransaction(Model):
             # (base_amount); the adjustment was booked separately above.
             if self.financial_document:
                 await payment.apply_to_document(self.financial_document)
+
+    async def _booking_blocked(self, reason: str):
+        """Money was taken but cannot be booked. Say so ON the transaction, where its list's
+        Not Booked filter and the form show it, not only in a log nobody reads — a capture with
+        no Payment used to read Captured and look finished."""
+        logger.error("Transaction %s was not booked: %s", self.reference, reason)
+        with elevate():
+            self.booking_issue = reason
+            await self.save()
+
+    async def action_book_payment(self):
+        """Book what a received payment could not book when it arrived — the payment itself, or
+        its fee — once what was missing (its customer, a bank journal, an account) is there. Locks the row like every other
+        change, so it cannot book a Payment a moment after another path did."""
+        await self._lock_row()
+        if self.state not in _BOOKED_STATES:
+            raise UserError(t("Only a payment whose money was received can be booked."))
+        with elevate():
+            self.booking_issue = None
+            await self.save()
+        if not self.payment:
+            await self._create_payment_record()
+        elif float(self.fees) > 0 and not self.fee_entry_id:
+            await self._book_fee()
+        if self.booking_issue or not self.payment:
+            raise UserError(self.booking_issue or t("This payment could not be booked."))
+        return {"type": "notify", "color": "green", "message": t("The payment is now in the books.")}
 
     async def _post_adjustment(self, payment, adjustment: float, force_outstanding=False, reverse=False):
         """Book the surcharge (+) or payment-method discount (−) `adjustment`, in the
@@ -1258,14 +1424,18 @@ class PaymentTransaction(Model):
     # Refunds — any number of parts up to what was captured, each one booked
     # =========================================================================
 
-    async def _lock_for_refund(self):
-        """Hold this transaction's row until the work commits, and read its state afresh: two
-        refunds of one payment — two presses, or a press and the provider's notification —
-        take turns, and the second sees what the first booked."""
+    async def _lock_row(self):
+        """Hold this transaction's row until the work commits, and read its state and Payment
+        afresh. Everything that moves a transaction takes it — a gateway report, the Refund
+        button, a capture or release — so two of them take turns, and the second sees what
+        the first did (a capture already booked, a refund already recorded)."""
         with elevate():
-            locked = await get_model("PaymentTransaction").filter(id=self.id).select_for_update().first()
-        if locked and locked.state != self.state:
-            self.state = locked.state
+            locked = await get_model("PaymentTransaction").filter(id=self.id).select_for_update().bypass_cache().first()
+        if locked:
+            if locked.state != self.state:
+                self.state = locked.state
+            if locked.payment_id != self.payment_id:
+                self.payment = locked.payment_id
 
     async def refundable_amount(self) -> float:
         """What can still go back to the payer: the amount captured less every refund
@@ -1273,7 +1443,7 @@ class PaymentTransaction(Model):
         moment apart each see the other."""
         await self.fetch_related("currency")
         with elevate():
-            refunds = await get_model("PaymentRefund").filter(transaction=self.id).all()
+            refunds = await get_model("PaymentRefund").filter(transaction=self.id, state="Succeeded").all()
         refunded = sum(float(refund.amount) for refund in refunds)
         return max(0.0, round_money(float(self.amount) - refunded, self.currency))
 
@@ -1337,7 +1507,7 @@ class PaymentTransaction(Model):
 
             # The surcharge or discount the payment carried goes back in proportion; the last
             # refund takes exactly what is left of it, so the parts add up to the whole.
-            prior = await PaymentRefund.filter(transaction=self.id).all()
+            prior = await PaymentRefund.filter(transaction=self.id, state="Succeeded").all()
             adjustment = round_money(float(self.payment_adjustment), self.currency)
             if final:
                 adjustment_share = adjustment - sum(float(r.adjustment_amount) for r in prior)
@@ -1493,9 +1663,8 @@ class PaymentTransaction(Model):
 
         credited = {}
         with elevate():
-            for refund in await get_model("PaymentRefund").filter(transaction=self.id).prefetch_related(
-                "credit_notes"
-            ).all():
+            for refund in await get_model("PaymentRefund").filter(
+                transaction=self.id, state="Succeeded").prefetch_related("credit_notes").all():
                 for note in refund.credit_notes or []:
                     credited[note.source_document] = credited.get(note.source_document, 0.0) + float(
                         note.total_amount
@@ -1706,43 +1875,215 @@ class PaymentTransaction(Model):
             return
 
     async def _book_dispute_fee(self, fee: float):
-        """Expense a chargeback dispute fee: Dr bank charges / Cr the payment's cash
-        account (same treatment as a processing fee)."""
-        await self.fetch_related("company", "integration", "currency")
-        company = self.company
-        payment_journal, scoped_fee_account = await self._resolve_integration_accounts(company)
-        if not payment_journal:
-            Journal = get_model("Journal")
-            payment_journal = await Journal.resolve_default(
-                company.id if company else None, ["Bank", "Cash"]
+        """Expense a chargeback's dispute fee (a gateway that reports chargebacks as refunds):
+        Dr the fee account / Cr the payment's cash. In the transaction's currency, like the
+        fee it is (it used to be posted as a raw company-currency number)."""
+        company = await self._company()
+        journal = await self._payment_journal(company)
+        fee_account = await self._fee_account(company)
+        cash_account = await self._cash_account(journal, company) if journal else None
+        if not (journal and fee_account and cash_account):
+            await self._booking_blocked(t(
+                "A dispute fee could not be booked: there is no bank journal or bank charges "
+                "account."))
+            return
+        with elevate():
+            await self._post_entry(journal, company, f"Chargeback dispute fee - {self.reference}",
+                                   [(fee_account, fee, None), (cash_account, -fee, None)])
+
+    # =========================================================================
+    # Disputes — money held back while the payer's bank decides
+    # =========================================================================
+
+    async def _apply_dispute(self, report: dict):
+        """Book what the provider reports about a dispute of this payment.
+
+        `report` is `{"reference", "amount", "fee", "status"}`; status is "Open" (the disputed
+        money has left the account), "Won" (it came back) or "Lost" (it is gone). An inquiry
+        that takes no money is not reported as a dispute at all. Each step books once:
+
+        - Open: the money is owed back by the payer while the bank decides, so it moves from
+          cash onto the customer's receivable (Dr receivable / Cr cash) and the dispute fee is
+          expensed. The sale and its tax stand — the dispute may well be won.
+        - Won: the money returns (Dr cash / Cr receivable).
+        - Lost: it is written off (Dr write-off / Cr receivable).
+
+        It used to be booked as a refund the moment it opened, with a credit note taking back
+        the sale's revenue and tax, and nothing happened when the dispute was won."""
+        PaymentDispute = get_model("PaymentDispute")
+        reference = report.get("reference")
+        status = report.get("status")
+        if not reference or status not in ("Open", "Won", "Lost"):
+            return
+        with elevate():
+            dispute = await PaymentDispute.filter(transaction=self.id, gateway_reference=reference).first()
+            if dispute is None:
+                if status != "Open":
+                    # Closed before we saw the money go: nothing was booked, nothing to settle.
+                    # A lost one still lost the money, so it is opened first.
+                    if status == "Won":
+                        return
+                dispute = (await PaymentDispute.create(
+                    transaction=self.id, gateway_reference=reference,
+                    amount=float(report.get("amount") or 0.0), fee=float(report.get("fee") or 0.0),
+                ))[0]
+                await self._book_dispute_opening(dispute, report.get("fee_currency"))
+            if status in ("Won", "Lost") and dispute.state == "Open":
+                await self._book_dispute_outcome(dispute, status)
+
+    async def _dispute_parts(self):
+        """What a dispute books against: the company, the journal, the cash account, the
+        customer and their receivable account."""
+        company = await self._company()
+        journal = await self._payment_journal(company)
+        cash = await self._cash_account(journal, company) if journal else None
+        await self.fetch_related("payment", "contact")
+        contact = self.contact
+        receivable = None
+        if self.payment:
+            await self.payment.fetch_related("contact", "entry", "entry__lines", "entry__lines__account")
+            contact = self.payment.contact or contact
+            receivable = next((
+                line.account for line in (self.payment.entry.lines if self.payment.entry else []) or []
+                if line.account and line.account.type == "Receivable"), None)
+        if receivable is None:
+            receivable = await get_model("Account").resolve_role(
+                "accounts_receivable", company_id=company.id, required=False)
+        return company, journal, cash, contact, receivable
+
+    async def _book_dispute_opening(self, dispute, fee_currency=None):
+        """The disputed money leaves cash for the customer's receivable; the fee, in the
+        currency the provider charged it in (`fee_currency`, an ISO code), is expensed."""
+        company, journal, cash, contact, receivable = await self._dispute_parts()
+        if not (journal and cash and receivable):
+            await self._booking_blocked(t(
+                "A disputed payment could not be booked: there is no bank journal or "
+                "receivable account."))
+            return
+        amount = float(dispute.amount)
+        entry = await self._post_entry(journal, company, f"Disputed payment - {self.reference}",
+                                       [(receivable, amount, contact), (cash, -amount, None)])
+        await dispute.update(opening_entry=entry.id)
+        fee = float(dispute.fee)
+        if fee > 0:
+            fee_account = await self._fee_account(company)
+            currency = (await get_model("Currency").filter(name=fee_currency.upper()).first()
+                        if fee_currency else None)
+            if fee_account:
+                await self._post_entry(journal, company, f"Chargeback dispute fee - {self.reference}",
+                                       [(fee_account, fee, None), (cash, -fee, None)],
+                                       currency_id=currency.id if currency else None)
+
+    async def _book_dispute_outcome(self, dispute, outcome):
+        company, journal, cash, contact, receivable = await self._dispute_parts()
+        amount = float(dispute.amount)
+        if outcome == "Won":
+            other = cash
+            label = f"Dispute won - {self.reference}"
+        else:
+            other = await get_model("Account").resolve_role(
+                "write_off", company_id=company.id, required=False)
+            label = f"Dispute lost - {self.reference}"
+        if not (journal and other and receivable):
+            await self._booking_blocked(t(
+                "The dispute's outcome could not be booked: there is no bank journal, "
+                "receivable or write-off account."))
+            return
+        entry = await self._post_entry(journal, company, label,
+                                       [(other, amount, None), (receivable, -amount, contact)])
+        await dispute.update(state=outcome, closing_entry=entry.id)
+        await self._match_dispute_lines(dispute)
+
+    async def _match_dispute_lines(self, dispute):
+        """Close the receivable a dispute opened against the line that settled it."""
+        Reconciliation = get_model("Reconciliation")
+        await dispute.fetch_related("opening_entry", "opening_entry__lines", "opening_entry__lines__account",
+                                    "closing_entry", "closing_entry__lines", "closing_entry__lines__account")
+        if not (dispute.opening_entry and dispute.closing_entry):
+            return
+        opened = next((line for line in dispute.opening_entry.lines or []
+                       if line.account and line.account.type == "Receivable" and line.debit > 0), None)
+        closed = next((line for line in dispute.closing_entry.lines or []
+                       if line.account and line.account.type == "Receivable" and line.credit > 0), None)
+        if opened and closed and opened.account_id == closed.account_id:
+            await Reconciliation.create(
+                debit_line=opened.id, credit_line=closed.id, amount=min(opened.debit, closed.credit),
+                amount_currency=float(dispute.amount), currency=self.currency_id, exchange_rate=1.0,
+                date=await company_today(dispute.company_id),
             )
-        if not payment_journal:
-            logger.warning("Transaction %s: no journal for dispute fee %s", self.reference, fee)
+
+    # =========================================================================
+    # Refunds reported one by one — booked once each, reversed if they fail
+    # =========================================================================
+
+    async def _apply_reported_refund(self, report: dict):
+        """Book one refund the provider reports — `{"reference", "amount", "status"}` — once.
+
+        Succeeded (or still pending: the money is committed) and not booked yet → booked. A
+        refund booked earlier with no reference (reported only as a running total) and the
+        same amount is that refund: it takes the reference instead of being booked again —
+        a refund made in the provider's dashboard used to be booked from the total and then
+        again from its own event. Failed or cancelled after being booked → reversed."""
+        PaymentRefund = get_model("PaymentRefund")
+        reference = report.get("reference")
+        amount = float(report.get("amount") or 0.0)
+        status = (report.get("status") or "succeeded").lower()
+        if not reference:
             return
-        Account = get_model("Account")
-        fee_account = scoped_fee_account or await Account.resolve_role(
-            "bank_charges", company_id=company.id if company else None, required=False,
-        )
-        await payment_journal.fetch_related("default_account")
-        use_outstanding = self.is_ach or await get_model("Configuration").use_outstanding_for(company.id if company else None)
-        cash_account = (
-            await payment_journal.resolve_outstanding_account("Receive")
-            if use_outstanding else payment_journal.default_account
-        )
-        if not fee_account or not cash_account:
-            logger.warning("Transaction %s: no account for dispute fee %s", self.reference, fee)
+        with elevate():
+            booked = await PaymentRefund.filter(transaction=self.id, gateway_reference=reference).first()
+            if status in ("failed", "canceled", "cancelled"):
+                if booked and booked.state != "Failed":
+                    await self._reverse_refund(booked)
+                return
+            if booked or amount <= 0:
+                return
+            if await self._adopt_unreferenced_refund(reference, amount):
+                return
+        await self._record_refund(amount, gateway_reference=reference)
+
+    async def _adopt_unreferenced_refund(self, reference, amount) -> bool:
+        """A refund booked with no provider id (known then only as a total) that matches
+        `amount` gets `reference`. Returns whether one did."""
+        await self.fetch_related("currency")
+        with elevate():
+            for refund in await get_model("PaymentRefund").filter(
+                transaction=self.id, gateway_reference__isnull=True, state="Succeeded",
+            ).order_by("id ASC").all():
+                if money_is_zero(float(refund.amount) - amount, self.currency):
+                    await refund.update(gateway_reference=reference)
+                    return True
+        return False
+
+    async def _reverse_refund(self, refund):
+        """A refund the provider reports as failed: the money did not go back. Its outgoing
+        payment and credit notes are cancelled, it stops counting toward what was refunded,
+        and the transaction reads Captured again (or Partially Refunded if others stand)."""
+        await refund.fetch_related("payment", "credit_notes")
+        with elevate():
+            if refund.payment and refund.payment.state != "Cancelled":
+                await refund.payment.cancel()
+            for note in refund.credit_notes or []:
+                if note.state == "Posted":
+                    await note.cancel()
+            await refund.update(state="Failed")
+            standing = await get_model("PaymentRefund").filter(
+                transaction=self.id, state="Succeeded").count()
+            await self.with_ctx(refund_reversal=True).update(
+                state="Partially Refunded" if standing else "Captured")
+
+    async def book_refund_job(self, amount: float, gateway_reference: str = None):
+        """Book a refund the provider has already paid out, when booking it at the time failed
+        — a background job, so the money that went back is in the books even then."""
+        txn = await type(self).filter(id=self.id).first()
+        if txn is None:
             return
-        JournalEntry = get_model("JournalEntry")
-        JournalEntryLine = get_model("JournalEntryLine")
-        entry = await JournalEntry.create(
-            journal=payment_journal, date=datetime.now().date(),
-            currency=self.currency.id if self.currency else None,
-            company=company.id if company else None, state="Draft",
-        )
-        label = f"Chargeback dispute fee - {self.reference}"
-        await JournalEntryLine.create(entry=entry, account=fee_account, debit=fee, credit=0.0, label=label)
-        await JournalEntryLine.create(entry=entry, account=cash_account, debit=0.0, credit=fee, label=label)
-        await entry.post()
+        await txn._lock_row()
+        if gateway_reference:
+            await txn._apply_reported_refund(
+                {"reference": gateway_reference, "amount": amount, "status": "succeeded"})
+        else:
+            await txn._record_refund(amount)
 
     async def _on_payment_success(self):
         """
@@ -1963,7 +2304,7 @@ class PaymentTransaction(Model):
         """Give `amount` back to the payer through the provider — by default all that has not
         been refunded yet — and book it (`_record_refund`). Any number of refunds can follow
         one another up to the amount captured."""
-        await self._lock_for_refund()
+        await self._lock_row()
         if self.state not in REFUNDABLE_STATES:
             raise UserError(t("Only a captured payment can be refunded."))
         await self.fetch_related("currency")
@@ -1986,7 +2327,25 @@ class PaymentTransaction(Model):
         if not result.get("success"):
             raise UserError(result.get("error_message") or t("The payment provider refused the refund."))
 
-        await self._record_refund(amount, gateway_reference=result.get("refund_reference"))
+        # The provider has paid it out: from here it must reach the books. A booking that fails
+        # (a locked period, a missing account) is retried as a job instead of rolling the
+        # refund's record back while the money is already gone.
+        try:
+            async with savepoint():
+                await self._record_refund(amount, gateway_reference=result.get("refund_reference"))
+        except Exception as exc:
+            logger.exception("Refund of %s was paid out but could not be booked", self.reference)
+            await enqueue(self.book_refund_job, amount, result.get("refund_reference"),
+                          key=f"book-refund:{self.id}:{result.get('refund_reference') or amount}",
+                          attempts=5)
+            return {
+                "type": "notify",
+                "color": "orange",
+                "message": t("{amount} went back to the payer, but could not be booked yet ({error}). "
+                             "It is booked automatically once that is fixed.",
+                             amount=format_monetary(amount, self.currency, locale=await ambient_number_locale()),
+                             error=str(exc) or t("an unexpected error")),
+            }
         return {
             "type": "notify",
             "color": "green",

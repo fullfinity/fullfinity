@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
+from fullfinity.engine.utils import round_float
 
 
 class TimeOffType(Model):
@@ -112,34 +113,53 @@ class TimeOffType(Model):
                 )
 
     async def balance_for(self, employee, as_of=None):
-        """Available balance = accrued entitlement (virtual, as of `as_of`) plus the
-        ledger (manual allocations/adjustments minus approved time taken). The ledger
-        holds consumption; accrual is computed, never posted."""
+        """Available balance as of `as_of`: see `balances_for`."""
         return (await get_model("TimeOffType").balances_for([(employee, self, as_of)]))[0]
 
     async def balances_for(cls, rows):
         """The available balance for each `(employee, time_off_type, as_of)` in `rows`, in
-        order — the one definition of a balance, answered for a whole page at once.
+        order — the one definition of a balance, answered for a whole page at once."""
+        return [detail["available"] for detail in await cls.balance_details(rows)]
 
-        A type without an accrual plan is its ledger (summed in ONE grouped query). A type
-        that accrues adds the entitlement its plan has earned since the hire date — walked
-        against the ledger's own entries (fetched in one query) when the plan caps the
-        balance, since whether accrual was paused depends on when time was taken."""
+    async def balance_details(cls, rows):
+        """What makes up each `(employee, time_off_type, as_of)` balance in `rows`, in order:
+        `{available, opening, accrued, allocated, taken}`, with
+        available = opening + accrued + allocated − taken.
+
+        The ledger is read in ONE query for the page. Its latest Opening Balance on or before
+        `as_of` is the starting point (`TimeOffLedger.split_at_opening`); `opening` is that
+        quantity (None when there is none), and allocated/taken are the positive and negative
+        entries after it — so a migrated balance never shows up as time given or time taken.
+        A type with an accrual plan adds what the plan has earned since that starting point
+        (`AccrualPlan.balance_with`, which walks the entries when a cap makes WHEN matter);
+        `accrued` is that share. A type without one is its entries alone."""
         TimeOffLedger = get_model("TimeOffLedger")
+        if not rows:
+            return []
         for _, ltype, _ in rows:
             await ltype.fetch_related("accrual_plan")
-        sums = await TimeOffLedger.ledger_sums(
-            [(employee.id, ltype.id) for employee, ltype, _ in rows if not ltype.accrual_plan]
-        )
         entries = await TimeOffLedger.ledger_entries(
-            [(employee.id, ltype.id) for employee, ltype, _ in rows if ltype.accrual_plan]
+            [(employee.id, ltype.id) for employee, ltype, _ in rows]
         )
-        balances = []
+        details = []
         for employee, ltype, as_of in rows:
-            key = (employee.id, ltype.id)
+            own = entries.get((employee.id, ltype.id), [])
+            as_of = as_of or await company_today(employee.company_id)
+            opening, applied = TimeOffLedger.split_at_opening(own, as_of)
+            start = opening[1] if opening else 0.0
+            allocated = sum(qty for _, qty in applied if qty > 0)
+            taken = -sum(qty for _, qty in applied if qty < 0)
             if ltype.accrual_plan:
-                balance = await ltype.accrual_plan.balance_with(employee, entries.get(key, []), as_of)
+                available = await ltype.accrual_plan.balance_with(employee, own, as_of)
             else:
-                balance = sums.get(key, 0.0)
-            balances.append(round(balance, 2))
-        return balances
+                available = start + allocated - taken
+            available = round_float(available, digits=2)
+            details.append({
+                "available": available,
+                "opening": round_float(start, digits=2) if opening else None,
+                "accrued": round_float(available - start - allocated + taken, digits=2)
+                if ltype.accrual_plan else 0.0,
+                "allocated": round_float(allocated, digits=2),
+                "taken": round_float(taken, digits=2),
+            })
+        return details

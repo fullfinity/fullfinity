@@ -56,9 +56,7 @@ async def restore_stranded_faq_items(env):
     Narrow and idempotent: only FAQ sections, only when ``items`` holds something and
     ``questions`` does not.
     """
-    PageSection = env.model_cache.get("WebsitePageSection")
-    if PageSection is None:
-        return
+    PageSection = env("WebPageLayout")
     sections = await PageSection.filter(template_identifier="faq").all()
     restored = 0
     for section in sections:

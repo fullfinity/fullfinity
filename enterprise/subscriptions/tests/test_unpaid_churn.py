@@ -125,3 +125,38 @@ class TestUnpaidChurn(SubscriptionTestBase):
         after = await get_model("Message").filter(
             model="FinancialDocument", document=invoice.id, delivery_channel="Email").count()
         self.assertEqual(after, before + 1)
+
+    async def test_zero_retry_attempts_suspends_on_the_first_failure(self):
+        """0 is a real setting (#252): an `or 3` used to turn it back into three retries."""
+        Configuration = get_model("Configuration")
+        real = Configuration.get_config
+
+        async def zero_attempts(field_name, company_id=None):
+            if field_name == "subscription_dunning_max_attempts":
+                return 0
+            return await real(field_name, company_id)
+
+        with mock.patch.object(Configuration, "get_config", zero_attempts):
+            sub, _invoice = await self._failed_sub()
+        self.assertEqual(sub.billing_status, "Suspended")
+
+    async def test_closing_for_non_payment_credits_the_days_not_served(self):
+        """#250: the unpaid invoice used to stay open in full for ever. The part of its period
+        after the churn is credited; the days served stay owed."""
+        from fullfinity.engine.base import company_today
+
+        sub, invoice = await self._churned_unpaid()
+        today = await company_today(sub.company_id)
+        await invoice.update(supply_date=today - timedelta(days=10), supply_end_date=today + timedelta(days=20))
+        await sub.update(churn_date=today)
+        await get_model("Subscription").filter(id=sub.id).first()
+        await (await get_model("Subscription").filter(id=sub.id).first()).action_close()
+
+        FinancialDocument = get_model("FinancialDocument")
+        note = await FinancialDocument.filter(
+            type="Credit Note", source_document=invoice.number, state="Posted").first()
+        self.assertIsNotNone(note, "the unserved part is credited")
+        self.assertAlmostEqual(float(note.total_amount), float(invoice.total_amount) * 20 / 30, places=1)
+        self.assertEqual((note.supply_date, note.supply_end_date), (today, today + timedelta(days=20)))
+        invoice = await FinancialDocument.filter(id=invoice.id).first()
+        self.assertAlmostEqual(float(invoice.total_due), float(invoice.total_amount) * 10 / 30, places=1)

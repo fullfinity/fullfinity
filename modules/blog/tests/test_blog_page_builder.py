@@ -149,7 +149,7 @@ class TestBlogPostBuilderContract(BlogBuilderTestBase):
                 category="Content",
             )
 
-        WebsitePageSection = get_model("WebsitePageSection")
+        WebsitePageSection = get_model("WebPageLayout")
         section = await WebsitePageSection.create_from_template(
             template_identifier=template.identifier,
             owner_field="blog_post",

@@ -59,7 +59,7 @@
       {% if contract.wage %}
       <tr data-anchor="hr_payroll_tr_7">
         <td class="text-muted pe-3 pb-1">{{ t('Wage') }}</td>
-        <td class="fw-semibold text-end pb-1">{{ contract.wage | money }}{% if contract.wage_type %} / {{ contract.wage_type }}{% endif %}</td>
+        <td class="fw-semibold text-end pb-1">{{ contract.wage | money(pay_currency or currency) }}{% if contract.wage_type %} / {{ contract.wage_type }}{% endif %}</td>
       </tr>
       {% endif %}
       {% endif %}
@@ -168,6 +168,12 @@
       <span class="h5 mb-0 fw-bold">{{ t('Net Pay') }}</span>
       <span class="h5 mb-0 fw-bold">{{ net | money }}</span>
     </div>
+    {% if paid_in_other_currency %}
+    <div data-anchor="slip_net_contract_currency" class="d-flex justify-content-between py-1">
+      <span class="text-muted">{{ t('Net Pay in Contract Currency') }}</span>
+      <span class="fw-semibold">{{ pay_amount | money(pay_currency) }}</span>
+    </div>
+    {% endif %}
   </div>
 </div>
 

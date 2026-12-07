@@ -50,7 +50,7 @@ class TestBlogGridSection(TestCase):
         ])
 
     async def _section(self, **settings):
-        section = await get_model("WebsitePageSection").create_from_template(
+        section = await get_model("WebPageLayout").create_from_template(
             template_identifier="blog_grid", page_id=self.page.id,
         )
         if settings:
@@ -87,7 +87,7 @@ class TestBlogGridSection(TestCase):
         section = await self._section(heading="Latest")
         await self._live(section)
         self.assertEqual(section.settings_data, {"heading": "Latest"})
-        stored = await get_model("WebsitePageSection").filter(id=section.id).first()
+        stored = await get_model("WebPageLayout").filter(id=section.id).first()
         self.assertEqual(stored.settings_data, {"heading": "Latest"})
 
     async def test_the_settings_choose_the_posts(self):

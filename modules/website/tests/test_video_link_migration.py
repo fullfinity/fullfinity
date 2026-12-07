@@ -25,7 +25,7 @@ class TestVideoLinkMigration(TestCase):
         Website = get_model("Website")
         Company = get_model("Company")
         WebPage = get_model("WebPage")
-        Section = get_model("WebsitePageSection")
+        Section = get_model("WebPageLayout")
 
         company = await Company.filter().first()
         if not company:
@@ -48,7 +48,7 @@ class TestVideoLinkMigration(TestCase):
         from fullfinity.engine.context import env_ctx
 
         await compose_video_links_from_type_and_id(env_ctx.get())
-        return await get_model("WebsitePageSection").filter(id=section.id).first()
+        return await get_model("WebPageLayout").filter(id=section.id).first()
 
     async def test_a_youtube_section_becomes_a_youtube_link(self):
         section = await self._section({

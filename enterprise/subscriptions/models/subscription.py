@@ -272,6 +272,16 @@ class Subscription(Model):
     # how much. Separate from `card_reminders_sent`: a card added after a card-less reminder must
     # still be warned before the charge. See cron_remind_trials_before_charge.
     charge_reminder_sent = Boolean(default=False, description="Charge Reminder Sent", readonly=True, clone=False)
+    # Set by Pause while a billed period is still running: the renewal at its end pauses the
+    # subscription instead of billing the next one (see action_pause).
+    pause_at_period_end = Boolean(default=False, description="Pausing at Period End", clone=False)
+    # When a paused subscription starts again on its own (a customer's pause is always for a
+    # chosen number of periods; staff may set one or leave it open). Cleared on resume.
+    resume_date = Date(description="Resumes On", clone=False,
+                       hint="The day a paused subscription starts billing again on its own")
+    # Whether the customer may pause it themselves: its plan allows it and it is running.
+    customer_may_pause = Boolean(calculate="calc_customer_may_pause", store=False,
+                                 description="Customer May Pause")
     current_period_start = Date(description="Current Period Start", clone=False)
     current_period_end = Date(description="Current Period End", clone=False)
     next_invoice_date = Date(description="Next Invoice", index=True, clone=False)
@@ -919,17 +929,81 @@ class Subscription(Model):
         if plan and plan.term_count and plan.term_count > 0:
             self.end_date = self.start_date + (self._relativedelta() * plan.term_count)
 
-    async def action_pause(self):
+    @Model.calculate("recurring_plan", "recurring_plan__customer_pause", "state", "pause_at_period_end")
+    async def calc_customer_may_pause(self):
+        # Read on the system's authority: a customer reading their subscription may not read
+        # the plan catalogue, and the answer reveals nothing of it.
+        with elevate():
+            await self.fetch_related("recurring_plan")
+        for record in self:
+            record.customer_may_pause = bool(
+                record.state == "Active" and not record.pause_at_period_end
+                and record.recurring_plan and record.recurring_plan.customer_pause)
+
+    async def action_pause(self, periods=None):
+        """Pause billing — from the end of the period the customer has, never in the middle of it.
+
+        While a period is running (its next invoice is still ahead), the pause is scheduled:
+        the subscription keeps everything it provides until that period ends, and its renewal
+        then pauses it instead of billing (an In Arrears period is billed first — it was used).
+        Pausing at once used to forfeit the rest of a paid period without a word. With nothing
+        running — the period is over, or still unpaid — it pauses now.
+
+        `periods` pauses for that many billing periods, after which it resumes on its own
+        (`resume_date`); without it the pause lasts until someone resumes it.
+
+        Returns what it did, as a notification."""
+        notices = []
         for record in self:
             if record.state != "Active":
                 raise UserError(t("Only active subscriptions can be paused."))
+            today = await company_today(record.company_id)
+            scheduled = (not record.ctx.get("pause_now") and record.next_invoice_date
+                         and record.next_invoice_date > today)
+            if periods:
+                await record.fetch_related("recurring_plan")
+                starts = record.next_invoice_date if scheduled else today
+                record.resume_date = starts + record.recurring_plan._relativedelta() * int(periods)
+            if scheduled:
+                record.pause_at_period_end = True
+                await record.save()
+                await record._post_note(t(
+                    "Pauses on {date}, when the period already billed ends.",
+                    date=format_date(record.next_invoice_date, reader_locale_tag())))
+                notices.append(record.next_invoice_date)
+                continue
             mrr_before = record.mrr
             record.state = "Paused"
+            record.pause_at_period_end = False
             await record.save()
             await record._log_mrr("Contraction", mrr_before, 0.0)
+        if notices:
+            return {"type": "notify", "color": "blue", "message": t(
+                "Billing pauses at the end of the current period, on {date}. Until then nothing "
+                "changes.", date=format_date(notices[0], reader_locale_tag()))}
+        return None
+
+    async def _enter_scheduled_pause(self):
+        """The renewal of a subscription set to pause at period end: an In Arrears period is
+        billed (it was used), then the subscription pauses — through `action_pause`, so whatever
+        a module does on pausing (a server suspended) happens now. Returns the invoice billed,
+        if any."""
+        await self.fetch_related("recurring_plan")
+        inv = None
+        if self.recurring_plan and self.recurring_plan.billing_timing == "In Arrears":
+            inv = await self._bill_period()
+        await self.with_ctx(pause_now=True).action_pause()
+        return inv
 
     async def action_resume(self):
         for record in self:
+            if record.state == "Active" and record.pause_at_period_end:
+                # A pause not reached yet is simply withdrawn.
+                record.pause_at_period_end = False
+                record.resume_date = None
+                await record.save()
+                await record._post_note(t("The pause at period end was withdrawn."))
+                continue
             if record.state != "Paused":
                 raise UserError(t("Only paused subscriptions can be resumed."))
             # Shift the next invoice date forward so the paused span isn't billed.
@@ -937,6 +1011,7 @@ class Subscription(Model):
             if record.next_invoice_date and record.next_invoice_date < today:
                 record.next_invoice_date = today
             record.state = "Active"
+            record.resume_date = None
             await record.save()
             net = await record._current_recurring_net()
             await record._log_mrr("Reactivation", 0.0, record._mrr_from_net(net))
@@ -991,6 +1066,8 @@ class Subscription(Model):
         for record in self:
             if record.state == "Closed":
                 raise UserError(t("This subscription is already ended."))
+            if await record._churned_unpaid():
+                await record._credit_unserved_unpaid()
             mrr_before = record.mrr
             record.state = "Closed"
             record.next_invoice_date = None
@@ -1036,6 +1113,32 @@ class Subscription(Model):
                 "A line cancelled at the end of its period could not be removed, so what it "
                 "provides is still running: {error}", error=_reason(exc)))
 
+    async def cron_resume_paused(cls):
+        """Resume every paused subscription whose resume date has come — one job each, keyed on
+        it, since resuming bills a period and restarts what the subscription provides. Returns
+        how many it queued."""
+        subs = await cls.filter(
+            Q(state="Paused") & Q(resume_date__isnull=False) & Q(resume_date__lte=D("today"))
+        ).all()
+        for sub in subs:
+            await enqueue(sub.resume_paused_job, key=_job_key(sub.id), attempts=3)
+        return len(subs)
+
+    async def resume_paused_job(self):
+        """Resume this subscription on its resume date — a background job."""
+        cls = type(self)
+        try:
+            async with savepoint():
+                sub = await cls.filter(id=self.id).first()
+                if sub is None or sub.state != "Paused" or not sub.resume_date or \
+                        sub.resume_date > await company_today(sub.company_id):
+                    return
+                await sub.action_resume()
+        except Exception as exc:
+            logger.exception("Automatic resume of subscription %s failed", self.id)
+            await cls._note_failure(self.id, t(
+                "This subscription was due to resume today but could not: {error}", error=_reason(exc)))
+
     async def cron_close_churned(cls):
         """Close churned subscriptions whose time is up (→ the deploy/saas bridges deprovision on
         `action_close`), and warn the unpaid ones a week before.
@@ -1068,8 +1171,10 @@ class Subscription(Model):
                     return   # paid up, or closed, while the job waited
                 today = await company_today(sub.company_id)
                 if await sub._churned_unpaid():
+                    # Declared default 30; a deliberate 0 closes at once (an `or 30` here
+                    # used to turn it back into 30).
                     days = int(await Configuration.get_config(
-                        "subscription_close_unpaid_days", sub.company_id) or 30)
+                        "subscription_close_unpaid_days", sub.company_id))
                     closes_on = (sub.churn_date or today) + timedelta(days=days)
                     if today < closes_on:
                         if not sub.close_notice_sent and today >= closes_on - timedelta(
@@ -1085,6 +1190,48 @@ class Subscription(Model):
             await cls._note_failure(self.id, t(
                 "Closing this churned subscription failed, so its service is still provided: "
                 "{error}", error=_reason(exc)))
+
+    async def _credit_unserved_unpaid(self):
+        """Closing a subscription churned for non-payment: each unpaid invoice is credited for
+        the part of its period after the churn — service that was never given. The served days
+        stay owed. The credit note takes back that part's revenue and tax (and its deferral,
+        which follows the note's supply period), and is set against the invoice.
+
+        Closing used to change only the state: the unpaid invoice stayed open in full for ever,
+        and its revenue went on being recognised for a service that had stopped."""
+        FinancialDocument = get_model("FinancialDocument")
+        churned = self.churn_date or await company_today(self.company_id)
+        with elevate():
+            for inv in await self._unpaid_invoices():
+                start, end = inv.supply_date, inv.supply_end_date
+                if not (start and end and end > start) or churned >= end:
+                    continue
+                total_amount = float(inv.total_amount)
+                if total_amount <= 0:
+                    continue
+                unserved_from = max(churned, start)
+                share = (end - unserved_from).days / (end - start).days
+                # Never more than is still owed: what was paid of it stays paid.
+                share = min(share, float(inv.total_due) / total_amount)
+                if share <= 0:
+                    continue
+                await inv.action_create_reversal()
+                note = await FinancialDocument.filter(
+                    company=inv.company_id, type="Credit Note", source_document=inv.number,
+                    state="Draft").order_by("id DESC").prefetch_related("lines", "currency").first()
+                for line in note.lines or []:
+                    await line.update(unit_price=round_money(float(line.unit_price) * share, note.currency))
+                await note.update(
+                    supply_date=unserved_from, supply_end_date=end,
+                    credit_reason=t("Service ended for non-payment on {date}",
+                                    date=format_date(churned, reader_locale_tag())))
+                await note.post()
+                note = await FinancialDocument.filter(id=note.id).first()
+                await self._post_note(t(
+                    "Credited the unused part of {invoice} (from {date}) with {credit_note}; the "
+                    "days served are still owed.",
+                    invoice=inv.number, date=format_date(unserved_from, reader_locale_tag()),
+                    credit_note=note.number))
 
     async def _churned_unpaid(self):
         """Churned because payment retries ran out, rather than cancelled by the customer."""
@@ -2451,6 +2598,14 @@ class Subscription(Model):
                 return "Declined"
             try:
                 txn = await token.charge(inv.total_due, financial_document=inv, currency=self.currency)
+            except ConfigurationError as exc:
+                # Our payment setup was refused (the provider's credentials): the customer's
+                # card was not tried, so they are not dunned. Staff fix it; the overdue sweep
+                # and dunning pick the invoice up if it stays unpaid.
+                await self._post_note(t(
+                    "The automatic payment for {invoice} was not attempted: {error}",
+                    invoice=inv.number or inv.reference or inv.id, error=_reason(exc)))
+                return "Not Charged"
             except Exception as exc:
                 logger.exception("Auto-charge failed for subscription %s", self.code)
                 if await self._charge_in_flight(inv):
@@ -2471,6 +2626,12 @@ class Subscription(Model):
                     self.dunning_attempts = 0
                     await self.save()
                 return "Charged"
+            if txn and txn.state == "Pending":
+                await self._post_note(t(
+                    "The payment provider did not answer the automatic payment for {invoice}. "
+                    "It is being checked with the provider; a retry sends the same payment again "
+                    "and cannot charge twice.", invoice=inv.number or inv.reference or inv.id))
+                return "In Flight"
             await self._run_dunning(inv)
             return "Declined"
 
@@ -2519,15 +2680,17 @@ class Subscription(Model):
     async def _charge_in_flight(self, inv):
         """Whether a charge for `inv` may already have taken money, so charging again risks
         charging twice: a transaction for it the provider has answered for — authorized, settling
-        or captured, or still Pending but carrying the provider's reference. A Pending one with no
-        reference never got an answer from the provider (the attempt raised before it), and is a
-        failed attempt like a decline."""
+        or captured — or one still Pending that was either answered (it carries the provider's
+        reference) or is an off-session charge the provider never answered (a timeout). That one
+        is being looked up by the reconciliation sweep, which settles it as paid or failed; until
+        then neither a retry nor the subscription's credit touches the invoice."""
         if not inv:
             return False
         return await get_model("PaymentTransaction").filter(
             Q(financial_document=inv.id)
             & (Q(state__in=["Authorized", "Settling", "Captured", "Partially Refunded"])
-               | (Q(state="Pending") & Q(gateway_reference__isnotnull=True) & ~Q(gateway_reference="")))
+               | (Q(state="Pending") & Q(gateway_reference__isnotnull=True) & ~Q(gateway_reference=""))
+               | (Q(state="Pending") & Q(is_off_session=True)))
         ).exists()
 
     async def _post_note(self, text):
@@ -2574,7 +2737,10 @@ class Subscription(Model):
                     billing_now = await sub._activate_trial()
                     if not billing_now:
                         return None
-                inv = await sub._bill_period()
+                if sub.pause_at_period_end:
+                    inv = await sub._enter_scheduled_pause()
+                else:
+                    inv = await sub._bill_period()
         except Exception as exc:
             logger.exception("Recurring invoice failed for subscription %s", self.id)
             await cls._note_failure(self.id, t(
@@ -2659,9 +2825,10 @@ class Subscription(Model):
 
     async def _run_dunning(self, invoice):
         Configuration = get_model("Configuration")
+        # Declared default 3; 0 is a real answer (suspend on the first failure).
         max_attempts = await Configuration.get_config(
             "subscription_dunning_max_attempts", self.company.id
-        ) or 3
+        )
         self.dunning_attempts = (self.dunning_attempts) + 1
         self.last_dunning_date = datetime.now(timezone.utc)
         if self.dunning_attempts >= int(max_attempts):
@@ -2843,14 +3010,15 @@ class Subscription(Model):
                 if not await sub._service_started():
                     return   # nothing is chased for a service that never started
                 await sub.fetch_related("company", "payment_token", "currency")
+                # Both declare their defaults; a deliberate 0 is kept (retry on the next
+                # run; suspend on the first failure).
                 retry_days = await Configuration.get_config(
                     "subscription_dunning_retry_days", sub.company.id
-                ) or 3
+                )
                 max_attempts = int(
                     await Configuration.get_config(
                         "subscription_dunning_max_attempts", sub.company.id
                     )
-                    or 3
                 )
                 if sub.last_dunning_date:
                     # A Datetime reads back from the database as naive UTC (only a value
@@ -2955,6 +3123,13 @@ class Subscription(Model):
         try:
             txn = await token.charge(
                 open_inv.total_due, financial_document=open_inv, currency=self.currency)
+        except ConfigurationError as exc:
+            # Our setup, not the customer's card: left alone, like a payment in flight, and
+            # staff are told.
+            await self._post_note(t(
+                "The payment retry for {invoice} was not attempted: {error}",
+                invoice=open_inv.number or open_inv.id, error=_reason(exc)))
+            return "In Flight"
         except Exception as exc:
             logger.exception("Charge of the overdue invoice failed for subscription %s", self.code)
             if await self._charge_in_flight(open_inv):
@@ -2966,7 +3141,10 @@ class Subscription(Model):
                     invoice=open_inv.number or open_inv.id, error=_reason(exc)))
                 return "In Flight"
             return "Declined"
-        return "Charged" if txn and txn.state in ("Captured", "Settling") else "Declined"
+        if txn and txn.state in ("Captured", "Settling"):
+            return "Charged"
+        # No answer from the provider: not a decline, and the next retry sends it again.
+        return "In Flight" if txn and txn.state == "Pending" else "Declined"
 
     async def charge_overdue_now(self):
         """A customer saved a new card while their subscription is unpaid: charge what is owed at
@@ -3216,6 +3394,12 @@ class Subscription(Model):
 
     # ------------------------------------------------------------------ portal
     async def action_portal_cancel(self):
+        """Portal: open the page where the customer confirms the cancellation — and, when their
+        plan lets them, is offered a pause instead."""
+        await self._assert_portal_self_service()
+        return {"type": "url", "url": f"/portal/subscriptions/{self.id}/cancel"}
+
+    async def portal_cancel(self):
         """Portal: customer cancels their own subscription. The portal route has
         already verified the record belongs to the caller's contact, so the
         state change runs elevated (the portal user has read-only ACL)."""
@@ -3232,16 +3416,44 @@ class Subscription(Model):
         return {"type": "notify", "color": "green", "message": t("Your subscription has been cancelled.")}
 
     async def action_portal_pause(self):
+        """Portal: open the page where the customer chooses how long to pause for."""
+        await self._assert_customer_may_pause()
+        return {"type": "url", "url": f"/portal/subscriptions/{self.id}/pause"}
+
+    async def portal_pause(self, periods):
+        """Portal: the customer pauses for `periods` billing periods — no more than their plan
+        allows. It starts when the period they paid for ends and resumes on its own."""
+        await self._assert_customer_may_pause()
+        allowed = self.recurring_plan.pause_max_periods
+        try:
+            periods = int(periods)
+        except (TypeError, ValueError):
+            periods = 0
+        if periods < 1 or periods > allowed:
+            raise UserError(t_plural("Choose a pause of {count} billing period.",
+                                     "Choose a pause of 1 to {count} billing periods.", count=allowed))
+        with elevate():
+            await self.action_pause(periods=periods)
+
+    async def _assert_customer_may_pause(self):
+        """A customer pauses only a running subscription whose plan lets customers pause."""
         await self._assert_portal_self_service()
         with elevate():
-            await self.action_pause()
-        return {"type": "notify", "color": "green", "message": t("Your subscription has been paused.")}
+            await self.fetch_related("recurring_plan")
+        if not (self.state == "Active" and not self.pause_at_period_end
+                and self.recurring_plan and self.recurring_plan.customer_pause):
+            raise AccessError(t("This subscription cannot be paused."))
 
     async def action_portal_resume(self):
+        """Portal: start a paused subscription again now, or keep one running that was set to
+        pause at the end of its period."""
         await self._assert_portal_self_service()
+        if not (self.state == "Paused" or self.pause_at_period_end):
+            raise UserError(t("This subscription is not paused."))
         with elevate():
             await self.action_resume()
-        return {"type": "notify", "color": "green", "message": t("Your subscription has been resumed.")}
+        return {"type": "notify", "color": "green", "reload": True,
+                "message": t("Your subscription is running again.")}
 
     async def action_portal_update_payment_method(self):
         await self._assert_portal_self_service()

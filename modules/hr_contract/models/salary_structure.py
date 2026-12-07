@@ -40,10 +40,11 @@ class SalaryComponent(Model):
         default=0.0,
         description="Default Amount",
         currency_field="currency",
-        hint="Template value; the engine resolves the actual amount per contract. A contract paid in another currency takes its equivalent.",
+        hint="Template value, in the payroll currency; the engine resolves the actual amount per contract. A contract paid in another currency shows its equivalent.",
     )
     # The currency the template amount is written in: a structure belongs to no company, so it
-    # is read in the currency of the company reading it — the one its contracts pay in.
+    # is read in the payroll currency of the company reading it (`Contract.payroll_currency`)
+    # — the money its country's law, and so its structure, is written in.
     currency = ManyToOne(
         "Currency",
         related_name="salary_components_currency",
@@ -56,7 +57,10 @@ class SalaryComponent(Model):
 
     @Model.calculate()
     async def compute_currency(self):
-        await assign_company_currency(self)
+        currency_id = await get_model("Configuration").get_config("payroll_currency")
+        currency = await get_model("Currency").filter(id=currency_id).first() if currency_id else None
+        for record in self:
+            record.currency = currency
 
     # ---- every contract on the structure follows it ------------------------------------
     #

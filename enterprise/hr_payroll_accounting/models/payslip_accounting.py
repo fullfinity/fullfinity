@@ -498,11 +498,14 @@ class PayslipAccounting(Model):
             for kind, role in _PROVISION_ROLES.items():
                 obligation = 0.0
                 for contract in contracts:
+                    # Measured in the payroll currency, as the payslip settling it will be.
                     amount = await Payslip.benefit_obligation(contract, kind, as_of)
                     if not amount:
                         continue
+                    payroll_currency = await contract.payroll_currency()
                     rate = await CurrencyRate.get_rate(
-                        contract.currency_id or company_currency_id, company_id, as_of, required=True
+                        payroll_currency.id if payroll_currency else company_currency_id,
+                        company_id, as_of, required=True,
                     )
                     obligation += round_float(amount * rate, rounding=rounding)
                 obligation = round_float(obligation, rounding=rounding)

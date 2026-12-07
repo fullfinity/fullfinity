@@ -117,6 +117,29 @@ class TestDeliveryCreation(TestCase):
         await order.action_confirm()
         return order
 
+    async def test_an_order_with_no_warehouse_ships_from_the_main_one(self):
+        """#274: an order made before Inventory was installed (the Sales demo, in a multi-app
+        install) has no warehouse; confirming it refused, and failed the whole install."""
+        SaleOrder = get_model("SaleOrder")
+        _, variant = await self._create_storable_product("No Warehouse Widget")
+        contact = await get_model("Contact").create(name="No Warehouse Customer")
+        pricelist = await get_model("Pricelist").filter(active=True).first()
+        order = (await SaleOrder.create(contact=contact.id, pricelist=pricelist.id))[0]
+        await get_model("SaleOrderLine").create(
+            order=order.id, display_type="Product", description="Widget",
+            product_variant=variant.id, quantity=1, unit_price=10.0)
+        table = self.env.model_registry["SaleOrder"]["_table_name"]
+        await self.execute_ddl(f'ALTER TABLE {table} ALTER COLUMN warehouse_id DROP NOT NULL')
+        await SaleOrder.flush("SaleOrder")
+        await self.env.conn.execute(f'UPDATE {table} SET warehouse_id = NULL WHERE id = $1', order.id)
+        order = await SaleOrder.filter(id=order.id).bypass_cache().first()
+        self.assertIsNone(order.warehouse_id)
+
+        await order.action_confirm()
+        order = await SaleOrder.filter(id=order.id).bypass_cache().first()
+        expected = await get_model("Warehouse").main_for_company(order.company_id)
+        self.assertEqual(order.warehouse_id, expected.id)
+
     async def test_confirm_creates_outbound_transfer(self):
         """Test that confirming an order with storable products creates a delivery transfer."""
         Transfer = get_model("Transfer")

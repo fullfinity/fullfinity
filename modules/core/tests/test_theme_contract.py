@@ -55,7 +55,10 @@ def _contrast(a: str, b: str) -> float:
 _HEX = re.compile(r"^#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?$")
 # A CSS length, or the keyword that means "not boxed".
 _WIDTH = re.compile(r"^(none|\d+(\.\d+)?(px|rem|em|ch|vw|%))$")
-_VAR = re.compile(r"--theme-([a-z0-9_]+)\s*:\s*([^;]+);")
+# Role names may carry hyphens (`primary-foreground`, `radius-lg`): stopping at one misreads
+# the role as a different one, or skips it.
+_VAR = re.compile(r"--theme-([a-z0-9_-]+)\s*:\s*([^;]+);")
+_READ = re.compile(r"var\(\s*--theme-([a-z0-9_-]+)")
 
 
 def _roles_from_css_block(css: str, selector: str) -> dict:
@@ -219,13 +222,13 @@ class TestEverySettingIsWiredToSomething(TestCase):
                     continue  # a theme's own templates are not a shared surface
                 with open(path, "r", encoding="utf-8", errors="ignore") as fh:
                     text += fh.read()
-        return set(re.findall(r"var\(\s*--theme-([a-z0-9_]+)", text))
+        return set(_READ.findall(text))
 
     def test_no_theme_offers_a_setting_that_moves_nothing(self):
         shared = self._shared_surface_reads()
         dead = []
         for identifier, theme, css in _discover_themes():
-            own = set(re.findall(r"var\(\s*--theme-([a-z0-9_]+)", css))
+            own = set(_READ.findall(css))
             for group in theme.get("settings_schema") or []:
                 for setting in group.get("settings") or []:
                     key = setting.get("id")
@@ -280,7 +283,12 @@ class TestPresetsMoveTheWholePalette(TestCase):
         import colorsys
         import re as _re
 
-        raw = value.strip().lstrip("#")
+        # Only a colour is judged as one: a font weight (`700`) or a length is not a hex
+        # triplet just because its digits happen to parse as one.
+        value = value.strip()
+        if not value.startswith("#"):
+            return None
+        raw = value[1:]
         if len(raw) == 3:
             raw = "".join(ch * 2 for ch in raw)
         if len(raw) != 6 or not _re.fullmatch(r"[0-9a-fA-F]{6}", raw):

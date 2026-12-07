@@ -723,15 +723,7 @@ class Website(Model):
         theme switch). Returns whether a module install ran, which the caller needs to
         decide whether the client must boot again.
 
-        1. Installs the theme's module if it is not installed yet.
-        2. Sets the theme.
-        3. Adopts the header/footer the theme is designed around — but only where the
-           current chrome was put there by a theme (`*_from_theme`) or is empty. A header
-           someone picked directly is their decision; a theme switch never discards it.
-
-        This used to live only in the wizard, so activating a theme from its card on a
-        single-site install (the common case) or switching from the website kept the old
-        header and footer, with nothing saying why.
+        Installs the theme's module if it is not installed yet, then `adopt_theme`.
         """
         await theme.fetch_related("theme_module")
         installed_module = False
@@ -742,6 +734,22 @@ class Website(Model):
         # Re-read after the module operation: an install rebuilds the model registry, and
         # the record this method was called on belongs to the registry from before it.
         website = await get_model("Website").filter(id=self.id).first()
+        await website.adopt_theme(theme)
+        return installed_module
+
+    async def adopt_theme(self, theme):
+        """Set `theme` on this website together with the header and footer it is designed
+        around. Never installs anything — a theme module's own install hook calls this
+        (through `WebsiteTheme.adopt_on_sites_without_one`) while that module is still being
+        installed, where starting its install again would recurse.
+
+        Setting `theme` alone is not adopting it: a theme's `default_header`/`default_footer`
+        are read here, never at render, so a site given only the theme keeps its previous
+        chrome — which the new theme's CSS may not style.
+
+        The chrome is replaced only where a theme put it (`*_from_theme`) or where there is
+        none. A header someone picked directly is their decision; adopting never discards it.
+        """
         vals = {"theme": theme.id}
 
         SectionTemplate = get_model("WebsiteSectionTemplate")
@@ -760,23 +768,18 @@ class Website(Model):
                 (c for c in candidates if c.source_module_id != theme_module_id), candidates[0]
             )
 
-        # A theme may replace chrome that a THEME put there, never chrome the site chose. The
-        # test used to be "is it empty", which is only ever true on a brand-new site — so the
-        # first theme's header outlived every later switch. `*_from_theme` records which it
-        # was; the builder clears it the moment someone picks chrome directly.
-        if not website.header_template_id or website.header_from_theme:
+        if not self.header_template_id or self.header_from_theme:
             header = await resolve_chrome(theme.default_header)
             if header:
                 vals["header_template"] = header.id
                 vals["header_from_theme"] = True
-        if not website.footer_template_id or website.footer_from_theme:
+        if not self.footer_template_id or self.footer_from_theme:
             footer = await resolve_chrome(theme.default_footer)
             if footer:
                 vals["footer_template"] = footer.id
                 vals["footer_from_theme"] = True
 
-        await website.update(**vals)
-        return installed_module
+        await self.update(**vals)
 
     async def action_go_to_website(self):
         """Open the website in a new browser tab."""

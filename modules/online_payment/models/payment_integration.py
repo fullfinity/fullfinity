@@ -65,9 +65,8 @@ class PaymentIntegration(Model):
         company_scoped=True,
         description="Payment Journal",
         on_delete="SET NULL",
-        hint="Bank/Cash journal that captured payments from this provider post to. "
-        "Per-company (a journal belongs to one company); falls back to the company's "
-        "first Bank/Cash journal when unset.",
+        hint="Bank/Cash journal that captured payments from this provider post to "
+        "(per company). Blank uses the company's bank or cash journal.",
         filter="Q(type__in=['Bank', 'Cash'])",
     )
     payment_fee_account = ManyToOne(
@@ -76,8 +75,8 @@ class PaymentIntegration(Model):
         company_scoped=True,
         description="Transaction Fee Account",
         on_delete="SET NULL",
-        hint="Expense account for the provider's transaction fees (per-company). When "
-        "set and a transaction reports a fee, the fee is posted (Dr fee / Cr bank).",
+        hint="Expense account the provider's transaction and dispute fees are booked to "
+        "(per company). Blank uses the chart's bank charges account.",
         filter="Q(type__in=['Expense', 'Finance Cost'])",
     )
 
@@ -469,6 +468,21 @@ class PaymentIntegration(Model):
         none; a provider returns [{"id", "label", "status"}]."""
         return []
 
+    # --- Processing fees reported after the capture ---
+
+    async def fee_reported_later(self) -> bool:
+        """Whether this gateway can report a capture's processing fee after the fact, when it
+        did not come with the capture (`fetch_transaction_fee`). Override and return True in
+        gateways that can."""
+        return False
+
+    async def fetch_transaction_fee(self, transaction) -> dict | None:
+        """The processing fee the provider charged on `transaction`'s capture:
+        `{"fee": float, "currency": "USD" | None}` — the ISO code of the currency the fee is in,
+        when it is not the transaction's — or None when it is not known (yet). Override in gateways that
+        report fees after the capture."""
+        return None
+
     # --- Tokenization (saved methods / off-session charging) ---
 
     async def supports_tokenization(self) -> bool:
@@ -616,7 +630,7 @@ class PaymentIntegration(Model):
         return {}
 
     async def set_customer_tax_id(self, customer_reference, tax_id_type: str, value: str,
-                                  contact=None) -> dict:
+                                  contact=None, recheck_failed=True) -> dict:
         """Make `value` the tax ID of the gateway's customer `customer_reference`, and say what the
         gateway's own check of it found. Override in gateways that check tax IDs.
 
@@ -625,8 +639,11 @@ class PaymentIntegration(Model):
         - `tax_id_type` is the gateway's own type name ("eu_vat", "gb_vat").
         - Any other tax ID the customer holds is removed: a customer has one registration with us.
         - The same number already on the customer is left in place and its current result is
-          returned, so asking again is how a pending check is read back; one whose check failed
-          or could not be made is checked again.
+          returned, so asking again is how a pending check is read back. With `recheck_failed`
+          (when the number was just given or saved), one whose check failed or could not be made
+          is checked again; without it (reading back an earlier check) its result is returned as
+          it stands — checking it again would replace a refusal with a new pending check every
+          time it is read, so the refusal would never be seen.
 
         Returns {} when the gateway does not check tax IDs, else::
 

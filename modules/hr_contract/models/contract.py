@@ -246,32 +246,31 @@ class Contract(Model):
         """The amount to show per component. Base module has no payslip engine, so every
         component is a plain fixed amount; hr_payroll overrides this to compute formula
         components from the wage."""
-        factor = await self.template_rate(components)
-        return {c.id: c.default_amount * factor for c in components}
+        # A structure's amounts are in the payroll currency; the grid is in the contract's.
+        rate = await self.payroll_rate()
+        return {c.id: c.default_amount / rate for c in components}
 
-    def _carries_template_amount(self, component):
-        """Does `component` hold an amount written in the structure's currency? hr_payroll
-        adds the rate of a Quantity × Rate component."""
-        return bool(component.default_amount)
+    async def payroll_currency(self):
+        """The currency this contract's payslips are worked out in — its company's Payroll
+        Currency setting (`Configuration.payroll_currency`), the country's by default."""
+        currency_id = await get_model("Configuration").get_config("payroll_currency", self.company_id)
+        return await get_model("Currency").filter(id=currency_id).first() if currency_id else None
 
-    async def template_rate(self, components, as_of=None):
-        """What one unit of a salary structure's amounts is worth in this contract's
-        currency, on `as_of` (today in the contract's company when omitted).
+    async def payroll_rate(self, as_of=None):
+        """What one unit of this contract's currency is worth in the payroll currency on
+        `as_of` (today in the contract's company when omitted).
 
-        A structure belongs to no company, so its amounts — a Fixed component's default, a
-        Quantity × Rate component's rate — are written in the currency of the company whose
-        contracts use it. A contract may pay in another (an employee paid in euros by a
-        dollar company), and then a $500 housing allowance is its euro equivalent, not €500.
-        1.0 when the two agree, on a database with no exchange rates at all, or when none of
-        `components` carries an amount to convert — so a contract paid in another currency
-        whose structure states no amounts of its own never needs a rate on file."""
-        if not any(self._carries_template_amount(component) for component in components):
+        THE crossing between the two: a contract states its pay in the currency it pays in
+        (an expat on a dollar salary), payroll works in the currency its law is written in,
+        and every figure the contract states goes in at this rate. 1.0 when the two agree,
+        so a contract in the payroll currency never needs a rate on file; raises, naming the
+        missing rate, when they differ and none is on file."""
+        payroll = await self.payroll_currency()
+        if payroll is None or payroll.id == self.currency_id:
             return 1.0
-        await self.fetch_related("company", "company__currency")
-        company_currency = self.company.currency if self.company else None
         if as_of is None:
             as_of = await company_today(self.company_id)
-        return await amount_in(1.0, company_currency, self.currency_id, self.company_id, as_of)
+        return await amount_in(1.0, self.currency_id, payroll, self.company_id, as_of)
 
     def _is_fixed_component(self, comp):
         """Whether a component's amount is a per-employee figure (editable) rather than

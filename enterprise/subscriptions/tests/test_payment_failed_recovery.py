@@ -9,6 +9,8 @@ counted the paid invoice as one more failure and could churn a customer who had 
 Run: ./fullfinity-server -c config.yaml test --module subscriptions -k payment_failed_recovery
 """
 import uuid
+import re
+
 from datetime import date, timedelta
 
 from fullfinity.engine.base import as_company, get_model
@@ -124,7 +126,7 @@ class TestPaymentFailedRecovery(SubscriptionTestBase):
 
         sub, invoice = await self._failed_sub()
         failed = await get_model("PaymentTransaction").filter(financial_document=invoice.id).first()
-        self.assertTrue(failed.idempotency_key.endswith(f"doc{invoice.id}-charge1"))
+        self.assertTrue(re.search(rf"-doc{invoice.id}-\d{{16,}}-charge1$", failed.idempotency_key), failed.idempotency_key)
 
         key = await self.token._charge_idempotency_key(invoice)
         try:
@@ -139,7 +141,20 @@ class TestPaymentFailedRecovery(SubscriptionTestBase):
             pass
         self.assertEqual(await self.token._charge_idempotency_key(invoice), key,
                          "a repeat of an unrecorded charge would be charged again")
-        self.assertTrue(key.endswith(f"doc{invoice.id}-charge2"))
+        self.assertTrue(re.search(rf"-doc{invoice.id}-\d{{16,}}-charge2$", key), key)
+
+    async def test_the_same_document_number_in_another_database_gets_another_key(self):
+        # A provider keeps keys for a day across everything charged through the account, and two
+        # databases of one name number their documents alike (every throwaway hub the cloud
+        # journey makes is "fullfinity"). The key the provider had seen with other details was
+        # refused, and the refusal read as a decline — so the key names the document itself.
+        _sub, invoice = await self._failed_sub()
+        key = await self.token._charge_idempotency_key(invoice)
+        doc = get_model("FinancialDocument")
+        from datetime import timedelta
+        made = (await doc.filter(id=invoice.id).first()).created_date
+        await doc.filter(id=invoice.id).update(created_date=made + timedelta(microseconds=1))
+        self.assertNotEqual(await self.token._charge_idempotency_key(invoice), key)
 
     async def test_billing_and_charging_are_separate_jobs_for_one_subscription(self):
         sub = await self._make_sub(auto_post=True, auto_charge=True, token=self.token)

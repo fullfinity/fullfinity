@@ -681,6 +681,16 @@ class OrmEditableCollectionComputeTest(_Base):
         _strip_uneditable_fields(get_model("OrmRollup"), vals, operation="create")
         self.assertIn("hub_default_tags", vals)
 
+    async def test_a_one_to_many_cannot_be_one(self):
+        """Owned rows are not a choice, so there is nothing to override — refused at the
+        declaration rather than leaving every user edit silently discarded."""
+        from fullfinity.engine.base import ORMError
+        from fullfinity.engine.fields import OneToMany
+
+        with self.assertRaises(ORMError):
+            OneToMany("OrmRollupLine", related_name="rollup", calculate="x", store=True, readonly=False)
+        OneToMany("OrmRollupLine", related_name="rollup", calculate="x", store=True)
+
 
 class OrmWriteCoherenceTest(_Base):
     """The record IN HAND must say what the row says — without a reload.

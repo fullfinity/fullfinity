@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fullfinity.engine.base import *
+from fullfinity.engine.currency_convert import amount_in
 from fullfinity.engine.jinja_filters import format_localized
 from fullfinity.engine.safe_eval import safe_eval, FormulaError, _DEFAULT_FUNCTIONS
 from fullfinity.engine.utils import is_zero, money_is_zero, round_money
@@ -442,10 +443,11 @@ class Payslip(Model):
     inputs = OneToMany("PayslipInput", related_name="payslip", description="Other Inputs", clone=True)
     # Pulled in from approved attendance overtime at compute — shown, not entered.
     overtime_claims = OneToMany("Overtime", related_name="payslip", description="Overtime", readonly=True)
-    # Defaults to the company's own base currency — the amounts on this record are
-    # held in it, and a blank leaves every Monetary here with no currency to render
-    # or convert against. A caller that means another currency simply passes one.
-    # The contract's currency when it states one (compute_currency); otherwise the default.
+    # THE PAYROLL CURRENCY — the one this payslip is worked out, filed, booked and settled
+    # in: the company's Payroll Currency (`Contract.payroll_currency`). Salary structures,
+    # bracket tables and numbers in formulas carry no currency and are law written in it; a
+    # contract paying in another is converted INTO it at the period's rate, and the net comes
+    # back OUT in the contract's currency (`pay_amount`). Set by compute.
     currency = ManyToOne(
         "Currency",
         related_name="payslips",
@@ -460,6 +462,35 @@ class Payslip(Model):
     total_deductions = Monetary(default=0.0, currency_field="currency", description="Deductions")
     net = Monetary(default=0.0, currency_field="currency", description="Net Pay")
     employer_cost = Monetary(default=0.0, currency_field="currency", description="Employer Contributions")
+    # The other edge: the currency the contract states the pay in, and the net in it. The
+    # rate is fixed at compute — the period's last day — so the figure the employee is told
+    # does not move with every later rate.
+    pay_currency = ManyToOne(
+        "Currency",
+        related_name="payslips_paid_in",
+        on_delete="RESTRICT",
+        description="Contract Currency",
+        calculate="compute_pay_currency",
+        store=True,
+        readonly=True,
+    )
+    pay_rate = Float(
+        default=1.0,
+        readonly=True,
+        description="Contract Rate",
+        hint="1 unit of the payslip's currency in the contract's currency, on the period's last day.",
+        clone=False,
+    )
+    pay_amount = Monetary(
+        calculate="compute_pay_amount",
+        store=True,
+        currency_field="pay_currency",
+        description="Net Pay in Contract Currency",
+        hint="The net pay in the currency the contract states the salary in, at the period's rate.",
+    )
+    # A form rule cannot compare two fields, so "is the contract paid in another currency"
+    # is a flag of its own.
+    paid_in_other_currency = Boolean(calculate="compute_paid_in_other_currency", store=False, description="Paid in Another Currency")
 
     # ---- settlement: has the money actually left the bank? -------------------
     # Locking a payslip finalises the FIGURES. It says nothing about whether the person was
@@ -640,14 +671,44 @@ class Payslip(Model):
                 held = None  # another employee's contract never stays on this slip
             slip.contract = running.get(slip.employee_id) or held
 
-    @Model.calculate("contract")
+    @Model.calculate("company")
     async def compute_currency(self):
-        """The contract's currency — the one its salary is stated in. A slip without a
-        contract, or whose contract names none, keeps its own (the company's by default)."""
-        await self.fetch_related("contract", "contract__currency")
+        """The company's payroll currency. A slip with no company yet keeps its own."""
+        Configuration = get_model("Configuration")
+        company_ids = sorted({slip.company_id for slip in self if slip.company_id})
+        by_company = {cid: await Configuration.get_config("payroll_currency", cid) for cid in company_ids}
+        currencies = {
+            c.id: c for c in await get_model("Currency").filter(
+                id__in=[cid for cid in by_company.values() if cid]
+            ).all()
+        } if any(by_company.values()) else {}
+        for slip in self:
+            currency = currencies.get(by_company.get(slip.company_id))
+            if currency is not None:
+                slip.currency = currency
+
+    @Model.calculate("contract", "currency")
+    async def compute_pay_currency(self):
+        """The contract's currency — the one its salary is stated, and its net paid, in. A
+        slip with no contract takes its own payroll currency."""
+        await self.fetch_related("contract", "contract__currency", "currency")
         for slip in self:
             contract = slip.contract
-            slip.currency = contract.currency if contract and contract.currency_id else slip.currency
+            slip.pay_currency = contract.currency if contract and contract.currency_id else slip.currency
+
+    @Model.calculate("net", "pay_rate", "pay_currency")
+    async def compute_pay_amount(self):
+        await self.fetch_related("pay_currency")
+        # The record's own net, converted at the record's own rate (fixed at compute).
+        for record in self:
+            record.pay_amount = round_money(record.net * (record.pay_rate or 1.0), record.pay_currency)
+
+    @Model.calculate("currency", "pay_currency")
+    async def compute_paid_in_other_currency(self):
+        for slip in self:
+            slip.paid_in_other_currency = bool(
+                slip.pay_currency_id and slip.currency_id and slip.pay_currency_id != slip.currency_id
+            )
 
     # ---- input helpers ------------------------------------------------------
 
@@ -787,18 +848,18 @@ class Payslip(Model):
         ]
 
     async def _in_wage(cls, slip, contract, ctx, memo):
-        return contract.wage
+        return contract.wage * memo["rate"]
 
     async def _in_basic_wage(cls, slip, contract, ctx, memo):
-        return await cls._basic_wage(contract)
+        return await cls._basic_wage(contract, memo["rate"])
 
-    async def _basic_wage(cls, contract):
+    async def _basic_wage(cls, contract, rate):
         """The contract's own figures for Basic and every component its monthly structure
-        counts as basic wage (by law or by the company), each counted once. Read from the
-        CONTRACT, so a settlement on another structure reckons on the same figure."""
-        amounts = await cls._contract_amounts(contract)
-        await contract.fetch_related("salary_structure", "currency")
-        pay_currency = contract.currency  # its amounts are stated to its currency's step
+        counts as basic wage (by law or by the company), each counted once, in the payroll
+        currency (`rate`: `Contract.payroll_rate`). Read from the CONTRACT, so a settlement
+        on another structure reckons on the same figure."""
+        amounts = await cls._contract_amounts(contract, rate)
+        await contract.fetch_related("salary_structure")
         structure = contract.salary_structure
         codes = {"basic"}
         if structure:
@@ -806,7 +867,7 @@ class Payslip(Model):
             for component in list(structure.basic_wage_components or []) + list(structure.extra_basic_wage_components or []):
                 if component.code:
                     codes.add(component.code)
-        return round_money(sum(amounts.get(code, 0.0) for code in codes), pay_currency)
+        return round_money(sum(amounts.get(code, 0.0) for code in codes), await contract.payroll_currency())
 
     async def _in_working_days(cls, slip, contract, ctx, memo):
         return float(await slip._working_days(contract.work_schedule, slip.company_id, _as_date(slip.date_from), _as_date(slip.date_to)))
@@ -824,10 +885,10 @@ class Payslip(Model):
         return round(await slip._expected_hours(contract.work_schedule, slip.company_id, _as_date(slip.date_from), _as_date(slip.date_to)), 2)
 
     async def _in_hourly_rate(cls, slip, contract, ctx, memo):
-        return round(cls._hourly_rate(contract, ctx.get("scheduled_hours", 0.0)), 4)
+        return round(cls._hourly_rate(contract, ctx.get("scheduled_hours", 0.0)) * memo["rate"], 4)
 
     async def _in_daily_rate(cls, slip, contract, ctx, memo):
-        return round(cls._daily_rate(contract), 4)
+        return round(cls._daily_rate(contract) * memo["rate"], 4)
 
     async def _in_years_of_service(cls, slip, contract, ctx, memo):
         return round(await slip._years_of_service(contract, _as_date(slip.date_to)), 2)
@@ -851,7 +912,7 @@ class Payslip(Model):
         return _date_number(slip.employee.social_insurance_date if slip.employee else None)
 
     async def _in_si_wage(cls, slip, contract, ctx, memo):
-        return float(contract.social_insurance_wage or 0.0)
+        return float(contract.social_insurance_wage or 0.0) * memo["rate"]
 
     async def _in_si_wage_set(cls, slip, contract, ctx, memo):
         return 0.0 if contract.social_insurance_wage is None else 1.0
@@ -881,7 +942,7 @@ class Payslip(Model):
         if slip.settlement_type != "Leave Advance":
             return 0.0
         return await cls._leave_advance_pay(
-            contract, slip.company_id, _as_date(slip.date_from), _as_date(slip.date_to)
+            contract, slip.company_id, _as_date(slip.date_from), _as_date(slip.date_to), memo["rate"]
         )
 
     async def _overtime_cached(cls, slip, ctx, memo):
@@ -897,10 +958,9 @@ class Payslip(Model):
         return round(hours, 2)
 
     async def _in_overtime_amount(cls, slip, contract, ctx, memo):
-        await contract.fetch_related("currency")
-        pay_currency = contract.currency  # its amounts are stated to its currency's step
+        # Valued at `hourly_rate`, which is already in the payroll currency.
         _hours, amount, _tiers = await cls._overtime_cached(slip, ctx, memo)
-        return round_money(amount, pay_currency)
+        return round_money(amount, slip.currency)
 
     async def _payslip_functions(cls, contract, ctx, d_from, d_to, slip):
         """Functions a formula may call for THIS payslip, built once per compute.
@@ -922,15 +982,16 @@ class Payslip(Model):
             t("Years of service up to that date, or up to the payslip date if earlier"),
         )]
 
-    async def _contract_amounts(cls, contract):
+    async def _contract_amounts(cls, contract, rate):
         """{component code: amount} for the contract's FIXED salary lines — the figures the
-        contract itself states. Formula rows are derived, not stated, so they are left to
-        the structure that computes them. A contract not yet saved has no lines to read."""
+        contract itself states — in the payroll currency (`rate`: `Contract.payroll_rate`).
+        Formula rows are derived, not stated, so they are left to the structure that
+        computes them. A contract not yet saved has no lines to read."""
         if not contract.id:
             return {}
         await contract.fetch_related("salary_lines", "salary_lines__component")
         return {
-            line.component.code: line.amount
+            line.component.code: line.amount * rate
             for line in (contract.salary_lines or [])
             if line.component and line.component.code and line.component.amount_type == "Fixed"
         }
@@ -939,7 +1000,9 @@ class Payslip(Model):
         """Resolve the declared inputs into the formula namespace. Inputs are computed
         in declaration order so later ones (paid_days, overtime_amount) can read earlier
         results from ctx."""
-        ctx, memo = {}, {}
+        # Every figure the contract states goes in at ONE rate — the period's last day —
+        # and providers read it here rather than each finding its own.
+        ctx, memo = {}, {"rate": await contract.payroll_rate(_as_date(slip.date_to))}
         for d in cls._input_defs():
             ctx[d.code] = await d.provider(slip, contract, ctx, memo)
         # Merge this payslip's miscellaneous inputs (one-off bonus, commission, a
@@ -955,7 +1018,7 @@ class Payslip(Model):
         # The pay structure computes them again as it runs; a settlement structure (an
         # end-of-service award) has other components, and without these it could not
         # read the basic it is defined on — it had to guess a share of the wage.
-        for code, amount in (await cls._contract_amounts(contract)).items():
+        for code, amount in (await cls._contract_amounts(contract, memo["rate"])).items():
             ctx.setdefault(code, amount)
         await slip.fetch_related("inputs")
         for inp in (slip.inputs or []):
@@ -1055,17 +1118,19 @@ class Payslip(Model):
 
     # ---- contract-form breakdown preview ------------------------------------
 
-    async def _preview_context(cls, contract, as_of=None, time_off_days=0.0):
+    async def _preview_context(cls, contract, rate, as_of=None, time_off_days=0.0):
         """A standard full-month formula context built from the contract alone — no period,
         leave or overtime. Mirrors the input codes the real compute exposes (with nominal
-        days/hours so proration is 1), so the same component formulas run for a preview.
+        days/hours so proration is 1), so the same component formulas run for a preview —
+        in the payroll currency, like the real compute: the contract's figures go in at
+        `rate` (`Contract.payroll_rate` on `as_of`).
 
         `as_of` dates the tenure (today by default) and `time_off_days` the days being
         settled — which is all a settlement formula reads, so the same context values a
         benefit obligation on any date (see `benefit_obligation`)."""
         await contract.fetch_related("employee", "company", "work_schedule")
         as_of = as_of or await company_today(contract.company_id)   # the employer's day
-        wage = contract.wage
+        wage = contract.wage * rate
         working, scheduled = 22.0, 176.0
         yos = 0.0
         start = await cls._tenure_start(contract)
@@ -1082,14 +1147,14 @@ class Payslip(Model):
         return {
             **declared,
             # As in the real compute: the contract's figures under their component codes.
-            **(await cls._contract_amounts(contract)),
+            **(await cls._contract_amounts(contract, rate)),
             "wage": wage,
-            "basic_wage": await cls._basic_wage(contract),
+            "basic_wage": await cls._basic_wage(contract, rate),
             "working_days": working, "paid_days": working,
             "unpaid_time_off_days": 0.0, "leave_advance_pay": 0.0,
             "worked_hours": scheduled, "scheduled_hours": scheduled,
             "hourly_rate": round(wage / scheduled, 4) if scheduled else 0.0,
-            "daily_rate": round(cls._daily_rate(contract), 4),
+            "daily_rate": round(cls._daily_rate(contract) * rate, 4),
             "years_of_service": yos, "is_national": is_national,
             "period": _date_number(as_of),
             "service_days": float(max(0, (as_of - start).days)) if start else 0.0,
@@ -1098,7 +1163,7 @@ class Payslip(Model):
             ))[1] if start and contract.employee else 0.0,
             "si_registration": _date_number(contract.employee.social_insurance_date if contract.employee else None),
             "is_resignation": 0.0,
-            "si_wage": float(contract.social_insurance_wage or 0.0),
+            "si_wage": float(contract.social_insurance_wage or 0.0) * rate,
             "si_wage_set": 0.0 if contract.social_insurance_wage is None else 1.0,
             "time_off_days": float(time_off_days or 0.0), "overtime_hours": 0.0, "overtime_amount": 0.0,
         }
@@ -1107,20 +1172,24 @@ class Payslip(Model):
         """Preview amount per component for the contract's salary grid: a Fixed component
         keeps its own per-employee amount (editable); every other basis is computed from
         the wage over a standard month, so the grid reads as the resulting breakdown.
-        Later components see earlier ones in scope (tax on basic), like the real compute."""
+        Later components see earlier ones in scope (tax on basic), like the real compute.
+
+        Worked out in the payroll currency, as a payslip is — a bracket table's bands are in
+        it — and shown in the contract's: each amount comes back out at the same rate."""
         await contract.fetch_related("currency")
-        pay_currency = contract.currency  # its amounts are stated to its currency's step
-        ctx = await cls._preview_context(contract)
+        pay_currency = contract.currency  # the grid is in the contract's currency
+        payroll_currency = await contract.payroll_currency()
         today = await company_today(contract.company_id)
+        rate = await contract.payroll_rate(today)
+        ctx = await cls._preview_context(contract, rate)
         funcs = {**(await cls._build_functions()),
                  **(await cls._payslip_functions(contract, ctx, today.replace(day=1), today, None))}
-        template_rate = await contract.template_rate(components, today)
         out = {}
         for comp in sorted(components, key=lambda c: c.sequence):
             amount = round_money(
-                await cls._component_amount(comp, ctx, funcs, {}, template_rate=template_rate), pay_currency
+                await cls._component_amount(comp, ctx, funcs, {}, contract_rate=rate), payroll_currency
             )
-            out[comp.id] = amount
+            out[comp.id] = round_money(amount / rate, pay_currency)
             if comp.code:
                 ctx[comp.code] = amount
         return out
@@ -1175,10 +1244,10 @@ class Payslip(Model):
 
     async def benefit_obligation(cls, contract, kind, as_of):
         """What `contract`'s employee is owed for `kind` ("End of Service" / "Leave") as of
-        `as_of`, in the contract's currency — the structure that would settle it, run on
-        that day's tenure and leave balance. 0.0 when nothing is modelled for it."""
-        await contract.fetch_related("currency")
-        pay_currency = contract.currency  # its amounts are stated to its currency's step
+        `as_of`, in the PAYROLL currency (`Contract.payroll_currency`) — the structure that
+        would settle it, run on that day's tenure and leave balance, as the settlement
+        payslip will. 0.0 when nothing is modelled for it."""
+        payroll_currency = await contract.payroll_currency()
         await contract.fetch_related("employee")
         # No salary on the contract, nothing it can be owed: measured as 0 rather than
         # running formulas over a missing wage (and stopping a whole company's valuation).
@@ -1197,20 +1266,20 @@ class Payslip(Model):
         if not structure:
             return 0.0
         await structure.fetch_related("components")
-        ctx = await cls._preview_context(contract, as_of=as_of, time_off_days=time_off_days)
+        rate = await contract.payroll_rate(as_of)
+        ctx = await cls._preview_context(contract, rate, as_of=as_of, time_off_days=time_off_days)
         funcs = {**(await cls._build_functions()),
                  **(await cls._payslip_functions(contract, ctx, as_of.replace(day=1), as_of, None))}
-        template_rate = await contract.template_rate(structure.components or [], as_of)
         total = 0.0
         for comp in sorted(structure.components or [], key=lambda c: c.sequence):
             amount = round_money(
-                await cls._component_amount(comp, ctx, funcs, {}, template_rate=template_rate), pay_currency
+                await cls._component_amount(comp, ctx, funcs, {}, contract_rate=rate), payroll_currency
             )
             if comp.code:
                 ctx[comp.code] = amount
             if comp.component_type in ("Base", "Allowance"):
                 total += amount
-        return round_money(total, pay_currency)
+        return round_money(total, payroll_currency)
 
     async def settled_obligation(self):
         """Which benefit obligation this payslip pays out, if any: a Termination slip run on
@@ -1238,46 +1307,46 @@ class Payslip(Model):
     # keeps working when the time off is cancelled afterwards: the money was still paid, so
     # it is still recovered, and an advance that is itself cancelled is handed back.
 
-    async def _fixed_monthly_pay(cls, contract, as_of):
+    async def _fixed_monthly_pay(cls, contract, as_of, rate):
         """What the contract's own structure pays for a full month with no time off, no
         overtime and no one-off inputs: its Base and Allowance components over a standard
-        month — the pay a day of paid leave takes the place of."""
-        await contract.fetch_related("currency")
-        pay_currency = contract.currency  # its amounts are stated to its currency's step
+        month — the pay a day of paid leave takes the place of. In the payroll currency, the
+        contract's figures taken in at `rate`."""
+        payroll_currency = await contract.payroll_currency()
         await contract.fetch_related("salary_structure", "salary_lines")
         structure = contract.salary_structure
         if not structure:
             return 0.0
         await structure.fetch_related("components")
-        ctx = await cls._preview_context(contract, as_of=as_of)
+        ctx = await cls._preview_context(contract, rate, as_of=as_of)
         funcs = {**(await cls._build_functions()),
                  **(await cls._payslip_functions(contract, ctx, as_of.replace(day=1), as_of, None))}
         overrides = {line.component_id: line for line in (contract.salary_lines or [])}
-        template_rate = await contract.template_rate(structure.components or [], as_of)
         total = 0.0
         for comp in sorted(structure.components or [], key=lambda c: c.sequence):
             amount = round_money(
-                await cls._component_amount(comp, ctx, funcs, overrides, template_rate=template_rate), pay_currency
+                await cls._component_amount(comp, ctx, funcs, overrides, contract_rate=rate), payroll_currency
             )
             if comp.code:
                 ctx[comp.code] = amount
             if comp.component_type in ("Base", "Allowance"):
                 total += amount
-        return round_money(total, pay_currency)
+        return round_money(total, payroll_currency)
 
-    async def _leave_advance_pay(cls, contract, company_id, d_from, d_to):
+    async def _leave_advance_pay(cls, contract, company_id, d_from, d_to, rate):
         """The fixed pay the days of [d_from, d_to] would have earned, month by month: each
         month's fixed pay × the share of that month's working days the leave covers — the
         proration a monthly payslip applies — so a month spent wholly on leave is advanced
-        its whole pay. An hourly contract is paid its rate for the scheduled hours."""
-        await contract.fetch_related("currency")
-        pay_currency = contract.currency  # its amounts are stated to its currency's step
+        its whole pay. An hourly contract is paid its rate for the scheduled hours. In the
+        payroll currency, the contract's figures taken in at `rate` — the advance's own, so
+        one advance is valued at one rate whichever months it spans."""
+        payroll_currency = await contract.payroll_currency()
         await contract.fetch_related("work_schedule")
         schedule = contract.work_schedule
         if contract.wage_type == "Hourly":
             days = await _scheduled_minutes(schedule, company_id, d_from, d_to)
-            return round_money(contract.wage * sum(minutes for _day, minutes in days) / 60.0, pay_currency)
-        monthly = await cls._fixed_monthly_pay(contract, d_from)
+            return round_money(contract.wage * rate * sum(minutes for _day, minutes in days) / 60.0, payroll_currency)
+        monthly = await cls._fixed_monthly_pay(contract, d_from, rate)
         if not monthly:
             return 0.0
         total, start = 0.0, d_from
@@ -1289,7 +1358,7 @@ class Payslip(Model):
             if in_month:
                 total += monthly * on_leave / in_month
             start = segment_end + timedelta(days=1)
-        return round_money(total, pay_currency)
+        return round_money(total, payroll_currency)
 
     async def _leave_advance_vals(cls, employee, request_ref, structure=None, exclude_id=None):
         """What a Leave Advance payslip takes from the time off it pays: its period, type and
@@ -1541,11 +1610,20 @@ class Payslip(Model):
         await slip.fetch_related("currency")
         currency = slip.currency  # every amount here is in the payslip's currency
 
+        async def here(amount, from_currency_id):
+            # Payslips are all in the payroll currency, so this is a no-op — except across a
+            # change of it (or an advance computed before payroll had one currency): an
+            # advance and the payslips recovering it may then be in different money.
+            return await amount_in(amount, from_currency_id, currency, slip.company_id, period_to)
+
         wanted = []
         for advance in advances:
             mine = [line for line in lines if line.leave_advance_id == advance.id]
             signed = [
-                (line, line.amount if line.component_type == "Deduction" else -line.amount)
+                (line, await here(
+                    line.amount if line.component_type == "Deduction" else -line.amount,
+                    line.payslip.currency_id,
+                ))
                 for line in mine
             ]
             recovered = sum(amount for _line, amount in signed)
@@ -1558,7 +1636,7 @@ class Payslip(Model):
                     continue
                 total = before = through = 0.0
             else:
-                total = advance.gross
+                total = await here(advance.gross, advance.currency_id)
                 weights = await cls._leave_day_weights(advance)
                 weight = sum(weights.values()) or 1.0
                 before = total * sum(w for d, w in weights.items() if d < period_from) / weight
@@ -1597,12 +1675,19 @@ class Payslip(Model):
                 "draft to correct it."
             ))
         await slip.fetch_related("contract", "employee", "salary_structure", "currency")
-        # Every figure is stated to the payslip currency's own step: a dinar keeps its fils.
-        currency = slip.currency
         contract = slip.contract
         if not contract:
             raise UserError("This payslip has no contract to compute from.")
-        await contract.fetch_related("salary_structure", "work_schedule", "salary_lines")
+        await contract.fetch_related("salary_structure", "work_schedule", "salary_lines", "currency")
+        # The payroll currency, read again at every compute: a draft made before the
+        # company's Payroll Currency was set (or changed) is worked out in the current one.
+        # Every figure is stated to its own step: a dinar keeps its fils.
+        currency = await contract.payroll_currency() or slip.currency
+        # The contract's figures go in at the period's last day, and the net comes out at it.
+        rate = await contract.payroll_rate(_as_date(slip.date_to))
+        if currency.id != slip.currency_id or contract.currency_id != slip.pay_currency_id:
+            with elevate():
+                await cls.update([slip], currency=currency.id, pay_currency=contract.currency_id)
         # A settlement overrides the contract's monthly structure with its own
         # (gratuity / encashment / leave-advance) structure.
         structure = slip.salary_structure or contract.salary_structure
@@ -1624,12 +1709,10 @@ class Payslip(Model):
         if old:
             await PayslipLine.delete(old)
 
-        # The structure's own amounts, in the payslip's currency on the period's last day.
-        template_rate = await contract.template_rate(components, _as_date(slip.date_to))
         gross = deductions = employer = 0.0
         for comp in components:
             amount = round_money(
-                await cls._component_amount(comp, ctx, funcs, overrides, template_rate=template_rate), currency
+                await cls._component_amount(comp, ctx, funcs, overrides, contract_rate=rate), currency
             )
             ctx[comp.code] = amount
             await PayslipLine.create(
@@ -1680,6 +1763,8 @@ class Payslip(Model):
                 [slip], state="Computed",
                 gross=round_money(gross, currency), total_deductions=round_money(deductions, currency),
                 net=net, employer_cost=round_money(employer, currency),
+                # 1 unit of payroll currency in the contract's: the inverse of the way in.
+                pay_rate=1.0 / rate if rate else 1.0,
                 working_days=ctx.get("working_days", 0.0), paid_days=ctx.get("paid_days", 0.0),
                 worked_hours=ctx.get("worked_hours", 0.0), overtime_hours=ctx.get("overtime_hours", 0.0),
             )
@@ -1702,16 +1787,18 @@ class Payslip(Model):
             with elevate():
                 await Overtime.update(to_link, payslip=slip.id)
 
-    async def _component_amount(cls, comp, ctx, funcs, overrides, *, template_rate):
+    async def _component_amount(cls, comp, ctx, funcs, overrides, *, contract_rate):
         # The contract's per-employee override line for this component, if any. For a
         # Fixed component the line's amount is this employee's figure; a component with no
         # line (e.g. added to the structure after the contract was seeded, or a settlement
         # structure's) falls back to the structure default.
         #
-        # A line's figures are the contract's, in its currency. The STRUCTURE's — a Fixed
-        # default, a Quantity × Rate rate — are in its company's, so they are multiplied by
-        # `template_rate` (`Contract.template_rate`): required, so no caller can read a
-        # structure amount without saying what it is worth on this contract.
+        # Everything here is in the PAYROLL currency. The structure's own amounts — a Fixed
+        # default, a Quantity × Rate rate, a bracket's bands, a number in a formula — are
+        # written in it and used as they are. A contract line's figures are the contract's,
+        # in its currency, so they go in at `contract_rate` (`Contract.payroll_rate`):
+        # required, so no caller can read one without saying what it is worth here. A
+        # percentage is a share, not money, and is never converted.
         ov = overrides.get(comp.id)
         # A per-employee rate override is optional and only applies when set to a non-zero
         # value (a seeded line carries rate 0, meaning "use the structure rate").
@@ -1730,7 +1817,7 @@ class Payslip(Model):
             return fn(base or 0.0)
         if comp.amount_type == "Quantity × Rate":
             qty = ctx.get(comp.quantity_code, 0.0) if comp.quantity_code else 0.0
-            rate = ov.rate if (ov is not None and ov.rate) else comp.rate * template_rate
+            rate = ov.rate * contract_rate if (ov is not None and ov.rate) else comp.rate
             return (qty or 0.0) * (rate or 0.0)
         if comp.amount_type == "Code":
             if not comp.formula:
@@ -1740,7 +1827,7 @@ class Payslip(Model):
             except FormulaError as e:
                 raise UserError(t("Salary component '{name}' has an invalid formula: {error}", name=comp.name, error=e))
         # Fixed
-        amount = ov.amount if ov is not None else comp.default_amount * template_rate
+        amount = ov.amount * contract_rate if ov is not None else comp.default_amount
         return amount or 0.0
 
     @Model.method

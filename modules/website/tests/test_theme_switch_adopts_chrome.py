@@ -134,3 +134,46 @@ class TestEveryActivationPathAdoptsChrome(TestCase):
         self.assertEqual(website.theme.id, theme.id)
         self.assertEqual(identifier, wanted.identifier,
                          "activating a theme on a single-site install kept the previous header")
+
+    async def test_install_hook_adopts_the_themes_header_on_a_site_with_no_theme(self):
+        """The fourth door: a theme module's install hook. Every shipped theme used to set
+        `website.theme` and stop, so a site that got its first theme by installing it kept
+        the previous header and footer."""
+        website, theme, _previous, wanted = await self._setup()
+        await website.update(theme=None)
+        await get_model("WebsiteTheme").adopt_on_sites_without_one(theme.identifier)
+        website, identifier = await self._header_identifier(website.id)
+        self.assertEqual(website.theme.id, theme.id)
+        self.assertEqual(identifier, wanted.identifier,
+                         "a theme adopted by its install hook kept the previous header")
+
+    async def test_install_hook_leaves_a_site_on_another_theme_alone(self):
+        website, theme, previous, _wanted = await self._setup()
+        other = await get_model("WebsiteTheme").create(
+            name="Other Theme", identifier="test_other_adoption_theme"
+        )
+        await website.update(theme=other[0].id)
+        await get_model("WebsiteTheme").adopt_on_sites_without_one(theme.identifier)
+        website, identifier = await self._header_identifier(website.id)
+        self.assertEqual(website.theme.id, other[0].id)
+        self.assertEqual(identifier, previous.identifier)
+
+    async def test_every_shipped_theme_hook_adopts_through_the_one_method(self):
+        """A hook that assigns `theme` by hand skips the chrome — read each shipped hook."""
+        import glob
+        import os
+
+        from fullfinity.engine.module_registry import module_roots
+
+        offenders = []
+        for root in module_roots():
+            for path in glob.glob(os.path.join(root, "*_theme", "__init__.py")):
+                with open(path, encoding="utf-8") as fh:
+                    source = fh.read()
+                if "post_install" in source and "adopt_on_sites_without_one" not in source:
+                    offenders.append(path)
+        self.assertFalse(
+            offenders,
+            "these theme hooks adopt a theme without its header and footer — call "
+            f"WebsiteTheme.adopt_on_sites_without_one(identifier): {offenders}",
+        )

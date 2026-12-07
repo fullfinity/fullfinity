@@ -87,6 +87,21 @@ class RecurringPlan(Model):
         description="Auto-Charge",
         hint="Automatically charge the customer's saved payment method each period",
     )
+    # Customers pausing their own subscription: a retention choice the business makes per plan
+    # (a gym freezes memberships, a meal kit skips weeks; a hosted server never pauses, because
+    # its storage costs while it is off). Separate from Customer Self-Service, which governs
+    # cancelling, changing plan and updating the payment method.
+    customer_pause = Boolean(
+        default=False,
+        description="Customers Can Pause",
+        hint="Customers on this plan may pause it themselves from their online account. A pause "
+             "starts when the period they paid for ends and resumes on its own.",
+    )
+    pause_max_periods = Integer(
+        default=3,
+        description="Longest Pause (Periods)",
+        hint="How many billing periods a customer may pause for at a time",
+    )
     description = Text(description="Description")
     active = Boolean(default=True, description="Active")
 
@@ -113,6 +128,11 @@ class RecurringPlan(Model):
         return None
 
 
+
+    @Model.validate("customer_pause", "pause_max_periods")
+    async def _validate_pause_length(self):
+        if self.customer_pause and self.pause_max_periods < 1:
+            raise ValidationError(t("A plan customers can pause must allow a pause of at least one period."))
 
     def period_days(self) -> float:
         """Length of one billing period in days — the single cadence primitive

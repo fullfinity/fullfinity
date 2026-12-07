@@ -85,3 +85,20 @@ class TestOnlinePaymentForeignInvoice(OnlinePaymentTestBase):
         self.assertTrue(fee_lines, "the fee entry should be posted")
         self.assertAlmostEqual(sum(l.debit for l in fee_lines), 5.50, places=2)
         self.assertAlmostEqual(sum(l.credit for l in fee_lines), 5.50, places=2)
+
+    async def test_a_fee_in_the_settlement_currency_is_booked_as_it_is(self):
+        """Stripe reports its fee in the account's settlement currency (here the company's
+        USD), not the payment's EUR: 3.00 USD costs 3.00 USD, not 3.30."""
+        invoice = await self._eur_invoice(100.0, 1.10)
+        PaymentTransaction = get_model("PaymentTransaction")
+        await self.integration_enabled.update(payment_journal=self.bank_journal.id)
+        txn = (await PaymentTransaction.create(
+            integration=self.integration_enabled.id, financial_document=invoice.id, amount=100.0,
+            currency=self.eur.id, company=self.company.id, contact=self.customer.id, state="Pending",
+        ))[0]
+        await txn.process_gateway_response(
+            status="captured", gateway_reference=f"gw_{uuid.uuid4().hex[:6]}", fees=3.0,
+            fee_currency="USD")
+        fee_lines = await get_model("JournalEntryLine").filter(
+            label=f"Payment fee - {txn.reference}", entry__state="Posted").all()
+        self.assertAlmostEqual(sum(line.debit for line in fee_lines), 3.00, places=2)

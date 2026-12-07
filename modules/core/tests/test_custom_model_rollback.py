@@ -1,5 +1,4 @@
-# Copyright (C) 2026 Fullfinity Inc. All rights reserved.
-# SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
+# SPDX-License-Identifier: Apache-2.0
 """A custom model a test created is gone for the next test — from the caches, not only the rows.
 
 Creating a custom model recomposes the process-wide model cache and registry, and the rollback

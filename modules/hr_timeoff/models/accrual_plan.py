@@ -86,21 +86,30 @@ class AccrualPlan(Model):
         return round(min(earned, self.cap), 2) if self.cap else earned
 
     async def balance_with(self, employee, entries, as_of=None):
-        """The balance as of `as_of`: accrual from the hire date plus the employee's ledger
-        `entries` for this type (allocations, adjustments, approved time taken).
+        """The balance as of `as_of`: accrual plus the employee's ledger `entries` for this
+        type (allocations, adjustments, approved time taken, opening balances).
+
+        Accrual runs from the hire date — or, once an Opening Balance applies, from that
+        opening's date, starting at its quantity: the opening already contains everything
+        earned and taken before it (`TimeOffLedger.split_at_opening`). The hire date itself
+        never moves, so tenure tiers still rate the accrual by real length of service.
 
         "Maximum Balance" caps the BALANCE, never lifetime earnings: walking the ledger in
         date order, each stretch of accrual raises the balance up to the cap and no further,
-        and time taken makes room for accrual again. (Capping the lifetime total stopped an
-        employee accruing forever once they had ever earned the cap, however much leave they
-        had taken.) Entries dated after `as_of` — leave already approved for later — still
-        count against the balance, as they always have."""
+        and time taken makes room for accrual again. An opening above the cap stands, as a
+        hand allocation would, and accrual waits until leave brings it below. Entries dated
+        after `as_of` — leave already approved for later — still count against the balance,
+        as they always have."""
         as_of = self._to_date(as_of) or await company_today(employee.company_id)
-        quantities = [(self._to_date(e.date) or as_of, e.quantity) for e in entries]
+        opening, quantities = get_model("TimeOffLedger").split_at_opening(entries, as_of)
+        balance, earned_before = 0.0, 0.0
+        if opening:
+            start, balance = opening
+            earned_before = await self._earned_uncapped(employee, start)
         if not self.cap:
             earned = await self._earned_uncapped(employee, as_of)
-            return round(earned + sum(qty for _, qty in quantities), 2)
-        balance, earned_before, later = 0.0, 0.0, 0.0
+            return round(balance + earned - earned_before + sum(qty for _, qty in quantities), 2)
+        later = 0.0
         for when, qty in sorted(quantities, key=lambda item: item[0]):
             if when > as_of:
                 later += qty

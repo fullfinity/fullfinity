@@ -71,6 +71,23 @@
       hint: Give all or part of this payment back to the payer through the payment provider.
       visible: Q(state__in=['Captured', 'Partially Refunded'])
       primary: true
+  - type: actionButton
+    anchor: action_book_payment
+    properties:
+      icon: BookCheck
+      method: action_book_payment
+      hint: Record this payment in the books now that what was missing is there.
+      visible: Q(booking_issue__isnull=False)
+      primary: true
+      groups: [online_payment_admin]
+  - type: alert
+    properties:
+      visible: Q(booking_issue__isnull=False)
+      color: red
+      variant: light
+      icon: TriangleAlert
+      title: Not in the books
+      text: Part of this payment is not recorded in your books yet. The reason is shown under Related Records.
   - type: statusbar
     name: state
     properties:
@@ -108,15 +125,26 @@
           readonly: true
           visible: Q(refunded_amount__gt=0)
       - type: field
+        name: disputed_amount
+        properties:
+          currency_field: currency
+          readonly: true
+          visible: Q(disputed_amount__gt=0)
+      - type: field
         name: fees
         properties:
           label: Fees
-          currency_field: currency
+          # The provider may charge its fee in another currency than the payment's.
+          currency_field: fee_currency
           readonly: true
       - type: field
         name: currency
         properties:
           readonly: true
+      - type: field
+        name: fee_currency
+        properties:
+          visible: false
       # Carried hidden, outside the tab it gates: the Bank Debit tab's `visible` reads it,
       # and a field that lived inside that tab would not load while the tab was hidden —
       # leaving the rule with nothing to evaluate.
@@ -129,9 +157,15 @@
       anchor: related_records
       content:
       - type: field
-        name: contact
+        name: booking_issue
         properties:
           readonly: true
+          visible: Q(booking_issue__isnull=False)
+      - type: field
+        name: contact
+        properties:
+          # Money received with no customer cannot be booked: linking one is how it is.
+          readonly: Q(booking_issue__isnull=True) | Q(payment__isnull=False)
       - type: field
         name: financial_document
         properties:
@@ -195,6 +229,20 @@
           readonly: true
           # A refund is written only by the transaction and its list shows all of it; its
           # payment and credit notes open from their own cells.
+          opensRecord: false
+    - type: tab
+      title: Disputes
+      anchor: disputes
+      properties:
+        icon: ShieldAlert
+        visible: Q(disputed_amount__gt=0)
+      content:
+      - type: field
+        name: disputes
+        properties:
+          view: payment_dispute_list_view
+          readonly: true
+          # Written only by the transaction; its entries open from their own cells.
           opensRecord: false
     - type: tab
       title: Bank Debit
@@ -285,8 +333,54 @@
           Refund: purple
           Chargeback: red
     - type: field
+      name: state
+      properties:
+        widget: Badge
+        colors:
+          Succeeded: green
+          Failed: red
+    - type: field
       name: payment
     - type: field
       name: credit_notes
+    - type: field
+      name: gateway_reference
+
+- data_type: UiView
+  name: payment_dispute_list_view
+  identifier: payment_dispute_list_view
+  type: List
+  model: PaymentDispute
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: date
+    - type: field
+      name: amount
+      properties:
+        currency_field: currency
+        fw: 600
+    - type: field
+      name: fee
+      properties:
+        currency_field: currency
+        visible: Q(fee__neq=0)
+    - type: field
+      name: currency
+      properties:
+        visible: false
+    - type: field
+      name: state
+      properties:
+        widget: Badge
+        colors:
+          Open: orange
+          Won: green
+          Lost: red
+    - type: field
+      name: opening_entry
+    - type: field
+      name: closing_entry
     - type: field
       name: gateway_reference

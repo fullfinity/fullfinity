@@ -164,6 +164,7 @@ class EmailMessage(Model):
         mail_server=None,
         list_unsubscribe: str = None,
         attach_report: int = None,
+        from_name: str = None,
     ):
         """Queue an email send. If a collaboration `message` is supplied (the common case from
         the composer), that very row becomes the queued email — one row is both the timeline
@@ -204,6 +205,7 @@ class EmailMessage(Model):
                    if mail_server else {}),
                 **({"list_unsubscribe": list_unsubscribe} if list_unsubscribe else {}),
                 **({"attach_report": attach_report} if attach_report else {}),
+                **({"from_name": from_name} if from_name else {}),
             )
             if attachments:
                 await message.update(attachments=[["link", a.id] for a in attachments])
@@ -239,6 +241,9 @@ class EmailMessage(Model):
             mail_server=(mail_server if isinstance(mail_server, int) else mail_server.id) if mail_server else None,
             list_unsubscribe=list_unsubscribe,
             attach_report=attach_report,
+            # The sender's display name for this email alone; blank keeps the usual choice (the
+            # author, else the company). Delivery reads it (`_deliver_email`).
+            from_name=from_name,
         )
         if attachments:
             await msg.update(attachments=[["link", a.id] for a in attachments])

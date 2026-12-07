@@ -107,7 +107,7 @@ class TestOutbound(HelpdeskEmailBase):
         )[0]
 
     async def test_post_reply_threads_and_queues(self):
-        EmailMessage = get_model("EmailMessage")
+        EmailMessage = get_model("Message")
         ticket = await self._email_ticket()
         msg = await ticket.post_reply("Here is how to fix it.", author=self.admin)
         self.assertIsNotNone(msg)
@@ -130,7 +130,7 @@ class TestOutbound(HelpdeskEmailBase):
 class TestAutoAcknowledge(HelpdeskEmailBase):
     async def test_email_ticket_is_acknowledged(self):
         Ticket = get_model("HelpdeskTicket")
-        EmailMessage = get_model("EmailMessage")
+        EmailMessage = get_model("Message")
         ticket = (
             await Ticket.create(
                 name="Ack me", team=await self._team(), email="cust@example.com", channel="Email"
@@ -143,7 +143,7 @@ class TestAutoAcknowledge(HelpdeskEmailBase):
 
     async def test_phone_ticket_not_acknowledged(self):
         Ticket = get_model("HelpdeskTicket")
-        EmailMessage = get_model("EmailMessage")
+        EmailMessage = get_model("Message")
         ticket = (
             await Ticket.create(
                 name="No ack", team=await self._team(), email="cust@example.com", channel="Phone"

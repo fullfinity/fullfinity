@@ -122,10 +122,9 @@
   .portal-app-header-start { flex-shrink: 0; }
   .portal-app-header-end { min-width: 0; }
   /* Search is one of the toolbar's tools: compact, widening while in use. */
-  .portal-app-search { width: 15rem; display: flex; align-items: center; gap: 0.5rem; padding: 0 0.625rem; height: 2.25rem; margin-inline-end: 0.25rem; border: 1px solid var(--portal-border); border-radius: var(--portal-radius-sm); background: var(--portal-surface); color: var(--portal-text-muted); transition: width 0.15s ease; }
-  .portal-app-search:focus-within { border-color: var(--portal-accent); }
+  /* The box itself is the framework's `ff-search`; the header only places it and lets it widen. */
+  .portal-app-search { margin-inline-end: 0.25rem; transition: width 0.15s ease; }
   @media (min-width: 1200px) { .portal-app-search:focus-within { width: 22rem; } }
-  .portal-app-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--portal-text); font: inherit; font-size: 0.875rem; }
   .portal-app-header .portal-app-search-toggle { display: none; }
   .portal-nav-app-links { display: none; }
   .portal-app-header-end { margin-left: auto; display: flex; align-items: center; gap: 0.25rem; }
@@ -283,7 +282,10 @@
   .portal-doc-meta-value-lg { font-size: 1.25rem; font-weight: 600; color: var(--portal-heading); }
 
   /* Conversation — history is the panel, replying is a disclosure under it. */
-  .portal-messages-empty { margin: 0; font-size: 0.875rem; color: var(--portal-text-muted); }
+  .portal-messages-empty { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 1.5rem 1rem 0.5rem; }
+  .portal-messages-empty-icon { display: inline-flex; align-items: center; justify-content: center; width: 3rem; height: 3rem; border-radius: 999px; margin-bottom: 0.75rem; font-size: 1.375rem; color: var(--portal-accent); background: var(--portal-hover); }
+  .portal-messages-empty-title { margin: 0 0 0.25rem; font-size: 0.9375rem; font-weight: 600; color: var(--portal-heading); }
+  .portal-messages-empty-text { margin: 0; max-width: 26rem; font-size: 0.8125rem; line-height: 1.5; color: var(--portal-text-muted); }
   .portal-message { display: flex; gap: 0.75rem; padding: 0.875rem 0; border-bottom: 1px solid var(--portal-border); }
   .portal-message:last-of-type { border-bottom: none; padding-bottom: 0; }
   .portal-reply { margin-top: 0.875rem; border-top: 1px solid var(--portal-border); padding-top: 0.875rem; }
@@ -544,8 +546,9 @@
        same box as a full-width row under the bar (PortalAppSearch: Escape or a tap outside
        closes it). The way back to the website and help move to the menu drawer. */
     .portal-app-header .portal-app-search-toggle { display: inline-flex; }
-    .portal-app-search { display: none; }
-    .portal-app-search.is-open { display: flex; position: absolute; top: 100%; left: 0; right: 0; width: auto; height: auto; margin: 0; padding: 0.625rem clamp(1rem, 3vw, 2.5rem); border: 0; border-bottom: 1px solid var(--portal-border); border-radius: 0; background: var(--theme-navbar_bg, var(--portal-surface)); box-shadow: var(--portal-shadow-md); }
+    /* Scoped to the header so it outweighs the framework's `.ff-search { display: flex }`. */
+    .portal-app-header .portal-app-search { display: none; }
+    .portal-app-header .portal-app-search.is-open { display: flex; position: absolute; top: 100%; left: 0; right: 0; width: auto; height: auto; margin: 0; padding: 0.625rem clamp(1rem, 3vw, 2.5rem); border: 0; border-bottom: 1px solid var(--portal-border); border-radius: 0; background: var(--theme-navbar_bg, var(--portal-surface)); box-shadow: var(--portal-shadow-md); }
     .portal-app-search.is-open input { height: 2.5rem; padding: 0 0.75rem; border: 1px solid var(--portal-border); border-radius: var(--portal-radius-sm); background: var(--portal-surface); }
     .portal-app-search.is-open input:focus { border-color: var(--portal-accent); }
     .portal-app-header .portal-app-help { display: none; }
@@ -695,4 +698,15 @@
   .portal-search-form input { flex: 1; min-width: 0; }
   .portal-search-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 1.25rem 0.5rem; }
   .portal-search-head .portal-section-heading { margin: 0; }
+
+  /* The pager: the document lists' own, shared so any portal page that pages a list draws the
+     same one. (The search box beside it is the framework's `ff-search`, one for every page.) */
+  .portal-pagination { display: flex; justify-content: space-between; align-items: center; margin-top: 1rem; padding: 0.75rem 0; flex-wrap: wrap; gap: 0.75rem; }
+  .portal-pagination-info { font-size: 0.8125rem; color: var(--portal-text-muted); }
+  .portal-pagination-controls { display: flex; align-items: center; gap: 0.5rem; }
+  .portal-pagination-pages { display: flex; align-items: center; gap: 0.25rem; }
+  .portal-pagination-page { display: inline-flex; align-items: center; justify-content: center; min-width: 2rem; height: 2rem; padding: 0 0.5rem; font-size: 0.8125rem; color: var(--portal-text); text-decoration: none; border-radius: 4px; }
+  .portal-pagination-page:hover { background: var(--theme-background); }
+  .portal-pagination-page.active { background: var(--portal-accent); color: var(--portal-accent-fg); font-weight: 600; }
+  .portal-pagination-ellipsis { color: var(--portal-text-muted); padding: 0 0.25rem; }
 </style>

@@ -154,6 +154,27 @@
               delete: false
               editable: false
               view: dev_field_inline_list
+    # Fields an admin adds to this model at runtime — free on every edition. Each appears on the
+    # model's main form in its automatic Custom Fields tab until a view places it elsewhere.
+    # Not titled "Custom Fields": that title belongs to the automatic tab (views gate).
+    - type: tab
+      title: Added Fields
+      anchor: added_fields
+      properties:
+        icon: ListPlus
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: custom_fields
+            properties:
+              view: dev_custom_field_list_view
+              editable: drawer
+              ctx:
+                form_identifier: dev_custom_field_form_view
     - type: tab
       title: Access Rights
       anchor: access_rights
@@ -208,6 +229,309 @@
               delete: false
               editable: false
               view: dev_cron_inline_list
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Added fields (CustomField) — defined here on every edition; Builder places them on screens
+# ─────────────────────────────────────────────────────────────────────────────
+- data_type: UiView
+  name: dev_custom_field_list_view
+  identifier: dev_custom_field_list_view
+  type: List
+  model: CustomField
+  arch:
+  - reorderable: sequence
+    content:
+    - type: field
+      name: label
+      properties:
+        fw: '600'
+    - type: field
+      name: name
+      properties:
+        widget: Text
+    - type: field
+      name: field_type
+    - type: field
+      name: related_model
+      properties:
+        widget: Text
+        label: Links To
+    - type: field
+      name: required
+
+- data_type: UiView
+  name: dev_custom_field_form_view
+  identifier: dev_custom_field_form_view
+  type: Form
+  model: CustomField
+  arch:
+  - type: actionButton
+    anchor: deprecate_field
+    properties:
+      method: action_deprecate
+      visible: Q(deprecated=False) & Q(id__isnull=False)
+  - type: actionButton
+    anchor: restore_field
+    properties:
+      method: action_restore
+      visible: Q(deprecated=True)
+  - type: statusbar
+    name: deprecated
+    properties:
+      visible: Q(deprecated=True)
+      labels:
+        'true': Deprecated
+      colors:
+        'true': orange
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: label
+        properties:
+          size: lg
+          nolabel: true
+          placeholder: Field label
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: field_type
+        properties:
+          readonly: Q(id__isnull=False)
+          # The types offered here are modules/core/custom_field_types.py, in its order and
+          # with its labels — pinned by core/tests/test_custom_field_types_offered.py.
+          choices:
+          - value: Char
+            label: Text
+          - value: Text
+            label: Long Text
+          - value: Integer
+            label: Whole Number
+          - value: Float
+            label: Decimal Number
+          - value: Monetary
+            label: Amount
+          - value: Boolean
+            label: Yes / No
+          - value: Date
+            label: Date
+          - value: Datetime
+            label: Date & Time
+          - value: Selection
+            label: Dropdown
+          - value: ManyToOne
+            label: Link to a Record
+          - value: ManyToMany
+            label: Links to Records
+          - value: OneToMany
+            label: List of Related Records
+          - value: File
+            label: File
+      - type: field
+        name: name
+        properties:
+          label: Technical Name
+          readonly: Q(id__isnull=False)
+          hint: Saved with a cf_ prefix, so it can never clash with a field a future release adds. It can't be changed later.
+      - type: field
+        name: hint
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: required
+      - type: field
+        name: readonly
+      - type: field
+        name: index
+        properties:
+          visible: Q(field_type__in=['Char','Integer','Float','Monetary','Date','Datetime','Selection','ManyToOne'])
+      - type: field
+        name: default_value
+        properties:
+          visible: Q(field_type__in=['Char','Text','Integer','Float','Monetary','Boolean','Selection'])
+  - type: row
+    content:
+    - type: column
+      span: 6
+      title: Options
+      anchor: options
+      properties:
+        visible: Q(field_type__in=['Char','Selection','Integer','Float','Monetary'])
+      content:
+      - type: field
+        name: selection_options
+        properties:
+          widget: Tags
+          label: Choices
+          visible: Q(field_type='Selection')
+          hint: Write each choice as people should read it, for example "In Progress".
+      - type: field
+        name: max_length
+        properties:
+          visible: Q(field_type__in=['Char','Selection'])
+      - type: field
+        name: precision
+        properties:
+          visible: Q(field_type__in=['Float','Monetary'])
+      - type: field
+        name: min_value
+        properties:
+          visible: Q(field_type__in=['Integer','Float','Monetary'])
+      - type: field
+        name: max_value
+        properties:
+          visible: Q(field_type__in=['Integer','Float','Monetary'])
+    - type: column
+      span: 6
+      title: Link
+      anchor: link
+      properties:
+        visible: Q(field_type__in=['ManyToOne','ManyToMany','OneToMany'])
+      content:
+      - type: field
+        name: related_model
+        properties:
+          label: Links To
+          readonly: Q(id__isnull=False)
+          hint: The model's class name, as shown in Developer → Models (for example Contact).
+      - type: field
+        name: related_name
+        properties:
+          label: Link Field on That Model
+          readonly: Q(id__isnull=False)
+          visible: Q(field_type='OneToMany')
+          hint: The field on that model that points back to this one.
+      - type: field
+        name: on_delete
+        properties:
+          visible: Q(field_type='ManyToOne')
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Custom models (CustomModel) — created here on every edition
+# ─────────────────────────────────────────────────────────────────────────────
+- data_type: UiView
+  name: dev_custom_model_list_view
+  identifier: dev_custom_model_list_view
+  type: List
+  model: CustomModel
+  arch:
+  - editable: false
+    content:
+    - type: field
+      name: display_name
+      properties:
+        fw: '600'
+    - type: field
+      name: name
+      properties:
+        widget: Text
+    - type: field
+      name: parent_menu
+    - type: field
+      name: has_screens
+
+- data_type: UiView
+  name: dev_custom_model_form_view
+  identifier: dev_custom_model_form_view
+  type: Form
+  model: CustomModel
+  arch:
+  - type: actionButton
+    anchor: generate_views
+    properties:
+      method: action_generate_views
+      primary: true
+      visible: Q(has_screens=False) & Q(id__isnull=False)
+  - type: field
+    name: has_screens
+    properties:
+      visible: false
+  - type: row
+    content:
+    - type: column
+      span: 6
+      content:
+      - type: field
+        name: display_name
+        properties:
+          size: lg
+          nolabel: true
+          placeholder: Model name, as people read it
+      - type: field
+        name: name
+        properties:
+          label: Class Name
+          readonly: Q(id__isnull=False)
+          hint: One word in CamelCase, for example Equipment. It can't be changed later.
+  - type: tabs
+    content:
+    - type: tab
+      title: Fields
+      anchor: model_fields
+      properties:
+        icon: Table
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: custom_fields
+            properties:
+              view: dev_custom_field_list_view
+              editable: drawer
+              ctx:
+                form_identifier: dev_custom_field_form_view
+    - type: tab
+      title: Settings
+      anchor: model_settings
+      properties:
+        icon: Settings
+      content:
+      - type: row
+        content:
+        - type: column
+          span: 6
+          title: Menu
+          anchor: model_menu
+          content:
+          - type: field
+            name: parent_menu
+          - type: field
+            name: menu_sequence
+          - type: field
+            name: icon
+          - type: field
+            name: menu_color
+            properties:
+              widget: ColorInput
+        - type: column
+          span: 6
+          title: Behavior
+          anchor: model_behavior
+          content:
+          - type: field
+            name: collaborate
+          - type: field
+            name: global_search
+          - type: field
+            name: archivable
+          - type: field
+            name: order_by
+      - type: row
+        content:
+        - type: column
+          span: 12
+          content:
+          - type: field
+            name: description
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Fields (Field)

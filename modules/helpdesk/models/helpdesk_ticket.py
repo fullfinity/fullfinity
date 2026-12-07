@@ -563,7 +563,7 @@ class HelpdeskTicket(Model):
             tracking_identifier=tracking_identifier,
         )
 
-        await get_model("EmailMessage").queue_email(
+        await get_model("Message").queue_email(
             author=author,
             contact_emails=[recipient],
             subject=subject,

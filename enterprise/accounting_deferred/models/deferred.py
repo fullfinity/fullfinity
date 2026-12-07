@@ -57,13 +57,29 @@ class DeferredEntry(Model):
     _track = True
     _order_by = ["start_date DESC", "name ASC"]
 
-    # A closed (fully recognized) entry is frozen; Running still allows schedule tweaks on
-    # unposted lines. The action methods set Closed as part of the transition, so `state`
-    # stays writable.
-    _controlled_edits = [{
-        "exclusions": ["state"],
-        "condition": "Q(state__in=['Closed', 'Cancelled'])",
-    }]
+    # Confirming posts the reclassification and fixes the schedule against it, so from Running
+    # on the amounts, accounts, journal, currency and dates are what the books already say:
+    # changing one afterwards stranded a balance in the deferral account (the reclassification
+    # moved one amount, recognition took back another). Only the description stays editable.
+    # Every write on a running entry is the system's: `action_recognize`/`action_close` set
+    # Closed (`state`), `cancel_with_source` sets Cancelled and the reclassification migration
+    # sets `reclass_entry` — the last two elevated. The schedule lines carry their own rule,
+    # keyed on this entry's state (see DeferredRecognitionLine).
+    _controlled_edits = [
+        {
+            "id": "deferral_running",
+            "rows": True,
+            "exclusions": ["state", "name"],
+            "condition": "Q(state='Running')",
+            "message": "This deferral is running: its amounts, accounts and schedule are already in the books. Close it to recognize the rest now.",
+        },
+        {
+            "id": "deferral_finished",
+            "rows": True,
+            "exclusions": ["state"],
+            "condition": "Q(state__in=['Closed', 'Cancelled'])",
+        },
+    ]
     _collaborate = True
 
     name = Char(max_length=255, required=True, description="Description")
@@ -83,7 +99,7 @@ class DeferredEntry(Model):
     )
     start_date = Date(
         required=True,
-        default=lambda self: date.today(),
+        default=lambda self: company_today(),
         description="Start Date",
         hint="The first period is recognized on this date. Spread By Day, the first day of the term.",
     )
@@ -291,16 +307,26 @@ class DeferredEntry(Model):
                 debit_account, credit_account = recognition_account, deferred_account
             else:
                 debit_account, credit_account = deferred_account, recognition_account
-            rate, rounding = await self._booking_rate()
             entry = await self._book(
-                on_date or self.source_document.date,
+                await self._open_date(on_date or self.source_document.date),
                 debit_account,
                 credit_account,
                 self.total_amount,
-                round_float(self.total_amount * rate, rounding=rounding),
+                await self._company_total(),
                 t("Deferral: {name}", name=self.name),
             )
             await self.update(reclass_entry=entry)
+
+    async def _open_date(self, on_date):
+        """`on_date`, or the first day after the company's lock date when `on_date` is in a
+        period the books have closed. A recognition or reclassification is owed whether or not
+        its period is still open, and a closed period is never changed — so it lands on the
+        first open day instead. Refusing it stopped the deferral for good: the line stayed due,
+        every later line waited behind it, and the scheduled run failed on it every day."""
+        locked = await get_model("JournalEntry").locked_through(self.company_id)
+        if locked and on_date <= locked:
+            return locked + timedelta(days=1)
+        return on_date
 
     async def action_compute_schedule(self):
         """Regenerate the schedule (Draft only — never touches posted lines)."""
@@ -309,7 +335,58 @@ class DeferredEntry(Model):
         await self._build_board()
 
     async def action_close(self):
-        await self.update(state="Closed")
+        """End the deferral now: whatever is still deferred is recognized today, in one entry,
+        and the entry is Closed.
+
+        Closing used to change the state alone, leaving the remaining balance in the deferral
+        account for good — a liability (or prepaid asset) nothing would ever release. Refusing
+        to close while periods are unposted was the other way out, but then Close could only
+        ever be pressed when there was nothing left to do (recognition closes a finished entry
+        by itself), and the real case — a contract that ended early with nothing refunded —
+        had no way to bring the rest into income. A refund is a credit note, which reverses
+        its own share; what Close recognizes is what was earned."""
+        if self.state != "Running":
+            raise UserError("Only a running deferral can be closed.")
+        await self._lock_for_recognition()
+        DeferredRecognitionLine = get_model("DeferredRecognitionLine")
+        today = await company_today(self.company_id)
+        # The schedule is frozen while the entry runs (its rule); replacing the unposted
+        # periods with the one recognized today is this action's own system write.
+        with elevate():
+            lines = await DeferredRecognitionLine.filter(deferred=self.id).order_by("sequence ASC").all()
+            pending = [line for line in lines if line.state != "Posted"]
+            await self.fetch_related("currency")
+            step = self._money_step()
+            remainder = round_float(sum(line.amount for line in pending), rounding=step)
+            if pending:
+                await DeferredRecognitionLine.delete(pending)
+            if remainder:
+                last = (await DeferredRecognitionLine.create(
+                    deferred=self,
+                    sequence=max([line.sequence for line in lines] or [0]) + 10,
+                    recognition_date=today,
+                    amount=remainder,
+                    cumulative=round_float(self.total_amount, rounding=step),
+                    remaining=0.0,
+                    state="Draft",
+                ))[0]
+                await self._post_line(last)
+            await self.update(state="Closed")
+        if not remainder:
+            return {"type": "notify", "message": t("Closed. Nothing was left to recognize.")}
+        return {"type": "notify", "message": t(
+            "Closed. The remaining {amount} was recognized today.",
+            amount=format_monetary(remainder, self.currency, locale=await ambient_number_locale()),
+        )}
+
+    async def _lock_for_recognition(self):
+        """Hold this entry's row until the work commits. Recognize, Close and the scheduled run
+        each read which periods are still unposted and then post them: two at once (a press
+        while the daily run reaches the same entry) both read the same period as unposted and
+        both posted it. Under the lock the second waits, then reads what the first posted."""
+        locked = await get_model("DeferredEntry").filter(id=self.id).select_for_update().first()
+        if locked is None or locked.state != "Running":
+            raise UserError("Only running entries can recognize.")
 
     async def _build_board(self):
         """Replace the (draft) schedule with a freshly computed one."""
@@ -402,17 +479,20 @@ class DeferredEntry(Model):
         """Post every due (Draft, date ≤ today) recognition line to the GL."""
         if self.state != "Running":
             raise UserError("Only running entries can recognize.")
-        await self.fetch_related("lines")
-        today = date.today()
+        await self._lock_for_recognition()
+        DeferredRecognitionLine = get_model("DeferredRecognitionLine")
+        today = await company_today(self.company_id)
         posted = 0
-        for line in sorted(self.lines or [], key=lambda l: l.sequence):
+        # Read under the lock, from the database: a concurrent run may have posted some.
+        lines = await DeferredRecognitionLine.filter(deferred=self.id).order_by("sequence ASC").all()
+        for line in lines:
             if line.state == "Posted":
                 continue
             if line.recognition_date and line.recognition_date <= today:
                 await self._post_line(line)
                 posted += 1
-        await self.fetch_related("lines")
-        if self.lines and all(l.state == "Posted" for l in self.lines):
+        lines = await DeferredRecognitionLine.filter(deferred=self.id).all()
+        if lines and all(l.state == "Posted" for l in lines):
             await self.update(state="Closed")
         return {"type": "notify", "message": t_plural("Recognized {count} period.", "Recognized {count} periods.", count=posted)}
 
@@ -424,21 +504,23 @@ class DeferredEntry(Model):
         of a human clicking Recognize. Idempotent: a line already Posted is
         skipped, and each run only posts lines whose date has arrived."""
         running = await cls.filter(state="Running").all()
-        for entry_id in [entry.id for entry in running]:
-            # Each entry under its own savepoint: one that fails part-way leaves no half-
-            # posted recognition behind, and does not take the rest of the run down with it.
-            try:
-                async with savepoint():
+        for entry_id, company_id in [(entry.id, entry.company_id) for entry in running]:
+            # Acting for the entry's own company: its today, its lock date, its accounts.
+            with as_company(company_id):
+                # Each entry under its own savepoint: one that fails part-way leaves no half-
+                # posted recognition behind, and does not take the rest of the run down with it.
+                try:
+                    async with savepoint():
+                        entry = await cls.filter(id=entry_id).first()
+                        await entry.action_recognize()
+                except Exception as exc:
+                    logger.exception("Deferred recognition failed for entry %s", entry_id)
+                    # Retried every run — but a fault that repeats leaves income or expense
+                    # unrecognized at close, so it is written on the entry, not only logged.
                     entry = await cls.filter(id=entry_id).first()
-                    await entry.action_recognize()
-            except Exception as exc:
-                logger.exception("Deferred recognition failed for entry %s", entry_id)
-                # Retried every run — but a fault that repeats (a locked period) leaves income or
-                # expense unrecognized at close, so it is written on the entry, not only logged.
-                entry = await cls.filter(id=entry_id).first()
-                await entry._note_failure_once(t(
-                    "Automatic recognition failed, so the periods due are not yet recognized: {error}",
-                    error=(str(exc) or t("an unexpected error"))[:300]))
+                    await entry._note_failure_once(t(
+                        "Automatic recognition failed, so the periods due are not yet recognized: {error}",
+                        error=(str(exc) or t("an unexpected error"))[:300]))
 
     async def _note_failure_once(self, text):
         """Write a scheduled job's failure on this record — once per distinct error, so a fault
@@ -525,10 +607,11 @@ class DeferredEntry(Model):
         """{line id: amount in the company's currency} for the whole schedule. Each line is
         converted at the booking rate and the last absorbs the rounding, so the slices add
         up to exactly what the deferral account holds."""
-        await self.fetch_related("lines")
         rate, rounding = await self._booking_rate()
-        lines = sorted(self.lines or [], key=lambda l: l.sequence or 0)
-        total_company = round_float(sum(l.amount for l in lines) * rate, rounding=rounding)
+        lines = await get_model("DeferredRecognitionLine").filter(deferred=self.id).order_by("sequence ASC").all()
+        # The schedule always adds up to the entry's amount, so its company total is the one
+        # the reclassification booked.
+        total_company = await self._company_total()
         result = {}
         running = 0.0
         for i, line in enumerate(lines):
@@ -538,6 +621,30 @@ class DeferredEntry(Model):
                 result[line.id] = round_float(line.amount * rate, rounding=rounding)
                 running = round_float(running + result[line.id], rounding=rounding)
         return result
+
+    async def _company_total(self):
+        """The whole deferral in the company's currency — what the reclassification moves and
+        the recognitions add back up to.
+
+        Deferring all a document booked to an account takes exactly what the document booked
+        there. The document converted each line on its own (and put the receivable's rounding
+        drift on its largest line), so converting the sum once could differ by a cent on a
+        multi-line foreign-currency invoice: income kept a cent, or the deferral account was
+        left a cent off, for good. A partial or hand-made deferral converts at the booking rate."""
+        rate, rounding = await self._booking_rate()
+        total = round_float(self.total_amount * rate, rounding=rounding)
+        await self.fetch_related("source_document", "currency")
+        document = self.source_document
+        if document is None or rate == 1.0:
+            return total
+        recognition_account = await self._recognition_account()
+        booked = (await document.deferrable_by_account()).get(recognition_account.id)
+        if booked is None:
+            return total
+        _account, net, company_net = booked
+        if company_net is not None and money_is_zero(net - self.total_amount, self.currency):
+            return company_net
+        return total
 
     async def _book(self, on_date, debit_account, credit_account, amount, company_amount, label):
         """Post a two-line entry moving `amount` (entry currency; `company_amount` in the
@@ -572,6 +679,15 @@ class DeferredEntry(Model):
             await self.fetch_related("journal", "currency")
             deferred_account, recognition_account = await self._accounts()
             company_amount = (await self._company_amounts())[line.id]
+            # Never before the deferral itself was booked (a schedule starting before the
+            # document's date — a service period already under way, a late invoice): the slice
+            # is earned by then, so it is recognized the day the reclassification put it in the
+            # deferral account. And never in a closed period (`_open_date`).
+            await self.fetch_related("reclass_entry")
+            on_date = line.recognition_date
+            if self.reclass_entry and self.reclass_entry.date and self.reclass_entry.date > on_date:
+                on_date = self.reclass_entry.date
+            on_date = await self._open_date(on_date)
             if self.deferral_type == "Revenue":
                 label = t("Revenue recognition: {name}", name=self.name)
                 # Dr deferred (liability down) / Cr income (up).
@@ -581,7 +697,7 @@ class DeferredEntry(Model):
                 # Dr expense (up) / Cr deferred (asset down).
                 debit_account, credit_account = recognition_account, deferred_account
             entry = await self._book(
-                line.recognition_date, debit_account, credit_account, line.amount, company_amount, label
+                on_date, debit_account, credit_account, line.amount, company_amount, label
             )
             await line.update(state="Posted", journal_entry=entry)
 
@@ -597,12 +713,16 @@ class DeferredRecognitionLine(Model):
     _verbose_name = "Recognition Line"
     _order_by = ["sequence ASC"]
 
-    # Once posted, the line has booked its recognition entry — freeze it. `_post_line` sets
-    # state/journal_entry (inside elevate()) as the Draft→Posted transition, so those stay
-    # writable. Keyed on the line's own `state`.
+    # The schedule is fixed once its entry is confirmed: the reclassification booked its total,
+    # so editing, adding or deleting a period afterwards — unposted ones included — left the
+    # deferral account holding a balance recognition would never take back. Keyed on the
+    # entry's state (a posted line only exists under a confirmed entry). Every later write is
+    # the system's, elevated: `_post_line` posting a period, `action_close` replacing the
+    # unposted ones, `cancel_with_source` dropping them. A new line is refused in `create`.
     _controlled_edits = [{
-        "exclusions": ["state", "journal_entry"],
-        "condition": "Q(state__in=['Posted'])",
+        "id": "deferral_schedule_fixed",
+        "condition": "Q(deferred__state__in=['Running', 'Closed', 'Cancelled'])",
+        "message": "The schedule of a confirmed deferral is fixed.",
     }]
 
     deferred = ManyToOne(
@@ -634,6 +754,25 @@ class DeferredRecognitionLine(Model):
         on_delete="SET NULL",
         description="Journal Entry",
     )
+
+    async def create(cls, records):
+        """A period added to a confirmed deferral's schedule is refused, as editing one is (the
+        freeze rule on this model bites on saved lines only)."""
+        if not elevate_ctx.get():
+            ids = set()
+            for vals in records:
+                value = vals.get("deferred")
+                if isinstance(value, dict):
+                    value = value.get("id")
+                elif isinstance(value, Model):
+                    value = value.id
+                if value:
+                    ids.add(value)
+            if ids and await get_model("DeferredEntry").filter(
+                Q(id__in=sorted(ids)) & ~Q(state="Draft")
+            ).exists():
+                raise UserError("The schedule of a confirmed deferral is fixed.")
+        return await super().create(records)
 
     async def get_display_name(self):
         # A schedule line has no name of its own — identify it by deferred entry and date.

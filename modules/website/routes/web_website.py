@@ -20,9 +20,7 @@ from pathlib import Path
 
 from fastapi import Request
 from fastapi.responses import HTMLResponse
-from jinja2 import Environment
 from markupsafe import Markup
-from jinja2.defaults import DEFAULT_FILTERS, DEFAULT_TESTS
 
 from fullfinity.engine.base import (
     Q,
@@ -47,10 +45,8 @@ from fullfinity.engine.locale_format import (
 from fullfinity.engine.theme_templates import active_theme_module
 from fullfinity.modules.website._seo import automatic_page_title
 from fullfinity.engine.jinja_filters import (
-    untrusted_environment,
     date_filter_default,
     create_translate_function,
-    install_translation_global,
     load_translations_for_language,
     match_accept_language,
 )
@@ -1629,25 +1625,16 @@ class WebControllerWebsite(Controller):
         return context
 
     async def _apply_preview_theme(self, context: dict, theme_module_id: str):
-        """
-        Apply preview theme from filesystem to render context.
-
-        Loads theme data directly from the module's views/theme.json file,
-        allowing preview even if theme is not installed in the database.
+        """Apply a theme's CSS, JS and template variables to the render context, read from the
+        theme module's own files — so a theme can be previewed before it is installed.
 
         Usage: Add ?preview_theme=website_obsidian_theme to any page URL
         """
-        module_path = Path(f"fullfinity/modules/{theme_module_id}")
-        if not module_path.exists():
-            return  # Theme not found, don't override
+        from fullfinity.modules.website._theme_files import read_theme
 
-        theme_json_path = module_path / "views" / "theme.json"
-        if not theme_json_path.exists():
-            return  # No theme.json, don't override
-
-        with open(theme_json_path) as f:
-            data = json.load(f)
-            theme_data = data[0] if isinstance(data, list) else data
+        theme_data = read_theme(theme_module_id)
+        if not theme_data:
+            return  # Not a theme module this install can find: show the site as it is
 
         # Build theme base path
         theme_base = f"/{theme_module_id}/static"
@@ -1662,7 +1649,7 @@ class WebControllerWebsite(Controller):
         context["theme_css"] = [resolve_asset_path(f) for f in css_files]
         context["theme_js"] = [resolve_asset_path(f) for f in js_files]
 
-        # For preview, DON'T apply css_variables or color settings from theme.json.
+        # For preview, DON'T apply css_variables or color settings from the theme's record.
         # Let the CSS file's :root defaults take over (which is light mode).
         # Only pass non-color template variables needed for Jinja rendering.
         # Color types would override CSS defaults with dark mode values.
@@ -2307,24 +2294,19 @@ class WebControllerWebsite(Controller):
         if not _re.fullmatch(r"[a-z0-9_]{1,64}", theme_module_id or ""):
             return HTMLResponse("<h1>Theme module not found</h1>", status_code=404)
 
-        # 1. Locate theme module directory
-        module_path = Path(f"fullfinity/modules/{theme_module_id}")
-        if not module_path.exists():
-            return HTMLResponse(f"<h1>Theme module '{theme_module_id}' not found</h1>", status_code=404)
+        from fullfinity.modules.website._theme_files import read_section_templates, read_theme
 
-        # 2. Load theme metadata from views/theme.json
-        theme_json_path = module_path / "views" / "theme.json"
-        theme_data = {}
-        if theme_json_path.exists():
-            with open(theme_json_path) as f:
-                data = json.load(f)
-                # theme.json is an array, get first item
-                theme_data = data[0] if isinstance(data, list) else data
+        # 1. The theme's own definition, from its module wherever it is installed from — the
+        # showcase is how a theme is looked at BEFORE it is installed, so its records may not
+        # be in the database yet.
+        theme_data = read_theme(theme_module_id)
+        if not theme_data:
+            return HTMLResponse(f"<h1>Theme module '{theme_module_id}' not found</h1>", status_code=404)
 
         theme_name = _html.escape(str(theme_data.get("name", theme_module_id)))
         css_files = theme_data.get("css_files", ["css/main.css"])
         js_files = theme_data.get("js_files", [])
-        css_variables = theme_data.get("css_variables", {})
+        css_variables = theme_data.get("css_variables") or {}
         supports_dark_mode = theme_data.get("supports_dark_mode", False)
 
         # Extract template variables from settings_schema defaults
@@ -2335,39 +2317,26 @@ class WebControllerWebsite(Controller):
                 if setting.get("type") != "header" and "id" in setting:
                     template_variables[setting["id"]] = setting.get("default", "")
 
-        # 3. Load section templates from templates/section_templates.json
-        templates_json_path = module_path / "templates" / "section_templates.json"
-        if not templates_json_path.exists():
+        # 2. Its section templates
+        templates_data = read_section_templates(theme_module_id)
+        if not templates_data:
             return HTMLResponse(f"<h1>No section templates found in '{theme_module_id}'</h1>", status_code=404)
 
-        with open(templates_json_path) as f:
-            templates_data = json.load(f)
-
-        # 4. Group templates by category
+        # 3. Group templates by category. A theme that ships only markup for an identifier
+        # takes the base section's schema and defaults — the rule an install applies to its
+        # records, applied here to the files.
+        SectionTemplate = get_model("WebsiteSectionTemplate")
         categories = {}
         for tpl in templates_data:
-            if tpl.get("data_type") != "WebsiteSectionTemplate":
-                continue
+            await SectionTemplate._inherit_schema_from_base(tpl)
             cat = tpl.get("category", "Other")
-            if cat not in categories:
-                categories[cat] = []
-
-            # Load template content (could be inline or file reference)
-            template_content = tpl.get("template", "")
-            if template_content.endswith(".jinja"):
-                jinja_path = module_path / "templates" / template_content
-                if jinja_path.exists():
-                    with open(jinja_path) as f:
-                        template_content = f.read()
-                else:
-                    template_content = f"<!-- Template file not found: {template_content} -->"
-
-            categories[cat].append(
+            categories.setdefault(cat, []).append(
                 {
                     "identifier": tpl.get("identifier"),
                     "name": tpl.get("name"),
-                    "template": template_content,
-                    "default_settings": tpl.get("default_settings", {}),
+                    "template": tpl.get("template") or "",
+                    "schema": tpl.get("schema") or [],
+                    "default_settings": tpl.get("default_settings") or {},
                     "sequence": tpl.get("sequence", 10),
                 }
             )
@@ -2397,40 +2366,46 @@ class WebControllerWebsite(Controller):
 
     def _showcase_category_header(self, cat_name: str) -> str:
         """Render a category divider for the showcase."""
-        slug = cat_name.lower().replace(" ", "-")
+        import html as _html
+
+        slug = _html.escape(cat_name.lower().replace(" ", "-"))
         return f"""
         <div class="showcase-category" id="cat-{slug}">
-            <h2 class="showcase-category-title">{cat_name}</h2>
+            <h2 class="showcase-category-title">{_html.escape(cat_name)}</h2>
         </div>
         """
 
     def _showcase_render_template(self, tpl: dict, theme_variables: dict) -> str:
-        """Render a single template with its default settings for the showcase."""
+        """Render one section with its default settings, the way a page renders it: the
+        shared compiler (macros, autoescape, filters) and the same settings merge — schema
+        defaults, then shipped defaults, then the link check."""
+        import html as _html
+        from types import SimpleNamespace
+
+        name = _html.escape(str(tpl["name"] or ""))
+        identifier = _html.escape(str(tpl["identifier"] or ""))
         try:
-            env = install_translation_global(untrusted_environment(autoescape=True))
-            # Add standard Jinja2 globals
-            env.globals["range"] = range
-            env.globals["len"] = len
-            env.globals["enumerate"] = enumerate
-            env.globals["zip"] = zip
-            env.globals["dict"] = dict
-            env.globals["list"] = list
-            # Add Jinja2 default filters (length, join, etc.) and tests (odd, even, defined, etc.)
-            env.filters.update(DEFAULT_FILTERS)
-            env.tests.update(DEFAULT_TESTS)
-            t = env.from_string(tpl["template"])
-            html = t.render(
-                settings=tpl["default_settings"],
+            html = compile_template(tpl["template"]).render(
+                settings=merge_section_settings(
+                    SimpleNamespace(schema=tpl["schema"], default_settings=tpl["default_settings"])
+                ),
+                section_id=f"showcase-{tpl['identifier']}",
                 nav_items=[],
                 website_name="Theme Showcase",
+                website_logo="",
                 theme_variables=theme_variables,
+                tv=theme_variables,
+                is_authenticated=False,
+                user_display_name="",
+                user_menu_items=[],
+                request=None,
                 now=utc_now(),
             )
             return f'''
-            <div class="showcase-template" id="{tpl["identifier"]}">
+            <div class="showcase-template" id="{identifier}">
                 <div class="showcase-template-header">
-                    <span class="showcase-template-name">{tpl["name"]}</span>
-                    <code class="showcase-template-id">{tpl["identifier"]}</code>
+                    <span class="showcase-template-name">{name}</span>
+                    <code class="showcase-template-id">{identifier}</code>
                 </div>
                 <div class="showcase-template-content">
                     {html}

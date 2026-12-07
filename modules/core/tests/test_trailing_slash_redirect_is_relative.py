@@ -7,29 +7,28 @@ Built absolute from what the app process saw, it sent `https://site/pricing/` to
 94 of 95 indexed URLs redirected to plain HTTP.
 """
 
-from starlette.requests import Request
+import httpx
 
 from fullfinity.engine.middleware import TrailingSlashMiddleware
 from fullfinity.engine.testing import TestCase
 
 
-def _request(path, query=""):
-    return Request({"type": "http", "method": "GET", "scheme": "http", "path": path,
-                    "query_string": query.encode(), "server": ("app", 8000),
-                    "headers": [(b"host", b"app:8000")]})
-
-
-async def _never(request):
+async def _never(scope, receive, send):
     raise AssertionError("a trailing-slash URL must redirect, not be served")
+
+
+async def _get(path):
+    transport = httpx.ASGITransport(app=TrailingSlashMiddleware(_never))
+    async with httpx.AsyncClient(transport=transport, base_url="http://app:8000") as client:
+        return await client.get(path, follow_redirects=False)
 
 
 class TestTrailingSlashRedirectIsRelative(TestCase):
     async def test_redirect_target_is_path_only(self):
-        response = await TrailingSlashMiddleware(app=None).dispatch(_request("/pricing/"), _never)
+        response = await _get("/pricing/")
         self.assertEqual(response.status_code, 301)
         self.assertEqual(response.headers["location"], "/pricing")
 
     async def test_query_string_survives(self):
-        response = await TrailingSlashMiddleware(app=None).dispatch(
-            _request("/blog/page/2/", "utm_source=x&ref=y"), _never)
+        response = await _get("/blog/page/2/?utm_source=x&ref=y")
         self.assertEqual(response.headers["location"], "/blog/page/2?utm_source=x&ref=y")

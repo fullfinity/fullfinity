@@ -57,7 +57,8 @@ class ConfigurationSubscriptions(Model):
     subscription_portal_self_service = Boolean(
         default=True,
         description="Customer Self-Service",
-        hint="Let customers pause, cancel and update their payment method from the portal",
+        hint="Let customers change plan, cancel and update their payment method from the portal. "
+             "Whether they may pause is set on each plan (Customers Can Pause).",
         groups=["subscriptions_manager"],
     )
     # NOTE: no "Sell Subscriptions on Quotes" toggle. The Sales↔Subscriptions link is a

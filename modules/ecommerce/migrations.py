@@ -116,9 +116,7 @@ async def split_product_page_sections(env):
     Idempotent: a page that already carries the new sections is left alone, so replay (or a
     store created after this shipped) is a no-op.
     """
-    WebsitePageSection = env.model_cache.get("WebsitePageSection")
-    if WebsitePageSection is None:
-        return  # module not installed in this database
+    WebsitePageSection = env("WebPageLayout")
 
     cores = await WebsitePageSection.filter(template_identifier="ecommerce_product_details").all()
     if not cores:

@@ -190,22 +190,39 @@ class TestEnqueue(TestCase):
             await jobs.run(env_ctx.get().db_name, claimed, jobs.savepoint_transaction)
             self.assertEqual((await jobs.claim(conn)).id, second.id)
 
-    async def test_a_job_whose_worker_died_runs_again_or_fails_when_out_of_attempts(self):
+    async def _lapse(self, conn, *ids):
+        # The worker died: its heartbeat stopped and the lease lapsed.
+        await conn.execute(
+            "UPDATE backgroundjob SET lease_until = clock_timestamp() AT TIME ZONE 'UTC' - interval '1 second' "
+            "WHERE id = ANY($1::bigint[])", list(ids))
+        await jobs.release_lapsed(conn)
+
+    async def test_a_job_whose_worker_stopped_runs_again_without_using_an_attempt(self):
+        """A deploy's restart stopped scheduled runs mid-way ("Remake Blog Covers", "Partner
+        Pipeline" on the hub); with one attempt each, they ended Failed for good, though the job
+        had done nothing wrong and nothing of it was kept."""
         with _Probes() as Contact:
             once = await enqueue(Contact.job_probe, attempts=1)
-            twice = await enqueue(Contact.job_probe, attempts=2)
             conn = env_ctx.get().conn
             await get_model("BackgroundJob").flush()
-            a = await jobs.claim(conn)
-            b = await jobs.claim(conn)
-            self.assertEqual({a.id, b.id}, {once.id, twice.id})
-            # The worker died: its heartbeat stopped and the lease lapsed.
-            await conn.execute(
-                "UPDATE backgroundjob SET lease_until = clock_timestamp() AT TIME ZONE 'UTC' - interval '1 second' "
-                "WHERE id = ANY($1::bigint[])", [once.id, twice.id])
-            await jobs.release_lapsed(conn)
-            self.assertEqual((await self._job(once.id)).state, "Failed")
-            self.assertEqual((await self._job(twice.id)).state, "Queued")
+            self.assertEqual((await jobs.claim(conn)).id, once.id)
+            await self._lapse(conn, once.id)
+        job = await self._job(once.id)
+        self.assertEqual((job.state, job.attempts, job.interruptions), ("Queued", 0, 1))
+
+    async def test_a_job_whose_worker_keeps_stopping_is_failed_as_the_likely_cause(self):
+        with _Probes() as Contact:
+            job = await enqueue(Contact.job_probe, attempts=5)
+            conn = env_ctx.get().conn
+            await get_model("BackgroundJob").flush()
+            for n in range(1, jobs.MAX_INTERRUPTIONS + 1):
+                self.assertEqual((await jobs.claim(conn)).id, job.id)
+                await self._lapse(conn, job.id)
+                state = (await self._job(job.id)).state
+                self.assertEqual(state, "Failed" if n == jobs.MAX_INTERRUPTIONS else "Queued", n)
+        failed = await self._job(job.id)
+        self.assertEqual(failed.interruptions, jobs.MAX_INTERRUPTIONS)
+        self.assertIn("may be what stops it", failed.error)
 
     async def test_a_job_that_must_wait_is_handed_back_without_using_an_attempt(self):
         async def gate(conn, job):
@@ -302,7 +319,10 @@ class TestScheduledJobsRunThroughTheQueue(TestCase):
 
         cron = await self._cron(method="no_such_probe_method")
         job = await queue_cron_run(cron)
-        self.assertEqual(await self.run_jobs(), [(job.id, "Failed")])
+        # A definition the worker started after (one made after it waits for newer code first:
+        # TestAJobQueuedByNewerCodeWaitsForIt).
+        with mock.patch.object(jobs, "PROCESS_STARTED", utc_now().replace(tzinfo=None) + timedelta(hours=1)):
+            self.assertEqual(await self.run_jobs(), [(job.id, "Failed")])
         run = await get_model("BackgroundJob").filter(id=job.id).first()
         self.assertIn("no_such_probe_method", run.error)
 
@@ -357,6 +377,40 @@ class TestAJobQueuedByNewerCodeWaitsForIt(TestCase):
     async def test_one_older_than_the_worker_still_fails(self):
         job = await self._queued_by_newer_code()
         with mock.patch.object(jobs, "PROCESS_STARTED", utc_now().replace(tzinfo=None) + timedelta(hours=1)):
+            self.assertEqual(await self.run_jobs(), [(job.id, "Failed")])
+
+    async def _scheduled_run_of_a_new_definition(self):
+        """What a deploy leaves for its old workers: a scheduled job the update just added, due at
+        once, naming a method only the new code has. Each one failed at the deploy (on Dec 3 and
+        Dec 5, every scheduled job those deploys added) until the restart a minute later."""
+        from fullfinity.engine.scheduler import queue_cron_run
+
+        registry = await get_model("ModelRegistry").filter(model="Contact").first()
+        cron = (await get_model("CronJob").create(
+            identifier="job_only_newer_code_has_cron", name="Newer Code's Job", model=registry.id,
+            method="job_only_newer_code_has", frequency=1, frequency_unit="Days", active=True))[0]
+        return cron, await queue_cron_run(cron)
+
+    async def test_a_scheduled_job_the_update_added_waits_for_the_new_code(self):
+        _cron, job = await self._scheduled_run_of_a_new_definition()
+        with mock.patch.object(jobs, "PROCESS_STARTED", utc_now().replace(tzinfo=None) - timedelta(hours=1)):
+            self.assertEqual(await self.run_jobs(), [(job.id, "Queued")])
+        row = await get_model("BackgroundJob").filter(id=job.id).first()
+        self.assertEqual(row.attempts, 0, "the attempt was counted")
+
+    async def test_a_scheduled_job_older_than_the_worker_naming_nothing_still_fails(self):
+        _cron, job = await self._scheduled_run_of_a_new_definition()
+        with mock.patch.object(jobs, "PROCESS_STARTED", utc_now().replace(tzinfo=None) + timedelta(hours=1)):
+            self.assertEqual(await self.run_jobs(), [(job.id, "Failed")])
+
+    async def test_a_new_definition_naming_nothing_fails_once_a_deploy_would_be_over(self):
+        # A typo made after the worker started: it waits out a deploy's length, then is reported.
+        cron, job = await self._scheduled_run_of_a_new_definition()
+        await get_model("CronJob").flush()
+        await env_ctx.get().conn.execute(
+            "UPDATE cronjob SET created_date = created_date - interval '20 minutes' WHERE id = $1",
+            cron.id)
+        with mock.patch.object(jobs, "PROCESS_STARTED", utc_now().replace(tzinfo=None) - timedelta(hours=1)):
             self.assertEqual(await self.run_jobs(), [(job.id, "Failed")])
 
 

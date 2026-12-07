@@ -1,5 +1,4 @@
-# Copyright (C) 2026 Fullfinity Inc. All rights reserved.
-# SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
+# SPDX-License-Identifier: Apache-2.0
 """The `cf_` reserved namespace for Builder custom fields.
 
 A custom field a user adds to a base model becomes a real column on that base model's table, so
@@ -16,7 +15,7 @@ from pathlib import Path
 from fullfinity.engine.testing import TestCase
 from fullfinity.engine.context import get_model
 from fullfinity.engine.exceptions import ValidationError
-from fullfinity.enterprise.builder.models.custom_model import CustomField
+from fullfinity.modules.core.models.custom_model import CustomField
 
 # Shared with the Builder's live "saved as" preview (app/.../Builder/utils/customFieldName.test.js),
 # so the name the form shows and the name the server saves cannot drift.

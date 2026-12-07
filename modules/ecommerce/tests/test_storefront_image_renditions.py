@@ -91,7 +91,7 @@ class TestStorefrontImageRenditions(TestCase):
             self.skipTest("no company fixture")
         self.assertTrue(product.image, "the fixture product has no image attachment")
 
-        WebsitePageSection = get_model("WebsitePageSection")
+        WebsitePageSection = get_model("WebPageLayout")
         page = await website.get_template_page("shop")
         grid = await WebsitePageSection.filter(
             page__id__eq=page.id, template_identifier__eq="ecommerce_shop_grid"
@@ -118,7 +118,7 @@ class TestStorefrontImageRenditions(TestCase):
         if not context.get("products"):
             self.skipTest("no published products to render")
 
-        WebsitePageSection = get_model("WebsitePageSection")
+        WebsitePageSection = get_model("WebPageLayout")
         page = await website.get_template_page("shop")
         grid = await WebsitePageSection.filter(
             page__id__eq=page.id, template_identifier__eq="ecommerce_shop_grid"
@@ -137,7 +137,7 @@ class TestStorefrontImageRenditions(TestCase):
         if not website:
             self.skipTest("no company fixture")
 
-        WebsitePageSection = get_model("WebsitePageSection")
+        WebsitePageSection = get_model("WebPageLayout")
         page = await website.get_template_page("shop")
         grid = await WebsitePageSection.filter(
             page__id__eq=page.id, template_identifier__eq="ecommerce_shop_grid"

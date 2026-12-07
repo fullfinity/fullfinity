@@ -12,10 +12,11 @@ Run:
 """
 
 import uuid
+from dateutil.relativedelta import relativedelta
 from datetime import date, datetime, timedelta, timezone
 
 from fullfinity.engine.testing import TestCase
-from fullfinity.engine.base import get_model, UserError
+from fullfinity.engine.base import AccessError, company_today, get_model, UserError
 
 
 class SubscriptionTestBase(TestCase):
@@ -129,15 +130,56 @@ class TestLifecycle(SubscriptionTestBase):
         self.assertEqual(len(sub.invoices or []), 1)
 
     async def test_pause_resume(self):
+        """A pause pressed mid-period waits for the period's end: the paid days are kept, and
+        the renewal pauses instead of billing (#251)."""
+        Subscription = get_model("Subscription")
+        FinancialDocument = get_model("FinancialDocument")
+        sub = await self._make_sub()
+        await sub.action_confirm()
+        result = await sub.action_pause()
+        sub = await Subscription.filter(id=sub.id).first()
+        self.assertEqual((sub.state, sub.pause_at_period_end), ("Active", True))
+        self.assertEqual(result["type"], "notify")
+        billed = await FinancialDocument.filter(subscription=sub.id).count()
+
+        # The period ends: the renewal pauses instead of billing.
+        await sub.update(next_invoice_date=await company_today(sub.company_id))
+        await Subscription.cron_generate_invoices()
+        await self.run_jobs()
+        sub = await Subscription.filter(id=sub.id).first()
+        self.assertEqual((sub.state, sub.pause_at_period_end), ("Paused", False))
+        self.assertEqual(sub.mrr, 0.0)
+        self.assertEqual(await FinancialDocument.filter(subscription=sub.id).count(), billed)
+
+        await sub.action_resume()
+        sub = await Subscription.filter(id=sub.id).first()
+        self.assertEqual(sub.state, "Active")
+
+    async def test_a_scheduled_pause_can_be_withdrawn(self):
         sub = await self._make_sub()
         await sub.action_confirm()
         await sub.action_pause()
+        await (await get_model("Subscription").filter(id=sub.id).first()).action_resume()
         sub = await get_model("Subscription").filter(id=sub.id).first()
+        self.assertEqual((sub.state, sub.pause_at_period_end), ("Active", False))
+
+    async def test_an_arrears_period_is_billed_before_it_pauses(self):
+        arrears = await get_model("RecurringPlan").create(
+            name="Monthly in arrears (pause)", code="m_arrears_pause", interval_count=1,
+            interval_unit="Month", billing_timing="In Arrears", auto_post=False, auto_charge=False,
+        )
+        Subscription = get_model("Subscription")
+        sub = await self._make_sub(plan=arrears)
+        await sub.action_confirm()
+        await (await Subscription.filter(id=sub.id).first()).action_pause()
+        sub = await Subscription.filter(id=sub.id).first()
+        await sub.update(next_invoice_date=await company_today(sub.company_id))
+        await Subscription.cron_generate_invoices()
+        await self.run_jobs()
+        sub = await Subscription.filter(id=sub.id).first()
         self.assertEqual(sub.state, "Paused")
-        self.assertEqual(sub.mrr, 0.0)
-        await sub.action_resume()
-        sub = await get_model("Subscription").filter(id=sub.id).first()
-        self.assertEqual(sub.state, "Active")
+        self.assertEqual(await get_model("FinancialDocument").filter(subscription=sub.id).count(), 1,
+                         "the used period is billed before the pause")
 
     async def test_churn_sets_reason_and_logs(self):
         sub = await self._make_sub()
@@ -483,9 +525,60 @@ class TestPortalSelfService(SubscriptionTestBase):
         email = await self._customer_login()
         async with self.act_as_role("core_portal", email=email):
             mine = await get_model("Subscription").filter(id=sub.id).first()
-            result = await mine.action_portal_cancel()
+            # The button opens the confirmation page; confirming there cancels.
+            self.assertEqual((await mine.action_portal_cancel())["type"], "url")
+            result = await mine.portal_cancel()
         self.assertEqual(result["color"], "green")
         sub = await get_model("Subscription").filter(id=sub.id).prefetch_related("close_reason").first()
         self.assertEqual(sub.state, "Churned")
         self.assertEqual(sub.close_reason.code, "customer_cancellation")
         self.assertEqual(sub.next_invoice_amount, 0.0, "a cancelled subscription shows a bill to come")
+
+    async def _pausable_plan(self, allowed=True):
+        return (await get_model("RecurringPlan").create(
+            name=f"Pausable {uuid.uuid4().hex[:4]}", code=f"p_{uuid.uuid4().hex[:6]}",
+            interval_count=1, interval_unit="Month", billing_timing="In Advance",
+            auto_post=False, auto_charge=False, customer_pause=allowed, pause_max_periods=3,
+        ))[0]
+
+    async def test_a_plan_that_does_not_allow_it_offers_no_pause(self):
+        """#272: pausing is the plan's choice, not bundled into self-service."""
+        sub = await self._make_sub(plan=await self._pausable_plan(allowed=False))
+        await sub.action_confirm()
+        email = await self._customer_login()
+        async with self.act_as_role("core_portal", email=email):
+            mine = await get_model("Subscription").filter(id=sub.id).first()
+            self.assertFalse(mine.customer_may_pause)
+            with self.assertRaises(AccessError):
+                await mine.action_portal_pause()
+            with self.assertRaises(AccessError):
+                await mine.portal_pause(1)
+
+    async def test_the_customer_pauses_for_a_chosen_length_and_it_resumes_on_its_own(self):
+        Subscription = get_model("Subscription")
+        sub = await self._make_sub(plan=await self._pausable_plan())
+        await sub.action_confirm()
+        sub = await Subscription.filter(id=sub.id).first()
+        pause_starts = sub.next_invoice_date
+        email = await self._customer_login()
+        async with self.act_as_role("core_portal", email=email):
+            mine = await Subscription.filter(id=sub.id).first()
+            self.assertTrue(mine.customer_may_pause)
+            with self.assertRaises(UserError):
+                await mine.portal_pause(4)   # longer than the plan allows
+            await mine.portal_pause(2)
+        sub = await Subscription.filter(id=sub.id).first()
+        self.assertEqual((sub.state, sub.pause_at_period_end), ("Active", True))
+        self.assertEqual(sub.resume_date, pause_starts + relativedelta(months=2))
+
+        # The period ends: paused. The resume date comes: running and billing again.
+        await sub.update(next_invoice_date=await company_today(sub.company_id))
+        await Subscription.cron_generate_invoices()
+        await self.run_jobs()
+        sub = await Subscription.filter(id=sub.id).first()
+        self.assertEqual(sub.state, "Paused")
+        await sub.update(resume_date=await company_today(sub.company_id))
+        await Subscription.cron_resume_paused()
+        await self.run_jobs()
+        sub = await Subscription.filter(id=sub.id).first()
+        self.assertEqual((sub.state, sub.resume_date), ("Active", None))

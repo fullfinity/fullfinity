@@ -176,9 +176,9 @@ class TestCommissionPayroll(CommissionPayrollBase):
 
 class TestCommissionInPayslipCurrency(CommissionPayrollBase):
     async def test_a_commission_is_paid_in_the_payslips_currency(self):
-        """A commission is held in its company's currency; this contract pays in another. The
-        period's commissions were summed as plain numbers onto the payslip — $200 paid as
-        €200."""
+        """A commission is held in its company's currency; this company's payroll is worked
+        out in another. The period's commissions were summed as plain numbers onto the
+        payslip — $200 paid as €200."""
         await self.company.fetch_related("currency")
         foreign = await (
             get_model("Currency").filter(name__neq=self.company.currency.name).include_archived().first()
@@ -192,7 +192,7 @@ class TestCommissionInPayslipCurrency(CommissionPayrollBase):
         sched = await self._weekday_schedule()
         user, emp = await self._salesperson()
         contract = await self._running_contract(emp, sched, await self._structure())
-        await get_model("Contract").update([contract], currency=foreign.id)
+        await get_model("CompanyConfig").set_value("payroll_currency", foreign.id, self.company.id)
         await self._commission(user, amount=200.0)
 
         P = get_model("Payslip")

@@ -139,3 +139,42 @@ class TestTheNotFoundRenderDoesNotReAskThePathsQuestions(TestCase):
         await controller.render_not_found(_Req("/anything", website=site.identifier))
 
         self.assertFalse(controller._rendering_not_found)
+
+
+class TestTheBackButtonCanBeHidden(TestCase):
+    """The 404 section's Show Back switch: on shows the Go Back button, a saved false hides it.
+    The base template read it through `default(true, true)`, which turns every falsy value into
+    true, so the switch did nothing (fullfinity#294). Every shipped copy of the template is held
+    to it, so a theme's own 404 cannot bring the bug back."""
+
+    def _templates(self):
+        import glob
+        import os
+
+        import fullfinity
+
+        root = os.path.dirname(os.path.abspath(fullfinity.__file__))
+        repo = os.path.dirname(root)
+        return sorted(glob.glob(os.path.join(root, "modules", "website*", "templates", "not_found_message.jinja"))
+                      + glob.glob(os.path.join(repo, "custom", "*", "templates", "not_found_message.jinja")))
+
+    def test_switching_it_off_hides_the_button(self):
+        from fullfinity.modules.website._template_macros import compile_template
+
+        templates = self._templates()
+        self.assertTrue(templates, "found no 404 templates to check")
+        for path in templates:
+            with open(path, encoding="utf-8") as fh:
+                template = compile_template(fh.read())
+            # A page renders over the shipped defaults, where show_back is true.
+            shown = template.render(settings={"show_back": True}, section_id=1, theme_variables={})
+            hidden = template.render(settings={"show_back": False}, section_id=1, theme_variables={})
+            self.assertIn("Go Back", shown, f"{path}: the button is missing with Show Back on")
+            # Shipped hidden and marked, for the website script to reveal only to a visitor who
+            # came from another page of the site (fullfinity#299).
+            import re
+
+            self.assertTrue(re.search(r"<a[^>]*data-back-link[^>]*\shidden[\s>]", shown),
+                            f"{path}: Go Back is not shipped hidden with data-back-link")
+            self.assertNotIn("history.back()", shown, f"{path}: Go Back carries its own inline script")
+            self.assertNotIn("Go Back", hidden, f"{path}: Show Back switched off still shows the button")

@@ -1,25 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-"""
-Crisp Theme - A modern, minimal business theme
-"""
+"""Theme module hooks."""
 
-from fullfinity.engine.context import env_ctx
 from fullfinity.engine.base import get_model
 
 
 async def post_install():
-    """Set this theme as default for websites without a theme."""
-    env = env_ctx.get()
-    Website = get_model("Website")
-    WebsiteTheme = get_model("WebsiteTheme")
+    """Adopt this theme, with its header and footer, on every website that has none yet."""
+    await get_model("WebsiteTheme").adopt_on_sites_without_one("website_crisp_theme")
 
-    # Find the crisp theme
-    theme = await WebsiteTheme.filter(identifier="website_crisp_theme").first()
-    if not theme:
-        return
 
-    # Find websites without a theme and set this as default
-    websites = await Website.filter(theme__isnull=True).all()
-    for website in websites:
-        website.theme = theme.id
-        await website.save()
+async def post_update():
+    """Finish adopting it on a site an earlier install gave the theme but not its chrome."""
+    await post_install()

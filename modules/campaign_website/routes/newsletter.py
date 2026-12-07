@@ -85,7 +85,7 @@ class NewsletterController(Controller):
     async def _section_settings(self, section_id) -> dict:
         if not section_id:
             return {}
-        section = await get_model("WebsitePageSection").filter(id=section_id).first()
+        section = await get_model("WebPageLayout").filter(id=section_id).first()
         return (section.settings_data or {}) if section else {}
 
     async def _resolve_list(self, section_id):

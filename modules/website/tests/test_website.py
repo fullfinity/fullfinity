@@ -208,7 +208,7 @@ class TestPageSections(TestCase):
 
     async def test_create_section_from_template(self):
         """Test that create_from_template creates a section with the correct template_identifier."""
-        WebsitePageSection = get_model("WebsitePageSection")
+        WebsitePageSection = get_model("WebPageLayout")
 
         website, page = await self._create_website_and_page()
         if not page:
@@ -225,7 +225,7 @@ class TestPageSections(TestCase):
 
     async def test_section_stores_only_identifier_not_content(self):
         """Test that the section stores template_identifier, not template content."""
-        WebsitePageSection = get_model("WebsitePageSection")
+        WebsitePageSection = get_model("WebPageLayout")
 
         website, page = await self._create_website_and_page()
         if not page:
@@ -245,7 +245,7 @@ class TestPageSections(TestCase):
 
     async def test_section_settings_data_stored(self):
         """Test that user customizations are saved in settings_data."""
-        WebsitePageSection = get_model("WebsitePageSection")
+        WebsitePageSection = get_model("WebPageLayout")
 
         website, page = await self._create_website_and_page()
         if not page:
@@ -268,7 +268,7 @@ class TestPageSections(TestCase):
 
     async def test_section_render_preview_uses_theme_override(self):
         """Test that render_preview prefers theme's template over base template."""
-        WebsitePageSection = get_model("WebsitePageSection")
+        WebsitePageSection = get_model("WebPageLayout")
         Template = get_model("WebsiteSectionTemplate")
         Website = get_model("Website")
         WebsiteTheme = get_model("WebsiteTheme")
@@ -327,7 +327,7 @@ class TestPageSections(TestCase):
 
     async def test_section_render_falls_back_to_base_template(self):
         """Test that render_preview falls back to base template when no theme override exists."""
-        WebsitePageSection = get_model("WebsitePageSection")
+        WebsitePageSection = get_model("WebPageLayout")
         Template = get_model("WebsiteSectionTemplate")
 
         website, page = await self._create_website_and_page()

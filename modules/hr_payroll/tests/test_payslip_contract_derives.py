@@ -32,7 +32,9 @@ class TestPayslipContractDerives(LifecycleBase):
         slip = await P.filter(id=slip.id).first()
         self.assertEqual(slip.contract_id, contract.id, "blank here is the slip the API made")
         if currency:
-            self.assertEqual(slip.currency_id, currency.id)
+            # The slip is worked out in the payroll currency; the contract's is the one its
+            # net is paid in.
+            self.assertEqual(slip.pay_currency_id, currency.id)
 
     async def test_a_named_contract_stands(self):
         emp, contract = await self._contract(await self._structure())

@@ -460,9 +460,16 @@ class SaleOrderInventory(Model):
         if not lines_to_deliver and not kit_lines:
             return  # Nothing to deliver (e.g. all dropshipped) — no warehouse required
 
-        # A warehouse is only required once we know there's something to deliver.
+        # A warehouse is only required once we know there's something to deliver. A blank one
+        # takes the company's main warehouse — the same answer a new order's default gives; an
+        # order made before Inventory was installed (the Sales demo, an import) has none yet,
+        # and refusing it failed a whole multi-app install (fullfinity/fullfinity#274).
         if not self.warehouse:
-            raise UserError("Please set a warehouse on the sales order before confirming.")
+            warehouse = await self.get_default_warehouse()
+            if not warehouse:
+                raise UserError("Please set a warehouse on the sales order before confirming.")
+            self.warehouse = warehouse
+            await self.save()
 
         # Get outbound transfer type
         transfer_type = (

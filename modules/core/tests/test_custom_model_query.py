@@ -1,5 +1,4 @@
-# Copyright (C) 2026 Fullfinity Inc. All rights reserved.
-# SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
+# SPDX-License-Identifier: Apache-2.0
 """A custom model can be QUERIED. It is archivable by default, so every read adds
 `active = TRUE` — and the loader never declared the `active` field its table has, so any
 filtered read raised "Column 'active' does not exist": its list could not load at all."""

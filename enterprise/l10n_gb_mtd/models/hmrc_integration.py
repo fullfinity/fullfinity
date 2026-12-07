@@ -222,7 +222,7 @@ class HmrcMtdIntegration(Model):
 
     async def _fraud_headers(self):
         env = env_ctx.get()
-        from fullfinity.engine.middleware import get_request_ctx
+        from fullfinity.engine.middleware import client_multi_factor, get_request_ctx
 
         user = env.user
         client_ip = get_request_ctx("client_ip")
@@ -237,7 +237,7 @@ class HmrcMtdIntegration(Model):
             client_ip_at=get_request_ctx("client_seen_at"),
             client_port=get_request_ctx("client_port"),
             user_ids={"fullfinity": f"{env.db_name}:{user.id}"} if user else {},
-            multi_factor=get_request_ctx("client_multi_factor") or [],
+            multi_factor=client_multi_factor(),
             vendor_ip=vendor_ip,
             forwarded=[(vendor_ip, client_ip)] if vendor_ip and client_ip else [],
             product_name=PRODUCT_NAME,

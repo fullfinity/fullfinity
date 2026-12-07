@@ -78,6 +78,28 @@
       display_mode: info_panel
       widget: Date
       visible: Q(scheduled_plan__isnull=False)
+  # A pause the customer set: when it starts, and when it ends on its own.
+  - type: field
+    name: next_invoice_date
+    properties:
+      display_mode: info_panel
+      label: Pauses On
+      widget: Date
+      visible: Q(pause_at_period_end=True)
+  - type: field
+    name: resume_date
+    properties:
+      display_mode: info_panel
+      widget: Date
+      visible: Q(resume_date__isnull=False)
+  - type: field
+    name: customer_may_pause
+    properties:
+      visible: false
+  - type: field
+    name: pause_at_period_end
+    properties:
+      visible: false
   # Self-service actions (contact-scoped by the portal route; each is on the
   # PortalAction allowed_actions allowlist)
   - type: actionButton
@@ -109,14 +131,15 @@
       label: Pause
       icon: bi-pause
       method: action_portal_pause
-      visible: Q(state='Active')
+      # Only on a plan that lets customers pause (and not once a pause is set).
+      visible: Q(customer_may_pause=True)
   - type: actionButton
     anchor: portal_resume
     properties:
       label: Resume
       icon: bi-play
       method: action_portal_resume
-      visible: Q(state='Paused')
+      visible: Q(state='Paused') | Q(pause_at_period_end=True)
   - type: actionButton
     anchor: portal_cancel
     properties:

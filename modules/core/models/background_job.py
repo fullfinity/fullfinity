@@ -37,6 +37,9 @@ class BackgroundJob(Model):
     run_after = Datetime(index=True, description="Not Before")
     attempts = Integer(default=0, description="Attempts")
     max_attempts = Integer(default=5, description="Attempts Allowed")
+    interruptions = Integer(default=0, description="Interruptions",
+                            hint="How many times the worker running it stopped before it finished "
+                                 "(a restart, a deploy). Not counted as attempts.")
     lease_until = Datetime(description="Lease Expires")
     started_at = Datetime(description="Started")
     finished_at = Datetime(description="Finished")

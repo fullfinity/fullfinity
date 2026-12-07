@@ -14,7 +14,7 @@ Tax Registrations — Read; and, for the product tax code list, the permission S
 when it refuses the list (it asks for Quotes — Read).
 """
 import base64
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 
 import httpx
 from urllib.parse import urlencode
@@ -164,7 +164,7 @@ class StripeTaxIntegration(Model):
         await self.update(
             stripe_tax_status="Active" if settings.get("status") == "active" else "Pending",
             stripe_tax_collecting_in=await self._stripe_tax_describe(registrations),
-            stripe_tax_checked_on=datetime.now(timezone.utc),
+            stripe_tax_checked_on=utc_now(),
         )
 
     async def _stripe_tax_describe(self, registrations) -> str:
@@ -231,7 +231,10 @@ class StripeTaxIntegration(Model):
                 continue
             with as_company(company.id):
                 checked = integration.stripe_tax_checked_on
-                if checked is None or datetime.now(timezone.utc) - checked > timedelta(days=1):
+                # Naive UTC, the shape a stored Datetime is read back in: an aware "now"
+                # raised here on every pass once a check had been recorded, so the daily
+                # re-read never ran again.
+                if checked is None or utc_now() - checked > timedelta(days=1):
                     try:
                         async with savepoint():
                             await integration.stripe_tax_refresh()

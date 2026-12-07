@@ -14,6 +14,7 @@ from . import configuration
 from . import contact
 from . import cron
 from . import currency
+from . import custom_model
 from . import dashboard
 from . import email_message
 from . import email_route

@@ -34,7 +34,7 @@ class ProductPageSplitBase(TestCase):
         Website = get_model("Website")
         WebPage = get_model("WebPage")
         Company = get_model("Company")
-        WebsitePageSection = get_model("WebsitePageSection")
+        WebsitePageSection = get_model("WebPageLayout")
 
         company = await Company.filter().first()
         if not company:
@@ -56,7 +56,7 @@ class ProductPageSplitBase(TestCase):
         return page, core
 
     async def _sections(self, page):
-        WebsitePageSection = get_model("WebsitePageSection")
+        WebsitePageSection = get_model("WebPageLayout")
         rows = await WebsitePageSection.filter(page__id__eq=page.id).order_by("order ASC").all()
         return [(row.template_identifier, row.order) for row in rows]
 
@@ -106,7 +106,7 @@ class TestProductPageSplit(ProductPageSplitBase):
 
         await split_product_page_sections(self.env)
 
-        WebsitePageSection = get_model("WebsitePageSection")
+        WebsitePageSection = get_model("WebPageLayout")
         core = await WebsitePageSection.filter(id=core.id).first()
         self.assertEqual(core.settings_data, {"show_breadcrumb": False})
 
@@ -115,7 +115,7 @@ class TestProductPageSplit(ProductPageSplitBase):
         if not page:
             self.skipTest("no company fixture")
 
-        WebsitePageSection = get_model("WebsitePageSection")
+        WebsitePageSection = get_model("WebPageLayout")
         Template = get_model("WebsiteSectionTemplate")
         banner = await Template.filter(identifier="ecommerce_promo_banner").first()
         if not banner:
@@ -173,7 +173,7 @@ class TestProductPageSplit(ProductPageSplitBase):
         Website = get_model("Website")
         WebPage = get_model("WebPage")
         Company = get_model("Company")
-        WebsitePageSection = get_model("WebsitePageSection")
+        WebsitePageSection = get_model("WebPageLayout")
 
         company = await Company.filter().first()
         if not company:

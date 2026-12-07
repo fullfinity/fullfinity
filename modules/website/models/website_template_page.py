@@ -110,7 +110,7 @@ class WebsiteTemplatePages(Model):
         """
         Registry = get_model("WebsiteTemplatePage")
         WebPage = get_model("WebPage")
-        WebsitePageSection = get_model("WebsitePageSection")
+        WebsitePageSection = get_model("WebPageLayout")
 
         entry = await Registry.filter(page_type__eq=page_type, active=True).first()
         if not entry:

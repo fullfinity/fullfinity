@@ -528,8 +528,13 @@ class WebController(Controller):
         # somebody trying to reach their invoices. A module is not entitled to the whole site's
         # sign-in link by virtue of being present.
         login_url = "/login"
-        if "apps_store" in installed_modules and str(path or "").lstrip("/").startswith("marketplace"):
-            login_url = "/marketplace/signin"
+        store_path = "/" + str(path or "").lstrip("/")
+        if "apps_store" in installed_modules and (store_path == "/apps" or store_path.startswith("/apps/")):
+            login_url = "/apps/signin"
+            # The same reasoning for the account menu: a store visitor's purchases and their
+            # publisher dashboard are reached from it while they are in the store.
+            user_menu_items.append({"label": "My Purchases", "url": "/portal/apps/purchases", "icon": "bi bi-bag"})
+            user_menu_items.append({"label": "Developer Dashboard", "url": "/portal/apps/developer", "icon": "bi bi-code-square"})
 
         chrome = await self.public_chrome_context()
         site_name = chrome["site_name"]

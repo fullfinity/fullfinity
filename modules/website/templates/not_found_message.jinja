@@ -19,8 +19,12 @@
           <a href="/" class="btn btn-primary">
             {{ t(settings.button_label | default('Go to Homepage', true)) }}
           </a>
-          {% if settings.show_back | default(true, true) %}
-          <a href="#" class="btn btn-outline-secondary" onclick="history.back(); return false;">
+          {#- An unset value shows the button; a saved false hides it. `default(true, true)` read
+              every falsy value as unset, so switching it off did nothing. -#}
+          {% if settings.get('show_back') is none or settings.get('show_back') %}
+          {#- Hidden until the website's script sees the visitor came from another page of this
+              site (`data-back-link`): only then does going back stay on the site. -#}
+          <a href="#" class="btn btn-outline-secondary" data-back-link hidden>
             {{ t('Go Back') }}
           </a>
           {% endif %}

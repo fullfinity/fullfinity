@@ -294,7 +294,7 @@ class TestSectionAttachesThroughItsOwner(TestCase):
         if not page:
             self.skipTest("no company fixture")
 
-        WebsitePageSection = get_model("WebsitePageSection")
+        WebsitePageSection = get_model("WebPageLayout")
         section = await WebsitePageSection.create_from_template(
             template_identifier=template.identifier,
             owner_field="page",
@@ -310,7 +310,7 @@ class TestSectionAttachesThroughItsOwner(TestCase):
         if not page:
             self.skipTest("no company fixture")
 
-        WebsitePageSection = get_model("WebsitePageSection")
+        WebsitePageSection = get_model("WebPageLayout")
         section = await WebsitePageSection.create_from_template(
             template_identifier=template.identifier,
             page_id=page.id,
@@ -324,7 +324,7 @@ class TestSectionAttachesThroughItsOwner(TestCase):
         if not page:
             self.skipTest("no company fixture")
 
-        WebsitePageSection = get_model("WebsitePageSection")
+        WebsitePageSection = get_model("WebPageLayout")
         first = await WebsitePageSection.create_from_template(
             template_identifier=template.identifier, owner_field="page", owner_id=page.id
         )
@@ -340,7 +340,7 @@ class TestSectionAttachesThroughItsOwner(TestCase):
         if not page:
             self.skipTest("no company fixture")
 
-        WebsitePageSection = get_model("WebsitePageSection")
+        WebsitePageSection = get_model("WebPageLayout")
         with self.assertRaises(ValueError):
             await WebsitePageSection.create_from_template(template_identifier=template.identifier)
 

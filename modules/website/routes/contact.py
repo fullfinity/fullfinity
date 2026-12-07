@@ -53,7 +53,7 @@ class ContactController(Controller):
 
         with elevate():
             env = env_ctx.get()
-            WebsitePageSection = get_model("WebsitePageSection")
+            WebsitePageSection = get_model("WebPageLayout")
             OutgoingMailServer = get_model("OutgoingMailServer")
 
             # Get the section to retrieve its settings

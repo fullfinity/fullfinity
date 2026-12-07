@@ -180,14 +180,25 @@ class PaymentWebhookController(Controller):
             # Try common patterns to extract reference
             gateway_ref = self._extract_gateway_reference(payload)
 
+        PaymentTransaction = get_model("PaymentTransaction")
+        transaction = None
         if gateway_ref:
-            PaymentTransaction = get_model("PaymentTransaction")
             transaction = await PaymentTransaction.find_by_gateway_reference(gateway_ref, integration_id)
-
+        # Our own reference, when the provider echoes it back (from metadata we sent with the
+        # payment). Finds a transaction whose provider id we never learned — an off-session
+        # charge that timed out — or that is stored under a different object's id. The event's
+        # signature was verified, so the reference is the provider's word, not the caller's.
+        merchant_ref = result.get("merchant_reference")
+        if transaction is None and merchant_ref:
+            transaction = await PaymentTransaction.filter(
+                reference=merchant_ref, integration=integration_id).first()
+        if gateway_ref or transaction is not None:
             if transaction:
                 await transaction.process_gateway_response(
                     status=result.get("status", "pending"),
-                    gateway_reference=gateway_ref,
+                    # The provider may name a better handle for what follows (a paid Checkout
+                    # session's PaymentIntent, which its refunds and disputes carry).
+                    gateway_reference=result.get("gateway_reference") or gateway_ref,
                     gateway_status=result.get("gateway_status"),
                     error_message=result.get("error_message"),
                     payment_method_type=result.get("payment_method_type"),
@@ -206,6 +217,11 @@ class PaymentWebhookController(Controller):
                     refund_amount=result.get("refund_amount"),
                     refund_reference=result.get("refund_reference"),
                     refunded_total=result.get("refunded_total"),
+                    # Refunds one by one (each booked once by its id, reversed if it failed)
+                    # and a dispute's progress, when the provider reports them that way.
+                    refunds=result.get("refunds"),
+                    dispute=result.get("dispute"),
+                    fee_currency=result.get("fee_currency"),
                 )
                 logger.info(f"Transaction {transaction.reference} updated to {result.get('status')}")
                 return True

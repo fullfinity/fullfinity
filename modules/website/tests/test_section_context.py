@@ -25,7 +25,7 @@ class TestSectionContextProvider(TestCase):
 
     async def test_provider_context_merged_into_preview(self):
         WST = get_model("WebsiteSectionTemplate")
-        WPS = get_model("WebsitePageSection")
+        WPS = get_model("WebPageLayout")
         WebPage = get_model("WebPage")
         Website = get_model("Website")
 
@@ -60,7 +60,7 @@ class TestSectionContextProvider(TestCase):
     async def test_static_section_without_provider_still_renders(self):
         # A section template with no context_provider must render normally (regression guard).
         WST = get_model("WebsiteSectionTemplate")
-        WPS = get_model("WebsitePageSection")
+        WPS = get_model("WebPageLayout")
         WebPage = get_model("WebPage")
         Website = get_model("Website")
 

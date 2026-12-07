@@ -1,5 +1,4 @@
-# Copyright (C) 2026 Fullfinity Inc. All rights reserved.
-# SPDX-License-Identifier: LicenseRef-Fullfinity-Enterprise
+# SPDX-License-Identifier: Apache-2.0
 """Pins the Builder's guards against destroying data that isn't the thing being deleted.
 
 Every case here used to succeed silently and lose data: deleting `Task` swept up
@@ -183,7 +182,7 @@ class TestSecondReviewFixes(TestCase):
             await target.delete()
 
     async def test_the_reference_scan_sees_rules_filters_and_container_keys(self):
-        from fullfinity.enterprise.builder.models.custom_model import _arch_mentions_field
+        from fullfinity.modules.core.models.custom_model import _arch_mentions_field
 
         self.assertTrue(_arch_mentions_field(
             [{"type": "field", "name": "note", "properties": {"visible": "Q(flag=True)"}}], "flag"))

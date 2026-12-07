@@ -96,7 +96,7 @@ class TestTemplatePageRegistry(TestCase):
         self.assertEqual(first.slug, "__blog__")
         self.assertEqual(first.page_type, "blog")
 
-        WebsitePageSection = get_model("WebsitePageSection")
+        WebsitePageSection = get_model("WebPageLayout")
         core = await WebsitePageSection.filter(
             page__id__eq=first.id, template_identifier__eq=entry.core_section
         ).first()

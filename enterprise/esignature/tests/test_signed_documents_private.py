@@ -121,7 +121,7 @@ class SignedDocumentsArePrivate(TestCase):
             await self._sign_controller().sign_document(_Request(), signer.access_token)
 
     async def test_completion_email_links_each_signer_to_their_token_route(self):
-        EmailMessage = get_model("EmailMessage")
+        EmailMessage = get_model("Message")
         sent = []
 
         async def _capture(*args, **kwargs):

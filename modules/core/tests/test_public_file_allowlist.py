@@ -26,6 +26,9 @@ SCAN_ROOTS = ("fullfinity/modules", "fullfinity/enterprise", "custom")
 
 # Content shown to anonymous website visitors by design. Format "<path>:<field>". Keep sorted.
 PUBLIC_FILE_ALLOWLIST = {
+    # An App Store listing's pictures: set only when a version is published, shown on its page.
+    "custom/apps_store/models/app.py:icon",
+    "custom/apps_store/models/app_screenshot.py:image",
     "custom/partner_program/models/partner_listing.py:logo",
     "fullfinity/modules/appointments/models/appointment_type.py:image",
     "fullfinity/modules/blog/models/blog_post.py:featured_image",

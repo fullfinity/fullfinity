@@ -572,12 +572,18 @@ class AmazonIntegration(Model):
         delivery = None
         if address.get("addressLine1"):
             country = None
+            # Amazon names the country by ISO alpha-2 ("US") and the region by its own code ("WA")
+            # or, in some marketplaces, its name. `Country.code` holds alpha-3 and a state's code
+            # is ISO 3166-2 ("US-WA"), so both are looked up the way they are stored.
             if address.get("countryCode"):
-                country = await get_model("Country").filter(code=address["countryCode"]).first()
+                country = await get_model("Country").by_alpha_2(address["countryCode"])
             state = None
-            if country and address.get("stateOrRegion"):
+            region = (address.get("stateOrRegion") or "").strip()
+            if country and region:
                 state = await get_model("CountryState").filter(
-                    country=country.id, code=address["stateOrRegion"]
+                    Q(country=country.id)
+                    & (Q(code__in=[region.upper(), f"{country.iso_alpha_2()}-{region.upper()}"])
+                       | Q(name__iexact=region))
                 ).first()
             street2 = ", ".join(p for p in (address.get("addressLine2"), address.get("addressLine3")) if p)
             delivery = (await Contact.create(

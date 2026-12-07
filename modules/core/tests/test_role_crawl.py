@@ -176,6 +176,8 @@ _EMPTY_OK = {
     "payment_batch_action": "a batch is made from posted vendor payments paid by bank file",
     "bank_account_action": "bank accounts are entered per vendor, and for the company's own bank",
     "background_job_action": "a job is queued by work that runs in the background, never by install",
+    "dev_custom_models_action": "a custom model is one an administrator defines; demo data would "
+                                "create a real table in every demo database",
 }
 
 # Main actions hidden from a role that may edit the record, for a reason `groups` cannot state —

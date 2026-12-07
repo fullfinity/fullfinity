@@ -1384,7 +1384,7 @@ class TestInvoicingMultiCompany(InvoicingGapsTestBase):
         ConfigurationInvoicing.default_sale_tax is company_scoped,
         meaning each company can have its own default sale tax.
         """
-        ConfigurationInvoicing = get_model("ConfigurationInvoicing")
+        ConfigurationInvoicing = get_model("Configuration")
         field_obj = None
         for name, f in ConfigurationInvoicing._fields.items():
             if name == "default_sale_tax":

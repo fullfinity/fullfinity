@@ -493,6 +493,31 @@ class TestSettlements(PayrollBase):
         self.assertEqual(await lt.balance_for(emp), 20.0)  # re-lock is idempotent
 
 
+class TestLeaveLiabilityFollowsTheOpeningBalance(PayrollBase):
+    """Leave liability, encashment and end-of-service read the time off balance — so an
+    employee who joined years before the company started on Fullfinity is owed the leave
+    their opening balance records, not years of accrual credited from the hire date."""
+
+    async def test_liability_counts_the_opening_balance(self):
+        hired, cutover = date(2018, 1, 1), date(2026, 1, 1)
+        emp = await get_model("Employee").create(name=f"E {uuid.uuid4().hex[:4]}", hire_date=hired)
+        plan = await get_model("AccrualPlan").create(name=f"P {uuid.uuid4().hex[:4]}",
+                                                     accrual_method="Calendar Day", cap=60.0)
+        await get_model("AccrualLevel").create(plan=plan.id, start_after_months=0, rate=30,
+                                               rate_period="Year")
+        lt = await get_model("TimeOffType").create(
+            name=f"Annual {uuid.uuid4().hex[:4]}", unit="Day", is_paid=True,
+            accrue_liability=True, accrual_plan=plan.id)
+        P = get_model("Payslip")
+        # Other liability types on the install count too; only this type's share moves.
+        before = await P._liability_leave_days(emp, cutover)
+        self.assertEqual(await lt.balance_for(emp, cutover), 60.0)     # eight years, capped
+        await get_model("TimeOffLedger").create(
+            employee=emp.id, time_off_type=lt.id, date=cutover, quantity=12,
+            source="Opening Balance")
+        self.assertEqual(await P._liability_leave_days(emp, cutover), round(before - 60 + 12, 2))
+
+
 class TestLeaveSalaryAdvance(PayrollBase):
     """Salary for time off paid BEFORE it starts: created at approval, valued as the pay
     the leave's days would have earned, and taken back by the payslips covering the leave.

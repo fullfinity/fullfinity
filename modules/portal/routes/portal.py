@@ -1601,11 +1601,21 @@ class PortalController(Controller):
         # This base template is rendered here rather than through `_render_page`, so the title
         # is asked of the same composer here: "Invoices | Portal | Site".
         # (`page` in this context is the list's page NUMBER, so the title asks of its own.)
-        titled = (
-            self._create_dynamic_page(current_template["name"], section=t("Portal"))
-            if current_template and current_template.get("name")
-            else self._create_dynamic_page(t("Portal"))
-        )
+        # A page a module adds to the menu (`current_section`) is named by its menu entry, under
+        # its group: "Developer | App Store | Site". It was "Portal" on every one of them.
+        entry = next(((group, item) for group in render_context.get("portal_nav_groups") or []
+                      for item in group.get("sections") or []
+                      if current_template is None and item.get("key") == portal_context.get("current_section")),
+                     None)
+        if current_template and current_template.get("name"):
+            titled = self._create_dynamic_page(current_template["name"], section=t("Portal"))
+        elif entry:
+            group, item = entry
+            section = group.get("label") if group.get("label") not in (None, "", item.get("label")) else t("Portal")
+            # Both labels arrive translated: each module names its sections and groups with t().
+            titled = self._create_dynamic_page(item["label"], section=section)
+        else:
+            titled = self._create_dynamic_page(t("Portal"))
         render_context["meta_title"] = self._page_title(titled, render_context)
         env = env_ctx.get()
         # The COMPOSED base template, through core's own accessor — not the raw WebBlock row.

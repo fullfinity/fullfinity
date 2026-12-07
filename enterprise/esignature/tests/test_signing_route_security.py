@@ -41,7 +41,7 @@ class VerificationCodeLimits(TestCase):
     async def setUp(self):
         self.company = await company_for(self.env)
         self.store = self.env.valstore("esignature")
-        patch = mock.patch.object(get_model("EmailMessage"), "queue_email", _no_mail)
+        patch = mock.patch.object(get_model("Message"), "queue_email", _no_mail)
         patch.start()
         self.addCleanup(patch.stop)
 
@@ -99,7 +99,7 @@ class VerificationCodeLimits(TestCase):
 class DeclineIsGuarded(TestCase):
     async def setUp(self):
         self.company = await company_for(self.env)
-        patch = mock.patch.object(get_model("EmailMessage"), "queue_email", _no_mail)
+        patch = mock.patch.object(get_model("Message"), "queue_email", _no_mail)
         patch.start()
         self.addCleanup(patch.stop)
 
