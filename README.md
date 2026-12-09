@@ -1,8 +1,9 @@
 # Fullfinity
 
-**One business system — CRM, sales, purchasing, inventory, accounting, manufacturing, ecommerce,
-HR, projects and more — installed app by app on one shared database. Free to self-host, with
-unlimited users.**
+**A complete business system covering CRM, sales, purchasing, inventory, accounting,
+manufacturing, ecommerce, HR, projects and more, powered by a high-performance async Python engine
+and ORM with a React front end. Designed to stay fast as your data grows, with upgrades that keep
+your customizations. Free to self-host, with unlimited users.**
 
 [Try the live demo](https://fullfinity.com/try?utm_source=github&utm_medium=readme) ·
 [Developer docs](https://developer.fullfinity.com/?utm_source=github&utm_medium=readme) ·
@@ -66,7 +67,7 @@ Modules are folders of Python models, YAML views and YAML security rules. Put yo
 `deploy/modules/` and it loads; that folder is already wired in. Or scaffold a fresh one:
 
 ```bash
-docker compose exec -w /app/modules fullfinity fullfinity -c /app/config.yaml new my_module
+docker compose exec fullfinity fullfinity -c /app/config.yaml new my_module --path /app/modules
 ```
 
 Type stubs for editor autocomplete are in `deploy/typings/`, and
